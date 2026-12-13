@@ -33,7 +33,7 @@ describe("GitHub legacy package containment", () => {
         const client = {
           get: () => Promise.resolve({ status: 200, data: { selfHostId: "synthetic-instance" } }),
           post: async (route: string, body: Record<string, unknown>) => {
-            if (route === "/api/bundles/create") { creates++; outputPath = body.outputPath as string; }
+            if (route === "/api/bundles/create") { creates++; outputPath = body["outputPath"] as string; }
             const res = await app.request(route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
             return { status: res.status, data: await res.json() as Record<string, unknown> };
           },

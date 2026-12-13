@@ -118,7 +118,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
       expect(out).toHaveLength(TRANSITIONS_SHOWN);
       expect(out[0]).toMatchObject({ transitionId: 3, state: "blocked", transitionNote: "parked: waiting on CI run 42" });
       expect(out.at(-1)).toEqual(LOG.at(-1)); // .[-1] is still the latest
-      expect(out.map((t: Row) => t.state)).toEqual(Array(TRANSITIONS_SHOWN).fill("blocked")); // a filter on retained fields runs
+      expect(out.map((t: Row) => t["state"])).toEqual(Array(TRANSITIONS_SHOWN).fill("blocked")); // a filter on retained fields runs
       expect(errors.join("\n")).toContain(`7 earlier transitions not shown (12 in all; the latest disposition is kept); full log: rig queue transitions '${ID}' --full --json`);
     });
 
@@ -132,7 +132,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
 
     it("when the disposition is already in the tail, the tail is the latest five", () => {
       const log = [...Array.from({ length: 8 }, (_, i) => transition(1 + i, "pending", `n${i}`)), transition(9, "in-progress", "claimed")];
-      expect(compactTransitions(log).transitions.map((t) => t.transitionId)).toEqual([5, 6, 7, 8, 9]);
+      expect(compactTransitions(log).transitions.map((t) => t["transitionId"])).toEqual([5, 6, 7, 8, 9]);
     });
 
     it("a short log prints whole, with no notice", async () => {

@@ -7,11 +7,11 @@ import { openSettingsStore } from "../../daemon/src/adapters/node-settings-file.
 const dirs: string[] = [];
 // workspaces-9z6: an unset ui.timezone is the host's zone, so these rows run as a host in Asia/Tokyo (not the old default, not UTC).
 const HOST = "Asia/Tokyo";
-const previousTz = process.env.TZ;
-beforeEach(() => { process.env.TZ = HOST; });
+const previousTz = process.env["TZ"];
+beforeEach(() => { process.env["TZ"] = HOST; });
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true }); delete process.env.OPENRIG_UI_TIMEZONE;
-  if (previousTz === undefined) delete process.env.TZ; else process.env.TZ = previousTz;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true }); delete process.env["OPENRIG_UI_TIMEZONE"];
+  if (previousTz === undefined) delete process.env["TZ"]; else process.env["TZ"] = previousTz;
 });
 describe("one persistent local-time preference", () => {
   it("round-trips CLI and daemon settings without changing unrelated keys", () => {
@@ -23,9 +23,9 @@ describe("one persistent local-time preference", () => {
     expect(new ConfigStore(file).get("ui.timezone")).toBe("Europe/London");
     expect(daemon.resolveOne("ui.timezone").value).toBe("Europe/London");
     expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ host: { name: "kept" }, ui: { preview: { maxPins: 7 }, timezone: "Europe/London" } });
-    process.env.OPENRIG_UI_TIMEZONE = "UTC";
+    process.env["OPENRIG_UI_TIMEZONE"] = "UTC";
     expect(cli.resolveWithSource("ui.timezone")).toMatchObject({ value: "UTC", source: "env" });
-    delete process.env.OPENRIG_UI_TIMEZONE; daemon.reset("ui.timezone");
+    delete process.env["OPENRIG_UI_TIMEZONE"]; daemon.reset("ui.timezone");
     expect(cli.get("ui.timezone")).toBe(HOST);
   });
   it("rejects malformed writes and warns on fallback from file and env on both surfaces", () => {
@@ -39,7 +39,7 @@ describe("one persistent local-time preference", () => {
     writeFileSync(file, JSON.stringify({ ui: { timezone: false } }));
     expect(cli.get("ui.timezone")).toBe(HOST);
     expect(daemon.resolveOne("ui.timezone").value).toBe(HOST);
-    process.env.OPENRIG_UI_TIMEZONE = "Mars/Olympus";
+    process.env["OPENRIG_UI_TIMEZONE"] = "Mars/Olympus";
     expect(cli.get("ui.timezone")).toBe(HOST);
     expect(daemon.resolveOne("ui.timezone").value).toBe(HOST);
     expect(warning.mock.calls.flat().join(" ")).toMatch(/ui.timezone rejected/);
@@ -48,11 +48,11 @@ describe("one persistent local-time preference", () => {
   it("workspaces-9z6: an unset zone is the host's, on both surfaces, reported as the default", () => {
     const dir = mkdtempSync(join(tmpdir(), "zone-")); dirs.push(dir); const file = join(dir, "config.json");
     for (const zone of ["Asia/Tokyo", "Europe/Berlin"]) {
-      process.env.TZ = zone;
+      process.env["TZ"] = zone;
       expect(new ConfigStore(file).resolveWithSource("ui.timezone")).toMatchObject({ value: zone, source: "default", defaultValue: zone });
       expect(openSettingsStore(file).resolveOne("ui.timezone")).toMatchObject({ value: zone, source: "default" });
     }
-    process.env.TZ = "Mars/Olympus";
+    process.env["TZ"] = "Mars/Olympus";
     expect(new ConfigStore(file).get("ui.timezone"), "a host with no usable zone reads UTC").toBe("UTC");
     expect(openSettingsStore(file).resolveOne("ui.timezone").value).toBe("UTC");
   });

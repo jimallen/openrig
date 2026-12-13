@@ -102,8 +102,8 @@ describe("rig ps --nodes — nodeId", () => {
   let savedSession: string | undefined;
 
   beforeAll(async () => {
-    savedSession = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_SESSION_NAME;
+    savedSession = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     server = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       if (req.url?.match(/^\/api\/rigs\/rig-x\/nodes/)) res.end(JSON.stringify(servedNodes));
@@ -115,7 +115,7 @@ describe("rig ps --nodes — nodeId", () => {
   });
   afterAll(() => {
     server.close();
-    if (savedSession !== undefined) process.env.OPENRIG_SESSION_NAME = savedSession;
+    if (savedSession !== undefined) process.env["OPENRIG_SESSION_NAME"] = savedSession;
   });
 
   const run = async (...args: string[]) => {
@@ -128,7 +128,7 @@ describe("rig ps --nodes — nodeId", () => {
   it("compact --json carries each seat's nodeId next to its logicalId", async () => {
     servedNodes = NODES;
     const rows = JSON.parse((await run("--json")).join("")) as Array<Record<string, unknown>>;
-    expect(rows.map((r) => [r.logicalId, r.nodeId])).toEqual([
+    expect(rows.map((r) => [r["logicalId"], r["nodeId"]])).toEqual([
       ["exec.em", NODE_ID_EM],
       ["build.impl", NODE_ID_IMPL],
     ]);
@@ -155,14 +155,14 @@ describe("rig ps --nodes — nodeId", () => {
     const [row] = JSON.parse((await run("--json")).join("")) as Array<Record<string, unknown>>;
     expect(row).toBeDefined();
     if (!row) throw new Error("expected compact node row");
-    expect(row.nodeId).toBeNull();
-    expect(row.logicalId).toBe("exec.em");
+    expect(row["nodeId"]).toBeNull();
+    expect(row["logicalId"]).toBe("exec.em");
   });
 
   it("--full --json still carries nodeId (the raw record)", async () => {
     servedNodes = NODES;
     const rows = JSON.parse((await run("--json", "--full")).join("")) as Array<Record<string, unknown>>;
-    expect(rows.map((r) => r.nodeId)).toEqual([NODE_ID_EM, NODE_ID_IMPL]);
+    expect(rows.map((r) => r["nodeId"])).toEqual([NODE_ID_EM, NODE_ID_IMPL]);
   });
 
   it("--fields nodeId,logicalId selects nodeId", async () => {

@@ -54,7 +54,7 @@ const NODES = [node("lab.asked", { heldMessages: HELD, conversationSize: { state
 describe("OF-278: rig ps shows how many messages wait for a seat", () => {
   let server: http.Server; let port: number; let savedSessionName: string | undefined;
   beforeAll(async () => {
-    savedSessionName = process.env.OPENRIG_SESSION_NAME; delete process.env.OPENRIG_SESSION_NAME;
+    savedSessionName = process.env["OPENRIG_SESSION_NAME"]; delete process.env["OPENRIG_SESSION_NAME"];
     server = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       if (req.url?.match(/^\/api\/rigs\/rig-p\/nodes/)) res.end(JSON.stringify(NODES));
@@ -64,7 +64,7 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = (server.address() as { port: number }).port;
   });
-  afterAll(() => { server.close(); if (savedSessionName !== undefined) process.env.OPENRIG_SESSION_NAME = savedSessionName; });
+  afterAll(() => { server.close(); if (savedSessionName !== undefined) process.env["OPENRIG_SESSION_NAME"] = savedSessionName; });
 
   function cmd(): Command {
     const deps: StatusDeps = {

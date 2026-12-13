@@ -56,7 +56,7 @@ const NODES = [node("lab.server", { lastRestart: FAILED }), node("lab.cwd", { la
 describe("kox5 F1 re-review: rig ps --nodes shows a failed last restart with its cause", () => {
   let server: http.Server; let port: number; let savedSessionName: string | undefined;
   beforeAll(async () => {
-    savedSessionName = process.env.OPENRIG_SESSION_NAME; delete process.env.OPENRIG_SESSION_NAME;
+    savedSessionName = process.env["OPENRIG_SESSION_NAME"]; delete process.env["OPENRIG_SESSION_NAME"];
     server = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       if (req.url?.match(/^\/api\/rigs\/rig-p\/nodes/)) res.end(JSON.stringify(NODES));
@@ -66,7 +66,7 @@ describe("kox5 F1 re-review: rig ps --nodes shows a failed last restart with its
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = (server.address() as { port: number }).port;
   });
-  afterAll(() => { server.close(); if (savedSessionName !== undefined) process.env.OPENRIG_SESSION_NAME = savedSessionName; });
+  afterAll(() => { server.close(); if (savedSessionName !== undefined) process.env["OPENRIG_SESSION_NAME"] = savedSessionName; });
 
   function cmd(): Command {
     const daemonState: DaemonState = { pid: 123, port, db: "test.sqlite", startedAt: "2026-10-26T00:00:00Z" };

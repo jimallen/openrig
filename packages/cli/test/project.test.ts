@@ -99,16 +99,16 @@ describe("rig project CLI (PL-004 Phase B)", () => {
     ]);
     const call = calls.find((c) => c.path === "/api/projects/project");
     const body = call!.body as Record<string, unknown>;
-    expect(body.streamItemId).toBe("stream-x");
-    expect(body.classifierSession).toBe("alice@rig");
-    expect(body.classificationType).toBe("idea");
-    expect(body.classificationUrgency).toBe("high");
-    expect(body.classificationDestination).toBe("planning@rig");
-    expect(body.leaseId).toBe("L-1");
-    expect(body.attemptId).toBe("A-1");
-    expect(body.executionId).toBe("E-1");
-    expect(body.area).toBe("coordination-stream-queue");
-    expect(body.needsHuman).toBe(false);
+    expect(body["streamItemId"]).toBe("stream-x");
+    expect(body["classifierSession"]).toBe("alice@rig");
+    expect(body["classificationType"]).toBe("idea");
+    expect(body["classificationUrgency"]).toBe("high");
+    expect(body["classificationDestination"]).toBe("planning@rig");
+    expect(body["leaseId"]).toBe("L-1");
+    expect(body["attemptId"]).toBe("A-1");
+    expect(body["executionId"]).toBe("E-1");
+    expect(body["area"]).toBe("coordination-stream-queue");
+    expect(body["needsHuman"]).toBe(false);
   });
 
   it("classify without --lease-id is refused by the CLI before any request", async () => {
@@ -133,7 +133,7 @@ describe("rig project CLI (PL-004 Phase B)", () => {
     program.exitOverride();
     await program.parseAsync(["node", "rig", "project", "classify", "stream-y", "--session", "alice@rig", "--lease-id", "L-1", "--json"]);
     const body = calls.find((c) => c.path === "/api/projects/project")!.body as Record<string, unknown>;
-    expect(body.needsHuman).toBeUndefined();
+    expect(body["needsHuman"]).toBeUndefined();
     const before = calls.length;
     await program.parseAsync(["node", "rig", "project", "classify", "stream-y", "--session", "alice@rig", "--lease-id", "L-1", "--needs-human", "maybe"]);
     expect(process.exitCode).toBe(1);
@@ -203,9 +203,9 @@ describe("rig project CLI (PL-004 Phase B)", () => {
     ]);
     const call = calls.find((c) => c.path === "/api/projects/reclaim-classifier");
     const body = call!.body as Record<string, unknown>;
-    expect(body.byClassifierSession).toBe("operator@rig");
-    expect(body.ifDead).toBe(true);
-    expect(body.reason).toBe("alice unresponsive");
+    expect(body["byClassifierSession"]).toBe("operator@rig");
+    expect(body["ifDead"]).toBe(true);
+    expect(body["reason"]).toBe("alice unresponsive");
   });
 
   it("list constructs /api/projects/list with filter params", async () => {

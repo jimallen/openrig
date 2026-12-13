@@ -27,7 +27,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "hostselect-"));
     restoreEnv = isolateHostFixtureEnv(["OPENRIG_HOME", "RIGGED_HOME", "OPENRIG_URL", "RIGGED_URL", "OPENRIG_HOST_SELECTED"]);
-    process.env.OPENRIG_HOME = dir;
+    process.env["OPENRIG_HOME"] = dir;
 
     writes = [];
     refusal = false;
@@ -42,7 +42,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = (server.address() as { port: number }).port;
-    process.env.OPENRIG_URL = `http://127.0.0.1:${port}`;
+    process.env["OPENRIG_URL"] = `http://127.0.0.1:${port}`;
   });
 
   afterEach(() => {

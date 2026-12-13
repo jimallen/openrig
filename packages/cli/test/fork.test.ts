@@ -140,7 +140,7 @@ describe("rig fork", () => {
     });
     expect(exitCode).toBeUndefined();
     expect(capturedBody).toMatchObject({ sourceSession: "dev-impl@src", rigId: "dst-rig", pod: "dev", member: "forked" });
-    expect(capturedBody!.keepImage).toBeUndefined();
+    expect(capturedBody!["keepImage"]).toBeUndefined();
     const out = logs.join("\n");
     expect(out).toContain("[OK] dev.forked");
     expect(out).toContain("forked@dst");

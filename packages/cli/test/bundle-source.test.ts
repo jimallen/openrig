@@ -214,9 +214,9 @@ describe("GitHub bundle source", () => {
     const f = fixture();
     let assembledRigRoot = "";
     f.post.mockImplementation((_url, body) => {
-      assembledRigRoot = body.rigRoot as string;
-      expect(body.bundleName).toBe("team");
-      const result = assembler.assemble({ rigRoot: assembledRigRoot, rigSpecPath: body.specPath as string,
+      assembledRigRoot = body["rigRoot"] as string;
+      expect(body["bundleName"]).toBe("team");
+      const result = assembler.assemble({ rigRoot: assembledRigRoot, rigSpecPath: body["specPath"] as string,
         outputDir: output, bundleName: "fixture", bundleVersion: "1.0.0" });
       expect(result.manifest.agents.map(agent => agent.name)).toEqual(["helper"]);
       expect(fs.readFileSync(path.join(output, "agents/helper/notes.txt"), "utf8")).toBe("helper repository fixture\n");
@@ -307,7 +307,7 @@ describe("GitHub bundle source", () => {
     fs.writeFileSync(path.join(checkoutDir, "rig.yaml"), 'version: "0.2"\nname: sample\npods: []\n');
     fs.writeFileSync(path.join(checkoutDir, "bundle.yaml"), 'compatibility:\n  min_daemon_version: "0.6.6"\n  min_cli_version: "0.6.5"\n');
     const prepared = { source: selectGitHubBundleSource(URL, refs), folder: checkoutDir, checkoutDir, archivePath: path.join(root, "bundle.rigbundle"), receiptPath: path.join(root, "source.json") };
-    const post = vi.fn((_url: string, body: Record<string, unknown>) => Promise.resolve({ status: 201, data: { source: (body.provenance as { source: unknown }).source, configurationId: "build.dev=codex", packageDigest: { value: "digest", coverage: "openrig.package-digest/v1" }, assembler: { openrigVersion: "0.6.6" }, archiveHash: "archive" } }));
+    const post = vi.fn((_url: string, body: Record<string, unknown>) => Promise.resolve({ status: 201, data: { source: (body["provenance"] as { source: unknown }).source, configurationId: "build.dev=codex", packageDigest: { value: "digest", coverage: "openrig.package-digest/v1" }, assembler: { openrigVersion: "0.6.6" }, archiveHash: "archive" } }));
     const client = asDaemonClient({ get: vi.fn(() => Promise.resolve({ status: 200, data: { selfHostId: state.remote } })), post });
     const deps: StatusDeps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: () => client };
     return { prepared, post, deps, prepare: vi.fn(() => Promise.resolve(prepared)) };

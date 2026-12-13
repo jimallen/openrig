@@ -113,7 +113,7 @@ describe("rig ask --seat (L1 CLI)", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ask", "my-rig", "deployment?", "--seat", "dev-planner@my-rig"]);
     });
-    expect(lastBody?.seat).toBe("dev-planner@my-rig");
+    expect(lastBody?.["seat"]).toBe("dev-planner@my-rig");
   });
 
   it("renders generation-labeled hits spanning tenures", async () => {

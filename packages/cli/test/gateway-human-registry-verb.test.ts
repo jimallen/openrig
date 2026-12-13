@@ -14,12 +14,12 @@ describe("rig gateway human add verb (post-relocate)", () => {
   let prevHome: string | undefined;
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "a3-verb-"));
-    prevHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = home;
+    prevHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = home;
     process.exitCode = undefined;
   });
   afterEach(() => {
-    if (prevHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = prevHome;
+    if (prevHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = prevHome;
     rmSync(home, { recursive: true, force: true });
   });
 

@@ -187,7 +187,7 @@ describe("bootstrap source paths respect the daemon target", () => {
       if (explicitUrl) vi.stubEnv("OPENRIG_URL", daemonUrl);
       await run("bootstrap", "catalog-rig", [plan ? "--plan" : "--yes"]);
       expect(catalogReads).toBe(1);
-      expect(requests[0]?.sourceRef).toBe(catalog[0]!.sourcePath);
+      expect(requests[0]?.sourceRef).toBe(catalog[0]!["sourcePath"]);
       expect(requests[0]?.content).toBe("name: daemon\n");
     });
 
@@ -200,7 +200,7 @@ describe("bootstrap source paths respect the daemon target", () => {
 
   it.each([false, true])("does not rebase a daemon-supplied catalog source (explicit URL=%s)", async (explicitUrl) => {
     if (explicitUrl) vi.stubEnv("OPENRIG_URL", daemonUrl);
-    catalog[0]!.sourcePath = "rig.yaml";
+    catalog[0]!["sourcePath"] = "rig.yaml";
     await run("bootstrap", "catalog-rig", ["--plan"]);
     expect(requests[0]?.sourceRef).toBe("rig.yaml");
     expect(requests[0]?.content).toBe("name: daemon\n");

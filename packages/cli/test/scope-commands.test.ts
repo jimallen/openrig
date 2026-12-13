@@ -305,8 +305,8 @@ describe("rig scope slice create", () => {
     ], env.missionsRoot);
     const parsed = parseScopeJson(r.stdout);
     const fm = readFrontmatter(path.join(parsed.slice.path, "SPEC.md"));
-    expect(fm.id).toBe("OPR.0.3.2.2");
-    expect(typeof fm.id === "string" && /^OPR\.0\.3\.2\.\d+$/.test(fm.id)).toBe(true);
+    expect(fm["id"]).toBe("OPR.0.3.2.2");
+    expect(typeof fm["id"] === "string" && /^OPR\.0\.3\.2\.\d+$/.test(fm["id"])).toBe(true);
   });
 
   it("AC-1: slice create scaffolds PROGRESS.md by default", async () => {
@@ -476,8 +476,8 @@ describe("rig scope slice ship (HG-5)", () => {
     expect(fs.existsSync(path.join(env.missionsRoot, "backlog", "slices", "01-debt-foo"))).toBe(false);
     expect(fs.existsSync(parsed.shipped.to.path)).toBe(true);
     const fm = readFrontmatter(path.join(parsed.shipped.to.path, "README.md"));
-    expect(fm.status).toBe("shipped-to-release-0.3.2");
-    expect(fm.mission).toBe("release-0.3.2");
+    expect(fm["status"]).toBe("shipped-to-release-0.3.2");
+    expect(fm["mission"]).toBe("release-0.3.2");
     expect(readMissionComposition(env.missionsRoot, "backlog")).toEqual([]);
     expect(readMissionComposition(env.missionsRoot, "release-0.3.2")).toEqual([
       { ref: "slices/01-existing/slice.yaml", order: 10, active: true },
@@ -596,7 +596,7 @@ describe("rig scope slice close (HG-6)", () => {
     expect(fs.existsSync(path.join(env.missionsRoot, "backlog", "slices", "01-debt-foo"))).toBe(false);
     expect(fs.existsSync(path.join(env.missionsRoot, "backlog", "closed", "01-debt-foo"))).toBe(true);
     const fm = readFrontmatter(path.join(env.missionsRoot, "backlog", "closed", "01-debt-foo", "README.md"));
-    expect(fm.status).toBe("closed-wontfix");
+    expect(fm["status"]).toBe("closed-wontfix");
     expect(fm["closure-note"]).toBe("obsolete by design");
     expect(readMissionComposition(env.missionsRoot, "backlog")).toEqual([]);
   });
@@ -658,7 +658,7 @@ describe("rig scope slice move (HG-7)", () => {
     expect(parsed.moved.to.name).toMatch(/^02-/); // 01 was taken
     expect(parsed.moved.to.id).toBe("OPR.0.3.2.2");
     const fm = readFrontmatter(path.join(parsed.moved.to.path, "README.md"));
-    expect(fm.mission).toBe("release-0.3.2");
+    expect(fm["mission"]).toBe("release-0.3.2");
     expect(readMissionComposition(env.missionsRoot, "backlog")).toEqual([]);
     expect(readMissionComposition(env.missionsRoot, "release-0.3.2")).toEqual([
       { ref: "slices/01-existing/slice.yaml", order: 10, active: true },
@@ -694,7 +694,7 @@ describe("rig scope slice moves in a dash-prefixed workspace", () => {
     const renames = execFileSync("git", ["-C", env.root, "diff", "--cached", "--name-status", "-M"], { encoding: "utf8" });
     expect(renames).toContain(`R100\t${folder}/missions/backlog/slices/01-debt-foo/README.md\t`);
     const frontmatter = readFrontmatter(path.join(destination, "README.md"));
-    expect(frontmatter.status).toBe(operation === "close" ? "closed-wontfix" : operation === "ship" ? "shipped-to-release-0.3.2" : "active");
+    expect(frontmatter["status"]).toBe(operation === "close" ? "closed-wontfix" : operation === "ship" ? "shipped-to-release-0.3.2" : "active");
   });
 
   // Root can write a mode-0444 file, so it cannot exercise this failure boundary.
@@ -777,7 +777,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
     const parsed = parseScopeJson(r.stdout);
     expect(parsed.mission.id).toBe("OPR.0.5.0");
     const fm = readFrontmatter(path.join(parsed.mission.path, "SPEC.md"));
-    expect(fm.id).toBe("OPR.0.5.0");
+    expect(fm["id"]).toBe("OPR.0.5.0");
   });
 
   it("HG-15: non-release names get an escape-band ID (uniform-numeric)", async () => {
@@ -886,8 +886,8 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       "---\nmission: {{mission_id}}\n---\n\n# CUSTOM TEMPLATE — {{mission_name}}\n\nCREATED ON {{created_date}}\n",
       "utf8",
     );
-    const prior = process.env.OPENRIG_NOTES_TEMPLATE_PATH;
-    process.env.OPENRIG_NOTES_TEMPLATE_PATH = customTemplatePath;
+    const prior = process.env["OPENRIG_NOTES_TEMPLATE_PATH"];
+    process.env["OPENRIG_NOTES_TEMPLATE_PATH"] = customTemplatePath;
     try {
       const r = await run(["mission", "create", "release-0.8.0", "--json"], env.missionsRoot);
       expect(r.exitCode).toBe(0);
@@ -899,14 +899,14 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       // Built-in canonical sections must NOT appear (proves we used the custom one).
       expect(content).not.toMatch(/## §1\. Top-of-mind context/);
     } finally {
-      if (prior === undefined) delete process.env.OPENRIG_NOTES_TEMPLATE_PATH;
-      else process.env.OPENRIG_NOTES_TEMPLATE_PATH = prior;
+      if (prior === undefined) delete process.env["OPENRIG_NOTES_TEMPLATE_PATH"];
+      else process.env["OPENRIG_NOTES_TEMPLATE_PATH"] = prior;
     }
   });
 
   it("FR-3: OPENRIG_MISSION_NOTES_TEMPLATE_PATH pointing at a missing file fails with a 3-part error and no mission dir leaked", async () => {
-    const prior = process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH;
-    process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH = path.join(env.root, "does-not-exist.md");
+    const prior = process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"];
+    process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"] = path.join(env.root, "does-not-exist.md");
     try {
       const r = await run(["mission", "create", "release-0.9.0", "--json"], env.missionsRoot);
       expect(r.exitCode).toBe(1);
@@ -922,8 +922,8 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       const leakedPath = path.join(env.missionsRoot, "release-0.9.0");
       expect(fs.existsSync(leakedPath), `expected no half-created mission at ${leakedPath} after stale env-var failure`).toBe(false);
     } finally {
-      if (prior === undefined) delete process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH;
-      else process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH = prior;
+      if (prior === undefined) delete process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"];
+      else process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"] = prior;
     }
   });
 
@@ -1040,7 +1040,7 @@ describe("BLOCK 3 — ship/move persist target mission id into target README", (
     expect(parsed.ok).toBe(true);
     // Target README now has id: OPR.0.3.2 written back.
     const targetFm = readFrontmatter(path.join(env.missionsRoot, "release-0.3.2", "README.md"));
-    expect(targetFm.id).toBe("OPR.0.3.2");
+    expect(targetFm["id"]).toBe("OPR.0.3.2");
     // Child id matches parent.NN.
     expect(parsed.shipped.to.id).toBe("OPR.0.3.2.2");
   });
@@ -1053,7 +1053,7 @@ describe("BLOCK 3 — ship/move persist target mission id into target README", (
     const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     const targetFm = readFrontmatter(path.join(env.missionsRoot, "release-0.3.2", "README.md"));
-    expect(targetFm.id).toBe("OPR.0.3.2");
+    expect(targetFm["id"]).toBe("OPR.0.3.2");
     expect(parsed.moved.to.id).toBe("OPR.0.3.2.2");
   });
 
@@ -1075,7 +1075,7 @@ describe("BLOCK 3 — ship/move persist target mission id into target README", (
     ], env.missionsRoot);
     const after = fs.readFileSync(path.join(env.missionsRoot, "untouched-mission", "README.md"), "utf8");
     expect(after).toBe(before);
-    expect(readFrontmatter(path.join(env.missionsRoot, "untouched-mission", "README.md")).id).toBeUndefined();
+    expect(readFrontmatter(path.join(env.missionsRoot, "untouched-mission", "README.md"))["id"]).toBeUndefined();
   });
 });
 
@@ -1140,7 +1140,7 @@ describe("rig scope audit ordinal naming", () => {
     const command = [fileURLToPath(new URL("../dist/index.js", import.meta.url)), "scope", ...args,
       "--workspace", path.join(root, "workspace"), "--json"];
     const options = { encoding: "utf8" as const, timeout: 15000, env: {
-      PATH: process.env.PATH, HOME: home, TMPDIR: root,
+      PATH: process.env["PATH"], HOME: home, TMPDIR: root,
       OPENRIG_HOME: path.join(home, ".openrig"), CODEX_HOME: path.join(home, "codex"),
       CLAUDE_CONFIG_DIR: path.join(home, "claude"), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull,
     } };
@@ -1370,45 +1370,45 @@ describe("rig scope <tier> stage (OPR.0.4.1.6 FR-1)", () => {
     const r = await run(["slice", "stage", "01-existing", "provisional", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
     const fm = readFrontmatter(sliceReadme());
-    expect(fm.stage).toBe("provisional");
-    expect(fm.id).toBe("OPR.0.3.2.1"); // untouched
-    expect(fm.status).toBe("active");  // untouched
+    expect(fm["stage"]).toBe("provisional");
+    expect(fm["id"]).toBe("OPR.0.3.2.1"); // untouched
+    expect(fm["status"]).toBe("active");  // untouched
   });
 
   it("AC-1: rejects an invalid stage value and names the valid enum", async () => {
     const r = await run(["slice", "stage", "01-existing", "shape", "--mission", "release-0.3.2"], substrate.missionsRoot);
     expect(r.exitCode).toBe(1);
     expect(r.stderr).toMatch(/wip.*provisional.*established.*canonical.*superseded.*retired/s);
-    expect(readFrontmatter(sliceReadme()).stage).toBeUndefined(); // not written
+    expect(readFrontmatter(sliceReadme())["stage"]).toBeUndefined(); // not written
   });
 
   it("AC-1: superseded WITHOUT --successor is rejected (names the rule)", async () => {
     const r = await run(["slice", "stage", "01-existing", "superseded", "--mission", "release-0.3.2"], substrate.missionsRoot);
     expect(r.exitCode).toBe(1);
     expect(r.stderr).toMatch(/successor/i);
-    expect(readFrontmatter(sliceReadme()).stage).toBeUndefined();
+    expect(readFrontmatter(sliceReadme())["stage"]).toBeUndefined();
   });
 
   it("AC-1: superseded WITH --successor sets stage + records the successor", async () => {
     const r = await run(["slice", "stage", "01-existing", "superseded", "--successor", "OPR.0.3.2.7", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
     const fm = readFrontmatter(sliceReadme());
-    expect(fm.stage).toBe("superseded");
+    expect(fm["stage"]).toBe("superseded");
     expect(fm["superseded-by"]).toBe("OPR.0.3.2.7");
   });
 
   it("retired sets the stage and warns (exit 0)", async () => {
     const r = await run(["slice", "stage", "01-existing", "retired", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
-    expect(readFrontmatter(sliceReadme()).stage).toBe("retired");
+    expect(readFrontmatter(sliceReadme())["stage"]).toBe("retired");
   });
 
   it("mission stage sets the mission README stage", async () => {
     const r = await run(["mission", "stage", "release-0.3.2", "established", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
     const fm = readFrontmatter(path.join(substrate.missionsRoot, "release-0.3.2", "README.md"));
-    expect(fm.stage).toBe("established");
-    expect(fm.id).toBe("OPR.0.3.2");
+    expect(fm["stage"]).toBe("established");
+    expect(fm["id"]).toBe("OPR.0.3.2");
   });
 });
 
@@ -1428,15 +1428,15 @@ describe("rig scope <tier> verified (OPR.0.4.1.6 FR-2)", () => {
     const r = await run(["slice", "verified", "01-existing", "--against", "runtime (npm+tag)", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
     const fm = readFrontmatter(sliceReadme());
-    expect(fm.verified).toBe(`${today()} against runtime (npm+tag)`);
-    expect(fm.id).toBe("OPR.0.3.2.1");
+    expect(fm["verified"]).toBe(`${today()} against runtime (npm+tag)`);
+    expect(fm["id"]).toBe("OPR.0.3.2.1");
   });
 
   it("AC-2: rejects empty/whitespace --against (no bare timestamps)", async () => {
     const r = await run(["slice", "verified", "01-existing", "--against", "   ", "--mission", "release-0.3.2"], substrate.missionsRoot);
     expect(r.exitCode).toBe(1);
     expect(r.stderr).toMatch(/against|provenance|source/i);
-    expect(readFrontmatter(sliceReadme()).verified).toBeUndefined();
+    expect(readFrontmatter(sliceReadme())["verified"]).toBeUndefined();
   });
 
   it("AC-2: rejects a missing --against entirely", async () => {
@@ -1448,13 +1448,13 @@ describe("rig scope <tier> verified (OPR.0.4.1.6 FR-2)", () => {
     await run(["slice", "verified", "01-existing", "--against", "first source", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     await run(["slice", "verified", "01-existing", "--against", "second source", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     const fm = readFrontmatter(sliceReadme());
-    expect(fm.verified).toBe(`${today()} against second source`);
+    expect(fm["verified"]).toBe(`${today()} against second source`);
   });
 
   it("mission verified stamps the mission README", async () => {
     const r = await run(["mission", "verified", "release-0.3.2", "--against", "founder review", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
-    expect(readFrontmatter(path.join(substrate.missionsRoot, "release-0.3.2", "README.md")).verified).toBe(`${today()} against founder review`);
+    expect(readFrontmatter(path.join(substrate.missionsRoot, "release-0.3.2", "README.md"))["verified"]).toBe(`${today()} against founder review`);
   });
 });
 
@@ -1519,16 +1519,16 @@ describe("rig scope repair frontmatter conformance (OPR.0.4.1.6 FR-4)", () => {
     expect(r1.exitCode).toBe(0);
     const ghostSpec = path.join(ghost, "SPEC.md");
     const fm1 = readFrontmatter(ghostSpec);
-    expect(fm1.id).toBe("OPR.0.3.2.5");                 // minted from parent + NN, registered
-    expect(fm1.stage).toBe("wip");                      // placeholder -> wip (migration map)
-    expect(fm1.verified).toBe(`${today()} against backfill (rig scope repair)`);
+    expect(fm1["id"]).toBe("OPR.0.3.2.5");                 // minted from parent + NN, registered
+    expect(fm1["stage"]).toBe("wip");                      // placeholder -> wip (migration map)
+    expect(fm1["verified"]).toBe(`${today()} against backfill (rig scope repair)`);
 
     // Idempotent: a second run changes nothing.
     await run(["slice", "repair", "05-ghost", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     const fm2 = readFrontmatter(ghostSpec);
-    expect(fm2.id).toBe("OPR.0.3.2.5");
-    expect(fm2.stage).toBe("wip");
-    expect(fm2.verified).toBe(`${today()} against backfill (rig scope repair)`);
+    expect(fm2["id"]).toBe("OPR.0.3.2.5");
+    expect(fm2["stage"]).toBe("wip");
+    expect(fm2["verified"]).toBe(`${today()} against backfill (rig scope repair)`);
   });
 
   it("AC-4: does NOT clobber an existing real verified line", async () => {
@@ -1536,8 +1536,8 @@ describe("rig scope repair frontmatter conformance (OPR.0.4.1.6 FR-4)", () => {
     writeFile(path.join(slice, "README.md"), "---\nid: OPR.0.3.2.6\nstage: established\nverified: 2026-01-02 against runtime (npm+tag)\n---\n# v\n");
     await run(["slice", "repair", "06-has-verified", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     const fm = readFrontmatter(path.join(slice, "SPEC.md"));
-    expect(fm.verified).toBe("2026-01-02 against runtime (npm+tag)"); // untouched
-    expect(fm.stage).toBe("established");                              // untouched
+    expect(fm["verified"]).toBe("2026-01-02 against runtime (npm+tag)"); // untouched
+    expect(fm["stage"]).toBe("established");                              // untouched
   });
 
   // OPR.0.5.5.8 writer census: repair reaches frontmatter through the CLI's
@@ -1601,11 +1601,11 @@ depends_on: OPR.0.3.2.7
     expect(r.exitCode).toBe(0);
     const fm = readFrontmatter(spec);
 
-    expect(fm.id).toBe("OPR.0.3.2.8");
-    expect(fm.stage).toBe("established");
-    expect(fm.verified).toMatch(/against backfill \(rig scope repair\)$/);
-    expect(fm.intent).toBe("Lossless repair");
-    expect(fm.depends_on).toEqual([]);
+    expect(fm["id"]).toBe("OPR.0.3.2.8");
+    expect(fm["stage"]).toBe("established");
+    expect(fm["verified"]).toMatch(/against backfill \(rig scope repair\)$/);
+    expect(fm["intent"]).toBe("Lossless repair");
+    expect(fm["depends_on"]).toEqual([]);
     expect(fm["repair-original-id"]).toBe(8);
     expect(fm["repair-original-stage"]).toBe("tomorrow");
     expect(fm["repair-original-verified"]).toEqual(["not", "provenance"]);
@@ -1650,7 +1650,7 @@ ${body}`);
     expect(first.exitCode).toBe(0);
     const afterFirst = fs.readFileSync(spec, "utf8");
     const fm = readFrontmatter(spec);
-    expect(fm.depends_on).toEqual([]);
+    expect(fm["depends_on"]).toEqual([]);
     expect(fm["repair-original-depends-on"]).toBe("OPR.9.8.7.1\n\nOPR.9.8.7.2");
     expect(afterFirst).toContain("custom-key: 'keep: exact'\n");
     expect(afterFirst.endsWith(`---\n\n${body}`)).toBe(true);
@@ -1668,13 +1668,13 @@ ${body}`);
     const r = await run(["mission", "repair", "backlog-new", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
     const mfm = readFrontmatter(path.join(m, "SPEC.md"));
-    expect(typeof mfm.id).toBe("string");          // escape-band id minted
-    expect(mfm.stage).toBe("wip");
-    expect(mfm.verified).toBe(`${today()} against backfill (rig scope repair)`);
+    expect(typeof mfm["id"]).toBe("string");          // escape-band id minted
+    expect(mfm["stage"]).toBe("wip");
+    expect(mfm["verified"]).toBe(`${today()} against backfill (rig scope repair)`);
     const sfm = readFrontmatter(path.join(m, "slices", "01-foo", "SPEC.md"));
-    expect(typeof sfm.id).toBe("string");          // child id = parentId.1
-    expect(sfm.id).toBe(`${mfm.id as string}.1`);
-    expect(sfm.stage).toBe("established");          // active -> established (migration map)
+    expect(typeof sfm["id"]).toBe("string");          // child id = parentId.1
+    expect(sfm["id"]).toBe(`${mfm["id"] as string}.1`);
+    expect(sfm["stage"]).toBe("established");          // active -> established (migration map)
   });
 });
 
@@ -1729,8 +1729,8 @@ describe("rig scope show read-time trust (OPR.0.4.1.6 FR-5)", () => {
     const after = fs.readFileSync(readmePath, "utf8");
     expect(after).toBe(before); // byte-identical — nothing written back
     const fm = readFrontmatter(readmePath);
-    expect(fm.trust).toBeUndefined();
-    expect(fm.effectiveStage).toBeUndefined();
+    expect(fm["trust"]).toBeUndefined();
+    expect(fm["effectiveStage"]).toBeUndefined();
   });
 
   it("mission show also derives read-time trust", async () => {
@@ -1760,9 +1760,9 @@ describe("rig scope create regression-lock (OPR.0.4.1.6 FR-3)", () => {
     const r = await run(["slice", "create", "release-0.3.2", "new-feature", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
     const fm = readFrontmatter(path.join(substrate.missionsRoot, "release-0.3.2", "slices", "02-new-feature", "SPEC.md"));
-    expect(fm.id).toBe("OPR.0.3.2.2");
-    expect(fm.stage).toBe("wip");
-    expect(String(fm.verified)).toMatch(WELL_FORMED_VERIFIED);
+    expect(fm["id"]).toBe("OPR.0.3.2.2");
+    expect(fm["stage"]).toBe("wip");
+    expect(String(fm["verified"])).toMatch(WELL_FORMED_VERIFIED);
   });
 
   // Requirement 4 — new scaffolds author the CURRENT node filename. Pinned explicitly rather than
@@ -1786,10 +1786,10 @@ describe("rig scope create regression-lock (OPR.0.4.1.6 FR-3)", () => {
     const r = await run(["mission", "create", "release-0.5.0", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
     const fm = readFrontmatter(path.join(substrate.missionsRoot, "release-0.5.0", "SPEC.md"));
-    expect(typeof fm.id).toBe("string");
-    expect((fm.id as string).length).toBeGreaterThan(0);
-    expect(fm.stage).toBe("wip");
-    expect(String(fm.verified)).toMatch(WELL_FORMED_VERIFIED);
+    expect(typeof fm["id"]).toBe("string");
+    expect((fm["id"] as string).length).toBeGreaterThan(0);
+    expect(fm["stage"]).toBe("wip");
+    expect(String(fm["verified"])).toMatch(WELL_FORMED_VERIFIED);
   });
 });
 
@@ -1854,13 +1854,13 @@ describe("scope create dependency identity", () => {
     const result = await run(["mission", "create", "release-1.2.3", "--no-notes", "--depends-on", "OPR.0.3.2"], missionsRoot);
     expect(result.exitCode).toBe(0);
     const fm = readFrontmatter(path.join(missionsRoot, "release-1.2.3", "SPEC.md"));
-    expect(fm.depends_on).toEqual(["OPR.0.3.2"]);
+    expect(fm["depends_on"]).toEqual(["OPR.0.3.2"]);
   });
 
   it("still creates a slice with a sibling dependency", async () => {
     const result = await run(["slice", "create", "release-0.3.2", "next", "--depends-on", "OPR.0.3.2.1"], missionsRoot);
     expect(result.exitCode).toBe(0);
     const fm = readFrontmatter(path.join(missionsRoot, "release-0.3.2", "slices", "02-next", "SPEC.md"));
-    expect(fm.depends_on).toEqual(["OPR.0.3.2.1"]);
+    expect(fm["depends_on"]).toEqual(["OPR.0.3.2.1"]);
   });
 });

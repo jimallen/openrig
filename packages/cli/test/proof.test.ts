@@ -137,10 +137,10 @@ describe("rig proof add (fs-level, temp workspace)", () => {
     const content = fs.readFileSync(target, "utf8");
     const fm = content.split("---")[1]!;
     const parsed = YAML.parse(fm) as Record<string, unknown>;
-    expect(parsed.slice).toBe("OPR.X.19");
-    expect(parsed.candidate_sha).toBe("abc1234");
-    expect(parsed.artifact_type).toBe("qa");
-    expect(parsed.verdict).toBe("CLEAR");
+    expect(parsed["slice"]).toBe("OPR.X.19");
+    expect(parsed["candidate_sha"]).toBe("abc1234");
+    expect(parsed["artifact_type"]).toBe("qa");
+    expect(parsed["verdict"]).toBe("CLEAR");
     expect(content).toContain("evidence body");
     expect(logs.join("\n")).toContain("Parsed C1 header");
     expect(process.exitCode).toBeUndefined();

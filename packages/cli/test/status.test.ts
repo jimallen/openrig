@@ -166,8 +166,8 @@ describe("rig status", () => {
     }
 
     it("surfaces daemon port + kernel readiness (distinct from daemon health) + effective workspace root with its source", async () => {
-      const prev = process.env.OPENRIG_WORKSPACE_ROOT;
-      delete process.env.OPENRIG_WORKSPACE_ROOT; // not env-overridden in this case
+      const prev = process.env["OPENRIG_WORKSPACE_ROOT"];
+      delete process.env["OPENRIG_WORKSPACE_ROOT"]; // not env-overridden in this case
       try {
         const program = new Command();
         program.addCommand(statusCommand(statusDeps()));
@@ -180,8 +180,8 @@ describe("rig status", () => {
         // (host-independent: a host may legitimately carry a file-level override).
         expect(output).toMatch(/Workspace root: .+ \((default|override via (env|file))\)/);
       } finally {
-        if (prev === undefined) delete process.env.OPENRIG_WORKSPACE_ROOT;
-        else process.env.OPENRIG_WORKSPACE_ROOT = prev;
+        if (prev === undefined) delete process.env["OPENRIG_WORKSPACE_ROOT"];
+        else process.env["OPENRIG_WORKSPACE_ROOT"] = prev;
       }
     });
 
@@ -213,8 +213,8 @@ describe("rig status", () => {
     });
 
     it("marks the workspace root as an override when OPENRIG_WORKSPACE_ROOT is set", async () => {
-      const prev = process.env.OPENRIG_WORKSPACE_ROOT;
-      process.env.OPENRIG_WORKSPACE_ROOT = process.cwd(); // a real existing dir
+      const prev = process.env["OPENRIG_WORKSPACE_ROOT"];
+      process.env["OPENRIG_WORKSPACE_ROOT"] = process.cwd(); // a real existing dir
       try {
         const program = new Command();
         program.addCommand(statusCommand(statusDeps()));
@@ -222,8 +222,8 @@ describe("rig status", () => {
         const output = logs.join("\n");
         expect(output).toContain(`Workspace root: ${process.cwd()} (override via env)`);
       } finally {
-        if (prev === undefined) delete process.env.OPENRIG_WORKSPACE_ROOT;
-        else process.env.OPENRIG_WORKSPACE_ROOT = prev;
+        if (prev === undefined) delete process.env["OPENRIG_WORKSPACE_ROOT"];
+        else process.env["OPENRIG_WORKSPACE_ROOT"] = prev;
       }
     });
   });

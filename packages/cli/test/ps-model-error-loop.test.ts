@@ -54,7 +54,7 @@ const NODES = [node("lab.looping", { modelErrorLoop: LOOP }), node("lab.loopheld
 describe("OF-286: rig ps marks a seat looping on model errors", () => {
   let server: http.Server; let port: number; let savedSessionName: string | undefined;
   beforeAll(async () => {
-    savedSessionName = process.env.OPENRIG_SESSION_NAME; delete process.env.OPENRIG_SESSION_NAME;
+    savedSessionName = process.env["OPENRIG_SESSION_NAME"]; delete process.env["OPENRIG_SESSION_NAME"];
     server = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       if (req.url?.match(/^\/api\/rigs\/rig-p\/nodes/)) res.end(JSON.stringify(NODES));
@@ -64,7 +64,7 @@ describe("OF-286: rig ps marks a seat looping on model errors", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = (server.address() as { port: number }).port;
   });
-  afterAll(() => { server.close(); if (savedSessionName !== undefined) process.env.OPENRIG_SESSION_NAME = savedSessionName; });
+  afterAll(() => { server.close(); if (savedSessionName !== undefined) process.env["OPENRIG_SESSION_NAME"] = savedSessionName; });
 
   function cmd(): Command {
     const deps: StatusDeps = {
@@ -101,7 +101,7 @@ describe("OF-286: rig ps marks a seat looping on model errors", () => {
     const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; modelErrorLoop?: unknown; agentActivity: Record<string, string> }>;
     const looping = nodes.find((n) => n.canonicalSessionName === "lab-looping@q-rig")!;
     expect(looping.modelErrorLoop).toEqual(LOOP);
-    expect(looping.agentActivity.state).toBe("running");
+    expect(looping.agentActivity["state"]).toBe("running");
     expect(looping.agentActivity).toHaveProperty("reason", "auto_retry"); // the compact row treats the loop as attention, as the daemon's ATTN count does
     expect("reason" in (nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!.agentActivity)).toBe(false);
     expect("modelErrorLoop" in nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!).toBe(false);

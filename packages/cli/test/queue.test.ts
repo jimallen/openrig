@@ -133,12 +133,12 @@ describe("rig queue CLI", () => {
       const body = create!.body as Record<string, unknown>;
       // P21 I3 reconcile: no body identity claim — the daemon derives the source from the header, and
       // the forged --source is DROPPED (not forwarded). The destination is the TARGET, a legit body field.
-      expect(body.sourceSession).toBeUndefined();
-      expect(body.destinationSession).toBe("bob@rig");
-      expect(body.body).toBe("do thing");
+      expect(body["sourceSession"]).toBeUndefined();
+      expect(body["destinationSession"]).toBe("bob@rig");
+      expect(body["body"]).toBe("do thing");
       // R1: commander's --no-nudge sets opts.nudge to true by default.
       // The CLI sends nudge: true, and the daemon treats nudge !== false as nudging.
-      expect(body.nudge).toBe(true);
+      expect(body["nudge"]).toBe(true);
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -180,8 +180,8 @@ describe("rig queue CLI", () => {
       "--destination", "bob@rig", "--body", "external work", "--summary", "External work", "--json"]);
     expect(process.exitCode).toBeUndefined();
     const body = calls.find(c => c.path === "/api/queue/create")?.body as Record<string, unknown>;
-    expect(body.sourceSession).toBe("external@rig");
-    expect(body.destinationSession).toBe("bob@rig");
+    expect(body["sourceSession"]).toBe("external@rig");
+    expect(body["destinationSession"]).toBe("bob@rig");
   });
 
   it("create still requires a source when neither the managed env nor explicit claim is supplied", async () => {
@@ -205,7 +205,7 @@ describe("rig queue CLI", () => {
       "--destination", "bob@rig", "--body", "legacy work", "--summary", "Legacy work", "--json"]);
     expect(process.exitCode).toBeUndefined();
     const body = calls.find(c => c.path === "/api/queue/create")?.body as Record<string, unknown>;
-    expect(body.sourceSession).toBeUndefined();
+    expect(body["sourceSession"]).toBeUndefined();
   });
 
   it("create --human-questions-file sends the parsed questions; unreadable JSON is refused before any request", async () => {
@@ -646,7 +646,7 @@ describe("rig queue CLI", () => {
       expect((calls.find((c) => c.path === "/api/queue/create")!.body as { nudge: boolean }).nudge).toBe(false);
       const out = JSON.parse(logs.at(-1)!) as { delivery: Record<string, unknown> };
       expect(out.delivery).toMatchObject({ receiptSource: "terminal", outcome: "not-requested", claim: { observed: false } });
-      expect(out.delivery.detail).toBe("The qitem is saved. No terminal wake was requested (--no-nudge). No claim observed yet. This is not a failed handoff.");
+      expect(out.delivery["detail"]).toBe("The qitem is saved. No terminal wake was requested (--no-nudge). No claim observed yet. This is not a failed handoff.");
       expect(calls.filter((call) => call.method === "GET" && call.path === `/api/queue/${id}`)).toHaveLength(1);
     });
 
@@ -939,10 +939,10 @@ describe("rig queue CLI", () => {
         const create = calls.find((c) => c.path === "/api/queue/create");
         expect(create, "expected POST /api/queue/create to fire").toBeDefined();
         const body = create!.body as Record<string, unknown>;
-        expect(body.body).toBe(content);
+        expect(body["body"]).toBe(content);
         // Discriminator: the backtick fence survived intact, proving the
         // shell-substitution class never touched the content.
-        expect((body.body as string)).toMatch(/```bash[\s\S]*?```/);
+        expect((body["body"] as string)).toMatch(/```bash[\s\S]*?```/);
       } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
       }
@@ -1300,9 +1300,9 @@ describe("rig queue CLI", () => {
       const body = call!.body as Record<string, unknown>;
       // P21 I3 reconcile: no body identity claim — the daemon derives fromSession from the header, and
       // the forged --from is DROPPED. toSession is the TARGET, a legit body field.
-      expect(body.fromSession).toBeUndefined();
-      expect(body.toSession).toBe("carol@rig");
-      expect(body.body).toBe("carol's piece");
+      expect(body["fromSession"]).toBeUndefined();
+      expect(body["toSession"]).toBe("carol@rig");
+      expect(body["body"]).toBe("carol's piece");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1386,7 +1386,7 @@ describe("rig queue CLI", () => {
       expect(call).toBeDefined();
       // P21 I3 reconcile: the claimant is NOT a body claim — the daemon derives it from the
       // X-OpenRig-Session header (env present ⇒ pre-check passes ⇒ POST fires). No forgeable body field.
-      expect((call!.body as Record<string, unknown>).destinationSession).toBeUndefined();
+      expect((call!.body as Record<string, unknown>)["destinationSession"]).toBeUndefined();
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1417,7 +1417,7 @@ describe("rig queue CLI", () => {
       const call = calls.find((c) => c.path === "/api/queue/qitem-x/update");
       expect(call).toBeDefined();
       // P21 I3 reconcile: the actor is NOT a body claim — the daemon derives it from the header.
-      expect((call!.body as Record<string, unknown>).actorSession).toBeUndefined();
+      expect((call!.body as Record<string, unknown>)["actorSession"]).toBeUndefined();
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1447,7 +1447,7 @@ describe("rig queue CLI", () => {
       const call = calls.find((c) => c.path === "/api/queue/qitem-x/handoff");
       expect(call).toBeDefined();
       // P21 I3 reconcile: the handing-off seat is NOT a body claim — the daemon derives it from the header.
-      expect((call!.body as Record<string, unknown>).fromSession).toBeUndefined();
+      expect((call!.body as Record<string, unknown>)["fromSession"]).toBeUndefined();
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1587,8 +1587,8 @@ describe("rig queue CLI", () => {
   });
 
   it("list -a includes history (no activeOnly param)", async () => {
-    const saved = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = "dev1@my-rig";
+    const saved = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = "dev1@my-rig";
     try {
       const { deps, calls } = makeDeps();
       const program = createProgram({ queueDeps: deps });
@@ -1600,14 +1600,14 @@ describe("rig queue CLI", () => {
       expect(call!.path).toContain("rig=my-rig");
       expect(call!.path).toContain("compact=1");
     } finally {
-      if (saved === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = saved;
+      if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = saved;
     }
   });
 
   it("list -A is cross-rig (no rig param)", async () => {
-    const saved = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = "dev1@my-rig";
+    const saved = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = "dev1@my-rig";
     try {
       const { deps, calls } = makeDeps();
       const program = createProgram({ queueDeps: deps });
@@ -1619,8 +1619,8 @@ describe("rig queue CLI", () => {
       expect(call!.path).toContain("activeOnly=1");
       expect(call!.path).toContain("compact=1");
     } finally {
-      if (saved === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = saved;
+      if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = saved;
     }
   });
 
@@ -1638,8 +1638,8 @@ describe("rig queue CLI", () => {
   });
 
   it("list with --destination does not inject implicit rig scope", async () => {
-    const saved = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = "my-seat@my-rig";
+    const saved = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = "my-seat@my-rig";
     try {
       const { deps, calls } = makeDeps();
       const program = createProgram({ queueDeps: deps });
@@ -1652,8 +1652,8 @@ describe("rig queue CLI", () => {
       expect(call!.path).not.toContain("rig=");
       expect(call!.path).not.toContain("as=");
     } finally {
-      if (saved === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = saved;
+      if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = saved;
     }
   });
 
@@ -1677,8 +1677,8 @@ describe("rig queue CLI", () => {
   });
 
   it("list --mine scopes to caller session", async () => {
-    const saved = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = "dev1-driver@openrig-delivery";
+    const saved = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = "dev1-driver@openrig-delivery";
     try {
       const { deps, calls } = makeDeps();
       const program = createProgram({ queueDeps: deps });
@@ -1689,14 +1689,14 @@ describe("rig queue CLI", () => {
       expect(call!.path).toContain("as=dev1-driver%40openrig-delivery");
       expect(call!.path).not.toContain("rig=");
     } finally {
-      if (saved === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = saved;
+      if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = saved;
     }
   });
 
   it("S4b RED: list --owned scopes only to rows whose destination is the caller", async () => {
-    const saved = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = "dev1-driver@openrig-delivery";
+    const saved = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = "dev1-driver@openrig-delivery";
     try {
       const { deps, calls } = makeDeps();
       const program = createProgram({ queueDeps: deps });
@@ -1709,8 +1709,8 @@ describe("rig queue CLI", () => {
       expect(call!.path).not.toContain("sourceSession=");
       expect(call!.path).not.toContain("rig=");
     } finally {
-      if (saved === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = saved;
+      if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = saved;
     }
   });
 
@@ -1739,8 +1739,8 @@ describe("rig queue CLI", () => {
   });
 
   it("list default injects rig=<rigName> + activeOnly=1 + compact=1", async () => {
-    const saved = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = "dev1-driver@openrig-delivery";
+    const saved = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = "dev1-driver@openrig-delivery";
     try {
       const { deps, calls } = makeDeps();
       const program = createProgram({ queueDeps: deps });
@@ -1753,8 +1753,8 @@ describe("rig queue CLI", () => {
       expect(call!.path).toContain("compact=1");
       expect(call!.path).not.toContain("as=");
     } finally {
-      if (saved === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = saved;
+      if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = saved;
     }
   });
 
@@ -2023,7 +2023,7 @@ describe("rig queue CLI", () => {
       });
       const post = calls.find((c) => c.path === "/api/queue/create");
       expect(post, "create should POST after consuming stdin").toBeDefined();
-      expect((post!.body as Record<string, unknown>).body).toBe(DISCRIMINATOR);
+      expect((post!.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
     });
 
     // ── GENUINE RED ×4: --body-file exact POST body.
@@ -2046,7 +2046,7 @@ describe("rig queue CLI", () => {
           }
           const post = calls.find((c) => v.pathMatch(c.path));
           expect(post, `${v.name} should POST the file body`).toBeDefined();
-          expect((post!.body as Record<string, unknown>).body).toBe(DISCRIMINATOR);
+          expect((post!.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
         } finally {
           fs.rmSync(tmp, { recursive: true, force: true });
         }
@@ -2069,7 +2069,7 @@ describe("rig queue CLI", () => {
         const post = calls.find((c) => v.pathMatch(c.path));
         expect(post, `${v.name} should POST after consuming stdin`).toBeDefined();
         // Today this is the literal "-" (bodyBytes:1) — the exact silent-dash bug.
-        expect((post!.body as Record<string, unknown>).body).toBe(DISCRIMINATOR);
+        expect((post!.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
       });
     }
 
@@ -2097,7 +2097,7 @@ describe("rig queue CLI", () => {
         }
         const post = calls.find((c) => v.pathMatch(c.path));
         expect(post, `${v.name} should still POST with the source-body default`).toBeDefined();
-        expect((post!.body as Record<string, unknown>).body).toBeUndefined();
+        expect((post!.body as Record<string, unknown>)["body"]).toBeUndefined();
       });
     }
 

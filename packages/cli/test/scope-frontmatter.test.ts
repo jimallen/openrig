@@ -64,25 +64,25 @@ describe("FR-5 — create writes the 2 mandatory frontmatter fields (stage + ver
   it("slice create README carries both stage and a provenance-bearing verified", async () => {
     const r = await run(["slice", "create", "release-0.4.0", "fm-slice", "--json"], env.missionsRoot);
     const fm = readFrontmatter(path.join((JSON.parse(r.stdout) as { slice: { path: string } }).slice.path, "SPEC.md"));
-    expect(typeof fm.stage).toBe("string");
-    expect(typeof fm.verified).toBe("string");
-    expect(String(fm.verified)).toMatch(VERIFIED_RE);
+    expect(typeof fm["stage"]).toBe("string");
+    expect(typeof fm["verified"]).toBe("string");
+    expect(String(fm["verified"])).toMatch(VERIFIED_RE);
   });
 
   it("mission create README carries both stage and a provenance-bearing verified", async () => {
     const r = await run(["mission", "create", "release-0.5.0", "--json"], env.missionsRoot);
     const fm = readFrontmatter(path.join((JSON.parse(r.stdout) as { mission: { path: string } }).mission.path, "SPEC.md"));
-    expect(typeof fm.stage).toBe("string");
-    expect(typeof fm.verified).toBe("string");
-    expect(String(fm.verified)).toMatch(VERIFIED_RE);
+    expect(typeof fm["stage"]).toBe("string");
+    expect(typeof fm["verified"]).toBe("string");
+    expect(String(fm["verified"])).toMatch(VERIFIED_RE);
   });
 
   it("readme-only slice still carries stage + verified alongside the progress_rail marker", async () => {
     const r = await run(["slice", "create", "release-0.4.0", "fm-readme-only", "--readme-only", "--json"], env.missionsRoot);
     const readmePath = path.join((JSON.parse(r.stdout) as { slice: { path: string } }).slice.path, "SPEC.md");
     const fm = readFrontmatter(readmePath);
-    expect(fm.progress_rail).toBe("readme-only");
-    expect(typeof fm.verified).toBe("string");
-    expect(String(fm.verified)).toMatch(VERIFIED_RE);
+    expect(fm["progress_rail"]).toBe("readme-only");
+    expect(typeof fm["verified"]).toBe("string");
+    expect(String(fm["verified"])).toMatch(VERIFIED_RE);
   });
 });

@@ -156,8 +156,8 @@ describe("Requirements CLI", () => {
   // T10: all requirements met -> exit 0
   it("all requirements met returns exit 0", async () => {
     // Override plan response to have all installed
-    const orig = planResponse.stages;
-    planResponse.stages = [
+    const orig = planResponse["stages"];
+    planResponse["stages"] = [
       { stage: "probe_requirements", status: "ok", detail: {
         probed: 1,
         results: [{ name: "git", kind: "cli_tool", status: "installed", detectedPath: "/usr/bin/git" }],
@@ -169,7 +169,7 @@ describe("Requirements CLI", () => {
     });
     expect(exitCode).toBeUndefined(); // no exitCode set = 0
 
-    planResponse.stages = orig; // restore
+    planResponse["stages"] = orig; // restore
   });
 
   // T11: some missing -> exit 1

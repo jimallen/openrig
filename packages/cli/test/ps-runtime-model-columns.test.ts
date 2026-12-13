@@ -58,13 +58,13 @@ describe("rig ps — runtime + declared model", () => {
 
   it("RED: the compact PROJECTION carries runtime and model (node-inventory has both; ps dropped them)", () => {
     const compact = must(compactNodeProjection([node({ runtime: "codex", model: "gpt-5.6-sol" })])[0], "the projected row");
-    expect(compact.runtime).toBe("codex");
-    expect(compact.model).toBe("gpt-5.6-sol");
+    expect(compact["runtime"]).toBe("codex");
+    expect(compact["model"]).toBe("gpt-5.6-sol");
   });
 
   it("RED: a claude-code seat with no declared model still projects its runtime", () => {
     const compact = must(compactNodeProjection([node()])[0], "the projected row");
-    expect(compact.runtime).toBe("claude-code");
-    expect(compact.model).toBeNull();
+    expect(compact["runtime"]).toBe("claude-code");
+    expect(compact["model"]).toBeNull();
   });
 });

@@ -146,7 +146,7 @@ describe("rig ps --host HTTP", () => {
     });
     expect(client._calls.length).toBeGreaterThanOrEqual(1);
     expect(client._calls[0]!.path).toContain("/api/ps");
-    expect(client._calls[0]!.headers?.Authorization).toBeUndefined();
+    expect(client._calls[0]!.headers?.["Authorization"]).toBeUndefined();
   });
 
   it("--nodes calls /api/rigs/:rigId/nodes with no Authorization header", async () => {
@@ -169,7 +169,7 @@ describe("rig ps --host HTTP", () => {
     });
     const nodesCalls = client._calls.filter((c) => c.path.includes("/nodes"));
     expect(nodesCalls.length).toBe(1);
-    expect(nodesCalls[0]!.headers?.Authorization).toBeUndefined();
+    expect(nodesCalls[0]!.headers?.["Authorization"]).toBeUndefined();
   });
 
   it("no token anywhere => the request still goes out, with no Authorization (workspaces-06u5)", async () => {
@@ -185,7 +185,7 @@ describe("rig ps --host HTTP", () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--json"]);
     });
     expect(client._calls.length).toBeGreaterThan(0);
-    for (const call of client._calls) expect(call.headers?.Authorization).toBeUndefined();
+    for (const call of client._calls) expect(call.headers?.["Authorization"]).toBeUndefined();
   });
 
   it("--summary returns summary object", async () => {

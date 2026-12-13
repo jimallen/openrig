@@ -155,7 +155,7 @@ body
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBe(1);
     const out = JSON.parse(logs.join("")) as { sites: Array<Record<string, unknown>> };
-    expect(String(out.sites[0]!.invalid)).toContain("path traversal (..) is not allowed");
+    expect(String(out.sites[0]!["invalid"])).toContain("path traversal (..) is not allowed");
   });
 
   it("r2 HIGH-2: current on a VALID full-bypass custom shows WHAT WOULD APPLY (target, surface, posture, content-resolution)", async () => {
@@ -167,7 +167,7 @@ body
     const out = JSON.parse(logs.join("")) as { sites: Array<{ attachment?: Record<string, unknown>; applies?: string }> };
     const rig = out.sites[0]!;
     expect(rig.attachment).toMatchObject({ origin: "custom", surface: "flag", launchPosture: "full_bypass", contentResolved: true });
-    expect(String(rig.attachment!.resolvedTarget)).toContain("custom.policy.md");
+    expect(String(rig.attachment!["resolvedTarget"])).toContain("custom.policy.md");
   });
 
   it("r2 HIGH-2: current on a MISSING custom file SURFACES the advisory-floor result (visible, exit 0 — unresolved is not a defect)", async () => {
@@ -184,7 +184,7 @@ body
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBe(1);
     const out = JSON.parse(logs.join("")) as { sites: Array<Record<string, unknown>> };
-    expect(String(out.sites[0]!.invalid)).toContain("must be a non-empty string ref");
+    expect(String(out.sites[0]!["invalid"])).toContain("must be a non-empty string ref");
   });
 
   it("r2 round 3: a PRESENT non-string member value surfaces as ITS OWN site defect, never silently omitted", async () => {
@@ -193,8 +193,8 @@ body
     expect(exitCode).toBe(1);
     const out = JSON.parse(logs.join("")) as { sites: Array<Record<string, unknown>> };
     expect(out.sites).toHaveLength(2);
-    expect(String(out.sites[1]!.site)).toContain("dev.qa");
-    expect(String(out.sites[1]!.invalid)).toContain("must be a non-empty string ref");
+    expect(String(out.sites[1]!["site"])).toContain("dev.qa");
+    expect(String(out.sites[1]!["invalid"])).toContain("must be a non-empty string ref");
   });
 
   it("r2 round 3: list --spec surfaces a present non-string as INVALID in the custom set", async () => {
@@ -202,7 +202,7 @@ body
     const { logs } = await runCapture(["policy", "list", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     const out = JSON.parse(logs.join("")) as { custom: Array<Record<string, unknown>> };
     expect(out.custom).toHaveLength(1);
-    expect(String(out.custom[0]!.invalid)).toContain("must be a non-empty string ref");
+    expect(String(out.custom[0]!["invalid"])).toContain("must be a non-empty string ref");
   });
 
   it("current reports member-level overrides per site (member > rig)", async () => {
@@ -210,8 +210,8 @@ body
     const { logs } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     const out = JSON.parse(logs.join("")) as { sites: Array<Record<string, unknown>> };
     expect(out.sites).toHaveLength(2);
-    expect(String(out.sites[1]!.site)).toContain("dev.qa");
-    expect((out.sites[1]!.attachment as Record<string, unknown>).launchPosture).toBe("full_bypass");
+    expect(String(out.sites[1]!["site"])).toContain("dev.qa");
+    expect((out.sites[1]!["attachment"] as Record<string, unknown>)["launchPosture"]).toBe("full_bypass");
   });
 
   it("apply 'none' records the deliberate choice and current names it as chosen absence", async () => {

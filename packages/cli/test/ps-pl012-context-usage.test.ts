@@ -90,8 +90,8 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
   let savedSessionName: string | undefined;
 
   beforeAll(async () => {
-    savedSessionName = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_SESSION_NAME;
+    savedSessionName = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     nodesByRig = {};
     server = http.createServer((req, res) => {
       const m = req.url?.match(/^\/api\/rigs\/([^/]+)\/nodes(?:\?.*)?$/);
@@ -111,7 +111,7 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
   });
   afterAll(() => {
     server.close();
-    if (savedSessionName !== undefined) process.env.OPENRIG_SESSION_NAME = savedSessionName;
+    if (savedSessionName !== undefined) process.env["OPENRIG_SESSION_NAME"] = savedSessionName;
   });
 
   function makeCmd(): Command {

@@ -669,7 +669,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           const result = await daemon.run(args(daemon.home), undefined, {
             json: false,
             env: {
-              PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
+              PATH: `${fakeBin}:${process.env["PATH"] ?? ""}`,
             },
           });
           expect(result.exit).toBe(1);

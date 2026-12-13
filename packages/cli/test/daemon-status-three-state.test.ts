@@ -41,23 +41,23 @@ const REFUSED: LifecycleDeps["fetch"] = () => {
 
 describe("3-state daemon status (C3 semantics: DOWN on positive evidence only)", () => {
   it("env-URL path: probe TIMEOUT is UNVERIFIED, never stopped", async () => {
-    process.env.OPENRIG_URL = "http://127.0.0.1:7433";
+    process.env["OPENRIG_URL"] = "http://127.0.0.1:7433";
     try {
       const s = await getDaemonStatus(baseDeps({ fetch: HANG }));
       expect(s.state).toBe("unverified");
       expect(s.state).not.toBe("stopped");
     } finally {
-      delete process.env.OPENRIG_URL;
+      delete process.env["OPENRIG_URL"];
     }
   });
 
   it("env-URL path: connection REFUSED is stopped (positive evidence)", async () => {
-    process.env.OPENRIG_URL = "http://127.0.0.1:7433";
+    process.env["OPENRIG_URL"] = "http://127.0.0.1:7433";
     try {
       const s = await getDaemonStatus(baseDeps({ fetch: REFUSED }));
       expect(s.state).toBe("stopped");
     } finally {
-      delete process.env.OPENRIG_URL;
+      delete process.env["OPENRIG_URL"];
     }
   });
 

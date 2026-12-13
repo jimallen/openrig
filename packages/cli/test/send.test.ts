@@ -382,8 +382,8 @@ describe("Send CLI", () => {
     expect(exitCode).toBeFalsy(); // DELIVERED, not refused
     expect(lastSent()).not.toBeNull(); // dispatch reached the wire
     // Honest label on the rendered envelope; NO forged actor identity on the record.
-    expect(must(lastSent(), "send body").text).toContain("From: <unknown sender>");
-    expect(must(lastSent(), "send body").actorSession).toBeNull();
+    expect(must(lastSent(), "send body")["text"]).toContain("From: <unknown sender>");
+    expect(must(lastSent(), "send body")["actorSession"]).toBeNull();
   });
 
   // workspaces-o9o.34: on the far host of an ssh relay, a SHELL's send carries the shell's own label and host (set by the relay), never this
@@ -402,26 +402,26 @@ describe("Send CLI", () => {
       relay("near-operator");
       const { exitCode } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]); });
       expect(exitCode).toBeFalsy();
-      expect(String(body().text).split("\n")[0]).toBe("From: near-operator");
-      expect(body().origin).toEqual({ host: "laptop-1", sender: "unknown" });
-      expect(String(body().text)).not.toContain("far-operator");
-      expect(body().actorSession).toBeNull();
+      expect(String(body()["text"]).split("\n")[0]).toBe("From: near-operator");
+      expect(body()["origin"]).toEqual({ host: "laptop-1", sender: "unknown" });
+      expect(String(body()["text"])).not.toContain("far-operator");
+      expect(body()["actorSession"]).toBeNull();
     });
 
     it("a relayed shell with no label is the no-sender marker, never this host's operator", async () => {
       vi.stubEnv("OPENRIG_SESSION_NAME", "");
       relay(undefined);
       await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]); });
-      expect(String(body().text)).not.toContain("far-operator");
-      expect(String(body().text).split("\n")[0]).toBe("From: <unknown sender>");
-      expect(body().origin).toEqual({ host: "laptop-1", sender: "unknown" });
+      expect(String(body()["text"])).not.toContain("far-operator");
+      expect(String(body()["text"]).split("\n")[0]).toBe("From: <unknown sender>");
+      expect(body()["origin"]).toEqual({ host: "laptop-1", sender: "unknown" });
     });
 
     it("a seat identity wins: the relay env is ignored", async () => {
       vi.stubEnv("OPENRIG_SESSION_NAME", "sender@my-rig");
       relay("near-operator");
       await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]); });
-      expect(String(body().text).split("\n")[0]).toBe("From: sender@my-rig");
+      expect(String(body()["text"]).split("\n")[0]).toBe("From: sender@my-rig");
       expect(body()).not.toHaveProperty("origin");
     });
 
@@ -429,7 +429,7 @@ describe("Send CLI", () => {
       vi.stubEnv("OPENRIG_SESSION_NAME", "");
       relay("near-operator");
       await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello", "--raw"]); });
-      expect(body().text).toBe("hello");
+      expect(body()["text"]).toBe("hello");
       expect(body()).not.toHaveProperty("origin");
     });
 
@@ -437,7 +437,7 @@ describe("Send CLI", () => {
       vi.stubEnv("OPENRIG_SESSION_NAME", "");
       relay("near-operator", "bad host; x");
       await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]); });
-      expect(String(body().text).split("\n")[0]).toBe("From: far-operator");
+      expect(String(body()["text"]).split("\n")[0]).toBe("From: far-operator");
       expect(body()).not.toHaveProperty("origin");
     });
   });
@@ -452,10 +452,10 @@ describe("Send CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello world"]);
     });
     expect(exitCode).toBeFalsy();
-    const text = String(must(lastSent(), "send body").text);
+    const text = String(must(lastSent(), "send body")["text"]);
     expect(text).toContain("From: operator-jim@kernel");
     expect(text).not.toContain("<unknown sender>");
-    expect(must(lastSent(), "send body").actorSession).toBeNull();
+    expect(must(lastSent(), "send body")["actorSession"]).toBeNull();
   });
 
   it("OF-196: a padded operator seat name renders trimmed, so the reply hint names a seat", async () => {
@@ -465,7 +465,7 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello world"]);
     });
-    const text = String(must(lastSent(), "send body").text);
+    const text = String(must(lastSent(), "send body")["text"]);
     expect(text).toContain("From: operator-jim@kernel\nTo:");
     expect(text).toContain('↩ Reply: rig send operator-jim@kernel \'...\'');
   });
@@ -475,7 +475,7 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello world"]);
     });
-    expect(String(must(lastSent(), "send body").text)).toContain("From: sender@my-rig");
+    expect(String(must(lastSent(), "send body")["text"])).toContain("From: sender@my-rig");
   });
 
   it("OF-196: with no operator seat name set an env-less send still reads <unknown sender>", async () => {
@@ -485,7 +485,7 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello world"]);
     });
-    expect(String(must(lastSent(), "send body").text)).toContain("From: <unknown sender>");
+    expect(String(must(lastSent(), "send body")["text"])).toContain("From: <unknown sender>");
   });
 
   it("hc-w41: a plain send waits out an answer that takes longer than the client's 5 s read default (hc's started-window), not 'UNCONFIRMED'", async () => {
@@ -1089,17 +1089,17 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "/compact", "--raw"]);
     });
-    expect(lastSent()?.text).toBe("/compact");
-    expect(String(lastSent()?.text)).not.toContain("To: dev-impl@my-rig");
-    expect(String(lastSent()?.text)).not.toContain("↩ Reply");
+    expect(lastSent()?.["text"]).toBe("/compact");
+    expect(String(lastSent()?.["text"])).not.toContain("To: dev-impl@my-rig");
+    expect(String(lastSent()?.["text"])).not.toContain("↩ Reply");
   });
 
   it("default send (no --raw) wraps the From/To messaging envelope", async () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
     });
-    expect(String(lastSent()?.text)).toContain("To: dev-impl@my-rig");
-    expect(String(lastSent()?.text)).toContain("---\nhello\n---");
+    expect(String(lastSent()?.["text"])).toContain("To: dev-impl@my-rig");
+    expect(String(lastSent()?.["text"])).toContain("---\nhello\n---");
   });
 
   // P21 I4 (specimen-5 security fix, REVERSES ba41fea2): --from is DEPRECATED + IGNORED. The rendered
@@ -1113,9 +1113,9 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello", "--from", "orch-lead@rig-a"]);
       });
-      expect(String(lastSent()?.text)).toContain("From: seat@my-rig");
-      expect(String(lastSent()?.text)).not.toContain("orch-lead@rig-a"); // the forged origin never renders
-      expect(lastSent()?.actorSession).toBe("seat@my-rig");
+      expect(String(lastSent()?.["text"])).toContain("From: seat@my-rig");
+      expect(String(lastSent()?.["text"])).not.toContain("orch-lead@rig-a"); // the forged origin never renders
+      expect(lastSent()?.["actorSession"]).toBe("seat@my-rig");
     } finally {
       vi.unstubAllEnvs();
     }
@@ -1125,9 +1125,9 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "1", "--dangerously-interact", "--reason", "unblock stuck prompt"]);
     });
-    expect(lastSent()?.dangerouslyInteract).toBe(true);
-    expect(lastSent()?.reason).toBe("unblock stuck prompt");
-    expect(lastSent()?.text).toBe("1"); // implies --raw: no envelope
+    expect(lastSent()?.["dangerouslyInteract"]).toBe(true);
+    expect(lastSent()?.["reason"]).toBe("unblock stuck prompt");
+    expect(lastSent()?.["text"]).toBe("1"); // implies --raw: no envelope
     expect("actorSession" in (lastSendBody ?? {})).toBe(true);
   });
 
@@ -1135,8 +1135,8 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "\r", "--dangerously-interact", "--reason", "select prompt"]);
     });
-    expect(lastSent()?.text).toBe("\r");
-    expect(lastSent()?.dangerouslyInteract).toBe(true);
+    expect(lastSent()?.["text"]).toBe("\r");
+    expect(lastSent()?.["dangerouslyInteract"]).toBe(true);
   });
 
   it("refuses a bare carriage return without the explicit interaction override", async () => {
@@ -1363,8 +1363,8 @@ describe("Send CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "send", "--to", "dev-impl@my-rig,dev-qa@my-rig", "hello team"]);
     });
     expect(lastSent()).toBeNull(); // NOT the single-seat path
-    expect(lastBody()?.sessions).toEqual(["dev-impl@my-rig", "dev-qa@my-rig"]);
-    expect(lastBody()?.text).toBe("hello team"); // bare — daemon wraps per recipient
+    expect(lastBody()?.["sessions"]).toEqual(["dev-impl@my-rig", "dev-qa@my-rig"]);
+    expect(lastBody()?.["text"]).toBe("hello team"); // bare — daemon wraps per recipient
     const output = logs.join("\n");
     expect(output).toContain("dev-impl@my-rig: sent");
     expect(output).toContain("dev-qa@my-rig: sent");
@@ -1385,18 +1385,18 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "--to", "dev-impl@my-rig", "--to", "dev-qa@my-rig", "hi"]);
     });
-    expect(lastBody()?.sessions).toEqual(["dev-impl@my-rig", "dev-qa@my-rig"]);
+    expect(lastBody()?.["sessions"]).toEqual(["dev-impl@my-rig", "dev-qa@my-rig"]);
     // Non-raw fan-out: the daemon wraps per recipient, so the CLI passes a sender + BARE text.
-    expect(typeof lastBody()?.envelopeSender).toBe("string");
-    expect(String(lastBody()?.text)).not.toContain("To:");
+    expect(typeof lastBody()?.["envelopeSender"]).toBe("string");
+    expect(String(lastBody()?.["text"])).not.toContain("To:");
   });
 
   it("send --pod posts a pod target to /broadcast", async () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "--pod", "dev", "pod message"]);
     });
-    expect(lastBody()?.pod).toBe("dev");
-    expect(lastBody()?.text).toBe("pod message");
+    expect(lastBody()?.["pod"]).toBe("dev");
+    expect(lastBody()?.["text"]).toBe("pod message");
     expect(logs.join("\n")).toContain("2/2 delivered");
   });
 
@@ -1404,7 +1404,7 @@ describe("Send CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "--rig", "my-rig", "rig message"]);
     });
-    expect(lastBody()?.rig).toBe("my-rig");
+    expect(lastBody()?.["rig"]).toBe("my-rig");
     expect(logs.join("\n")).toContain("2/2 delivered");
   });
 
@@ -1625,7 +1625,7 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "--to", "dev-impl@my-rig,dev-qa@my-rig", "/compact", "--raw"]);
     });
-    expect(lastBody()?.text).toBe("/compact");
+    expect(lastBody()?.["text"]).toBe("/compact");
     expect("envelopeSender" in (lastBroadcastBody ?? {})).toBe(false);
   });
 
@@ -1633,9 +1633,9 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "--to", "dev-impl@my-rig,dev-qa@my-rig", "1", "--dangerously-interact", "--reason", "drive stuck prompts"]);
     });
-    expect(lastBody()?.dangerouslyInteract).toBe(true);
-    expect(lastBody()?.reason).toBe("drive stuck prompts");
-    expect(lastBody()?.text).toBe("1");
+    expect(lastBody()?.["dangerouslyInteract"]).toBe(true);
+    expect(lastBody()?.["reason"]).toBe("drive stuck prompts");
+    expect(lastBody()?.["text"]).toBe("1");
     expect("envelopeSender" in (lastBroadcastBody ?? {})).toBe(false);
   });
 
@@ -1672,8 +1672,8 @@ describe("Send CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
     });
     expect(lastBody()).toBeNull();
-    expect(lastSent()?.session).toBe("dev-impl@my-rig");
-    expect(String(lastSent()?.text)).toContain("To: dev-impl@my-rig");
+    expect(lastSent()?.["session"]).toBe("dev-impl@my-rig");
+    expect(String(lastSent()?.["text"])).toContain("To: dev-impl@my-rig");
   });
 
   it("send --help includes rediscovery examples + the new guard flags", () => {
@@ -1751,7 +1751,7 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "body\n", "--raw"]);
       });
-      expect(lastSent()?.text).toBe("body\n");
+      expect(lastSent()?.["text"]).toBe("body\n");
     });
 
     it("reads a real file (no seam): hostile text passes byte for byte, trailing newline kept, no shell involved", async () => {
@@ -1759,7 +1759,7 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", file, "--raw"]);
       });
-      expect(lastSent()?.text).toBe(HOSTILE);
+      expect(lastSent()?.["text"]).toBe(HOSTILE);
     });
 
     it("the default envelope wraps the file text unmodified; a leading --- body is not an option and renders literally", async () => {
@@ -1767,7 +1767,7 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", file]);
       });
-      expect(String(lastSent()?.text)).toContain("\n---\n---\nbody starts with dashes\n---\n↩ Reply");
+      expect(String(lastSent()?.["text"])).toContain("\n---\n---\nbody starts with dashes\n---\n↩ Reply");
     });
 
     it("--file - reads stdin: hostile text passes literally, trailing newline kept", async () => {
@@ -1775,7 +1775,7 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", "-", "--raw"]);
       });
-      expect(lastSent()?.text).toBe(HOSTILE);
+      expect(lastSent()?.["text"]).toBe(HOSTILE);
     });
 
     it("preserves non-ASCII UTF-8 and CRLF exactly", async () => {
@@ -1784,7 +1784,7 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", file, "--raw"]);
       });
-      expect(lastSent()?.text).toBe(text);
+      expect(lastSent()?.["text"]).toBe(text);
     });
 
     it("preserves a leading UTF-8 BOM (bytes in, bytes out)", async () => {
@@ -1793,7 +1793,7 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", file, "--raw"]);
       });
-      expect(lastSent()?.text).toBe(text);
+      expect(lastSent()?.["text"]).toBe(text);
     });
 
     it("rejects a file that is not valid UTF-8 and sends nothing", async () => {
@@ -1875,8 +1875,8 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "--to", "a@my-rig,b@my-rig", "--file", file, "--raw"]);
       });
-      expect(lastBody()?.text).toBe(HOSTILE);
-      expect(lastBody()?.sessions).toEqual(["a@my-rig", "b@my-rig"]);
+      expect(lastBody()?.["text"]).toBe(HOSTILE);
+      expect(lastBody()?.["sessions"]).toEqual(["a@my-rig", "b@my-rig"]);
     });
 
     it("--pod and --rig with --file (stdin) broadcast the exact file text", async () => {
@@ -1884,14 +1884,14 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd(deps).parseAsync(["node", "rig", "send", "--pod", "dev", "--file", "-", "--raw"]);
       });
-      expect(lastBody()?.text).toBe(HOSTILE);
-      expect(lastBody()?.pod).toBe("dev");
+      expect(lastBody()?.["text"]).toBe(HOSTILE);
+      expect(lastBody()?.["pod"]).toBe("dev");
       lastBroadcastBody = null;
       await captureLogs(async () => {
         await makeCmd(deps).parseAsync(["node", "rig", "send", "--rig", "my-rig", "--file", "-", "--raw"]);
       });
-      expect(lastBody()?.text).toBe(HOSTILE);
-      expect(lastBody()?.rig).toBe("my-rig");
+      expect(lastBody()?.["text"]).toBe(HOSTILE);
+      expect(lastBody()?.["rig"]).toBe("my-rig");
     });
 
     it("--dangerously-interact takes its keystrokes from --file as well (same text path, still requires --reason)", async () => {
@@ -1899,8 +1899,8 @@ describe("Send CLI", () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", file, "--dangerously-interact", "--reason", "unblock"]);
       });
-      expect(lastSent()?.text).toBe("1");
-      expect(lastSent()?.dangerouslyInteract).toBe(true);
+      expect(lastSent()?.["text"]).toBe("1");
+      expect(lastSent()?.["dangerouslyInteract"]).toBe(true);
       const { exitCode } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", file, "--dangerously-interact"]);
       });
@@ -1950,7 +1950,7 @@ describe("Send CLI", () => {
       });
       expect(logs.join("\n")).not.toContain("unknown option");
       expect(exitCode).toBeUndefined();
-      expect(String(lastSent()?.text)).toContain(`\n---\n${text}\n---\n`);
+      expect(String(lastSent()?.["text"])).toContain(`\n---\n${text}\n---\n`);
     });
 
     it("a whitespace-only file with --context is refused before the context is fetched (the early check is the only guard here)", async () => {
@@ -2057,7 +2057,7 @@ describe("Send CLI", () => {
       });
       expect(logs.join("\n")).toContain("Sent to dev-impl@my-rig");
       expect(rc.seen()).toBe(`http://127.0.0.1:${port}`);
-      expect(String(lastSent()?.text)).toContain("To: dev-impl@my-rig");
+      expect(String(lastSent()?.["text"])).toContain("To: dev-impl@my-rig");
     });
 
     it("R2 RED: fan-out --to + OPENRIG_URL + probe-stopped -> actual /broadcast lands with per-recipient results", async () => {
@@ -2432,8 +2432,8 @@ describe("Send CLI", () => {
         // P21 I4: --from ("origin@my-rig") is the forgeable surface — it is IGNORED. Both attribution
         // fields resolve to the ambient transport identity; the daemon then re-derives them from the
         // X-OpenRig-Session header regardless, so a forged --from can never name the From:.
-        expect(lastBody()?.actorSession).toBe("ambient-relay@my-rig");
-        expect(lastBody()?.envelopeSender).toBe("ambient-relay@my-rig");
+        expect(lastBody()?.["actorSession"]).toBe("ambient-relay@my-rig");
+        expect(lastBody()?.["envelopeSender"]).toBe("ambient-relay@my-rig");
       } finally {
         vi.unstubAllEnvs();
       }
@@ -2452,8 +2452,8 @@ describe("Send CLI", () => {
           ]);
         });
         expect(lastBody()).not.toBeNull();
-        expect(lastBody()?.actorSession).toBe("ambient-relay@my-rig");
-        expect(lastBody()?.envelopeSender).toBe("ambient-relay@my-rig");
+        expect(lastBody()?.["actorSession"]).toBe("ambient-relay@my-rig");
+        expect(lastBody()?.["envelopeSender"]).toBe("ambient-relay@my-rig");
       } finally {
         vi.unstubAllEnvs();
       }

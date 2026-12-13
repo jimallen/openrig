@@ -220,8 +220,8 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
   let savedSessionName: string | undefined;
 
   beforeAll(async () => {
-    savedSessionName = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_SESSION_NAME;
+    savedSessionName = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     server = http.createServer((req, res) => {
       const m = req.url?.match(/^\/api\/rigs\/([^/]+)\/nodes(?:\?.*)?$/);
       if (m && req.method === "GET") {
@@ -246,7 +246,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
 
   afterAll(() => {
     server.close();
-    if (savedSessionName !== undefined) process.env.OPENRIG_SESSION_NAME = savedSessionName;
+    if (savedSessionName !== undefined) process.env["OPENRIG_SESSION_NAME"] = savedSessionName;
   });
 
   function makeCmd(): Command {
@@ -526,7 +526,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     });
     const entries = (JSON.parse(logs.join("")) as { entries: Array<Record<string, unknown>> }).entries;
     const assigned = entries.find((entry) =>
-      entry.canonicalSessionName === "dev1-design@openrig-build");
+      entry["canonicalSessionName"] === "dev1-design@openrig-build");
     expect(assigned).toEqual({
       canonicalSessionName: "dev1-design@openrig-build",
       assignedWorkCount: 6,

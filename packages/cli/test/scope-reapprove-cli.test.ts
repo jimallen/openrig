@@ -155,7 +155,7 @@ describe("rig scope audit — amendment lineage surface (OPR.0.5.0.18 mini-req 4
     const res = await run(["audit", "--mission", "release-x", "--json"], path.join(root, "internal-docs"));
     const parsed = JSON.parse(res.stdout) as { slices: Array<{ name: string; attestations?: Record<string, { by: string; priors: number }> }> };
     const amended = parsed.slices.find((s) => s.name === "01-amended")!;
-    expect(amended.attestations?.spec).toMatchObject({ by: "planner@rig", priors: 2 });
+    expect(amended.attestations?.["spec"]).toMatchObject({ by: "planner@rig", priors: 2 });
     const plain = parsed.slices.find((s) => s.name === "02-plain")!;
     expect(plain.attestations).toBeUndefined();
   });

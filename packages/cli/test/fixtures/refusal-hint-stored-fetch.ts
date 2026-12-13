@@ -343,7 +343,7 @@ export function cw6kProcessEnvOpenRigUrl(injected: typeof fetch) {
 }
 export function cw6kProcessEnvRiggedUrl(injected: typeof fetch) {
   const saved = injected;
-  const base = process.env.RIGGED_URL ?? "";
+  const base = process.env["RIGGED_URL"] ?? "";
   return saved(new URL("/api/env-dot", base));
 }
 export function cw6kSshHostEntryExcluded(injected: typeof fetch, entry: SshHostEntry) {

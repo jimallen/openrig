@@ -34,7 +34,7 @@ vi.mock("../src/client.js", async () => {
           data: {
             scopeTier: "mission",
             scopeId: "OPR.0.5.0",
-            scopePath: String(body.scopePath),
+            scopePath: String(body["scopePath"]),
             approvalScope: "delivery",
             approvedBy: "test-seat",
             approvedAt: "2026-10-08T00:00:00.000Z",
@@ -119,15 +119,15 @@ describe("scope approve sends the resolved missions root (#995)", () => {
     expect(r.exitCode).toBe(0);
     expect(posted).toHaveLength(1);
     expect(posted[0]!.path).toBe("/api/scope/approve");
-    expect(posted[0]!.body.missionsRoot).toBe(otherWs.missionsRoot);
-    expect(posted[0]!.body.scopePath).toBe("release-0.5.0");
+    expect(posted[0]!.body["missionsRoot"]).toBe(otherWs.missionsRoot);
+    expect(posted[0]!.body["scopePath"]).toBe("release-0.5.0");
   });
 
   it("sends the configured root when no workspace is named", async () => {
     const r = await run(["mission", "approve", "release-0.5.0", "--scope", "delivery"]);
 
     expect(r.exitCode).toBe(0);
-    expect(posted[0]!.body.missionsRoot).toBe(daemonWs.missionsRoot);
+    expect(posted[0]!.body["missionsRoot"]).toBe(daemonWs.missionsRoot);
   });
 
   it("sends an OPENRIG_WORK_ROOT override's root", async () => {
@@ -135,7 +135,7 @@ describe("scope approve sends the resolved missions root (#995)", () => {
 
     await run(["mission", "approve", "release-0.5.0", "--scope", "delivery"]);
 
-    expect(posted[0]!.body.missionsRoot).toBe(otherWs.missionsRoot);
+    expect(posted[0]!.body["missionsRoot"]).toBe(otherWs.missionsRoot);
   });
 
   it("refuses a named workspace with no missions tree instead of stamping the configured one", async () => {

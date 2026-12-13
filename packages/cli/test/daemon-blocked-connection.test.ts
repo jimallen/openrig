@@ -170,13 +170,13 @@ describe("transport render: blocked is not down", () => {
 
 describe("status probe keeps the cause; the precheck guard agrees with the transport render", () => {
   it("records EPERM on every probe path, and never calls a blocked probe 'stopped'", async () => {
-    process.env.OPENRIG_URL = URL;
+    process.env["OPENRIG_URL"] = URL;
     try {
       const viaUrl = await getDaemonStatus(lifecycleDeps({ fetch: probeFailing("EPERM") }));
       expect(viaUrl.state).toBe("unverified");
       expect(viaUrl.probeErrorCode).toBe("EPERM");
     } finally {
-      delete process.env.OPENRIG_URL;
+      delete process.env["OPENRIG_URL"];
     }
     const noState = await getDaemonStatus(lifecycleDeps({ fetch: probeFailing("EPERM") }));
     expect(noState.state).toBe("unverified");

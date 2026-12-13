@@ -140,8 +140,8 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
   afterAll(() => server.close());
 
   afterEach(() => {
-    if (savedSession === undefined) delete process.env.OPENRIG_SESSION_NAME;
-    else process.env.OPENRIG_SESSION_NAME = savedSession;
+    if (savedSession === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+    else process.env["OPENRIG_SESSION_NAME"] = savedSession;
     savedSession = undefined;
   });
 
@@ -153,8 +153,8 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
   }
 
   function setSession(name: string) {
-    savedSession = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = name;
+    savedSession = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = name;
   }
 
   // P6/D12-residue: OPR.0.5.0 scope-honesty — a session-scoped `--nodes --json`
@@ -211,7 +211,7 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
     expect(Array.isArray(nodes)).toBe(true);
     expect(nodes.length).toBe(3);
     for (const n of nodes) {
-      expect(n.rigName).toBe("openrig-delivery");
+      expect(n["rigName"]).toBe("openrig-delivery");
     }
   });
 
@@ -233,8 +233,8 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
   // OPR.0.4.4.21 FR-2 — the no-context error (local): outside a managed
   // session, --nodes has no current rig to default to; explicit-or-error.
   it("OPR.0.4.4.21 FR-2: --nodes outside session context errors asking for a target", async () => {
-    savedSession = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_SESSION_NAME;
+    savedSession = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes"]);
     });
@@ -290,8 +290,8 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
 
   // Positive rungs: the explicit ladder still works.
   it("OPR.0.4.4.21 FR-2 positive: --nodes -A works WITHOUT session context (explicit fleet)", async () => {
-    savedSession = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_SESSION_NAME;
+    savedSession = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]);
     });
@@ -301,8 +301,8 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
   });
 
   it("OPR.0.4.4.21 FR-2 positive: --nodes --rig <name> works WITHOUT session context (explicit target)", async () => {
-    savedSession = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_SESSION_NAME;
+    savedSession = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms", "--json"]);
     });
@@ -329,7 +329,7 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--json"]);
     });
     const nodes = nodesOf(logs);
-    const detached = nodes.find((n: Record<string, unknown>) => n.canonicalSessionName === "dev1-guard@openrig-delivery");
+    const detached = nodes.find((n: Record<string, unknown>) => n["canonicalSessionName"] === "dev1-guard@openrig-delivery");
     expect(detached).toBeDefined();
   });
 
@@ -340,12 +340,12 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--json"]);
     });
     const nodes = nodesOf(logs);
-    const driver = must(nodes.find((n: Record<string, unknown>) => n.canonicalSessionName === "dev1-driver@openrig-delivery"), "the dev1-driver node");
+    const driver = must(nodes.find((n: Record<string, unknown>) => n["canonicalSessionName"] === "dev1-driver@openrig-delivery"), "the dev1-driver node");
     expect(driver).toBeDefined();
-    expect(driver.resumeType).toBe("codex_id");
-    expect(driver.resumeTokenPresent).toBe(true);
-    expect(driver.resumeToken).toBeUndefined();
-    expect(driver.resumeCommand).toBeUndefined();
+    expect(driver["resumeType"]).toBe("codex_id");
+    expect(driver["resumeTokenPresent"]).toBe(true);
+    expect(driver["resumeToken"]).toBeUndefined();
+    expect(driver["resumeCommand"]).toBeUndefined();
     const output = logs.join("");
     expect(output).not.toContain("019e376e-secret-token-do-not-leak");
   });
@@ -358,7 +358,7 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--json"]);
     });
     const nodes = nodesOf(logs);
-    const driver = must(nodes.find((n: Record<string, unknown>) => n.canonicalSessionName === "dev1-driver@openrig-delivery"), "the dev1-driver node");
+    const driver = must(nodes.find((n: Record<string, unknown>) => n["canonicalSessionName"] === "dev1-driver@openrig-delivery"), "the dev1-driver node");
     expect(driver).toBeDefined();
     // Required FR-4 orch identity + state fields, all present in the compact row.
     for (const key of [
@@ -369,17 +369,17 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
     ]) {
       expect(driver, `compact row missing FR-4 key: ${key}`).toHaveProperty(key);
     }
-    expect(driver.rigId).toBe("rig-a");
-    expect(driver.logicalId).toBe("dev1.driver");
-    expect(driver.sessionStatus).toBe("running");
-    expect(driver.startupStatus).toBe("ready");
+    expect(driver["rigId"]).toBe("rig-a");
+    expect(driver["logicalId"]).toBe("dev1.driver");
+    expect(driver["sessionStatus"]).toBe("running");
+    expect(driver["startupStatus"]).toBe("ready");
     // updated/age proxy: agentActivity.sampledAt then startupCompletedAt then null.
-    expect(driver.lastActivity).toBe("2026-06-20T23:00:00.000Z");
+    expect(driver["lastActivity"]).toBe("2026-06-20T23:00:00.000Z");
     // held/attention reason surfaced (short).
-    expect(driver.heldReason).toBe("operator hold");
+    expect(driver["heldReason"]).toBe("operator hold");
     // Secret absence holds even with the wider field set.
-    expect(driver.resumeToken).toBeUndefined();
-    expect(driver.resumeCommand).toBeUndefined();
+    expect(driver["resumeToken"]).toBeUndefined();
+    expect(driver["resumeCommand"]).toBeUndefined();
   });
 
   // AC-4: --full includes the token value
@@ -389,9 +389,9 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--json", "--full"]);
     });
     const nodes = nodesOf(logs);
-    const driver = must(nodes.find((n: Record<string, unknown>) => n.canonicalSessionName === "dev1-driver@openrig-delivery"), "the dev1-driver node");
-    expect(driver.resumeToken).toBe("019e376e-secret-token-do-not-leak");
-    expect(driver.resumeCommand).toBe("codex resume 019e376e-secret-token-do-not-leak");
+    const driver = must(nodes.find((n: Record<string, unknown>) => n["canonicalSessionName"] === "dev1-driver@openrig-delivery"), "the dev1-driver node");
+    expect(driver["resumeToken"]).toBe("019e376e-secret-token-do-not-leak");
+    expect(driver["resumeCommand"]).toBe("codex resume 019e376e-secret-token-do-not-leak");
   });
 
   // AC-5: --running is alias for --active

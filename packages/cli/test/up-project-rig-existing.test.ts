@@ -66,29 +66,29 @@ describe("rig up — project rig with an existing stopped rig", () => {
         if (req.method === "POST" && req.url === "/api/up") {
           const body = JSON.parse(raw || "{}") as Record<string, unknown>;
           bodies.push(body);
-          if (refuseRetry && (body.sourceRef === "eztrack" || body.onExisting === "fresh")) {
+          if (refuseRetry && (body["sourceRef"] === "eztrack" || body["onExisting"] === "fresh")) {
             res.writeHead(403, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }));
             return;
           }
-          if (body.cwdOverride === "/p/foreign") {
+          if (body["cwdOverride"] === "/p/foreign") {
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ runId: "rf", status: "failed", code: "project_rig_foreign", errors: [FOREIGN_MESSAGE], warnings: [],
               stages: [{ stage: "resolve_spec", status: "failed", detail: { code: "project_rig_foreign" } }] }));
-          } else if (body.sourceRef === "eztrack" && ambiguous) {
+          } else if (body["sourceRef"] === "eztrack" && ambiguous) {
             res.writeHead(409, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ error: 'Multiple rigs named "eztrack" found (IDs: rig-a, rig-b). Use rig restore --rig <rigId> with a specific rig ID.', code: "ambiguous_name" }));
-          } else if (body.sourceRef === "eztrack" && awaiting && !Array.isArray(body.freshLogicalIds)) {
+          } else if (body["sourceRef"] === "eztrack" && awaiting && !Array.isArray(body["freshLogicalIds"])) {
             res.writeHead(200, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ status: "restored", rigId: "old-rig", rigName: "eztrack", rigResult: "partially_restored", nodes: [{ logicalId: "exec.cos", status: "awaiting-decision", error: "unresumable" }], warnings: [] }));
-          } else if (body.cwdOverride === undefined && body.sourceRef !== "eztrack") {
+          } else if (body["cwdOverride"] === undefined && body["sourceRef"] !== "eztrack") {
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ runId: "r0", status: "failed", code: "project_rig", errors: ["team is a project rig: launch it into a project with --cwd <project folder>."], warnings: [],
               stages: [{ stage: "resolve_spec", status: "failed", detail: { code: "project_rig" } }] }));
-          } else if (body.sourceRef === "eztrack") {
+          } else if (body["sourceRef"] === "eztrack") {
             res.writeHead(200, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ status: "restored", rigId: "old-rig", rigName: "eztrack", rigResult: "fully_restored", nodes: [], warnings: [] }));
-          } else if (body.onExisting === "fresh") {
+          } else if (body["onExisting"] === "fresh") {
             res.writeHead(201, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ runId: "r2", status: "completed", rigId: "new-rig", stages: [], errors: [], warnings: [] }));
           } else {
@@ -159,7 +159,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
     expect(logs.join("\n")).toContain(EXISTS_MESSAGE);
     expect(exitCode).toBe(1);
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]!.onExisting).toBeUndefined();
+    expect(bodies[0]!["onExisting"]).toBeUndefined();
   });
 
   it("asked, the answer fresh re-runs the launch with onExisting fresh", async () => {
@@ -174,9 +174,9 @@ describe("rig up — project rig with an existing stopped rig", () => {
   it("asked, the answer resume brings the stopped rig back by name", async () => {
     const { exitCode } = await up(makeCmd(() => Promise.resolve("resume")));
     expect(bodies).toHaveLength(2);
-    expect(bodies[1]!.sourceRef).toBe("eztrack");
-    expect(bodies[1]!.onExisting).toBeUndefined();
-    expect(bodies[1]!.cwdOverride).toBeUndefined();
+    expect(bodies[1]!["sourceRef"]).toBe("eztrack");
+    expect(bodies[1]!["onExisting"]).toBeUndefined();
+    expect(bodies[1]!["cwdOverride"]).toBeUndefined();
     expect(exitCode).toBeUndefined();
   });
 
@@ -192,14 +192,14 @@ describe("rig up — project rig with an existing stopped rig", () => {
     await up(makeCmd(ask), "--on-existing", "fresh");
     expect(ask).not.toHaveBeenCalled();
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]!.onExisting).toBe("fresh");
+    expect(bodies[0]!["onExisting"]).toBe("fresh");
   });
 
   it("--on-existing resume resumes without asking", async () => {
     const ask = vi.fn(() => Promise.resolve(null));
     await up(makeCmd(ask), "--on-existing", "resume");
     expect(ask).not.toHaveBeenCalled();
-    expect(bodies.map((b) => b.sourceRef)).toEqual([spec, "eztrack"]);
+    expect(bodies.map((b) => b["sourceRef"])).toEqual([spec, "eztrack"]);
   });
 
   // workspaces-egy6.10 (review F1): a bundle's min_cli_version is judged by the daemon against the version the CLI sends; a body without it is never judged.
@@ -249,7 +249,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
     await up(makeCmd(() => Promise.resolve("resume"), () => Promise.resolve(true)));
     // The restore of the resumed rig runs once; the accepted seat is then started fresh on its own (a second whole-rig
     // restore would be refused while a sibling is live), and its ref names the resumed rig, not the spec.
-    expect(bodies.map((b) => b.sourceRef)).toEqual([spec, "eztrack"]);
+    expect(bodies.map((b) => b["sourceRef"])).toEqual([spec, "eztrack"]);
     expect(seatPosts.map((p) => p.path)).toEqual(["/api/seat/launch/exec.cos%40eztrack"]);
     expect(seatPosts[0]!.body).toMatchObject({ fresh: true });
   });

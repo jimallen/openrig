@@ -15,12 +15,12 @@ describe("rig host add/list", () => {
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "hostcmd-"));
-    savedHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = dir;
+    savedHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = dir;
   });
   afterEach(() => {
-    if (savedHome === undefined) delete process.env.OPENRIG_HOME;
-    else process.env.OPENRIG_HOME = savedHome;
+    if (savedHome === undefined) delete process.env["OPENRIG_HOME"];
+    else process.env["OPENRIG_HOME"] = savedHome;
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -76,12 +76,12 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
   let savedHome: string | undefined;
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "hostdoc-"));
-    savedHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = dir;
+    savedHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = dir;
   });
   afterEach(() => {
-    if (savedHome === undefined) delete process.env.OPENRIG_HOME;
-    else process.env.OPENRIG_HOME = savedHome;
+    if (savedHome === undefined) delete process.env["OPENRIG_HOME"];
+    else process.env["OPENRIG_HOME"] = savedHome;
     fs.rmSync(dir, { recursive: true, force: true });
   });
 

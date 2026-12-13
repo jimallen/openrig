@@ -24,7 +24,7 @@ describe("rig host ls — the hostId join key is visible, bound or not", () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "host-ls-identity-"));
     restoreEnv = isolateHostFixtureEnv(["OPENRIG_HOME", "RIGGED_HOME", "OPENRIG_URL", "RIGGED_URL", "OPENRIG_HOST_SELECTED"]);
-    process.env.OPENRIG_HOME = dir;
+    process.env["OPENRIG_HOME"] = dir;
   });
 
   afterEach(() => {
@@ -68,17 +68,17 @@ describe("rig host ls — the hostId join key is visible, bound or not", () => {
 
     const out = await capture(() => run(["ls", "--json"]));
     const rows = JSON.parse(out.find((l) => l.trim().startsWith("["))!) as Array<Record<string, unknown>>;
-    const bound = rows.find((r) => r.id === "bound-host")!;
-    const legacy = rows.find((r) => r.id === "legacy-host")!;
+    const bound = rows.find((r) => r["id"] === "bound-host")!;
+    const legacy = rows.find((r) => r["id"] === "legacy-host")!;
 
-    expect(bound.hostId).toBe("host-84c37990");
+    expect(bound["hostId"]).toBe("host-84c37990");
     // Explicitly null rather than absent: "never learned" must be a value a consumer can read, not
     // an absence indistinguishable from a consumer that forgot to look.
-    expect(legacy.hostId).toBeNull();
+    expect(legacy["hostId"]).toBeNull();
     expect("hostId" in legacy).toBe(true);
     // The shipped bare-array contract is additive-only — the pre-existing keys survive.
-    expect(legacy.transport).toBe("http");
-    expect(legacy.url).toBe("http://b:7433");
+    expect(legacy["transport"]).toBe("http");
+    expect(legacy["url"]).toBe("http://b:7433");
   });
 
   it("shows the join key or the word unbound in the human table", async () => {

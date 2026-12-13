@@ -1060,9 +1060,9 @@ describe("Daemon Lifecycle", () => {
   it("S4b RED: daemon stop refuses success when the addressed OPENRIG_URL listener is still up", async () => {
     const { daemonCommand } = await import("../src/commands/daemon.js");
     const { Command } = await import("commander");
-    const savedUrl = process.env.OPENRIG_URL;
+    const savedUrl = process.env["OPENRIG_URL"];
     const savedExitCode = process.exitCode;
-    process.env.OPENRIG_URL = "http://127.0.0.1:7555";
+    process.env["OPENRIG_URL"] = "http://127.0.0.1:7555";
     process.exitCode = undefined;
     const state: DaemonState = { pid: 555, port: 7433, db: "openrig.sqlite", startedAt: "2026-01-01T00:00:00Z" };
     const deps = mockDeps({
@@ -1091,8 +1091,8 @@ describe("Daemon Lifecycle", () => {
       console.log = origLog;
       console.error = origErr;
       process.exitCode = savedExitCode;
-      if (savedUrl === undefined) delete process.env.OPENRIG_URL;
-      else process.env.OPENRIG_URL = savedUrl;
+      if (savedUrl === undefined) delete process.env["OPENRIG_URL"];
+      else process.env["OPENRIG_URL"] = savedUrl;
     }
   });
 
@@ -1100,9 +1100,9 @@ describe("Daemon Lifecycle", () => {
     vi.useFakeTimers();
     const { daemonCommand } = await import("../src/commands/daemon.js");
     const { Command } = await import("commander");
-    const savedUrl = process.env.OPENRIG_URL;
+    const savedUrl = process.env["OPENRIG_URL"];
     const savedExitCode = process.exitCode;
-    process.env.OPENRIG_URL = "http://127.0.0.1:7555";
+    process.env["OPENRIG_URL"] = "http://127.0.0.1:7555";
     process.exitCode = undefined;
     const state: DaemonState = { pid: 555, port: 7555, db: "openrig.sqlite", startedAt: "2026-01-01T00:00:00Z" };
     const deps = mockDeps({
@@ -1133,17 +1133,17 @@ describe("Daemon Lifecycle", () => {
       console.error = origErr;
       vi.useRealTimers();
       process.exitCode = savedExitCode;
-      if (savedUrl === undefined) delete process.env.OPENRIG_URL;
-      else process.env.OPENRIG_URL = savedUrl;
+      if (savedUrl === undefined) delete process.env["OPENRIG_URL"];
+      else process.env["OPENRIG_URL"] = savedUrl;
     }
   });
 
   it("S4b RED: daemon stop prints success only after the addressed target verifies down", async () => {
     const { daemonCommand } = await import("../src/commands/daemon.js");
     const { Command } = await import("commander");
-    const savedUrl = process.env.OPENRIG_URL;
+    const savedUrl = process.env["OPENRIG_URL"];
     const savedExitCode = process.exitCode;
-    process.env.OPENRIG_URL = "http://127.0.0.1:7555";
+    process.env["OPENRIG_URL"] = "http://127.0.0.1:7555";
     process.exitCode = undefined;
     const state: DaemonState = { pid: 555, port: 7555, db: "openrig.sqlite", startedAt: "2026-01-01T00:00:00Z" };
     const fetch = vi.fn()
@@ -1169,8 +1169,8 @@ describe("Daemon Lifecycle", () => {
     } finally {
       console.log = origLog;
       process.exitCode = savedExitCode;
-      if (savedUrl === undefined) delete process.env.OPENRIG_URL;
-      else process.env.OPENRIG_URL = savedUrl;
+      if (savedUrl === undefined) delete process.env["OPENRIG_URL"];
+      else process.env["OPENRIG_URL"] = savedUrl;
     }
   });
 
@@ -1712,7 +1712,7 @@ describe("buildDaemonEnv never gives the daemon the starting hc terminal's scope
   it("does not carry a starting seat's Beads actor into the daemon", () => {
     const env = buildDaemonEnv({ BEADS_ACTOR: "other-seat@rig", KEEP_ME: "kept" }, { port: 7433, db: "/abs/x.sqlite" });
     expect(env).not.toHaveProperty("BEADS_ACTOR");
-    expect(env.KEEP_ME).toBe("kept");
+    expect(env["KEEP_ME"]).toBe("kept");
   });
   it("drops HC_SCOPE, HC_TERMINAL_ID and HC_TERMINAL_SOCKET, and keeps HC_SESSION and HC_SOCKET (they only pick the core)", () => {
     const env = buildDaemonEnv({

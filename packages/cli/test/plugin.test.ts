@@ -240,7 +240,7 @@ describe("rig plugin CLI (slice 3.4)", () => {
         await program.parseAsync(["node", "rig", "plugin", "list", "--runtime", "claude", "--json"]);
       });
 
-      expect(lastQuery.runtime).toBe("claude");
+      expect(lastQuery["runtime"]).toBe("claude");
     });
 
     it("--source vendored passes source filter to the daemon route", async () => {
@@ -252,7 +252,7 @@ describe("rig plugin CLI (slice 3.4)", () => {
         await program.parseAsync(["node", "rig", "plugin", "list", "--source", "vendored", "--json"]);
       });
 
-      expect(lastQuery.source).toBe("vendored");
+      expect(lastQuery["source"]).toBe("vendored");
     });
   });
 
@@ -484,8 +484,8 @@ describe("rig plugin CLI (slice 3.4)", () => {
       });
 
       expect(exitCode).toBeUndefined();
-      expect(lastQuery.runtime).toBe("claude");
-      expect(lastQuery.source).toBe("vendored");
+      expect(lastQuery["runtime"]).toBe("claude");
+      expect(lastQuery["source"]).toBe("vendored");
     });
   });
 

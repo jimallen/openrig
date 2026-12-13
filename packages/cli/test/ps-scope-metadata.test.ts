@@ -52,8 +52,8 @@ async function run(args: string[], rigs: unknown[]): Promise<{ out: string; err:
 }
 
 describe("rig ps --nodes honest scope metadata", () => {
-  beforeEach(() => { process.env.OPENRIG_SESSION_NAME = "dev-impl@alpha"; }); // session rig = alpha
-  afterEach(() => { delete process.env.OPENRIG_SESSION_NAME; });
+  beforeEach(() => { process.env["OPENRIG_SESSION_NAME"] = "dev-impl@alpha"; }); // session rig = alpha
+  afterEach(() => { delete process.env["OPENRIG_SESSION_NAME"]; });
 
   it("MULTI-RIG: --nodes --json gains a parseable scope object {rig, rigsOnHost, hint}", async () => {
     const { out } = await run(["--nodes", "--json"], RIGS_MULTI);

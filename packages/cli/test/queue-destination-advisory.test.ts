@@ -14,9 +14,9 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("queue destination advisory through CLI and route", () => {
   it("prints the accepted typo unchanged for create and both handoffs", async () => {
-    const saved = { noKernel: process.env.OPENRIG_NO_KERNEL, session: process.env.OPENRIG_SESSION_NAME };
-    process.env.OPENRIG_NO_KERNEL = "1";
-    process.env.OPENRIG_SESSION_NAME = "sender-ba@advisory-source";
+    const saved = { noKernel: process.env["OPENRIG_NO_KERNEL"], session: process.env["OPENRIG_SESSION_NAME"] };
+    process.env["OPENRIG_NO_KERNEL"] = "1";
+    process.env["OPENRIG_SESSION_NAME"] = "sender-ba@advisory-source";
     const daemon = await createDaemon({ tmuxExec: () => Promise.resolve("") });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
@@ -62,10 +62,10 @@ describe("queue destination advisory through CLI and route", () => {
       log.mockRestore();
       daemon.eventLoopMonitor.stop(); daemon.contextMonitor.stop(); daemon.deps.seatActivityService?.stop();
       daemon.db.close();
-      if (saved.noKernel === undefined) delete process.env.OPENRIG_NO_KERNEL;
-      else process.env.OPENRIG_NO_KERNEL = saved.noKernel;
-      if (saved.session === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = saved.session;
+      if (saved.noKernel === undefined) delete process.env["OPENRIG_NO_KERNEL"];
+      else process.env["OPENRIG_NO_KERNEL"] = saved.noKernel;
+      if (saved.session === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = saved.session;
     }
   }, 30_000);
 });

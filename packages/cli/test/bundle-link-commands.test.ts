@@ -36,7 +36,7 @@ describe("bundle link command dispatch", () => {
     const expected = verb === "create" ? [] : verb === "inspect" ? ["/api/bundles/inspect"] : ["/api/bundles/inspect", "/api/bundles/install"];
     expect(f.post.mock.calls.map(c => c[0])).toEqual(expected);
     if (verb !== "create") expect(f.post.mock.calls[0]![1]).toMatchObject({ bundlePath: "/tmp/owned/bundle.rigbundle" });
-    if (verb === "up" || verb === "install") expect(f.post.mock.calls.find(c => c[0] === "/api/bundles/install")?.[1]?.targetRoot).toBe(process.cwd());
+    if (verb === "up" || verb === "install") expect(f.post.mock.calls.find(c => c[0] === "/api/bundles/install")?.[1]?.["targetRoot"]).toBe(process.cwd());
   });
 
   it("passes configuration choices and up target/cwd to the one resolved archive", async () => {
@@ -53,7 +53,7 @@ describe("bundle link command dispatch", () => {
       await program.parseAsync([...(verb === "up" ? ["up", link] : ["bundle", "install", link]), ...(flag ? [flag] : []), "--json"], { from: "user" });
       const installBody = f.post.mock.calls.find(c => c[0] === "/api/bundles/install")?.[1];
       expect(installBody).toBeDefined();
-      expect(installBody?.nonInterruptive).toBe(expected);
+      expect(installBody?.["nonInterruptive"]).toBe(expected);
     }
   });
 

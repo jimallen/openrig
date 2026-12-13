@@ -152,8 +152,8 @@ describe("rig view CLI (PL-004 Phase B)", () => {
     ]);
     const call = calls.find((c) => c.path === "/api/views/custom/register");
     const body = call!.body as Record<string, unknown>;
-    expect(body.viewName).toBe("my-view");
-    expect(body.definition).toBe("SELECT 1");
-    expect(body.registeredBySession).toBe("operator@rig");
+    expect(body["viewName"]).toBe("my-view");
+    expect(body["definition"]).toBe("SELECT 1");
+    expect(body["registeredBySession"]).toBe("operator@rig");
   });
 });

@@ -91,8 +91,8 @@ describe("frontmatter parser", () => {
     writeFile(p, "---\nstatus: active\ncustom: keep-me\n---\nbody\n");
     updateFrontmatter(p, { status: "shipped" });
     const fm = readFrontmatter(p);
-    expect(fm.status).toBe("shipped");
-    expect(fm.custom).toBe("keep-me");
+    expect(fm["status"]).toBe("shipped");
+    expect(fm["custom"]).toBe("keep-me");
   });
 
   it.each([
@@ -159,7 +159,7 @@ describe("frontmatter parser", () => {
     writeFile(p, "body only\n");
     updateFrontmatter(p, { id: "OPR.0.3.2" });
     const fm = readFrontmatter(p);
-    expect(fm.id).toBe("OPR.0.3.2");
+    expect(fm["id"]).toBe("OPR.0.3.2");
   });
 });
 
@@ -206,15 +206,15 @@ describe("resolveMissionsRoot", () => {
     fs.mkdirSync(configuredMissions);
     const configPath = path.join(configuredRoot, "config.json");
     fs.writeFileSync(configPath, JSON.stringify({ workspace: { slicesRoot: configuredMissions } }));
-    const prior = process.env.OPENRIG_WORK_ROOT;
-    process.env.OPENRIG_WORK_ROOT = mktemp();
+    const prior = process.env["OPENRIG_WORK_ROOT"];
+    process.env["OPENRIG_WORK_ROOT"] = mktemp();
     try {
       const strict = () => resolveMissionsRoot({ configPath, strictOverride: true });
       expect(strict).toThrow("named by OPENRIG_WORK_ROOT has no missions tree");
       expect(strict).toThrow(/unset it to use the configured workspace/);
     } finally {
-      if (prior === undefined) delete process.env.OPENRIG_WORK_ROOT;
-      else process.env.OPENRIG_WORK_ROOT = prior;
+      if (prior === undefined) delete process.env["OPENRIG_WORK_ROOT"];
+      else process.env["OPENRIG_WORK_ROOT"] = prior;
     }
   });
 

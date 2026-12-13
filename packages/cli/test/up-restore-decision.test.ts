@@ -62,7 +62,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
           upBodies.push(body);
           // The daemon refuses a whole-rig restore while any sibling is live (rig_not_stopped, HTTP 409). In these tests a
           // sibling is always live, so a fresh-listed /api/up gets exactly that answer.
-          if (body.plan !== true && Array.isArray(body.freshLogicalIds) && body.freshLogicalIds.length > 0) {
+          if (body["plan"] !== true && Array.isArray(body["freshLogicalIds"]) && body["freshLogicalIds"].length > 0) {
             res.writeHead(409, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ error: "Rig rig-1 has live sessions. Stop the rig with 'rig down' before restoring", code: "rig_not_stopped" }));
             return;
@@ -126,7 +126,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "myrig", "--existing", "--fresh", "dev.impl", "dev.qa"]);
     });
     expect(upBodies).toHaveLength(1);
-    expect(upBodies[0]!.freshLogicalIds).toEqual(["dev.impl", "dev.qa"]);
+    expect(upBodies[0]!["freshLogicalIds"]).toEqual(["dev.impl", "dev.qa"]);
   });
 
   // OF-32 stage 3: the restore's escape from re-reading the spec.
@@ -139,7 +139,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "myrig", "--existing", ...flag]);
     });
     expect(upBodies).toHaveLength(1);
-    expect(upBodies[0]!.startupFrom).toBe(expected);
+    expect(upBodies[0]!["startupFrom"]).toBe(expected);
     expect("startupFrom" in upBodies[0]!).toBe(expected !== undefined);
   });
 
@@ -348,7 +348,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     // One restore only: a second whole-rig /api/up with freshLogicalIds is refused (409) while dev.qa is live. The
     // accepted seat goes through the per-seat fresh launch, the route behind `rig seat launch --fresh`.
     expect(upBodies).toHaveLength(1);
-    expect(upBodies.every((b) => b.freshLogicalIds === undefined)).toBe(true);
+    expect(upBodies.every((b) => b["freshLogicalIds"] === undefined)).toBe(true);
     expect(seatPosts).toEqual([{
       path: "/api/seat/launch/dev.impl%40myrig",
       body: { fresh: true, reason: "operator accepted fresh start at rig up" },
@@ -570,7 +570,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     expect(exitCode).toBeUndefined();
     // The plan flag reached the daemon body.
     expect(upBodies).toHaveLength(1);
-    expect(upBodies[0]!.plan).toBe(true);
+    expect(upBodies[0]!["plan"]).toBe(true);
   });
 
   it("--plan --fresh posts BOTH plan:true and freshLogicalIds, and renders the fresh-primed preview", async () => {
@@ -581,7 +581,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       rigName: "myrig",
       snapshot: { id: "snap-9", kind: "auto-pre-down", createdAt: "2026-06-11T00:00:00Z" },
       wouldCaptureCurrentState: false,
-      nodes: Array.isArray(body.freshLogicalIds) && (body.freshLogicalIds as string[]).includes("dev.impl")
+      nodes: Array.isArray(body["freshLogicalIds"]) && (body["freshLogicalIds"] as string[]).includes("dev.impl")
         ? [{ logicalId: "dev.impl", intendedAction: "fresh-primed", reason: "listed in --fresh — apply would deliberately skip the resume (operation B)" }]
         : [{ logicalId: "dev.impl", intendedAction: "resume-original" }],
       mutated: false,
@@ -592,8 +592,8 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     });
 
     expect(upBodies).toHaveLength(1);
-    expect(upBodies[0]!.plan).toBe(true);
-    expect(upBodies[0]!.freshLogicalIds).toEqual(["dev.impl"]);
+    expect(upBodies[0]!["plan"]).toBe(true);
+    expect(upBodies[0]!["freshLogicalIds"]).toEqual(["dev.impl"]);
     const output = logs.join("\n");
     expect(output).toContain("dev.impl: fresh-primed");
     expect(output).toContain("No changes made.");

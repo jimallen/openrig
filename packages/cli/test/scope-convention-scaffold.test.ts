@@ -114,8 +114,8 @@ describe("OPR.0.4.4.23 convention scaffold — exhaustive over SliceTemplateKind
       fs.writeFileSync(specPath, rendered, "utf8");
       const frontmatter = readFrontmatter(specPath);
       fs.rmSync(path.dirname(specPath), { recursive: true, force: true });
-      expect(frontmatter.intent, `template kind "${kind}" has no frontmatter intent`).toBe(RENDER_OPTS.title);
-      expect(frontmatter.depends_on, `template kind "${kind}" has no sibling-ordering edge list`).toEqual([]);
+      expect(frontmatter["intent"], `template kind "${kind}" has no frontmatter intent`).toBe(RENDER_OPTS.title);
+      expect(frontmatter["depends_on"], `template kind "${kind}" has no sibling-ordering edge list`).toEqual([]);
       for (const section of CONVENTION_SECTIONS) {
         expect(rendered, `template kind "${kind}" is missing "${section}"`).toContain(section);
       }
@@ -171,8 +171,8 @@ describe("OPR.0.4.4.23 convention scaffold — exhaustive over SliceTemplateKind
       fs.writeFileSync(specPath, rendered, "utf8");
       const frontmatter = readFrontmatter(specPath);
       fs.rmSync(path.dirname(specPath), { recursive: true, force: true });
-      expect(frontmatter.intent, `mission template "${kind}" has no frontmatter intent`).toBe(RENDER_OPTS.title);
-      expect(frontmatter.depends_on, `mission template "${kind}" has no sibling-ordering edge list`).toEqual([]);
+      expect(frontmatter["intent"], `mission template "${kind}" has no frontmatter intent`).toBe(RENDER_OPTS.title);
+      expect(frontmatter["depends_on"], `mission template "${kind}" has no sibling-ordering edge list`).toEqual([]);
       expect(rendered, `mission template "${kind}" is missing the SSOT pointer`).toContain(SSOT_POINTER);
       expect(rendered, `mission template "${kind}" is missing the mission-slice-sop pointer`).toContain("mission-slice-sop");
     }
@@ -280,10 +280,10 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
     const missionPath = (JSON.parse(result.stdout) as { mission: { path: string } }).mission.path;
     const specPath = path.join(missionPath, "SPEC.md");
     const spec = fs.readFileSync(specPath, "utf8");
-    expect(readFrontmatter(specPath).intent).toBe(intent);
+    expect(readFrontmatter(specPath)["intent"]).toBe(intent);
     expect(spec.split("\n").find((line) => line.startsWith("# "))).toContain(title);
     expect(spec).toContain(`\n${intent}\n`);
-    expect(readFrontmatter(path.join(missionPath, "NOTES.md")).name).toBe(title);
+    expect(readFrontmatter(path.join(missionPath, "NOTES.md"))["name"]).toBe(title);
     expect(fs.readFileSync(path.join(missionPath, "NOTES.md"), "utf8")).toContain(`# Notes — ${title}\n`);
     expect(fs.readFileSync(path.join(missionPath, "PROGRESS.md"), "utf8")).toContain(`# Progress — ${title}\n`);
   });
@@ -296,7 +296,7 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
     const slicePath = (JSON.parse(result.stdout) as { slice: { path: string } }).slice.path;
     const specPath = path.join(slicePath, "SPEC.md");
     const spec = fs.readFileSync(specPath, "utf8");
-    expect(readFrontmatter(specPath).intent).toBe(intent);
+    expect(readFrontmatter(specPath)["intent"]).toBe(intent);
     expect(spec.split("\n").find((line) => line.startsWith("# "))).toContain(title);
     expect(spec).toContain(`\n${intent}\n`);
     expect(fs.readFileSync(path.join(slicePath, "PROOF.md"), "utf8")).toContain(title);

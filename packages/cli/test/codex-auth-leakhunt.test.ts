@@ -48,12 +48,12 @@ beforeEach(() => {
   const shim = path.join(binDir, "codex");
   fs.writeFileSync(shim, `#!/bin/sh\necho "${SENTINEL}"\necho "${SENTINEL}" 1>&2\nexit 3\n`, { mode: 0o755 });
   fs.chmodSync(shim, 0o755);
-  origPath = process.env.PATH;
-  process.env.PATH = `${binDir}:${origPath ?? ""}`;
+  origPath = process.env["PATH"];
+  process.env["PATH"] = `${binDir}:${origPath ?? ""}`;
 });
 
 afterEach(() => {
-  process.env.PATH = origPath;
+  process.env["PATH"] = origPath;
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(binDir, { recursive: true, force: true });
 });
@@ -69,7 +69,7 @@ async function runVerb(subArgs: string[]): Promise<string> {
   try {
     // DEFAULT loginStatus on purpose: only inject env so CODEX_HOME points at the fixture; the real
     // spawnSync("codex", ["login","status"], {stdio:"ignore"}) path runs against the leaky shim.
-    const cmd = authCommand({ env: { CODEX_HOME: home, HOME: home, PATH: process.env.PATH }, now: NOW });
+    const cmd = authCommand({ env: { CODEX_HOME: home, HOME: home, PATH: process.env["PATH"] }, now: NOW });
     await cmd.parseAsync(subArgs, { from: "user" });
   } catch (err) {
     // Every error/exception path is in scope: a thrown error/stack must not carry the secret either.

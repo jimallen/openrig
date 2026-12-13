@@ -101,8 +101,8 @@ describe("Ps CLI", () => {
   let savedSessionName: string | undefined;
 
   beforeAll(async () => {
-    savedSessionName = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_SESSION_NAME;
+    savedSessionName = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     psData = [];
     nodesData = {};
     server = http.createServer((req, res) => {
@@ -131,7 +131,7 @@ describe("Ps CLI", () => {
 
   afterAll(() => {
     server.close();
-    if (savedSessionName !== undefined) process.env.OPENRIG_SESSION_NAME = savedSessionName;
+    if (savedSessionName !== undefined) process.env["OPENRIG_SESSION_NAME"] = savedSessionName;
   });
 
   function makeCmd(): Command {

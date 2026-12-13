@@ -121,10 +121,10 @@ describe("rig start (OPR.0.3.4.1)", () => {
           upBodies.push({ ...body, _rigIdRoute: rigUpMatch[1] });
           const handler = routes["/api/rigs/:id/up"] ?? routes["/api/up"];
           const data = handler ? handler(req, { ...body, _rigId: rigUpMatch[1] }) : {};
-          const httpStatus = (data as Record<string, unknown>)?._httpStatus as number | undefined;
+          const httpStatus = (data as Record<string, unknown>)?.["_httpStatus"] as number | undefined;
           res.writeHead(httpStatus ?? 200, { "Content-Type": "application/json" });
           const cleanData = { ...(data as Record<string, unknown>) };
-          delete cleanData._httpStatus;
+          delete cleanData["_httpStatus"];
           res.end(JSON.stringify(httpStatus ? cleanData : data));
           return;
         }
@@ -223,7 +223,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     routes["/api/rigs/:id"] = () => ({ sessions: [{ lastSeenAt: "2026-06-14T12:00:00Z" }] });
     // Both plan preview AND apply go through the id-based route.
     routes["/api/rigs/:id/up"] = (_req, body) => {
-      if (body.plan === true) {
+      if (body["plan"] === true) {
         return {
           status: "plan", mode: "restore", rigId: "rig-1", rigName: name,
           snapshot: { id: "snap-1", kind: "auto-pre-down", createdAt: "2026-06-14T11:00:00Z" },
@@ -253,7 +253,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const restoreRoute = routes["/api/rigs/:id/up"]!;
     routes["/api/rigs/:id/up"] = (req, body) => {
       const answer = restoreRoute(req, body) as Record<string, unknown>;
-      if (body.plan === true) return answer;
+      if (body["plan"] === true) return answer;
       return { ...answer, nodes: [
         { logicalId: "dev.impl", status: "fresh-primed", startupSource: { kind: "spec", specSource: "/lib/t/rig.yaml", specPath: "/lib/t/rig.yaml", previousSpecVersion: "1.0.0", specVersion: "2.0.0" } },
         { logicalId: "dev.qa", status: "resumed" },
@@ -274,9 +274,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
       await makeCmd(prompt).parseAsync(["node", "rig", "start", "--last"]);
     });
     expect(prompt).not.toHaveBeenCalled();
-    const applyBodies = upBodies.filter((b) => b.plan !== true && b._rigIdRoute);
+    const applyBodies = upBodies.filter((b) => b["plan"] !== true && b["_rigIdRoute"]);
     expect(applyBodies.length).toBeGreaterThanOrEqual(1);
-    expect(applyBodies[0]!._rigIdRoute).toBe("rig-1");
+    expect(applyBodies[0]!["_rigIdRoute"]).toBe("rig-1");
     const output = logs.join("\n");
     expect(output).toContain("my-rig");
   });
@@ -288,7 +288,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       await makeCmd(prompt).parseAsync(["node", "rig", "start", "--all"]);
     });
     expect(prompt).not.toHaveBeenCalled();
-    const applyBodies = upBodies.filter((b) => b.plan !== true);
+    const applyBodies = upBodies.filter((b) => b["plan"] !== true);
     expect(applyBodies.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -296,7 +296,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   it("a reattached seat prints as reattached", async () => {
     setupCandidateRig("my-rig");
     const planOrApply = routes["/api/rigs/:id/up"]!;
-    routes["/api/rigs/:id/up"] = (req, body) => body.plan === true ? planOrApply(req, body) : {
+    routes["/api/rigs/:id/up"] = (req, body) => body["plan"] === true ? planOrApply(req, body) : {
       status: "restored", rigId: "rig-1", rigName: "my-rig", rigResult: "fully_restored",
       nodes: [{ logicalId: "dev.impl", status: "resumed", reattached: { sessionId: "s-1", sessionName: "person-shell" } }, { logicalId: "dev.qa", status: "resumed" }],
       warnings: [],
@@ -315,9 +315,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
     ];
     routes["/api/rigs/:id"] = () => ({ sessions: [] });
     routes["/api/rigs/:id/up"] = (_req, body) => {
-      if (body.plan === true) {
+      if (body["plan"] === true) {
         return {
-          status: "plan", mode: "restore", rigId: body._rigId ?? "rig-x", rigName: "rig",
+          status: "plan", mode: "restore", rigId: body["_rigId"] ?? "rig-x", rigName: "rig",
           snapshot: { id: "snap-1", kind: "auto-pre-down", createdAt: "2026-06-14T00:00:00Z" },
           wouldCaptureCurrentState: false,
           nodes: [{ logicalId: "w", intendedAction: "resume-original" }],
@@ -330,9 +330,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "start", "--rigs", "alpha"]);
     });
-    const applyBodies = upBodies.filter((b) => b.plan !== true && b._rigIdRoute);
+    const applyBodies = upBodies.filter((b) => b["plan"] !== true && b["_rigIdRoute"]);
     expect(applyBodies).toHaveLength(1);
-    expect(applyBodies[0]!._rigIdRoute).toBe("rig-1");
+    expect(applyBodies[0]!["_rigIdRoute"]).toBe("rig-1");
   });
 
   // ---- COMPOSE, NOT REIMPLEMENT ----
@@ -342,9 +342,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "start", "--last"]);
     });
-    const applyBodies = upBodies.filter((b) => b.plan !== true && b._rigIdRoute);
+    const applyBodies = upBodies.filter((b) => b["plan"] !== true && b["_rigIdRoute"]);
     expect(applyBodies.length).toBeGreaterThanOrEqual(1);
-    expect(applyBodies.some((b) => b._rigIdRoute === "rig-1")).toBe(true);
+    expect(applyBodies.some((b) => b["_rigIdRoute"] === "rig-1")).toBe(true);
   });
 
   // ---- TOKENLESS INCLUSION (guard rev1 discriminator) ----
@@ -357,7 +357,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const output = logs.join("\n");
     expect(output).toContain("tokenless-rig");
     expect(output).toContain("awaiting-decision");
-    const applyBodies = upBodies.filter((b) => b.plan !== true);
+    const applyBodies = upBodies.filter((b) => b["plan"] !== true);
     expect(applyBodies.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -410,7 +410,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     });
     expect(prompt).toHaveBeenCalled();
     // Only the first restore; no second /api/rigs/:id/up carrying freshLogicalIds.
-    expect(upBodies.filter((b) => b.plan !== true && b.freshLogicalIds !== undefined)).toEqual([]);
+    expect(upBodies.filter((b) => b["plan"] !== true && b["freshLogicalIds"] !== undefined)).toEqual([]);
     expect(seatPosts).toEqual([{
       path: "/api/seat/launch/dev.impl%40tokenless-rig",
       body: { fresh: true, reason: "operator accepted fresh start at rig start" },
@@ -439,7 +439,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const restore = routes["/api/rigs/:id/up"]!;
     routes["/api/rigs/:id/up"] = (req, body) => {
       const answer = restore(req, body) as Record<string, unknown>;
-      if (body.plan !== true) answer["nodes"] = [
+      if (body["plan"] !== true) answer["nodes"] = [
         { logicalId: "dev.impl", status: "awaiting-decision", error: "no token" },
         { logicalId: "dev.qa", status: "awaiting-decision", error: "no token" },
       ];
@@ -494,7 +494,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(output).toContain("Kernel failed");
     expect(output).toContain("Cannot proceed");
     expect(exitCode).toBe(1);
-    const applyBodies = upBodies.filter((b) => b.plan !== true);
+    const applyBodies = upBodies.filter((b) => b["plan"] !== true);
     expect(applyBodies).toHaveLength(0);
   });
 
@@ -511,7 +511,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
         lifecycleState: "running", restoreLifecycleState: "degraded",
       }];
       const preview = routes["/api/rigs/:id/up"]!;
-      routes["/api/rigs/:id/up"] = (req, body) => body.plan === true ? preview(req, body) : {
+      routes["/api/rigs/:id/up"] = (req, body) => body["plan"] === true ? preview(req, body) : {
         _httpStatus: 409, code: "rig_not_stopped", error: "Rig still has live sessions",
       };
 
@@ -525,7 +525,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       };
       expect(result.candidates).toEqual([{ rigName: "on-demand", lifecycleState: "degraded" }]);
       expect(result.restoredRigs).toEqual([{ rigName: "on-demand", status: "rig_not_stopped", nodes: [] }]);
-      expect(upBodies.map((body) => body.plan)).toEqual([true, false]);
+      expect(upBodies.map((body) => body["plan"])).toEqual([true, false]);
     });
 
     it("still skips a rig that becomes fully running after the preview", async () => {
@@ -546,7 +546,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       };
       expect(result.candidates).toEqual([{ rigName: "on-demand", lifecycleState: "degraded" }]);
       expect(result.restoredRigs).toEqual([{ rigName: "on-demand", status: "already_running", nodes: [] }]);
-      expect(upBodies.map((body) => body.plan)).toEqual([true]);
+      expect(upBodies.map((body) => body["plan"])).toEqual([true]);
     });
   });
 
@@ -559,7 +559,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     });
     const output = logs.join("\n");
     expect(output).toContain("No rigs to restore");
-    expect(upBodies.filter((b) => b.plan !== true)).toHaveLength(0);
+    expect(upBodies.filter((b) => b["plan"] !== true)).toHaveLength(0);
   });
 
   // ---- UI URL HONESTY ----
@@ -583,7 +583,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     throwClient.post = async (path: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]) => {
       const b = body as Record<string, unknown> | undefined;
       // Apply now uses the id-based route; throw on any non-plan POST to /api/rigs/:id/up.
-      if ((/^\/api\/rigs\/[^/]+\/up$/.exec(path)) && b?.plan !== true) {
+      if ((/^\/api\/rigs\/[^/]+\/up$/.exec(path)) && b?.["plan"] !== true) {
         throw new DaemonTimeoutError("deadline exceeded");
       }
       return origPost(path, body, opts);
@@ -608,7 +608,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const client = new DaemonClient(`http://127.0.0.1:${port}`);
     const original = client.post.bind(client);
     client.post = async (path, body, opts) => {
-      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.plan !== true) {
+      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.["plan"] !== true) {
         const error = new DaemonConnectionError("connection refused (ECONNREFUSED)", "ECONNREFUSED");
         error.provablyNotSent = true;
         throw error;
@@ -630,7 +630,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const client = new DaemonClient(`http://127.0.0.1:${port}`);
     const original = client.post.bind(client);
     client.post = async (path, body, opts) => {
-      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.plan !== true) {
+      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.["plan"] !== true) {
         const error = new DaemonConnectionError("connection reset (ECONNRESET)", "ECONNRESET");
         error.writeOutcome = "unknown";
         throw error;
@@ -652,7 +652,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const client = new DaemonClient(`http://127.0.0.1:${port}`);
     const original = client.post.bind(client);
     client.post = async (path: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]) => {
-      if ((/^\/api\/rigs\/[^/]+\/up$/.exec(path)) && (body as Record<string, unknown> | undefined)?.plan !== true) {
+      if ((/^\/api\/rigs\/[^/]+\/up$/.exec(path)) && (body as Record<string, unknown> | undefined)?.["plan"] !== true) {
         throw new (await import("../src/peer-uid-unverified.js")).PeerUidUnverifiedError("http://127.0.0.1:1");
       }
       return original(path, body, opts);
@@ -671,7 +671,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     routes["/api/rigs/summary"] = () => [{ id: "r1", name: "term-rig", nodeCount: 3, lifecycleState: "recoverable" }];
     routes["/api/rigs/:id"] = () => ({ sessions: [] });
     routes["/api/rigs/:id/up"] = (_req, body) => {
-      if (body.plan === true) {
+      if (body["plan"] === true) {
         return {
           status: "plan", mode: "restore", rigId: "r1", rigName: "term-rig",
           snapshot: { id: "s1", kind: "auto-pre-down", createdAt: "2026-06-14T00:00:00Z" },
@@ -714,11 +714,11 @@ describe("rig start (OPR.0.3.4.1)", () => {
     ];
     routes["/api/rigs/:id"] = () => ({ sessions: [] });
     routes["/api/rigs/:id/up"] = (_req, body) => {
-      if (body.plan === true || body._rigId) {
-        if (body.plan === true) {
+      if (body["plan"] === true || body["_rigId"]) {
+        if (body["plan"] === true) {
           return {
             status: "plan", mode: "restore",
-            rigId: body._rigId ?? "unknown", rigName: "foo",
+            rigId: body["_rigId"] ?? "unknown", rigName: "foo",
             snapshot: { id: "s1", kind: "auto-pre-down", createdAt: "2026-06-14T00:00:00Z" },
             wouldCaptureCurrentState: false,
             nodes: [{ logicalId: "w", intendedAction: "resume-original" }],
@@ -753,12 +753,12 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(output).not.toContain("No rigs to restore");
     expect(output).not.toContain("ambiguous_name");
     // The id-based route was used for both preview AND apply.
-    const idBodies = upBodies.filter((b) => b._rigIdRoute);
+    const idBodies = upBodies.filter((b) => b["_rigIdRoute"]);
     expect(idBodies.length).toBeGreaterThanOrEqual(4); // 2 plan + 2 apply
-    expect(idBodies.some((b) => b._rigIdRoute === "rig-1")).toBe(true);
-    expect(idBodies.some((b) => b._rigIdRoute === "rig-2")).toBe(true);
+    expect(idBodies.some((b) => b["_rigIdRoute"] === "rig-1")).toBe(true);
+    expect(idBodies.some((b) => b["_rigIdRoute"] === "rig-2")).toBe(true);
     // Name-based /api/up was NOT called for restore.
-    const nameBodies = upBodies.filter((b) => !b._rigIdRoute);
+    const nameBodies = upBodies.filter((b) => !b["_rigIdRoute"]);
     expect(nameBodies).toHaveLength(0);
   });
 
@@ -784,7 +784,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   it.each([false, true])("start preserves refusal guidance from restore (json=%s)", async (json) => {
     setupCandidateRig("test-rig");
     const preview = routes["/api/rigs/:id/up"]!;
-    routes["/api/rigs/:id/up"] = (req, body) => body.plan ? preview(req, body) : ({ _httpStatus: 403, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" });
+    routes["/api/rigs/:id/up"] = (req, body) => body["plan"] ? preview(req, body) : ({ _httpStatus: 403, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" });
     const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
     expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
     if (json) expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ restoredRigs: [{ what_to_do: "Connect to the trusted tailnet first" }] });
@@ -828,7 +828,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     ];
     routes["/api/rigs/:id"] = () => ({ sessions: [] });
     routes["/api/rigs/:id/up"] = (_req, body) => {
-      if (body._rigId === "rig-ok") {
+      if (body["_rigId"] === "rig-ok") {
         return {
           status: "plan", mode: "restore", rigId: "rig-ok", rigName: "ok-rig",
           snapshot: { id: "s1", kind: "auto-pre-down", createdAt: "2026-06-14T00:00:00Z" },
@@ -870,7 +870,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     routes["/api/rigs/:id"] = () => ({ sessions: [] });
     let planDone = false;
     routes["/api/up"] = (_req, body) => {
-      if (body.plan === true && !planDone) {
+      if (body["plan"] === true && !planDone) {
         planDone = true;
         return {
           status: "plan", mode: "restore", rigId: "r1", rigName: "live-rig",
@@ -899,7 +899,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
         const rigUpMatch2 = method === "POST" && (/^\/api\/rigs\/([^/]+)\/up$/.exec(url));
         if (rigUpMatch2) {
           upBodies.push({ ...body, _rigIdRoute: rigUpMatch2[1] });
-          if (body.plan === true) {
+          if (body["plan"] === true) {
             res.writeHead(200, { "Content-Type": "application/json" });
             res.end(JSON.stringify({
               status: "plan", mode: "restore", rigId: rigUpMatch2[1], rigName: "live-rig",
@@ -952,7 +952,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     setupCandidateRig("partial-rig");
     // Override both plan and apply to return partially_restored on apply.
     routes["/api/rigs/:id/up"] = (_req, body) => {
-      if (body.plan === true) {
+      if (body["plan"] === true) {
         return {
           status: "plan", mode: "restore", rigId: "rig-1", rigName: "partial-rig",
           snapshot: { id: "s1", kind: "auto-pre-down", createdAt: "2026-06-14T00:00:00Z" },

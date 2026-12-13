@@ -109,8 +109,8 @@ describe("rig stream CLI", () => {
     const call = calls.find((c) => c.path === "/api/stream/emit");
     expect(call).toBeDefined();
     const body = call!.body as Record<string, unknown>;
-    expect(body.sourceSession).toBe("alice@rig");
-    expect(body.body).toBe("stream content");
+    expect(body["sourceSession"]).toBe("alice@rig");
+    expect(body["body"]).toBe("stream content");
   });
 
   it("emit with --id passes idempotent stream_item_id through", async () => {
@@ -219,7 +219,7 @@ describe("rig stream CLI", () => {
       "--format", "markdown",
     ]);
     const body = calls.find((call) => call.path === "/api/stream/emit")!.body as Record<string, unknown>;
-    expect(body.format).toBe("markdown");
+    expect(body["format"]).toBe("markdown");
   });
 
   it("list passes exact tag and time-window filters through", async () => {

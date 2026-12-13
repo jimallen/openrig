@@ -48,13 +48,13 @@ describe("rig parked (S19 A7)", () => {
   beforeEach(() => {
     logSpy = vi.spyOn(console, "log");
     errSpy = vi.spyOn(console, "error");
-    prevUrl = process.env.OPENRIG_URL;
+    prevUrl = process.env["OPENRIG_URL"];
     process.exitCode = undefined;
   });
   afterEach(() => {
     logSpy.mockRestore();
     errSpy.mockRestore();
-    if (prevUrl === undefined) delete process.env.OPENRIG_URL; else process.env.OPENRIG_URL = prevUrl;
+    if (prevUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = prevUrl;
     process.exitCode = undefined;
   });
 
@@ -65,7 +65,7 @@ describe("rig parked (S19 A7)", () => {
   it.each([false, true])("preserves daemon refusal guidance (json=%s)", async json => {
     const body = { ok: false, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
     const { server, url, urls } = await stubParkedDaemon(body, 403);
-    process.env.OPENRIG_URL = url;
+    process.env["OPENRIG_URL"] = url;
     try {
       const p = createProgram();
       p.exitOverride();
@@ -82,7 +82,7 @@ describe("rig parked (S19 A7)", () => {
       ok: true,
       rig: { parked: true, reason: "1 seat(s) parked: dev50-qa@v-openrig-build", seats: [SEAT_DIAG, { ...SEAT_DIAG, sessionName: "busy@rig", parked: false }] },
     });
-    process.env.OPENRIG_URL = url;
+    process.env["OPENRIG_URL"] = url;
     try {
       const p = createProgram();
       p.exitOverride();
@@ -102,7 +102,7 @@ describe("rig parked (S19 A7)", () => {
 
   it("seat-level --json passes the full diagnosis through (both confidences visible)", async () => {
     const { server, url } = await stubParkedDaemon({ ok: true, seat: SEAT_DIAG });
-    process.env.OPENRIG_URL = url;
+    process.env["OPENRIG_URL"] = url;
     try {
       const p = createProgram();
       p.exitOverride();
@@ -117,9 +117,9 @@ describe("rig parked (S19 A7)", () => {
 
   it("Wave-O B2: the CLI carries the rig coordinate — --rig wins, else the shell's own seat identity", async () => {
     const { server, url, urls } = await stubParkedDaemon({ ok: true, rig: { parked: false, reason: "no seat is parked", seats: [], scope: { rig: "other-rig", resolvedFrom: "query-param" } } });
-    process.env.OPENRIG_URL = url;
-    const prevSession = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = "dev50-driver@v-openrig-build";
+    process.env["OPENRIG_URL"] = url;
+    const prevSession = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = "dev50-driver@v-openrig-build";
     try {
       const p1 = createProgram();
       p1.exitOverride();
@@ -132,13 +132,13 @@ describe("rig parked (S19 A7)", () => {
       const out = logSpy.mock.calls.map((c) => String(c[0])).join("\n");
       expect(out).toContain("scope: rig other-rig (from query-param)"); // AM-3 scope rendered
     } finally {
-      if (prevSession === undefined) delete process.env.OPENRIG_SESSION_NAME; else process.env.OPENRIG_SESSION_NAME = prevSession;
+      if (prevSession === undefined) delete process.env["OPENRIG_SESSION_NAME"]; else process.env["OPENRIG_SESSION_NAME"] = prevSession;
       server.close();
     }
   });
 
   it("unreachable daemon refuses honestly — the diagnosis is live-derived, never cached", async () => {
-    process.env.OPENRIG_URL = "http://127.0.0.1:9";
+    process.env["OPENRIG_URL"] = "http://127.0.0.1:9";
     const p = createProgram();
     p.exitOverride();
     try { await p.parseAsync(["node", "rig", "parked"]); } catch { /* exitCode path */ }

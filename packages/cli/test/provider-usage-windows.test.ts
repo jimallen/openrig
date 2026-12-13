@@ -239,7 +239,7 @@ describe("rig provider status — usage windows", () => {
     expect(r.err).toBe("claude usage windows are not available on this daemon");
     expect(r.out).toContain("USAGE");
     expect(r.exitCode).toBe(1);
-    refreshByProvider = { codex: { status: 500, body: { error: "boom" } }, claude: refreshByProvider.claude! };
+    refreshByProvider = { codex: { status: 500, body: { error: "boom" } }, claude: refreshByProvider["claude"]! };
     const codexFails = await run(["status", "--refresh"], port);
     expect(codexFails.exitCode).toBe(2);
     expect(codexFails.out).toContain("USAGE");

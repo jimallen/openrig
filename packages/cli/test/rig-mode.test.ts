@@ -183,8 +183,8 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
     const putBody = puts[0]!.body as { mode: string; record: Record<string, string> };
     expect(putBody.mode).toBe("debug");
     // BLOCKING-1: record must NOT carry `mode` inside.
-    expect(putBody.record.mode).toBeUndefined();
-    expect(putBody.record.scope).toBe("qitem");
+    expect(putBody.record["mode"]).toBeUndefined();
+    expect(putBody.record["scope"]).toBe("qitem");
     expect(logs.join("\n")).toContain("Operating in `debug` mode at `qitem:q-1`");
   });
 
@@ -196,7 +196,7 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
       await cmd.parseAsync(["node", "rig", "set", "debug", "--qualifier", "q-1", "--confirm"]);
       const put = calls.find((c) => c.method === "PUT")!;
       expect(put.path).toBe("/api/rig-mode/bindings/qitem/q-1");
-      expect(put.options?.headers?.Authorization).toBeUndefined();
+      expect(put.options?.headers?.["Authorization"]).toBeUndefined();
       expect(cmd.commands.find((c) => c.name() === "set")!.options.map((o) => o.long)).not.toContain("--bearer");
     } finally { vi.unstubAllEnvs(); }
   });
@@ -208,7 +208,7 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
     const put = calls.find((c) => c.method === "PUT")!;
     const body = put.body as { mode: string; record: Record<string, string> };
     expect(body.mode).toBe("focus");
-    expect(body.record.scope).toBe("workstream");
+    expect(body.record["scope"]).toBe("workstream");
     expect(put.path).toBe("/api/rig-mode/bindings/workstream/ws-1");
   });
 
@@ -397,7 +397,7 @@ describe("rig policy unset — operator-only DELETE", () => {
     await cmd.parseAsync(["node", "rig", "unset", "qitem", "q-1"]);
     const del = calls.find((c) => c.method === "DELETE")!;
     expect(del.path).toBe("/api/rig-mode/bindings/qitem/q-1");
-    expect(del.options?.headers?.Authorization).toBeUndefined();
+    expect(del.options?.headers?.["Authorization"]).toBeUndefined();
     expect(cmd.commands.find((c) => c.name() === "unset")!.options.map((o) => o.long)).not.toContain("--bearer");
   });
 

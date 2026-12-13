@@ -19,7 +19,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 it("P6 measurement", async () => {
-  const outFile = process.env.S15_MEASURE_OUT;
+  const outFile = process.env["S15_MEASURE_OUT"];
   if (!outFile) throw new Error("set S15_MEASURE_OUT to the file the sizes are written to");
   vi.stubEnv("OPENRIG_SESSION_NAME", "worker@r");
   let logs: string[] = [];

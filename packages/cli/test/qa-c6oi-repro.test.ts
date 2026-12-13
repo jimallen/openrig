@@ -42,7 +42,7 @@ it("workspaces-c6oi: requirements plans a rigbundle and judges its minimum CLI v
     const program = new Command().exitOverride(); program.addCommand(requirementsCommand(deps));
     await program.parseAsync(["node", "rig", "requirements", archive, "--json"]);
     expect(post).toHaveBeenCalledOnce();
-    expect(requestBody?.sourceRef).toBe(archive);
+    expect(requestBody?.["sourceRef"]).toBe(archive);
     expect(output.join(""), `request: ${JSON.stringify(requestBody)}; actual response: ${output.join("")}`).toContain("cli_version_mismatch");
   } finally { process.exitCode = priorExit; vi.restoreAllMocks(); vi.unstubAllEnvs(); db.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });

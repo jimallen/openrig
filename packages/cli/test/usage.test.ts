@@ -151,7 +151,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       const { logs, errors, exitCode } = await run([command], runningDeps(port));
 
       expect(logs).toEqual([]);
-      expect(errors).toEqual([failure.data.error]);
+      expect(errors).toEqual([failure.data["error"]]);
       expect(exitCode).toBe(status >= 500 ? 2 : 1);
     });
   });

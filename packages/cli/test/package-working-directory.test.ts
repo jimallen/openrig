@@ -84,7 +84,7 @@ exports:
     rmSync(owned, { recursive: true, force: true });
   });
 
-  async function run(args: string[], tempDir = process.env.TMPDIR): Promise<string> {
+  async function run(args: string[], tempDir = process.env["TMPDIR"]): Promise<string> {
     // A real child has its own cwd: changing the parent's cwd would also change
     // the daemon resolver and hide precisely this regression.
     const script = `
@@ -102,10 +102,10 @@ exports:
       await command.parseAsync(${JSON.stringify(args)}, {from: "user"});
     `;
     const env: NodeJS.ProcessEnv = {
-      PATH: process.env.PATH,
+      PATH: process.env["PATH"],
       TMPDIR: tempDir,
       TSX_DISABLE_CACHE: "1",
-      SystemRoot: process.env.SystemRoot,
+      SystemRoot: process.env["SystemRoot"],
       OPENRIG_HOME: join(owned, "home"),
     };
     return (await execute(process.execPath, ["--import", tsx, "--input-type=module", "-e", script], {

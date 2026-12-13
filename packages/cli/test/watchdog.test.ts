@@ -131,11 +131,11 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
     const call = calls.find((c) => c.path === "/api/watchdog/register");
     expect(call).toBeDefined();
     const body = call!.body as Record<string, unknown>;
-    expect(body.policy).toBe("periodic-reminder");
-    expect(body.specYaml).toBe(yaml);
-    expect(body.targetSession).toBe("alice@rig");
-    expect(body.intervalSeconds).toBe(60);
-    expect(body.registeredBySession).toBe("ops@kernel");
+    expect(body["policy"]).toBe("periodic-reminder");
+    expect(body["specYaml"]).toBe(yaml);
+    expect(body["targetSession"]).toBe("alice@rig");
+    expect(body["intervalSeconds"]).toBe(60);
+    expect(body["registeredBySession"]).toBe("ops@kernel");
   });
 
   // PL-004 Phase D: registration-rejection assertion REPLACED with
@@ -178,7 +178,7 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
     const call = calls.find((c) => c.path === "/api/watchdog/register");
     expect(call).toBeDefined();
     const body = call!.body as Record<string, unknown>;
-    expect(body.policy).toBe("workflow-keepalive");
+    expect(body["policy"]).toBe("workflow-keepalive");
     // exit code unchanged since 201 is success.
     expect(process.exitCode).toBeUndefined();
   });
@@ -281,7 +281,7 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
 
     const result = JSON.parse(logs.at(-1)!) as Array<Record<string, unknown>>;
     expect(result).toHaveLength(100);
-    expect(result.every((job) => job.state === "active")).toBe(true);
+    expect(result.every((job) => job["state"] === "active")).toBe(true);
     expect(result[0]).toEqual({
       jobId: "job-100",
       policy: "periodic-reminder",
@@ -295,7 +295,7 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
       registeredAt: "2026-09-02T05:00:00.000Z",
     });
     expect(result[0]).not.toHaveProperty("specYaml");
-    expect(result.some((job) => job.jobId === "stopped-job")).toBe(false);
+    expect(result.some((job) => job["jobId"] === "stopped-job")).toBe(false);
     expect(errors.at(-1)).toMatch(/Showing 100 of 101.*--all --full/);
   });
 

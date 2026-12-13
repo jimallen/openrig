@@ -27,8 +27,8 @@ const BODY = "Do the thing.\n".repeat(40) + "é";
 
 /** The daemon's write response, shaped as `rowToItem` returns it. */
 function row(over: Row = {}, waiting: Row = {}): Row {
-  const id = (over.qitemId as string | undefined) ?? "qitem-20261010180000-aaaa";
-  const state = (over.state as string | undefined) ?? "pending";
+  const id = (over["qitemId"] as string | undefined) ?? "qitem-20261010180000-aaaa";
+  const state = (over["state"] as string | undefined) ?? "pending";
   return {
     pickup: { state: "unclaimed" },
     waiting: {
@@ -137,27 +137,27 @@ describe("queue write receipt (output.compact)", () => {
         const plain = await run(v.argv, { [v.route]: { status: v.status, data: v.data } });
         logs = [];
         const json = JSON.parse(await run([...v.argv, "--json"], { [v.route]: { status: v.status, data: v.data } })) as Row;
-        const rows = (v.data as Row).closed ? [(v.data as Row).closed as Row, (v.data as Row).created as Row] : [v.data as Row];
+        const rows = (v.data as Row)["closed"] ? [(v.data as Row)["closed"] as Row, (v.data as Row)["created"] as Row] : [v.data as Row];
         for (const r of rows) {
-          expect(plain).toContain(String(r.qitemId));
-          expect(plain).toContain(` · ${String(r.state)} · owner ${String(r.destinationSession)}`);
-          expect(plain).toContain(`created ${String(r.tsCreated)}`);
+          expect(plain).toContain(String(r["qitemId"]));
+          expect(plain).toContain(` · ${String(r["state"])} · owner ${String(r["destinationSession"])}`);
+          expect(plain).toContain(`created ${String(r["tsCreated"])}`);
           expect(plain).toContain(`body ${Buffer.byteLength(BODY).toLocaleString("en-US")} bytes`);
-          expect(plain).toContain(`rig queue show '${String(r.qitemId)}' --full --json`);
+          expect(plain).toContain(`rig queue show '${String(r["qitemId"])}' --full --json`);
         }
         expect(plain).not.toContain("Do the thing.");
         expect(plain).toMatch(/receipt: (bodies|body) and \d+ other fields not shown \(output\.compact\)/);
         expect(plain.length).toBeLessThan(today(v.data, false).length);
-        const jsonRows = rows.length === 2 ? [json.closed as Row, json.created as Row] : [json];
+        const jsonRows = rows.length === 2 ? [json["closed"] as Row, json["created"] as Row] : [json];
         jsonRows.forEach((jr, i) => {
-          expect(jr).toMatchObject({ qitemId: rows[i]!.qitemId, state: rows[i]!.state, destinationSession: rows[i]!.destinationSession,
-            tsCreated: rows[i]!.tsCreated, bodyBytes: Buffer.byteLength(BODY) });
+          expect(jr).toMatchObject({ qitemId: rows[i]!["qitemId"], state: rows[i]!["state"], destinationSession: rows[i]!["destinationSession"],
+            tsCreated: rows[i]!["tsCreated"], bodyBytes: Buffer.byteLength(BODY) });
           expect(jr).not.toHaveProperty("body");
         });
-        const receipt = json.receipt as Row;
-        expect(receipt.omitted).toEqual(expect.arrayContaining([rows.length === 2 ? "created.body" : "body"]));
-        if (rows.length === 2) expect(receipt.fullCommands).toHaveLength(2);
-        else expect(receipt.fullCommand).toBe(`rig queue show '${String(rows[0]!.qitemId)}' --full --json`);
+        const receipt = json["receipt"] as Row;
+        expect(receipt["omitted"]).toEqual(expect.arrayContaining([rows.length === 2 ? "created.body" : "body"]));
+        if (rows.length === 2) expect(receipt["fullCommands"]).toHaveLength(2);
+        else expect(receipt["fullCommand"]).toBe(`rig queue show '${String(rows[0]!["qitemId"])}' --full --json`);
       });
     }
 
@@ -165,7 +165,7 @@ describe("queue write receipt (output.compact)", () => {
       const v = VERBS[0]!;
       const json = JSON.parse(await run([...v.argv, "--json"], { [v.route]: { status: v.status, data: v.data } })) as Row;
       const shown = new Set(Object.keys(json));
-      const omitted = (json.receipt as Row).omitted as string[];
+      const omitted = (json["receipt"] as Row)["omitted"] as string[];
       for (const k of Object.keys(v.data as Row)) {
         if (k === "waiting" || k === "lastNudgeResult" || k === "lastNudgeAttempt") continue; // projected / carried by wake
         expect(shown.has(k) || omitted.includes(k), k).toBe(true);
@@ -178,13 +178,13 @@ describe("queue write receipt (output.compact)", () => {
       it(`${v.verb} --json: every kept field sits at today's key, path and type; additions are only bodyBytes, wake, host and receipt`, async () => {
         const json = JSON.parse(await run([...v.argv, "--json"], { [v.route]: { status: v.status, data: v.data } })) as Row;
         const todays = JSON.parse(today(v.data, true)) as Row;
-        const pairs: Array<[Row, Row]> = todays.closed ? [[json.closed as Row, todays.closed as Row], [json.created as Row, todays.created as Row]] : [[json, todays]];
+        const pairs: Array<[Row, Row]> = todays["closed"] ? [[json["closed"] as Row, todays["closed"] as Row], [json["created"] as Row, todays["created"] as Row]] : [[json, todays]];
         const ADDED = new Set(["bodyBytes", "wake", "host", "receipt"]);
         for (const [receipt, full] of pairs) {
           for (const [k, val] of Object.entries(receipt)) {
             if (ADDED.has(k)) continue;
             if (k === "waiting") {
-              for (const [wk, wv] of Object.entries(val as Row)) expect(wv, `waiting.${wk}`).toEqual((full.waiting as Row)[wk]);
+              for (const [wk, wv] of Object.entries(val as Row)) expect(wv, `waiting.${wk}`).toEqual((full["waiting"] as Row)[wk]);
               continue;
             }
             expect(val, k).toEqual(full[k]);
@@ -193,9 +193,9 @@ describe("queue write receipt (output.compact)", () => {
           for (const k of ["qitemId", "state", "destinationSession", "sourceSession", "tsCreated", "tsUpdated", "priority", "summary", "lastNudgeResult", "lastNudgeAttempt"]) {
             expect(receipt, k).toHaveProperty(k);
           }
-          expect((receipt.pickup as Row).state).toBe((full.pickup as Row).state);
-          expect((receipt.waiting as Row).nextBackstop).toEqual((full.waiting as Row).nextBackstop);
-          expect((receipt.waiting as Row).blocker).toEqual((full.waiting as Row).blocker);
+          expect((receipt["pickup"] as Row)["state"]).toBe((full["pickup"] as Row)["state"]);
+          expect((receipt["waiting"] as Row)["nextBackstop"]).toEqual((full["waiting"] as Row)["nextBackstop"]);
+          expect((receipt["waiting"] as Row)["blocker"]).toEqual((full["waiting"] as Row)["blocker"]);
         }
       });
     }
@@ -235,16 +235,16 @@ describe("queue write receipt (output.compact)", () => {
       expect(plain).toContain(`advisory: ${handoffAdvisory.message}`);
       logs = [];
       const json = JSON.parse(await run([...argv, "--json"], route)) as Row;
-      expect(json.advisories).toEqual([advisory]);
-      expect(json.handoffAdvisory).toEqual(handoffAdvisory);
+      expect(json["advisories"]).toEqual([advisory]);
+      expect(json["handoffAdvisory"]).toEqual(handoffAdvisory);
     });
 
     it("tags sit at today's key, path and type on every verb, and print in plain form", async () => {
       for (const v of VERBS) {
         logs = [];
         const json = JSON.parse(await run([...v.argv, "--json"], { [v.route]: { status: v.status, data: v.data } })) as Row;
-        const rows = json.closed ? [json.closed as Row, json.created as Row] : [json];
-        for (const r of rows) expect(r.tags, v.verb).toEqual(["mission:m"]);
+        const rows = json["closed"] ? [json["closed"] as Row, json["created"] as Row] : [json];
+        for (const r of rows) expect(r["tags"], v.verb).toEqual(["mission:m"]);
         logs = [];
         expect(await run(v.argv, { [v.route]: { status: v.status, data: v.data } }), v.verb).toContain("  tags: mission:m");
       }
@@ -287,7 +287,7 @@ describe("queue write receipt (output.compact)", () => {
         { "POST /api/queue/create": { status: 502, data } });
       const printed = JSON.parse(out) as Row;
       expect(printed).toMatchObject({ ...data, qitemId: "qitem-fixed" });
-      expect(printed.recovery).toEqual(expect.stringContaining("--id 'qitem-fixed'"));
+      expect(printed["recovery"]).toEqual(expect.stringContaining("--id 'qitem-fixed'"));
       expect(errors.join("\n")).toContain("The write outcome is INDETERMINATE");
       expect(process.exitCode).toBe(2);
     });
@@ -338,7 +338,7 @@ describe("queue write receipt (output.compact)", () => {
       expect(out.toLowerCase()).not.toMatch(/scheduled|delivered|failed/);
       logs = [];
       const json = JSON.parse(await create(["--json"], row())) as Row;
-      expect(json.wake).toEqual({ evidence: "none-recorded", detail: "no wake result recorded yet (delivery, if staged, follows the write)" });
+      expect(json["wake"]).toEqual({ evidence: "none-recorded", detail: "no wake result recorded yet (delivery, if staged, follows the write)" });
     });
 
     it("--id with a null result notes that an existing row starts no new wake", async () => {
@@ -415,17 +415,17 @@ describe("queue write receipt (output.compact)", () => {
         vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "0");
         const off = await verifyRun(flag);
         const full = JSON.parse(off) as Row;
-        expect(full.delivery).toMatchObject({ receiptSource: "terminal", destinationKind: "agent", outcome: "claimed", claim: { observed: true, pickup: "working" } });
-        expect(off).toBe(today({ ...row(), qitemId: id, persisted: true, delivery: full.delivery }, json));
+        expect(full["delivery"]).toMatchObject({ receiptSource: "terminal", destinationKind: "agent", outcome: "claimed", claim: { observed: true, pickup: "working" } });
+        expect(off).toBe(today({ ...row(), qitemId: id, persisted: true, delivery: full["delivery"] }, json));
         vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
         expect(await verifyRun([...flag, "--full"])).toBe(off);
         const on = await verifyRun(flag);
         if (json) {
           const receipt = JSON.parse(on) as Row;
           expect(receipt).toMatchObject({ qitemId: id, persisted: true });
-          expect(receipt.delivery).toEqual(full.delivery);
+          expect(receipt["delivery"]).toEqual(full["delivery"]);
         } else {
-          expect(on).toContain(`  delivery: ${JSON.stringify(full.delivery)}`);
+          expect(on).toContain(`  delivery: ${JSON.stringify(full["delivery"])}`);
         }
         expect(on).not.toContain("Do the thing.");
       }
@@ -466,7 +466,7 @@ describe("queue write receipt (output.compact)", () => {
       logs = [];
       const json = JSON.parse(await createVia(["--host", "here", "--json"], row(), { status: 200, data: { selfHostId: "here" } })) as Row;
       expect(json).not.toHaveProperty("host");
-      expect((json.receipt as Row).fullCommand).toBe("rig queue show 'qitem-20261010180000-aaaa' --full --json");
+      expect((json["receipt"] as Row)["fullCommand"]).toBe("rig queue show 'qitem-20261010180000-aaaa' --full --json");
     });
 
     it("a --host whose locality can't be confirmed says so rather than assert the row is remote", async () => {
@@ -484,17 +484,17 @@ describe("queue write receipt (output.compact)", () => {
       expect(out).toContain(`full row: ${local} if this daemon is host far, otherwise ${remote}, or add --full to the create`);
       logs = [];
       const json = JSON.parse(await createVia(["--host", "far", "--json"], row(), { status: 503, data: {} })) as Row;
-      expect(json.receipt).toMatchObject({ fullCommand: local, fullCommandOnHost: remote });
+      expect(json["receipt"]).toMatchObject({ fullCommand: local, fullCommandOnHost: remote });
 
       const v = VERBS.find((x) => x.verb === "handoff")!;
-      const newId = ((v.data as Row).created as Row).qitemId as string;
+      const newId = ((v.data as Row)["created"] as Row)["qitemId"] as string;
       const routes = { [v.route]: { status: v.status, data: v.data }, "GET /healthz": { status: 503, data: {} } };
       logs = [];
       const plain = await run([...v.argv, "--host", "far"], routes);
       expect(plain).toContain(`rig queue show 'qitem-20261010180000-aaaa' --full --json · rig queue show '${newId}' --full --json if this daemon is host far, otherwise OPENRIG_URL='<daemon-url of host far>' rig queue show '${newId}' --full --json, or add --full to the handoff`);
       logs = [];
       const hj = JSON.parse(await run([...v.argv, "--host", "far", "--json"], routes)) as Row;
-      expect(hj.receipt).toMatchObject({
+      expect(hj["receipt"]).toMatchObject({
         fullCommands: ["rig queue show 'qitem-20261010180000-aaaa' --full --json", `rig queue show '${newId}' --full --json`],
         createdFullCommandOnHost: `OPENRIG_URL='<daemon-url of host far>' rig queue show '${newId}' --full --json`,
       });
@@ -507,7 +507,7 @@ describe("queue write receipt (output.compact)", () => {
       expect(wake[0]).not.toMatch(/wake: verified/);
       logs = [];
       const json = JSON.parse(await create(["--id", "qitem-20261010180000-aaaa", "--json"], row({ lastNudgeResult: "verified", lastNudgeAttempt: "2026-10-09T00:00:00.000Z" }))) as Row;
-      expect(json.wake).toMatchObject({ evidence: "recorded", result: "verified", maybeEarlier: true });
+      expect(json["wake"]).toMatchObject({ evidence: "recorded", result: "verified", maybeEarlier: true });
       expect(json).toMatchObject({ lastNudgeResult: "verified", lastNudgeAttempt: "2026-10-09T00:00:00.000Z" });
     });
 
@@ -523,7 +523,7 @@ describe("the output.compact switch: one resolution, the config store's", () => 
   let real: ConfigStore;
   beforeEach(() => {
     vi.unstubAllEnvs();
-    home = fs.mkdtempSync(path.join(process.env.OPENRIG_HOME ?? "/tmp", "compact-"));
+    home = fs.mkdtempSync(path.join(process.env["OPENRIG_HOME"] ?? "/tmp", "compact-"));
     real = new ConfigStore(path.join(home, "config.json"));
     stderr = [];
     vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(String(s)); return true; }) as typeof process.stderr.write);
@@ -571,7 +571,7 @@ describe("the output.compact switch: one resolution, the config store's", () => 
 });
 
 describe("review case: config file true + OPENRIG_OUTPUT_COMPACT=yes", () => {
-  const configPath = () => path.join(process.env.OPENRIG_HOME!, "config.json");
+  const configPath = () => path.join(process.env["OPENRIG_HOME"]!, "config.json");
   beforeEach(() => {
     vi.unstubAllEnvs();
     vi.stubEnv("OPENRIG_SESSION_NAME", "worker@r");

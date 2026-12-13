@@ -5,8 +5,8 @@ import { expect, it, vi } from "vitest";
 import { heartbeatCommand } from "../src/commands/heartbeat.js";
 
 it.each(["UTC", "America/New_York"])("orders zone-less UTC proof notes consistently under %s", async (timezone) => {
-  const previousTimezone = process.env.TZ;
-  process.env.TZ = timezone;
+  const previousTimezone = process.env["TZ"];
+  process.env["TZ"] = timezone;
   const root = mkdtempSync(join(tmpdir(), "heartbeat-proof-zone-"));
   const directory = join(root, "rigs", "alpha", "state", "dev"); mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "impl.queue.md"), ["---", "doc: fixture", "---", "", "---", "id: task", "state: in-progress",
@@ -23,6 +23,6 @@ it.each(["UTC", "America/New_York"])("orders zone-less UTC proof notes consisten
     expect(report.summary).toMatchObject({ total: 1, provenActive: 1, stalled: 0 });
   } finally {
     log.mockRestore(); rmSync(root, { recursive: true, force: true });
-    if (previousTimezone === undefined) delete process.env.TZ; else process.env.TZ = previousTimezone;
+    if (previousTimezone === undefined) delete process.env["TZ"]; else process.env["TZ"] = previousTimezone;
   }
 });

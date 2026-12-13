@@ -17,12 +17,12 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "host-add-url-"));
-    savedHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = dir;
+    savedHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = dir;
   });
   afterEach(() => {
-    if (savedHome === undefined) delete process.env.OPENRIG_HOME;
-    else process.env.OPENRIG_HOME = savedHome;
+    if (savedHome === undefined) delete process.env["OPENRIG_HOME"];
+    else process.env["OPENRIG_HOME"] = savedHome;
     fs.rmSync(dir, { recursive: true, force: true });
   });
 

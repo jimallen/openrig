@@ -350,7 +350,7 @@ describe("workspaces-ob79.8: rig up --json guided refusal across summary, archiv
       seedLocalOrigin(createDaemon.home, "host-local");
       const fakeBin = seedFakeGit(createDaemon.home);
       const result = await createDaemon.run(["up", ghUrl], undefined, {
-        env: { PATH: `${fakeBin}:${process.env.PATH ?? ""}` },
+        env: { PATH: `${fakeBin}:${process.env["PATH"] ?? ""}` },
       });
       expect(createDaemon.requests).not.toContain("POST /api/bundles/install");
       expectJsonRefusal(result, "up github bundle create 403");
@@ -385,7 +385,7 @@ describe("workspaces-ob79.8: rig up --json guided refusal across summary, archiv
         seedLocalOrigin(installDaemon.home, "host-local");
         const fakeBin = seedFakeGit(installDaemon.home);
         const result = await installDaemon.run(["up", ghUrl], undefined, {
-          env: { PATH: `${fakeBin}:${process.env.PATH ?? ""}` },
+          env: { PATH: `${fakeBin}:${process.env["PATH"] ?? ""}` },
         });
         expectJsonRefusal(result, `up github bundle install ${status}`);
       } finally {

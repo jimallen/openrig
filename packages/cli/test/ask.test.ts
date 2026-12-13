@@ -192,10 +192,10 @@ describe("Ask CLI", () => {
   });
 
   it("passes node identity context and prints structured peer answers cleanly", async () => {
-    const prevNodeId = process.env.OPENRIG_NODE_ID;
-    const prevSessionName = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_NODE_ID = "node-123";
-    process.env.OPENRIG_SESSION_NAME = "dev-impl@my-rig";
+    const prevNodeId = process.env["OPENRIG_NODE_ID"];
+    const prevSessionName = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_NODE_ID"] = "node-123";
+    process.env["OPENRIG_SESSION_NAME"] = "dev-impl@my-rig";
     try {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ask", "my-rig", "who are my peers?"]);
@@ -204,13 +204,13 @@ describe("Ask CLI", () => {
       expect(output).toContain("Structured Answer");
       expect(output).toContain("dev.qa");
       expect(output).toContain("rev1.r1");
-      expect(lastBody?.nodeId).toBe("node-123");
-      expect(lastBody?.sessionName).toBe("dev-impl@my-rig");
+      expect(lastBody?.["nodeId"]).toBe("node-123");
+      expect(lastBody?.["sessionName"]).toBe("dev-impl@my-rig");
     } finally {
-      if (prevNodeId === undefined) delete process.env.OPENRIG_NODE_ID;
-      else process.env.OPENRIG_NODE_ID = prevNodeId;
-      if (prevSessionName === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = prevSessionName;
+      if (prevNodeId === undefined) delete process.env["OPENRIG_NODE_ID"];
+      else process.env["OPENRIG_NODE_ID"] = prevNodeId;
+      if (prevSessionName === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = prevSessionName;
     }
   });
 
@@ -223,21 +223,21 @@ describe("Ask CLI", () => {
     prog.exitOverride();
     prog.addCommand(askCommand(deps));
 
-    const prevNodeId = process.env.OPENRIG_NODE_ID;
-    const prevSessionName = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_NODE_ID;
-    delete process.env.OPENRIG_SESSION_NAME;
+    const prevNodeId = process.env["OPENRIG_NODE_ID"];
+    const prevSessionName = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_NODE_ID"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     try {
       await captureLogs(async () => {
         await prog.parseAsync(["node", "rig", "ask", "my-rig", "who are my peers?"]);
       });
-      expect(lastBody?.nodeId).toBeUndefined();
-      expect(lastBody?.sessionName).toBe("dev-impl@my-rig");
+      expect(lastBody?.["nodeId"]).toBeUndefined();
+      expect(lastBody?.["sessionName"]).toBe("dev-impl@my-rig");
     } finally {
-      if (prevNodeId === undefined) delete process.env.OPENRIG_NODE_ID;
-      else process.env.OPENRIG_NODE_ID = prevNodeId;
-      if (prevSessionName === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = prevSessionName;
+      if (prevNodeId === undefined) delete process.env["OPENRIG_NODE_ID"];
+      else process.env["OPENRIG_NODE_ID"] = prevNodeId;
+      if (prevSessionName === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = prevSessionName;
     }
   });
 });

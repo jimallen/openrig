@@ -388,8 +388,8 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     expect(store.resolveWithSource("policies.idle_gate_qitem.active_wake_interval_seconds"))
       .toMatchObject({ value: 1800, source: "file" });
 
-    process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_SCAN_INTERVAL_SECONDS = "30";
-    process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_ACTIVE_WAKE_INTERVAL_SECONDS = "450";
+    process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_SCAN_INTERVAL_SECONDS"] = "30";
+    process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_ACTIVE_WAKE_INTERVAL_SECONDS"] = "450";
     expect(store.resolveWithSource("policies.idle_gate_qitem.scan_interval_seconds"))
       .toMatchObject({ value: 30, source: "env" });
     expect(store.resolveWithSource("policies.idle_gate_qitem.active_wake_interval_seconds"))
@@ -465,12 +465,12 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
   it("workspace.operator_seat_name env override beats file-stored value", () => {
     const store = new ConfigStore(configPath);
     store.set("workspace.operator_seat_name", "operator-file@kernel");
-    process.env.OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME = "operator-env@kernel";
+    process.env["OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME"] = "operator-env@kernel";
     try {
       const resolved = store.resolve();
       expect(resolved.workspace.operatorSeatName).toBe("operator-env@kernel");
     } finally {
-      delete process.env.OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME;
+      delete process.env["OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME"];
     }
   });
 

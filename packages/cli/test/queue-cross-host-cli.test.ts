@@ -111,8 +111,8 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "--host", "vps-b", "--body", "do thing", "--json",
     ]);
     const body = calls.find((c) => c.path === "/api/queue/create")!.body as Record<string, unknown>;
-    expect(body.destinationSession).toBe("dev@rig-b");
-    expect(body.hostId).toBe("vps-b");
+    expect(body["destinationSession"]).toBe("dev@rig-b");
+    expect(body["hostId"]).toBe("vps-b");
   });
 
   it("create with the 3-part destination form: same envelope — the 3-part string never leaves the CLI", async () => {
@@ -125,8 +125,8 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "--body", "do thing", "--json",
     ]);
     const body = calls.find((c) => c.path === "/api/queue/create")!.body as Record<string, unknown>;
-    expect(body.destinationSession).toBe("dev@rig-b");
-    expect(body.hostId).toBe("vps-b");
+    expect(body["destinationSession"]).toBe("dev@rig-b");
+    expect(body["hostId"]).toBe("vps-b");
     expect(JSON.stringify(body)).not.toContain("dev@rig-b@vps-b");
   });
 
@@ -152,8 +152,8 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "--from", "worker@rig-a", "--to", "dev@rig-b@vps-b", "--json",
     ]);
     const body = calls.find((c) => c.path === "/api/queue/qitem-src-1/handoff")!.body as Record<string, unknown>;
-    expect(body.toSession).toBe("dev@rig-b");
-    expect(body.hostId).toBe("vps-b");
+    expect(body["toSession"]).toBe("dev@rig-b");
+    expect(body["hostId"]).toBe("vps-b");
   });
 
   it("handoff-and-complete --host <id>: same envelope", async () => {
@@ -165,8 +165,8 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "--from", "worker@rig-a", "--to", "dev@rig-b", "--host", "vps-b", "--json",
     ]);
     const body = calls.find((c) => c.path === "/api/queue/qitem-src-1/handoff-and-complete")!.body as Record<string, unknown>;
-    expect(body.toSession).toBe("dev@rig-b");
-    expect(body.hostId).toBe("vps-b");
+    expect(body["toSession"]).toBe("dev@rig-b");
+    expect(body["hostId"]).toBe("vps-b");
   });
 
   it("conflicting --host + qualifier: local structured error, NOTHING posted, exit 1", async () => {

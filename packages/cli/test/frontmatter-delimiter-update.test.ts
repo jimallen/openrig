@@ -12,7 +12,7 @@ it("updates the actual field past a YAML key whose spelling starts with ---", ()
     updateFrontmatter(file, { stage: "provisional" });
     const updated = readFileSync(file, "utf8");
     expect(updated).toBe("---\ntitle: keep\n---marker: keep too\nstage: provisional\n---\n# Contract\n");
-    expect(splitFrontmatter(updated).frontmatter.stage).toBe("provisional");
+    expect(splitFrontmatter(updated).frontmatter["stage"]).toBe("provisional");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

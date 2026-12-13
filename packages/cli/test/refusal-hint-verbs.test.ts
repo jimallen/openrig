@@ -1023,7 +1023,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const out = await run(() => sendCommand(d.deps).parseAsync(["node", "send", "dev@my-rig", "hello", "--json"]));
     expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
-    const todo = typeof BODY.what_to_do === "string" ? BODY.what_to_do : "";
+    const todo = typeof BODY["what_to_do"] === "string" ? BODY["what_to_do"] : "";
     expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([`what to do: ${todo}`]);
     expect(out.exitCode).toBe(1);
   });

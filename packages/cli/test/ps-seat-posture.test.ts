@@ -70,8 +70,8 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
   let savedSessionName: string | undefined;
 
   beforeAll(async () => {
-    savedSessionName = process.env.OPENRIG_SESSION_NAME;
-    delete process.env.OPENRIG_SESSION_NAME;
+    savedSessionName = process.env["OPENRIG_SESSION_NAME"];
+    delete process.env["OPENRIG_SESSION_NAME"];
     server = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       if (req.url?.match(/^\/api\/rigs\/rig-p\/nodes/)) res.end(JSON.stringify(NODES));
@@ -84,7 +84,7 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
   });
   afterAll(() => {
     server.close();
-    if (savedSessionName !== undefined) process.env.OPENRIG_SESSION_NAME = savedSessionName;
+    if (savedSessionName !== undefined) process.env["OPENRIG_SESSION_NAME"] = savedSessionName;
   });
 
   function cmd(): Command {

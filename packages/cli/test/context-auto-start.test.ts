@@ -143,9 +143,9 @@ describe("context add local auto-start", () => {
     expect(process.exitCode).toBeUndefined();
     expect(f.lifecycleDeps.spawn).toHaveBeenCalledOnce();
     const options = vi.mocked(f.lifecycleDeps.spawn).mock.calls[0]![2];
-    expect(options.env.OPENRIG_PORT).toBe("42761");
-    expect(options.env.OPENRIG_DB).toBe(join(root, "state", "fixture.sqlite"));
-    expect(options.env.OPENRIG_HOST).toBeUndefined(); // Routing is not bind intent.
+    expect(options.env["OPENRIG_PORT"]).toBe("42761");
+    expect(options.env["OPENRIG_DB"]).toBe(join(root, "state", "fixture.sqlite"));
+    expect(options.env["OPENRIG_HOST"]).toBeUndefined(); // Routing is not bind intent.
     expect(f.clientFactory).toHaveBeenCalledWith("http://127.0.0.1:42761");
     expect(f.post).toHaveBeenCalledWith("/api/context-packs/library/sync");
     expect(readFileSync(join(root, "context", "fixture-pack", "NOTES.md"), "utf8")).toBe("fixture context\n");
@@ -214,7 +214,7 @@ describe("context add local auto-start", () => {
     expect(f.lifecycleDeps.spawn).toHaveBeenCalledOnce();
     expect(f.post).toHaveBeenCalledWith("/api/context-packs/library/sync");
     const options = vi.mocked(f.lifecycleDeps.spawn).mock.calls[0]![2];
-    expect(options.env.OPENRIG_HOST).toBeUndefined();
+    expect(options.env["OPENRIG_HOST"]).toBeUndefined();
   });
 
   it.each(["LOCALHOST", "[::1]", "127.0.0.1"])("a loopback daemon.host=%s in the config file is refused before any start (D1)", async (host) => {

@@ -45,7 +45,7 @@ beforeEach(() => {
   console.log = (...args: unknown[]) => { captured.stdoutLines.push(args.map(String).join(" ")); };
   console.error = (...args: unknown[]) => { captured.stderrLines.push(args.map(String).join(" ")); };
   process.exitCode = undefined;
-  delete process.env.OPENRIG_HOST_SELECTED;
+  delete process.env["OPENRIG_HOST_SELECTED"];
   // P18: establish a RESOLVED seat so the cross-host dispatch paths render the real sender (an env-less
   // send would deliver-and-label with the `<unknown sender>` marker rather than refuse).
   vi.stubEnv("OPENRIG_SESSION_NAME", "relay@my-rig");
@@ -59,7 +59,7 @@ afterEach(() => {
   // preflight lesson: a copy taken here is invisible to in-body assertions
   // and made the exit-code checks vacuous). This hook only resets state.
   process.exitCode = undefined;
-  delete process.env.OPENRIG_HOST_SELECTED;
+  delete process.env["OPENRIG_HOST_SELECTED"];
   vi.unstubAllEnvs();
 });
 
@@ -210,10 +210,10 @@ describe("send --host (http branch)", () => {
     expect(call.method).toBe("POST");
     expect(call.path).toBe("/api/transport/send");
     const body = call.body as Record<string, unknown>;
-    expect(body.session).toBe("dev-impl@my-rig"); // BR-1: never member@rig@host
-    expect(String(body.text)).toContain("To: dev-impl@my-rig");
-    expect(String(body.text)).toContain("hello");
-    expect(call.options?.headers?.Authorization).toBeUndefined();
+    expect(body["session"]).toBe("dev-impl@my-rig"); // BR-1: never member@rig@host
+    expect(String(body["text"])).toContain("To: dev-impl@my-rig");
+    expect(String(body["text"])).toContain("hello");
+    expect(call.options?.headers?.["Authorization"]).toBeUndefined();
     expect(captured.stdoutLines).toContain("[via host=vps-b (http://vps-b:7433)]");
     expect(captured.stdoutLines).toContain("Sent to dev-impl@my-rig");
     expect(process.exitCode).toBeUndefined();
@@ -225,9 +225,9 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: { ok: true } }));
     await sendCommand(httpDeps(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
     const body = h.calls[0]!.body as Record<string, unknown>;
-    expect(String(body.text)).toContain("From: operator-jim@kernel");
-    expect(String(body.text)).not.toContain("<unknown sender>");
-    expect(body.actorSession).toBeNull();
+    expect(String(body["text"])).toContain("From: operator-jim@kernel");
+    expect(String(body["text"])).not.toContain("<unknown sender>");
+    expect(body["actorSession"]).toBeNull();
   });
 
   it("OF-196: a seat's own identity beats the operator seat name on the http cross-host path, and the operator name is not in the text", async () => {
@@ -235,9 +235,9 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: { ok: true } }));
     await sendCommand(httpDeps(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
     const body = h.calls[0]!.body as Record<string, unknown>;
-    expect(String(body.text)).toContain("From: relay@my-rig");
-    expect(String(body.text)).not.toContain("operator-jim@kernel");
-    expect(body.actorSession).toBe("relay@my-rig");
+    expect(String(body["text"])).toContain("From: relay@my-rig");
+    expect(String(body["text"])).not.toContain("operator-jim@kernel");
+    expect(body["actorSession"]).toBe("relay@my-rig");
   });
 
   // workspaces-o9o.16: the direct path states the origin the far daemon's accept takes, so the far end can name this host and say whether a
@@ -247,7 +247,7 @@ describe("send --host (http branch)", () => {
     beforeEach(() => {
       home = mkdtempSync(join(tmpdir(), "o9o16-origin-"));
       vi.stubEnv("OPENRIG_DB", join(home, "origin.sqlite"));
-      const db = new Database(process.env.OPENRIG_DB);
+      const db = new Database(process.env["OPENRIG_DB"]);
       db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT, minted_at TEXT, reconciled_at TEXT); INSERT INTO self_host_identity VALUES (1, 'origin-host', '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')");
       db.close();
     });
@@ -260,16 +260,16 @@ describe("send --host (http branch)", () => {
       const h = mockClient(() => ({ status: 200, data: { ok: true } }));
       await sendCommand(withSelf(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
       const body = h.calls.find((c) => c.path === "/api/transport/send")!.body as Record<string, unknown>;
-      expect(body.origin).toEqual({ host: "origin-host", sender: "unknown" });
-      expect(String(body.text)).toContain("From: openrig-23");
+      expect(body["origin"]).toEqual({ host: "origin-host", sender: "unknown" });
+      expect(String(body["text"])).toContain("From: openrig-23");
     });
 
     it("a seat: origin names the seat on this host, the triple its From line carries", async () => {
       const h = mockClient(() => ({ status: 200, data: { ok: true } }));  // OPENRIG_SESSION_NAME is relay@my-rig (beforeEach)
       await sendCommand(withSelf(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
       const body = h.calls.find((c) => c.path === "/api/transport/send")!.body as Record<string, unknown>;
-      expect(body.origin).toEqual({ host: "origin-host", sender: "relay@my-rig@origin-host" });
-      expect(String(body.text)).toContain("From: relay@my-rig@origin-host");
+      expect(body["origin"]).toEqual({ host: "origin-host", sender: "relay@my-rig@origin-host" });
+      expect(String(body["text"])).toContain("From: relay@my-rig@origin-host");
     });
 
     it("raw text, or no id for this host, states no origin: the far end then shows the text as written", async () => {
@@ -304,7 +304,7 @@ describe("send --host (http branch)", () => {
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "/compact", "--raw"], { from: "user" });
     const body = h.calls[0]!.body as Record<string, unknown>;
-    expect(body.text).toBe("/compact");
+    expect(body["text"]).toBe("/compact");
   });
 
   it("anonymous (URL-only) http host: POSTs with NO Authorization header; still succeeds", async () => {
@@ -323,7 +323,7 @@ describe("send --host (http branch)", () => {
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig@vps-b", "hello"], { from: "user" });
     expect(h.calls.length).toBe(1);
-    expect((h.calls[0]!.body as Record<string, unknown>).session).toBe("dev-impl@my-rig");
+    expect((h.calls[0]!.body as Record<string, unknown>)["session"]).toBe("dev-impl@my-rig");
     expect(h.calls[0]!.url).toBe("http://vps-b:7433");
   });
 
@@ -337,7 +337,7 @@ describe("send --host (http branch)", () => {
   });
 
   it("persisted selection drives the http branch when no --host and no sugar", async () => {
-    process.env.OPENRIG_HOST_SELECTED = "vps-b";
+    process.env["OPENRIG_HOST_SELECTED"] = "vps-b";
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig", "hello"], { from: "user" });
@@ -346,7 +346,7 @@ describe("send --host (http branch)", () => {
   });
 
   it("explicit --host beats the persisted selection", async () => {
-    process.env.OPENRIG_HOST_SELECTED = "vps-b";
+    process.env["OPENRIG_HOST_SELECTED"] = "vps-b";
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-c", "dev-impl@my-rig", "hello"], { from: "user" });
@@ -354,7 +354,7 @@ describe("send --host (http branch)", () => {
   });
 
   it("sugar beats the persisted selection", async () => {
-    process.env.OPENRIG_HOST_SELECTED = "vps-c";
+    process.env["OPENRIG_HOST_SELECTED"] = "vps-c";
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig@vps-b", "hello"], { from: "user" });
@@ -367,7 +367,7 @@ describe("send --host (http branch)", () => {
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--verify"], { from: "user" });
     expect(captured.stdoutLines).toContain("Verified: yes");
     expect(captured.stdoutLines).toContain("Delivery: delivered (message landed; render confirmed)");
-    expect((h.calls[0]!.body as Record<string, unknown>).verify).toBe(true);
+    expect((h.calls[0]!.body as Record<string, unknown>)["verify"]).toBe(true);
   });
 
   it("--verify with no remote verdict field prints Verified: no (no local invention)", async () => {
@@ -412,7 +412,7 @@ describe("send --host (http branch)", () => {
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--wait-for-idle", "30"], { from: "user" });
     expect(h.calls[0]!.options?.timeoutMs).toBe(30_000 + 45_000);
-    expect((h.calls[0]!.body as Record<string, unknown>).waitForIdleMs).toBe(30_000);
+    expect((h.calls[0]!.body as Record<string, unknown>)["waitForIdleMs"]).toBe(30_000);
   });
 
   it("a cross-host send waits 45 s (past the daemon's own 30 s bound), not the 5 s read default or the old 30 s (hc-w45)", async () => {
@@ -580,7 +580,7 @@ describe("capture --host (http branch)", () => {
     }));
     const cmd = captureCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "--rig", "r"], { from: "user" });
-    expect((h.calls[0]!.body as Record<string, unknown>).rig).toBe("r");
+    expect((h.calls[0]!.body as Record<string, unknown>)["rig"]).toBe("r");
     expect(captured.stdoutLines).toContain("--- a@r ---");
     expect(captured.stdoutLines).toContain("aaa");
     expect(captured.stdoutLines.join("\n")).toContain("no pane");
@@ -590,7 +590,7 @@ describe("capture --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: { content: "x" } }));
     const cmd = captureCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig@vps-b"], { from: "user" });
-    expect((h.calls[0]!.body as Record<string, unknown>).session).toBe("dev-impl@my-rig");
+    expect((h.calls[0]!.body as Record<string, unknown>)["session"]).toBe("dev-impl@my-rig");
   });
 
   it("ssh host still takes the ssh shell-out (branch selection)", async () => {
@@ -694,7 +694,7 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
   });
 
   it("selection-driven cross-host works for the net-new verb too", async () => {
-    process.env.OPENRIG_HOST_SELECTED = "vps-b";
+    process.env["OPENRIG_HOST_SELECTED"] = "vps-b";
     const h = mockClient(() => ({ status: 200, data: { content: "x" } }));
     const cmd = transcriptCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig", "--tail", "10"], { from: "user" });
@@ -788,7 +788,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
   });
 
   it("selection-driven cross-host broadcast", async () => {
-    process.env.OPENRIG_HOST_SELECTED = "vps-b";
+    process.env["OPENRIG_HOST_SELECTED"] = "vps-b";
     const h = mockClient(() => ({ status: 200, data: { results: [], sent: 0, total: 0, failed: 0 } }));
     const cmd = broadcastCommand(httpDeps(h));
     await cmd.parseAsync(["--rig", "r", "msg"], { from: "user" });
@@ -805,7 +805,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     vi.stubEnv("OPENRIG_URL", "http://forwarded-endpoint:7433");
     const home = mkdtempSync(join(tmpdir(), "origin-broadcast-"));
     vi.stubEnv("OPENRIG_DB", join(home, "origin.sqlite"));
-    const db = new Database(process.env.OPENRIG_DB);
+    const db = new Database(process.env["OPENRIG_DB"]);
     db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT, minted_at TEXT, reconciled_at TEXT); INSERT INTO self_host_identity VALUES (1, 'origin-host', '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')");
     db.close();
     try {

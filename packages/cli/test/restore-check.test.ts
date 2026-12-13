@@ -589,7 +589,7 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
     restoreEnv = isolateHostFixtureEnv(ENV_KEYS);
     fixtureHome = mkdtempSync(join(tmpdir(), "openrig-qa-rc-test-"));
     writeFileSync(join(fixtureHome, ".openrig-fixture"), "");
-    process.env.OPENRIG_HOME = fixtureHome;
+    process.env["OPENRIG_HOME"] = fixtureHome;
   });
 
   afterEach(() => {
@@ -627,7 +627,7 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
   });
 
   it("leaked OPENRIG_URL under a fixture home also triggers the guard", async () => {
-    process.env.OPENRIG_URL = "http://alice:synthetic-secret-e9nvl@127.0.0.1:9977";
+    process.env["OPENRIG_URL"] = "http://alice:synthetic-secret-e9nvl@127.0.0.1:9977";
     const { getDaemonStatus } = await import("../src/daemon-lifecycle.js");
     (getDaemonStatus as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ state: "stopped", healthy: false });
 

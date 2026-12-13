@@ -91,7 +91,7 @@ describe("FAC-1 C2: --rig on both instantiate verbs + bound-rig rendering", () =
       "--json",
     ]);
     const call = calls.find((c) => c.path === "/api/workflow/instantiate");
-    expect((call!.body as Record<string, string>).targetRig).toBe("factory-b");
+    expect((call!.body as Record<string, string>)["targetRig"]).toBe("factory-b");
   });
 
   it("instantiate WITHOUT --rig omits targetRig (unbound default preserved)", async () => {
@@ -107,7 +107,7 @@ describe("FAC-1 C2: --rig on both instantiate verbs + bound-rig rendering", () =
       "--json",
     ]);
     const call = calls.find((c) => c.path === "/api/workflow/instantiate");
-    expect((call!.body as Record<string, unknown>).targetRig).toBeUndefined();
+    expect((call!.body as Record<string, unknown>)["targetRig"]).toBeUndefined();
   });
 
   // OPR.0.4.6.FAC1 arch ruling 2026-07-07 (loudness = guard invariant #1):
@@ -164,7 +164,7 @@ describe("FAC-1 C2: --rig on both instantiate verbs + bound-rig rendering", () =
       "--json",
     ]);
     const call = calls.find((c) => c.path === "/api/workflow/instantiate");
-    expect((call!.body as Record<string, string>).targetRig).toBe("factory-a");
+    expect((call!.body as Record<string, string>)["targetRig"]).toBe("factory-a");
   });
 
   it("renderInstanceShow: bound instance renders a rig line; unbound renders none (byte-stable)", () => {

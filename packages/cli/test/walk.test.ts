@@ -391,7 +391,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
   it("a piece that holds a secret is verified against the redacted record the daemon serves", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     // What the daemon's redacted view shows of that piece's records: the message text redacted.
-    w.sendBehavior = b => { w.record.content += linkedClaude(redact(String(b.text))); return { status: 200, data: { ok: true } }; };
+    w.sendBehavior = b => { w.record.content += linkedClaude(redact(String(b["text"]))); return { status: 200, data: { ok: true } }; };
     const deps = consumptionDeps(w);
     deps.fileExists = () => true;
     deps.readFile = () => secretPiece;
@@ -405,7 +405,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
 
   it("still verifies the same piece against an unredacted record (a daemon from before the redacted view)", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
-    w.sendBehavior = b => { w.record.content += linkedClaude(String(b.text)); return { status: 200, data: { ok: true } }; };
+    w.sendBehavior = b => { w.record.content += linkedClaude(String(b["text"])); return { status: 200, data: { ok: true } }; };
     const deps = consumptionDeps(w);
     deps.fileExists = () => true;
     deps.readFile = () => secretPiece;
@@ -421,10 +421,10 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     const rawSizes: number[] = [];
     w.sendBehavior = b => {
-      if (typeof b.text !== "string") return { status: 200, data: { ok: true } };
+      if (typeof b["text"] !== "string") return { status: 200, data: { ok: true } };
       rawSizes.push(Buffer.byteLength(w.record.content, "utf8"));
       // The raw record carries the secret; the fake below serves it redacted, as the daemon does.
-      w.record.content += linkedClaude(`${b.text} ${SECRET}`);
+      w.record.content += linkedClaude(`${b["text"]} ${SECRET}`);
       return { status: 200, data: { ok: true } };
     };
     const deps = consumptionDeps(w);
@@ -450,7 +450,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
   it.each(["during-send", "between-pieces"])("generation changes %s cannot produce a verified walk", async when => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     w.sendBehavior = b => {
-      w.record.content += linkedClaude(String(b.text));
+      w.record.content += linkedClaude(String(b["text"]));
       if (when === "during-send") w.record.generationId = "g2";
       return { status: 200, data: { ok: true } };
     };

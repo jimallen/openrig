@@ -890,15 +890,15 @@ describe("z3 worktree sweep: the macOS lsof in-use probe (injected runner)", () 
   // The real runner (`runLsof`: execFile glue and its error mapping) driven through a stub `lsof` found on PATH, so the
   // error mapping and the buffer limit are executed, not just the parser behind them. The real lsof is never run.
   describe("the real runner, against a stub lsof on PATH", () => {
-    const savedPath = process.env.PATH;
+    const savedPath = process.env["PATH"];
     afterEach(() => {
-      process.env.PATH = savedPath;
+      process.env["PATH"] = savedPath;
     });
     function stubLsof(script: string): void {
       const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "a4-stub-lsof-")));
       roots.push(dir);
       fs.writeFileSync(path.join(dir, "lsof"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-      process.env.PATH = dir;
+      process.env["PATH"] = dir;
     }
     const RECORDS = "printf 'p100\\nfcwd\\nn/stub/one\\np101\\nfcwd\\nn/stub/two\\n'";
 
@@ -925,7 +925,7 @@ describe("z3 worktree sweep: the macOS lsof in-use probe (injected runner)", () 
     it("lsof not on PATH fails the probe as unavailable", async () => {
       const empty = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "a4-no-lsof-")));
       roots.push(empty);
-      process.env.PATH = empty;
+      process.env["PATH"] = empty;
       await expect(defaultCwdProbe({ platform: DARWIN })).rejects.toThrow(/lsof unavailable/);
     });
   });

@@ -170,7 +170,7 @@ describe("Up CLI", () => {
     try {
       await makeCmd().parseAsync(["node", "rig", "up", "/fixture/rig.yaml", ...(json ? ["--json"] : [])]);
       expect(requests).toHaveLength(1);
-      expect(requests[0]?.cwdOverride).toBeUndefined();
+      expect(requests[0]?.["cwdOverride"]).toBeUndefined();
       expect(process.exitCode).toBe(status === 409 ? 1 : undefined);
       if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject({ infoRefusal: { what_to_do: hint }, ...(status === 409 ? { code: "fixture_conflict" } : { status: "completed" }) });
       else expect(errors.join("\n")).toContain(hint);
@@ -337,7 +337,7 @@ describe("Up CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "/tmp/rig.yaml", "--yes"]);
     });
 
-    expect(lastBody.autoApprove).toBe(true);
+    expect(lastBody["autoApprove"]).toBe(true);
 
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
@@ -442,8 +442,8 @@ describe("Up CLI", () => {
     });
 
     // sourceRef must be an absolute path, not the raw relative input
-    expect(lastBody.sourceRef).toMatch(/^\//);
-    expect((lastBody.sourceRef as string).endsWith("relative/spec.yaml")).toBe(true);
+    expect(lastBody["sourceRef"]).toMatch(/^\//);
+    expect((lastBody["sourceRef"] as string).endsWith("relative/spec.yaml")).toBe(true);
 
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
@@ -470,8 +470,8 @@ describe("Up CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "/tmp/demo.rigbundle"]);
     });
 
-    expect(lastBody.sourceRef).toBe("/tmp/demo.rigbundle");
-    expect(lastBody.targetRoot).toBe(process.cwd());
+    expect(lastBody["sourceRef"]).toBe("/tmp/demo.rigbundle");
+    expect(lastBody["targetRoot"]).toBe(process.cwd());
 
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
@@ -498,7 +498,7 @@ describe("Up CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "/tmp/demo.rigbundle", "--target", "/tmp/custom-root"]);
     });
 
-    expect(lastBody.targetRoot).toBe("/tmp/custom-root");
+    expect(lastBody["targetRoot"]).toBe("/tmp/custom-root");
 
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
@@ -525,7 +525,7 @@ describe("Up CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "/tmp/demo.rigbundle", "--target", "rel/target-root"]);
     });
 
-    expect(lastBody.targetRoot).toBe(`${process.cwd()}/rel/target-root`);
+    expect(lastBody["targetRoot"]).toBe(`${process.cwd()}/rel/target-root`);
 
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
@@ -552,8 +552,8 @@ describe("Up CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "/tmp/demo.rigbundle", "--cwd", "rel/launch-dir"]);
     });
 
-    expect(lastBody.targetRoot).toBe(process.cwd());
-    expect(lastBody.cwdOverride).toBe(`${process.cwd()}/rel/launch-dir`);
+    expect(lastBody["targetRoot"]).toBe(process.cwd());
+    expect(lastBody["cwdOverride"]).toBe(`${process.cwd()}/rel/launch-dir`);
 
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
@@ -609,8 +609,8 @@ describe("Up CLI", () => {
         await makeCmd().parseAsync(["node", "rig", "up", "demo"]);
       });
 
-      expect(lastBody.sourceRef).toBe("/install/@openrig/cli/daemon/specs/rigs/launch/demo/rig.yaml");
-      expect(lastBody.cwdOverride).toBe(process.cwd());
+      expect(lastBody["sourceRef"]).toBe("/install/@openrig/cli/daemon/specs/rigs/launch/demo/rig.yaml");
+      expect(lastBody["cwdOverride"]).toBe(process.cwd());
     } finally {
       server.removeAllListeners("request");
       for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
@@ -646,7 +646,7 @@ describe("Up CLI", () => {
       const { logs, exitCode } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "up", ...args]);
       });
-      expect(lastBody.cwdOverride).toBe("/");
+      expect(lastBody["cwdOverride"]).toBe("/");
       expect(exitCode).toBeUndefined();
       expect(logs.some((l) => l.includes("warning:") && l.includes("--cwd <project dir>"))).toBe(warns);
     } finally {
@@ -677,8 +677,8 @@ describe("Up CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "/tmp/rig.yaml", "--cwd", "relative/project"]);
     });
 
-    expect(lastBody.cwdOverride).toMatch(/^\//);
-    expect((lastBody.cwdOverride as string).endsWith("relative/project")).toBe(true);
+    expect(lastBody["cwdOverride"]).toMatch(/^\//);
+    expect((lastBody["cwdOverride"] as string).endsWith("relative/project")).toBe(true);
 
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
@@ -731,7 +731,7 @@ describe("Up CLI", () => {
         await makeCmd().parseAsync(["node", "rig", "up", specPath]);
       });
       expect(infoCalls, "expected /api/info to be queried for install-root awareness").toBe(1);
-      expect(lastBody.cwdOverride).toBe(process.cwd());
+      expect(lastBody["cwdOverride"]).toBe(process.cwd());
       expect(logs.some((l) => l.includes("Defaulting cwd to current directory because the spec lives inside the OpenRig install"))).toBe(true);
     } finally {
       server.removeAllListeners("request");
@@ -778,7 +778,7 @@ describe("Up CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "up", specPath]);
       });
-      expect(lastBody.cwdOverride).toBeUndefined();
+      expect(lastBody["cwdOverride"]).toBeUndefined();
       expect(logs.some((l) => l.includes("Defaulting cwd to current directory because the spec lives inside the OpenRig install"))).toBe(false);
     } finally {
       server.removeAllListeners("request");
@@ -1278,9 +1278,9 @@ describe("Up CLI", () => {
         else expect(result.logs.join("\n")).toContain(`rig up ${active[0]!.name} --existing`);
       } else {
         expect(posts).toHaveLength(1);
-        expect(posts[0]!.sourceRef).toBe(existing ? "first-project" : "/builtin/starter/rig.yaml");
+        expect(posts[0]!["sourceRef"]).toBe(existing ? "first-project" : "/builtin/starter/rig.yaml");
         if (existing) expect(requests.some((url) => url.startsWith("/api/specs/library"))).toBe(false);
-        else expect(posts[0]!.cwdOverride).toBe(process.cwd());
+        else expect(posts[0]!["cwdOverride"]).toBe(process.cwd());
         expect(result.logs.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as unknown)).toHaveLength(1);
       }
     } finally {
@@ -1356,8 +1356,8 @@ describe("Up CLI", () => {
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
 
-    expect(lastBody.sourceRef).toBe("/specs/rigs/conveyor/rig.yaml");
-    expect(lastBody.cwdOverride).toBe(process.cwd());
+    expect(lastBody["sourceRef"]).toBe("/specs/rigs/conveyor/rig.yaml");
+    expect(lastBody["cwdOverride"]).toBe(process.cwd());
     expect(exitCode).toBeUndefined();
   });
 
@@ -1400,8 +1400,8 @@ describe("Up CLI", () => {
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
 
-    expect(lastBody.sourceRef).toBe("/rel/26408ed/rigs/team/rig.yaml");
-    expect(lastBody.specSourceRef).toBe(expected);
+    expect(lastBody["sourceRef"]).toBe("/rel/26408ed/rigs/team/rig.yaml");
+    expect(lastBody["specSourceRef"]).toBe(expected);
     expect(exitCode).toBeUndefined();
   });
 
@@ -1435,8 +1435,8 @@ describe("Up CLI", () => {
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
 
-    expect(lastBody.sourceRef).toBe("alpha");
-    expect(lastBody.plan).toBe(plan);
+    expect(lastBody["sourceRef"]).toBe("alpha");
+    expect(lastBody["plan"]).toBe(plan);
     expect(logs.join("\n")).toContain('Recovering rig "alpha" from latest snapshot or current DB state');
     expect(exitCode).toBeUndefined();
   });
@@ -1885,8 +1885,8 @@ edges: []
 
       // Belt-and-suspenders: argument forwarding still asserted so the
       // smoke also catches CLI request-shape regressions.
-      expect(lastBody.sourceRef).toBe(specPath);
-      expect(lastBody.plan).toBe(true);
+      expect(lastBody["sourceRef"]).toBe(specPath);
+      expect(lastBody["plan"]).toBe(true);
     } finally {
       server.removeAllListeners("request");
       for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);

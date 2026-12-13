@@ -44,7 +44,7 @@ describe("public slice creation ordinal claims", () => {
     const home = path.join(root, "owned-home");
     fs.mkdirSync(home);
     ownedEnv = {
-      PATH: process.env.PATH, HOME: home, TMPDIR: root,
+      PATH: process.env["PATH"], HOME: home, TMPDIR: root,
       OPENRIG_HOME: path.join(home, ".openrig"),
       CODEX_HOME: path.join(home, "codex"), CLAUDE_CONFIG_DIR: path.join(home, "claude"),
       GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull,
@@ -83,7 +83,7 @@ describe("public slice creation ordinal claims", () => {
     expect(new Set(slices.map((slice) => slice.id)).size).toBe(slices.length);
     expect(new Set(slices.map((slice) => Number(slice.name.split("-")[0]))).size).toBe(slices.length);
     for (const slice of slices) {
-      expect(readFrontmatter(slice.readmePath).id).toBe(slice.id);
+      expect(readFrontmatter(slice.readmePath)["id"]).toBe(slice.id);
       expect(fs.readFileSync(path.join(slice.path, "slice.yaml"), "utf8")).toContain("kind: slice");
     }
     return slices;
@@ -348,10 +348,10 @@ describe("public slice creation ordinal claims", () => {
     expect(failed.exitCode).toBe(1);
     expect(failed.stdout + failed.stderr).toContain("injected incomplete scaffold failure");
     expect(fs.readFileSync(parent, "utf8")).toBe(fs.readFileSync(expectedParent, "utf8"));
-    expect(readFrontmatter(parent).id).toBe("OPR.0.3.2");
+    expect(readFrontmatter(parent)["id"]).toBe("OPR.0.3.2");
     const competitor = (JSON.parse(fs.readFileSync(competitorOutput, "utf8")) as { slice: SliceJson }).slice;
     expect(competitor.id).toBe("OPR.0.3.2.3");
-    expect(readFrontmatter(competitor.readmePath).id).toBe(competitor.id);
+    expect(readFrontmatter(competitor.readmePath)["id"]).toBe(competitor.id);
     expect(fs.existsSync(path.join(competitor.path, "PROOF.md"))).toBe(true);
     expect(fs.existsSync(path.join(mission, "slices", "02-failed"))).toBe(false);
     expect(fs.existsSync(path.join(mission, "slices", ".nn-02"))).toBe(true);
@@ -387,9 +387,9 @@ describe("public slice creation ordinal claims", () => {
     if (hasId) expect(bytes).toBe(originalParent);
     else {
       expect(bytes).not.toBe(originalParent);
-      expect(readFrontmatter(parent).id).toEqual(expect.any(String));
-      expect(readFrontmatter(parent).id).not.toBe("");
-      expect(readFrontmatter(parent).intent).toBe("authored mission");
+      expect(readFrontmatter(parent)["id"]).toEqual(expect.any(String));
+      expect(readFrontmatter(parent)["id"]).not.toBe("");
+      expect(readFrontmatter(parent)["intent"]).toBe("authored mission");
       expect(bytes).toContain("# existing mission");
     }
     expect(fs.existsSync(path.join(mission, "slices", "02-failed"))).toBe(false);

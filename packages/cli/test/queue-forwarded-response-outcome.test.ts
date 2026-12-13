@@ -39,7 +39,7 @@ describe("forwarded queue response outcomes reach the CLI", () => {
           setTimeout(() => res.destroy(), 50);
         } else {
           res.writeHead(mode === "success" ? 201 : 409, { "content-type": "application/json" });
-          res.end(JSON.stringify(mode === "success" ? { qitemId: requests[0]!.body.qitemId } : { error: "qitem_id_reuse" }));
+          res.end(JSON.stringify(mode === "success" ? { qitemId: requests[0]!.body["qitemId"] } : { error: "qitem_id_reuse" }));
         }
       })();
     });
@@ -78,7 +78,7 @@ describe("forwarded queue response outcomes reach the CLI", () => {
     const response = JSON.parse(String(output.mock.calls[0]?.[0])) as { qitemId?: string; recovery?: string; outcome?: string };
     const stderr = errors.mock.calls.map((call) => call.join(" ")).join("\n");
     expect(requests).toHaveLength(1);
-    const id = requests[0]!.body.qitemId;
+    const id = requests[0]!.body["qitemId"];
     expect(typeof id).toBe("string");
     const idStr = String(id);
     expect(requests[0]).toMatchObject({ method: "POST", path: "/api/queue/create", body: { nudge: false } });

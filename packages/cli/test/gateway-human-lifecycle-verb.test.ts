@@ -66,8 +66,8 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
   let errSpy: MockInstance<typeof console.error>;
   beforeEach(async () => {
     home = mkdtempSync(join(tmpdir(), "s12-verb-"));
-    prevHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = home;
+    prevHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = home;
     process.exitCode = undefined;
     logSpy = vi.spyOn(console, "log");
     errSpy = vi.spyOn(console, "error");
@@ -99,7 +99,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
   afterEach(() => {
     logSpy.mockRestore();
     errSpy.mockRestore();
-    if (prevHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = prevHome;
+    if (prevHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = prevHome;
     rmSync(home, { recursive: true, force: true });
     process.exitCode = undefined;
   });
@@ -120,9 +120,9 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; humans: Array<Record<string, unknown>> };
     expect(out.ok).toBe(true);
     expect(out.humans).toHaveLength(1);
-    expect(out.humans[0]!.entityId).toBe("mike");
-    expect(out.humans[0]!.deliveryClass).toBe("B");
-    expect(out.humans[0]!.deliveryReadiness).toMatchObject({ state: "ready", configured: true, enabled: true, active: true, ready: true });
+    expect(out.humans[0]!["entityId"]).toBe("mike");
+    expect(out.humans[0]!["deliveryClass"]).toBe("B");
+    expect(out.humans[0]!["deliveryReadiness"]).toMatchObject({ state: "ready", configured: true, enabled: true, active: true, ready: true });
   });
 
   it("preserves readiness uncertainty through real HTTP in list/show JSON and human output", async () => {
@@ -137,8 +137,8 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       res.end(JSON.stringify(body));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const previousUrl = process.env.OPENRIG_URL;
-    process.env.OPENRIG_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const previousUrl = process.env["OPENRIG_URL"];
+    process.env["OPENRIG_URL"] = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const cases = [
       { status: 503, body: { error: "human_registry_unavailable", message: "fixture projection unavailable" }, detail: /HTTP 503.*human_registry_unavailable/ },
       { status: 200, body: { ok: true }, detail: /HTTP 200.*malformed/i },
@@ -180,7 +180,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       }
       expect(requests).toBe(cases.length * 4);
     } finally {
-      if (previousUrl === undefined) delete process.env.OPENRIG_URL; else process.env.OPENRIG_URL = previousUrl;
+      if (previousUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = previousUrl;
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     }
   });
@@ -310,8 +310,8 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       res.end(body === undefined ? undefined : JSON.stringify(body));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const previousUrl = process.env.OPENRIG_URL;
-    process.env.OPENRIG_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const previousUrl = process.env["OPENRIG_URL"];
+    process.env["OPENRIG_URL"] = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const fragment = join(humansDir(home), "mike.yaml");
     const before = readFileSync(fragment, "utf8");
     try {
@@ -325,15 +325,15 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       if (!rows.ok) expect(rows.error).toContain(`HTTP ${status}`);
       expect(errSpy.mock.calls.map((call) => String(call[0])).join("\n")).toContain("queue could not be checked");
     } finally {
-      if (previousUrl === undefined) delete process.env.OPENRIG_URL; else process.env.OPENRIG_URL = previousUrl;
+      if (previousUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = previousUrl;
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 
   it("allows human removal after HTTP 200 proves the queue is empty", async () => {
     const { server, url } = await stubQueueDaemon(0);
-    const previousUrl = process.env.OPENRIG_URL;
-    process.env.OPENRIG_URL = url;
+    const previousUrl = process.env["OPENRIG_URL"];
+    process.env["OPENRIG_URL"] = url;
     try {
       expect(await daemonQueueRows("mike@external")).toEqual({ ok: true, rows: [] });
       const command = gatewayCommand();
@@ -342,7 +342,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       expect(process.exitCode).toBeUndefined();
       expect(existsSync(join(humansDir(home), "mike.yaml"))).toBe(false);
     } finally {
-      if (previousUrl === undefined) delete process.env.OPENRIG_URL; else process.env.OPENRIG_URL = previousUrl;
+      if (previousUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = previousUrl;
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
@@ -351,8 +351,8 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
 
   it("F2: daemonQueueRows at cap+1 (501 active rows) returns ALL 501 or refuses — silent truncation ABSENT", async () => {
     const { server, url } = await stubQueueDaemon(501);
-    const prevUrl = process.env.OPENRIG_URL;
-    process.env.OPENRIG_URL = url;
+    const prevUrl = process.env["OPENRIG_URL"];
+    process.env["OPENRIG_URL"] = url;
     try {
       const res = await daemonQueueRows("mike@external");
       if (res.ok) {
@@ -361,15 +361,15 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
         expect(res.error).toContain("complete"); // or an honest completeness refusal
       }
     } finally {
-      if (prevUrl === undefined) delete process.env.OPENRIG_URL; else process.env.OPENRIG_URL = prevUrl;
+      if (prevUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = prevUrl;
       server.close();
     }
   });
 
   it("F2 end-to-end: remove --force over 501 live rows records 501 orphans — reconciliation, no silent omission", async () => {
     const { server, url } = await stubQueueDaemon(501);
-    const prevUrl = process.env.OPENRIG_URL;
-    process.env.OPENRIG_URL = url;
+    const prevUrl = process.env["OPENRIG_URL"];
+    process.env["OPENRIG_URL"] = url;
     try {
       const gw = gatewayCommand(); // REAL default lookup — the exhaustion path under test
       gw.exitOverride();
@@ -384,7 +384,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       expect(ids.has("qitem-load-0")).toBe(true);
       expect(ids.has("qitem-load-500")).toBe(true); // the row the 500-cap silently dropped
     } finally {
-      if (prevUrl === undefined) delete process.env.OPENRIG_URL; else process.env.OPENRIG_URL = prevUrl;
+      if (prevUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = prevUrl;
       server.close();
     }
   });

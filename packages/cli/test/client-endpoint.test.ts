@@ -187,8 +187,8 @@ describe("default client endpoint selection", () => {
       allowFetchTarget(`http://127.0.0.1:${actualPort}`);
       return actualPort;
     };
-    const a = await start("A", Number(process.env.F1_SERVER_A_PORT ?? 0));
-    const b = await start("B", Number(process.env.F1_SERVER_B_PORT ?? 0));
+    const a = await start("A", Number(process.env["F1_SERVER_A_PORT"] ?? 0));
+    const b = await start("B", Number(process.env["F1_SERVER_B_PORT"] ?? 0));
     const other = path.join(root, "b"); fs.mkdirSync(other);
     writeState(state(a)); writeState(state(b), other);
     // Deliberately conflicting startup config exposes a wrong-home write on the old client.

@@ -8,8 +8,8 @@ export const BODY = "Do the thing.\n".repeat(40) + "é";
 
 /** The daemon's write response, shaped as `rowToItem` returns it. */
 export function row(over: Row = {}, waiting: Row = {}): Row {
-  const id = (over.qitemId as string | undefined) ?? "qitem-20261010180000-aaaa";
-  const state = (over.state as string | undefined) ?? "pending";
+  const id = (over["qitemId"] as string | undefined) ?? "qitem-20261010180000-aaaa";
+  const state = (over["state"] as string | undefined) ?? "pending";
   return {
     pickup: { state: "unclaimed" },
     waiting: {

@@ -259,13 +259,13 @@ describe("supported occupant wake entry",()=>{
     const f=fixture(), config=path.join(f.root,"experiment.json");setExperiment(config,true,{maxRequests:1});
     const send=vi.fn((_url:Parameters<typeof fetch>[0],init?:RequestInit)=>{
       const payload=JSON.parse(init!.body as string) as { state: { item: { text: string } }; questions: Record<string, { criteria: Record<string, unknown> }> };
-      expect(payload.state.item.text).toBe("text-1");expect(payload.questions.destination!.criteria).toHaveProperty("pool");
+      expect(payload.state.item.text).toBe("text-1");expect(payload.questions["destination"]!.criteria).toHaveProperty("pool");
       const answers=Object.fromEntries(Object.entries(payload.questions).map(([field,q])=>{
         const choices=Object.keys(q.criteria);
         const choice=kind==="unknown"?"__unknown__":field==="scope_ref"?"FIX.1.0.1":field==="destination"?"pool":choices[0]!;
         return [field,{type:"choice",choice,confidence:1,probabilities:Object.fromEntries(choices.map(v=>[v,v===choice?1:0]))}];
       }));
-      if(kind==="invalid")answers.kind!.probabilities.chosen=0.99;
+      if(kind==="invalid")answers["kind"]!.probabilities["chosen"]=0.99;
       if(kind==="occupant")f.replaceOccupant();
       if(kind==="lease")f.replaceLease();
       if(kind==="execution")f.attempts.get("attempt-item-1")!.executionId="new";
@@ -276,7 +276,7 @@ describe("supported occupant wake entry",()=>{
     expect(send).toHaveBeenCalledTimes(1);expect(result.registered).toBe(false);expect(result.wakeRequest).toBeNull();
     if(kind==="valid") {
       expect(f.writes).toHaveLength(1);expect(f.writes[0]).toMatchObject({classificationType:"chosen",scopeRef:"FIX.1.0.1",classificationDestination:"pool",identityProvenance:"transport:v1",executionId:"exec-item-1"});
-      expect(f.writes[0]!.action).toBeUndefined();expect(f.writes[0]!.classificationConfidence).toBeUndefined();
+      expect(f.writes[0]!["action"]).toBeUndefined();expect(f.writes[0]!["classificationConfidence"]).toBeUndefined();
     } else expect(f.writes).toHaveLength(0);
     if(kind==="occupant"||kind==="lease")expect(result.result.state).toBe("lease_lost");
     if(kind==="execution")expect(result.result.outcomes[0]?.status).toBe("attempt_superseded");
@@ -310,7 +310,7 @@ describe("supported occupant wake entry",()=>{
       expect(result.result.outcomes[0]?.status).toBe("written");
       expect(f.writes).toHaveLength(1);
       expect(f.writes[0]).toMatchObject({classificationType:"chosen",candidateSetVersion:prepared.candidates.version,identityProvenance:"transport:v1"});
-      expect(f.writes[0]!.classificationDestination).toBe(destination ?? undefined);
+      expect(f.writes[0]!["classificationDestination"]).toBe(destination ?? undefined);
     }
     expect([...f.attempts.values()][0]!.evidenceEpoch).toBe("owner-epoch");
   });

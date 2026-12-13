@@ -100,7 +100,7 @@ describe("rig up --host HTTP", () => {
     const postCalls = client._calls.filter((c) => c.method === "POST" && c.path === "/api/up");
     expect(postCalls.length).toBe(1);
     expect(postCalls[0]!.body).toMatchObject({ sourceRef: "my-rig.yaml", autoApprove: true, cwdOverride: "/work" });
-    expect(postCalls[0]!.headers?.Authorization).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
+    expect(postCalls[0]!.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
     expect(postCalls[0]!.timeoutMs).toBe(120_000);
   });
 
@@ -117,13 +117,13 @@ describe("rig up --host HTTP", () => {
       await prog.parseAsync(["node", "rig", "up", "spec.yaml", "--host", "host-b", "--plan", "--target", "/tgt", "--existing", "--fresh", "dev.impl", "dev.qa", "--yes", "--cwd", "/w", "--json"]);
     });
     const body = client._calls.find((c) => c.path === "/api/up")?.body as Record<string, unknown>;
-    expect(body.sourceRef).toBe("spec.yaml");
-    expect(body.plan).toBe(true);
-    expect(body.autoApprove).toBe(true);
-    expect(body.cwdOverride).toBe("/w");
-    expect(body.targetRoot).toBe("/tgt");
-    expect(body.existing).toBe(true);
-    expect(body.freshLogicalIds).toEqual(["dev.impl", "dev.qa"]);
+    expect(body["sourceRef"]).toBe("spec.yaml");
+    expect(body["plan"]).toBe(true);
+    expect(body["autoApprove"]).toBe(true);
+    expect(body["cwdOverride"]).toBe("/w");
+    expect(body["targetRoot"]).toBe("/tgt");
+    expect(body["existing"]).toBe(true);
+    expect(body["freshLogicalIds"]).toEqual(["dev.impl", "dev.qa"]);
   });
 
   it("no token anywhere (workspaces-06u5): the request still goes out, with no Authorization", async () => {
@@ -139,7 +139,7 @@ describe("rig up --host HTTP", () => {
     });
     void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
     expect(client._calls.length).toBeGreaterThan(0);
-    for (const call of client._calls) expect(call.headers?.Authorization).toBeUndefined();
+    for (const call of client._calls) expect(call.headers?.["Authorization"]).toBeUndefined();
   });
 });
 
@@ -162,7 +162,7 @@ describe("rig down --host HTTP", () => {
     const downCalls = client._calls.filter((c) => c.method === "POST" && c.path === "/api/down");
     expect(downCalls.length).toBe(1);
     expect(downCalls[0]!.body).toMatchObject({ rigId: "rig-abc" });
-    expect(downCalls[0]!.headers?.Authorization).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
+    expect(downCalls[0]!.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("ambiguous name exits nonzero with no /api/down request", async () => {
@@ -207,7 +207,7 @@ describe("rig down --host HTTP", () => {
     });
     const downCalls = client._calls.filter((c) => c.path === "/api/down");
     expect(downCalls.length).toBe(1);
-    expect((downCalls[0]!.body as Record<string, unknown>).rigId).toBe("my-rig");
+    expect((downCalls[0]!.body as Record<string, unknown>)["rigId"]).toBe("my-rig");
   });
 
   it("no token anywhere (workspaces-06u5): the remote read still goes out, with no Authorization", async () => {
@@ -223,7 +223,7 @@ describe("rig down --host HTTP", () => {
     });
     void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
     expect(client._calls.length).toBeGreaterThan(0);
-    for (const call of client._calls) expect(call.headers?.Authorization).toBeUndefined();
+    for (const call of client._calls) expect(call.headers?.["Authorization"]).toBeUndefined();
   });
 });
 
@@ -252,7 +252,7 @@ describe("rig whoami --host HTTP", () => {
     expect(parsed.installRoot).toBe("/opt/openrig");
     expect(parsed.rigs).toEqual([{ id: "r1", name: "my-rig" }]);
     const infoCalls = client._calls.filter((c) => c.path === "/api/info");
-    expect(infoCalls[0]!.headers?.Authorization).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
+    expect(infoCalls[0]!.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("non-2xx /api/info fails without fake identity", async () => {
@@ -464,7 +464,7 @@ describe("rig launch --host HTTP", () => {
     const launchCalls = client._calls.filter((c) => c.path.includes("/launch"));
     expect(launchCalls.length).toBe(1);
     expect(launchCalls[0]!.path).toBe("/api/rigs/rig-1/nodes/dev.impl/launch");
-    expect(launchCalls[0]!.headers?.Authorization).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
+    expect(launchCalls[0]!.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("single-node launch with --hold-reason refuses before remote mutation", async () => {
@@ -635,7 +635,7 @@ describe("rig launch --host HTTP", () => {
     });
     void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
     expect(client._calls.length).toBeGreaterThan(0);
-    for (const call of client._calls) expect(call.headers?.Authorization).toBeUndefined();
+    for (const call of client._calls) expect(call.headers?.["Authorization"]).toBeUndefined();
   });
 });
 

@@ -71,7 +71,7 @@ describe("rig ask --session (L2 CLI)", () => {
         const parsed = JSON.parse(b) as Record<string, unknown>;
         lastBody = parsed;
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(parsed.session === "bogus" ? NOT_FOUND : FOUND));
+        res.end(JSON.stringify(parsed["session"] === "bogus" ? NOT_FOUND : FOUND));
       });
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -89,7 +89,7 @@ describe("rig ask --session (L2 CLI)", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ask", "my-rig", "SECRET_MARKER", "--session", "abc-123"]);
     });
-    expect(lastBody?.session).toBe("abc-123");
+    expect(lastBody?.["session"]).toBe("abc-123");
   });
 
   it("renders the Session line and content excerpt", async () => {

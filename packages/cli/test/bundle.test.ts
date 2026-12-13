@@ -234,14 +234,14 @@ describe("Bundle CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "create", "/tmp/drifted.yaml", "-o", "/tmp/d.rigbundle", "--allow-drift"]);
     });
-    expect(capturedCreateBodies[0]!.allowDrift).toBe(true);
+    expect(capturedCreateBodies[0]!["allowDrift"]).toBe(true);
 
     // Absent by default — an override must be asked for, never defaulted on.
     capturedCreateBodies = [];
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "create", "/tmp/rig.yaml", "-o", "/tmp/t.rigbundle"]);
     });
-    expect(capturedCreateBodies[0]!.allowDrift).toBeUndefined();
+    expect(capturedCreateBodies[0]!["allowDrift"]).toBeUndefined();
   });
 
   it("bundle create uses --bundle-version without colliding with the CLI version flag", async () => {
@@ -648,8 +648,8 @@ describe("Bundle CLI", () => {
   // Item 1 / slice-05: authorSession populates when OPENRIG_SESSION_NAME env is set
   it("bundle create includes authorSession when OPENRIG_SESSION_NAME env is set", async () => {
     capturedCreateBodies = [];
-    const origEnv = process.env.OPENRIG_SESSION_NAME;
-    process.env.OPENRIG_SESSION_NAME = "velocity-driver@openrig-velocity";
+    const origEnv = process.env["OPENRIG_SESSION_NAME"];
+    process.env["OPENRIG_SESSION_NAME"] = "velocity-driver@openrig-velocity";
     try {
       await captureLogs(async () => {
         await makeCmd().parseAsync([
@@ -658,8 +658,8 @@ describe("Bundle CLI", () => {
         ]);
       });
     } finally {
-      if (origEnv === undefined) delete process.env.OPENRIG_SESSION_NAME;
-      else process.env.OPENRIG_SESSION_NAME = origEnv;
+      if (origEnv === undefined) delete process.env["OPENRIG_SESSION_NAME"];
+      else process.env["OPENRIG_SESSION_NAME"] = origEnv;
     }
     const createBody = capturedCreateBodies[capturedCreateBodies.length - 1];
     expect(createBody).toBeTruthy();

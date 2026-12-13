@@ -214,10 +214,10 @@ describe("rig workflow CLI (PL-004 Phase D)", () => {
     ]);
     const call = calls.find((c) => c.path === "/api/workflow/instantiate");
     const body = call!.body as Record<string, string>;
-    expect(body.specPath).toBe("/abs/spec.yaml");
-    expect(body.rootObjective).toBe("test obj");
-    expect(body.createdBySession).toBe("ops@rig");
-    expect(body.entryOwnerSession).toBe("alice@rig");
+    expect(body["specPath"]).toBe("/abs/spec.yaml");
+    expect(body["rootObjective"]).toBe("test obj");
+    expect(body["createdBySession"]).toBe("ops@rig");
+    expect(body["entryOwnerSession"]).toBe("alice@rig");
   });
 
   it("project POSTs /api/workflow/project with all fields incl exit", async () => {
@@ -237,11 +237,11 @@ describe("rig workflow CLI (PL-004 Phase D)", () => {
     ]);
     const call = calls.find((c) => c.path === "/api/workflow/project");
     const body = call!.body as Record<string, string>;
-    expect(body.instanceId).toBe("inst-1");
-    expect(body.currentPacketId).toBe("q-1");
-    expect(body.exit).toBe("handoff");
-    expect(body.actorSession).toBe("producer@rig");
-    expect(body.resultNote).toBe("produced");
+    expect(body["instanceId"]).toBe("inst-1");
+    expect(body["currentPacketId"]).toBe("q-1");
+    expect(body["exit"]).toBe("handoff");
+    expect(body["actorSession"]).toBe("producer@rig");
+    expect(body["resultNote"]).toBe("produced");
   });
 
   it("instantiate summary names the instance and entry packet the daemon returned", async () => {

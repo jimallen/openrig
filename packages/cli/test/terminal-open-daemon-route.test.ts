@@ -53,22 +53,22 @@ describe("rig terminal open without --provider goes through the daemon", () => {
   // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the daemon gates the open by the peer's socket address (security F5 is now the peer-trust gate), so the CLI sends no token,
   // with or without a leftover variable.
   it("sends no token, with a leftover variable set or not", async () => {
-    const saved = process.env.OPENRIG_TERMINAL_BEARER_TOKEN;
-    const savedHome = process.env.OPENRIG_HOME;
+    const saved = process.env["OPENRIG_TERMINAL_BEARER_TOKEN"];
+    const savedHome = process.env["OPENRIG_HOME"];
     try {
-      process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "cli-leftover-for-open";
+      process.env["OPENRIG_TERMINAL_BEARER_TOKEN"] = "cli-leftover-for-open";
       const withToken = fixture(100);
       await withToken.run(["--json", "--", "acme"]);
       expect(withToken.calls).toHaveLength(1);
       expect(withToken.calls[0]!.headers).toBeUndefined();
-      process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "";
-      process.env.OPENRIG_HOME = "/nonexistent-w41-home";
+      process.env["OPENRIG_TERMINAL_BEARER_TOKEN"] = "";
+      process.env["OPENRIG_HOME"] = "/nonexistent-w41-home";
       const without = fixture(100);
       await without.run(["--json", "--", "acme"]);
       expect(without.calls[0]!.headers).toBeUndefined();
     } finally {
-      if (saved === undefined) delete process.env.OPENRIG_TERMINAL_BEARER_TOKEN; else process.env.OPENRIG_TERMINAL_BEARER_TOKEN = saved;
-      if (savedHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = savedHome;
+      if (saved === undefined) delete process.env["OPENRIG_TERMINAL_BEARER_TOKEN"]; else process.env["OPENRIG_TERMINAL_BEARER_TOKEN"] = saved;
+      if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
     }
   });
 
