@@ -20,7 +20,7 @@
 import { setOff } from "../active-occupant.js";
 import * as path from "node:path";
 import { decodeAllowlist } from "../files/ports.js";
-import { resolveNodeFile, resolveNotesFile, withSpecFirst } from "../scope/node-file.js";
+import { resolveNodeFile, resolveNotesFile, withSpecFirst } from "../scope/ports.js";
 import { decodeUtf8, type FileReader, type Unreadable } from "../files/files-ports.js";
 
 export type CheckStatus = "ok" | "warn" | "fail";

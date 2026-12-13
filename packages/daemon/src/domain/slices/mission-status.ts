@@ -11,7 +11,7 @@
 
 import path from "node:path";
 import { isScalar, parseDocument } from "yaml";
-import { resolveNodeFile } from "../scope/node-file.js";
+import { resolveNodeFile } from "../scope/ports.js";
 import { parseFrontmatter } from "./frontmatter.js";
 
 /** Outbound port: the mission documents (manifest, node document) as the work tree holds them. */

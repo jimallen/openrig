@@ -4,7 +4,7 @@ import YAML from "yaml";
 import { parseAddress, resolveAddress } from "../markdown-address.js";
 import { extractProofContractSelected, parseLogicalCheckboxes, proofItemIdentity } from "../review/ports.js";
 import { validateMissionComposition } from "../lifecycle-manifest.js";
-import type { ScopeFsDeps } from "../scope/scope-view-projection.js";
+import type { ScopeFsDeps } from "../scope/ports.js";
 
 export interface ProofReadFs extends ScopeFsDeps {
   realpath(filePath: string): string;

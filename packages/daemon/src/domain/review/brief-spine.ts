@@ -10,7 +10,7 @@
 // scope audit enforces is preserved by construction (the header list is
 // IMPORTED from the audit, not re-declared).
 
-import { MISSION_BRIEF_HEADERS } from "../scope/scope-audit.js";
+import { MISSION_BRIEF_HEADERS } from "../scope/ports.js";
 import type { ComposedMissionReview } from "./types.js";
 
 export interface BriefSpine {

@@ -52,7 +52,7 @@ import { readProofArtifacts } from "./proof-io.js";
 import { evaluateStepDeadline } from "../workflow/workflow-deadline.js";
 import type { AgentActivityStore } from "../agent-activity-store.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
-import { resolveNodeFileVia } from "../scope/node-file.js";
+import { resolveNodeFileVia } from "../scope/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { QueueItems, ReviewAttentionCandidate } from "../queue-items.js";
 import type { QueueTransitions } from "../queue-transition-log.js";

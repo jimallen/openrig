@@ -20,7 +20,7 @@ import { compareStoredInstants, instantOf, type Instant } from "../time-values.j
 
 import * as path from "node:path";
 import { inMissionView, parseScopeTags } from "./qitem-membership.js";
-import { resolveNodeFile, withSpecFirst } from "../scope/node-file.js";
+import { resolveNodeFile, withSpecFirst } from "../scope/ports.js";
 import { parseFrontmatter } from "./frontmatter.js";
 import { readMissionNodeDocumentStatus } from "./mission-status.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";

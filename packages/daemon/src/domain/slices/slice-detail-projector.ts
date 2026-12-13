@@ -32,7 +32,7 @@ import type { WorkflowStepTrails } from "../workflow/workflow-step-trails.js";
 import {
   isScaffoldPlaceholderText,
   GENERIC_SCAFFOLD_ACCEPTANCE,
-} from "../scope/scaffold-placeholder.js";
+} from "../scope/ports.js";
 // VM-006 (progress-review-done-coherence): the QA-verdict union reuses
 // Review's OWN exported derivation pair + the ONE proof-artifact reader
 // (arch A1 one-home) — never a second derivation. Cycle-free: compose is
@@ -58,7 +58,7 @@ function proofFsFromSliceDetailFiles(files: SliceDetailFiles): ProofReadFs {
   };
 }
 import { readProofArtifacts } from "../review/ports.js";
-import { isNodeFile, resolveNodeFile } from "../scope/node-file.js";
+import { isNodeFile, resolveNodeFile } from "../scope/ports.js";
 import {
   projectSpecGraph,
   projectPhaseDefinitions,

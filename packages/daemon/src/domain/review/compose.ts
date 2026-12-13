@@ -57,8 +57,8 @@ import {
   isPlaceholderOnlyBlock,
   isPristineScaffoldSection,
   selectProofContractBody,
-} from "../scope/scaffold-placeholder.js";
-import { parseLogicalCheckboxes, type LogicalCheckboxItem } from "../scope/logical-checkbox.js";
+} from "../scope/ports.js";
+import { parseLogicalCheckboxes, type LogicalCheckboxItem } from "../scope/ports.js";
 import type { QitemId } from "../qitem-id.js";
 
 // --- Fixed, visible v1 thresholds (markdown-steered tuning is a named fast-follow) ---
