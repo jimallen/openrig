@@ -15,7 +15,7 @@ import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage, type CwdFs }
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import type { CurrentStateRehydrateEligibility } from "./rehydrate-eligibility.js";
 import type { RigServicesRecord } from "./rig-services-types.js";
-import type { SeatIdentityVerdict } from "./seat/seat-identity-verdict.js";
+import type { SeatIdentityVerdict } from "./seat/ports.js";
 import type { Snapshot, NodeStartupSnapshot } from "./snapshot-repository.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";

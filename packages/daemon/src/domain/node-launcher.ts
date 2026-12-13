@@ -18,7 +18,7 @@ import {
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { observeSolePane, paneObservationVerdict } from "./terminal/pane-binding-observation.js";
-import { identityOfVerdict, liveSessions, seatId, type Seat, type SeatId, type SeatIdentity } from "./seat/seat.js";
+import { identityOfVerdict, liveSessions, seatId, type Seat, type SeatId, type SeatIdentity } from "./seat/ports.js";
 import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/codex/codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./provider/codex/codex-config-write-policy.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
@@ -33,8 +33,8 @@ import type { RigId } from "./rig-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
-import { seatBeadsActor } from "./seat/seat-beads-actor.js";
-import { seatGitEditorEnv } from "./seat/seat-git-editor.js";
+import { seatBeadsActor } from "./seat/ports.js";
+import { seatGitEditorEnv } from "./seat/ports.js";
 
 export interface NodeLaunchCommit {
   readonly rigId: RigId;

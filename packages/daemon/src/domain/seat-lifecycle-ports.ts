@@ -3,8 +3,8 @@
 // lifecycle's db-bound helpers (the pane identity check after a fresh launch, the Codex in-place restart, and the startup-context write after a
 // successful startup) without a database reaching the service. The adapter (adapters/sqlite-seat-lifecycle-ports.ts) binds them to its
 // connection and refuses collaborators on another one at composition (b5j3 PR5: the owning adapter holds the guards).
-import type { SeatReader } from "./seat/seat-reader.js";
-import type { SeatWriter } from "./seat/seat-writer.js";
+import type { SeatReader } from "./seat/ports.js";
+import type { SeatWriter } from "./seat/ports.js";
 import type { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
 import type { ResolveHomeDirByPid } from "./codex-thread-id.js";
 import type { HostEnvironment } from "./host-environment.js";

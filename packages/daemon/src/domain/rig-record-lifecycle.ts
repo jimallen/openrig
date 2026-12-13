@@ -17,7 +17,7 @@ import type { Committed, ImportedSpec, RigRecords, UnarchiveCommitted } from "./
 import type { RemovedSeat } from "./simulator-lifecycle.js";
 import type { NodeLifecycleState, RigLifecycleState } from "./lifecycle-state-types.js";
 import type { PersistedEvent } from "./rig-event-types.js";
-import { identityVerdictConfirmsSessionMissing } from "./seat/seat-identity-verdict.js";
+import { identityVerdictConfirmsSessionMissing } from "./seat/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 

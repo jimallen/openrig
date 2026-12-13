@@ -9,8 +9,8 @@ import type { UsageSamples, ProviderWindowSampleInput } from "./usage-samples.js
 import type { ContextUsage } from "./context-usage-types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
 import type { RigEventLog } from "./rig-event-log.js";
-import type { SeatWriter } from "./seat/seat-writer.js";
-import { seatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/ports.js";
+import { seatId } from "./seat/ports.js";
 import type { EligibleSession, SeatStartupFacts } from "./seat-startup-facts.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";

@@ -108,7 +108,7 @@ export interface WatchdogPolicySources {
 }
 
 interface WatchdogPolicyEngineDeps {
-  seatTranscripts?: Pick<import("./seat/seat-reader.js").SeatReader, "transcriptOfOccupant">;
+  seatTranscripts?: Pick<import("./seat/ports.js").SeatReader, "transcriptOfOccupant">;
   /** Wired by the composition root. Absent, the three file-reading built-ins are registered but fail every evaluation with `policy_source_unwired` (never read a default disk). */
   policySources?: WatchdogPolicySources;
   jobsRepo: WatchdogJobsRepository;

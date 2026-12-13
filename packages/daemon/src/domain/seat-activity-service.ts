@@ -1,4 +1,4 @@
-import type { SeatInventoryFacts } from "./seat/seat-inventory-facts.js";
+import type { SeatInventoryFacts } from "./seat/ports.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatActivity } from "./types.js";
 import type {

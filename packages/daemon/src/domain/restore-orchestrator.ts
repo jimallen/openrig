@@ -1,4 +1,4 @@
-import type { SeatEffortReads } from "./seat/seat-reader.js";
+import type { SeatEffortReads } from "./seat/ports.js";
 import { isRetiredRuntime } from "./runtime.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
@@ -43,8 +43,8 @@ import { asReplayContext, decideListedFreshSeat, startupToValidateForSeat } from
 import type { AppliedLaunchObservationWriter } from "./applied-launch-observation-store.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { seatId, type SeatBindingExact } from "./seat/seat.js";
-import type { SeatWriter } from "./seat/seat-writer.js";
+import { seatId, type SeatBindingExact } from "./seat/ports.js";
+import type { SeatWriter } from "./seat/ports.js";
 import { validatePreRestore, type FreshSeatStartupOverride } from "./restore/restore-preconditions.js";
 import { newestUsableSnapshotCopy, noUsableCopyMessage, noUsableCopyRemedy, seatStartupForRestore, unreadableSnapshotsNote, type SeatStartupForRestore } from "./own-startup-replay.js";
 import { resolveSnapshotRestoreTopology } from "./restore/restore-topology.js";
@@ -183,7 +183,7 @@ export interface RestoreOrchestratorDeps {
   startupContext: SeatStartupContextWriter;
   paneIdentity: SeatPaneIdentity;
   seatMcpSelection: { selection(node: NodeId): SeatMcpSelection };
-  restoreSeatFacts: Pick<import("./seat/seat-inventory-facts.js").SeatInventoryFacts, "restoreSpecVersion" | "restoreRig" | "restoreSeatIdentity">;
+  restoreSeatFacts: Pick<import("./seat/ports.js").SeatInventoryFacts, "restoreSpecVersion" | "restoreRig" | "restoreSeatIdentity">;
   restoreStartupContext: Pick<SeatStartupRecords, "hasContext">;
   restoreFiles: RestoreFiles;
   seatEffortReads: SeatEffortReads;

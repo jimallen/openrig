@@ -31,7 +31,7 @@ import { getSelfHostId } from "./hosts/fanout-contract.js";
 import { parseSessionName, isHumanSeatSessionRef } from "./session-name.js";
 import { parseReplyToChoice, formatReplyToChoice, describeReplyToFallback, REPLY_TO_CHOICE_ACTOR, type ReplyToChoice } from "./reply-to-choice.js";
 import { classifyDestination, terminalTransportFor, type DestinationClass } from "./gateway/destination-resolver.js";
-import type { SeatAttachmentQuery } from "./seat/seat-reader.js";
+import type { SeatAttachmentQuery } from "./seat/ports.js";
 import {
   computeClosureRequiredAt,
   validateClosure,

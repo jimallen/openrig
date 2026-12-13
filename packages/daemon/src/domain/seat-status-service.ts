@@ -4,7 +4,7 @@ import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { parseSessionName } from "./session-name.js";
 import type { NodeInventoryEntry } from "./node-inventory-types.js";
-import type { SeatIdentityVerdict } from "./seat/seat-identity-verdict.js";
+import type { SeatIdentityVerdict } from "./seat/ports.js";
 import type { NativePermissionStore, StoredNativePermissionSelection, ResolvedSeatPermission } from "./native-permission-store.js";
 import type { AppliedLaunchObservationReads, StoredAppliedLaunchObservation } from "./applied-launch-observation-reads.js";
 import { readSeatSkillDrift, type SeatSkillDriftStatus } from "./seat-skill-drift.js";

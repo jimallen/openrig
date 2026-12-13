@@ -14,15 +14,15 @@ import {
 import { isShellForeground } from "./shell-classifier.js";
 import { terminatePaneInPlace, type PaneCutoverTiming } from "./terminal/pane-cutover.js";
 import type { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
-import { seatId } from "./seat/seat.js";
-import type { SeatWriter } from "./seat/seat-writer.js";
+import { seatId } from "./seat/ports.js";
+import type { SeatWriter } from "./seat/ports.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { RunningCodexLaunch } from "./provider/codex/running-codex-launch.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./provider/codex/codex-network-default.js";
 import { CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile,
   type CodexSocketRelaunch, type CodexSocketRestartCause } from "./provider/codex/codex-seat-socket-launch.js";
-import { readSeatLastRestart, SEAT_RESTART_FINISHED_EVENT, type SeatRestartCause } from "./seat/seat-restart-result.js";
+import { readSeatLastRestart, SEAT_RESTART_FINISHED_EVENT, type SeatRestartCause } from "./seat/ports.js";
 import { readStoredJsonObject } from "./stored-json.js";
 import { seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
 import { registeredPaneOf } from "./binding-pane.js";

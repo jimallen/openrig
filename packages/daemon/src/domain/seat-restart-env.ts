@@ -5,8 +5,8 @@
 // on disk), so the same composition NodeLauncher does at launch is rebuilt here, and the identity the labels kept wins over it.
 import { withWorktreeShimPath } from "./git-worktree-shim.js";
 import type { HostEnvironment } from "./host-environment.js";
-import { seatBeadsActor } from "./seat/seat-beads-actor.js";
-import { SEAT_GIT_EDITOR_KEYS, seatGitEditorEnv } from "./seat/seat-git-editor.js";
+import { seatBeadsActor } from "./seat/ports.js";
+import { SEAT_GIT_EDITOR_KEYS, seatGitEditorEnv } from "./seat/ports.js";
 
 export interface SeatRestartEnvSources {
   /** The env every seat is launched with (startup.ts `launchSessionEnv`). */

@@ -7,7 +7,7 @@
 // The activity rungs (needs-input, working, idle) read the entry's already-lifted `activityState` (the OF-34 background-job lift in
 // node-inventory.ts), never the raw oracle, so this cannot disagree with what NOW and the parked diagnosis read.
 import type { NodeInventoryEntry } from "./node-inventory-types.js";
-import { identityVerdictConfirmsSessionMissing, type SeatIdentityVerdict } from "./seat/seat-identity-verdict.js";
+import { identityVerdictConfirmsSessionMissing, type SeatIdentityVerdict } from "./seat/ports.js";
 import { plainWords } from "./plain-words.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { ArbitratedSeatState, EvidenceRungId } from "./activity-taxonomy.js";

@@ -15,7 +15,7 @@ import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "./provi
 import type { LogicalId } from "./logical-id.js";
 import { type RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
-import type { ClaudeRetainedFields, PiRetainedFields } from "./seat/seat-writer.js";
+import type { ClaudeRetainedFields, PiRetainedFields } from "./seat/ports.js";
 import type { TaskRef } from "./seat-tasks/seat-tasks.js";
 import type { RigRefLookup } from "./rig-ref.js";
 

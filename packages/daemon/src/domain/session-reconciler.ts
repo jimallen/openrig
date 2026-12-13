@@ -13,8 +13,8 @@ import {
   paneObservationVerdict,
   type PaneBindingObservation,
 } from "./terminal/pane-binding-observation.js";
-import { identityOfVerdict, seatId, type SeatBindingUpdate, type SeatId, type SeatIdentity } from "./seat/seat.js";
-import type { SeatWriter } from "./seat/seat-writer.js";
+import { identityOfVerdict, seatId, type SeatBindingUpdate, type SeatId, type SeatIdentity } from "./seat/ports.js";
+import type { SeatWriter } from "./seat/ports.js";
 import type { PersistedEvent } from "./rig-event-types.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";

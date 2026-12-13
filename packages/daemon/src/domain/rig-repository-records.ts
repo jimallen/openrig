@@ -12,7 +12,7 @@ import type { PiSkillOverride } from "./provider/pi/pi-skills.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import type { ClaudeRetainedFields } from "./seat/seat-writer.js";
+import type { ClaudeRetainedFields } from "./seat/ports.js";
 import type { TaskRef } from "./seat-tasks/seat-tasks.js";
 
 /** Resolved startup spec recorded on a seat after its configuration is read. */

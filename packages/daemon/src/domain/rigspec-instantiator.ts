@@ -1,7 +1,7 @@
 import type { RigImportReservations } from "./rig-import-reservations.js";
 import type { DeferredMaterialization, MaterializeConflict, RigMaterializationStore, TopologyMaterialization } from "./rig-materialization-store.js";
-import type { SeatEffortReads } from "./seat/seat-reader.js";
-import type { SeatStartupEvidence } from "./seat/seat-startup-evidence.js";
+import type { SeatEffortReads } from "./seat/ports.js";
+import type { SeatStartupEvidence } from "./seat/ports.js";
 import { timeTextOf } from "./time-values.js";
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
 import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
@@ -368,8 +368,8 @@ import type { RigId } from "./rig-id.js";
 import { archivedRigRefusal } from "./archived-rig.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
-import { seatId, type SeatId } from "./seat/seat.js";
-import type { SeatWriter } from "./seat/seat-writer.js";
+import { seatId, type SeatId } from "./seat/ports.js";
+import type { SeatWriter } from "./seat/ports.js";
 import { AgentImageError, type AgentImageEntry } from "./agent-images/agent-image-types.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
