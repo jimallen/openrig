@@ -13,6 +13,7 @@
 
 import type { HttpHostEntry } from "../hosts/ports.js";
 import type { RemoteDaemonClient } from "../hosts/ports.js";
+import { displayHostUrl } from "../hosts/host-url-display.js";
 
 export interface RemoteUpLeafDeps {
   /** workspaces-o9o.161: the remote daemon, through the domain's port (the HTTP adapter carries fetch). */
@@ -45,7 +46,7 @@ export async function remoteUpLeaf(
   deps: RemoteUpLeafDeps,
 ): Promise<{ ok: boolean; error?: string }> {
   const timeoutMs = deps.timeoutMs ?? REMOTE_UP_TIMEOUT_MS;
-  const url = `${host.url.replace(/\/$/, "")}/api/up`;
+  const url = `${displayHostUrl(host.url).replace(/\/$/, "")}/api/up`;
   const res = await deps.remoteDaemons.requestJson(host, "/api/up", { method: "POST", body, timeoutMs });
   if (res.ok) return { ok: true };
 

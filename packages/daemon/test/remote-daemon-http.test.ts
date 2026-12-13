@@ -39,6 +39,39 @@ function fetchStub(status: number, payload?: unknown, capture?: { url?: string; 
 }
 
 describe("remoteJsonRequest — structured outcomes (never hangs, never throws)", () => {
+  it("keeps synthetic host URL userinfo out of transport failure detail", async () => {
+    const host: HttpHostEntry = { ...HOST, url: "http://alice:synthetic-secret@vps-b:7433/" };
+    const failure = new Error("request to http://alice:synthetic-secret@vps-b:7433/ failed");
+    const json = await remoteJsonRequest(host, "/api/ps", {
+      method: "GET", timeoutMs: 1_000, fetchImpl: () => Promise.reject(failure),
+    });
+    const raw = await remoteRawRequest(host, "/api/ps", {
+      timeoutMs: 1_000, fetchImpl: () => Promise.reject(failure),
+    });
+    expect(json.ok).toBe(false);
+    expect(raw.ok).toBe(false);
+    if (!json.ok) expect(json.detail).not.toContain("synthetic-secret");
+    if (!raw.ok) expect(raw.detail).not.toContain("synthetic-secret");
+  });
+  it("keeps URL userinfo out of remote error bodies and failed body reads", async () => {
+    const host: HttpHostEntry = { ...HOST, url: "http://alice:synthetic-secret@vps-b:7433/" };
+    const remoteError = await remoteJsonRequest(host, "/api/ps", {
+      method: "GET", timeoutMs: 1_000,
+      fetchImpl: fetchStub(500, { error: "failed at http://alice:synthetic-secret@vps-b:7433/api/ps" }),
+    });
+    expect(remoteError).toMatchObject({ ok: false, kind: "http", status: 500 });
+    if (!remoteError.ok) expect(remoteError.detail).not.toContain("synthetic-secret");
+
+    const unreadableBody = () => Promise.resolve(new Response(new ReadableStream({
+      pull() { throw new Error("body from http://alice:synthetic-secret@vps-b:7433/api/ps"); },
+    }), { status: 500 }));
+    const json = await remoteJsonRequest(host, "/api/ps", { method: "GET", timeoutMs: 1_000, fetchImpl: unreadableBody });
+    const raw = await remoteRawRequest(host, "/api/ps", { timeoutMs: 1_000, fetchImpl: unreadableBody });
+    expect(json).toMatchObject({ ok: false, kind: "network", status: 500 });
+    expect(raw).toMatchObject({ ok: false, kind: "network", status: 500 });
+    if (!json.ok) expect(json.detail).not.toContain("synthetic-secret");
+    if (!raw.ok) expect(raw.detail).not.toContain("synthetic-secret");
+  });
   it("GET carries no Authorization (workspaces-06u5), no Content-Type/body; trailing-slash url joins cleanly; 2xx returns the parsed payload", async () => {
     const capture: { url?: string; init?: RequestInit } = {};
     const res = await remoteJsonRequest(HOST, "/api/queue/list?attention=1", {

@@ -722,7 +722,7 @@ async function runHttpWhoami(
     if (opts.json) {
       console.log(JSON.stringify(identity));
     } else {
-      console.log(`Host:     ${identity.host} (${identity.url})`);
+      console.log(`Host:     ${identity.host} (${hostDisplayTarget(host)})`);
       console.log(`Install:  ${identity.installRoot}`);
       console.log(`Rigs:     ${identity.rigs.length > 0 ? identity.rigs.map((r) => r.name).join(", ") : "(none)"}`);
     }

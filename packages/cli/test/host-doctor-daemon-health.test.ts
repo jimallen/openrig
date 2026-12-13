@@ -7,6 +7,19 @@ import { doctorLegs, type DoctorDeps } from "../src/commands/host.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { claimTestPort } from "../../daemon/test/helpers/test-ports.js";
 
+it("keeps synthetic host URL userinfo out of doctor failure details", async () => {
+  const rows = await doctorLegs({ id: "edge", transport: "http", url: "https://alice:synthetic-secret@host.invalid:7433" }, {
+    run: () => Promise.reject(new Error("unused SSH transport")),
+    httpGet: () => Promise.reject(new Error("failed at https://bob:other-secret@other.invalid")),
+    tcpProbe: () => Promise.resolve("unknown"),
+  });
+  const detail = rows.find((row) => row.step === "transport-reachability")?.detail;
+  expect(detail).toContain("host.invalid:7433");
+  expect(detail).not.toContain("alice");
+  expect(detail).not.toContain("synthetic-secret");
+  expect(detail).not.toContain("other-secret");
+});
+
 it.each(["healthy", "unhealthy", "unverified", "stopped"] as const)(
   "preserves the actual daemon status command's %s verdict in SSH doctor",
   async (mode) => {

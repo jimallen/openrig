@@ -1,4 +1,5 @@
 import { guidedRedirectPolicy, safeCredentialFetch } from "@openrig/daemon/credential-transport";
+import { redactHostUrlInText } from "@openrig/daemon/host-url-display";
 // OPR.0.4.4.13 — the host-registry verbs (add / list / doctor — arch
 // R13-2a: no edit/remove/tunnel/bootstrap verbs; hand-editing hosts.yaml
 // remains the path for exotica; the bootstrap ships as script + runbook).
@@ -15,7 +16,7 @@ import { guidedRedirectPolicy, safeCredentialFetch } from "@openrig/daemon/crede
 import { Command } from "commander";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
-import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTarget, resolveHost, type HostEntry } from "../host-registry.js";
+import { addHostEntry, defaultHostRegistryPath, displayHostUrl, loadHostRegistry, hostDisplayTarget, resolveHost, type HostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
@@ -247,7 +248,7 @@ export async function doctorLegs(
       rows.push({ step: "transport-reachability", status: "fail", detail: `healthz returned HTTP ${health.status}`, fix: "the daemon answered abnormally — check remote daemon logs" });
       return rows;
     }
-    rows.push({ step: "transport-reachability", status: "pass", detail: `healthz ok at ${host.url}` });
+    rows.push({ step: "transport-reachability", status: "pass", detail: `healthz ok at ${displayHostUrl(host.url)}` });
     rows.push({ step: "remote-daemon-health", status: "pass", detail: "healthz IS the daemon health check on http transport" });
     // Slice 14 Source-1: the healthz body we ALREADY hold carries the peer's selfHostId — record it
     // in the learned sidecar (TOFU first contact; a contradiction surfaces loudly and never
@@ -285,7 +286,7 @@ export async function doctorLegs(
       }
     }
   } catch (err) {
-    rows.push({ step: "transport-reachability", status: "fail", detail: `daemon unreachable at ${host.url}: ${(err as Error).message}`, fix: `check tailnet connectivity and that the remote daemon is running (${setOff("rig daemon start")} on the host)` });
+    rows.push({ step: "transport-reachability", status: "fail", detail: `daemon unreachable at ${displayHostUrl(host.url)}: ${redactHostUrlInText((err as Error).message, host.url)}`, fix: `check tailnet connectivity and that the remote daemon is running (${setOff("rig daemon start")} on the host)` });
     return rows;
   }
   rows.push({

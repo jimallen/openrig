@@ -22,6 +22,7 @@ import { safeCredentialFetch, type CredentialProtection } from "./verified-crede
 // controller — no trust in fetch internals).
 
 import type { HttpHostEntry } from "../domain/hosts/hosts-registry-reader.js";
+import { redactHostUrlInText } from "../domain/hosts/host-url-display.js";
 import type {
   RemoteDaemonClient, RemoteJsonRequest, RemoteJsonResult, RemoteRawRequest, RemoteRawResult,
 } from "../domain/hosts/remote-daemon-client.js";
@@ -88,7 +89,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
   } catch (err) {
     clearTimeout(timer);
     if (controller.signal.aborted) return { ok: false, kind: "timeout", phase: "request", detail: "" };
-    return { ok: false, kind: "network", detail: (err as Error).message };
+    return { ok: false, kind: "network", detail: redactHostUrlInText((err as Error).message, host.url) };
   }
 
   // A redirect the caller won't follow is classified on its status alone; its body is never read.
@@ -120,7 +121,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
     if (controller.signal.aborted) bodyTimedOut = true;
     else if (!(err instanceof SyntaxError)) {
       return { ok: false, kind: "network", status: res.status, outcome: "indeterminate",
-        detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${err instanceof Error ? err.message : String(err)}` };
+        detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host.url)}` };
     }
     // Completed non-JSON body: payload stays undefined; status is the honest detail
   } finally {
@@ -133,7 +134,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
   const remoteError = payload && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
     ? (payload as { error: string }).error
     : "";
-  return { ok: false, kind: "http", status: res.status, detail: remoteError };
+  return { ok: false, kind: "http", status: res.status, detail: redactHostUrlInText(remoteError, host.url) };
 }
 
 /** The body as text, or null once it passes `maxBytes` (the rest isn't read). */
@@ -179,7 +180,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   } catch (err) {
     clearTimeout(timer);
     if (controller.signal.aborted) return { ok: false, kind: "timeout", phase: "request", detail: "" };
-    return { ok: false, kind: "network", detail: (err as Error).message };
+    return { ok: false, kind: "network", detail: redactHostUrlInText((err as Error).message, host.url) };
   }
 
   const abortRace = new Promise<never>((_resolve, reject) => {
@@ -195,7 +196,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   } catch (err) {
     if (controller.signal.aborted) bodyTimedOut = true;
     else return { ok: false, kind: "network", status: res.status,
-      detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${err instanceof Error ? err.message : String(err)}` };
+      detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host.url)}` };
   } finally {
     clearTimeout(timer);
   }

@@ -3,10 +3,15 @@ import {
   validateHostRegistry,
   classifyHttpFailedStep,
   classifyHttpError,
+  hostDisplayTarget,
   type HttpHostEntry,
 } from "../src/host-registry.js";
 
 describe("host-registry HTTP transport validation", () => {
+  it("keeps userinfo out of a displayed host target while preserving ordinary URL text", () => {
+    expect(hostDisplayTarget({ id: "h", transport: "http", url: "https://alice:synthetic-secret@host.invalid:7433/path" })).toBe("https://host.invalid:7433/path");
+    expect(hostDisplayTarget({ id: "h", transport: "http", url: "http://host.invalid:7433/" })).toBe("http://host.invalid:7433/");
+  });
   it("accepts an http entry by its URL alone", () => {
     const r = validateHostRegistry({
       hosts: [{ id: "host-b", transport: "http", url: "http://192.168.64.97:7433" }],

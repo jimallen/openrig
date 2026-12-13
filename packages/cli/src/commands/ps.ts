@@ -1679,7 +1679,7 @@ async function runHttpPs(
       if (opts.json) {
         console.log(JSON.stringify(summary));
       } else {
-        console.log(`[via host=${host.id} (${host.url})]`);
+        console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
         console.log(JSON.stringify(summary, null, 2));
       }
       return;
@@ -1697,7 +1697,7 @@ async function runHttpPs(
         console.log(JSON.stringify(projected));
       }
     } else {
-      console.log(`[via host=${host.id} (${host.url})]`);
+      console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
       console.log(JSON.stringify(projected, null, 2));
     }
   } catch (err) {

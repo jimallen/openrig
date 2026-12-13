@@ -41,6 +41,17 @@ describe("default client endpoint selection", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it("keeps synthetic URL userinfo out of connection errors", async () => {
+    const client = new DaemonClient("http://alice:synthetic-secret@remote.invalid:7433", {
+      fetchImpl: () => Promise.reject(new Error("network down")),
+    });
+    client.remoteTarget = true;
+    const error = await client.get("/healthz").then(() => null, (reason: unknown) => reason as Error);
+    expect(error?.message).toContain("remote.invalid:7433");
+    expect(error?.message).not.toContain("alice");
+    expect(error?.message).not.toContain("synthetic-secret");
+  });
+
   it("uses the actual live-home endpoint ahead of configured startup defaults without rewriting either file", () => {
     writeState(state());
     const before = fs.readFileSync(path.join(home, "daemon.json"));

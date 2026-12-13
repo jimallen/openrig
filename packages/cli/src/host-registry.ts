@@ -5,6 +5,9 @@ import { getDefaultOpenRigPath } from "./openrig-compat.js";
 import { VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
 import type { FailedStep } from "./cross-host-types.js";
 import { HOSTS_REGISTRY_POLICY, readCredentialFile } from "@openrig/daemon/credential-file";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
+
+export { displayHostUrl } from "@openrig/daemon/host-url-display";
 
 export type { FailedStep };
 
@@ -233,7 +236,7 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
  * naming the requested id and listing up to 10 known ids for discoverability.
  */
 export function hostDisplayTarget(host: HostEntry): string {
-  return host.transport === "ssh" ? host.target : host.url;
+  return host.transport === "ssh" ? host.target : displayHostUrl(host.url);
 }
 
 export function resolveHost(

@@ -6,6 +6,7 @@ import { readLocalOrigin } from "./local-origin.js";
 import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
 import { tailnetAddressAmong } from "@openrig/daemon/daemon-endpoint";
+import { displayHostUrl, redactHostUrlInText } from "@openrig/daemon/host-url-display";
 import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
 import { seatCredentialMaySendTo, type HomeDaemonAddresses } from "@openrig/daemon/seat-credential-destination";
 import { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
@@ -531,7 +532,7 @@ export class DaemonClient {
             responseStatus = response.status;
             await consumeResponse(response);
           } : undefined,
-          timeoutMessage: `Request to ${this.baseUrl}${path} timed out after ${timeoutMs}ms`,
+          timeoutMessage: `Request to ${displayHostUrl(this.baseUrl)}${path} timed out after ${timeoutMs}ms`,
         },
       );
       if (response.ok && this.originUnknown) {
@@ -543,19 +544,19 @@ export class DaemonClient {
       if (err instanceof PeerUidUnverifiedError) {
         throw await this.reclassifyOwnershipRefusal(err, timeoutMs, options?.signal);
       }
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactHostUrlInText(err instanceof Error ? err.message : String(err), this.baseUrl);
       // Slow-response (a timed-out request) is a DISTINCT class from no-connect:
       // the daemon may be up but saturated. Surface it as a subclass so callers
       // still catch DaemonConnectionError, but the CLI can say "slow, not stopped".
       if (err instanceof FetchTimeoutError) {
-        throw new DaemonTimeoutError(`The OpenRig daemon at ${this.baseUrl} did not respond in time: ${msg}`);
+        throw new DaemonTimeoutError(`The OpenRig daemon at ${displayHostUrl(this.baseUrl)} did not respond in time: ${msg}`);
       }
       // Headers prove that the daemon received the request, but not that a write
       // finished. A dropped body must preserve unknown-outcome guidance.
       if (responseStatus !== undefined) throw new DaemonResponseError(responseStatus, "");
       const causeCode = connectionErrorCode(err);
       const failure = new DaemonConnectionError(
-        `${causeCode === "ERR_CREDENTIAL_REDIRECT_UNKNOWN" ? "Request outcome unknown" : "Cannot connect to the OpenRig daemon"} at ${this.baseUrl}: ${msg}${causeCode && !msg.includes(causeCode) ? ` (${causeCode})` : ""}`,
+        `${causeCode === "ERR_CREDENTIAL_REDIRECT_UNKNOWN" ? "Request outcome unknown" : "Cannot connect to the OpenRig daemon"} at ${displayHostUrl(this.baseUrl)}: ${msg}${causeCode && !msg.includes(causeCode) ? ` (${causeCode})` : ""}`,
         causeCode,
       );
       // workspaces-o9o.169: a write whose request may have reached the daemon has an unknown outcome, never "not delivered".
@@ -592,7 +593,7 @@ export class DaemonClient {
         { method: "GET", redirect: "manual", ...(signal ? { signal } : {}) },
         {
           timeoutMs: probeTimeoutMs,
-          timeoutMessage: `Health probe to ${probeUrl} timed out after ${probeTimeoutMs}ms`,
+          timeoutMessage: `Health probe to ${displayHostUrl(this.baseUrl).replace(/\/+$/, "")}/healthz timed out after ${probeTimeoutMs}ms`,
         },
       );
       void response.body?.cancel().catch(() => {});
@@ -601,7 +602,7 @@ export class DaemonClient {
       if (probeErr instanceof FetchTimeoutError) {
         const tried = err.elapsedMs !== undefined ? ` after ${err.elapsedMs}ms` : "";
         const timeout = new DaemonTimeoutError(
-          `The OpenRig daemon at ${this.baseUrl} did not respond in time (socket owner verification failed with ${err.reason}${tried} and /healthz timed out after ${probeTimeoutMs}ms); credential and request were not sent.`,
+          `The OpenRig daemon at ${displayHostUrl(this.baseUrl)} did not respond in time (socket owner verification failed with ${err.reason}${tried} and /healthz timed out after ${probeTimeoutMs}ms); credential and request were not sent.`,
           err.code,
         );
         timeout.provablyNotSent = true;
@@ -609,7 +610,7 @@ export class DaemonClient {
       }
       if (connectionErrorCode(probeErr) === "ECONNREFUSED") {
         const refused = new DaemonConnectionError(
-          `Cannot connect to the OpenRig daemon at ${this.baseUrl}: connection refused on /healthz after ${err.reason}; credential and request were not sent. (ECONNREFUSED)`,
+          `Cannot connect to the OpenRig daemon at ${displayHostUrl(this.baseUrl)}: connection refused on /healthz after ${err.reason}; credential and request were not sent. (ECONNREFUSED)`,
           "ECONNREFUSED",
         );
         refused.provablyNotSent = true;

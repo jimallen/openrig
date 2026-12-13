@@ -127,4 +127,15 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
     expect(res.error).toContain("vps-b");
     expect(res.error).toContain("ECONNREFUSED");
   });
+
+  it("keeps synthetic URL userinfo out of remote-up errors", async () => {
+    const host: HttpHostEntry = { ...HOST, url: "http://alice:synthetic-secret@vps-b:7433" };
+    const result = await upLeaf({ sourceRef: "r" }, host, {
+      fetchImpl: () => Promise.reject(new Error("network down")),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("vps-b:7433");
+    expect(result.error).not.toContain("alice");
+    expect(result.error).not.toContain("synthetic-secret");
+  });
 });
