@@ -39,6 +39,28 @@ function fetchStub(status: number, payload?: unknown, capture?: { url?: string; 
   }) as typeof fetch;
 }
 
+describe("typed remote-host capabilities", () => {
+  it("reads provider status without following a redirect or sending Authorization", async () => {
+    const capture: { url?: string; init?: RequestInit } = {};
+    let calls = 0;
+    const client = new HttpRemoteDaemonClient({
+      fetchImpl: ((url: string | URL | Request, init?: RequestInit) => {
+        calls += 1;
+        capture.url = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+        capture.init = init;
+        return Promise.resolve(new Response(null, { status: 302, headers: { location: "http://other.invalid/private" } }));
+      }) as typeof fetch,
+      protection: fakeCredentialProtection,
+    });
+    const answer = await client.readProviderStatus(HOST, 1_000);
+    expect(answer).toMatchObject({ ok: false, kind: "redirected" });
+    expect(calls).toBe(1);
+    expect(capture.url).toBe("http://vps-b:7433/api/provider/status");
+    expect(capture.init?.redirect).toBe("manual");
+    expect(new Headers(capture.init?.headers).has("authorization")).toBe(false);
+  });
+});
+
 describe("remoteJsonRequest — structured outcomes (never hangs, never throws)", () => {
   it("uses the configured URL for transport after registry validation returns a display URL", async () => {
     const raw = "http://alice:synthetic-secret-bzttc@vps-b:7433";

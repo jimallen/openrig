@@ -24,8 +24,9 @@ import { safeCredentialFetch, type CredentialProtection } from "./verified-crede
 import type { HttpHostEntry } from "../domain/hosts/hosts-registry-reader.js";
 import { redactHostUrlInText, transportHostUrl } from "../domain/hosts/host-url-display.js";
 import type {
-  RemoteDaemonClient, RemoteJsonRequest, RemoteJsonResult, RemoteRawRequest, RemoteRawResult,
+  RemoteDaemonClient, RemoteHostAnswer, RemoteJsonRequest, RemoteJsonResult, RemoteRawRequest, RemoteRawResult,
 } from "../domain/hosts/remote-daemon-client.js";
+import { USAGE_HOSTS_MAX_BYTES } from "../domain/provider/usage-across-hosts.js";
 
 export type { RemoteJsonFailure, RemoteJsonFailureKind, RemoteJsonResult, RemoteRawResult } from "../domain/hosts/remote-daemon-client.js";
 /** What the HTTP client needs from the world: fetch (injected for tests; defaults to global fetch) and its credential protection. */
@@ -63,6 +64,39 @@ export class HttpRemoteDaemonClient implements RemoteDaemonClient {
   requestRaw(host: HttpHostEntry, path: string, request: RemoteRawRequest): Promise<RemoteRawResult> {
     return remoteRawRequest(host, path, { ...request, ...this.deps });
   }
+
+  /** Provider usage is a named remote-host capability. Redirect refusal is fixed at this edge. */
+  async readProviderStatus(host: HttpHostEntry, timeoutMs: number): Promise<RemoteHostAnswer> {
+    const result = await remoteJsonRequest(host, "/api/provider/status", {
+      method: "GET", timeoutMs, maxBytes: USAGE_HOSTS_MAX_BYTES, redirect: "manual", ...this.deps,
+    });
+    return remoteHostAnswer(result, true);
+  }
+}
+
+/** Preserve the remote diagnostic text while keeping protocol codes out of domain decisions. */
+function remoteHostAnswer(result: RemoteJsonResult, refusedRedirects: boolean): RemoteHostAnswer {
+  if (result.ok) return { ok: true, payload: result.payload };
+  const remoteEvidence = result.status === undefined ? undefined : `HTTP ${result.status}`;
+  if (result.kind === "timeout") return {
+    ok: false, kind: "timeout", phase: result.phase ?? "request", detail: result.detail,
+    ...(remoteEvidence ? { remoteEvidence } : {}),
+  };
+  if (result.kind === "network") return {
+    ok: false, kind: "unreachable", detail: result.detail,
+    ...(remoteEvidence ? { remoteEvidence } : {}),
+    ...(result.outcome ? { outcome: result.outcome } : {}),
+    ...(result.tooLarge ? { tooLarge: true as const } : {}),
+  };
+  const code = result.status ?? 0;
+  if (refusedRedirects && code >= 300 && code < 400) return { ok: false, kind: "redirected", detail: `redirected (HTTP ${code}); not followed` };
+  const reason = code === 401 || code === 403 ? "permission-denied"
+    : code === 404 ? "not-found"
+    : code === 409 ? "conflict"
+    : code === 400 ? "bad-request"
+    : code === 503 ? "service-unavailable"
+    : "remote-error";
+  return { ok: false, kind: "rejected", reason, detail: result.detail, remoteEvidence: `HTTP ${code}` };
 }
 
 /** One bounded daemon→daemon JSON exchange. The single deadline covers

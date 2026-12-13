@@ -6,6 +6,14 @@
 
 import type { HttpHostEntry } from "./hosts-registry-reader.js";
 
+/** An answer or refusal from a named remote-host capability. Protocol codes are translated at the edge. */
+export type RemoteHostAnswer =
+  | { ok: true; payload: unknown }
+  | { ok: false; kind: "redirected"; detail: string }
+  | { ok: false; kind: "timeout"; phase: "request" | "body"; detail: string; remoteEvidence?: string }
+  | { ok: false; kind: "unreachable"; detail: string; remoteEvidence?: string; outcome?: "indeterminate"; tooLarge?: true }
+  | { ok: false; kind: "rejected"; reason: "permission-denied" | "not-found" | "conflict" | "bad-request" | "service-unavailable" | "remote-error"; detail: string; remoteEvidence: string };
+
 /** One JSON exchange with another daemon. */
 export interface RemoteJsonRequest {
   method: "GET" | "POST";
