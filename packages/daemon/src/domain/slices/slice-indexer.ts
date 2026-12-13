@@ -1,6 +1,6 @@
 import type { QueueItems } from "../queue-items.js";
 import type { SliceIndex, SliceIndexes } from "./slice-indexes.js";
-import { belongsToProject } from "../workspace/project-catalog.js";
+import { belongsToProject } from "../workspace/ports.js";
 import { compareStoredInstants, instantOf, type Instant } from "../time-values.js";
 // Slice Story View v0 — slice indexer.
 //

@@ -8,7 +8,7 @@ import type { RigModeStore } from "./rig-mode-store.js";
 import { missionModeQualifier, type OperatorContextReadContext, type OperatorContextScope } from "./rig-mode-types.js";
 import { validateModeName, validateRecord } from "./rig-mode-validator.js";
 import { RowColumnReader } from "../unreadable-row.js";
-import { type CatalogReader, inferCatalogProject, rigFromSession, selectCatalogProject, ProjectReadError } from "../workspace/project-catalog.js";
+import { type CatalogReader, inferCatalogProject, rigFromSession, selectCatalogProject, ProjectReadError } from "../workspace/ports.js";
 import type { SettingsStore } from "../user-settings/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { WorkflowInstances } from "../workflow/ports.js";

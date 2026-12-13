@@ -11,7 +11,7 @@ import { routeAgentImages, type RouteAgentImagesResult } from "./bundle-agent-im
 import type { FileIo } from "../files/files-ports.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 import { parse as parseYaml } from "yaml";
-import { registerBundleProject, type ProjectRegistrationResult } from "../workspace/project-registration.js";
+import { registerBundleProject, type ProjectRegistrationResult } from "../workspace/ports.js";
 
 /**
  * Routes the primitives a .rigbundle declares (skills, plugins, workflow
