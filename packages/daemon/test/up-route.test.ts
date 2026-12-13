@@ -81,6 +81,7 @@ describe("Up API route", () => {
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let snapshotCapture: SnapshotCapture;
+  let snapshotRepo: ReturnType<typeof createTestApp>["snapshotRepo"];
   let restoreOrchestrator: RestoreOrchestrator;
   let tmuxAdapter: ReturnType<typeof createTestApp>["tmuxAdapter"];
 
@@ -93,6 +94,7 @@ describe("Up API route", () => {
     rigRepo = setup.rigRepo;
     sessionRegistry = setup.sessionRegistry;
     snapshotCapture = setup.snapshotCapture;
+    snapshotRepo = setup.snapshotRepo;
     restoreOrchestrator = setup.restoreOrchestrator;
     tmuxAdapter = setup.tmuxAdapter;
   });
@@ -514,7 +516,7 @@ describe("Up API route", () => {
     });
 
     it("returns 404 with updated 'no restore-usable snapshot' message when no usable snapshot exists", async () => {
-      rigRepo.createRig("no-snap");
+      const rig = rigRepo.createRig("no-snap");
 
       const res = await app.request("/api/up", {
         method: "POST",
@@ -540,6 +542,36 @@ describe("Up API route", () => {
       });
       expect(plan.status).toBe(404);
       expect(await jsonBody(plan)).toEqual(body);
+      for (const planning of [false, true]) {
+        const explorer = await app.request(`/api/rigs/${rig.id}/up`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: planning }),
+        });
+        expect(explorer.status).toBe(404);
+        expect(await jsonBody(explorer)).toEqual({
+          ...body,
+          error: `Rig "no-snap" exists but has no restore-usable snapshot and current DB state is insufficient for rehydrate. Start fresh with 'rig up <spec-path>'.`,
+        });
+      }
+    });
+
+    it.each(["cli", "explorer"])("%s refuses a foreign-rig snapshot before plan, capture or restore", async (entryPoint) => {
+      const rig = rigRepo.createRig("requested-rig");
+      const other = rigRepo.createRig("other-rig");
+      snapshotCapture.captureSnapshot(other.id, "auto-periodic");
+      const foreign = snapshotRepo.selectRestoreUsable(other.id);
+      if (!foreign.ok) throw new Error("fixture snapshot missing");
+      vi.spyOn(snapshotRepo, "selectRestoreUsable").mockReturnValue(foreign);
+      const capture = vi.spyOn(snapshotCapture, "captureSnapshot");
+      const restore = vi.spyOn(restoreOrchestrator, "restore");
+      for (const planning of [false, true]) {
+        const url = entryPoint === "cli" ? "/api/up" : `/api/rigs/${rig.id}/up`;
+        const response = await app.request(url, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourceRef: rig.name, plan: planning }) });
+        expect(response.status).toBe(404);
+        expect(await jsonBody(response)).toEqual({ code: "snapshot_wrong_rig", error: `Snapshot ${foreign.snapshot.id} belongs to rig ${other.id}, not ${rig.id}` });
+      }
+      expect(capture).not.toHaveBeenCalled();
+      expect(restore).not.toHaveBeenCalled();
     });
 
     it("captures auto-rehydrate snapshot from durable current state when no usable snapshot exists", async () => {
@@ -563,7 +595,7 @@ describe("Up API route", () => {
       expect(body.warnings).toContain("No restore-usable snapshot existed; captured current DB state as auto-rehydrate snapshot for reboot recovery.");
     });
 
-    it("plans from the detached current occupant when an older restore snapshot names a prior occupant", async () => {
+    it.each(["cli", "explorer"])("%s plans from the detached current occupant when an older restore snapshot names a prior occupant", async (entryPoint) => {
       const rig = rigRepo.createRig("stale-occupant-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       insertStartupContextRow(db, node.id);
@@ -578,7 +610,7 @@ describe("Up API route", () => {
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?")
         .run("claude_id", "22222222-2222-4222-8222-222222222222", "detached", current.id);
 
-      const res = await app.request("/api/up", {
+      const res = await app.request(entryPoint === "cli" ? "/api/up" : `/api/rigs/${rig.id}/up`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceRef: "stale-occupant-rig", plan: true }),

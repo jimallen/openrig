@@ -9,4 +9,4 @@ export { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibilit
 export { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 
 export { selectRehydrateSource } from "./restore-source-selection.js";
-export type { RehydrateSource } from "./restore-source-selection.js";
+export type { RehydrateSource, RehydrateSourceFacts } from "./restore-source-selection.js";

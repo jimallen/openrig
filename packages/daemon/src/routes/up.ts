@@ -1,4 +1,3 @@
-import { matchesSnapshotOccupants, assessRehydrateState } from "../domain/rehydrate-eligibility.js";
 import { selectRehydrateSource } from "../domain/restore/ports.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
@@ -127,10 +126,11 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     return c.json({ error: `Rig ${rigId} not found`, code: "rig_not_found" }, 404);
   }
 
-  const source = selectRehydrateSource(snapshotRepo.selectRestoreUsable(rigId), {
-    matchesCurrent: (snapshot) => matchesSnapshotOccupants(deps.rehydrateSnapshotFacts, deps.eventBus.eventLog, rig, snapshot, deps.sessionRegistry.sessionRecords),
-    currentEligibility: () => assessRehydrateState(deps.rehydrateSnapshotFacts, deps.eventBus.eventLog, rig, deps.sessionRegistry.sessionRecords),
+  const automaticSelection = snapshotRepo.selectRestoreUsable(rigId);
+  const source = selectRehydrateSource(automaticSelection, {
+    rig, stored: deps.rehydrateSnapshotFacts, events: deps.eventBus.eventLog, occupants: deps.sessionRegistry.sessionRecords,
   });
+  if (source.kind === "wrong_rig") return c.json({ error: source.message, code: "snapshot_wrong_rig" }, 404);
   if (source.kind === "unavailable") {
     return c.json({
       error: `Rig exists but ${source.stale ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,
