@@ -114,8 +114,3 @@ export function readQueuedBody(reader: QueuedMessageReader, input: { actor: stri
   const body = reader.openBodyFor(input.seat, input.id);
   return body === null ? { kind: "none" } : { kind: "body", body: redactTranscriptContent(body) };
 }
-
-/** The command a sender is pointed at to see the rows behind a "queued" count. `word` quotes the seat name for a shell. */
-export function queuedListCommand(seat: string, word: (value: string) => string): string {
-  return `rig seat queued ${word(seat)}`;
-}

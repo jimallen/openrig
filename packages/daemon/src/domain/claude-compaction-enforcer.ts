@@ -7,8 +7,7 @@ import type { HostEnvironment } from "./host-environment.js";
 import * as path from "node:path";
 import { isUnconfirmedHcSend, SEAT_MESSAGE_ID_PREFIX } from "./outbox-handler.js";
 import type { CompactionStageStore } from "./compaction-stage-store.js";
-import type { MessageHandOff } from "./seat-messaging/hand-off.js";
-import { messageId, type MessageId } from "./seat-messaging/ports.js";
+import { type MessageHandOff, messageId, type MessageId } from "./seat-messaging/ports.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
 

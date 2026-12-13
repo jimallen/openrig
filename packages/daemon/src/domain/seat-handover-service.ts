@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup, type FreshStartupContext, type SeatStartupSpecReader } from "./seat-startup-source.js";
 import type { LogicalId } from "./logical-id.js";
 import type { StartupRigNames } from "./rig-ref.js";
@@ -37,9 +38,7 @@ import type { SessionOwner, SessionRecords } from "./session-records.js";
 import { probePresence } from "./session-liveness.js";
 import { handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
 import { inertPacketText } from "./packet-text.js";
-import { handoverStartupKind, handoverTextId } from "./seat-messaging/long-message.js";
-import { PUMP_PAUSE_RECHECK_MS } from "./seat-messaging/message-pump.js";
-import { messageId } from "./seat-messaging/ports.js";
+import { handoverTextId, PUMP_PAUSE_RECHECK_MS, messageId } from "./seat-messaging/ports.js";
 import { blockingChecks, describeHeld, RELAUNCH_CHECK_NAMES, type OccupantReplacementChecks, type RelaunchCheckName, type RelaunchChecks } from "./relaunch-checks.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import type { RigId } from "./rig-id.js";
@@ -53,6 +52,12 @@ import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
  * then type a packet the handover has already cancelled. So a gated seat gets the one attempt `accept` starts, under this lease.
  */
 export const HANDOVER_PACKET_WAIT_MS: number = PUMP_PAUSE_RECHECK_MS - 3_000;
+
+/** The kind a handover gives one declared startup file's text: stable per declaration across retries and ordering; JSON preserves lone
+ *  surrogates that UTF-8 would collapse. Only the handover names its files this way (moved from seat-messaging, workspaces-43k2.37). */
+export function handoverStartupKind(path: string): `startup-${string}` {
+  return `startup-${createHash("sha256").update(JSON.stringify(path)).digest("hex").slice(0, 32)}`;
+}
 const HANDOVER_PACKET_SENDER = "handover@system";
 
 type PacketKind = "restore" | "rebuild" | `startup-${string}`;

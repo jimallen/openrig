@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { SEAT_MESSAGE_ID_PREFIX } from "../outbox-handler.js";
+import { HANDOVER_TEXT_PREFIX, STARTUP_TEXT_PREFIX } from "./message-ids.js";
 import { messageId, type MessageId } from "./ports.js";
 
 /**
@@ -24,22 +23,6 @@ export function splitLongMessage(body: string, maxBytes: number = LONG_PART_BYTE
   }
   parts.push(part);
   return parts;
-}
-
-const STARTUP_TEXT_PREFIX = `${SEAT_MESSAGE_ID_PREFIX}startup-`;
-const HANDOVER_TEXT_PREFIX = `${SEAT_MESSAGE_ID_PREFIX}handover-`;
-
-export function startupTextId(occupantGeneration: string, startupAttemptId: string, sendOrder: number): string {
-  return `${STARTUP_TEXT_PREFIX}${occupantGeneration}-${startupAttemptId}-${sendOrder}`;
-}
-
-export function handoverTextId(successor: string, kind: string): string {
-  return `${HANDOVER_TEXT_PREFIX}${successor}-${kind}`;
-}
-
-/** Stable per declaration across retries and ordering; JSON preserves lone surrogates that UTF-8 would collapse. */
-export function handoverStartupKind(path: string): `startup-${string}` {
-  return `startup-${createHash("sha256").update(JSON.stringify(path)).digest("hex").slice(0, 32)}`;
 }
 
 /** Decision 39, the named exception to decision 35: startup and handover text, known by a daemon-only id so a restart still knows it, may paste

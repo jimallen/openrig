@@ -160,5 +160,28 @@ export interface LastHop {
 // The seat-messaging context's published offering to the other domain contexts: every name another domain folder imports from
 // it (workspaces-43k2.18, under Jim's Q001 rule that ports.ts is a context's contract). Re-exports only; the code lives where it
 // did. A new cross-context import of seat-messaging goes through this file.
-export { absentTargetWasReplaced, recordedTargetWasRemoved } from "./target-node.js";
+export { absentTargetWasReplaced, recordedTargetWasRemoved, TargetNodeAdmissionError, targetNode, targetNodeAtAdmission } from "./target-node.js";
 export type { TargetNode } from "./target-node.js";
+
+// The domain root's (core's) imports of seat-messaging come through here too (workspaces-43k2.37; the kernel-core-boundary census enforces
+// it). A name is here because callers in two or more contexts use it, or because it is a named operation of this context: minting its
+// message ids, and wording the notice that returns messages after a target replacement. A runtime name is re-exported only from a module
+// that does not load this file at runtime, so publishing it opens no load cycle; message-ids.ts and pump-timing.ts exist for that.
+export { describeHeld, formatHeldAge, HELD_NOTICE_AFTER_MS } from "./held-messages.js";
+export type { HeldMessages } from "./held-messages.js";
+export { handoverTextId, mintMessageId, startupTextId } from "./message-ids.js";
+export { isSameMessage, storedIdentityOf } from "./message-identity.js";
+export { formatNonSeatSender, isNonSeatSender } from "./non-seat-sender.js";
+export { PUMP_PAUSE_RECHECK_MS } from "./pump-timing.js";
+export { envelopeLabelFromEnveloped } from "./reply-path.js";
+export { settleRetiredTarget } from "./retired-target-settlement.js";
+export { replacementReturnFields } from "./sender-notice-fields.js";
+export type { MessageHandOff } from "./hand-off.js";
+export type { MessageLedger } from "./message-ledger.js";
+export type { MessagePauseReason, SeatMessages } from "./message-store.js";
+export type { MessageWaitReason } from "./message-wait-reason.js";
+export type { MessageObligations, ObligationCheck, ObligedMessage, SeatDirectory } from "./pump-ports.js";
+export type { ReplaceKey } from "./replace-key.js";
+export type { ReplacementReturnItem, ReplacementReturns } from "./replacement-returns.js";
+export type { SeatHistory } from "./seat-history-port.js";
+export type { Supersession } from "./supersession.js";

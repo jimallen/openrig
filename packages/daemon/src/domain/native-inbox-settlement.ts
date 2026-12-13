@@ -8,7 +8,7 @@ import type { NativeFallback, NativeSettlement } from "./claude-native-inbox.js"
 import { inertStartupText } from "./packet-text.js";
 import { isWakeTimeoutSignal } from "./queue-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
+import type { SeatDirectory } from "./seat-messaging/ports.js";
 import { storedInstantOf } from "./time-values.js";
 
 export interface NativeSettlementDeps {

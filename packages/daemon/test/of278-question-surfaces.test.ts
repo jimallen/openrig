@@ -13,7 +13,8 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { deriveSeatPosture } from "../src/domain/seat-posture.js";
-import { describeHeld, describeQueuedForSend, formatHeldAge, HELD_NOTICE_AFTER_MS } from "../src/domain/seat-messaging/held-messages.js";
+import { describeHeld, formatHeldAge, HELD_NOTICE_AFTER_MS } from "../src/domain/seat-messaging/held-messages.js";
+import { describeQueuedForSend } from "../src/domain/queued-for-send.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { SeatQuestionHealthSource } from "../src/domain/seat-question-health.js";
 import { stubOf } from "./helpers/tmux-stub.js";

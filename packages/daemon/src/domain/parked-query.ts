@@ -22,7 +22,7 @@ import type { SessionName } from "./session-name.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
 import { operatorFacingActivity } from "./background-job-lift.js";
 import { classifyDestinationNode, isPriorNodeDestination } from "./queue/queue-destination-node.js";
-import type { TargetNode } from "./seat-messaging/target-node.js";
+import type { TargetNode } from "./seat-messaging/ports.js";
 
 /** One open obligation row from the queue's obligation face. HELD rows (state=blocked —
  *  the deliberate queue-level hold with an owner and a resolution path) are the

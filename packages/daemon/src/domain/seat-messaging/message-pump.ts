@@ -10,6 +10,7 @@ import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget
 import type { Supersession } from "./supersession.js";
 import { instantOf } from "../time-values.js";
 import { WAKE_INTENT_PREFIX } from "../outbox-handler.js";
+import { ATTEMPT_BACKOFF_MS, PUMP_PAUSE_RECHECK_MS, PUMP_TICK_MS } from "./pump-timing.js";
 
 /**
  * The pump (census-delivery-guarantees-20261101, part 2): the one retry owner. One timer; per seat, only the oldest open message, one
@@ -20,11 +21,7 @@ import { WAKE_INTENT_PREFIX } from "../outbox-handler.js";
  * The values are the design's, to be tuned on M7.
  */
 export { PREVIOUS_OCCUPANT_LABEL };
-export const PUMP_TICK_MS = 5_000;
-/** How soon a paused seat is looked at again. A pause is not an attempt, so it spends no backoff. */
-export const PUMP_PAUSE_RECHECK_MS = 15_000;
-/** After the first attempt (at once), then after each further one, capped at the last. */
-export const ATTEMPT_BACKOFF_MS: readonly [number, number, number] = [2 * 60_000, 5 * 60_000, 15 * 60_000] as const;
+export { ATTEMPT_BACKOFF_MS, PUMP_PAUSE_RECHECK_MS, PUMP_TICK_MS };
 /** How often a waiter reads its row. */
 const AWAIT_POLL_MS = 100;
 

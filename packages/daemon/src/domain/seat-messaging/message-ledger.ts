@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
 import {
-  isUnconfirmedHcSend, labelForTmuxSend, type OutboxCustody, type OutboxEntry, type OutboxRecordInput, SEAT_MESSAGE_ID_PREFIX,
+  isUnconfirmedHcSend, labelForTmuxSend, type OutboxCustody, type OutboxEntry, type OutboxRecordInput,
   type OutboxDeliveryPath, type SeatMessageClass, type SeatMessageLane,
   type DeliveryCustody,
 } from "../outbox-handler.js";
@@ -16,11 +15,6 @@ import { isSameMessage, storedIdentityOf } from "./message-identity.js";
  * Text written past SessionTransport (startup, handover, the resume probe) is not here: those 8 sites move in S4 and keep their own loops.
  * Delivery itself is not this module's business, and S1 changes none of it: nothing here retries, gates or reads a seat.
  */
-
-/** A new message's id, when its caller named none. */
-export function mintMessageId(): string {
-  return `${SEAT_MESSAGE_ID_PREFIX}${randomUUID()}`;
-}
 
 export interface AcceptInput {
   id: string;

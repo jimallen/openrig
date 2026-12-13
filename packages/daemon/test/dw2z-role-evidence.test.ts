@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyDeliveredRoleEvidence } from "../src/domain/startup-role-delivery.js";
-import { handoverStartupKind, handoverTextId } from "../src/domain/seat-messaging/long-message.js";
+import { handoverStartupKind } from "../src/domain/seat-handover-service.js";
+import { handoverTextId } from "../src/domain/seat-messaging/message-ids.js";
 import { committedHandoverRole } from "../src/domain/seat-handover-persistence.js";
 
 const delivered = { absolutePath: "/release/current/role.md", realPath: "/release/a/role.md", digest: "a".repeat(64) };

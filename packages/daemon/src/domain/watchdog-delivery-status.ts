@@ -1,6 +1,6 @@
 import type { DeliveryOutcome } from "./watchdog-policy-engine.js";
 import { isUnconfirmedHcSend, type OutboxCustody } from "./outbox-handler.js";
-import type { ObligationCheck } from "./seat-messaging/pump-ports.js";
+import type { ObligationCheck } from "./seat-messaging/ports.js";
 import { HANDED_TO_PUMP } from "./session-transport.js";
 
 /** The part of a transport send's result a watchdog wake reads. */

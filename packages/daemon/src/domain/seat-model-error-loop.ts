@@ -1,4 +1,4 @@
-import { formatHeldAge } from "./seat-messaging/held-messages.js";
+import { formatHeldAge } from "./seat-messaging/ports.js";
 import { shellWord } from "./active-occupant.js";
 import { PROVIDER_REJECTED_REASON, providerRejectedText } from "./model-error-loop-rule.js";
 import type { ModelErrorLoopFlag } from "./model-error-loop-state.js";

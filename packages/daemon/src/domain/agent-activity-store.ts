@@ -59,7 +59,7 @@ interface AgentActivityStoreDeps {
    * that never committed must remain unresolvable, not become positive mismatch evidence. */
   isRegisteredOccupantGeneration?: (nodeId: NodeId, generation: string) => boolean;
   /** OF-278: the messages waiting for a seat, for the inventory (best effort: a failure reads as none). */
-  heldMessages?: (sessionName: string, now: Date) => import("./seat-messaging/held-messages.js").HeldMessages | null;
+  heldMessages?: (sessionName: string, now: Date) => import("./seat-messaging/ports.js").HeldMessages | null;
   /** OF-286: the model-error flag a Pi or OMP seat's runner publishes (its sidecar), or null. Best effort: a failure reads as no flag. */
   modelErrorLoop?: (sessionName: string, runtime: string | null) => import("./seat-model-error-loop.js").PublishedModelErrorLoop | null;
   /** OF-278: told of every activity this store records, after it is emitted (the seat's open questions settle from it). Never throws into ingest. */
@@ -74,7 +74,7 @@ export class AgentActivityStore {
   readonly freshnessMs: number;
   private readonly resolveOccupantGeneration: ((nodeId: NodeId) => string | null) | undefined;
   private readonly isRegisteredOccupantGeneration: ((nodeId: NodeId, generation: string) => boolean) | undefined;
-  private readonly heldMessages: ((sessionName: string, now: Date) => import("./seat-messaging/held-messages.js").HeldMessages | null) | undefined;
+  private readonly heldMessages: ((sessionName: string, now: Date) => import("./seat-messaging/ports.js").HeldMessages | null) | undefined;
   private readonly modelErrorLoop: ((sessionName: string, runtime: string | null) => import("./seat-model-error-loop.js").PublishedModelErrorLoop | null) | undefined;
   private readonly onActivityRecorded: ((activity: AgentActivity, session: { rigId: RigId; nodeId: NodeId; sessionName: SessionName }) => void) | undefined;
 
@@ -186,7 +186,7 @@ export class AgentActivityStore {
   }
 
   /** OF-278: what waits for a seat's messages, or null. Never throws. */
-  heldMessagesFor(sessionName: string, now: Date): import("./seat-messaging/held-messages.js").HeldMessages | null {
+  heldMessagesFor(sessionName: string, now: Date): import("./seat-messaging/ports.js").HeldMessages | null {
     try { return this.heldMessages?.(sessionName, now) ?? null; } catch { return null; }
   }
 

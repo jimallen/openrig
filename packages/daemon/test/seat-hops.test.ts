@@ -16,7 +16,7 @@ import { CLAUDE_SPOOL_ROUTE, LONG_INLINE_AFTER_MS, PASTE_LIMIT, ClaudeSeatHop, C
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import type { SeatDirectory } from "../src/domain/seat-messaging/pump-ports.js";
 import { promptMarkers, spooledNote, type SeatMarker } from "../src/adapters/seat-gate-marker.js";
-import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/long-message.js";
+import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/message-ids.js";
 import type { NativeEligibility, NativeEndpointRow } from "../src/domain/claude-native-inbox.js";
 import { CLAUDE_SOCKET_REPEAT_WINDOW_MS } from "../src/domain/seat-messaging/claude-last-hop.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";

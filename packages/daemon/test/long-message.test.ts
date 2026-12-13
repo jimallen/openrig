@@ -11,7 +11,8 @@ import { HOOK_GATE_VERSION, SPOOL_GATE_VERSION } from "../src/adapters/hook-gate
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { HookSeenStore, reconcileSeen, seatGateFolder, seatGateRoot, transcriptHasPrompt, transcriptMarkers } from "../src/adapters/hook-seen-store.js";
 import { promptMarkers, spooledNote, trailingMarkers } from "../src/adapters/seat-gate-marker.js";
-import { LONG_PART_BYTES, handoverTextId, messageOfPart, partId, pastesWhole, splitLongMessage, startupTextId } from "../src/domain/seat-messaging/long-message.js";
+import { LONG_PART_BYTES, messageOfPart, partId, pastesWhole, splitLongMessage } from "../src/domain/seat-messaging/long-message.js";
+import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/message-ids.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

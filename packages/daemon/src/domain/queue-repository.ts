@@ -1,6 +1,5 @@
 import { setOff } from "./active-occupant.js";
-import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode } from "./seat-messaging/target-node.js";
-import { settleRetiredTarget } from "./seat-messaging/retired-target-settlement.js";
+import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode, settleRetiredTarget, type MessageHandOff, markableIdPart, type MessageObligations, type SeatDirectory, isNonSeatSender, replacementReturnFields } from "./seat-messaging/ports.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
@@ -13,18 +12,13 @@ import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type Outbox
 import { derivePickup, type PickupReceipt } from "./queue/queue-pickup.js";
 import { classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus } from "./queue/queue-destination-node.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
-import type { MessageHandOff } from "./seat-messaging/hand-off.js";
-import { markableIdPart } from "./seat-messaging/ports.js";
 import type { NodeId } from "./node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue/queue-handoff-successor.js";
 export { deriveCrossHostSuccessorId };
-import type { MessageObligations, SeatDirectory } from "./seat-messaging/pump-ports.js";
 import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue/queue-waiting.js";
 import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
-import { isNonSeatSender } from "./seat-messaging/non-seat-sender.js";
-import { replacementReturnFields } from "./seat-messaging/sender-notice-fields.js";
 import { renderQueueFallbackNudge, renderQueueHandoffNudge } from "./queue/queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
@@ -814,7 +808,7 @@ export class QueueRepository {
    *     best-effort {@link maybeNudge} when no store is attached (P34 made that
    *     fallback real code rather than a promise in a comment). */
   private outbox: OutboxCustody | undefined;
-  private replacementReturns: import("./seat-messaging/replacement-returns.js").ReplacementReturns | undefined;
+  private replacementReturns: import("./seat-messaging/ports.js").ReplacementReturns | undefined;
   private seatDirectory: SeatDirectory | undefined;
   /** Builds the pump's row reader over this repository's own connection, for use when no custody is attached (see pumpedWake). Handed in with the pump (attachMessagePump). */
   private pumpedNudgesReaderOf: (() => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
@@ -942,7 +936,7 @@ export class QueueRepository {
     this.seatDirectory = seatDirectory;
   }
 
-  attachReplacementReturns(returns: import("./seat-messaging/replacement-returns.js").ReplacementReturns): void {
+  attachReplacementReturns(returns: import("./seat-messaging/ports.js").ReplacementReturns): void {
     this.replacementReturns = returns;
   }
 
@@ -1323,7 +1317,7 @@ export class QueueRepository {
     let superseded = false;
     const returnedEvents: PersistedEvent[] = [];
     const replacementWakeIds: string[] = [];
-    const sealedReturns: Array<{ item: import("./seat-messaging/replacement-returns.js").ReplacementReturnItem; event: PersistedEvent }> = [];
+    const sealedReturns: Array<{ item: import("./seat-messaging/ports.js").ReplacementReturnItem; event: PersistedEvent }> = [];
     const actionable = (entry: import("./outbox-handler.js").OutboxEntry): boolean => {
       const fate = this.seatDirectory!.fate(entry.destinationSession, {
         generation: entry.occupantGeneration ?? null, acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode,
@@ -1911,7 +1905,7 @@ export class QueueRepository {
   }
 
   /** Called by the retired-target aggregate inside the row-settlement transaction. */
-  createReplacementReturnWithinTransaction(item: import("./seat-messaging/replacement-returns.js").ReplacementReturnItem): PersistedEvent | null {
+  createReplacementReturnWithinTransaction(item: import("./seat-messaging/ports.js").ReplacementReturnItem): PersistedEvent | null {
     if (!this.outbox) throw new QueueRepositoryError("wake_intent_store_unavailable", "Cannot seal a replacement return without its wake store.");
     const id = mintQitemId(item.qitemId);
     const existing = this.getById(id);
@@ -1934,7 +1928,7 @@ export class QueueRepository {
   }
 
   /** Publish only after the enclosing transaction commits; the staged wake is durable already. */
-  replacementReturnCommitted(item: import("./seat-messaging/replacement-returns.js").ReplacementReturnItem, event: PersistedEvent): void {
+  replacementReturnCommitted(item: import("./seat-messaging/ports.js").ReplacementReturnItem, event: PersistedEvent): void {
     this.events.publishCommitted(event);
     this.replacementWakeCommitted(wakeIntentIdOf(mintQitemId(item.qitemId)));
   }

@@ -5,7 +5,7 @@ import { targetNode } from "../domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX } from "../domain/outbox-handler.js";
 import { crossHostMessageId, farSeatName, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
-import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
+import { mintMessageId } from "../domain/seat-messaging/ports.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { formatNonSeatSender } from "../domain/seat-messaging/non-seat-sender.js";

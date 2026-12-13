@@ -1,12 +1,8 @@
 import type { NativeClaim, NativeClaimRequest } from "./native-custody.js";
 
-import type { MessageId, SeatMessageClass, SeatMessageLane } from "./seat-messaging/ports.js";
-import type { MessagePauseReason } from "./seat-messaging/message-store.js";
-import type { MessageWaitReason } from "./seat-messaging/message-wait-reason.js";
+import type { MessageId, SeatMessageClass, SeatMessageLane, MessagePauseReason, MessageWaitReason, TargetNode, MessageLedger } from "./seat-messaging/ports.js";
 import type { NodeId } from "./node-id.js";
-import type { TargetNode } from "./seat-messaging/target-node.js";
 import type { Instant, StoredTime } from "./time-values.js";
-import type { MessageLedger } from "./seat-messaging/message-ledger.js";
 
 /**
  * The EXECUTABLE wake-intent namespace. A durable wake intent is written by the
@@ -208,7 +204,7 @@ export interface OutboxEntry {
   lane?: SeatMessageLane | null;
   attempts?: number;
   occupantGeneration?: string | null;
-  targetNode: import("./seat-messaging/target-node.js").TargetNode;
+  targetNode: import("./seat-messaging/ports.js").TargetNode;
   previousOccupant: string | null;
   /** Null: a row the pump never touches (legacy, settled, a wake row, a Command). Never written into `delivery_state`. */
   messageState?: SeatMessageState | null;

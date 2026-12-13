@@ -11,7 +11,7 @@
  * A service takes the intersection of the ports it uses, never the whole adapter.
  */
 import type { SeatDeliveryGuard } from "./seat-delivery-guard.js";
-import type { MessageHandOff } from "./seat-messaging/hand-off.js";
+import type { MessageHandOff } from "./seat-messaging/ports.js";
 import type { ShellExecOptions } from "./shell-exec.js";
 import type { SessionName } from "./session-name.js";
 

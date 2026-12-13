@@ -4,7 +4,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { interactionWaitRefusal, type SessionTransport, type TargetSpec } from "../domain/session-transport.js";
 import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError } from "../domain/outbox-handler.js";
-import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
+import { mintMessageId } from "../domain/seat-messaging/ports.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, restampLocalSpoofedEnvelope, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { formatNonSeatSender, nonSeatEnvelopeLines } from "../domain/seat-messaging/non-seat-sender.js";

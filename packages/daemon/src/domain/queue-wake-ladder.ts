@@ -9,7 +9,7 @@ import { findQueueRecovery, recoveryTag } from "./queue/queue-recovery.js";
 import { classifyDestinationNodeViaDirectory, isPriorNodeDestination } from "./queue/queue-destination-node.js";
 import type { WaitingView } from "./queue/queue-waiting.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
-import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
+import type { SeatDirectory } from "./seat-messaging/ports.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS. A handoff whose wake fails must never
 // silently park: today one failed nudge is recorded and nothing follows (the measured
 // dominant 0.5.3 failure class — a perfect surviving packet, a recipient never woken).

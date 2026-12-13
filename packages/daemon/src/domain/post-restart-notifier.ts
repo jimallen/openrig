@@ -20,11 +20,8 @@
 // first attempt `firstDelayMs` out, bound to the occupant, and the pump carries it until the gate records it. The loop, the window and the
 // row written after the send are for a seat with no gate, until S5. A later occupant ends the row (`whyNoLongerWanted`), with no notice.
 import { labelForTmuxSend, type OutboxEntry, type OutboxRecordInput, type OutboxOutcomeLabel } from "./outbox-handler.js";
-import { targetNode } from "./seat-messaging/target-node.js";
+import { targetNode, type MessageHandOff, messageId, type ObligedMessage } from "./seat-messaging/ports.js";
 import { inertStartupText } from "./packet-text.js";
-import type { MessageHandOff } from "./seat-messaging/hand-off.js";
-import { messageId } from "./seat-messaging/ports.js";
-import type { ObligedMessage } from "./seat-messaging/pump-ports.js";
 import type { RestoreNodeResult, RestoreResult } from "./restore-result.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
@@ -59,7 +56,7 @@ export interface PostRestartDeps {
   send: (sessionName: SessionName, text: string, opts: { deliveryId: string; actorSession: string; auditPointer: string; waitForIdleMs: number; keepRowOpenOnRefusal: boolean; freezeBody: boolean; occupantGeneration?: string | null }) => Promise<PostRestartSendResult>;
   outbox: {
     getById: (outboxId: string) => OutboxEntry | null;
-    record: (input: OutboxRecordInput, target: import("./seat-messaging/target-node.js").TargetNode) => OutboxEntry;
+    record: (input: OutboxRecordInput, target: import("./seat-messaging/ports.js").TargetNode) => OutboxEntry;
     markDelivered: (outboxId: string, label?: OutboxOutcomeLabel) => OutboxEntry;
     markFailed: (outboxId: string, label?: OutboxOutcomeLabel) => OutboxEntry;
     markIndeterminate: (outboxId: string, label?: OutboxOutcomeLabel) => OutboxEntry;
