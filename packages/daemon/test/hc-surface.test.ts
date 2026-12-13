@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import ts from "typescript";
 import * as surface from "../src/hc-surface.js";
 import * as client from "../src/adapters/hc-client.js";
 import * as placement from "../src/adapters/hc-placement.js";
@@ -68,19 +69,33 @@ describe("the hc surface pulls in nothing heavy", () => {
     return { files: [...seen].map((f) => relative(SRC, f)).sort(), external: [...external].sort() };
   }
 
-  it("reaches fourteen small files and only Node built-ins (the core watch is not among them)", () => {
+  it("reaches sixteen small files and only Node built-ins (the core watch is not among them)", () => {
     const { files, external } = closure(join(SRC, "hc-surface.ts"));
     // workspaces-pocg.3 / workspaces-pocg.10.15: the hc wire facts (domain/terminal/hc-protocol), the terminal-name recipe (domain/terminal/hc-terminal-name),
     // the version rule (domain/terminal/hc-version) and the Herdr app port (domain/terminal/herdr-app-port) live in domain/terminal; the adapter files re-export them.
     expect(files).toEqual([
       "adapters/hc-client.ts", "adapters/hc-placement.ts", "adapters/hc-remote-control-env.ts", "adapters/hc-seat.ts", "adapters/hc-version.ts",
       "domain/node-id.ts", "domain/parent-session-env.ts",
-      "domain/seat-identity/respawn-credential-issuer.ts", "domain/seat-identity/seat-credential.ts",
+      "domain/seat-identity/respawn-credential-issuer.ts", "domain/seat-identity/seat-credential.ts", "domain/session-source-types.ts",
       "domain/terminal/hc-protocol.ts", "domain/terminal/hc-terminal-name.ts", "domain/terminal/hc-version.ts", "domain/terminal/herdr-app-port.ts",
-      "hc-surface.ts",
+      "domain/types.ts", "hc-surface.ts",
     ]);
     // node:fs since workspaces-o9o.165: readThisInstanceCore reads this instance's core.json (rig doctor and the core watch).
     expect(external).toEqual(["node:crypto", "node:fs", "node:net", "node:os", "node:path"]);
+  });
+
+  it("the two added kernel dependencies are erased from the runtime closure", () => {
+    const emit = (source: string): string => ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, verbatimModuleSyntax: true, removeComments: true },
+    }).outputText;
+    const nodeId = readFileSync(join(SRC, "domain/node-id.ts"), "utf8");
+    const types = readFileSync(join(SRC, "domain/types.ts"), "utf8");
+    expect(emit(nodeId)).not.toContain('"./types.js"');
+    expect(emit(types)).not.toContain('"./session-source-types.js"');
+    // Controls show the emitted-code check sees value imports and erases type imports.
+    expect(emit('import { value } from "./types.js"; void value;')).toContain('"./types.js"');
+    expect(emit('import type { Value } from "./types.js";')).not.toContain('"./types.js"');
+    expect(emit('import { value } from "./session-source-types.js"; void value;')).toContain('"./session-source-types.js"');
   });
 
   it("the version rule is a leaf: it imports nothing, so judging a version never pulls in a client or a watch", () => {
