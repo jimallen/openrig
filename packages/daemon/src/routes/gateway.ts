@@ -30,7 +30,8 @@ import { loadHumanRegistry } from "../domain/gateway/human-registry.js";
 import type { HumanDeliveryReadiness } from "../domain/gateway/human-readiness.js";
 import { makeHumanReadinessQuery, type HumanReadinessQuery } from "../domain/gateway/human-readiness-query.js";
 import { requireSenderIdentity } from "./require-sender-identity.js";
-import { channelOperationReasonRefusal, runChannelOperation } from "../domain/gateway/channel-operations.js";
+import { channelOperationReasonRefusal } from "../domain/gateway/channel-operations.js";
+import { createSlackLifecycleOperation } from "../domain/gateway/ports.js";
 import { buildSlackAppManifest } from "../domain/gateway/slack/manifest.js";
 
 export function gatewayRoutes(opts: {
@@ -44,7 +45,7 @@ export function gatewayRoutes(opts: {
   const humans = opts.persistence?.humans ?? nodeHumanRegistryFiles;
   const buffer = opts.persistence?.buffer ?? nodeDispatchBufferFiles;
   const stateFiles = opts.persistence?.state ?? nodeStateFs;
-  let adminTail: Promise<unknown> = Promise.resolve();
+  const changeSlackLifecycle = createSlackLifecycleOperation();
 
   app.get("/connections", (c) => {
     const subsystem = c.get("gatewaySubsystem");
@@ -95,38 +96,27 @@ export function gatewayRoutes(opts: {
     const subsystem = c.get("gatewaySubsystem");
     if (!subsystem || (operation === "enable" && !queueRepo)) return c.json({ error: "gateway_admin_unavailable" }, 503);
     const home = opts.home ?? OPENRIG_HOME;
-    const pending = adminTail.then(async () => {
-      const cfg = loadConfig(home);
-      const enabled = operation === "enable";
-      const state = () => ({ enabled: loadConfig(home).enabled, active: subsystem.status().state === "active" });
-      return runChannelOperation({
-        action: operation, subject: "slack", actor: actor.session, provenance: actor.provenance,
-        reason, before: state(),
-        run: async () => {
-          let value = { seeded: 0, onlineStatus: `slack connector already ${enabled ? "enabled" : "disabled"}; no change` };
-          if (cfg.enabled === enabled) return { value, after: state(), effect: "no-op" };
-          if (enabled) {
-            const registry = loadHumanRegistry(home, humans);
-            if (!registry.ok) throw new HTTPException(503, { res: c.json({
-              error: "human_registry_unavailable",
-              message: `Cannot seed the existing delivery backlog: ${registry.error}. ` +
-                "Register a human with rig gateway human add, or repair and re-project the existing human registry before enabling delivery.",
-            }, 503) });
-            const seen = new SeenStore(path.join(home, "state", "slack-outbound-seen.jsonl"), stateFiles);
-            value = await seedBacklogAsHistory({
-              queue: makeQueuePorts(queueRepo!, { loadHumanRegistry: () => registry }), seen,
-              filter: { minimumLevel: cfg.minimumLevelThatPosts },
-              buffer: new DispatchBuffer(home, buffer),
-            });
-          } else value.onlineStatus = "slack connector disabled";
-          saveConfig({ ...cfg, enabled }, home);
-          subsystem.restart();
-          return { value, after: state(), effect: "applied" };
-        },
-      }, home, nodeChannelOperationsLedger);
+    const result = await changeSlackLifecycle({ operation, home, actor: actor.session, provenance: actor.provenance, reason }, {
+      loadConfig: () => loadConfig(home),
+      state: () => ({ enabled: loadConfig(home).enabled, active: subsystem.status().state === "active" }),
+      seedBacklog: (config) => {
+        const registry = loadHumanRegistry(home, humans);
+        if (!registry.ok) throw new HTTPException(503, { res: c.json({
+          error: "human_registry_unavailable",
+          message: `Cannot seed the existing delivery backlog: ${registry.error}. ` +
+            "Register a human with rig gateway human add, or repair and re-project the existing human registry before enabling delivery.",
+        }, 503) });
+        const seen = new SeenStore(path.join(home, "state", "slack-outbound-seen.jsonl"), stateFiles);
+        return seedBacklogAsHistory({
+          queue: makeQueuePorts(queueRepo!, { loadHumanRegistry: () => registry }), seen,
+          filter: { minimumLevel: config.minimumLevelThatPosts },
+          buffer: new DispatchBuffer(home, buffer),
+        });
+      },
+      saveConfig: (config) => saveConfig(config, home),
+      restart: () => subsystem.restart(),
+      ledger: nodeChannelOperationsLedger,
     });
-    adminTail = pending.catch(() => undefined);
-    const result = await pending;
     return c.json({ ok: true, ...result.value, receipt: result.receipt, subsystem: subsystem.status() });
   });
 

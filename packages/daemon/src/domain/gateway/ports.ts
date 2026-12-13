@@ -20,3 +20,5 @@ export { classifyDestination, terminalTransportFor } from "./destination-resolve
 export type { DestinationClass } from "./destination-resolver.js";
 export { resolveExternal } from "./external-admission.js";
 export type { OperatorDeliveryEngine } from "./operator-delivery-engine.js";
+
+export { createSlackLifecycleOperation } from "./slack-enable-operation.js";
