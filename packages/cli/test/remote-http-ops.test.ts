@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { ChildProcess } from "node:child_process";
 import { PassThrough } from "node:stream";
-import type { HostEntry, HostRegistryLoadResult } from "../src/host-registry.js";
+import { validateHostRegistry, type HostEntry, type HostRegistryLoadResult } from "../src/host-registry.js";
 import { Command } from "commander";
 import type { DaemonClient } from "../src/client.js";
 import { runRemoteHttpOp, type RemoteHostDeps } from "../src/remote-host-ops.js";
@@ -71,6 +71,17 @@ it("keeps configured host URL userinfo out of remote operation failures", async 
   expect(result.ok).toBe(false);
   expect(result.error).toContain("host.invalid:7433");
   expect(result.error).not.toContain("synthetic-secret");
+});
+
+it("scrubs an opaque URL echoed by a remote operation after registry validation", async () => {
+  const raw = "alice:synthetic-secret-bzttc@host.invalid";
+  const loaded = validateHostRegistry({ hosts: [{ id: "edge", transport: "http", url: raw }] }, "test.yaml");
+  expect(loaded.ok).toBe(true);
+  if (!loaded.ok) return;
+  const client = asDaemonClient({ get: () => Promise.reject(new Error(`failed at ${raw}/api/ps`)) });
+  const result = await runRemoteHttpOp("edge", "GET", "/api/ps", undefined,
+    remoteDeps(client, loaded.registry.hosts), {});
+  expect(result).toMatchObject({ ok: false, error: "failed at [redacted host URL]/api/ps" });
 });
 
 describe("rig up --host HTTP", () => {
@@ -293,6 +304,26 @@ describe("rig whoami --host HTTP", () => {
 });
 
 describe("rig whoami --all-hosts fan-out", () => {
+  it.each(["whoami", "ps"] as const)("scrubs an opaque URL in %s single and fan-out failures", async (verb) => {
+    const raw = "alice:synthetic-secret-bzttc@host.invalid";
+    const loaded = validateHostRegistry({ hosts: [{ id: "edge", transport: "http", url: raw }] }, "test.yaml");
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const client = asDaemonClient({ get: () => Promise.reject(new Error(`failed at ${raw}/api/ps`)) });
+    const command = verb === "whoami"
+      ? (await import("../src/commands/whoami.js")).whoamiCommand
+      : (await import("../src/commands/ps.js")).psCommand;
+    for (const flag of ["--host", "--all-hosts"] as const) {
+      const prog = new Command();
+      prog.exitOverride();
+      prog.addCommand(command(remoteDeps(client, loaded.registry.hosts)));
+      const args = flag === "--host" ? [flag, "edge"] : [flag];
+      const output = await captureLogs(async () => { await prog.parseAsync(["node", "rig", verb, ...args, "--json"]); });
+      const text = output.stdout.join("\n") + output.stderr.join("\n");
+      expect(text).toContain("[redacted host URL]");
+      expect(text).not.toContain("synthetic-secret-bzttc");
+    }
+  });
   it.each(["whoami", "ps"] as const)("keeps URL userinfo out of %s single and fan-out transport failures", async (verb) => {
     const raw = "https://alice:synthetic-secret@host.invalid:7433";
     const client = asDaemonClient({

@@ -13,7 +13,7 @@ import { Hono } from "hono";
 import { remoteUpLeaf } from "../src/domain/topology/remote-up-leaf.js";
 import { hostReadThrough } from "../src/middleware/host-read-through.js";
 import { remoteJsonRequest as realRemoteJsonRequest, remoteRawRequest as realRemoteRawRequest, contextRemoteDaemonClient, HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
-import { validateHostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
+import { validateHostRegistry, resolveHost } from "../src/domain/hosts/hosts-registry-reader.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { LOCAL_HOST_ID, hostsCovered } from "../src/domain/hosts/fanout-contract.js";
 import type { AggregatedPayload } from "../src/domain/hosts/fanout-contract.js";
@@ -81,6 +81,20 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
     expect(raw.ok).toBe(false);
     if (!json.ok) expect(json.detail).not.toContain("synthetic-secret");
     if (!raw.ok) expect(raw.detail).not.toContain("synthetic-secret");
+  });
+  it("scrubs an opaque URL echoed by transport after registry validation and resolution", async () => {
+    const rawUrl = "alice:synthetic-secret-bzttc@host.invalid";
+    const loaded = validateHostRegistry({ hosts: [{ id: "h", transport: "http", url: rawUrl }] }, "test.yaml");
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const resolved = resolveHost(loaded.registry, "h");
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok || resolved.host.transport !== "http") return;
+    const fetchImpl = () => Promise.reject(new Error(`failed at ${rawUrl}/api/ps`));
+    const json = await remoteJsonRequest(resolved.host, "/api/ps", { method: "GET", timeoutMs: 1_000, fetchImpl });
+    const raw = await remoteRawRequest(resolved.host, "/api/ps", { timeoutMs: 1_000, fetchImpl });
+    expect(json).toMatchObject({ ok: false, kind: "network", detail: "failed at [redacted host URL]/api/ps" });
+    expect(raw).toMatchObject({ ok: false, kind: "network", detail: "failed at [redacted host URL]/api/ps" });
   });
   it("keeps URL userinfo out of remote error bodies and failed body reads", async () => {
     const host: HttpHostEntry = { ...HOST, url: "http://alice:synthetic-secret@vps-b:7433/" };

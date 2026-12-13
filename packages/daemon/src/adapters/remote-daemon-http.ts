@@ -89,7 +89,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
   } catch (err) {
     clearTimeout(timer);
     if (controller.signal.aborted) return { ok: false, kind: "timeout", phase: "request", detail: "" };
-    return { ok: false, kind: "network", detail: redactHostUrlInText((err as Error).message, host.url) };
+    return { ok: false, kind: "network", detail: redactHostUrlInText((err as Error).message, host) };
   }
 
   // A redirect the caller won't follow is classified on its status alone; its body is never read.
@@ -121,7 +121,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
     if (controller.signal.aborted) bodyTimedOut = true;
     else if (!(err instanceof SyntaxError)) {
       return { ok: false, kind: "network", status: res.status, outcome: "indeterminate",
-        detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host.url)}` };
+        detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host)}` };
     }
     // Completed non-JSON body: payload stays undefined; status is the honest detail
   } finally {
@@ -134,7 +134,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
   const remoteError = payload && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
     ? (payload as { error: string }).error
     : "";
-  return { ok: false, kind: "http", status: res.status, detail: redactHostUrlInText(remoteError, host.url) };
+  return { ok: false, kind: "http", status: res.status, detail: redactHostUrlInText(remoteError, host) };
 }
 
 /** The body as text, or null once it passes `maxBytes` (the rest isn't read). */
@@ -180,7 +180,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   } catch (err) {
     clearTimeout(timer);
     if (controller.signal.aborted) return { ok: false, kind: "timeout", phase: "request", detail: "" };
-    return { ok: false, kind: "network", detail: redactHostUrlInText((err as Error).message, host.url) };
+    return { ok: false, kind: "network", detail: redactHostUrlInText((err as Error).message, host) };
   }
 
   const abortRace = new Promise<never>((_resolve, reject) => {
@@ -196,7 +196,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   } catch (err) {
     if (controller.signal.aborted) bodyTimedOut = true;
     else return { ok: false, kind: "network", status: res.status,
-      detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host.url)}` };
+      detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host)}` };
   } finally {
     clearTimeout(timer);
   }

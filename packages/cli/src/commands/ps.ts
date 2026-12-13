@@ -1704,7 +1704,7 @@ async function runHttpPs(
     }
   } catch (err) {
     const failedStep = classifyHttpError(err);
-    emitCrossHostError(host.id, failedStep, redactHostUrlInText((err as Error).message, host.url), opts.json);
+    emitCrossHostError(host.id, failedStep, redactHostUrlInText((err as Error).message, host), opts.json);
     process.exitCode = 1;
   }
 }
@@ -1836,7 +1836,7 @@ async function runFanOutPs(
         }
         return { host: id, ok: true, failedStep: "none", data: nodes, nodes };
       } catch (err) {
-        return { host: id, ok: false, failedStep: classifyHttpError(err), error: redactHostUrlInText((err as Error).message, httpHost.url) };
+        return { host: id, ok: false, failedStep: classifyHttpError(err), error: redactHostUrlInText((err as Error).message, httpHost) };
       }
     }),
   );

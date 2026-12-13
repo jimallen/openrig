@@ -15,7 +15,8 @@ export function displayHostUrl(rawUrl: string): string {
 }
 
 /** Scrub the configured URL and any URL with userinfo that an injected transport put in an error. */
-export function redactHostUrlInText(text: string, rawUrl: string): string {
+export function redactHostUrlInText(text: string, hostOrUrl: string | { url: string }): string {
+  const rawUrl = typeof hostOrUrl === "string" ? hostOrUrl : transportUrls.get(hostOrUrl) ?? hostOrUrl.url;
   const withConfiguredUrlRedacted = rawUrl ? text.replaceAll(rawUrl, displayHostUrl(rawUrl)) : text;
   return withConfiguredUrlRedacted.replace(/\b(?:https?|wss?):\/\/[^\s/?#\\]*@/gi, (prefix) => {
     const schemeEnd = prefix.indexOf("://") + 3;

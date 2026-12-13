@@ -94,7 +94,7 @@ export async function runRemoteHttpOp(
     return {
       ok: false,
       failedStep: classifyHttpError(err),
-      error: redactHostUrlInText((err as Error).message, httpHost.url),
+      error: redactHostUrlInText((err as Error).message, httpHost),
       ...(requestMayHaveArrived(err) ? { outcomeUnknown: true as const } : {}),
     };
   }

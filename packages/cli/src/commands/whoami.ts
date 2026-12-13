@@ -730,7 +730,7 @@ async function runHttpWhoami(
     }
   } catch (err) {
     const failedStep = classifyHttpError(err);
-    emitCrossHostError(host.id, failedStep, redactHostUrlInText((err as Error).message, host.url), opts.json);
+    emitCrossHostError(host.id, failedStep, redactHostUrlInText((err as Error).message, host), opts.json);
     process.exitCode = 1;
   }
 }
@@ -822,7 +822,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
           },
         };
       } catch (err) {
-        return { host: id, ok: false, failedStep: classifyHttpError(err), error: redactHostUrlInText((err as Error).message, httpHost.url) };
+        return { host: id, ok: false, failedStep: classifyHttpError(err), error: redactHostUrlInText((err as Error).message, httpHost) };
       }
     }),
   );

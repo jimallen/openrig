@@ -4,6 +4,7 @@ import { remoteDaemonClientForHost, httpGetForHost } from "../src/host-registry-
 import { DaemonClient } from "../src/client.js";
 import {
   validateHostRegistry,
+  resolveHost,
   classifyHttpFailedStep,
   classifyHttpError,
   hostDisplayTarget,
@@ -31,6 +32,19 @@ describe("host-registry HTTP transport validation", () => {
     await httpGetForHost((url) => { requested.push(url); return Promise.resolve(200); }, host, "/healthz");
     expect(requested).toEqual([raw, `${raw}/healthz`]);
     expect(host.url).toBe("https://host.invalid:7433/path");
+  });
+  it("keeps the transport URL through validation, resolution, and the HTTP edge", async () => {
+    const raw = "alice:synthetic-secret-bzttc@host.invalid";
+    const loaded = validateHostRegistry({ hosts: [{ id: "h", transport: "http", url: raw }] }, "test.yaml");
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const resolved = resolveHost(loaded.registry, "h");
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok || resolved.host.transport !== "http") return;
+    const requested: string[] = [];
+    await httpGetForHost((url) => { requested.push(url); return Promise.resolve(200); }, resolved.host, "/healthz");
+    expect(requested).toEqual([`${raw}/healthz`]);
+    expect(resolved.host.url).toBe("[redacted host URL]");
   });
   it("keeps userinfo out of a displayed host target while preserving ordinary URL text", () => {
     expect(hostDisplayTarget({ id: "h", transport: "http", url: "https://alice:synthetic-secret@host.invalid:7433/path" })).toBe("https://host.invalid:7433/path");

@@ -4,6 +4,7 @@ import { Command } from "commander";
 import { expect, it, vi } from "vitest";
 import { daemonCommand } from "../src/commands/daemon.js";
 import { doctorLegs, type DoctorDeps } from "../src/commands/host.js";
+import { validateHostRegistry, resolveHost } from "../src/host-registry.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { claimTestPort } from "../../daemon/test/helpers/test-ports.js";
 
@@ -30,6 +31,23 @@ it("keeps URL userinfo out of a successful health probe followed by an /api/ps f
     tcpProbe: () => Promise.resolve("unknown"),
   });
   expect(JSON.stringify(rows)).not.toContain("synthetic-secret");
+});
+
+it("scrubs an opaque URL echoed by a doctor transport after validation and resolution", async () => {
+  const rawUrl = "alice:synthetic-secret-bzttc@host.invalid";
+  const loaded = validateHostRegistry({ hosts: [{ id: "h", transport: "http", url: rawUrl }] }, "test.yaml");
+  expect(loaded.ok).toBe(true);
+  if (!loaded.ok) return;
+  const resolved = resolveHost(loaded.registry, "h");
+  expect(resolved.ok).toBe(true);
+  if (!resolved.ok || resolved.host.transport !== "http") return;
+  const rows = await doctorLegs(resolved.host, {
+    run: () => Promise.reject(new Error("unused SSH transport")),
+    httpGet: () => Promise.reject(new Error(`failed at ${rawUrl}/healthz`)),
+    tcpProbe: () => Promise.resolve("unknown"),
+  });
+  expect(JSON.stringify(rows)).not.toContain("synthetic-secret-bzttc");
+  expect(rows.find((row) => row.step === "transport-reachability")?.detail).toContain("[redacted host URL]");
 });
 
 it.each(["healthy", "unhealthy", "unverified", "stopped"] as const)(

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { displayHostUrl, publicHostEntry, redactHostUrlInText } from "../src/domain/hosts/host-url-display.js";
+import { displayHostUrl, publicHostEntry, redactHostUrlInText, transportHostUrl } from "../src/domain/hosts/host-url-display.js";
+import { validateHostRegistry, resolveHost } from "../src/domain/hosts/hosts-registry-reader.js";
 
 describe("host URL display boundary", () => {
   it("preserves ordinary URL bytes and removes both username and password from display", () => {
@@ -40,6 +41,20 @@ describe("host URL display boundary", () => {
 
   it("redacts a malformed URL that makes the parser throw", () => {
     expect(displayHostUrl("http://alice:synthetic-secret@[::1")).toBe("[redacted host URL]");
+  });
+
+  it("scrubs an echoed opaque URL from a display-safe registry host", () => {
+    const raw = "alice:synthetic-secret@host.invalid";
+    const loaded = validateHostRegistry({ hosts: [{ id: "edge", transport: "http", url: raw }] }, "<test>");
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const resolved = resolveHost(loaded.registry, "edge");
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok || resolved.host.transport !== "http") return;
+    expect(resolved.host.url).toBe("[redacted host URL]");
+    expect(transportHostUrl(resolved.host)).toBe(raw);
+    expect(redactHostUrlInText(`failed at ${transportHostUrl(resolved.host)}/api/ps`, resolved.host))
+      .toBe("failed at [redacted host URL]/api/ps");
   });
 
   it("projects a registry host for every output while retaining the transport URL", () => {

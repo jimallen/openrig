@@ -287,7 +287,7 @@ export async function doctorLegs(
       }
     }
   } catch (err) {
-    rows.push({ step: "transport-reachability", status: "fail", detail: `daemon unreachable at ${displayHostUrl(host.url)}: ${redactHostUrlInText((err as Error).message, host.url)}`, fix: `check tailnet connectivity and that the remote daemon is running (${setOff("rig daemon start")} on the host)` });
+    rows.push({ step: "transport-reachability", status: "fail", detail: `daemon unreachable at ${displayHostUrl(host.url)}: ${redactHostUrlInText((err as Error).message, host)}`, fix: `check tailnet connectivity and that the remote daemon is running (${setOff("rig daemon start")} on the host)` });
     return rows;
   }
   rows.push({
@@ -318,7 +318,7 @@ export async function doctorLegs(
       ? { step: "remote-identity", status: "pass", detail: "daemon API answers (/api/ps)" }
       : { step: "remote-identity", status: "fail", detail: `/api/ps returned HTTP ${ps.status}`, fix: "daemon healthz is up but the API is unhealthy — check remote daemon logs" });
   } catch (err) {
-    rows.push({ step: "remote-identity", status: "fail", detail: `/api/ps unreachable: ${redactHostUrlInText((err as Error).message, host.url)}`, fix: "check remote daemon logs" });
+    rows.push({ step: "remote-identity", status: "fail", detail: `/api/ps unreachable: ${redactHostUrlInText((err as Error).message, host)}`, fix: "check remote daemon logs" });
   }
   return rows;
 }
