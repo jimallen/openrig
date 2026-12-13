@@ -18,6 +18,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import ts from "typescript";
 import { describe, it, expect } from "vitest";
 
 const REVIEW_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/domain/review");
@@ -40,56 +41,81 @@ const FORBIDDEN_SPECIFIERS = [
 
 // workspaces-43k2.18: other contexts reach hosts through its published ports.ts (Jim's Q001 rule), which only re-exports. A specifier
 // of hosts/ports therefore names no module; each name imported through it is resolved to the hosts module ports.ts re-exports it
-// from, and the checks below judge that module. A name ports.ts does not re-export by name (a default, a namespace import, a dynamic
-// import, a local export) resolves to an UNRESOLVED marker, which no check accepts: the boundary cannot be dodged through the facade.
-const HOSTS_PORTS = path.join(REVIEW_DIR, "../hosts/ports.ts");
+// from, and the checks below judge that module. Both ports.ts and the audited files are read as TypeScript syntax trees, so comments,
+// strings and neighbouring statements cannot hide or fake an import. A form that names no re-export (side-effect, default, namespace,
+// export *, dynamic import, require, import =, or a name ports.ts does not re-export by name) resolves to an UNRESOLVED marker, which
+// no check accepts: the boundary cannot be dodged through the facade.
+const HOSTS_DIR = path.join(REVIEW_DIR, "../hosts");
+const HOSTS_PORTS = path.join(HOSTS_DIR, "ports.ts");
 const UNRESOLVED = "hosts/ports.js#UNRESOLVED:";
 
-/** name -> source specifier ("./fanout-contract.js") for every named re-export in hosts/ports.ts. */
+function parse(fileName: string, source: string): ts.SourceFile {
+  return ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+}
+
+/** exported name -> the module behind it, as "hosts/<path from hosts/>" (normalised, so ./x/fanout-contract.js stays x/). */
 function hostsPortsReExports(): Map<string, string> {
   const map = new Map<string, string>();
-  const re = /export\s+(?:type\s+)?\{([^}]*)\}\s*from\s+["']([^"']+)["']/g;
-  const source = readFileSync(HOSTS_PORTS, "utf-8");
-  for (let m = re.exec(source); m !== null; m = re.exec(source)) {
-    for (const part of m[1]!.split(",")) {
-      const exported = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop()?.trim();
-      if (exported) map.set(exported, m[2]!);
-    }
+  for (const statement of parse(HOSTS_PORTS, readFileSync(HOSTS_PORTS, "utf-8")).statements) {
+    if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;
+    const target = path.posix.normalize(path.posix.join("hosts", statement.moduleSpecifier.text));
+    for (const element of statement.exportClause.elements) map.set(element.name.text, target);
   }
   return map;
 }
 
+/** Whether a specifier written in a review module names hosts/ports (any spelling: .js, .ts, none, a longer relative path). */
 function isHostsPorts(spec: string): boolean {
-  return /(^|\/)hosts\/ports(\.js|\.ts)?$/.test(spec);
-}
-
-/** The hosts modules a statement importing from hosts/ports reaches, one specifier per imported name. */
-function resolveThroughHostsPorts(statement: string, spec: string, reExports: Map<string, string>): string[] {
-  const braces = /\{([^}]*)\}/.exec(statement);
-  const head = statement.replace(/\{[^}]*\}/, "");
-  const out: string[] = [];
-  // A default or namespace binding (import X / import * as X) names no re-export.
-  if (/^\s*import\s+(?:type\s+)?(?:\*\s*as\s+[A-Za-z_$][\w$]*|[A-Za-z_$][\w$]*)\s*(?:,|from\b)/.test(head) && !/^\s*import\s+type\s+from\b/.test(head)) out.push(`${UNRESOLVED}default-or-namespace`);
-  if (/^\s*export\s*\*/.test(statement)) out.push(`${UNRESOLVED}export-star`);
-  for (const part of braces ? braces[1]!.split(",") : []) {
-    const imported = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]?.trim();
-    if (!imported) continue;
-    const from = reExports.get(imported);
-    out.push(from ? spec.replace(/hosts\/ports(\.js|\.ts)?$/, `hosts/${path.basename(from)}`) : `${UNRESOLVED}${imported}`);
-  }
-  return out.length > 0 ? out : [`${UNRESOLVED}side-effect`];
+  if (!spec.startsWith(".")) return false;
+  return path.resolve(REVIEW_DIR, spec).replace(/\.(js|ts)$/, "") === HOSTS_PORTS.replace(/\.ts$/, "");
 }
 
 function importSpecifiers(source: string): string[] {
   const specs: string[] = [];
   const reExports = hostsPortsReExports();
-  const re = /(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|require\s*\(\s*["']([^"']+)["']\s*\)/g;
-  for (let m = re.exec(source); m !== null; m = re.exec(source)) {
-    const spec = m[1] ?? m[2] ?? m[3];
-    if (!spec) continue;
-    if (!isHostsPorts(spec)) { specs.push(spec); continue; }
-    specs.push(...(m[1] ? resolveThroughHostsPorts(m[0], spec, reExports) : [`${UNRESOLVED}dynamic`]));
-  }
+  const named = (names: readonly string[]): string[] =>
+    names.map((name) => { const target = reExports.get(name); return target ? `../${target}` : `${UNRESOLVED}${name}`; });
+  const visit = (node: ts.Node): void => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const spec = node.moduleSpecifier.text;
+      if (!isHostsPorts(spec)) specs.push(spec);
+      else if (ts.isImportDeclaration(node)) {
+        const clause = node.importClause;
+        if (!clause) specs.push(`${UNRESOLVED}side-effect`);
+        else {
+          if (clause.name) specs.push(`${UNRESOLVED}default`);
+          const bindings = clause.namedBindings;
+          if (bindings && ts.isNamespaceImport(bindings)) specs.push(`${UNRESOLVED}namespace`);
+          if (bindings && ts.isNamedImports(bindings)) specs.push(...named(bindings.elements.map((e) => (e.propertyName ?? e.name).text)));
+        }
+      } else {
+        const clause = node.exportClause;
+        if (!clause) specs.push(`${UNRESOLVED}export-star`);
+        else if (ts.isNamespaceExport(clause)) specs.push(`${UNRESOLVED}namespace`);
+        else specs.push(...named(clause.elements.map((e) => (e.propertyName ?? e.name).text)));
+      }
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+      || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
+      const arg = node.arguments[0];
+      if (arg && ts.isStringLiteralLike(arg)) specs.push(isHostsPorts(arg.text) ? `${UNRESOLVED}dynamic` : arg.text);
+      else specs.push(`${UNRESOLVED}computed-specifier`);
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+      const spec = node.argument.literal.text;
+      if (!isHostsPorts(spec)) specs.push(spec);
+      else {
+        const q = node.qualifier;
+        const first = q === undefined ? undefined : ts.isIdentifier(q) ? q.text : ts.isIdentifier(q.left) ? q.left.text : undefined;
+        specs.push(...(first ? named([first]) : [`${UNRESOLVED}import-type`]));
+      }
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)
+      && ts.isStringLiteral(node.moduleReference.expression)) {
+      const spec = node.moduleReference.expression.text;
+      specs.push(isHostsPorts(spec) ? `${UNRESOLVED}import-equals` : spec);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse("audited.ts", source));
   return specs;
 }
 
@@ -101,9 +127,17 @@ describe("MH-5 P1 — the review-domain import boundary (static audit)", () => {
     expect(importSpecifiers('import { resolveHost, LOCAL_HOST_ID as L } from "../hosts/ports.js";'))
       .toEqual(["../hosts/hosts-registry-reader.js", "../hosts/fanout-contract.js"]);
     expect(importSpecifiers('import { type RemoteDaemonClient } from "../hosts/ports.js";')).toEqual(["../hosts/remote-daemon-client.js"]);
-    expect(importSpecifiers('import * as hosts from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}default-or-namespace`]);
+    expect(importSpecifiers('type C = import("../hosts/ports.js").RemoteDaemonClient;')).toEqual(["../hosts/remote-daemon-client.js"]);
+    expect(importSpecifiers('import * as hosts from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}namespace`]);
+    expect(importSpecifiers('import hosts from "../hosts/ports";')).toEqual([`${UNRESOLVED}default`]);
+    expect(importSpecifiers('import "../hosts/ports.js";')).toEqual([`${UNRESOLVED}side-effect`]);
     expect(importSpecifiers('import { notPublished } from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}notPublished`]);
     expect(importSpecifiers('const h = import("../hosts/ports.js");')).toEqual([`${UNRESOLVED}dynamic`]);
+    expect(importSpecifiers('export * from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}export-star`]);
+    // Comments and neighbouring statements neither hide an import nor lend it their names (verify-qa F1).
+    expect(importSpecifiers('// export { PerHostStatus }\nimport * as hosts from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}namespace`]);
+    expect(importSpecifiers('export const x = { PerHostStatus }\nimport { resolveHost } from "../hosts/ports.js";'))
+      .toEqual(["../hosts/hosts-registry-reader.js"]);
   });
 
   it("the review dir is non-empty and carries the fleet module (the audit is not vacuous)", () => {
