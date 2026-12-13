@@ -1,10 +1,10 @@
 import { runChannelOperation, type ChannelActor, type ChannelOperation, type ChannelOperationLedger, type ChannelState } from "./channel-operations.js";
 import type { SlackConnectorConfig } from "./slack/config.js";
 
-type SlackOperation = "enable" | "disable";
-type SlackLifecycleValue = { seeded: number; onlineStatus: string };
-type SlackLifecycleInput = ChannelActor & { operation: SlackOperation; home: string };
-interface SlackLifecyclePorts {
+export type SlackOperation = "enable" | "disable";
+export type SlackLifecycleValue = { seeded: number; onlineStatus: string };
+export type SlackLifecycleInput = ChannelActor & { operation: SlackOperation; home: string };
+export interface SlackLifecyclePorts {
   loadConfig: () => SlackConnectorConfig;
   state: () => ChannelState;
   seedBacklog: (config: SlackConnectorConfig) => Promise<SlackLifecycleValue>;
@@ -12,7 +12,7 @@ interface SlackLifecyclePorts {
   restart: () => void;
   ledger: ChannelOperationLedger;
 }
-type SlackLifecycle = (input: SlackLifecycleInput, ports: SlackLifecyclePorts) => Promise<{ value: SlackLifecycleValue; receipt: ChannelOperation }>;
+export type SlackLifecycle = (input: SlackLifecycleInput, ports: SlackLifecyclePorts) => Promise<{ value: SlackLifecycleValue; receipt: ChannelOperation }>;
 
 /** A serialized gateway-owned lifecycle; effects are provided by the caller. */
 export function createSlackLifecycleOperation(): SlackLifecycle {
