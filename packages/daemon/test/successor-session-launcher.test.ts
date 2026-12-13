@@ -8,6 +8,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { prepareHermeticEnv } from "./helpers/hermetic-env.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -987,11 +988,12 @@ describe("SuccessorSessionLauncher", () => {
         getDefaultShell.mockResolvedValue(ZSH);
         respawnPane.mockImplementation(async () => {
           tmux("respawn-pane", "-k", "-t", pane, `${quote(ZSH)} -i`);
-          for (let i = 0; i < 250; i++) {
+          const bound = waitBound(1_250);
+          while (!bound.expired()) {
             if (fs.existsSync(started) && tmux("display-message", "-p", "-t", pane, "#{pane_current_command}") === runnerName) return { ok: true };
             await new Promise((resolve) => setTimeout(resolve, 20));
           }
-          throw new Error("private shell did not enter its initialization command");
+          throw waitTimedOut("private shell did not enter its initialization command", bound);
         });
         getPaneCommand.mockImplementation(() => {
           const command = tmux("display-message", "-p", "-t", pane, "#{pane_current_command}");
