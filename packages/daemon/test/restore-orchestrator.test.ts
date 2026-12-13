@@ -5106,7 +5106,9 @@ describe("RestoreOrchestrator", () => {
     ["agy", "subset", "process_at_shell"],
   ] as const)("sjrf4: %s launch failure keeps its pane in the %s response but not the restore event", async (runtime, mode, check) => {
     const marker = `SJRf4_UNTRUSTED_${runtime}`;
-    const pane = `[${runtime}-runner] ERROR ${marker}\n`;
+    const syntheticKey = "AKIA" + "Q7XZ3M2B9K4L8P0R";
+    const overlong = "SJRf4_LONG_" + "x".repeat(2000);
+    const pane = `[${runtime}-runner] ERROR ${marker} \u001b[31mBearer ${syntheticKey}\u001b[0m\n${overlong}\nsecond line`;
     const files = new Map<string, string>([["/runner.js", ""]]);
     const launchId = "launch-sjrf4";
     const exitState = JSON.stringify({ ready: false, launchId, updatedAt: "t", exited: { code: 1, at: "t" } });
@@ -5166,11 +5168,23 @@ describe("RestoreOrchestrator", () => {
     const node = nodes.find((entry) => entry.logicalId === "dev.impl");
     expect(node?.error).toContain(`[check=${check}]`);
     expect(node?.paneTail).toContain(marker);
+    expect(node?.paneTail).not.toContain(syntheticKey);
+    expect(node?.paneTail).not.toContain("\u001b");
+    expect(node?.paneTail?.length).toBeLessThanOrEqual(400);
     expect(node?.attentionEvidence).toBeNull();
     const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
     const row = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").get(eventType) as { payload: string } | undefined;
     expect(row).toBeDefined();
     expect(row?.payload).not.toContain(marker);
+    const eventRows = db.prepare("SELECT type, payload FROM events").all() as Array<{ type: string; payload: string }>;
+    expect(eventRows.some((event) => event.type === eventType)).toBe(true);
+    for (const event of eventRows) {
+      expect(event.payload, event.type).not.toContain(marker);
+      expect(event.payload, event.type).not.toContain(syntheticKey);
+      expect(event.payload, event.type).not.toContain(overlong);
+      expect(event.payload, event.type).not.toContain("\\u001b");
+      expect(event.payload, event.type).not.toContain("second line");
+    }
   });
 
   it.each(["full", "subset"])("#729: persists startup warnings in the original %s restore receipt", async mode => {

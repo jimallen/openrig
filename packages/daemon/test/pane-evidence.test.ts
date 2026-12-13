@@ -28,31 +28,25 @@ describe("pane evidence is read with soft wraps joined (workspaces-o9o.3)", () =
     expect(await joinedPaneEvidence({ capturePaneContent: () => Promise.resolve(null) }, "s@r")).toBe("");
   });
 
-  // Census, by a positional predicate over every .ts file in src: a 12-line pane tail is built only by the helper, and by
-  // the Pi launch site, whose content is already a joined capture (PiRuntimeAdapter.joinedPane). Positive control: the
-  // helper's call sites are counted, so a census that read no files cannot pass.
+  // Census every .ts file in src: no adapter may build a 12-line evidence tail directly. Positive control: the
+  // helper's exact call sites are counted, so a census that read no files cannot pass, and a new site fails this test.
   it("every evidence site in src reads through the helper", () => {
     const files = sourceFiles(SRC);
     expect(files.length).toBeGreaterThan(100);
     const tails = files.flatMap((f) => fs.readFileSync(f, "utf8").split("\n")
       .map((line, i) => ({ at: `${path.relative(SRC, f)}:${i + 1}`, line }))
       .filter(({ line }) => line.includes('.slice(-12)')));
-    expect(tails.map((t) => t.at.replace(/:\d+$/, ""))).toEqual(["adapters/pi-runtime-adapter.ts"]);
-    expect(tails[0]!.line).toContain("redactPaneText(paneContent.split");
-    const pi = fs.readFileSync(path.join(SRC, "adapters/pi-runtime-adapter.ts"), "utf8");
-    expect(pi).toMatch(/const paneContent = await this\.joinedPane\(sessionName\);\n[\s\S]{0,800}evidence: redactPaneText\(paneContent\.split/);
+    expect(tails).toEqual([]);
     const calls = files.flatMap((f) => (fs.readFileSync(f, "utf8").match(/\bjoinedPaneEvidence\(/g) ?? []).map(() => path.relative(SRC, f)));
     expect(calls.filter((f) => f !== "domain/terminal/pane-evidence.ts").sort()).toEqual([
       "adapters/agy-resume.ts", "adapters/agy-resume.ts",
-      "adapters/agy-runtime-adapter.ts", "adapters/agy-runtime-adapter.ts",
+      "adapters/agy-runtime-adapter.ts",
       "adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts",
       // The shell timeout also retains launch evidence (workspaces-ihum).
       "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts",
       "adapters/codex-resume.ts", "adapters/codex-resume.ts",
       "adapters/codex-runtime-adapter.ts", "adapters/codex-runtime-adapter.ts", "adapters/codex-runtime-adapter.ts",
       "adapters/pi-resume.ts",
-      // a stub runner that exits before ready (workspaces-o9o.29)
-      "adapters/stub-runtime-adapter.ts",
       "domain/resume-settle.ts",
     ]);
   });

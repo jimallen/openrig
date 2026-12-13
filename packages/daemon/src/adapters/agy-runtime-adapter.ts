@@ -538,7 +538,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
         return { ok: true };
       }
 
-      // If agy already exited back to a shell after the first second, fail fast with pane evidence.
+      // If agy exited back to a shell, fail fast with a response-only pane quote.
       if (atShell && attempt >= 4 && paneContent.trim().length > 0 && /error|fatal|unknown flag|invalid model/i.test(paneContent)) {
         const tail = paneTailQuote(paneContent);
         return {
