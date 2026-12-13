@@ -1,3 +1,19 @@
+// OPR.0.5.3.10 — the ONE process census.
+//
+// The measured collapse (parent incident qitem-20260823031444-cec9cafb; live
+// slow-span sample: 171 resume_metadata.list_processes calls, mean 9.39s, max
+// 40.31s): every consumer that needed the process table spawned its own
+// `ps -Ao` — the model-divergence poll once PER SEAT, the snapshot refresher up
+// to eight times PER CODEX SEAT — and under load the spawns stretched, piled
+// up, and took the control plane down with them. Process enumeration is a
+// GLOBAL read: one census serves every consumer in a cycle.
+//
+// Contract (mini-req 3):
+//   - COALESCE: concurrent callers share one in-flight enumeration.
+//   - FRESHNESS: a recent SUCCESSFUL census (within freshnessMs) is reused.
+//   - HONEST FAILURE: a failed enumeration rejects every coalesced caller,
+//     caches NOTHING, and the next call retries — failure never becomes
+//     cached success.
 import type { ProcessRow } from "./model-divergence/ports.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 

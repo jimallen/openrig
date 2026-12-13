@@ -53,8 +53,9 @@ import type { SeatCredentials } from "./seat-identity/ports.js";
  */
 export const HANDOVER_PACKET_WAIT_MS: number = PUMP_PAUSE_RECHECK_MS - 3_000;
 
-/** The kind a handover gives one declared startup file's text: stable per declaration across retries and ordering; JSON preserves lone
- *  surrogates that UTF-8 would collapse. Only the handover names its files this way (moved from seat-messaging, workspaces-43k2.37). */
+/** Stable per declaration across retries and ordering; JSON preserves lone surrogates that UTF-8 would collapse. */
+// The kind a handover gives one declared startup file's text. Only the handover names its files this way (moved from seat-messaging,
+// workspaces-43k2.37).
 export function handoverStartupKind(path: string): `startup-${string}` {
   return `startup-${createHash("sha256").update(JSON.stringify(path)).digest("hex").slice(0, 32)}`;
 }

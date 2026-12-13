@@ -1,3 +1,4 @@
+// TODO: AS-T12 — migrate to pod-aware bundle source resolver
 import { type BundleInstallFacts, type PackageInstallService, type FsOps, resolvePackage, type ResolveResult, type LegacyBundleSourceResolver as BundleSourceResolver, type BundleResolvedSource, type PodBundleSourceResolver, type BundleIo, normalizeCompatibilityBlock, parsePodBundleManifest, checkBundleCompatibility, type CompatibilityFailure, routingFailureWarnings, bundleRoutingFailed, type BundleContentRouting, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/ports.js";
 import type { RigRepository } from "./rig-repository.js";
 import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff, type RunningNameFacts } from "./running-name-guard.js";

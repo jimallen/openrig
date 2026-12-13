@@ -1,3 +1,11 @@
+// Pure domain estimator & offline auditor for a seat's static boot/prefix token footprint (HarnessTax 3E.1).
+//
+// Domain core: zero I/O, zero adapter/infrastructure imports. Uses the shared
+// estimateTokensFromBytes(bytes) = ceil(bytes / 4) rule for real on-disk files,
+// measures only SKILL.md YAML frontmatter for progressive-disclosure skills, and
+// labels MCP prefix overhead honestly (deferred ~0 on Claude Code; explicit
+// heuristic estimate on allowlisted eager servers; flagged unbounded with null
+// estimate on static fragments with unknown server tool counts).
 import { estimateTokensFromBytes } from "./context-packs/ports.js";
 
 /** Conservative unmeasured heuristic for one eagerly loaded MCP tool schema. */
