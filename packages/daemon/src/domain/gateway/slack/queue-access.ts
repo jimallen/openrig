@@ -182,3 +182,9 @@ export function makeQueuePorts(
     },
   };
 }
+
+/** Published Gateway read: the owner notifications not yet posted to the registered humans the loader returns.
+ *  A context that needs this list asks for it here instead of assembling the connector's queue ports (43k2.18). */
+export function listPendingHumanAlerts(queueRepo: QueueRepository, registry: { loadHumanRegistry: HumanRegistryLoader }, filter: AlertFilterOpts): Promise<QueueItem[]> {
+  return makeQueuePorts(queueRepo, { loadHumanRegistry: registry.loadHumanRegistry }).listHumanAlerts(filter);
+}

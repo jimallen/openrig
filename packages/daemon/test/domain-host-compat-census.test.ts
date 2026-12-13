@@ -278,7 +278,7 @@ describe("production sites hand the domain the instance's human registry (worksp
       value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)\)/ },
     { file: "index.ts", call: /composeRunWakeLadderTick\(\{/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "routes/gateway.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*registry\b/ },
-    { file: "domain/policies/delivery-digest-flush.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*reg\b/ },
+    { file: "domain/policies/delivery-digest-flush.ts", call: /listPendingHumanAlerts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*reg\b/ },
     { file: "domain/gateway/slack/slack-subsystem.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry",
       value: /loadHumanRegistry:\s*\(\)\s*=>\s*registrySurface\.loadHumanRegistry\(opts\.home\)/ },
   ];

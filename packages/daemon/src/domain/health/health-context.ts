@@ -9,8 +9,7 @@ import { healthEpisodeId } from "./health-projection.js";
 import type { AuthorityReference, HumanNotificationReadiness } from "./health-diagnosis.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
 import { parseAddress, resolveAddress } from "../markdown-address.js";
-import { loadHumanRegistry, type HumanRegistryFiles } from "../gateway/human-registry.js";
-import type { HumanReadinessQuery } from "../gateway/human-readiness-query.js";
+import { readRegisteredHumanReadiness, type HumanReadinessQuery, type HumanRegistryFiles } from "../gateway/ports.js";
 
 /** Local evidence files only. Unsupported addresses retain unavailable truth.
  * Reuse the file surface's realpath resolver; callers choose whether to embed bytes. */
@@ -136,9 +135,7 @@ export function healthAuthority(files: HealthEvidenceFiles, workspace: string, c
 /** Connector-specific readiness lives behind the transport-neutral diagnosis port.
  * No notification is posted here; the existing gateway owns posting and receipts. */
 export async function healthHumanReadiness(humanFiles: HumanRegistryFiles, home: string, address: string, gatewayActive: boolean, query: HumanReadinessQuery): Promise<HumanNotificationReadiness> {
-  const registry = loadHumanRegistry(home, humanFiles);
-  const human = registry.ok ? registry.entities.find((h) => h.address === address) : undefined;
-  if (!human) return { ready: false, reason: "registered human primary connector unavailable" };
-  const readiness = await query.read(human, gatewayActive ? "active" : "inactive");
+  const readiness = await readRegisteredHumanReadiness(humanFiles, home, address, gatewayActive ? "active" : "inactive", query);
+  if (!readiness) return { ready: false, reason: "registered human primary connector unavailable" };
   return { ready: readiness.ready, reason: readiness.reason };
 }

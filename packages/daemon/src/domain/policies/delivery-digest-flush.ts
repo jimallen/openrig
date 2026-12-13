@@ -12,10 +12,8 @@
 
 import { createHash } from "node:crypto";
 import type { QueueRepository } from "../queue-repository.js";
-import { makeQueuePorts } from "../gateway/slack/queue-access.js";
 import type { OwnerNotificationLevel } from "../queue-transition-log.js";
-import { OUTBOUND_OP } from "../gateway/slack/outbound-driver.js";
-import type { PendingDigestMemberships } from "../gateway/digest-memberships.js";
+import { listPendingHumanAlerts, OUTBOUND_OP, type PendingDigestMemberships } from "../gateway/ports.js";
 import type { Policy, PolicyJob, PolicyEvaluation } from "./types.js";
 
 export const DELIVERY_DIGEST_FLUSH_POLICY = "delivery-digest-flush";
@@ -42,12 +40,9 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
   if (!reg.ok || !reg.entities || reg.entities.length === 0) return { dispatched: 0, members: 0 };
   const human = reg.entities[0]!;
 
-  const ports = makeQueuePorts(input.queueRepo, {
-    loadHumanRegistry: () => reg,
-  });
   // The selection already drops receipted episodes — receipts exist only after
   // a REAL post, so members remain flushable until transport truth.
-  const alerts = await ports.listHumanAlerts({ minimumLevel: input.minimumLevel ?? "NOTICE" });
+  const alerts = await listPendingHumanAlerts(input.queueRepo, { loadHumanRegistry: () => reg }, { minimumLevel: input.minimumLevel ?? "NOTICE" });
 
   // MEMBERSHIP EXCLUSIVITY (R1 HOLD c7818ceb): a member already riding a
   // PENDING digest decision is IN FLIGHT — the durable buffer is the

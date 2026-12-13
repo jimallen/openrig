@@ -1,5 +1,5 @@
 import type { CredentialFileReader } from "../credential-file.js";
-import type { HumanFragment } from "./human-registry.js";
+import { loadHumanRegistry, type HumanFragment, type HumanRegistryFiles } from "./human-registry.js";
 import { resolveHumanDeliveryReadiness, type HumanDeliveryReadiness } from "./human-readiness.js";
 import { loadConfig, type SlackConnectorFiles } from "./slack/config.js";
 import type { SlackTransport } from "./slack/slack-api.js";
@@ -33,4 +33,13 @@ export function makeHumanReadinessQuery(deps: {
       }
     },
   };
+}
+
+/** Published Gateway read: delivery readiness of the registered human at an address, or null when no registered human has it.
+ *  The registry lookup is Gateway's own (43k2.18: Health used to load the registry itself). */
+export async function readRegisteredHumanReadiness(files: HumanRegistryFiles, home: string, address: string, gatewayState: string, query: HumanReadinessQuery): Promise<HumanDeliveryReadiness | null> {
+  const registry = loadHumanRegistry(home, files);
+  const human = registry.ok ? registry.entities.find((h) => h.address === address) : undefined;
+  if (!human) return null;
+  return query.read(human, gatewayState);
 }
