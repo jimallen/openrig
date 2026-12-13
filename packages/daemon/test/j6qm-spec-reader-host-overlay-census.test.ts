@@ -21,9 +21,9 @@ const ALLOWED_RAW_NORMALIZE_SITES: Readonly<Record<string, { count: number; reas
     count: 2,
     reason: "Portable bundle packaging/serialization must preserve canonical base spec + hosts: across hosts",
   },
-  "routes/bundles.ts": {
+  "domain/bundle/bundle-create-decision.ts": {
     count: 1,
-    reason: "Portable bundle configurationId computed from base packaged spec",
+    reason: "Portable bundle configurationId computed from base packaged spec (moved from routes/bundles.ts, 43k2.50.9)",
   },
   "adapters/offline-spec-footprint-audit.ts": {
     count: 1,

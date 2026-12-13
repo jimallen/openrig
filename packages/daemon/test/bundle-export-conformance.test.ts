@@ -174,7 +174,9 @@ describe("the export rule is not in the route (workspaces-pocg.8 F2)", () => {
     const route = textOf(join("routes", "bundles.ts"));
     expect(route).not.toMatch(/export function (assessSpecLiveDrift|specDivergesFromLive)\b/);
     expect(route).not.toMatch(/FROM nodes/);
-    expect(route).toMatch(/decideBundleExport\(/);
+    // 43k2.50.9: the export decision is one step of the create decision, which the route calls; the domain makes the export call.
+    expect(route).toMatch(/decideBundleCreateSpec\(/);
+    expect(textOf(join("domain", "bundle", "bundle-create-decision.ts"))).toMatch(/decideBundleExport\(/);
   });
   it("the domain module imports only the comparators: no adapter, no database, no route", () => {
     const imports = [...textOf(join("domain", "bundle", "bundle-export-conformance.ts")).matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
