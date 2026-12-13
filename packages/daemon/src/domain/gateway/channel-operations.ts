@@ -34,6 +34,18 @@ export function channelStateDigest(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+/**
+ * workspaces-43k2.11: the reason a channel operation records is the one its caller gave; nothing supplies one on the caller's
+ * behalf, so the lifecycle ledger never carries a reason nobody gave. The refusal for a missing (or blank) reason, in words the
+ * operator acts on; null when the reason can be recorded. runChannelOperation refuses the same case as its last line of defence.
+ */
+export function channelOperationReasonRefusal(action: ChannelOperation["action"], reason: string): string | null {
+  if (reason.trim()) return null;
+  if (action === "enable") return "Enabling human delivery requires --reason describing why delivery is being turned on.";
+  if (action === "disable") return "Disabling human delivery requires --reason describing the shutdown.";
+  return `A channel ${action} requires a reason.`;
+}
+
 /** A start receipt survives a crash between the effect and its completion receipt.
  * Failure to write the start refuses BEFORE the effect; incomplete is never success. */
 export async function runChannelOperation<T>(input: ChannelActor & {

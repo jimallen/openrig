@@ -11,6 +11,8 @@ import { nodeStateFs } from "../adapters/node-slack-state-files.js";
 //     flip config enabled=true, then RESTART the subsystem so the wire rebuilds from the new
 //     config. Returns the honest online-status line.
 //   POST /api/gateway/slack/disable — flip enabled=false and restart (the wire becomes inert).
+//   Both require the caller's reason, which the lifecycle receipt records; a missing one is refused (400 reason_required)
+//     before any change (workspaces-43k2.11: the rule is channelOperationReasonRefusal in the domain).
 
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { slackHttpTransport } from "../adapters/slack-http-transport.js";
@@ -28,7 +30,7 @@ import { loadHumanRegistry } from "../domain/gateway/human-registry.js";
 import type { HumanDeliveryReadiness } from "../domain/gateway/human-readiness.js";
 import { makeHumanReadinessQuery, type HumanReadinessQuery } from "../domain/gateway/human-readiness-query.js";
 import { requireSenderIdentity } from "./require-sender-identity.js";
-import { runChannelOperation } from "../domain/gateway/channel-operations.js";
+import { channelOperationReasonRefusal, runChannelOperation } from "../domain/gateway/channel-operations.js";
 import { buildSlackAppManifest } from "../domain/gateway/slack/manifest.js";
 
 export function gatewayRoutes(opts: {
@@ -87,7 +89,8 @@ export function gatewayRoutes(opts: {
     const actor = requireSenderIdentity(c, { verb: `slack ${operation}`, bodyClaim: typeof body.actor === "string" ? body.actor : null });
     if (!actor.ok) return actor.response;
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";
-    if (operation === "disable" && !reason) return c.json({ error: "reason_required", message: "Disabling human delivery requires --reason describing the shutdown." }, 400);
+    const reasonRefusal = channelOperationReasonRefusal(operation, reason);
+    if (reasonRefusal) return c.json({ error: "reason_required", message: reasonRefusal }, 400);
     const queueRepo = c.get("queueRepo");
     const subsystem = c.get("gatewaySubsystem");
     if (!subsystem || (operation === "enable" && !queueRepo)) return c.json({ error: "gateway_admin_unavailable" }, 503);
@@ -98,7 +101,7 @@ export function gatewayRoutes(opts: {
       const state = () => ({ enabled: loadConfig(home).enabled, active: subsystem.status().state === "active" });
       return runChannelOperation({
         action: operation, subject: "slack", actor: actor.session, provenance: actor.provenance,
-        reason: reason || "enable human delivery", before: state(),
+        reason, before: state(),
         run: async () => {
           let value = { seeded: 0, onlineStatus: `slack connector already ${enabled ? "enabled" : "disabled"}; no change` };
           if (cfg.enabled === enabled) return { value, after: state(), effect: "no-op" };

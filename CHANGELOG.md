@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Enabling human delivery records the reason its caller gave (workspaces-43k2.11)
+
+- `POST /api/gateway/slack/enable` now refuses a request without a reason (`400 reason_required`) before any change, as disable already did. Before, the route recorded "enable human delivery" in the lifecycle receipt for a caller that gave no reason.
+- `rig slack enable` is unchanged: its `--reason` option keeps its documented default, so the CLI always sends a reason.
+
 ### A teardown keeps a Compose project its live successor generation still uses, and stops when it cannot tell (workspaces-43k2.4.4)
 
 - **Behaviour change (services teardown; Jim's decision, 2026-12-12).** `rig unarchive` can bring an older generation back beside its live successor on the same Compose project. Tearing that older generation down used to run `compose down` on the shared project, removing the successor's services. It now keeps the project when a same-name, unarchived generation that supersedes it still uses it. A generation supersedes the torn-down one when the torn-down one is archived, or when it was created later (by creation time, then insertion order). The newest live generation's teardown always runs, so a project is never left running with no owner to stop it. Two different-name rigs that set the same `services.project_name` are unchanged: each teardown takes the shared project down.

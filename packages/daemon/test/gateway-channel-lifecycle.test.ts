@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { channelStateDigest } from "../src/domain/gateway/channel-operations.js";
+import { channelOperationReasonRefusal, channelStateDigest } from "../src/domain/gateway/channel-operations.js";
 import { gatewayRoutes } from "../src/routes/gateway.js";
 import { loadConfig, saveConfig, DEFAULT_CONFIG } from "../src/adapters/node-slack-config-files.js";
 import { createDb } from "../src/db/connection.js";
@@ -62,6 +62,9 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
   return { home, app, restart, selectionCount, alert, seen, post, receipts };
 }
 
+/** The reason an operator gives for enabling; the route records it and invents none (workspaces-43k2.11). */
+const ENABLE = { reason: "resume human delivery" };
+
 describe("human channel lifecycle at the daemon door", () => {
   it("projects the latest verification from the real bounded audit adapter", async () => {
     const f = fixture();
@@ -75,7 +78,7 @@ describe("human channel lifecycle at the daemon door", () => {
   it("preserves disabled state when the existing backlog cannot be resolved", async () => {
     const f = fixture();
     writeFileSync(join(f.home, "gateway", "humans.generated.yaml"), "invalid projection");
-    const response = await f.post("enable");
+    const response = await f.post("enable", ENABLE);
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: "human_registry_unavailable" });
     expect(loadConfig(f.home).enabled).toBe(false);
@@ -85,7 +88,7 @@ describe("human channel lifecycle at the daemon door", () => {
   it("returns actionable JSON when the first enable has no human registry, without applying delivery state", async () => {
     const f = fixture({ registerHuman: false });
     const before = readFileSync(join(f.home, "slack-connector.json"), "utf8");
-    const response = await f.post("enable");
+    const response = await f.post("enable", ENABLE);
     expect(response.status).toBe(503);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(await response.json()).toMatchObject({
@@ -104,7 +107,7 @@ describe("human channel lifecycle at the daemon door", () => {
     const f = fixture({ registerHuman: false });
     f.alert("unregistered-backlog");
     expect(writeProjection(f.home, nodeHumanRegistryFiles).ok).toBe(true);
-    const response = await f.post("enable");
+    const response = await f.post("enable", ENABLE);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, seeded: 0 });
     expect(f.seen()).toEqual([]);
@@ -116,7 +119,7 @@ describe("human channel lifecycle at the daemon door", () => {
   it("seeds the existing human backlog as history before enabling delivery", async () => {
     const f = fixture();
     const key = f.alert("existing-backlog");
-    const response = await f.post("enable");
+    const response = await f.post("enable", ENABLE);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, seeded: 1 });
     expect(f.seen()).toEqual([key]);
@@ -128,7 +131,7 @@ describe("human channel lifecycle at the daemon door", () => {
   it("keeps enable no-op and disable available when the human registry is missing", async () => {
     const f = fixture({ registerHuman: false });
     saveConfig({ ...loadConfig(f.home), enabled: true }, f.home);
-    expect((await f.post("enable")).status).toBe(200);
+    expect((await f.post("enable", ENABLE)).status).toBe(200);
     expect(f.receipts().at(-1)).toMatchObject({ effect: "no-op" });
     expect(f.restart).not.toHaveBeenCalled();
     expect((await f.post("disable", { reason: "offline maintenance" })).status).toBe(200);
@@ -142,7 +145,7 @@ describe("human channel lifecycle at the daemon door", () => {
     const before = f.alert("before-enable");
     let after: string | undefined;
     f.restart.mockImplementation(() => { after = f.alert("after-enable"); });
-    const responses = await Promise.all([f.post("enable"), f.post("enable")]);
+    const responses = await Promise.all([f.post("enable", ENABLE), f.post("enable", ENABLE)]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(await Promise.all(responses.map((response) => response.json()))).toMatchObject([{ seeded: 1 }, { seeded: 0 }]);
     expect(after).toBeDefined();
@@ -173,11 +176,41 @@ describe("human channel lifecycle at the daemon door", () => {
     expect(JSON.stringify(rows)).not.toMatch(/private-pointer|C-private|other@rig/);
   });
 
+  it("workspaces-43k2.11: enabling without a reason is refused before any change, like disabling; no receipt records a reason nobody gave", async () => {
+    const f = fixture();
+    f.alert("unreasoned-backlog");
+    for (const body of [{}, { reason: "   " }]) {
+      const response = await f.post("enable", body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "reason_required", message: "Enabling human delivery requires --reason describing why delivery is being turned on." });
+    }
+    const disabled = await f.post("disable");
+    expect(disabled.status).toBe(400);
+    expect(await disabled.json()).toEqual({ error: "reason_required", message: "Disabling human delivery requires --reason describing the shutdown." });
+    expect(loadConfig(f.home).enabled).toBe(false);
+    expect(f.restart).not.toHaveBeenCalled();
+    expect(f.selectionCount()).toBe(0);
+    expect(existsSync(join(f.home, "state", "human-channel-operations.jsonl"))).toBe(false);
+    expect((await f.post("enable", { reason: "  resume delivery  " })).status).toBe(200);
+    expect(f.receipts().map((row) => row.reason)).toEqual(["resume delivery", "resume delivery"]);
+  });
+
   it("requires a recordable actor without inventing an identity", async () => {
     const f = fixture();
     const response = await f.app.request("/slack/enable", { method: "POST", body: "{}", headers: { "content-type": "application/json" } });
     expect(response.status).toBe(400);
     expect(loadConfig(f.home).enabled).toBe(false);
     expect(f.restart).not.toHaveBeenCalled();
+  });
+});
+
+describe("workspaces-43k2.11: the reason a channel operation records is its caller's (domain rule)", () => {
+  it("a missing or blank reason is refused for every action, with the words the operator acts on; a given reason is recorded as given", () => {
+    for (const blank of ["", "  ", "\t\n"]) {
+      expect(channelOperationReasonRefusal("enable", blank)).toBe("Enabling human delivery requires --reason describing why delivery is being turned on.");
+      expect(channelOperationReasonRefusal("disable", blank)).toBe("Disabling human delivery requires --reason describing the shutdown.");
+      expect(channelOperationReasonRefusal("configure", blank)).toBe("A channel configure requires a reason.");
+    }
+    for (const action of ["enable", "disable", "configure", "verify", "binding"] as const) expect(channelOperationReasonRefusal(action, "resume delivery")).toBeNull();
   });
 });
