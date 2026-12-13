@@ -1510,7 +1510,7 @@ async function runFanOutSend(params: {
   const senderSession = seatSender; // P18: seat env identity, or undefined → delivers-and-labels (unknown marker, null actor).
   const raw = Boolean(opts.raw || opts.dangerouslyInteract);
 
-  const body: Record<string, unknown> = {
+  const body: Record<string, unknown> & { deliveryId?: string; urgent?: boolean; sessions?: string[]; pod?: string; rig?: string; envelopeSender?: string } = {
     text: message,
     verify: opts.verify,
     force: opts.force,

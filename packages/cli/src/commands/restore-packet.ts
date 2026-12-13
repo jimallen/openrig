@@ -435,12 +435,12 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
         const v = summary[k];
         console.log(`${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
       }
-      const blt = summary.bounded_latest_transcript as { bound?: number; message_count?: number } | undefined;
+      const blt = summary["bounded_latest_transcript"] as { bound?: number; message_count?: number } | undefined;
       if (blt) {
         console.log(`bounded_latest_transcript.bound: ${blt.bound}`);
         console.log(`bounded_latest_transcript.message_count: ${blt.message_count}`);
       }
-      const omittedClasses = summary.omitted_classes;
+      const omittedClasses = summary["omitted_classes"];
       console.log(`omitted_classes: ${Array.isArray(omittedClasses) ? omittedClasses.join(",") || "(none)" : "(unknown)"}`);
 
       // Transcript digest line (per IMPL § M3 + contract § 1 parity rule).

@@ -31,11 +31,11 @@ function parseArgs(argv: string[]): Record<string, string> {
 export function main(argv: string[]): number {
   const args = parseArgs(argv);
   try {
-    const diff = generateSurfaceDiff({ from: args.from, to: args.to, cwd: args.cwd });
+    const diff = generateSurfaceDiff({ from: args["from"], to: args["to"], cwd: args["cwd"] });
     const yaml = diffToYaml(diff);
-    if (args.out) {
-      fs.writeFileSync(args.out, yaml);
-      process.stderr.write(`release-surface diff written to ${args.out}\n`);
+    if (args["out"]) {
+      fs.writeFileSync(args["out"], yaml);
+      process.stderr.write(`release-surface diff written to ${args["out"]}\n`);
     } else {
       process.stdout.write(yaml);
     }

@@ -83,9 +83,9 @@ export async function prepareWorker(client: Client, opts: WakeOptions, read: typ
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("limit must be an integer in 1..100");
   const text = read(opts.taxonomy);
   const taxonomy: unknown = parse(text);
-  if (!isRecord(taxonomy) || typeof taxonomy.version !== "string" || !taxonomy.version.trim()) throw Error("taxonomy version is required");
-  const taxonomyVersion = taxonomy.version;
-  const rawFields = isRecord(taxonomy.fields) ? taxonomy.fields : {};
+  if (!isRecord(taxonomy) || typeof taxonomy["version"] !== "string" || !taxonomy["version"].trim()) throw Error("taxonomy version is required");
+  const taxonomyVersion = taxonomy["version"];
+  const rawFields = isRecord(taxonomy["fields"]) ? taxonomy["fields"] : {};
   const snapshot = response(await client.get<SourceSnapshot>(`/api/projects/worker-sources?project=${encodeURIComponent(opts.project)}`));
   const occupant = snapshot.occupant;
   if (!occupant?.session || !occupant.generation || !occupant.nodeId) throw Error("real classifier occupant unavailable");
@@ -93,9 +93,9 @@ export async function prepareWorker(client: Client, opts: WakeOptions, read: typ
   const questions: Record<string, TaxonomyField> = {};
   for (const [input, output] of [["kind","classificationType"],["urgency","classificationUrgency"],["maturity","classificationMaturity"],["area","area"]] as const) {
     const field = rawFields[input];
-    if (!isRecord(field) || typeof field.question !== "string" || !isRecord(field.values)) throw Error(`taxonomy ${input} question/values unavailable`);
-    questions[input] = { question: field.question, values: field.values };
-    values[output] = Object.keys(field.values);
+    if (!isRecord(field) || typeof field["question"] !== "string" || !isRecord(field["values"])) throw Error(`taxonomy ${input} question/values unavailable`);
+    questions[input] = { question: field["question"], values: field["values"] };
+    values[output] = Object.keys(field["values"]);
   }
   values.scopeRef = snapshot.sources.scopes.map(x => x.id);
   values.classificationDestination = [...snapshot.sources.roster.map(x => x.session), "pool"];

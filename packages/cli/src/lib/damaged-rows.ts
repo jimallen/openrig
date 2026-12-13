@@ -37,7 +37,7 @@ function rowId(row: Record<string, unknown>): string {
     if (typeof value === "string" && value.length > 0) return value;
   }
   // A workflow spec is addressed by name and version.
-  if (typeof row.name === "string") return typeof row.version === "string" ? `${row.name} v${row.version}` : row.name;
+  if (typeof row["name"] === "string") return typeof row["version"] === "string" ? `${row["name"]} v${row["version"]}` : row["name"];
   return "(unnamed row)";
 }
 
@@ -63,7 +63,7 @@ export function damagedRowsIn(body: unknown, ...keys: string[]): DamagedRow[] {
   const found: DamagedRow[] = [];
   for (const row of list) {
     if (!isRecord(row)) continue;
-    const columns = damagedColumnsOf(row.unreadable);
+    const columns = damagedColumnsOf(row["unreadable"]);
     if (columns.length > 0) found.push({ id: rowId(row), columns });
   }
   return found;
@@ -71,8 +71,8 @@ export function damagedRowsIn(body: unknown, ...keys: string[]): DamagedRow[] {
 
 /** The held outbox rows a node listing could not attribute to any node because their guard binding is damaged. */
 export function unreadableHeldIn(body: unknown): DamagedRow[] {
-  if (!isRecord(body) || !Array.isArray(body.unreadableHeld)) return [];
-  return body.unreadableHeld.filter((id): id is string => typeof id === "string").map((id) => ({ id, columns: ["guard_binding"] }));
+  if (!isRecord(body) || !Array.isArray(body["unreadableHeld"])) return [];
+  return body["unreadableHeld"].filter((id): id is string => typeof id === "string").map((id) => ({ id, columns: ["guard_binding"] }));
 }
 
 const KIND_NEXT: Record<DamagedKind, string> = {

@@ -478,11 +478,11 @@ left out. --all-peers lists every one (today's compact output).`)
           console.log(JSON.stringify(partial, null, 2));
           return;
         }
-        const identity = partial.identity as Record<string, string | null>;
+        const identity = partial["identity"] as Record<string, string | null>;
         console.log("daemon unreachable — topology and peer info unavailable.");
-        console.log(`Node ID:    ${identity.nodeId ?? "—"}`);
-        console.log(`Session:    ${identity.sessionName ?? "—"}`);
-        console.log(`Resolved:   partial via ${String(partial.resolvedBy).replace(/_/g, " ")}`);
+        console.log(`Node ID:    ${identity["nodeId"] ?? "—"}`);
+        console.log(`Session:    ${identity["sessionName"] ?? "—"}`);
+        console.log(`Resolved:   partial via ${String(partial["resolvedBy"]).replace(/_/g, " ")}`);
         return;
       }
 

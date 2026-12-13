@@ -128,8 +128,8 @@ function emitOperatingPosture(value: OperatingPosture | undefined): void {
   console.log(`Operating posture: ${value.posture} (source: ${value.source}${value.binding ? ", " + value.binding.id : ""})`);
   if (value.context) {
     const scope = { ...value.context } as Record<string, unknown>;
-    delete scope.phase;
-    delete scope.sources;
+    delete scope["phase"];
+    delete scope["sources"];
     const { phase } = value.context;
     console.log(`  Scope: ${JSON.stringify(scope)}`);
     console.log(`  Phase: ${phase.value ?? "unknown"} (source: ${phase.source ?? "unavailable"})`);
@@ -171,7 +171,7 @@ function normalizeScopeQualifier(scope: Scope, explicitQualifier: string | undef
 
 function formatCitation(b: BindingResponse["binding"]): string {
   const qualifierPart = b.qualifier ? `:${b.qualifier}` : "";
-  const scope = b.record.scope as Scope;
+  const scope = b.record["scope"] as Scope;
   return `Operating in \`${b.mode}\` mode at \`${scope}${qualifierPart}\` per operator (set_at ${b.setAt})`;
 }
 

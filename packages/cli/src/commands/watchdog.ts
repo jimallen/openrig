@@ -75,18 +75,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function compactWatchdogJob(job: Record<string, unknown>): Record<string, unknown> {
   return {
-    jobId: job.jobId,
-    policy: job.policy,
-    targetSession: job.targetSession,
-    intervalSeconds: job.intervalSeconds,
-    lastEvaluationAt: job.lastEvaluationAt,
-    lastFireAt: job.lastFireAt,
-    actionable: job.actionable,
-    lastActionableAt: job.lastActionableAt,
-    state: job.state,
-    registeredAt: job.registeredAt,
-    terminalReason: job.terminalReason,
-    bindingState: job.bindingState,
+    jobId: job["jobId"],
+    policy: job["policy"],
+    targetSession: job["targetSession"],
+    intervalSeconds: job["intervalSeconds"],
+    lastEvaluationAt: job["lastEvaluationAt"],
+    lastFireAt: job["lastFireAt"],
+    actionable: job["actionable"],
+    lastActionableAt: job["lastActionableAt"],
+    state: job["state"],
+    registeredAt: job["registeredAt"],
+    terminalReason: job["terminalReason"],
+    bindingState: job["bindingState"],
   };
 }
 
@@ -233,7 +233,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
         const allJobs: unknown[] = res.data;
         const byState = opts.all
           ? allJobs
-          : allJobs.filter((job) => isRecord(job) && job.state === "active");
+          : allJobs.filter((job) => isRecord(job) && job["state"] === "active");
         const limit = opts.limit ?? (opts.full ? undefined : 100);
         if (limit !== undefined && byState.length > limit) {
           console.error(
@@ -245,8 +245,8 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
           ? byState
           : [...byState]
               .sort((a, b) =>
-                Number(isRecord(b) && b.actionable === true) -
-                Number(isRecord(a) && a.actionable === true))
+                Number(isRecord(b) && b["actionable"] === true) -
+                Number(isRecord(a) && a["actionable"] === true))
               .slice(0, limit);
         const body = opts.full
           ? bounded

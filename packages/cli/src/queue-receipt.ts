@@ -86,11 +86,11 @@ interface WakeEvidence {
  *  equally an outbox wake not yet delivered, a daemon with no transport, or an
  *  existing row returned by an idempotent create. */
 function wakeEvidence(row: Row, ctx: ReceiptContext): WakeEvidence {
-  const result = str(row.lastNudgeResult);
-  const at = str(row.lastNudgeAttempt) ?? undefined;
-  const warning = isRow(row.createWarning) ? row.createWarning : null;
+  const result = str(row["lastNudgeResult"]);
+  const at = str(row["lastNudgeAttempt"]) ?? undefined;
+  const warning = isRow(row["createWarning"]) ? row["createWarning"] : null;
   if (ctx.nudgeSuppressed) return { evidence: "suppressed", detail: "--no-nudge: no wake was requested" };
-  if (warning?.code === "qitem_body_not_saved") {
+  if (warning?.["code"] === "qitem_body_not_saved") {
     return { evidence: "existing-row", ...(result ? { result } : {}), ...(at ? { at } : {}), detail: "an existing row was returned; this write started no new wake" };
   }
   const maybeExisting = ctx.idGiven
@@ -107,9 +107,9 @@ function wakeEvidence(row: Row, ctx: ReceiptContext): WakeEvidence {
 }
 
 function waitingReceipt(row: Row): Row | null {
-  if (!isRow(row.waiting)) return null;
+  if (!isRow(row["waiting"])) return null;
   const out: Row = {};
-  for (const k of SHOWN_WAITING) if (row.waiting[k] !== undefined) out[k] = row.waiting[k];
+  for (const k of SHOWN_WAITING) if (row["waiting"][k] !== undefined) out[k] = row["waiting"][k];
   return out;
 }
 
@@ -121,21 +121,21 @@ function rowReceipt(row: Row, ctx: ReceiptContext, wake: boolean): { receipt: Ro
     const v = row[k];
     if (v !== undefined && v !== null && v !== "") receipt[k] = v;
   }
-  if (typeof row.body === "string") receipt.bodyBytes = Buffer.byteLength(row.body, "utf8");
+  if (typeof row["body"] === "string") receipt["bodyBytes"] = Buffer.byteLength(row["body"], "utf8");
   const waiting = waitingReceipt(row);
-  if (waiting) receipt.waiting = waiting;
+  if (waiting) receipt["waiting"] = waiting;
   // `wake` (a new key) labels what the response proves for a write that starts
   // one. Writes that start none keep the row's earlier wake fields as data only.
-  if (wake) receipt.wake = wakeEvidence(row, ctx);
+  if (wake) receipt["wake"] = wakeEvidence(row, ctx);
   const shown = new Set(Object.keys(receipt));
   const omitted: string[] = [];
-  if (typeof row.body === "string") omitted.push("body");
+  if (typeof row["body"] === "string") omitted.push("body");
   for (const k of Object.keys(row)) {
     if (ROW_KEYS_CONSUMED_ELSEWHERE.has(k) || shown.has(k)) continue;
     omitted.push(k);
   }
-  if (isRow(row.waiting)) {
-    for (const k of Object.keys(row.waiting)) if (!(SHOWN_WAITING as readonly string[]).includes(k)) omitted.push(`waiting.${k}`);
+  if (isRow(row["waiting"])) {
+    for (const k of Object.keys(row["waiting"])) if (!(SHOWN_WAITING as readonly string[]).includes(k)) omitted.push(`waiting.${k}`);
   }
   return { receipt, omitted };
 }
@@ -152,62 +152,62 @@ const fmt = (v: unknown): string =>
 
 function backstopLine(b: unknown): string | null {
   if (!isRow(b)) return null;
-  const parts = [`backstop: ${str(b.mechanism) ?? "unknown"}`];
-  const dueAt = str(b.dueAt);
+  const parts = [`backstop: ${str(b["mechanism"]) ?? "unknown"}`];
+  const dueAt = str(b["dueAt"]);
   if (dueAt) parts.push(`due ${dueAt}`);
-  const owner = str(b.owner);
+  const owner = str(b["owner"]);
   if (owner) parts.push(`owner ${owner}`);
-  if (isRow(b.recovery)) parts.push(`recovery ${fmt(b.recovery.qitemId)} (${fmt(b.recovery.state)})`);
-  const note = str(b.note);
+  if (isRow(b["recovery"])) parts.push(`recovery ${fmt(b["recovery"]["qitemId"])} (${fmt(b["recovery"]["state"])})`);
+  const note = str(b["note"]);
   if (note) parts.push(note);
   return parts.join(" · ");
 }
 
 function rowLines(heading: string, r: Row): string[] {
-  const lines = [`${heading} ${fmt(r.qitemId)} · ${fmt(r.state)} · owner ${fmt(r.destinationSession)}`];
-  const facts = [`created ${fmt(r.tsCreated)}`, `updated ${fmt(r.tsUpdated)}`,
-    typeof r.bodyBytes === "number" ? `body ${r.bodyBytes.toLocaleString("en-US")} bytes` : "body size not in the response",
-    `from ${fmt(r.sourceSession)}`];
-  if (r.priority && r.priority !== "routine") facts.push(`priority ${fmt(r.priority)}`);
-  if (r.claimedAt) facts.push(`claimed ${fmt(r.claimedAt)}`);
-  if (r.closureRequiredAt) facts.push(`close by ${fmt(r.closureRequiredAt)}`);
-  if (r.tier) facts.push(`tier ${fmt(r.tier)}`);
-  if (r.targetRepo) facts.push(`repo ${fmt(r.targetRepo)}`);
+  const lines = [`${heading} ${fmt(r["qitemId"])} · ${fmt(r["state"])} · owner ${fmt(r["destinationSession"])}`];
+  const facts = [`created ${fmt(r["tsCreated"])}`, `updated ${fmt(r["tsUpdated"])}`,
+    typeof r["bodyBytes"] === "number" ? `body ${r["bodyBytes"].toLocaleString("en-US")} bytes` : "body size not in the response",
+    `from ${fmt(r["sourceSession"])}`];
+  if (r["priority"] && r["priority"] !== "routine") facts.push(`priority ${fmt(r["priority"])}`);
+  if (r["claimedAt"]) facts.push(`claimed ${fmt(r["claimedAt"])}`);
+  if (r["closureRequiredAt"]) facts.push(`close by ${fmt(r["closureRequiredAt"])}`);
+  if (r["tier"]) facts.push(`tier ${fmt(r["tier"])}`);
+  if (r["targetRepo"]) facts.push(`repo ${fmt(r["targetRepo"])}`);
   lines.push(`  ${facts.join(" · ")}`);
-  if (r.summary) lines.push(`  summary: ${fmt(r.summary)}`);
+  if (r["summary"]) lines.push(`  summary: ${fmt(r["summary"])}`);
   // Tags can't be changed after create, so a wrong one is caught here, not on a later read.
-  if (Array.isArray(r.tags) && r.tags.length > 0) lines.push(`  tags: ${r.tags.map(fmt).join(", ")}`);
-  if (isRow(r.pickup)) lines.push(`  pickup: ${fmt(r.pickup.state)}${r.pickup.evidence ? ` (${fmt(r.pickup.evidence)})` : ""}`);
-  const waiting = isRow(r.waiting) ? r.waiting : null;
-  if (waiting && isRow(waiting.blocker)) {
-    const b = waiting.blocker;
-    lines.push(`  blocked on ${fmt(b.ref)}${b.owner || b.state ? ` (${[b.owner && `owner ${fmt(b.owner)}`, b.state && `state ${fmt(b.state)}`].filter(Boolean).join(", ")})` : ""}`);
-  } else if (r.blockedOn) {
-    lines.push(`  blocked on ${fmt(r.blockedOn)}`);
+  if (Array.isArray(r["tags"]) && r["tags"].length > 0) lines.push(`  tags: ${r["tags"].map(fmt).join(", ")}`);
+  if (isRow(r["pickup"])) lines.push(`  pickup: ${fmt(r["pickup"]["state"])}${r["pickup"]["evidence"] ? ` (${fmt(r["pickup"]["evidence"])})` : ""}`);
+  const waiting = isRow(r["waiting"]) ? r["waiting"] : null;
+  if (waiting && isRow(waiting["blocker"])) {
+    const b = waiting["blocker"];
+    lines.push(`  blocked on ${fmt(b["ref"])}${b["owner"] || b["state"] ? ` (${[b["owner"] && `owner ${fmt(b["owner"])}`, b["state"] && `state ${fmt(b["state"])}`].filter(Boolean).join(", ")})` : ""}`);
+  } else if (r["blockedOn"]) {
+    lines.push(`  blocked on ${fmt(r["blockedOn"])}`);
   }
-  const backstop = waiting ? backstopLine(waiting.nextBackstop) : null;
+  const backstop = waiting ? backstopLine(waiting["nextBackstop"]) : null;
   if (backstop) lines.push(`  ${backstop}`);
-  if (r.closureReason || r.closureTarget) lines.push(`  closure: ${fmt(r.closureReason ?? "none")}${r.closureTarget ? ` → ${fmt(r.closureTarget)}` : ""}`);
-  if (r.handedOffTo) lines.push(`  handed off to ${fmt(r.handedOffTo)}`);
-  if (r.handedOffFrom) lines.push(`  handed off from ${fmt(r.handedOffFrom)}`);
-  if (r.expiresAt) lines.push(`  expires ${fmt(r.expiresAt)}`);
-  if (isRow(r.wake)) {
-    const w = r.wake;
-    const literal = w.result ? `${fmt(w.result)}${w.at ? ` at ${fmt(w.at)}` : ""}` : "";
+  if (r["closureReason"] || r["closureTarget"]) lines.push(`  closure: ${fmt(r["closureReason"] ?? "none")}${r["closureTarget"] ? ` → ${fmt(r["closureTarget"])}` : ""}`);
+  if (r["handedOffTo"]) lines.push(`  handed off to ${fmt(r["handedOffTo"])}`);
+  if (r["handedOffFrom"]) lines.push(`  handed off from ${fmt(r["handedOffFrom"])}`);
+  if (r["expiresAt"]) lines.push(`  expires ${fmt(r["expiresAt"])}`);
+  if (isRow(r["wake"])) {
+    const w = r["wake"];
+    const literal = w["result"] ? `${fmt(w["result"])}${w["at"] ? ` at ${fmt(w["at"])}` : ""}` : "";
     // An existing row's result belongs to an earlier wake, so it follows the label rather than leads it.
-    lines.push(w.evidence === "existing-row"
-      ? `  wake: ${fmt(w.detail)}${literal ? ` (the row's earlier wake result: ${literal})` : ""}`
-      : w.maybeEarlier && literal
-        ? `  wake: ${fmt(w.detail)} (the row's recorded result, possibly an earlier wake's: ${literal})`
-        : `  wake: ${literal ? `${literal} — ` : ""}${fmt(w.detail)}`);
+    lines.push(w["evidence"] === "existing-row"
+      ? `  wake: ${fmt(w["detail"])}${literal ? ` (the row's earlier wake result: ${literal})` : ""}`
+      : w["maybeEarlier"] && literal
+        ? `  wake: ${fmt(w["detail"])} (the row's recorded result, possibly an earlier wake's: ${literal})`
+        : `  wake: ${literal ? `${literal} — ` : ""}${fmt(w["detail"])}`);
   }
-  if (isRow(r.createWarning)) lines.push(`  WARNING: ${typeof r.createWarning.message === "string" ? r.createWarning.message : JSON.stringify(r.createWarning)}`);
-  if (isRow(r.handoffAdvisory)) lines.push(`  advisory: ${typeof r.handoffAdvisory.message === "string" ? r.handoffAdvisory.message : JSON.stringify(r.handoffAdvisory)}`);
-  if (Array.isArray(r.advisories)) {
-    for (const a of r.advisories) lines.push(`  advisory: ${isRow(a) && typeof a.message === "string" ? a.message : JSON.stringify(a)}`);
+  if (isRow(r["createWarning"])) lines.push(`  WARNING: ${typeof r["createWarning"]["message"] === "string" ? r["createWarning"]["message"] : JSON.stringify(r["createWarning"])}`);
+  if (isRow(r["handoffAdvisory"])) lines.push(`  advisory: ${typeof r["handoffAdvisory"]["message"] === "string" ? r["handoffAdvisory"]["message"] : JSON.stringify(r["handoffAdvisory"])}`);
+  if (Array.isArray(r["advisories"])) {
+    for (const a of r["advisories"]) lines.push(`  advisory: ${isRow(a) && typeof a["message"] === "string" ? a["message"] : JSON.stringify(a)}`);
   }
-  if (r.persisted !== undefined) lines.push(`  persisted: ${fmt(r.persisted)}`);
-  if (r.delivery !== undefined) lines.push(`  delivery: ${JSON.stringify(r.delivery)}`);
+  if (r["persisted"] !== undefined) lines.push(`  persisted: ${fmt(r["persisted"])}`);
+  if (r["delivery"] !== undefined) lines.push(`  delivery: ${JSON.stringify(r["delivery"])}`);
   return lines;
 }
 
@@ -242,17 +242,17 @@ export function buildWriteReceipt(body: unknown, ctx: ReceiptContext): WriteRece
   if (!isRow(body)) return null;
   const wakes = STARTS_WAKE.has(ctx.verb);
   if (ctx.verb === "handoff" || ctx.verb === "handoff-and-complete") {
-    if (!isRow(body.closed) || !isRow(body.created)) return null;
-    const closed = rowReceipt(body.closed, ctx, false);
-    const created = rowReceipt(body.created, ctx, wakes);
-    const reads = [fullRead(String(body.closed.qitemId), ctx, false), fullRead(String(body.created.qitemId), ctx, true)];
+    if (!isRow(body["closed"]) || !isRow(body["created"])) return null;
+    const closed = rowReceipt(body["closed"], ctx, false);
+    const created = rowReceipt(body["created"], ctx, wakes);
+    const reads = [fullRead(String(body["closed"]["qitemId"]), ctx, false), fullRead(String(body["created"]["qitemId"]), ctx, true)];
     const commands = reads.map((r) => r.command);
     const extraTop = Object.keys(body).filter((k) => k !== "closed" && k !== "created" && k !== "advisories");
     const omitted = [...closed.omitted.map((p) => `closed.${p}`), ...created.omitted.map((p) => `created.${p}`), ...extraTop];
     const json: Row = {
       closed: closed.receipt,
       created: created.receipt,
-      ...(Array.isArray(body.advisories) ? { advisories: body.advisories } : {}),
+      ...(Array.isArray(body["advisories"]) ? { advisories: body["advisories"] } : {}),
       ...(ctx.remoteHost ? { host: ctx.remoteHost, ...(ctx.remoteHostUnconfirmed ? { hostUnconfirmed: true } : {}) } : {}),
       receipt: { omitted, fullCommands: commands, ...(reads[1]!.onHost ? { createdFullCommandOnHost: reads[1]!.onHost } : {}) },
     };
@@ -260,14 +260,14 @@ export function buildWriteReceipt(body: unknown, ctx: ReceiptContext): WriteRece
       ...rowLines("closed", closed.receipt),
       ...rowLines("created", created.receipt),
       ...(ctx.remoteHost ? [`  host: ${hostNote(ctx, "the new row")}`] : []),
-      ...(Array.isArray(body.advisories) ? body.advisories.map((a) => `advisory: ${isRow(a) && typeof a.message === "string" ? a.message : JSON.stringify(a)}`) : []),
+      ...(Array.isArray(body["advisories"]) ? body["advisories"].map((a) => `advisory: ${isRow(a) && typeof a["message"] === "string" ? a["message"] : JSON.stringify(a)}`) : []),
       footer(omitted, reads.map((r) => r.phrase), ctx.verb),
     ].join("\n");
     return { json, text };
   }
-  if (typeof body.qitemId !== "string") return null;
+  if (typeof body["qitemId"] !== "string") return null;
   const one = rowReceipt(body, ctx, wakes);
-  const read = fullRead(body.qitemId, ctx, true);
+  const read = fullRead(body["qitemId"], ctx, true);
   const json: Row = { ...one.receipt, ...(ctx.remoteHost ? { host: ctx.remoteHost, ...(ctx.remoteHostUnconfirmed ? { hostUnconfirmed: true } : {}) } : {}),
     receipt: { omitted: one.omitted, fullCommand: read.command, ...(read.onHost ? { fullCommandOnHost: read.onHost } : {}) } };
   const text = [

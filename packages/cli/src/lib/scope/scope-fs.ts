@@ -224,7 +224,7 @@ export function resolveMissionsRoot(opts: {
   // Which one named it matters for the refusal below: dropping --workspace does
   // not clear OPENRIG_WORK_ROOT, so the two need different remedies.
   const fromFlag = opts.override ?? null;
-  const fromOverride = fromFlag ?? process.env.OPENRIG_WORK_ROOT;
+  const fromOverride = fromFlag ?? process.env["OPENRIG_WORK_ROOT"];
   if (fromOverride) {
     const candidate = path.isAbsolute(fromOverride) ? fromOverride : path.resolve(cwd, fromOverride);
     const missions = path.join(candidate, "missions");
@@ -347,14 +347,14 @@ function countActiveSliceDirs(dir: string): number {
     .filter((e) => e.isDirectory() && SLICE_DIRNAME_RE.test(e.name))
     .filter((e) => {
       const node = resolveNodeFile(path.join(dir, e.name));
-      const status = node ? readFrontmatter(node).status : undefined;
+      const status = node ? readFrontmatter(node)["status"] : undefined;
       return sliceStatusIsActive(typeof status === "string" ? status : null);
     })
     .length;
 }
 
 function pickIdFromFrontmatter(fm: Record<string, unknown>): string | null {
-  const candidate = fm.id ?? fm.dotId;
+  const candidate = fm["id"] ?? fm["dotId"];
   return typeof candidate === "string" && candidate.length > 0 ? candidate : null;
 }
 
@@ -444,11 +444,11 @@ export function buildMissionDependencyGraph(mission: MissionInfo): MissionDepend
   const all = listSlices(mission, "all");
   const activePaths = new Set(listSlices(mission, "active").map((slice) => slice.absPath));
   return deriveMissionDependencyGraph({
-    mission: { id: mission.id, name: mission.name, dependsOn: mission.frontmatter.depends_on },
+    mission: { id: mission.id, name: mission.name, dependsOn: mission.frontmatter["depends_on"] },
     slices: all.map((slice) => ({
       id: slice.id,
       name: slice.name,
-      dependsOn: slice.frontmatter.depends_on,
+      dependsOn: slice.frontmatter["depends_on"],
       active: activePaths.has(slice.absPath),
     })),
   });
@@ -462,7 +462,7 @@ function buildSliceInfo(mission: MissionInfo, sliceRoot: string, dirName: string
   const readmePath = resolveNodeFile(absPath);
   const frontmatter = readmePath ? readFrontmatter(readmePath) : {};
   const id = pickIdFromFrontmatter(frontmatter);
-  const status = typeof frontmatter.status === "string" ? frontmatter.status.toLowerCase() : null;
+  const status = typeof frontmatter["status"] === "string" ? frontmatter["status"].toLowerCase() : null;
   return {
     name: dirName,
     absPath,

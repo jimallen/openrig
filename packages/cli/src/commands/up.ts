@@ -204,7 +204,7 @@ release rather than from the repository.
           }
           if (isDaemonResponseError(imported.res)) {
             if (opts.json) console.log(JSON.stringify(imported.res.data)); else {
-              console.error(imported.res.data.error ?? "Create failed");
+              console.error(imported.res.data["error"] ?? "Create failed");
               printRefusalHint(imported.res.data);
             }
             process.exitCode = 2; return;
@@ -248,18 +248,18 @@ release rather than from the repository.
           if (opts.json) console.log(JSON.stringify(data));
           else {
             for (const line of bundleIdentityLines(data)) console.log(line);
-            const installedStatus = typeof installed.data.status === "string" ? installed.data.status : (isDaemonResponseError(installed) ? "not attempted" : "unknown");
+            const installedStatus = typeof installed.data["status"] === "string" ? installed.data["status"] : (isDaemonResponseError(installed) ? "not attempted" : "unknown");
             console.log(`Status: ${installedStatus}`);
             for (const line of startupAttentionSummary(installed.data)) console.log(line);
-            if (typeof installed.data.rigId === "string" && installed.data.rigId) console.log(`Rig: ${installed.data.rigId}`);
+            if (typeof installed.data["rigId"] === "string" && installed.data["rigId"]) console.log(`Rig: ${installed.data["rigId"]}`);
             for (const line of bundleRoutingSummary(installed.data)) console.log(line);
-            for (const warning of (installed.data.warnings as string[] | undefined) ?? []) console.warn(warning);
+            for (const warning of (installed.data["warnings"] as string[] | undefined) ?? []) console.warn(warning);
             if (isDaemonResponseError(installed)) {
               console.error(bundleInstallError(installed.data, false));
               printRefusalHint(installed.data);
             }
           }
-          if (isDaemonResponseError(installed) || ["failed", "partial", "partially_restored", "not_attempted"].includes(String(installed.data.status ?? installed.data.rigResult))) process.exitCode = installed.status === 409 ? 1 : 2;
+          if (isDaemonResponseError(installed) || ["failed", "partial", "partially_restored", "not_attempted"].includes(String(installed.data["status"] ?? installed.data["rigResult"]))) process.exitCode = installed.status === 409 ? 1 : 2;
         } catch (err) { printBundleLinkError(err, opts.json); }
         return;
       }

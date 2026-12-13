@@ -201,7 +201,7 @@ export function workspaceCommand(depsOverride?: WorkspaceDeps): Command {
         // --workspace override pattern: read the env at request
         // time and forward as a per-request overlay; the daemon
         // route applies it to check #3 with source="env".
-        const cliAllowlistEnv = process.env.OPENRIG_FILES_ALLOWLIST;
+        const cliAllowlistEnv = process.env["OPENRIG_FILES_ALLOWLIST"];
         if (typeof cliAllowlistEnv === "string" && cliAllowlistEnv.length > 0) {
           requestBody.filesAllowlistOverride = cliAllowlistEnv;
         }

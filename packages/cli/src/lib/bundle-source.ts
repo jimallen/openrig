@@ -255,7 +255,7 @@ export function authoredCompatibility(folder: string): Record<string, string> {
   const file = path.join(folder, "bundle.yaml");
   if (!existsSync(file)) return {};
   const raw = parseYaml(readFileSync(file, "utf8")) as Record<string, unknown> | null;
-  const value = raw?.compatibility;
+  const value = raw?.["compatibility"];
   if (value === undefined) return {};
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("bundle.yaml compatibility must be an object.");
   const result: Record<string, string> = {};
@@ -270,14 +270,14 @@ export function authoredCompatibility(folder: string): Record<string, string> {
 
 export function bundleIdentityLines(data: Record<string, unknown>): string[] {
   const lines: string[] = [];
-  const source = data.source as BundleSource | undefined;
+  const source = data["source"] as BundleSource | undefined;
   if (source) lines.push(`Source: ${source.canonicalUrl}`, `Commit: ${source.resolvedCommit}`);
-  if (typeof data.configurationId === "string") lines.push(`Configuration: ${data.configurationId}`);
-  const digest = data.packageDigest as { value?: string; coverage?: string } | undefined;
+  if (typeof data["configurationId"] === "string") lines.push(`Configuration: ${data["configurationId"]}`);
+  const digest = data["packageDigest"] as { value?: string; coverage?: string } | undefined;
   if (digest?.value) lines.push(`Package SHA-256: ${digest.value}`, `Coverage: ${digest.coverage}; packaged files only; excludes bundle.yaml, ignored junk and file modes; not host-resolved resources or execution.`);
-  const assembler = data.assembler as { openrigVersion?: string; commit?: string } | undefined;
+  const assembler = data["assembler"] as { openrigVersion?: string; commit?: string } | undefined;
   if (assembler?.openrigVersion) lines.push(`Assembler: OpenRig ${assembler.openrigVersion}${assembler.commit ? ` (${assembler.commit})` : ""}`);
-  if (typeof data.archiveHash === "string") lines.push(`Archive SHA-256: ${data.archiveHash}`);
+  if (typeof data["archiveHash"] === "string") lines.push(`Archive SHA-256: ${data["archiveHash"]}`);
   return lines;
 }
 
@@ -322,8 +322,8 @@ export async function importGitHubBundle(input: string, deps: StatusDeps, opts: 
   let compatibility: Record<string, string>;
   try {
     compatibility = authoredCompatibility(folder);
-    if (opts.minDaemonVersion) compatibility.minDaemonVersion = opts.minDaemonVersion;
-    if (opts.minCliVersion) compatibility.minCliVersion = opts.minCliVersion;
+    if (opts.minDaemonVersion) compatibility["minDaemonVersion"] = opts.minDaemonVersion;
+    if (opts.minCliVersion) compatibility["minCliVersion"] = opts.minCliVersion;
     if (opts.preset !== undefined || (opts.seat?.length ?? 0) > 0 || opts.runtime !== undefined) {
       const declared = readDeclaredConfigurations(folder);
       if (!declared) throw new ConfigurationError("This bundle has no configurations.yaml; build it as authored or choose a bundle with declared configurations.");
@@ -368,8 +368,8 @@ export async function importGitHubBundle(input: string, deps: StatusDeps, opts: 
   if (isGuidedRedirect(res) || refusalHintLine(decodeRefusalPayload(res.data)) !== null) {
     return { client, bundlePath, res };
   }
-  if (res.status < 400 && (!(res.data.packageDigest as { value?: unknown } | undefined)?.value
-    || (res.data.source as BundleSource | undefined)?.resolvedCommit !== prepared.source.resolvedCommit)) {
+  if (res.status < 400 && (!(res.data["packageDigest"] as { value?: unknown } | undefined)?.value
+    || (res.data["source"] as BundleSource | undefined)?.resolvedCommit !== prepared.source.resolvedCommit)) {
     throw new Error(`The daemon did not return bundle source/digest evidence. Update the local daemon before importing links. The created archive is retained at ${bundlePath}; no install was requested.`);
   }
   writeFileSync(path.join(path.dirname(prepared.receiptPath), "build.json"), JSON.stringify({ ...res.data, bundlePath }, null, 2) + "\n");

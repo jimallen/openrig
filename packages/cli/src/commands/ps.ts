@@ -752,7 +752,7 @@ export function compactNodeProjection(nodes: NodeEntry[]): Array<Record<string, 
       // null (not absent) when the daemon predates the field.
       nodeId: n.nodeId ?? null,
       seatCredentialReady: n.seatCredentialReady ?? null,
-      ...(n.personaRelease ? { personaRelease: n.personaRelease } : {}),
+      ...(n["personaRelease"] ? { personaRelease: n["personaRelease"] } : {}),
       ...(n.conversationSize ? { conversationSize: n.conversationSize } : {}),
       canonicalSessionName: n.canonicalSessionName,
       // Slice 13 fix 2 — host attribution rides the compact projection too; a
@@ -790,19 +790,19 @@ export function compactNodeProjection(nodes: NodeEntry[]): Array<Record<string, 
       // else null (documented FR-4 fallback — not a fabricated timestamp).
       lastActivity: n.agentActivity?.sampledAt ?? n.startupCompletedAt ?? null,
     };
-    if (n.intentionallyStopped !== undefined) compact.intentionallyStopped = n.intentionallyStopped;
+    if (n.intentionallyStopped !== undefined) compact["intentionallyStopped"] = n.intentionallyStopped;
     // OF-267 — only where it explains a silent seat (busy, or an open turn the hooks cannot confirm): the compact projection is held to
     // a token budget (ps-compact.test.ts) and idle / unknown postures are what agentActivity already says. --full and --fields carry it whole.
-    if (postureNote(n)) compact.seatPosture = n.seatPosture;
-    if (heldNote(n)) compact.heldMessages = n.heldMessages;
+    if (postureNote(n)) compact["seatPosture"] = n.seatPosture;
+    if (heldNote(n)) compact["heldMessages"] = n.heldMessages;
     // OF-286 — a seat looping on model errors keeps its ACTIVITY (it is still working); the loop is its own field.
-    if (n.modelErrorLoop) compact.modelErrorLoop = n.modelErrorLoop;
+    if (n.modelErrorLoop) compact["modelErrorLoop"] = n.modelErrorLoop;
     // held/attention reason (short) when present.
-    if (n.heldReason) compact.heldReason = n.heldReason;
+    if (n.heldReason) compact["heldReason"] = n.heldReason;
     // kox5 F1 re-review: only a failed restart (a seat whose last restart worked says nothing new); --full and --fields carry any.
-    if (restartFailed(n)) compact.lastRestart = n.lastRestart;
+    if (restartFailed(n)) compact["lastRestart"] = n.lastRestart;
     if (attention && n.latestError) {
-      compact.latestError = n.latestError;
+      compact["latestError"] = n.latestError;
     }
     return compact;
   });
@@ -1144,7 +1144,7 @@ Exit codes:
             totalRigs: filtered.length,
             truncated,
           };
-          if (truncated) envelope.hint = "rig ps --full --json";
+          if (truncated) envelope["hint"] = "rig ps --full --json";
           console.log(JSON.stringify(envelope));
         } else {
           console.log(JSON.stringify(projected));
@@ -1342,8 +1342,8 @@ async function handleNodes(
         totalNodes: filtered.length,
         truncated: limitTruncated,
       };
-      if (limitTruncated) envelope.hint = "rig ps --nodes --full --json";
-      if (scope) envelope.scope = scope;
+      if (limitTruncated) envelope["hint"] = "rig ps --nodes --full --json";
+      if (scope) envelope["scope"] = scope;
       console.log(JSON.stringify(envelope));
     } else {
       console.log(JSON.stringify(projected));
@@ -1424,8 +1424,8 @@ async function handleNodes(
       const size = n.conversationSize;
       console.log(`Conversation (${n.canonicalSessionName ?? n.logicalId}): ${size.state === "known" ? `${size.bytes} bytes` : `unknown: ${size.reason}`}`);
     }
-    if (n.personaRelease && typeof n.personaRelease === "object" && "state" in n.personaRelease) {
-      const persona = n.personaRelease as { state: string; reason?: string };
+    if (n["personaRelease"] && typeof n["personaRelease"] === "object" && "state" in n["personaRelease"]) {
+      const persona = n["personaRelease"] as { state: string; reason?: string };
       console.log(`Persona (${n.canonicalSessionName ?? n.logicalId}): ${persona.state}${persona.reason ? `: ${persona.reason}` : ""}`);
     }
     const restart = restartFailed(n);

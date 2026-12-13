@@ -16,9 +16,9 @@ export function withheldBodiesIn(body: unknown): { rows: number; seats: string[]
   let rows = 0;
   if (!Array.isArray(body)) return { rows, seats };
   for (const row of body) {
-    if (!isRecord(row) || !isRecord(row.bodyWithheld)) continue;
+    if (!isRecord(row) || !isRecord(row["bodyWithheld"])) continue;
     rows += 1;
-    const seat = row.bodyWithheld.shownOnlyTo;
+    const seat = row["bodyWithheld"]["shownOnlyTo"];
     const name = typeof seat === "string" && seat.length > 0 ? seat : "(an unnamed seat)";
     if (!seats.includes(name)) seats.push(name);
   }

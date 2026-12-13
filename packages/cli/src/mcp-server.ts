@@ -57,7 +57,7 @@ function mapResult(
   const data = res.data as Record<string, unknown>;
 
   // Level 2: In-body error/errors fields
-  if (data.error || (Array.isArray(data.errors) && data.errors.length > 0)) {
+  if (data["error"] || (Array.isArray(data["errors"]) && data["errors"].length > 0)) {
     return { content: [{ type: "text", text }], isError: true };
   }
 
@@ -239,8 +239,8 @@ export function createMcpServer(client: DaemonClient): McpServer {
         const res = await client.post("/api/bundles/inspect", { bundlePath });
         return mapResult(res, (data) => {
           // Structural failure: digest invalid or integrity check failed
-          if (data.digestValid === false) return true;
-          const integrity = data.integrityResult as { passed?: boolean } | undefined;
+          if (data["digestValid"] === false) return true;
+          const integrity = data["integrityResult"] as { passed?: boolean } | undefined;
           if (integrity && integrity.passed === false) return true;
           return false;
         });
@@ -357,7 +357,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
     },
     async ({ session, rig, pod, lines }) => {
       try {
-        const body: Record<string, unknown> = {};
+        const body: { session?: string; rig?: string; pod?: string; lines?: number } = {};
         if (session) body.session = session;
         if (rig) body.rig = rig;
         if (pod) body.pod = pod;

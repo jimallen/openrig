@@ -66,14 +66,14 @@ export function localRead(request: LocalRequest): LocalReading {
   const codexDefault = path.join(userHome, ".codex");
   const claudeDefault = path.join(userHome, ".claude");
   // An explicitly empty Pi override is not the same as an absent setting: do not silently lose it.
-  if (process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR !== undefined) placed("OPENRIG_PI_OPERATOR_LOGIN_DIR", process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR);
+  if (process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"] !== undefined) placed("OPENRIG_PI_OPERATOR_LOGIN_DIR", process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"]);
   const piDir = config.pi.operatorLoginDir ? placed("pi.operator_login_dir", config.pi.operatorLoginDir) : null;
   const userPaths = userLoginPaths({ userHome,
     codexHomes: [override("CODEX_HOME", codexDefault), codexDefault],
     claudeHomes: [override("CLAUDE_CONFIG_DIR", claudeDefault), claudeDefault],
     piOperatorLoginDir: piDir,
-    piRuntimeAgentDir: process.env.PI_CODING_AGENT_DIR,
-    xdgConfigHome: process.env.XDG_CONFIG_HOME,
+    piRuntimeAgentDir: process.env["PI_CODING_AGENT_DIR"],
+    xdgConfigHome: process.env["XDG_CONFIG_HOME"],
   });
   const userSafety = PathSafety.fromRaw(config.files.allowlist, io.reader, userPaths, {
     refusalMessage: "The path is a protected user login file and is not served.",

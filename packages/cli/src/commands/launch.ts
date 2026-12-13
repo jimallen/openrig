@@ -101,8 +101,8 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           const { parse } = await import("yaml");
           const parsed: unknown = parse(readFileSync(opts.retryStartupFrom, "utf8"));
           const parsedObj = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
-          const member = parsedObj && "member" in parsedObj && parsedObj.member !== undefined ? parsedObj.member : parsed;
-          if (!member || typeof member !== "object" || Array.isArray(member) || parsedObj?.edges || (member as Record<string, unknown>).edges) throw new Error("Supply a single member fragment without edges; retry preserves existing topology.");
+          const member = parsedObj && "member" in parsedObj && parsedObj["member"] !== undefined ? parsedObj["member"] : parsed;
+          if (!member || typeof member !== "object" || Array.isArray(member) || parsedObj?.["edges"] || (member as Record<string, unknown>)["edges"]) throw new Error("Supply a single member fragment without edges; retry preserves existing topology.");
           retryBody = { retryStartupFrom: { member: member as Record<string, unknown>, rigRoot: opts.rigRoot } };
         } catch (error) {
           console.error(`Cannot read retry member: ${(error as Error).message}`);
@@ -346,8 +346,8 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           console.error(`Failed (liveness unknown): ${res.data.failedTargets.map((n) => n.logicalId).join(", ")}`);
           process.exitCode = 1;
         }
-        if ((res.data as Record<string, unknown>).unmatchedIds && ((res.data as Record<string, unknown>).unmatchedIds as string[]).length > 0) {
-          console.error(`Unmatched seats (not found): ${((res.data as Record<string, unknown>).unmatchedIds as string[]).join(", ")}`);
+        if ((res.data as Record<string, unknown>)["unmatchedIds"] && ((res.data as Record<string, unknown>)["unmatchedIds"] as string[]).length > 0) {
+          console.error(`Unmatched seats (not found): ${((res.data as Record<string, unknown>)["unmatchedIds"] as string[]).join(", ")}`);
           process.exitCode = 1;
         }
         return;
@@ -370,7 +370,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
       }
 
       const body: Record<string, unknown> = retryBody ?? {};
-      if (opts.snapshotId) body.snapshotId = opts.snapshotId;
+      if (opts.snapshotId) body["snapshotId"] = opts.snapshotId;
 
       const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}/launch`, body, false);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;

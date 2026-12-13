@@ -94,8 +94,8 @@ function toolResultText(content: unknown): string {
       parts.push(part);
     } else if (part && typeof part === "object") {
       const p = part as Record<string, unknown>;
-      if (p.type === "text" && typeof p.text === "string") {
-        parts.push(p.text);
+      if (p["type"] === "text" && typeof p["text"] === "string") {
+        parts.push(p["text"]);
       }
     }
   }
@@ -106,7 +106,7 @@ function walkClaudeContent(message: unknown): ContentWalkResult {
   const out: ContentWalkResult = { text: "", toolUseCount: 0, toolResultCount: 0, toolPaths: [] };
   if (!message || typeof message !== "object") return out;
   const obj = message as Record<string, unknown>;
-  const content = obj.content;
+  const content = obj["content"];
   if (typeof content === "string") {
     out.text = content;
     return out;
@@ -121,10 +121,10 @@ function walkClaudeContent(message: unknown): ContentWalkResult {
     }
     if (!part || typeof part !== "object") continue;
     const p = part as Record<string, unknown>;
-    const partType = typeof p.type === "string" ? p.type : "";
+    const partType = typeof p["type"] === "string" ? p["type"] : "";
 
-    if (partType === "text" && typeof p.text === "string") {
-      textParts.push(p.text);
+    if (partType === "text" && typeof p["text"] === "string") {
+      textParts.push(p["text"]);
       continue;
     }
 
@@ -132,7 +132,7 @@ function walkClaudeContent(message: unknown): ContentWalkResult {
       out.toolUseCount += 1;
       // Extract paths from the tool_use input. Mirrors the Codex parser's
       // tool-call path-inventory behavior at codex-jsonl-parser.ts.
-      const input = p.input;
+      const input = p["input"];
       const inputStr = typeof input === "string" ? input : JSON.stringify(input ?? {});
       out.toolPaths.push(inputStr);
       continue;
@@ -142,7 +142,7 @@ function walkClaudeContent(message: unknown): ContentWalkResult {
       out.toolResultCount += 1;
       // tool_result.content can be string OR array; both extract a flat
       // text body for path scanning.
-      const resultText = toolResultText(p.content);
+      const resultText = toolResultText(p["content"]);
       out.toolPaths.push(resultText);
       continue;
     }

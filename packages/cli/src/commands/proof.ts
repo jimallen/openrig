@@ -133,7 +133,7 @@ checkboxes do not accept an item under the selected proof policy.
   cmd.option("--workspace <path>", "Capture/add only: override workspace root; show/judge use the selected daemon workspace");
 
   const client = () => {
-    if (cmd.opts().workspace) throw new Error("--workspace applies to proof add. Select the judgment daemon using OPENRIG_URL; proof show reports its scope basis.");
+    if (cmd.opts()["workspace"]) throw new Error("--workspace applies to proof add. Select the judgment daemon using OPENRIG_URL; proof show reports its scope basis.");
     return new DaemonClient();
   };
   const response = (r: { status: number; data: unknown }): Record<string, unknown> => {
@@ -144,8 +144,8 @@ checkboxes do not accept an item under the selected proof policy.
       throw new Error([formatHumanRefusal(payload, r.status), ...hints].join("\n"));
     }
     if (isDaemonResponseError(r)) {
-      const errVal = typeof data.error === "string" ? data.error : r.status;
-      const msgVal = typeof data.message === "string" ? data.message : "Read the named source and retry";
+      const errVal = typeof data["error"] === "string" ? data["error"] : r.status;
+      const msgVal = typeof data["message"] === "string" ? data["message"] : "Read the named source and retry";
       throw new Error(`${errVal}: ${msgVal}`);
     }
     return data;
@@ -195,18 +195,18 @@ checkboxes do not accept an item under the selected proof policy.
         const viewRes = await c.get(`/api/proof?${query.toString()}`);
         if (opts.json && printJsonRefusal(viewRes.data)) return;
         const view = response(viewRes);
-        const items = view.items as Array<{ id: string; text: string; index: number; revision: string; judgment: { id: string } | null }> | undefined;
+        const items = view["items"] as Array<{ id: string; text: string; index: number; revision: string; judgment: { id: string } | null }> | undefined;
         const item = selector ? items?.find(i => i.id === selector || i.text === selector || String(i.index) === selector) : items?.length === 1 ? items[0] : undefined;
         if (!item) throw new Error("Select one current item with scope#item; rig proof show lists IDs, text and indices");
         const subjectAt = opts.subject?.indexOf(":") ?? -1;
         if (opts.subject && subjectAt < 1) throw new Error("--subject must be kind:ref");
         const body = { scope, item: item.id, verdict: opts.verdict, reason: opts.reason,
-          ...(refs.length ? { evidence: refs, expectedEvidence: view.preparedEvidence } : {}),
+          ...(refs.length ? { evidence: refs, expectedEvidence: view["preparedEvidence"] } : {}),
           ...(opts.subject ? { subject: { kind: opts.subject.slice(0, subjectAt), ref: opts.subject.slice(subjectAt + 1), ...(opts.comparison ? { comparison: opts.comparison } : {}) } } : {}),
           expectedRevision: opts.revision ?? item.revision, expectedPrevious: item.judgment?.id ?? null,
           operationId: opts.operationId, replace: opts.replace === true, ...(opts.project ? { project: opts.project } : {}),
           // Pin the project root the prepared read resolved; the daemon refuses (409 project_changed) if it moved.
-          ...((view.project as { root?: string } | undefined)?.root ? { projectRoot: (view.project as { root: string }).root } : {}) };
+          ...((view["project"] as { root?: string } | undefined)?.root ? { projectRoot: (view["project"] as { root: string }).root } : {}) };
         const judgeRes = await c.post("/api/proof/judge", body);
         if (opts.json && printJsonRefusal(judgeRes.data)) return;
         const result = response(judgeRes);

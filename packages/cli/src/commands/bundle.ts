@@ -32,18 +32,18 @@ export function getCliVersion(): string {
 
 /** Keep the daemon's messages readable in human output; JSON retains the original body. */
 export function bundleInstallError(data: Record<string, unknown>, includeWarnings = true): string {
-  const error = data.error ?? data.errors ?? "Install failed";
+  const error = data["error"] ?? data["errors"] ?? "Install failed";
   const lines = (Array.isArray(error) ? error : [error]).map(String);
-  if (typeof data.detail === "string") lines.push(data.detail);
-  for (const conflict of Array.isArray(data.conflicts) ? (data.conflicts as unknown[]) : []) {
+  if (typeof data["detail"] === "string") lines.push(data["detail"]);
+  for (const conflict of Array.isArray(data["conflicts"]) ? (data["conflicts"] as unknown[]) : []) {
     if (conflict && typeof conflict === "object" && "description" in conflict && typeof conflict.description === "string") {
       lines.push(conflict.description);
     }
   }
-  for (const resolution of Array.isArray(data.resolutions) ? data.resolutions : []) {
+  for (const resolution of Array.isArray(data["resolutions"]) ? data["resolutions"] : []) {
     if (typeof resolution === "string") lines.push(resolution);
   }
-  for (const warning of includeWarnings && Array.isArray(data.warnings) ? data.warnings : []) {
+  for (const warning of includeWarnings && Array.isArray(data["warnings"]) ? data["warnings"] : []) {
     if (typeof warning === "string") lines.push(`Warning: ${warning}`);
   }
   return [...new Set(lines)].join("\n");
@@ -56,11 +56,11 @@ export function bundleInstallError(data: Record<string, unknown>, includeWarning
  * Daemon adds daemonVersion server-side.
  */
 function buildClientProvenance(notes: string | undefined): Record<string, string> {
-  const out: Record<string, string> = {
+  const out: { sourceHost: string; cliVersion: string; authorSession?: string; notes?: string } = {
     sourceHost: os.hostname(),
     cliVersion: getCliVersion(),
   };
-  const session = process.env.OPENRIG_SESSION_NAME;
+  const session = process.env["OPENRIG_SESSION_NAME"];
   if (typeof session === "string" && session.length > 0) out.authorSession = session;
   if (typeof notes === "string" && notes.length > 0) out.notes = notes;
   return out;
@@ -122,13 +122,13 @@ release rather than from the repository.
           if (handleBundleGuidedRefusal(res, Boolean(opts.json))) return;
           if (opts.json) console.log(JSON.stringify(res.data));
           else if (isDaemonResponseError(res)) {
-            console.error(res.data.error ?? "Create failed");
+            console.error(res.data["error"] ?? "Create failed");
             printRefusalHint(res.data);
           }
           else {
             console.log(`Bundle created: ${opts.output}`);
             for (const line of bundleIdentityLines(res.data)) console.log(line);
-            if (res.data.warning) console.warn(res.data.warning);
+            if (res.data["warning"]) console.warn(res.data["warning"]);
           }
           if (isDaemonResponseError(res)) process.exitCode = 2;
         } catch (err) { printBundleLinkError(err, opts.json); }
@@ -140,8 +140,8 @@ release rather than from the repository.
       // Item 2 / slice-05: build compatibility from operator flags. Only included
       // in the request body when at least one of the two flags is set.
       const compatibility: Record<string, string> = {};
-      if (opts.minDaemonVersion) compatibility.minDaemonVersion = opts.minDaemonVersion;
-      if (opts.minCliVersion) compatibility.minCliVersion = opts.minCliVersion;
+      if (opts.minDaemonVersion) compatibility["minDaemonVersion"] = opts.minDaemonVersion;
+      if (opts.minCliVersion) compatibility["minCliVersion"] = opts.minCliVersion;
       const hasCompatibility = Object.keys(compatibility).length > 0;
 
       // QA-20260601 A1 repair (banked banked-create-install-long-running):
@@ -267,7 +267,7 @@ release rather than from the repository.
         if (handleBundleGuidedRefusal(imported.res, Boolean(opts.json))) return;
         if (isDaemonResponseError(imported.res)) {
           if (opts.json) console.log(JSON.stringify(imported.res.data));
-          else { console.error(imported.res.data.error ?? "Create failed"); printRefusalHint(imported.res.data); }
+          else { console.error(imported.res.data["error"] ?? "Create failed"); printRefusalHint(imported.res.data); }
           process.exitCode = 2; return;
         }
         bundlePath = imported.bundlePath;
@@ -335,7 +335,7 @@ release rather than from the repository.
         if (handleBundleGuidedRefusal(imported.res, Boolean(opts.json))) return;
         if (isDaemonResponseError(imported.res)) {
           if (opts.json) console.log(JSON.stringify(imported.res.data));
-          else { console.error(imported.res.data.error ?? "Create failed"); printRefusalHint(imported.res.data); }
+          else { console.error(imported.res.data["error"] ?? "Create failed"); printRefusalHint(imported.res.data); }
           process.exitCode = 2; return;
         }
         bundlePath = imported.bundlePath;
@@ -396,7 +396,7 @@ release rather than from the repository.
         const { source, configurationId, packageDigest, archiveHash, assembler } = imported.res.data;
         res.data = { ...res.data, source, configurationId, packageDigest, archiveHash, assembler };
       }
-      if (imported && ["failed", "partial", "partially_restored", "not_attempted"].includes(String(res.data.status ?? res.data.rigResult))) process.exitCode = 2;
+      if (imported && ["failed", "partial", "partially_restored", "not_attempted"].includes(String(res.data["status"] ?? res.data["rigResult"]))) process.exitCode = 2;
       if (behaviour) res.data = { ...res.data, behaviour };
 
 

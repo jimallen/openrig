@@ -33,24 +33,24 @@ export interface RosterInventory {
 const object = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown): string | null => typeof v === "string" && v.trim() ? v : null;
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => text(x) !== null);
-const reference = (v: unknown): v is Row & Reference => object(v) && text(v.seat) !== null && text(v.host) !== null;
+const reference = (v: unknown): v is Row & Reference => object(v) && text(v["seat"]) !== null && text(v["host"]) !== null;
 
 /** Select authored fields only: a file cannot supply runtime or observed-model facts. */
 export function parseRoster(value: unknown): Roster {
-  if (!object(value) || value.version !== 1 || !reference(value.curator) ||
-      ![value.id, value.name, value.purpose, value.updated_at].every(v => text(v) !== null) || !Array.isArray(value.members)) {
+  if (!object(value) || value["version"] !== 1 || !reference(value["curator"]) ||
+      ![value["id"], value["name"], value["purpose"], value["updated_at"]].every(v => text(v) !== null) || !Array.isArray(value["members"])) {
     throw new Error("Expected a version 1 roster with id, name, purpose, curator, updated_at and members");
   }
-  const members = value.members.map((m): RosterMember => {
-    if (!reference(m) || !object(m) || !strings(m.capabilities) || !strings(m.engagement) ||
-        text(m.use_when) === null || text(m.why) === null || (m.caveat !== undefined && typeof m.caveat !== "string")) {
+  const members = value["members"].map((m): RosterMember => {
+    if (!reference(m) || !object(m) || !strings(m["capabilities"]) || !strings(m["engagement"]) ||
+        text(m["use_when"]) === null || text(m["why"]) === null || (m["caveat"] !== undefined && typeof m["caveat"] !== "string")) {
       throw new Error("Each member needs seat, host, capabilities, engagement, use_when and why (optional caveat)");
     }
-    return { seat: m.seat, host: m.host, capabilities: m.capabilities, engagement: m.engagement,
-      use_when: m.use_when as string, why: m.why as string, ...(m.caveat === undefined ? {} : { caveat: m.caveat }) };
+    return { seat: m.seat, host: m.host, capabilities: m["capabilities"], engagement: m["engagement"],
+      use_when: m["use_when"] as string, why: m["why"] as string, ...(m["caveat"] === undefined ? {} : { caveat: m["caveat"] }) };
   });
-  return { version: 1, id: value.id as string, name: value.name as string, purpose: value.purpose as string,
-    curator: { seat: value.curator.seat, host: value.curator.host }, updated_at: value.updated_at as string, members };
+  return { version: 1, id: value["id"] as string, name: value["name"] as string, purpose: value["purpose"] as string,
+    curator: { seat: value["curator"].seat, host: value["curator"].host }, updated_at: value["updated_at"] as string, members };
 }
 
 export function readRosters(folder: string): { rosters: Roster[]; warnings: string[] } {
@@ -98,11 +98,11 @@ export async function readRosterInventory(opts: { stopOnRefusal?: boolean } = {}
     }
     try {
       const data: unknown = JSON.parse(result.stdout);
-      const entries = Array.isArray(data) ? data : object(data) ? data.entries ?? data.items : null;
+      const entries = Array.isArray(data) ? data : object(data) ? data["entries"] ?? data["items"] : null;
       if (!Array.isArray(entries)) throw new Error("ps returned no node array");
       nodes.push(...entries.filter(object));
       sources.push({ scope, status: result.error || result.stderr.trim() ? "partial" : "ok",
-        ...(object(data) && Array.isArray(data.hosts) ? { hosts: data.hosts } : {}),
+        ...(object(data) && Array.isArray(data["hosts"]) ? { hosts: data["hosts"] } : {}),
         ...(result.stderr.trim() ? { warning: result.stderr.trim() } : {}),
         ...(result.error ? { error: result.error.message } : {}) });
     } catch (error) {
@@ -120,23 +120,23 @@ export interface RosterLiveObservation {
 export type EnrichedRosterMember = RosterMember & { live: RosterLiveObservation };
 
 export function enrichRosterMember(member: RosterMember, inventory: RosterInventory): EnrichedRosterMember {
-  const matches = inventory.nodes.filter(n => n.hostSelfId === member.host && n.canonicalSessionName === member.seat);
+  const matches = inventory.nodes.filter(n => n["hostSelfId"] === member.host && n["canonicalSessionName"] === member.seat);
   // Two aliases can query the same host. Collapse repeated identical identity/configuration,
   // but leave conflicting identities or values ambiguous rather than choosing a route's answer.
-  const identities = new Set(matches.map(n => JSON.stringify([n.rigId, n.logicalId, n.runtime, n.model, n.sessionStatus])));
+  const identities = new Set(matches.map(n => JSON.stringify([n["rigId"], n["logicalId"], n["runtime"], n["model"], n["sessionStatus"]])));
   const node = identities.size === 1 ? matches[0] : undefined;
-  const sessionStatus = node ? text(node.sessionStatus) : null;
+  const sessionStatus = node ? text(node["sessionStatus"]) : null;
   const current = sessionStatus === "running";
-  const activity = current && object(node?.agentActivity) ? node.agentActivity : null;
+  const activity = current && object(node?.["agentActivity"]) ? node["agentActivity"] : null;
   return { ...member, live: {
     status: !node ? "unknown" : current ? "reported" : "stale",
     reason: !node ? (matches.length ? "Conflicting node observations" : "No exact hostSelfId and seat match; check observation gaps")
       : current ? "Registry and activity report; not native model verification" : "Seat is not reported running; current runtime and model are unknown",
-    runtime: current ? text(node?.runtime) : null,
-    configuredModel: current ? text(node?.model) : null,
+    runtime: current ? text(node?.["runtime"]) : null,
+    configuredModel: current ? text(node?.["model"]) : null,
     observedModel: null,
     sessionStatus,
-    agentActivity: { state: text(activity?.state) ?? "unknown", reason: text(activity?.reason), sampledAt: text(activity?.sampledAt) },
+    agentActivity: { state: text(activity?.["state"]) ?? "unknown", reason: text(activity?.["reason"]), sampledAt: text(activity?.["sampledAt"]) },
   } };
 }
 
@@ -185,15 +185,15 @@ export function rosterCommand(deps: Deps = {}): Command {
       }
       if (opts.json) console.log(JSON.stringify(result));
       else {
-        if (result.error) console.error(result.error);
-        else if (verb === "list") for (const r of result.rosters as Array<Roster & { memberCount: number }>)
+        if (result["error"]) console.error(result["error"]);
+        else if (verb === "list") for (const r of result["rosters"] as Array<Roster & { memberCount: number }>)
           console.log(`${r.id} — ${r.purpose}\n  Curator: ${r.curator.seat} (${r.curator.host}); ${r.memberCount} members`);
         else {
-          const members = (verb === "show" ? (result.roster as Row).members : result.matches) as Array<ReturnType<typeof enrichRosterMember> & { roster?: { id: string } }>;
-          if (verb === "show") { const r = result.roster as Roster; console.log(`${r.name} — ${r.purpose}\nCurator: ${r.curator.seat} (${r.curator.host})`); }
+          const members = (verb === "show" ? (result["roster"] as Row)["members"] : result["matches"]) as Array<ReturnType<typeof enrichRosterMember> & { roster?: { id: string } }>;
+          if (verb === "show") { const r = result["roster"] as Roster; console.log(`${r.name} — ${r.purpose}\nCurator: ${r.curator.seat} (${r.curator.host})`); }
           for (const m of members) console.log(`${m.seat} (${m.host})${m.roster ? ` [${m.roster.id}]` : ""}\n  ${m.engagement.join(", ")}: ${m.capabilities.join(", ")}\n  When: ${m.use_when}\n  Why: ${m.why}${m.caveat ? `\n  Caveat: ${m.caveat}` : ""}\n  ${m.live.status}: runtime ${m.live.runtime ?? "unknown"}; configured model ${m.live.configuredModel ?? "unknown"}; observed model unknown\n  Activity: ${m.live.agentActivity.state}; sampled ${m.live.agentActivity.sampledAt ?? "unknown"}\n  ${m.live.reason}`);
           if (!members.length) console.log("No matching members.");
-          const obs = result.observations as { sources: Array<{ status?: string; scope?: string; warning?: string; error?: string }> };
+          const obs = result["observations"] as { sources: Array<{ status?: string; scope?: string; warning?: string; error?: string }> };
           for (const source of obs.sources) if (source.status !== "ok") console.error(`Observation gap (${source.scope}): ${source.warning ?? source.error ?? source.status}`);
           console.log("Recommendations only; use rig send or rig queue to contact a member.");
         }

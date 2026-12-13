@@ -162,7 +162,7 @@ function terminalDeliveryResult(
 ): TerminalDeliveryResult {
   const wakeResult = stringField(row, "lastNudgeResult");
   const claimedAt = stringField(row, "claimedAt");
-  const pickupState = typeof row.pickup === "object" && row.pickup !== null ? stringField(row.pickup as QueueRow, "state") : null;
+  const pickupState = typeof row["pickup"] === "object" && row["pickup"] !== null ? stringField(row["pickup"] as QueueRow, "state") : null;
   const claim = { observed: claimedAt !== null, claimedAt, pickup: pickupState };
   const seat = destination ?? "<destination>";
   const receipt: Record<TerminalDeliveryResult["outcome"], string> = {
@@ -269,7 +269,7 @@ export async function waitForDeliveryOutcome(
     const destination = target.destinationSession ?? stringField(row, "destinationSession");
     const timedOut = now() - started >= timeoutMs;
     if (receiptSourceOf(destination, row) === "gateway") {
-      const outcome = row.deliveryOutcome;
+      const outcome = row["deliveryOutcome"];
       const gateway = { receiptSource: "gateway" as const, destinationKind: "human" as const, humanReadership: "unknown" as const };
       if (outcome === "posted") {
         // #96: a --reply-to update reports whether it joined the earlier item's thread.
@@ -590,7 +590,7 @@ function isRecordWithStringBody(v: unknown): v is Record<string, unknown> & { bo
   return (
     typeof v === "object" &&
     v !== null &&
-    typeof (v as Record<string, unknown>).body === "string"
+    typeof (v as Record<string, unknown>)["body"] === "string"
   );
 }
 
@@ -1023,13 +1023,13 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           }
           throw error;
         });
-        if (isDaemonResponseError(res) && res.data?.outcome === "indeterminate") {
+        if (isDaemonResponseError(res) && res.data?.["outcome"] === "indeterminate") {
           // Forwarded writes may return a structured unknown outcome rather
           // than throw. Preserve that failure and expose the same recovery ID.
           printResult(opts.json ?? false, { ...res.data, qitemId, recovery }, res.status);
           return;
         }
-        const createWarning = res.data?.createWarning as { code?: unknown; message?: unknown } | undefined;
+        const createWarning = res.data?.["createWarning"] as { code?: unknown; message?: unknown } | undefined;
         if (isDaemonResponseOk(res) && createWarning?.code === "qitem_body_not_saved" && typeof createWarning.message === "string") {
           if (reportGuidedRedirect(res, opts.json ?? false)) return;
           if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
@@ -1041,7 +1041,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
           if (!(opts.json ?? false) && handleHumanQueueRefusal(res.data, res.status)) return;
           const created = res.data;
-          const qitemId = typeof created.qitemId === "string" ? created.qitemId : null;
+          const qitemId = typeof created["qitemId"] === "string" ? created["qitemId"] : null;
           const delivery = qitemId
             ? await waitForDeliveryOutcome(client, qitemId, deps.deliveryVerify, { destinationSession: hostResolved.destination, nudge: opts.nudge })
             : unreadableDeliveryResult(null, hostResolved.destination, {}, "create response did not include a qitem id; delivery cannot be correlated");

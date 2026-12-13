@@ -15,11 +15,11 @@ export function relayedActorsIn(body: unknown): { rows: number; actors: string[]
   let rows = 0;
   if (!Array.isArray(body)) return { rows, actors };
   for (const row of body) {
-    if (!isRecord(row) || row.identityProvenance !== RELAYED_PROVENANCE) continue;
+    if (!isRecord(row) || row["identityProvenance"] !== RELAYED_PROVENANCE) continue;
     rows += 1;
-    const raw = typeof row.actorSession === "string" && row.actorSession.length > 0
-      ? row.actorSession
-      : (typeof row.actor === "string" && row.actor.length > 0 ? row.actor : "(an unnamed actor)");
+    const raw = typeof row["actorSession"] === "string" && row["actorSession"].length > 0
+      ? row["actorSession"]
+      : (typeof row["actor"] === "string" && row["actor"].length > 0 ? row["actor"] : "(an unnamed actor)");
     if (!actors.includes(raw)) actors.push(raw);
   }
   return { rows, actors };

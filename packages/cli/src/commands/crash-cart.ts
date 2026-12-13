@@ -45,7 +45,7 @@ export interface CrashCartCommandDeps {
 }
 
 function openrigHome(): string {
-  return process.env.OPENRIG_HOME ?? join(homedir(), ".openrig");
+  return process.env["OPENRIG_HOME"] ?? join(homedir(), ".openrig");
 }
 
 /** Read daemon.json returning the FULL record incl. `db` (loadCrashCartDiscovery needs the db path;

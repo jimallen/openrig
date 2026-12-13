@@ -124,8 +124,8 @@ export type NotesTemplateSource = "env" | "legacy-env" | "built-in";
 /** Resolve the current NOTES.md template. The retired environment name stays
  * readable as a fallback and is surfaced to callers as `legacy-env`. */
 export function resolveNotesTemplatePath(envValue?: string): { absPath: string; resolvedFrom: NotesTemplateSource } {
-  const current = envValue ?? process.env.OPENRIG_NOTES_TEMPLATE_PATH;
-  const legacy = envValue === undefined ? process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH : undefined;
+  const current = envValue ?? process.env["OPENRIG_NOTES_TEMPLATE_PATH"];
+  const legacy = envValue === undefined ? process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"] : undefined;
   const selected = current?.trim() ? current : legacy?.trim() ? legacy : null;
   const resolvedFrom: NotesTemplateSource = current?.trim()
     ? "env"

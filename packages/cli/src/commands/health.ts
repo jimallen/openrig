@@ -434,7 +434,7 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
     .description("Explain one health finding from its canonical bounded record")
     .option("--json", "Emit the canonical daemon health record as JSON")
     .action(async (findingId: string, options: { json?: boolean }) => {
-      const json = Boolean(options.json || command.opts().json);
+      const json = Boolean(options.json || command.opts()["json"]);
       const client = await readyClient(deps, json);
       if (!client) return;
       const response = await guardedRequest(

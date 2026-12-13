@@ -41,7 +41,7 @@ function textFromContent(content: unknown): string {
       if (typeof part === "string") return part;
       if (!part || typeof part !== "object") return "";
       const obj = part as Record<string, unknown>;
-      const val = obj.text ?? obj.content ?? obj.output ?? obj.input ?? "";
+      const val = obj["text"] ?? obj["content"] ?? obj["output"] ?? obj["input"] ?? "";
       return typeof val === "string" ? val : "";
     })
     .filter((s) => s.length > 0)
@@ -115,7 +115,7 @@ export function parseCodexJsonl(content: string): StructuredTranscript {
       const payload = record.payload ?? null;
       sessionMeta = {
         cwd: typeof payload?.cwd === "string" ? payload.cwd : null,
-        sessionId: typeof payload?.id === "string" ? payload.id : null,
+        sessionId: typeof payload?.["id"] === "string" ? payload["id"] : null,
         raw: payload ?? undefined,
       };
       continue;

@@ -32,7 +32,7 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
     const yaml = fs.readFileSync(path.join(root, "rig.yaml"), "utf8");
     spec = parseYaml(yaml) as Record<string, unknown>;
     const valid = validateRigSpecImport(yaml);
-    if (!valid.valid || !Array.isArray(spec?.pods)) {
+    if (!valid.valid || !Array.isArray(spec?.["pods"])) {
       add("pod_aware_rig", "finding", valid.errors.join("; ") || "The shared bundle standard uses a pod-aware rig.yaml.", "rig.yaml");
       return withoutRig();
     }
@@ -54,7 +54,7 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
       return full;
     } catch { add("referenced_files", "finding", "Declared file is missing, unreadable or outside the bundle folder.", path.relative(root, path.resolve(base, relative))); return null; }
   };
-  const docs = Array.isArray(spec.docs) ? spec.docs as Array<{ path?: string }> : [];
+  const docs = Array.isArray(spec["docs"]) ? spec["docs"] as Array<{ path?: string }> : [];
   const readme = docs.find(doc => typeof doc.path === "string" && /^readme(?:\.md)?$/i.test(path.basename(doc.path)));
   add("readme_in_docs", readme && fileRead(readme.path!) ? "pass" : "finding", readme ? "README must be readable and included through docs." : "Declare the bundle README in rig.yaml docs.");
   add("readme_coverage", "not_checked", "Read the README for purpose, seats, prerequisites, running, permissions, writes, stopping and cleanup; file presence cannot establish its completeness.");
@@ -105,7 +105,7 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
       }
     } catch { agentFindings++; add("portable_agents", "finding", "Agent manifest could not be read or parsed.", path.relative(root, dir)); }
   };
-  for (const pod of spec.pods as Array<{ members: Array<{ agent_ref?: string }> }>) for (const member of pod.members) agent(member.agent_ref);
+  for (const pod of spec["pods"] as Array<{ members: Array<{ agent_ref?: string }> }>) for (const member of pod.members) agent(member.agent_ref);
   if (!agentFindings) add("portable_agents", "pass", "Declared agent refs/imports resolve inside this folder and their manifests validate.");
   if (!checks.slice(beforeReferences).some(c => c.ruleId === "referenced_files")) add("referenced_files", "pass", "Declared docs, startup files and agent resource paths checked for readability.");
 

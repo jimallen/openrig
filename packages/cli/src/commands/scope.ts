@@ -678,8 +678,8 @@ function buildSliceMoveCommand(): Command {
         // Cross-mission dependencies cannot remain sibling edges. Name affected dependents at the move.
         const dependencyWarnings = slice.id === null ? [] : listSlices(sourceMission, "all")
           .filter((sibling) => sibling.absPath !== slice.absPath
-            && Array.isArray(sibling.frontmatter.depends_on)
-            && sibling.frontmatter.depends_on.includes(slice.id))
+            && Array.isArray(sibling.frontmatter["depends_on"])
+            && sibling.frontmatter["depends_on"].includes(slice.id))
           .map((sibling) => `${sibling.id ?? sibling.name} still has depends_on ${slice.id}; the moved slice is no longer a sibling. Review depends_on in ${sibling.readmePath ?? sibling.absPath}.`);
         const edits = [
           planMissionMembershipRemove(sourceMission.absPath, sliceManifestRef(sourceMission.absPath, slice.absPath)),
@@ -1356,7 +1356,7 @@ function resolveProgressTarget(scopeDir: string, level: "mission" | "slice"): {
   const readmePath = resolveNodeFile(scopeDir);
   if (readmePath) {
     const fm = readFrontmatter(readmePath);
-    if (fm.progress_rail === "readme-only") {
+    if (fm["progress_rail"] === "readme-only") {
       return { targetPath: readmePath, kind: "readme-only" };
     }
   }
@@ -1508,7 +1508,7 @@ function backfillScopeProgress(scopeDir: string, level: "mission" | "slice"): Ba
     return { scope: level, name, created: false, reason: "already-present", path: progressPath };
   }
   const fm = readFrontmatter(readmePath);
-  if (fm.progress_rail === "readme-only") {
+  if (fm["progress_rail"] === "readme-only") {
     return { scope: level, name, created: false, reason: "readme-only (intentional opt-out)", path: null };
   }
   const title = backfillTitle(level, scopeDir);
@@ -1764,27 +1764,27 @@ function conformReadmeFrontmatter(readmePath: string, mintId: () => string | nul
   const updates: Record<string, unknown> = {};
 
   let idAdded: string | null = null;
-  const hasId = typeof fm.id === "string" && fm.id.trim().length > 0;
+  const hasId = typeof fm["id"] === "string" && fm["id"].trim().length > 0;
   if (!hasId) {
     preserveMalformedFrontmatterValue(fm, updates, "id");
     const minted = mintId();
-    if (minted) { idAdded = minted; updates.id = minted; }
+    if (minted) { idAdded = minted; updates["id"] = minted; }
   }
 
   let stageAdded: string | null = null;
-  const hasStage = typeof fm.stage === "string" && STAGE_VALUES.includes(fm.stage as Stage);
+  const hasStage = typeof fm["stage"] === "string" && STAGE_VALUES.includes(fm["stage"] as Stage);
   if (!hasStage) {
     preserveMalformedFrontmatterValue(fm, updates, "stage");
-    stageAdded = mapLegacyStatusToStage(fm.status);
-    updates.stage = stageAdded;
+    stageAdded = mapLegacyStatusToStage(fm["status"]);
+    updates["stage"] = stageAdded;
   }
 
   let verifiedAdded: string | null = null;
-  const hasVerified = typeof fm.verified === "string" && fm.verified.trim().length > 0;
+  const hasVerified = typeof fm["verified"] === "string" && fm["verified"].trim().length > 0;
   if (!hasVerified) {
     preserveMalformedFrontmatterValue(fm, updates, "verified");
     verifiedAdded = `${todayDateISO()} against backfill (rig scope repair)`;
-    updates.verified = verifiedAdded;
+    updates["verified"] = verifiedAdded;
   }
 
   const changed = Object.keys(updates).length > 0;
@@ -1831,7 +1831,7 @@ function buildSliceRepairCommand(): Command {
           ? conformReadmeFrontmatter(specPath, mintSliceIdClosure(slice, missionsRoot))
           : { idAdded: null, stageAdded: null, verifiedAdded: null, changed: false };
         if (specPath) ensureConventionFrontmatter(specPath, slice.name);
-        ensureSliceProofSurface(slice.absPath, readFrontmatter(specPath ?? "").id, slice.name);
+        ensureSliceProofSurface(slice.absPath, readFrontmatter(specPath ?? "")["id"], slice.name);
         emit(out, { ok: true, result, frontmatter }, json, [
           `${result.created ? "Backfilled" : "Skipped"} ${slice.name}: ${result.reason}`,
           ...(result.path ? [`  path: ${result.path}`] : []),
@@ -1883,7 +1883,7 @@ function buildMissionRepairCommand(): Command {
           const fm = conformReadmeFrontmatter(specPath, mintSliceIdClosure(slice, missionsRoot));
           ensureConventionFrontmatter(specPath, slice.name);
           backfillScopeProgress(slice.absPath, "slice");
-          ensureSliceProofSurface(slice.absPath, readFrontmatter(specPath).id, slice.name);
+          ensureSliceProofSurface(slice.absPath, readFrontmatter(specPath)["id"], slice.name);
           conformed.push({ scope: "slice", name: slice.name, frontmatter: fm });
         }
 
@@ -1917,15 +1917,15 @@ function ensureConventionFrontmatter(specPath: string, fallbackName: string): vo
   const h2Intent = /^## Intent\s*\n+([\s\S]*?)(?=\n## |$)/m.exec(body)?.[1]?.trim();
   const h1 = /^#\s+(.+)$/m.exec(body)?.[1]?.trim();
   const updates: Record<string, unknown> = {};
-  if (!(typeof frontmatter.intent === "string" && frontmatter.intent.trim().length > 0)) {
+  if (!(typeof frontmatter["intent"] === "string" && frontmatter["intent"].trim().length > 0)) {
     preserveMalformedFrontmatterValue(frontmatter, updates, "intent");
-    updates.intent = h2Intent && !/^\[.*\]$/.test(h2Intent)
+    updates["intent"] = h2Intent && !/^\[.*\]$/.test(h2Intent)
       ? h2Intent
       : h1 ?? titleFromSlug(fallbackName.replace(/^\d+-/, ""));
   }
-  if (!Array.isArray(frontmatter.depends_on)) {
+  if (!Array.isArray(frontmatter["depends_on"])) {
     preserveMalformedFrontmatterValue(frontmatter, updates, "depends_on");
-    updates.depends_on = [];
+    updates["depends_on"] = [];
   }
   if (Object.keys(updates).length > 0) updateFrontmatter(specPath, updates);
 }
@@ -1940,7 +1940,7 @@ function ensureMissionNotesSurface(dir: string, mission: ReturnType<typeof findM
   }
   const rendered = renderNotesTemplate({
     mission_id: mission.id ?? mission.name,
-    mission_name: typeof mission.frontmatter.intent === "string" ? mission.frontmatter.intent : mission.name,
+    mission_name: typeof mission.frontmatter["intent"] === "string" ? mission.frontmatter["intent"] : mission.name,
     created_date: todayDateISO(),
   });
   fs.writeFileSync(notesPath, rendered.rendered, "utf8");
@@ -2036,7 +2036,7 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
         // from OPENRIG_SESSION_NAME) — never a flag/body claim. --actor is deprecated + ignored. Fail
         // early with a friendly message if the env is unset (else the daemon returns 400 actor_required —
         // no seat identity to attribute the write to; P18 retired the 401 refusal).
-        if (!process.env.OPENRIG_SESSION_NAME) {
+        if (!process.env["OPENRIG_SESSION_NAME"]) {
           throw new ScopeCliError({
             fact: "No seat identity: OPENRIG_SESSION_NAME is unset (the approver is derived from the seat env, not a flag).",
             consequence: "The daemon has no seat identity to attribute the approval write to (400 actor_required — a missing parameter, not a distrust refusal).",

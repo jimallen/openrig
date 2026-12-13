@@ -166,7 +166,7 @@ function emitStartJson(
   outcome: Record<string, unknown>,
   previewRefusals: readonly PreviewRefusalRecord[],
 ): void {
-  const publicOutcome = typeof outcome.uiUrl === "string" ? { ...outcome, uiUrl: displayHostUrl(outcome.uiUrl) } : outcome;
+  const publicOutcome = typeof outcome["uiUrl"] === "string" ? { ...outcome, uiUrl: displayHostUrl(outcome["uiUrl"]) } : outcome;
   const first = previewRefusals[0];
   if (first !== undefined) {
     const merged: Record<string, unknown> = { ...first.payload, ...publicOutcome };

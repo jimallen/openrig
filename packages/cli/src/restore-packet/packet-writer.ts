@@ -214,7 +214,7 @@ function buildSummary(opts: WritePacketOptions): Record<string, unknown> {
     generated_at: new Date().toISOString(),
   };
   if (opts.includeFullTranscript) {
-    summary.full_transcript = {
+    summary["full_transcript"] = {
       path: "transcript.md",
       line_count: opts.structured.messages.length,
     };

@@ -114,7 +114,7 @@ selection, not the agent@rig@host sugar.`)
         if (warn && !opts.json) console.log(`Advisory: ${warn}`);
       }
       if (refuseEmptyMessage(payload, "broadcast", Boolean(opts.json))) return;
-      const body: Record<string, unknown> = { text: payload, force: opts.force };
+      const body: { text: string; force: boolean | undefined; rig?: string; pod?: string; envelopeSender?: string } = { text: payload, force: opts.force };
       if (opts.rig) body.rig = opts.rig;
       if (opts.pod) body.pod = opts.pod;
       // Send/broadcast header (ruling 03c35295): identify the broadcasting seat so the daemon fan-out
@@ -186,7 +186,7 @@ async function runCrossHostBroadcast(
   }
   const host = resolved.host;
 
-  const body: Record<string, unknown> = { text, force: opts.force };
+  const body: { text: string; force: boolean | undefined; rig?: string; pod?: string; envelopeSender?: string } = { text, force: opts.force };
   if (opts.rig) body.rig = opts.rig;
   if (opts.pod) body.pod = opts.pod;
   // P21 cross-host broadcast fix + P18: ADD the enveloped-fan-out marker (a rebuild once dropped it, so the

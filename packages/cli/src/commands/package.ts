@@ -69,7 +69,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
       console.log(`  ${m.summary}`);
       console.log(`  Runtimes: ${m.runtimes.join(", ")}`);
       const ec = m.exportCounts;
-      console.log(`  Exports: skills: ${ec.skills}, guidance: ${ec.guidance}, agents: ${ec.agents}, hooks: ${ec.hooks}, mcp: ${ec.mcp}`);
+      console.log(`  Exports: skills: ${ec["skills"]}, guidance: ${ec["guidance"]}, agents: ${ec["agents"]}, hooks: ${ec["hooks"]}, mcp: ${ec["mcp"]}`);
     });
 
   // rig package plan <path>

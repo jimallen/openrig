@@ -56,9 +56,9 @@ function printResult(json: boolean, body: unknown, status: number): void {
 function isWatchedStreamItem(value: unknown): value is WatchedStreamItem {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
-  return typeof item.tsEmitted === "string"
-    && typeof item.sourceSession === "string"
-    && typeof item.body === "string";
+  return typeof item["tsEmitted"] === "string"
+    && typeof item["sourceSession"] === "string"
+    && typeof item["body"] === "string";
 }
 
 function printWatchData(data: string, json: boolean): void {

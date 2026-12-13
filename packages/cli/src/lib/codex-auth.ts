@@ -36,9 +36,9 @@ export interface CodexAuthPaths {
 /** Resolve the Codex paths from an env map (default process.env). CODEX_HOME wins; else $HOME/.codex. */
 export function resolveCodexHome(env: NodeJS.ProcessEnv = process.env): CodexAuthPaths {
   const codexHome =
-    typeof env.CODEX_HOME === "string" && env.CODEX_HOME.length > 0
-      ? env.CODEX_HOME
-      : path.join(env.HOME ?? "", ".codex");
+    typeof env["CODEX_HOME"] === "string" && env["CODEX_HOME"].length > 0
+      ? env["CODEX_HOME"]
+      : path.join(env["HOME"] ?? "", ".codex");
   return {
     codexHome,
     profileDir: path.join(codexHome, CODEX_SAVED_LOGINS_FOLDER),

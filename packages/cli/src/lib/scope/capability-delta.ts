@@ -43,12 +43,12 @@ export function capabilityDeltaExpiryFindings(missionDir: string): AuditFinding[
       continue;
     }
 
-    const identity = typeof frontmatter.capability_delta === "string"
-      ? frontmatter.capability_delta.trim()
+    const identity = typeof frontmatter["capability_delta"] === "string"
+      ? frontmatter["capability_delta"].trim()
       : "";
-    const expiry = asRecord(frontmatter.expiry);
-    const canonRef = typeof expiry?.canon_path === "string" ? expiry.canon_path.trim() : "";
-    const successorRef = typeof expiry?.successor_path === "string" ? expiry.successor_path.trim() : "";
+    const expiry = asRecord(frontmatter["expiry"]);
+    const canonRef = typeof expiry?.["canon_path"] === "string" ? expiry["canon_path"].trim() : "";
+    const successorRef = typeof expiry?.["successor_path"] === "string" ? expiry["successor_path"].trim() : "";
     if (!identity || !canonRef || !successorRef) continue;
 
     const canonPath = path.resolve(path.dirname(deltaPath), canonRef);

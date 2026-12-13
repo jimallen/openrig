@@ -52,10 +52,10 @@ export function readExperiment(file: string, read: typeof readBounded = readBoun
     throw e;
   }
   const x: unknown = JSON.parse(raw);
-  if (!object(x) || typeof x.enabled !== "boolean" || typeof x.maxRequests !== "number" || !Number.isSafeInteger(x.maxRequests) || x.maxRequests < 1 || x.maxRequests > 20 ||
-      typeof x.timeoutMs !== "number" || !Number.isSafeInteger(x.timeoutMs) || x.timeoutMs < 1000 || x.timeoutMs > 30_000 ||
+  if (!object(x) || typeof x["enabled"] !== "boolean" || typeof x["maxRequests"] !== "number" || !Number.isSafeInteger(x["maxRequests"]) || x["maxRequests"] < 1 || x["maxRequests"] > 20 ||
+      typeof x["timeoutMs"] !== "number" || !Number.isSafeInteger(x["timeoutMs"]) || x["timeoutMs"] < 1000 || x["timeoutMs"] > 30_000 ||
       Object.keys(x).some(k => !["enabled", "maxRequests", "timeoutMs"].includes(k))) throw Error("invalid experiment config: enabled boolean, maxRequests 1..20, timeoutMs 1000..30000");
-  return { enabled: x.enabled, maxRequests: x.maxRequests, timeoutMs: x.timeoutMs };
+  return { enabled: x["enabled"], maxRequests: x["maxRequests"], timeoutMs: x["timeoutMs"] };
 }
 export function setExperiment(file: string, enabled: boolean, options: Partial<ExperimentConfig> = {}): ExperimentConfig {
   const config = { ...readExperiment(file), ...options, enabled };
@@ -96,7 +96,7 @@ export class JevRun {
     this.config = Object.freeze(readExperiment(file, read));
     if (!this.config.enabled) throw Error("experiment is disabled");
     // Deliberately no credential file lookup or inherited daemon credential.
-    this.key = env.OPENROUTER_API_KEY?.trim() ?? "";
+    this.key = env["OPENROUTER_API_KEY"]?.trim() ?? "";
     if (!this.key) throw Error("OPENROUTER_API_KEY is unavailable; no request or attempt started");
   }
   stop = (): void => { this.halt = "canceled"; this.controller.abort(); };
@@ -160,22 +160,22 @@ export class JevRun {
 function object(x: unknown): x is Record<string, unknown> { return !!x && typeof x === "object" && !Array.isArray(x); }
 function sameKeys(a: object, b: object) { return JSON.stringify(Object.keys(a).sort()) === JSON.stringify(Object.keys(b).sort()); }
 export function validateJev(x: unknown, questions: Record<string, ChoiceQuestion>): Extract<JevResult, {status: "answered"}> {
-  if (!object(x) || x.error || typeof x.model !== "string" || ![JEV_MODEL, JEV_MODEL + "-20260917"].includes(x.model) ||
-      (x.provider !== undefined && x.provider !== "TypeSafe") || !object(x.answers) || !sameKeys(x.answers, questions)) throw Error("invalid provider envelope");
+  if (!object(x) || x["error"] || typeof x["model"] !== "string" || ![JEV_MODEL, JEV_MODEL + "-20260917"].includes(x["model"]) ||
+      (x["provider"] !== undefined && x["provider"] !== "TypeSafe") || !object(x["answers"]) || !sameKeys(x["answers"], questions)) throw Error("invalid provider envelope");
   const unit = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
   const answers: Answers = {};
   for (const [field, q] of Object.entries(questions)) {
-    const a = x.answers[field];
-    if (!object(a) || a.type !== "choice" || typeof a.choice !== "string" ||
-        !Object.hasOwn(q.criteria, a.choice) || !unit(a.confidence) ||
-        !object(a.probabilities) || !sameKeys(a.probabilities, q.criteria) ||
-        !Object.values(a.probabilities).every(unit) ||
-        Math.abs(Object.values(a.probabilities).reduce<number>((sum, p) => sum + Number(p), 0) - 1) >= 0.001) throw Error("invalid answer: " + field);
+    const a = x["answers"][field];
+    if (!object(a) || a["type"] !== "choice" || typeof a["choice"] !== "string" ||
+        !Object.hasOwn(q.criteria, a["choice"]) || !unit(a["confidence"]) ||
+        !object(a["probabilities"]) || !sameKeys(a["probabilities"], q.criteria) ||
+        !Object.values(a["probabilities"]).every(unit) ||
+        Math.abs(Object.values(a["probabilities"]).reduce<number>((sum, p) => sum + Number(p), 0) - 1) >= 0.001) throw Error("invalid answer: " + field);
     const probabilities: Record<string, number> = {};
-    for (const [k, v] of Object.entries(a.probabilities)) probabilities[k] = Number(v);
-    answers[field] = { type: "choice", choice: a.choice, confidence: a.confidence, probabilities };
+    for (const [k, v] of Object.entries(a["probabilities"])) probabilities[k] = Number(v);
+    answers[field] = { type: "choice", choice: a["choice"], confidence: a["confidence"], probabilities };
   }
-  return { status: "answered", model: x.model, answers };
+  return { status: "answered", model: x["model"], answers };
 }
 function question(description: string, values: Record<string, unknown>): ChoiceQuestion {
   if (typeof description !== "string" || !description.trim() || !object(values) ||
@@ -201,9 +201,9 @@ export function streamDecision(run: JevRun, prepared: Awaited<ReturnType<typeof 
   }
   return async (request: ClassificationRequest, signal: AbortSignal): Promise<ClassificationDecision> => {
     if (prepared.snapshot.unavailable.length) return { kind: "abstain", reason: "candidate sources unavailable" };
-    questions.scope_ref = question("Which supplied canonical scope is explicitly supported by this observation?", Object.fromEntries(request.candidates.values.scopeRef.map(v => [v, v])));
-    questions.destination = question("Which supplied destination is explicitly supported? Pool requires explicit unassigned/pool evidence.", Object.fromEntries(request.candidates.values.classificationDestination.map(v => [v, v])));
-    questions.needs_human = question("Does the observation explicitly establish that a human decision is needed?", {true:"Explicit human decision required", false:"Explicitly no human decision required"});
+    questions["scope_ref"] = question("Which supplied canonical scope is explicitly supported by this observation?", Object.fromEntries(request.candidates.values.scopeRef.map(v => [v, v])));
+    questions["destination"] = question("Which supplied destination is explicitly supported? Pool requires explicit unassigned/pool evidence.", Object.fromEntries(request.candidates.values.classificationDestination.map(v => [v, v])));
+    questions["needs_human"] = question("Does the observation explicitly establish that a human decision is needed?", {true:"Explicit human decision required", false:"Explicitly no human decision required"});
     const answer = await run.request({ item: { text: request.item.body }, scopes: prepared.snapshot.sources.scopes.map(x => x.id) }, questions, signal);
     if (answer.status !== "answered") return { kind: "abstain", reason: answer.reason };
     const labels: Record<string, string | boolean | null> = {};
@@ -223,15 +223,15 @@ export const CAPTURE_QUESTIONS: { state: ChoiceQuestion } = {
   }),
 };
 export async function classifyCapture(run: JevRun, observation: unknown): Promise<CaptureHintUnavailable | CaptureHint> {
-  if (!object(observation) || typeof observation.attemptId !== "string" || !object(observation.binding)) {
+  if (!object(observation) || typeof observation["attemptId"] !== "string" || !object(observation["binding"])) {
     return { experimental: true, status: "unavailable", reason: "capture or original node/occupant/pane binding unavailable" };
   }
-  const rawBinding = observation.binding;
+  const rawBinding = observation["binding"];
   if (["nodeId", "occupant", "pane", "sessionName"].some(key => typeof rawBinding[key] !== "string" || !rawBinding[key]) ||
-      !object(observation.post) || observation.post.state !== "captured" || typeof observation.post.content !== "string") {
+      !object(observation["post"]) || observation["post"]["state"] !== "captured" || typeof observation["post"]["content"] !== "string") {
     return { experimental: true, status: "unavailable", reason: "capture or original node/occupant/pane binding unavailable" };
   }
-  const binding = structuredClone(rawBinding), attemptId = observation.attemptId, content = observation.post.content;
+  const binding = structuredClone(rawBinding), attemptId = observation["attemptId"], content = observation["post"]["content"];
   const result = await run.request({ capture: content }, CAPTURE_QUESTIONS);
   return { experimental: true, advisoryOnly: true, attemptId, binding, captureHash: hash(content),
     delivery: "INDETERMINATE", deliveryReason: "screen text is not a receipt of submitted/consumed/effect; original sent text is not retained",

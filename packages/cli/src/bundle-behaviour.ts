@@ -63,12 +63,12 @@ export async function showBundleBehaviourBeforeAction(
 ): Promise<BundleBehaviour | undefined> {
   try {
     const response = await inspect();
-    const view = response.data.behaviour as BundleBehaviour | undefined;
+    const view = response.data["behaviour"] as BundleBehaviour | undefined;
     if (response.status < 400 && view?.schema === "openrig.bundle-behaviour/v1") {
       for (const line of formatBundleBehaviour(view)) output(line);
       return view;
     }
-    output(`Bundle view not generated: ${plain(response.data.error ?? "the daemon did not provide a behaviour view")}. Existing installation checks still apply.`);
+    output(`Bundle view not generated: ${plain(response.data["error"] ?? "the daemon did not provide a behaviour view")}. Existing installation checks still apply.`);
   } catch (error) {
     output(`Bundle view not generated: ${plain(error instanceof Error ? error.message : error)}. Existing installation checks still apply.`);
   }

@@ -104,7 +104,7 @@ export function deriveScopeTrust(
   frontmatter: Record<string, unknown>,
   now: Date = new Date(),
 ): { verified: VerifiedTrustResult } & EffectiveStageResult {
-  const verified = deriveVerifiedTrust(frontmatter.verified, now);
-  const effective = deriveEffectiveStage(frontmatter.stage, verified.status);
+  const verified = deriveVerifiedTrust(frontmatter["verified"], now);
+  const effective = deriveEffectiveStage(frontmatter["stage"], verified.status);
   return { verified, ...effective };
 }
