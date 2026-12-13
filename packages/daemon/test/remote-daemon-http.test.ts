@@ -49,7 +49,7 @@ describe("typed remote-host capabilities", () => {
         capture.url = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
         capture.init = init;
         return Promise.resolve(new Response(null, { status: 302, headers: { location: "http://other.invalid/private" } }));
-      }) as typeof fetch,
+      }),
       protection: fakeCredentialProtection,
     });
     const answer = await client.exchange(HOST, { kind: "read-provider-status", deadlineMs: 1_000 });
