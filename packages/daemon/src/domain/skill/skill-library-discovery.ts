@@ -15,7 +15,7 @@
 // replaces N-fetch probe). Symmetric with the plugin pattern from C-1.
 
 import { join } from "node:path";
-import type { AllowlistRoot } from "../files/path-safety.js";
+import type { AllowlistRoot } from "../files/ports.js";
 
 export type LibrarySkillSource = "workspace" | "openrig-managed";
 

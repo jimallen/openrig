@@ -16,9 +16,9 @@
 
 import type { ReviewFiles } from "./review-files.js";
 import * as path from "node:path";
-import type { FileWriteService } from "../files/file-write-service.js";
-import { FileWriteError } from "../files/file-write-service.js";
-import type { AllowlistRoot } from "../files/path-safety.js";
+import type { FileWriteService } from "../files/ports.js";
+import { FileWriteError } from "../files/ports.js";
+import type { AllowlistRoot } from "../files/ports.js";
 import type { ComposedSliceReview, LockState, VerdictCell } from "./types.js";
 
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);

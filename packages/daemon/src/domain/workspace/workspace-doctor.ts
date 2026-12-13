@@ -19,7 +19,7 @@
 
 import { setOff } from "../active-occupant.js";
 import * as path from "node:path";
-import { decodeAllowlist } from "../files/path-safety.js";
+import { decodeAllowlist } from "../files/ports.js";
 import { resolveNodeFile, resolveNotesFile, withSpecFirst } from "../scope/node-file.js";
 import { decodeUtf8, type FileReader, type Unreadable } from "../files/files-ports.js";
 

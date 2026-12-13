@@ -1,5 +1,5 @@
 import type { PathResolution } from "../files/files-ports.js";
-import type { ProtectedPathsInput } from "../files/path-safety.js";
+import type { ProtectedPathsInput } from "../files/ports.js";
 
 /** Local evidence used by health diagnosis; filesystem failures remain visible to the caller. */
 export interface HealthEvidenceFiles {

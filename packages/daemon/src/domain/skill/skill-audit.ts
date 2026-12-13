@@ -1,5 +1,5 @@
 import { basename, join, resolve, dirname } from "node:path";
-import { sha256Hex } from "../files/file-write-service.js";
+import { sha256Hex } from "../files/ports.js";
 import type { SkillProvenanceEntry } from "./skill-discovery.js";
 import { FRESHNESS_WINDOW_DAYS, isPastFreshnessWindow } from "../verified-freshness.js";
 

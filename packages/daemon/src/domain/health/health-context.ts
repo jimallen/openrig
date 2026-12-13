@@ -1,7 +1,7 @@
 import { join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { createHash } from "node:crypto";
-import { PathSafety } from "../files/path-safety.js";
+import { PathSafety } from "../files/ports.js";
 import { decodeUtf8 } from "../files/files-ports.js";
 import type { HealthEvidenceFiles } from "./health-files.js";
 import type { HealthRecord } from "./health-projection.js";
