@@ -68,7 +68,7 @@ import {
   type CurrentStepPayload,
 } from "../workflow/slice-workflow-projection.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
-import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
+import type { MissionControlActionQuestions } from "../mission-control/ports.js";
 import type { QueueItems } from "../queue-items.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "../queue-transition-log.js";
 

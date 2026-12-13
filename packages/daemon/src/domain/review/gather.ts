@@ -13,7 +13,7 @@ import * as path from "node:path";
 import type { WorkspaceRepository } from "../workspace-repository.js";
 import YAML from "yaml";
 import { sessionMemberLabel } from "../session-name.js";
-import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
+import type { MissionControlActionQuestions } from "../mission-control/ports.js";
 import type { SliceIndexer, SliceRecord } from "../slices/slice-indexer.js";
 import { inMissionView, parseScopeTags } from "../slices/qitem-membership.js";
 import {
