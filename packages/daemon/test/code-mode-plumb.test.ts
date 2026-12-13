@@ -477,7 +477,7 @@ describe("code_mode: the pod-aware restore's FRESH relaunch (no resume token) bi
   const dbs: ReturnType<typeof createFullTestDb>[] = [];
   afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
 
-  // The same down -> snapshot -> restore chain as remote-control-lifecycle.test.ts, with no resume token, so restore takes the
+  // The same down -> snapshot -> restore chain as remote-control-lifecycle-census.test.ts, with no resume token, so restore takes the
   // fresh relaunch (the startNode binding in restore-orchestrator) instead of attemptResume.
   it.each([[true], [false]])("declared=%s", async (codeMode) => {
     const db = createFullTestDb(); dbs.push(db);

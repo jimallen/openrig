@@ -556,7 +556,7 @@ describe("candidate derivation", () => {
 // carve, compose half).
 //
 // Fixtures are TEMPLATE-DERIVED: rendered with the REAL CLI renderers
-// (dynamic-imported exactly like scope-audit-parity.test.ts does) so a
+// (dynamic-imported exactly like scope-audit-parity-census.test.ts does) so a
 // template drift breaks these tests honestly. A pristine `rig scope slice
 // create` output is the canonical intent-stage fixture.
 // ---------------------------------------------------------------------------

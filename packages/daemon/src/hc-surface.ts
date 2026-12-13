@@ -4,7 +4,7 @@
 //
 // Only pure values and the small socket client are exported. Not the host, the lifecycle, the identity reader, the
 // core watch or the placement driver: those hold daemon state and belong to the daemon. Every module reached from
-// here imports only Node builtins (net, os, path, crypto) and each other; hc-surface.test.ts pins that.
+// here imports only Node builtins (net, os, path, crypto) and each other; hc-surface-census.test.ts pins that.
 export { SEAT_LABEL, hcTerminalName } from "./adapters/hc-seat.js";
 export {
   HC_GENERATION, HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, coreRuntimeLocationRefusal, resolveHcSocket,

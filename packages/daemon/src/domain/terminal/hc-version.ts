@@ -2,7 +2,7 @@
 // the runtime verifier, and the CLI's `rig setup`, `rig doctor` and `rig preflight` through tmux-health.ts).
 //
 // A leaf module on purpose: it imports nothing, so `@openrig/daemon/hc` (hc-surface.ts) can re-export it to the CLI without
-// pulling anything heavy in (hc-surface.test.ts pins the closure).
+// pulling anything heavy in (hc-surface-census.test.ts pins the closure).
 //
 // Jim, 2026-11-01: the Herdr app updates hc by itself, so an exact pin would refuse a core the app just installed and stop
 // OpenRig managing seats. The rule instead accepts the tested releases' own minor line, warns when the version is not one of the tested

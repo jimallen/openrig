@@ -26,7 +26,7 @@ const TEST_ROOTS = [
 
 /** Files that deliberately exercise `new QueueRepository(inMemoryJournal, inMemoryPorts)` directly. */
 const SKIP_FILES = new Set([
-  "packages/daemon/test/queue-outbox-u11-contract.test.ts",
+  "packages/daemon/test/queue-outbox-u11-contract-census.test.ts",
 ]);
 
 function collectTsFiles(dir) {

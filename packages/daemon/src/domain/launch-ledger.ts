@@ -3,7 +3,7 @@
 // injected, so no domain class builds it and no module holds it (ruling D). In memory only: a daemon restart forgets every launch in flight, and that is safe (a hook naming a forgotten generation
 // is "foreign", written nowhere, so a restart mid-launch fails closed).
 //
-// Invariants (each pinned by a row in test/launch-ledger.test.ts):
+// Invariants (each pinned by a row in test/launch-ledger-census.test.ts):
 //  1. one in-flight launch per seat: a re-reserve supersedes, and hold, abandon and consume with the OLD generation are rejected;
 //  2. abandon and consume touch only the exact generation, and a null generation never matches (nothing changes, null comes back);
 //  3. a hold requires the seat's in-flight generation (false otherwise), and a hold after consume is rejected (the entry is gone);

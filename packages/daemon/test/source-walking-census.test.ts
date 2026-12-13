@@ -56,7 +56,7 @@ describe("every daemon test that walks src is in the census set (workspaces-ar43
     expect(inCensusSet("census-of-things.test.ts")).toBe(true);
     expect(inCensusSet("startup-wiring.test.ts")).toBe(true);
     expect(inCensusSet("fork-hexagonal-boundary.test.ts")).toBe(true);
-    expect(inCensusSet("runtime-value-object.test.ts")).toBe(false);
+    expect(inCensusSet("runtime-value-object.test.ts")).toBe(false); // its name before ar431 moved it into the set
     expect(inCensusSet("wiring-notes.test.ts")).toBe(false);
   });
 });

@@ -1494,7 +1494,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     if (gate.action === "refuse") { refuseLaunch(gate.message); return Promise.resolve(); }
     if (gate.action === "exempt") credentialGateNote = gate.message;
   }
-  // The one Pi child argv (census: test/pi-runner-rig-body-guard.test.ts), for the launch and for a transport reset's restart (o9o.13),
+  // The one Pi child argv (census: test/pi-runner-rig-body-guard-census.test.ts), for the launch and for a transport reset's restart (o9o.13),
   // which resumes the session file the first child opened and never forks again.
   const childArgsFor = (resume: { sessionFile?: string | undefined; forkRef?: string | undefined }) => buildPiChildArgs({
     sessionsDir: paths.sessionsDir,

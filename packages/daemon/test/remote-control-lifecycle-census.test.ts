@@ -165,7 +165,7 @@ describe("legacy (non-pod) restore passes the persisted declaration to the resum
   });
 });
 
-// Anti-increment fence, same idea as model-fidelity-enumeration-guard.test.ts: the census of claude
+// Anti-increment fence, same idea as model-fidelity-enumeration-guard-census.test.ts: the census of claude
 // seat-launch builders is pinned by source, so a NEW launch template that forgets the flag fails here.
 describe("enumeration guard: every claude seat-launch builder threads remote_control", () => {
   const SRC = nodePath.resolve(fileURLToPath(import.meta.url), "../../src");

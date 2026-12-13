@@ -1,4 +1,4 @@
-// workspaces-rt2 (Jim, 2026-11-19: "Merge the fix, harden the test next"). The finder behind hc-unchecked-connections.test.ts, resolved
+// workspaces-rt2 (Jim, 2026-11-19: "Merge the fix, harden the test next"). The finder behind hc-unchecked-connections-census.test.ts, resolved
 // through the TypeScript type CHECKER instead of matching spellings (verify-sec showed the spelling finder missed `const C = HcClient`, an
 // aliased import, `import * as tcp from "node:net"`, a renamed createConnection, `require("node:net")` and an imported wrapper module).
 //

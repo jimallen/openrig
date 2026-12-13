@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 
 const FILES = [
   "claude-code-mode-launch", "claude-remote-control-launch", "claude-resume-rotation-restore", "claude-full-restore", "code-mode-plumb",
-  "remote-control-lifecycle", "s03-bound-launch", "seat-launch-environment", "s03-native-permissions",
+  "remote-control-lifecycle-census", "s03-bound-launch", "seat-launch-environment", "s03-native-permissions",
 ];
 
 /** Every `new ClaudeResumeAdapter(` / `new CodexResumeAdapter(` call in a file's code, with its argument text up to the matching close paren. */

@@ -194,7 +194,7 @@ describe("workspaces-pocg.9.57 (S14, U12d Slice 3): AST/source census", () => {
     const hits: string[] = [];
     for (const file of collectTsFiles(TEST_DIR)) {
       const rel = path.relative(TEST_DIR, file).split(path.sep).join("/");
-      if (rel === "node-launcher-u12d-contract.test.ts") continue;
+      if (rel === "node-launcher-u12d-contract-census.test.ts") continue;
       hits.push(...scanNewExpression(rel, fs.readFileSync(file, "utf8"), "SqliteNodeLauncherStorage"));
     }
     expect(hits).toEqual([]);

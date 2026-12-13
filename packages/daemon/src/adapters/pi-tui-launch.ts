@@ -11,7 +11,7 @@
 // - Required extensions (`rig-body-guard.cjs`, `openrig-tui-bridge.mjs`) fail closed;
 //   optional extensions (`killed-command-note.cjs`) warn through `sanitizeForPane`.
 // - Keeps RPC child argv construction strictly confined to `pi-runner-protocol.ts`
-//   and `pi-runner.ts` per the `pi-runner-rig-body-guard.test.ts` census invariant.
+//   and `pi-runner.ts` per the `pi-runner-rig-body-guard-census.test.ts` census invariant.
 
 import fs from "node:fs";
 import nodePath from "node:path";

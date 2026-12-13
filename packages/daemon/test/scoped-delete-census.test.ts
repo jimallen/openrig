@@ -369,8 +369,8 @@ const SINGLE_TESTS: Record<string, number> = {
   "cli/test/node-launchd-daemon.test.ts": 1, // Removes the fake launchctl file created in this test's private temporary directory.
   "cli/test/queue-write-receipt.test.ts": 1,
   "cli/test/routing-registry-reads.test.ts": 1,
-  "daemon/test/agent-ref-guard.test.ts": 1,
-  "daemon/test/codex-shared-config-guard.test.ts": 1,
+  "daemon/test/agent-ref-guard-census.test.ts": 1,
+  "daemon/test/codex-shared-config-guard-census.test.ts": 1,
   "daemon/test/compaction-drain-readiness.test.ts": 4,
   "daemon/test/compaction-lease-hold.test.ts": 1,
   "daemon/test/hc-core-start-failure-surface.test.ts": 1,
@@ -390,7 +390,7 @@ const SINGLE_TESTS: Record<string, number> = {
   "daemon/test/rig-body-guard.test.ts": 1,
   "daemon/test/scenario-tui-action.test.ts": 1,
   "daemon/test/scenario-tui-view.test.ts": 1,
-  "daemon/test/scope-audit-parity.test.ts": 4,
+  "daemon/test/scope-audit-parity-census.test.ts": 4,
   "daemon/test/seat-gate-runner.test.ts": 1,
   "daemon/test/test-port-claims.test.ts": 6, // Three more single-file cleanups for the private race and stranded-gate fixtures.
   "tui/test/socket-collision.test.ts": 3,

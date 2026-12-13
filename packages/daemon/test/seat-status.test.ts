@@ -158,7 +158,7 @@ describe("deriveSeatStatus: needs_input is the arbitrated answer first, as the c
     }
   });
   // workspaces-sa8q (verify-screen N1, survivor L12): in the hook branch the reason is the HOOK's alone. No producer serves a count-0 needsInput
-  // with a reason (the census in activity-needs-input-producers.test.ts), so the two cannot differ today; this pins the choice for the day one does:
+  // with a reason (the census in activity-needs-input-producers-census.test.ts), so the two cannot differ today; this pins the choice for the day one does:
   // a count of 0 is "not waiting", and its reason is not a reason to wait.
   it("in the hook branch a count-0 needsInput's reason never replaces the hook's", () => {
     const stale = { ...IDLE, needsInput: { count: 0, reason: "stale arbitrated reason" } };

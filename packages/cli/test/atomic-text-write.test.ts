@@ -144,7 +144,7 @@ it.skipIf(process.platform === "win32").each([
   expect(fs.statSync(target).mode & 0o777).toBe(expected);
 });
 
-// workspaces-oi4t.9 (no-deprecated, process.umask): pins (a)-(c) of the 09:01Z ruling; (d) is the census in the daemon's atomic-write-modes.test.ts.
+// workspaces-oi4t.9 (no-deprecated, process.umask): pins (a)-(c) of the 09:01Z ruling; (d) is the census in the daemon's atomic-write-modes-census.test.ts.
 it.skipIf(process.platform === "win32")("replacing an existing 0640 file creates the temp at 0600, stages at 0600, and keeps 0640 (b, c)", () => {
   dir = fs.mkdtempSync(join(tmpdir(), "export-atomic-existing-"));
   const target = join(dir, "rig.yaml");

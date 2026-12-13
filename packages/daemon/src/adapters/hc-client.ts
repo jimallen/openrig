@@ -294,7 +294,7 @@ export class HcClient {
   private readonly enforcePin: boolean;
   private readonly ownCheck: HcHelloCheck | undefined;
   /** `enforcePin` is false only for the core watch's own probe (probeCore): the watch judges and pins that hello itself and must see a
-   *  refused core as `present`. A structural test (hc-unchecked-connections.test.ts) fails on any other construction that turns it off.
+   *  refused core as `present`. A structural test (hc-unchecked-connections-census.test.ts) fails on any other construction that turns it off.
    *  `ownCheck` (workspaces-87f): a further check every hello of this client must pass, beside the per-socket one; the core watch's own
    *  reads pass its pin through it, so they are held to it even before pinCallsToCore installs the per-socket check. */
   constructor(socketPath: string = resolveHcSocket(), defaultTimeoutMs: number = DEFAULT_TIMEOUT_MS, enforcePin = true, ownCheck?: HcHelloCheck) {

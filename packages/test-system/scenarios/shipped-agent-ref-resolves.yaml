@@ -8,7 +8,7 @@
 #   in the container), and both seats come up.
 # What this does NOT prove: what the shipped personas project into a Claude Code or Codex seat (a stub projects into
 #   its own .openrig/stub/skills, see docs/as-built/arteries.md), or the confinement refusals (unit tests in
-#   packages/daemon/test/agent-ref-guard.test.ts cover those).
+#   packages/daemon/test/agent-ref-guard-census.test.ts cover those).
 # Planted negative: remove the `shipped:` branch from resolveAgentRefDir (agent-ref-guard.ts). `up` then fails to
 #   resolve the member ref ("Cannot resolve agent_ref"), so the rig never reaches 2 running seats.
 # Deps: R-10 runner (`up`, `ps` surface). No emit, no env preconditions.

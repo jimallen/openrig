@@ -1,6 +1,6 @@
 // The NARROW `@openrig/daemon/credential-file` public surface (workspaces-o9o.151): the one rule for reading a credential, token
 // or hosts registry file, for the CLI. Every module reached from here imports only Node builtins and each other;
-// credential-file-surface.test.ts pins that.
+// credential-file-surface-census.test.ts pins that.
 export { inspectCredentialFile, readCredentialFile, readOwnFile, nodeCredentialFileReader, type CredentialFileReadOptions } from "./adapters/node-credential-file-reader.js";
 // workspaces-o9o.182: and the rule's write half, for a read-modify-write of a credential-adjacent file.
 export { rewriteGuardedFile, type GuardedRewriteOptions, type GuardedRewriteResult } from "./adapters/guarded-rewrite.js";

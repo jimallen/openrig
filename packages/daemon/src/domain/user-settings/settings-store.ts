@@ -1016,7 +1016,7 @@ export interface SettingsReader {
  * The null object for a domain caller handed no settings (workspaces-6ul, CoS ruling A2): every key resolves to its built-in
  * default, with nothing read (no config.json, no environment). A key whose default is a path under the instance home has none
  * here, so it throws, naming the key, rather than invent a path. The daemon passes its real SettingsStore at every src site
- * (pinned by test/settings-reader-injection.test.ts); this is what a unit test that builds a domain object gets by default.
+ * (pinned by test/settings-reader-injection-census.test.ts); this is what a unit test that builds a domain object gets by default.
  */
 export const DEFAULT_SETTINGS: SettingsReader = {
   resolveOne(key: SettingsValidKey): ResolvedSetting {

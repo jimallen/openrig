@@ -456,7 +456,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
 // added-4th-row vector) + T7 (byte-identity carve, acceptance half).
 //
 // Fixtures are TEMPLATE-DERIVED via the real CLI renderers (dynamic import,
-// same pattern as scope-audit-parity.test.ts) — a pristine `rig scope slice
+// same pattern as scope-audit-parity-census.test.ts) — a pristine `rig scope slice
 // create` output is the canonical intent-stage fixture, and template drift
 // breaks these tests honestly.
 // ---------------------------------------------------------------------------

@@ -671,7 +671,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
   it("AST census: zero direct new QueueRepository(...) across packages/ and scripts/ (.ts/.mjs/.js/.cjs) outside composition root and pure in-memory contract test", () => {
     const allowed = new Set([
       nodePath.join(SRC, "adapters/sqlite-queue-ports.ts"),
-      nodePath.join(HERE, "queue-outbox-u11-contract.test.ts"),
+      nodePath.join(HERE, "queue-outbox-u11-contract-census.test.ts"),
     ]);
     const files = [
       ...listCodeFiles(nodePath.join(REPO_ROOT, "packages")),

@@ -633,7 +633,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // verify-sec2 F3, F4: the base's transport routes built their own message store over THE OUTBOX'S database, so a deps with an outbox and no
   // seatMessages still answered, on whichever connection that outbox had (createApp accepts a split composition, so it is reachable). Keep
   // that answer exactly: with no lane given, the lane is a store over the outbox's own connection. No outbox, no lane: the routes fail closed
-  // (503) as they did. The composition root may read the handler's handle; a route never does (outbox-ports.test census).
+  // (503) as they did. The composition root may read the handler's handle; a route never does (outbox-ports-census.test census).
   const seatMessages: SeatMessages | undefined = deps.seatMessages
     ?? (deps.outboxHandler instanceof OutboxHandler ? new MessageStore(deps.outboxHandler.db) : undefined);
   // The preview continuity reader is built on the rig repository's connection, taken from the event bus that the first check below

@@ -68,7 +68,7 @@ describe("a session records the Claude home it was launched with", () => {
   });
 });
 
-// The daemon's own wiring, read from its source (as provider-c4-reactive-tap.test.ts does): each reader of a seat's Claude files
+// The daemon's own wiring, read from its source (as provider-c4-reactive-tap-census.test.ts does): each reader of a seat's Claude files
 // goes through the launched-home readers, and the per-home login read selects that home.
 describe("startup wires each reader of a seat's Claude files to the seat's launched home", () => {
   const startup = readFileSync(path.join(import.meta.dirname, "../src/startup.ts"), "utf8");

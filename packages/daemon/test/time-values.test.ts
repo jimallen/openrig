@@ -1,6 +1,6 @@
 // workspaces-pocg.15: Instant and BootEpoch are pure brands, minted where a string becomes the value. The runtime rows pin the two validating mints and the Date mint; the
 // swap rows run the TypeScript checker over small in-memory sources that import the REAL daemon-lifecycle port (helpers/hc-connection-census.ts fixtureProgram, as
-// logical-id-swap.test.ts does) and read back the diagnostics of the fixture alone: a type error is only ever seen by the compiler. Each negative row has a positive control.
+// logical-id-swap-census.test.ts does) and read back the diagnostics of the fixture alone: a type error is only ever seen by the compiler. Each negative row has a positive control.
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";

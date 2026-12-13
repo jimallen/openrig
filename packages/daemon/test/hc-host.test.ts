@@ -137,7 +137,7 @@ describe("HcHost.createSession", () => {
     const client = new FakeClient(() => terminal("live"));
     const host = new HcHost(client, { daemonEnv: { SHELL: "/bin/zsh" } });
     await expect(host.createSession("qa@rig", "/w", seatEnv)).resolves.toEqual({ ok: true });
-    // OF-280: the run is preceded by one read of the seat's previous terminal (its placement); that read is pinned in hc-seat-placement-carry.test.ts.
+    // OF-280: the run is preceded by one read of the seat's previous terminal (its placement); that read is pinned in hc-seat-placement-carry-census.test.ts.
     expect(client.calls.map(([m]) => m)).toEqual(["terminal.get", "terminal.run"]);
     const [method, params] = client.calls[1]!;
     expect(method).toBe("terminal.run");

@@ -186,7 +186,7 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
     });
   });
 
-  // A source pin, in the repo's own style (agent-ref-guard.test.ts reads startup.ts the same way): the instantiator refuses every
+  // A source pin, in the repo's own style (agent-ref-guard-census.test.ts reads startup.ts the same way): the instantiator refuses every
   // recorded source when it carries no trust, so the production constructor must be handed the MCP spec roots, and the same
   // roots must reach SeatLifecycleService (mcpTrust) for the MCP read.
   describe("production wiring (startup.ts)", () => {
