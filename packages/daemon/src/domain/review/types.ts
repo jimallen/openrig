@@ -345,7 +345,7 @@ export interface ComposedFleet {
  *  always composes, degrading to a muted "—" line when its source is absent —
  *  never invented, never blocking. */
 export interface ComposedSliceReview {
-  readiness?: import("../proof/judgments.js").ScopeReadiness;
+  readiness?: import("../proof/ports.js").ScopeReadiness;
   slice: string;
   sliceId: string | null;
   title: string;
@@ -411,7 +411,7 @@ export interface LedgerRow {
 }
 
 export interface ComposedMissionReview {
-  readiness?: import("../proof/judgments.js").MissionReadiness;
+  readiness?: import("../proof/ports.js").MissionReadiness;
   mission: string;
   missionId: string | null;
   title: string;

@@ -17,7 +17,7 @@
 
 import YAML from "yaml";
 import { createHash } from "node:crypto";
-import type { ScopeReadiness, MissionReadiness } from "../proof/judgments.js";
+import type { ScopeReadiness, MissionReadiness } from "../proof/ports.js";
 import * as posixPath from "node:path/posix";
 import { renderBriefSpine } from "./brief-spine.js";
 import {

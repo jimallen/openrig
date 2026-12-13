@@ -34,7 +34,7 @@ import {
 } from "./compose.js";
 import type { AgentsBand, AgentsScope, ComposedMissionReview, ComposedRigAgents, ComposedSliceReview, LockedArtifact, SettledRow, WorkflowRowRef } from "./types.js";
 import { composeAgentsBand, composeRigAgents } from "./compose.js";
-import { readSliceReadiness, readMissionReadiness, type ProofReadFs } from "../proof/judgments.js";
+import { readSliceReadiness, readMissionReadiness, type ProofReadFs } from "../proof/ports.js";
 
 function proofFsFromReviewFiles(files: ReviewFiles): ProofReadFs {
   return {

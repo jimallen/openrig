@@ -6,7 +6,7 @@
 // `n`; it is not read here at all. The render never asserts a proven-green the store
 // does not enforce: `paired` means exactly "≥1 C1 drop cites this contract item".
 import * as path from "node:path";
-import { readSliceReadiness, readProofContract, type ScopeReadiness, type ProofPolicyRead } from "../proof/judgments.js";
+import { readSliceReadiness, readProofContract, type ScopeReadiness, type ProofPolicyRead } from "../proof/ports.js";
 import { createHash } from "node:crypto";
 import { NODE_FILE_PRECEDENCE } from "./node-file.js";
 import { parseMarkdownSections } from "../markdown-address.js";

@@ -4,7 +4,7 @@ import type { QueueTransitions } from "../queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 import { qitemId as mintQitemId } from "../qitem-id.js";
 import type { PolicyEvaluation } from "../policies/types.js";
-import { readSliceReadiness, UNAVAILABLE_PROOF_FS, type ProofReadFs } from "../proof/judgments.js";
+import { readSliceReadiness, UNAVAILABLE_PROOF_FS, type ProofReadFs } from "../proof/ports.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
 import type { QitemId } from "../qitem-id.js";
 import { instantOf } from "../time-values.js";

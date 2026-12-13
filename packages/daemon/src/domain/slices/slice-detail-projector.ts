@@ -43,7 +43,7 @@ import {
   composeDelivered,
   parseLogicalCheckboxes,
 } from "../review/compose.js";
-import { readSliceReadiness, type ProofReadFs, type ScopeReadiness } from "../proof/judgments.js";
+import { readSliceReadiness, type ProofReadFs, type ScopeReadiness } from "../proof/ports.js";
 
 function proofFsFromSliceDetailFiles(files: SliceDetailFiles): ProofReadFs {
   return {
