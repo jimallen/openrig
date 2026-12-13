@@ -68,6 +68,12 @@ async function runDaemonStatus(lifecycle: LifecycleDeps, json: boolean): Promise
 }
 
 describe("workspaces-d3a7: rig daemon status surfaces applied schema from /healthz", () => {
+  it("keeps daemon URL userinfo out of status JSON", async () => {
+    vi.stubEnv("OPENRIG_URL", "https://alice:synthetic-secret-e9nvl@host.invalid:7433");
+    const output = await runDaemonStatus(makeLifecycleDeps({ status: "ok" }), true);
+    expect(output).toContain('"url":"https://host.invalid:7433"');
+    expect(output).not.toContain("synthetic-secret-e9nvl");
+  });
   it.each(["explicit URL", "configured endpoint", "unknown PID", "alive PID"] as const)(
     "getDaemonStatus preserves /healthz schema on the %s path",
     async (mode) => {

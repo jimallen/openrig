@@ -441,6 +441,32 @@ describe("Daemon Lifecycle", () => {
     expect(vi.mocked(deps.writeFile).mock.calls.some(([file]) => file === STATE_FILE)).toBe(false);
   });
 
+  it("keeps URL userinfo echoed by the last startup probe out of the failure", async () => {
+    let now = 0;
+    const raw = "https://alice:synthetic-secret-e9nvl@host.invalid:7433/healthz";
+    const deps = startableDeps({
+      startupNow: () => now,
+      sleep: (ms) => { now += ms; return Promise.resolve(); },
+      fetchOwnedStartup: () => Promise.reject(new Error(`probe failed at ${raw}`)),
+    });
+    const failure = await rejectionOf(startDaemon({ port: 8000, db: "test.sqlite" }, deps));
+    expect(failure.message).toContain("Last probe:");
+    expect(failure.message).not.toContain("synthetic-secret-e9nvl");
+  });
+  it("keeps userinfo out of the startup health URL diagnostic", async () => {
+    let now = 0;
+    const host = "alice-synthetic-secret-e9nvl@host.invalid";
+    const deps = startableDeps({
+      ownDaemonEndpoint: () => ({ kind: "test", host, port: 8000, url: `http://${host}:8000` }),
+      startupNow: () => now,
+      sleep: (ms) => { now += ms; return Promise.resolve(); },
+      fetchOwnedStartup: () => Promise.reject(new Error("unavailable")),
+    });
+    const failure = await rejectionOf(startDaemon({ port: 8000, db: "test.sqlite" }, deps));
+    expect(failure.message).toContain("healthz at http://host.invalid:8000/healthz");
+    expect(failure.message).not.toContain("synthetic-secret-e9nvl");
+  });
+
   it("start counts probe time in the same ceiling and does not publish late health", async () => {
     let now = 0;
     const deps = startableDeps({

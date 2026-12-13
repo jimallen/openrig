@@ -168,6 +168,30 @@ describe("rig start (OPR.0.3.4.1)", () => {
     return prog;
   }
 
+  it.each([false, true])("keeps recorded daemon URL userinfo out of the UI address when json=%s", async (json) => {
+    setupCandidateRig("test-rig");
+    const rawHost = "alice-synthetic-secret-e9nvl@127.0.0.1";
+    const nativeFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      if (url.pathname === "/api/kernel/status") return Promise.resolve(Response.json({ kernel_state: "skipped" }));
+      if (url.username) return Promise.resolve(Response.json({ status: "ok" }));
+      return nativeFetch(input, init);
+    }));
+    try {
+      const d = deps();
+      d.lifecycleDeps.readFile = vi.fn((p: string) => p === STATE_FILE
+        ? JSON.stringify({ pid: 123, host: rawHost, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" }) : null);
+      d.clientFactory = () => new DaemonClient(`http://127.0.0.1:${port}`);
+      const program = new Command().exitOverride().addCommand(startCommand(d));
+      const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => {}));
+      const output = logs.join("\n");
+      if (json) expect(output).toContain(`"uiUrl":"http://127.0.0.1:${port}"`);
+      else expect(output).toContain(`UI: http://127.0.0.1:${port}`);
+      expect(output).not.toContain("synthetic-secret-e9nvl");
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("preflights the loaded supervisor address for flagless rig start", async () => {
     vi.stubEnv("OPENRIG_PORT", "");
     vi.stubEnv("OPENRIG_DB", "");

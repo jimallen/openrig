@@ -60,8 +60,7 @@ function runningDeps(port: number, execFn?: UiDeps["exec"]): UiDeps {
 }
 
 describe("rig ui open", () => {
-  it("prints a daemon UI address without userinfo while opening the original address", async () => {
-    const raw = "http://alice-synthetic-secret-e9nvl@host.invalid:8888";
+  it("prints and opens a daemon UI address without userinfo", async () => {
     const execFn = vi.fn(async () => {});
     const deps = runningDeps(8888, execFn);
     deps.lifecycleDeps.readFile = vi.fn((p: string) => p === STATE_FILE
@@ -71,7 +70,20 @@ describe("rig ui open", () => {
     const logs = await captureLogs(() => program.parseAsync(["node", "rig", "ui", "open"]));
     expect(logs.join("\n")).toContain("http://host.invalid:8888");
     expect(logs.join("\n")).not.toContain("synthetic-secret-e9nvl");
-    expect(execFn).toHaveBeenCalledWith("open", [raw]);
+    expect(execFn).toHaveBeenCalledWith("open", ["http://host.invalid:8888"]);
+  });
+  it("keeps override URL userinfo out of stdout and browser arguments", async () => {
+    const raw = "https://alice:synthetic-secret-e9nvl@host.invalid:7433/path";
+    vi.stubEnv("OPENRIG_UI_URL", raw);
+    const execFn = vi.fn(() => Promise.resolve());
+    const program = new Command();
+    program.addCommand(uiCommand({ lifecycleDeps: mockLifecycleDeps(), exec: execFn }));
+    try {
+      const logs = await captureLogs(() => program.parseAsync(["node", "rig", "ui", "open"]));
+      expect(logs.join("\n")).toContain("https://host.invalid:7433/path");
+      expect(logs.join("\n")).not.toContain("synthetic-secret-e9nvl");
+      expect(execFn).toHaveBeenCalledWith("open", ["https://host.invalid:7433/path"]);
+    } finally { vi.unstubAllEnvs(); }
   });
   it("prints the maintenance notice to stderr on every invocation", async () => {
     expect(UI_MAINTENANCE_NOTICE).toBe(

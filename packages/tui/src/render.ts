@@ -1629,7 +1629,7 @@ function readStatus(load: import("./types.js").LoadState, zone: string): string 
   // workspaces-2d1: a daemon that stopped answering is said in so many words, with where and since when, and the way to the
   // recovery screen (S: the startup screen, which reads the daemon's actual state and offers to start it).
   const down = load.unreachable;
-  if (down) return `Daemon not answering${down.target ? ` at ${down.target}` : ""} since ${displayTime(new Date(down.since).toISOString(), zone)}${load.inFlight ? " · checking…" : ""} · S recovery`;
+  if (down) return `Daemon not answering${down.target ? ` at ${displayHostUrl(down.target)}` : ""} since ${displayTime(new Date(down.since).toISOString(), zone)}${load.inFlight ? " · checking…" : ""} · S recovery`;
   const at = load.retainedAt ?? load.lastSuccessAt;
   const basis = at === undefined ? "" : ` · last ${displayTime(new Date(at).toISOString(), zone)}`;
   // workspaces-di2 (verify-qa, reviews 1 and 2): a stale view says why, in words true for that cause (LoadState.staleCause).

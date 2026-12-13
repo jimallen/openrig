@@ -52,9 +52,9 @@ interface ResolvedDestroyRuntime {
  * unreadable one. A home that names neither, and ANY failure on the way, means no daemon: nothing is probed or signalled, so
  * no config error can lead destroy to the default port's daemon.
  */
-export function destroyDaemonTarget(configStore: Pick<ConfigStore, "resolve">): { host: string; port: number } | { none: string } {
+export function destroyDaemonTarget(configStore: Pick<ConfigStore, "resolve">, recordedUrl?: string): { host: string; port: number } | { none: string } {
   try {
-    const home = resolveHomeDaemon({ explicitUrl: "", recordedUrl: localDaemonUrl(), configStore });
+    const home = resolveHomeDaemon({ explicitUrl: "", recordedUrl: recordedUrl ?? localDaemonUrl(), configStore });
     if (home.kind === "none") return { none: home.reason };
     if (home.kind === "recorded") {
       const url = new URL(home.url);

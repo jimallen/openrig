@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { DaemonClient, launchNodeNotice } from "../src/daemon-client.js";
 import { StartupController } from "../src/startup.js";
+import { DaemonRefusalError } from "../src/refusal.js";
 import { startupLines, type StartupSeat } from "../src/startup-lines.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
@@ -48,6 +49,16 @@ describe("TUI startup choices", () => {
     await f.controller.refresh();
     expect(f.controller.state.notice).not.toContain("synthetic-secret-e9nvl");
     expect(f.controller.state.detail).not.toContain("synthetic-secret-e9nvl");
+  });
+  it("hides URL userinfo in the top-level startup action catch", async () => {
+    const raw = "https://alice:synthetic-secret-e9nvl@host.invalid:7433";
+    const f = fixture(raw);
+    vi.spyOn(f.client, "rigsSummary").mockRejectedValue(new DaemonRefusalError({
+      method: "GET", route: "/api/rigs/summary", status: 403, error: `refused at ${raw}`, whatToDo: null,
+    }));
+    await f.controller.refresh();
+    expect(f.controller.state.notice).not.toContain("synthetic-secret-e9nvl");
+    expect(f.controller.state.notice).toContain("host.invalid:7433");
   });
   const stagedWarning = "Startup prompt still staged in worker@example; press Enter in that pane.";
   it.each([80, 140])("#736 wraps ordinary launch guidance at %s columns through layout and scroll", cols => {

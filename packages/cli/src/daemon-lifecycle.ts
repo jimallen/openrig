@@ -996,7 +996,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       throw new StartupIdentityError(`Daemon child ${pid} FAILED the listener adoption gate within ${STARTUP_CEILING_MS / 1000} s: ${lastMissing}`);
     }
     if (!healthy) {
-      throw new Error(`${summarizeDaemonStartFailure(healthzUrl, deps.readFile(resolveLifecycleFile(deps, "daemon.log")))}. Last probe: ${lastProbe}`);
+      throw new Error(`${summarizeDaemonStartFailure(healthzUrl, deps.readFile(resolveLifecycleFile(deps, "daemon.log")))}. Last probe: ${redactHostUrlInText(lastProbe, healthzUrl)}`);
     }
     assertChild();
     if (!deps.isProcessAlive(pid!)) throw new Error(`Daemon child ${pid} liveness could not be confirmed; state not published`);

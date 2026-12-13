@@ -13,7 +13,7 @@ import {
   type DestroyDeps,
   type ListenerInspection,
 } from "../src/destroy-helpers.js";
-import { destroyCommand } from "../src/commands/destroy.js";
+import { destroyCommand, destroyDaemonTarget } from "../src/commands/destroy.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
 
 async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
@@ -366,6 +366,14 @@ describe("destroy helpers", () => {
 });
 
 describe("destroy command", () => {
+  it("keeps userinfo out of the unusable recorded port refusal", () => {
+    const result = destroyDaemonTarget(stubConfigStore({ daemon: { port: 7433, host: "127.0.0.1" } }),
+      "http://alice:synthetic-secret-e9nvl@host.invalid:0");
+    expect(result).toHaveProperty("none");
+    if (!("none" in result)) return;
+    expect(result.none).toContain("http://host.invalid:0");
+    expect(result.none).not.toContain("synthetic-secret-e9nvl");
+  });
   it("prints an ignored daemon override without URL userinfo", async () => {
     vi.stubEnv("OPENRIG_URL", "http://alice:synthetic-secret-e9nvl@host.invalid:7433");
     try {

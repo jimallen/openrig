@@ -12,13 +12,24 @@ import { createLiveRefresh } from "../src/live.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
 import { pageReadKey } from "../src/page-read.js";
-import { computeExplorerRows, createViewState } from "../src/state.js";
+import { computeExplorerRows, createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import type { FleetSnapshot } from "../src/types.js";
 import { displayTime } from "../src/time.js";
 
 const TARGET = "http://127.0.0.1:7499";
 const T0 = Date.parse("2031-07-08T09:00:00.000Z");
+it("keeps userinfo out of a directly rendered down-target status", () => {
+  const raw = "http://alice:synthetic-secret-e9nvl@host.invalid:7433";
+  const view = createViewState({ instanceId: "direct-render" });
+  const screen = renderScreen(view.get(), emptySnapshot(), {
+    cols: 160, rows: 24,
+    load: { inFlight: false, settled: true, unreachable: { since: T0, detail: "unavailable", target: raw } },
+  });
+  const output = screen.lines.join("\n");
+  expect(output).toContain("Daemon not answering at http://host.invalid:7433");
+  expect(output).not.toContain("synthetic-secret-e9nvl");
+});
 type Mode = "up" | "stopped" | "hung" | "erroring" | "partial";
 
 /** A fixture daemon with two rigs. `mode` is read on every request. */

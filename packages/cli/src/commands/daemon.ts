@@ -449,7 +449,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           state: status.state,
           running: status.state === "unverified" ? null : status.state === "running",
           port,
-          url,
+          url: url === null ? null : displayHostUrl(url),
           ...(status.schema ? { schema: status.schema } : {}),
         };
         if (status.healthRefusal && printJsonRefusal(status.healthRefusal, summary)) return;

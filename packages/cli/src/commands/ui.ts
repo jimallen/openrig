@@ -51,9 +51,10 @@ export function uiCommand(depsOverride?: UiDeps): Command {
       // Explicit override skips daemon status entirely (dev workflow with Vite)
       const overrideUrl = readOpenRigEnv("OPENRIG_UI_URL", "RIGGED_UI_URL")?.trim();
       if (overrideUrl) {
-        console.log(overrideUrl);
+        const browserUrl = displayHostUrl(overrideUrl);
+        console.log(browserUrl);
         try {
-          await deps.exec("open", [overrideUrl]);
+          await deps.exec("open", [browserUrl]);
         } catch {
           console.error("Failed to open browser — open the URL manually");
           process.exitCode = 1;
@@ -100,10 +101,11 @@ export function uiCommand(depsOverride?: UiDeps): Command {
       } catch {
         // No answer: open the URL as before; the browser shows whatever the daemon serves.
       }
-      console.log(displayHostUrl(url));
+      const browserUrl = displayHostUrl(url);
+      console.log(browserUrl);
 
       try {
-        await deps.exec("open", [url]);
+        await deps.exec("open", [browserUrl]);
       } catch {
         console.error("Failed to open browser — open the URL manually");
         process.exitCode = 1;
