@@ -41,6 +41,11 @@ describe("Socket Mode liveness", () => {
   let openFails: boolean;
   let openCalls: number;
   let router: InboundRouter;
+  const openTransport = slackTransportFromFetch(async () => {
+    openCalls += 1;
+    if (openGate) await openGate;
+    return new Response(JSON.stringify(openFails ? { ok: false, error: "temporary outage" } : { ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } });
+  });
   const pingChannel: PingChannel = { subscribe: (fn) => { pings.add(fn); }, unsubscribe: (fn) => { pings.delete(fn); } };
   const ping = () => { for (const fn of pings) fn({ payload: Buffer.from("") }); };
 
@@ -63,11 +68,7 @@ describe("Socket Mode liveness", () => {
       log: () => {},
     });
     handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
-      transport: slackTransportFromFetch(async () => {
-        openCalls += 1;
-        if (openGate) await openGate;
-        return new Response(JSON.stringify(openFails ? { ok: false, error: "temporary outage" } : { ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } });
-      }),
+      transport: openTransport,
       wsFactory: () => {
         const sent: string[] = [];
         const ws: WsLike = { send: (d) => sent.push(d), close: () => { fake.closed = true; }, onopen: null, onmessage: null, onclose: null, onerror: null };
@@ -103,7 +104,7 @@ describe("Socket Mode liveness", () => {
       return { cancel: () => clearTimeout(timer), unref: () => timer.unref() };
     });
     handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
-      transport: openFetch,
+      transport: openTransport,
       receipts,
       wsFactory: () => {
         const sent: string[] = [];
