@@ -7,6 +7,7 @@
 // generic check token (runner_exited / process_at_shell / returned_to_shell). Pure domain module: no I/O, no adapters.
 
 import { cleanPaneLines } from "./launch-failure-report.js";
+import { isRuntime, programOf, type Runtime } from "./runtime.js";
 import { SEND_SCRIPT_PREFIX, SEND_SCRIPT_SUFFIX } from "./staged-send-script.js";
 
 export type LaunchFailureCauseCode =
@@ -18,7 +19,7 @@ export type LaunchFailureCauseCode =
   | "extension_missing"
   | "seat_config_invalid";
 
-export type LaunchFailureRuntime = "pi" | "codex" | "claude-code" | "agy" | "stub";
+export type LaunchFailureRuntime = Exclude<Runtime, "terminal">;
 
 export interface LaunchFailureDiagnosis {
   readonly code: LaunchFailureCauseCode;
@@ -73,7 +74,9 @@ const SEAT_CONFIG_INVALID: LaunchFailureDiagnosis = Object.freeze({
 const STAGED_SCRIPT_PREFIX = `\\/[\\w./-]+\\/${SEND_SCRIPT_PREFIX}\\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}${SEND_SCRIPT_SUFFIX.replace(".", "\\.")}`;
 const SHELL_OR_SCRIPT_PREFIX = `(?:(?:\\/[\\w./-]+\\/)?-?(?:sh|bash|zsh|dash|ash|ksh|mksh|fish)|${STAGED_SCRIPT_PREFIX}|\\/[\\w./-]+\\.sh)`;
 
-function shellCommandNotFoundRules(binary: "pi" | "codex" | "claude" | "agy"): readonly LaunchFailurePatternRule[] {
+function shellCommandNotFoundRules(runtime: LaunchFailureRuntime): readonly LaunchFailurePatternRule[] {
+  const binary = programOf(runtime);
+  if (!binary) return [];
   return [
     {
       pattern: new RegExp(`^(?:${SHELL_OR_SCRIPT_PREFIX}:\\s*(?:(?:line\\s+)?\\d+:\\s*)?)?${binary}:\\s*(?:command )?not found(?:$|[\\s;,.])`),
@@ -104,7 +107,7 @@ const PI_LAUNCH_FAILURE_PATTERNS: readonly LaunchFailurePatternRule[] = [
 ];
 
 const CLAUDE_LAUNCH_FAILURE_PATTERNS: readonly LaunchFailurePatternRule[] = [
-  ...shellCommandNotFoundRules("claude"),
+  ...shellCommandNotFoundRules("claude-code"),
 ];
 
 const CODEX_LAUNCH_FAILURE_PATTERNS: readonly LaunchFailurePatternRule[] = [
@@ -133,16 +136,8 @@ const RUNNER_ERROR_LINE_BY_RUNTIME: Readonly<Partial<Record<LaunchFailureRuntime
 };
 
 function rulesForRuntime(runtime: string): readonly LaunchFailurePatternRule[] | null {
-  switch (runtime) {
-    case "pi":
-    case "claude-code":
-    case "codex":
-    case "agy":
-    case "stub":
-      return LAUNCH_FAILURE_PATTERNS_BY_RUNTIME[runtime];
-    default:
-      return null;
-  }
+  if (!isRuntime(runtime) || runtime === "terminal") return null;
+  return LAUNCH_FAILURE_PATTERNS_BY_RUNTIME[runtime];
 }
 
 function runnerErrorLineForRuntime(runtime: string): RegExp | null {
