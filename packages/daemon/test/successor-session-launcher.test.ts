@@ -957,8 +957,8 @@ describe("SuccessorSessionLauncher", () => {
 
     it("waits for a shell's delayed locale initialization to finish before launching", async () => {
       let elapsed = 0;
-      const sleep = vi.fn(async (ms: number) => { elapsed += ms; });
-      getPaneCommand.mockImplementation(async () => elapsed < 3 ? "locale" : "zsh");
+      const sleep = vi.fn((ms: number) => { elapsed += ms; return Promise.resolve(); });
+      getPaneCommand.mockImplementation(() => Promise.resolve(elapsed < 3 ? "locale" : "zsh"));
       const res = await launcher(undefined, "/daemon-codex", { sleep, exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({
         beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig"),
       });
@@ -993,10 +993,10 @@ describe("SuccessorSessionLauncher", () => {
           }
           throw new Error("private shell did not enter its initialization command");
         });
-        getPaneCommand.mockImplementation(async () => {
+        getPaneCommand.mockImplementation(() => {
           const command = tmux("display-message", "-p", "-t", pane, "#{pane_current_command}");
           observed.push(command);
-          return command;
+          return Promise.resolve(command);
         });
         const sleep = async () => {
           if (++sleeps === 3) fs.writeFileSync(release, "go");
@@ -1017,7 +1017,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("refuses a named non-shell that persists through the bounded wait", async () => {
       getPaneCommand.mockResolvedValue("node");
-      const sleep = vi.fn(async () => {});
+      const sleep = vi.fn(() => Promise.resolve());
       const res = await launcher(undefined, "/daemon-codex", { sleep, exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig") });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
       expect((res as { message: string }).message).toContain('is running "node"');
