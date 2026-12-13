@@ -275,4 +275,4 @@ folder-to-folder imports, including type-only and dynamic forms. The compiler-re
 `packages/daemon/test/kernel-core-boundary-census.test.ts` reports every core-to-context bypass for assessment; it does
 not treat unremediated findings as an accepted baseline. `enforcedCoreContexts` records the contexts whose core imports
 have been cleaned and are subject to the green per-context rule. A context is added only after its bypasses reach zero.
-The current list is intentionally empty under the coordinator's K2 split; it is not an edge-level exception list.
+The seat context is enforced after its core imports were routed through its contract; the list is not an edge-level exception list.

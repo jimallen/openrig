@@ -30,6 +30,10 @@ const virtualResolve = compilerResolver({ module: ts.ModuleKind.NodeNext, module
 const members = new Set([virtualFile, allowed]);
 
 describe("kernel member and core context boundary census", () => {
+  it("keeps the seat core contract enforced", () => {
+    expect(config.enforcedCoreContexts).toContain("seat");
+  });
+
   it("checks a nonempty, unique list of existing value-only members and all their resolved dependencies", () => {
     const issues = validateMembers(domain, config.kernelMembers, resolve);
     expect(config.kernelMembers.length).toBeGreaterThan(0);
