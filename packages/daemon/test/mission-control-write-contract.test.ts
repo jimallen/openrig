@@ -262,7 +262,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
   let actionLog: MissionControlActionLog;
   let writeContract: MissionControlWriteContract;
   let sentNudges: { session: string; text: string }[];
-  let failTransport: boolean;
+  let failTransport: "failed" | "throws" | false;
 
   beforeEach(() => {
     db = createDb();
@@ -275,7 +275,9 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
       validateRig: () => true,
       transport: {
         send: (session: string, text: string) => {
-          if (failTransport) return Promise.reject(new Error("transport down"));
+          // An outright failure is the transport's typed answer; a throw carries no delivery answer (43k2.54 pass 2).
+          if (failTransport === "failed") return Promise.resolve({ ok: false, reason: "session_not_found", error: "transport down" });
+          if (failTransport === "throws") return Promise.reject(new Error("transport down"));
           sentNudges.push({ session, text });
           return Promise.resolve({ ok: true, verified: true });
         },
@@ -382,13 +384,26 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
 
   it("BR-8: the resolve commits even when the owner nudge transport fails", async () => {
     const qitemId = await parkedQitem();
-    failTransport = true;
+    failTransport = "failed";
     const result = await writeContract.act({
       verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "commit anyway",
     });
     expect(queueRepo.getById(mintQitemId(qitemId))!.state).toBe("in-progress");
     // Nudge outcome recorded via the existing last_nudge_* mechanics.
     expect(queueRepo.getById(mintQitemId(qitemId))!.lastNudgeResult).toMatch(/^failed:/);
+    expect(result.notifyAttempted).toBe(true);
+  });
+
+  it("BR-8: a nudge transport that throws (no delivery answer) still lets the resolve commit, and records it unconfirmed, never failed", async () => {
+    const qitemId = await parkedQitem();
+    failTransport = "throws";
+    const result = await writeContract.act({
+      verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "commit anyway",
+    });
+    const row = queueRepo.getById(mintQitemId(qitemId))!;
+    expect(row.state).toBe("in-progress");
+    // The throw may have followed a landed paste, so it is not retried as a failure: presented as "claimed".
+    expect(row.lastNudgeResult).toBe("claimed");
     expect(result.notifyAttempted).toBe(true);
   });
 
