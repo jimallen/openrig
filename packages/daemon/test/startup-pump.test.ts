@@ -319,6 +319,11 @@ describe("startup text through the pump", () => {
       return `${message.body}\n[openrig-msg ${id}:${nonce}]`;
     };
 
+    it("refuses to stage a fixture message whose nonce is missing", () => {
+      expect(() => marked({ ids: [messageId("missing")], seat: SEAT, body: "text", messageClass: "content", lane: 2 }))
+        .toThrow("fixture message has no nonce");
+    });
+
     it("a staged paste gets the guarded Enter, because the hop will not touch what it cannot tell from a draft", async () => {
       let staged: string | null = null;
       // Late on purpose: a look that finds nothing yet spends no Enter.
