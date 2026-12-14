@@ -114,9 +114,9 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
   const { startMs, endMs } = parseTaskTokenWindow(window);
   const warnings: string[] = [];
   const samples: CodexCumulativeSample[] = [];
+  const turnContexts: { tsMs: number | null; lineNo: number; model: string }[] = [];
   const turnSpans: Map<string, CodexTurnSpan> = new Map();
   const inWindowModels: Set<string> = new Set();
-  let lastTurnContextModel: string | null = null;
   let inWindowUsageRecordCount = 0;
   let fatalStructuralError = false;
 
@@ -149,7 +149,9 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
       const m = typeof payload["model"] === "string" ? payload["model"] : null;
       if (m !== null) {
         if (tsMs !== null && tsMs >= startMs && tsMs <= endMs) inWindowModels.add(m);
-        if (tsMs === null || tsMs <= endMs) lastTurnContextModel = m;
+        if (tsMs === null || tsMs <= endMs) {
+          turnContexts.push({ tsMs, lineNo: idx + 1, model: m });
+        }
       }
       continue;
     }
@@ -238,6 +240,17 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
   if (fatalStructuralError) {
     return unmeasuredResult(CODEX_LEDGER_SOURCE, warnings);
   }
+
+  // Sort token_count samples and turn_context records chronologically by (tsMs, lineNo)
+  // before partitioning, baseline selection, monotonicity checks, and delta computation.
+  samples.sort((a, b) => a.tsMs - b.tsMs || a.lineNo - b.lineNo);
+  turnContexts.sort((a, b) => {
+    if (a.tsMs === null && b.tsMs === null) return a.lineNo - b.lineNo;
+    if (a.tsMs === null) return -1;
+    if (b.tsMs === null) return 1;
+    return a.tsMs - b.tsMs || a.lineNo - b.lineNo;
+  });
+  const lastTurnContextModel = turnContexts.length > 0 ? turnContexts[turnContexts.length - 1]!.model : null;
 
   const preWindow: CodexCumulativeSample[] = [];
   const inWindow: CodexCumulativeSample[] = [];

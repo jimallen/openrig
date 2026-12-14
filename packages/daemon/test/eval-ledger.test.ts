@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -58,13 +58,6 @@ const claudeFixture = readFileSync(CLAUDE_FIXTURE_PATH, "utf8");
 const codexFixture = readFileSync(CODEX_FIXTURE_PATH, "utf8");
 const piSessionFixture = readFileSync(PI_SESSION_FIXTURE_PATH, "utf8");
 const piEntriesFixture = JSON.parse(readFileSync(PI_ENTRIES_FIXTURE_PATH, "utf8")) as PiUsageEntryRow[];
-
-const tempDirs: string[] = [];
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
-});
 
 function makeFakeLedger(
   source: string,
@@ -668,6 +661,67 @@ describe("workspaces-q0ygw.1.7.2 (U7b): CodexRolloutLedger on U7a fixture + coun
     expect(zeroCallsWithDup.turns).toBe(0);
     expect(zeroCallsWithDup.model).toBeNull();
   });
+
+  it("counterexample (U7b F1) — sorts out-of-order pre-window, in-window token_count, and turn_context records chronologically", () => {
+    const lines = codexFixture.trimEnd().split("\n");
+    // Swap two pre-window token_count lines (indices 8 and 10 -> 1-based lines 9 and 11).
+    const swappedPre = [...lines];
+    [swappedPre[8], swappedPre[10]] = [swappedPre[10]!, swappedPre[8]!];
+    const preOut = measureCodexRollout(`${swappedPre.join("\n")}\n`, {
+      startIso: "2026-12-14T12:41:42.000Z",
+      endIso: "2026-12-14T12:42:00.000Z",
+    });
+    expect(preOut).toEqual({
+      uncachedInputTokens: 144,
+      outputTokensIncludingReasoning: 5,
+      cacheReadTokens: 18_492,
+      cacheWriteTokens: 0,
+      costTotalUsd: null,
+      turns: 1,
+      source: CODEX_LEDGER_SOURCE,
+      model: "gpt-6.3-astra",
+      warnings: [],
+    });
+
+    // Swap two in-window token_count lines (indices 4 and 6 -> 1-based lines 5 and 7).
+    const swappedIn = [...lines];
+    [swappedIn[4], swappedIn[6]] = [swappedIn[6]!, swappedIn[4]!];
+    const inOut = measureCodexRollout(`${swappedIn.join("\n")}\n`, {
+      startIso: "2026-12-14T12:40:00.000Z",
+      endIso: "2026-12-14T12:42:00.000Z",
+    });
+    expect(inOut).toEqual({
+      uncachedInputTokens: 9_304,
+      outputTokensIncludingReasoning: 202,
+      cacheReadTokens: 81_129,
+      cacheWriteTokens: 0,
+      costTotalUsd: null,
+      turns: 5,
+      source: CODEX_LEDGER_SOURCE,
+      model: "gpt-6.3-astra",
+      warnings: [],
+    });
+
+    // Out-of-order pre-window turn_context records pick the chronologically latest model <= endMs.
+    const oooTurnContext = [
+      JSON.stringify({ timestamp: "2026-12-14T12:49:50.000Z", type: "turn_context", payload: { model: "gpt-newer" } }),
+      JSON.stringify({ timestamp: "2026-12-14T12:49:10.000Z", type: "turn_context", payload: { model: "gpt-older" } }),
+      JSON.stringify({
+        timestamp: "2026-12-14T12:50:05.000Z",
+        type: "event_msg",
+        payload: {
+          type: "token_count",
+          info: { total_token_usage: { input_tokens: 100, cached_input_tokens: 40, cache_write_input_tokens: 0, output_tokens: 10 } },
+        },
+      }),
+    ].join("\n");
+    const tcOut = measureCodexRollout(oooTurnContext, {
+      startIso: "2026-12-14T12:50:00.000Z",
+      endIso: "2026-12-14T12:51:00.000Z",
+    });
+    expect(tcOut.model).toBe("gpt-newer");
+    expect(tcOut.turns).toBe(1);
+  });
 });
 
 describe("workspaces-q0ygw.1.7.2 (U7b): PiUsageLedger on U7a fixtures, SQLite DB, and counterexamples", () => {
@@ -710,58 +764,61 @@ describe("workspaces-q0ygw.1.7.2 (U7b): PiUsageLedger on U7a fixtures, SQLite DB
 
   it("reads real SQLite pi_usage_entries rows from a migrated private DB (read-only)", async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "u7b-pi-db-"));
-    tempDirs.push(dir);
-    const dbPath = path.join(dir, "private.sqlite");
-    const db = createDb(dbPath);
     try {
-      migrate(db, ALL_MIGRATIONS);
-      const insert = db.prepare(
-        `INSERT INTO pi_usage_entries (
-          pi_session_id, entry_id, parent_entry_id, entry_timestamp, kind, usage_category,
-          provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-          cost_total, stop_reason, origin, seat_session, node_id, occupant_generation,
-          recorded_at, api, response_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      );
-      for (const r of piEntriesFixture) {
-        insert.run(
-          r.pi_session_id, r.entry_id, "parent", r.entry_timestamp, r.kind, null,
-          r.provider, r.model, r.input_tokens, r.output_tokens, r.cache_read_tokens, r.cache_write_tokens,
-          r.cost_total, "stop", r.origin, r.seat_session, "node1", r.occupant_generation,
-          r.entry_timestamp, "openai-completions", "chatcmpl-1",
+      const dbPath = path.join(dir, "private.sqlite");
+      const db = createDb(dbPath);
+      try {
+        migrate(db, ALL_MIGRATIONS);
+        const insert = db.prepare(
+          `INSERT INTO pi_usage_entries (
+            pi_session_id, entry_id, parent_entry_id, entry_timestamp, kind, usage_category,
+            provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+            cost_total, stop_reason, origin, seat_session, node_id, occupant_generation,
+            recorded_at, api, response_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
+        for (const r of piEntriesFixture) {
+          insert.run(
+            r.pi_session_id, r.entry_id, "parent", r.entry_timestamp, r.kind, null,
+            r.provider, r.model, r.input_tokens, r.output_tokens, r.cache_read_tokens, r.cache_write_tokens,
+            r.cost_total, "stop", r.origin, r.seat_session, "node1", r.occupant_generation,
+            r.entry_timestamp, "openai-completions", "chatcmpl-1",
+          );
+        }
+        // Inherited row inside window (e.g., from a forked session) must be excluded.
+        insert.run(
+          "33333333-3333-7333-8333-333333333333", "entry_inherited", "parent", "2026-12-14T12:45:02.000Z", "assistant", null,
+          "omlx", "Qwen4-35B-A3B-oQ4e-mtp", 99_999, 999, 99_999, 0,
+          0, "stop", "inherited", "p-s@u7api", "node1", "44444444-4444-4444-8444-444444444444",
+          "2026-12-14T12:45:02.500Z", "openai-completions", "chatcmpl-inh",
+        );
+      } finally {
+        db.close();
       }
-      // Inherited row inside window (e.g., from a forked session) must be excluded.
-      insert.run(
-        "33333333-3333-7333-8333-333333333333", "entry_inherited", "parent", "2026-12-14T12:45:02.000Z", "assistant", null,
-        "omlx", "Qwen4-35B-A3B-oQ4e-mtp", 99_999, 999, 99_999, 0,
-        0, "stop", "inherited", "p-s@u7api", "node1", "44444444-4444-4444-8444-444444444444",
-        "2026-12-14T12:45:02.500Z", "openai-completions", "chatcmpl-inh",
-      );
-    } finally {
-      db.close();
-    }
 
-    const ledger = new PiUsageLedger({ kind: "sqlite", dbPath });
-    const measured = await ledger.measure(
-      {
-        runtime: "pi",
-        sessionName: "p-s@u7api",
-        occupantGeneration: "44444444-4444-4444-8444-444444444444",
-      },
-      { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
-    );
-    expect(measured).toEqual({
-      uncachedInputTokens: 417,
-      outputTokensIncludingReasoning: 56,
-      cacheReadTokens: 6_428,
-      cacheWriteTokens: 0,
-      costTotalUsd: 0,
-      turns: 1,
-      source: PI_SQLITE_LEDGER_SOURCE,
-      model: "omlx/Qwen4-35B-A3B-oQ4e-mtp",
-      warnings: [],
-    });
+      const ledger = new PiUsageLedger({ kind: "sqlite", dbPath });
+      const measured = await ledger.measure(
+        {
+          runtime: "pi",
+          sessionName: "p-s@u7api",
+          occupantGeneration: "44444444-4444-4444-8444-444444444444",
+        },
+        { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
+      );
+      expect(measured).toEqual({
+        uncachedInputTokens: 417,
+        outputTokensIncludingReasoning: 56,
+        cacheReadTokens: 6_428,
+        cacheWriteTokens: 0,
+        costTotalUsd: 0,
+        turns: 1,
+        source: PI_SQLITE_LEDGER_SOURCE,
+        model: "omlx/Qwen4-35B-A3B-oQ4e-mtp",
+        warnings: [],
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("counterexample — Pi null cost_total stays null (never zero-filled), while priced rows sum accurately", () => {
