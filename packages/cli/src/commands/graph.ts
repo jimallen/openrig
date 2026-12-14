@@ -16,13 +16,16 @@ import {
   type GraphId,
   type RunnerResult,
   type StepId,
+  type StepSelector,
   type SubstitutionCertificate,
 } from "@openrig/daemon/edg";
 import { instantOf } from "@openrig/daemon/stored-time";
 import { EdgFileStore } from "../adapters/edg-file-store.js";
+import { EdgJevSelector } from "../adapters/edg-jev-selector.js";
 import { EdgProcessExecutor } from "../adapters/edg-process-executor.js";
 import { EdgWorkingDirectory } from "../adapters/edg-working-directory.js";
 import { getOpenRigHome } from "../openrig-compat.js";
+import type { readBounded } from "./project-jev.js";
 
 /** Maximum bytes accepted for a graph spec via --file or --stdin (1 MiB; CoS Q2 ruling). */
 export const GRAPH_INPUT_MAX_BYTES: number = 1024 * 1024;
@@ -39,7 +42,10 @@ export interface GraphDeps {
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
   setExitCode?: (code: number) => void;
-  createRunner?: (openRigHome: string, cwd: string) => EdgRunner;
+  createRunner?: (openRigHome: string, cwd: string, selector?: StepSelector) => EdgRunner;
+  jevEnv?: NodeJS.ProcessEnv;
+  jevFetch?: typeof fetch;
+  jevReadFile?: typeof readBounded;
 }
 
 interface ResolvedGraphDeps {
@@ -50,16 +56,24 @@ interface ResolvedGraphDeps {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   setExitCode: (code: number) => void;
-  createRunner: (openRigHome: string, cwd: string) => EdgRunner;
+  createRunner: (openRigHome: string, cwd: string, selector?: StepSelector) => EdgRunner;
+  jevEnv?: NodeJS.ProcessEnv;
+  jevFetch?: typeof fetch;
+  jevReadFile?: typeof readBounded;
 }
 
-interface InputOptions {
+interface JevOptions {
+  allowJev?: boolean;
+  jevConfig?: string;
+}
+
+interface InputOptions extends JevOptions {
   file?: string;
   stdin?: boolean;
   json?: boolean;
 }
 
-interface ResumeOptions {
+interface ResumeOptions extends JevOptions {
   from?: string;
   json?: boolean;
 }
@@ -137,13 +151,14 @@ function readBoundedStdin(maxBytes: number): Promise<string> {
   });
 }
 
-function defaultCreateRunner(openRigHome: string, cwd: string): EdgRunner {
+function defaultCreateRunner(openRigHome: string, cwd: string, selector?: StepSelector): EdgRunner {
   return new EdgRunner({
     executor: new EdgProcessExecutor(),
     store: new EdgFileStore(openRigHome),
     workingDirectory: new EdgWorkingDirectory(cwd),
     clock: { now: () => instantOf(new Date()) },
     ids: { mint: () => ulid() as GraphId },
+    ...(selector ? { selector } : {}),
   });
 }
 
@@ -157,7 +172,52 @@ function resolveDeps(override?: GraphDeps): ResolvedGraphDeps {
     stderr: override?.stderr ?? ((text: string) => { process.stderr.write(text); }),
     setExitCode: override?.setExitCode ?? ((code: number) => { process.exitCode = code; }),
     createRunner: override?.createRunner ?? defaultCreateRunner,
+    ...(override?.jevEnv !== undefined ? { jevEnv: override.jevEnv } : {}),
+    ...(override?.jevFetch !== undefined ? { jevFetch: override.jevFetch } : {}),
+    ...(override?.jevReadFile !== undefined ? { jevReadFile: override.jevReadFile } : {}),
   };
+}
+
+type ResolveSelectorResult =
+  | { readonly ok: true; readonly selector: EdgJevSelector | undefined }
+  | { readonly ok: false; readonly code: "invalid_input"; readonly message: string };
+
+function resolveJevSelector(opts: JevOptions, deps: ResolvedGraphDeps): ResolveSelectorResult {
+  const allowJev = opts.allowJev === true;
+  const configFile = typeof opts.jevConfig === "string" ? opts.jevConfig.trim() : "";
+  const hasConfig = configFile.length > 0;
+  if (!allowJev && !hasConfig) {
+    return { ok: true, selector: undefined };
+  }
+  if (allowJev && !hasConfig) {
+    return { ok: false, code: "invalid_input", message: "--allow-jev requires --jev-config <file>" };
+  }
+  if (!allowJev && hasConfig) {
+    return { ok: false, code: "invalid_input", message: "--jev-config requires --allow-jev" };
+  }
+  return {
+    ok: true,
+    selector: new EdgJevSelector({
+      configFile,
+      ...(deps.jevEnv !== undefined ? { env: deps.jevEnv } : {}),
+      ...(deps.jevFetch !== undefined ? { fetch: deps.jevFetch } : {}),
+      ...(deps.jevReadFile !== undefined ? { readFile: deps.jevReadFile } : {}),
+    }),
+  };
+}
+
+async function withSignalStop<T>(selector: EdgJevSelector | undefined, fn: () => Promise<T>): Promise<T> {
+  if (!selector) return fn();
+  const stop = (): void => { selector.stop(); };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  try {
+    return await fn();
+  } finally {
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+    selector.stop();
+  }
 }
 
 function parseGraphId(raw: string): GraphId | null {
@@ -288,10 +348,17 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
     .description("Validate and run an Executable Decision Graph from YAML or JSON")
     .option("-f, --file <path>", "Path to a YAML or JSON graph spec file")
     .option("--stdin", "Read the graph spec from stdin")
+    .option("--allow-jev", "Opt in to bounded Jev step selection when conflict_policy is jev")
+    .option("--jev-config <file>", "Path to the Jev experiment config JSON file (required with --allow-jev)")
     .option("--json", "Emit machine-readable JSON")
     .action(async (opts: InputOptions) => {
       const deps = resolveDeps(depsOverride);
       const json = opts.json === true;
+      const selectorRes = resolveJevSelector(opts, deps);
+      if (!selectorRes.ok) {
+        emitSimpleError(deps, json, GRAPH_EXIT_INVALID, selectorRes.code, selectorRes.message);
+        return;
+      }
       const input = await readSpecWire(opts, deps);
       if (!input.ok) {
         emitSimpleError(deps, json, GRAPH_EXIT_INVALID, input.code, input.message);
@@ -304,8 +371,10 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
         return;
       }
       try {
-        const runner = deps.createRunner(deps.openRigHome(), deps.cwd());
-        const result = await runner.run(input.wire);
+        const result = await withSignalStop(selectorRes.selector, () => {
+          const runner = deps.createRunner(deps.openRigHome(), deps.cwd(), selectorRes.selector);
+          return runner.run(input.wire);
+        });
         emitRunnerResult(deps, result, json, "execute");
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -317,10 +386,17 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
     .command("resume <graph-id>")
     .description("Resume a stored graph run from a named step and its descendants")
     .requiredOption("--from <step-id>", "Step id to rerun along with its descendants")
+    .option("--allow-jev", "Opt in to bounded Jev step selection when conflict_policy is jev")
+    .option("--jev-config <file>", "Path to the Jev experiment config JSON file (required with --allow-jev)")
     .option("--json", "Emit machine-readable JSON")
     .action(async (rawGraphId: string, opts: ResumeOptions) => {
       const deps = resolveDeps(depsOverride);
       const json = opts.json === true;
+      const selectorRes = resolveJevSelector(opts, deps);
+      if (!selectorRes.ok) {
+        emitSimpleError(deps, json, GRAPH_EXIT_INVALID, selectorRes.code, selectorRes.message);
+        return;
+      }
       const graphId = parseGraphId(rawGraphId);
       if (graphId === null) {
         emitSimpleError(deps, json, GRAPH_EXIT_INVALID, "invalid_graph_id", `invalid graph id "${rawGraphId}"`);
@@ -333,8 +409,10 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
         return;
       }
       try {
-        const runner = deps.createRunner(deps.openRigHome(), deps.cwd());
-        const result = await runner.resume(graphId, fromStep);
+        const result = await withSignalStop(selectorRes.selector, () => {
+          const runner = deps.createRunner(deps.openRigHome(), deps.cwd(), selectorRes.selector);
+          return runner.resume(graphId, fromStep);
+        });
         emitRunnerResult(deps, result, json, "execute");
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
