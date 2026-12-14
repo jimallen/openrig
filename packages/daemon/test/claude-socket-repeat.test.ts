@@ -60,6 +60,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
   let terminalReads: string[];
   let hcStatus: string;
   let hcUnreadable: boolean;
+  let fixtureClient: { call: <T>(method: string, params?: { terminal?: string }) => Promise<T> };
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -77,16 +78,17 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(now) });
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
+    fixtureClient = {
+      call: <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
+        terminalReads.push(`${method}:${params?.terminal ?? "undefined"}`);
+        if (hcUnreadable) return Promise.reject(new Error("terminal unreadable"));
+        if (params?.terminal !== hcTerminalName(SEAT) && params?.terminal !== "t1") return Promise.reject(new Error(`no such terminal: ${params?.terminal ?? "undefined"}`));
+        return Promise.resolve((method === "terminal.get" ? { address: "t1", state: "live", status: { state: hcStatus }, foreground } : { text: "❯ \n──────────────\n" }) as T);
+      },
+    };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: join(home, "pi") },
-      client: {
-        call: <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
-          terminalReads.push(`${method}:${params?.terminal ?? "undefined"}`);
-          if (hcUnreadable) return Promise.reject(new Error("terminal unreadable"));
-          if (params?.terminal !== hcTerminalName(SEAT) && params?.terminal !== "t1") return Promise.reject(new Error(`no such terminal: ${params?.terminal ?? "undefined"}`));
-          return Promise.resolve((method === "terminal.get" ? { address: "t1", state: "live", status: { state: hcStatus }, foreground } : { text: "❯ \n──────────────\n" }) as T);
-        },
-      },
+      client: fixtureClient,
       guard: { target: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn(), outsideLifecycle: (_seat, fn) => fn(() => true) }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },
       inbox: () => ({
         eligibility: () => Promise.resolve({ ok: true as const, nodeId, endpoint: { socketPath: "/s" } as NativeEndpointRow }),
@@ -113,6 +115,11 @@ describe("a Claude seat that holds a socket line through one long tool call or a
   /** The pump's own clock, a pass every 15 s (its pause recheck) for `ms`. */
   const run = async (ms: number) => { for (const end = now + ms; now < end;) { now += 15_000; await pump.tick(); } };
   const health = () => new SeatMessagingHealthSource(store, ports, () => new Date(wall0 + (now - T0))).coverage().flatMap((row) => ("reason" in row ? [row.reason] : []));
+
+  it("reports and records an absent terminal in the fixture client", async () => {
+    await expect(fixtureClient.call("terminal.read")).rejects.toThrow("no such terminal: undefined");
+    expect(terminalReads).toEqual(["terminal.read:undefined"]);
+  });
 
   it("a 14 min Bash call: one write, the attempt count stays 1, and the line is recorded when the call ends", async () => {
     hook("PreToolUse", "Bash");
