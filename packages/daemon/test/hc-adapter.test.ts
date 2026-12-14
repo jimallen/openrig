@@ -83,7 +83,7 @@ describe("HcAdapter", () => {
     const seen: string[] = [];
     adapter.setSessionOption = (session, key, value) => { seen.push(`set:${session}:${key}=${value}`); return Promise.resolve({ ok: true }); };
     adapter.getPaneLocalOption = (pane, option) => { seen.push(`get:${pane}:${option}`); return Promise.resolve("on"); };
-    adapter.restorePaneOption = (pane, option, value) => { seen.push(`restore:${pane}:${option}=${value}`); return Promise.resolve({ ok: true }); };
+    adapter.restorePaneOption = (pane, option, value) => { seen.push(`restore:${pane}:${option}=${value ?? "null"}`); return Promise.resolve({ ok: true }); };
     const session = mintSessionName("qa@rig");
     await adapter.markSeatIdentity(session, { nodeId: nodeId("n1"), sessionName: "qa@rig", rigId: rigId("r1"), rigName: "rig", logicalId: logicalId("qa") });
     await adapter.clearSeatIdentity(session);

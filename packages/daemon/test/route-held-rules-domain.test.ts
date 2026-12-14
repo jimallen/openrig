@@ -56,7 +56,7 @@ interface Resolved { resolvedScope: OperatorContextScope; id: string }
 
 describe("F405 rig-mode binding targets and effective precedence", () => {
   const calls: [OperatorContextScope, string | null][] = [];
-  const canonical: CanonicalScopeTarget = { target: (scope, qualifier) => { calls.push([scope, qualifier]); return `canon:${qualifier}`; } };
+  const canonical: CanonicalScopeTarget = { target: (scope, qualifier) => { calls.push([scope, qualifier]); return `canon:${qualifier ?? "null"}`; } };
   const refusing: CanonicalScopeTarget = { target: () => { throw new Error("use project/mission[/slice-id] qualifier"); } };
 
   it("only the deliberate operating-posture modes bind the canonical target", () => {
