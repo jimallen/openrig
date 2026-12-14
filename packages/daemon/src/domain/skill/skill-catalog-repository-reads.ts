@@ -8,9 +8,11 @@
 // no repository (repositoryRoot: null), no such file at that revision (committedText: null), not ignored or not tracked (false).
 
 /** What the git adapter learned when asked where the catalog's git directory is. A failure's reason is for display only: the domain
- *  judges the typed answer, never git's diagnostic words. An unrecognised failure stays failed, not not_repository. */
+ *  judges the typed answer, never git's diagnostic words. An unrecognised failure stays failed, not not_repository. An answer is the two
+ *  directories git named, already read out of its output by the adapter (workspaces-9a80x: git's wire format never crosses this port);
+ *  output that names fewer than two is the adapter's failed answer. */
 export type GitDirectoryAnswer =
-  | { kind: "answered"; stdout: string }
+  | { kind: "answered"; gitDir: string; commonDir: string }
   | { kind: "not_repository"; reason: string }
   | { kind: "failed"; reason: string };
 

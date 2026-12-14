@@ -19,6 +19,14 @@ function noOrThrow(err: unknown): false {
   throw err;
 }
 
+/** The answer git's `rev-parse --git-dir --git-common-dir` output gives (workspaces-9a80x: read here, at the edge, so the domain never
+ *  sees git's wire format): its first two lines, the git directory and the common directory; output naming fewer is a failed answer,
+ *  which the domain judges unresolved, never a repository and never "no repository". */
+export function gitDirectoriesFromRevParse(stdout: string): GitDirectoryAnswer {
+  const [gitDir, commonDir] = stdout.trim().split("\n");
+  return gitDir && commonDir ? { kind: "answered", gitDir, commonDir } : { kind: "failed", reason: "git named no git directory" };
+}
+
 /** Translate git's bounded C-locale failure at the adapter edge. Status 128 alone is ambiguous (bad config also uses it), so only the
  *  observed no-repository diagnostic qualifies; a changed wording or status remains an unrecognised failure for the domain to refuse. */
 export function gitDirectoryFailure(err: unknown): GitDirectoryAnswer {
@@ -55,7 +63,7 @@ export function createNodeCatalogGitReads(timeoutMs: number = CATALOG_GIT_TIMEOU
           timeout: boundMs,
           killSignal: "SIGKILL",
         });
-        return { kind: "answered", stdout };
+        return gitDirectoriesFromRevParse(stdout);
       } catch (err) {
         throwIfChildTimedOut(err, "git rev-parse", boundMs);
         return gitDirectoryFailure(err);

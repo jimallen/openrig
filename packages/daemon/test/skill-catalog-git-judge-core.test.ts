@@ -109,19 +109,19 @@ function repoTree(extra: Record<string, FakeEntry> = {}): Record<string, FakeEnt
 
 const CATALOG = "/fake-7c2/repo/skills";
 const GIT_DIR = "/fake-7c2/repo/.git";
-const ANSWERED: GitDirectoryAnswer = { kind: "answered", stdout: `${GIT_DIR}\n${GIT_DIR}\n` };
+const ANSWERED: GitDirectoryAnswer = { kind: "answered", gitDir: GIT_DIR, commonDir: GIT_DIR };
 const REPOSITORY = { kind: "repository", gitDir: GIT_DIR, commonDir: GIT_DIR } as const;
 
 describe("the catalog git judgement reads only through its ports (workspaces-7c2)", () => {
   describe("where the git directory is: git's answer, judged", () => {
-    it("git's two lines name the git directory and the common directory; git is asked once, in the catalog root", () => {
+    it("the port's typed answer names the git directory and the common directory; git is asked once, in the catalog root (workspaces-9a80x: no git stdout reaches the domain)", () => {
       const w = world(repoTree(), ANSWERED);
       expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual(REPOSITORY);
       expect(w.seen).toEqual([`git ${CATALOG}`]);
     });
 
-    it("an answer that names no git directory is unresolved, not a repository", () => {
-      const w = world(repoTree(), { kind: "answered", stdout: `${GIT_DIR}\n` });
+    it("an answer that names no git directory (the adapter's failed answer) is unresolved, not a repository, with git's reason", () => {
+      const w = world(repoTree(), { kind: "failed", reason: "git named no git directory" });
       expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual({ kind: "unresolved", why: "git named no git directory" });
     });
 

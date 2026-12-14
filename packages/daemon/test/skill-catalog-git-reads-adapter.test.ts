@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { gitDirectoryFailure, NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { gitDirectoriesFromRevParse, gitDirectoryFailure, NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import type { CatalogRepositoryReads } from "../src/domain/skill/skill-catalog-repository-reads.js";
 import { catalogGitDirs } from "../src/domain/skill/skill-catalog.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
@@ -47,6 +47,24 @@ describe("the catalog git reads adapter answers as git and the file system do (w
       if (dirs.kind === "unresolved") expect(dirs.why).toMatch(/^fatal: /);
     });
   }
+
+  it("workspaces-9a80x: git's rev-parse output is read here, at the edge: two lines are the typed directories, fewer is a failed answer", () => {
+    expect(gitDirectoriesFromRevParse("/r/.git\n/r/.git\n")).toEqual({ kind: "answered", gitDir: "/r/.git", commonDir: "/r/.git" });
+    expect(gitDirectoriesFromRevParse("/w/.git/worktrees/w\n/r/.git\n")).toEqual({ kind: "answered", gitDir: "/w/.git/worktrees/w", commonDir: "/r/.git" });
+    expect(gitDirectoriesFromRevParse("/r/.git\n")).toEqual({ kind: "failed", reason: "git named no git directory" });
+    expect(gitDirectoriesFromRevParse("")).toEqual({ kind: "failed", reason: "git named no git directory" });
+    expect(gitDirectoriesFromRevParse("\n/r/.git\n")).toEqual({ kind: "failed", reason: "git named no git directory" });
+  });
+
+  it("workspaces-9a80x: the real adapter answers a repository and a linked worktree with typed directories, not git's output", () => {
+    const repo = join(scratch(), "repo");
+    git(tmpdir(), "init", "-q", repo);
+    git(repo, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-q", "--allow-empty", "-m", "one");
+    expect(NODE_CATALOG_GIT_READS.gitDirectories(repo)).toEqual({ kind: "answered", gitDir: join(repo, ".git"), commonDir: join(repo, ".git") });
+    const tree = join(scratch(), "tree");
+    git(repo, "worktree", "add", "-q", tree);
+    expect(NODE_CATALOG_GIT_READS.gitDirectories(tree)).toEqual({ kind: "answered", gitDir: join(repo, ".git", "worktrees", "tree"), commonDir: join(repo, ".git") });
+  });
 
   it("a real plain folder gets a typed no-repository answer rather than a diagnostic the domain must parse", () => {
     const plain = join(scratch(), "plain");

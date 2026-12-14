@@ -21,10 +21,7 @@ export type CatalogGitDirs =
 
 export function catalogGitDirsWith(catalogRoot: string, git: CatalogRepositoryReads, tree: CatalogTreeReads): CatalogGitDirs {
   const answer = git.gitDirectories(catalogRoot);
-  if (answer.kind === "answered") {
-    const [gitDir, commonDir] = answer.stdout.trim().split("\n");
-    return gitDir && commonDir ? { kind: "repository", gitDir, commonDir } : { kind: "unresolved", why: "git named no git directory" };
-  }
+  if (answer.kind === "answered") return { kind: "repository", gitDir: answer.gitDir, commonDir: answer.commonDir };
   if (answer.kind === "not_repository" && !gitEntryAtOrAbove(catalogRoot, tree)) return { kind: "none" };
   return { kind: "unresolved", why: answer.reason };
 }

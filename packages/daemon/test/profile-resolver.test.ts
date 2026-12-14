@@ -996,7 +996,7 @@ describe("managed catalog selection composition", () => {
       writeFileSync(join(outside, "local", "SKILL.md"), text("physical"));
       expect(realpathSync.native(requested)).toBe(join(outside, "local"));
       const fakeGit = {
-        gitDirectories: () => ({ kind: "answered" as const, stdout: `${root}/gitdir\n${root}/gitdir\n` }),
+        gitDirectories: () => ({ kind: "answered" as const, gitDir: `${root}/gitdir`, commonDir: `${root}/gitdir` }),
         repositoryRoot: () => root, changedPaths: () => [], headRevision: () => "fixture",
         committedText: () => null, isIgnored: () => false, isTracked: () => false,
       };
