@@ -58,7 +58,7 @@ describe("rig seat retire-unsettled-send", () => {
 
   it("requires a reason: nothing is posted without one", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as typeof process.exit);
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code !== undefined ? String(code) : "0"}`); }) as typeof process.exit);
     await expect(run(["seat", "retire-unsettled-send", "dev@my-rig", "outbox-9"], { status: 200, data: {} })).rejects.toThrow(/exit 1/);
     expect(stderr.mock.calls.map((c) => String(c[0])).join("")).toMatch(/--reason/);
     expect(posted).toEqual([]);

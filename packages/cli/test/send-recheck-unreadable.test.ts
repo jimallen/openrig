@@ -71,7 +71,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
           const sessions = (parsed["sessions"] as string[] | undefined) ?? [];
           return reply(200, { total: sessions.length, sent: sessions.length, failed: 0, results: sessions.map((s) => ({ ok: true, sessionName: s })) });
         }
-        reply(404, { error: `no fixture for ${req.method} ${req.url}` });
+        reply(404, { error: `no fixture for ${req.method ?? ""} ${req.url ?? ""}` });
       });
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

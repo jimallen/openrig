@@ -422,7 +422,7 @@ describe("workspaces-ob79.8: rig setup --json redirect policy and guided refusal
   it("buildDefaultDoctorDeps does not follow HTTP 307 + Location guided refusal on /healthz", async () => {
     const requests: string[] = [];
     const server = createServer((req, res) => {
-      requests.push(`${req.method} ${req.url}`);
+      requests.push(`${req.method ?? ""} ${req.url ?? ""}`);
       if (req.url === "/healthz") {
         res.writeHead(307, { "content-type": "application/json", location: "/redirected-health" });
         res.end(JSON.stringify(GUIDED_REFUSAL));
@@ -518,7 +518,7 @@ describe("workspaces-ob79.8: guidedRedirectPolicy on startup-proof, stream watch
 
     const unguidedRequests: string[] = [];
     const server = createServer((req, res) => {
-      unguidedRequests.push(`${req.method} ${req.url}`);
+      unguidedRequests.push(`${req.method ?? ""} ${req.url ?? ""}`);
       if (req.url === "/healthz") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true }));

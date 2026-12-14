@@ -17,7 +17,7 @@ it.each(failures.flatMap((failure) => ["status", "logs", "down"].map((operation)
   "preserves rig summary $status when running env $operation", async ({ operation, status, data, message }) => {
   const requests: string[] = [];
   const server = createServer((req, res) => {
-    requests.push(`${req.method} ${req.url}`);
+    requests.push(`${req.method ?? ""} ${req.url ?? ""}`);
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(data));
   });

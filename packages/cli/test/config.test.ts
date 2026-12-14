@@ -392,13 +392,13 @@ describe("Config CLI", () => {
     // `feed.subscriptions.*`, `runtime.codex.*`.
     const prefixes: Set<string> = new Set();
     for (const key of VALID_KEYS) {
-      const parts = key.split(".");
+      const [first, second, third] = key.split(".");
       // Group sub-namespaces under their second segment when there are
       // 3+ segments (e.g. ui.preview.refresh_interval_seconds → "ui.preview").
-      if (parts.length >= 3) {
-        prefixes.add(`${parts[0]}.${parts[1]}`);
-      } else {
-        prefixes.add(parts[0]!);
+      if (first !== undefined && second !== undefined && third !== undefined) {
+        prefixes.add(`${first}.${second}`);
+      } else if (first !== undefined) {
+        prefixes.add(first);
       }
     }
     // Single-segment leaves (db.path, files.allowlist, progress.scan_roots)

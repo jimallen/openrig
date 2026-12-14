@@ -58,9 +58,9 @@ describe("packaging: cli mirrors the vendored daemon's runtime deps (OPR.0.4.1.3
   it("keeps mirrored shared deps at matching ranges (no drift between cli + daemon)", () => {
     // For every dep both declare, the ranges must match so the global install can't resolve a
     // different version than the daemon was built/tested against.
-    const drifted = Object.keys(daemonDeps)
-      .filter((dep) => dep in cliDeps && cliDeps[dep] !== daemonDeps[dep])
-      .map((dep) => `${dep}: cli ${cliDeps[dep]} vs daemon ${daemonDeps[dep]}`);
+    const drifted = Object.entries(daemonDeps)
+      .filter(([dep, daemonRange]) => dep in cliDeps && cliDeps[dep] !== daemonRange)
+      .map(([dep, daemonRange]) => `${dep}: cli ${cliDeps[dep] ?? "missing"} vs daemon ${daemonRange}`);
     expect(drifted).toEqual([]);
   });
 });

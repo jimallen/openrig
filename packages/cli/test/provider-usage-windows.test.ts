@@ -67,7 +67,8 @@ describe("rig provider status — usage windows", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       let body = "";
-      req.on("data", (c) => { body += c; });
+      req.setEncoding("utf8");
+      req.on("data", (c: string) => { body += c; });
       req.on("end", () => {
         const send = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
         if (req.method === "GET" && req.url === "/api/provider/status") return send(200, model);

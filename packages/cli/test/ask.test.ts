@@ -123,7 +123,7 @@ describe("Ask CLI", () => {
             rig: null,
             evidence: { backend: "rg", excerpts: [] },
             insufficient: true,
-            guidance: `Rig '${parsed.rig}' not found. List rigs with: rig ps`,
+            guidance: `Rig '${parsed.rig ?? "unknown"}' not found. List rigs with: rig ps`,
           }));
         }
       });

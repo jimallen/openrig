@@ -13,9 +13,9 @@ export async function guidedRefusalDaemon(options: { responses?: Record<string, 
   const requests: string[] = [];
   const home = await mkdtemp(join(tmpdir(), "openrig-refusal-"));
   const server = createServer((request, response) => {
-    requests.push(`${request.method} ${request.url}`);
+    requests.push(`${request.method ?? ""} ${request.url ?? ""}`);
     const healthy = request.url === "/healthz";
-    const key = `${request.method} ${request.url}`;
+    const key = `${request.method ?? ""} ${request.url ?? ""}`;
     const responses = typeof options.responses === "function" ? options.responses() : options.responses;
     const configured = responses?.[key];
     const chosen = Array.isArray(configured) ? configured[requests.filter((entry) => entry === key).length - 1] : configured;

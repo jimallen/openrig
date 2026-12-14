@@ -84,8 +84,12 @@ describe("Requirements CLI", () => {
 
     server = http.createServer((req, res) => {
       void (async () => {
-        let body = "";
-        for await (const chunk of req) body += chunk;
+        const chunks: Uint8Array[] = [];
+        for await (const chunk of req) {
+          if (chunk instanceof Uint8Array) chunks.push(chunk);
+          else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
+        }
+        const body = Buffer.concat(chunks).toString("utf8");
 
         if (req.url === "/api/bootstrap/plan" && req.method === "POST") {
           planBodies.push(JSON.parse(body || "{}") as Record<string, unknown>);
@@ -198,8 +202,12 @@ describe("Requirements CLI", () => {
     server.removeAllListeners("request");
     server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       void (async () => {
-        let body = "";
-        for await (const chunk of req) body += chunk;
+        const chunks: Uint8Array[] = [];
+        for await (const chunk of req) {
+          if (chunk instanceof Uint8Array) chunks.push(chunk);
+          else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
+        }
+        const body = Buffer.concat(chunks).toString("utf8");
         capturedBody = body;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(planResponse));

@@ -62,7 +62,8 @@ describe("rig fork", () => {
     server = http.createServer((req, res) => {
       if (req.method === "POST" && req.url?.includes("/agent-images/fork")) {
         let body = "";
-        req.on("data", (c) => { body += c; });
+        req.setEncoding("utf8");
+        req.on("data", (c: string) => { body += c; });
         req.on("end", () => {
           const parsed = JSON.parse(body) as { member?: string; keepImage?: boolean };
           const requestedMember = parsed.member;

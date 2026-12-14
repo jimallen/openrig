@@ -33,7 +33,8 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
     refusal = false;
     server = http.createServer((req, res) => {
       let body = "";
-      req.on("data", (c) => { body += c; });
+      req.setEncoding("utf8");
+      req.on("data", (c: string) => { body += c; });
       req.on("end", () => {
         writes.push({ method: req.method ?? "", url: req.url ?? "", body });
         res.writeHead(refusal ? 403 : 200, { "Content-Type": "application/json" });

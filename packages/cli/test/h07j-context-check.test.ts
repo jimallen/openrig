@@ -173,7 +173,7 @@ describe("rig context check (workspaces-h07j dry count)", () => {
     beforeAll(async () => {
       hits = [];
       server = http.createServer((req, res) => {
-        hits.push(`${req.method} ${req.url}`);
+        hits.push(`${req.method ?? ""} ${req.url ?? ""}`);
         if (req.url === "/api/context-packs/library/escaping-atoms" && req.method === "GET") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({

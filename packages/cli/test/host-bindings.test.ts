@@ -258,7 +258,7 @@ describe("F2 — concurrency guard: conflict records survive concurrent writers"
         `import { recordHostObservation } from ${JSON.stringify(new URL("../src/host-bindings.ts", import.meta.url).href)};` +
         `recordHostObservation({ alias: ${JSON.stringify(alias)}, observedHostId: ${JSON.stringify(id)}, path: ${JSON.stringify(path)} });`,
       ], { cwd: new URL("..", import.meta.url).pathname, stdio: "ignore" });
-      child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`writer ${alias} exited ${code}`))));
+      child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`writer ${alias} exited ${code !== null ? String(code) : "null"}`))));
       child.on("error", reject);
     });
     await Promise.all([

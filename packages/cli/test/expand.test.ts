@@ -78,7 +78,8 @@ describe("rig expand", () => {
     server = http.createServer((req, res) => {
       if (req.method === "POST" && req.url?.includes("/expand")) {
         let body = "";
-        req.on("data", (chunk) => { body += chunk; });
+        req.setEncoding("utf8");
+        req.on("data", (chunk: string) => { body += chunk; });
         req.on("end", () => {
           const parsed = JSON.parse(body) as { pod?: { id?: string } };
           if (parsed.pod?.id === "fail-pod") {

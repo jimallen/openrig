@@ -74,8 +74,12 @@ describe("Archive / Unarchive CLI (OPR.0.3.3.19)", () => {
 
   beforeAll(async () => {
     server = http.createServer((req, res) => { void (async () => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of req) {
+        if (chunk instanceof Uint8Array) chunks.push(chunk);
+        else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
+      }
+      const body = Buffer.concat(chunks).toString("utf8");
       if (req.url?.endsWith("/archive") && req.method === "POST") {
         lastBody = body ? (JSON.parse(body) as Record<string, unknown>) : {};
         const r = archiveResponse ?? { status: 200, body: { ok: true, rigId: "rig-1", archived: true } };

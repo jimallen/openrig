@@ -107,7 +107,7 @@ function makeFatNode(rigId: string, rigName: string, logicalId: string, opts?: {
     rigId,
     rigName,
     logicalId,
-    podId: `pod-${logicalId.split(".")[0]}`,
+    podId: `pod-${logicalId.includes(".") ? logicalId.slice(0, logicalId.indexOf(".")) : logicalId}`,
     podNamespace: logicalId.split(".")[0],
     canonicalSessionName: `${logicalId.replace(".", "-")}@${rigName}`,
     // Slice 13 fix 2 — the daemon stamps every served row with its boot-reconciled

@@ -184,7 +184,7 @@ describe("Slack verify reports optional capabilities from granted scopes", () =>
       const requests: string[] = [];
       const server = createServer((request, response) => {
         const pathname = new URL(request.url!, "http://fixture").pathname;
-        requests.push(`${request.method} ${pathname}`);
+        requests.push(`${request.method ?? ""} ${pathname}`);
         response.setHeader("content-type", "application/json");
         if (grants !== null) response.setHeader("x-oauth-scopes", grants.join(", "));
         response.end(JSON.stringify(pathname === "/api/auth.test"

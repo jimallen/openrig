@@ -26,8 +26,12 @@ let downBodies: Record<string, unknown>[];
 beforeAll(async () => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "of173-")));
   server = http.createServer((req, res) => { void (async () => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of req) {
+      if (chunk instanceof Uint8Array) chunks.push(chunk);
+      else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
+    }
+    const body = Buffer.concat(chunks).toString("utf8");
     const url = (req.url ?? "").split("?")[0]!;
     const reply = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
     if (url === "/api/rigs/summary") return reply(200, rigs.map(({ id, name, archivedAt }) => ({ id, name, archivedAt: archivedAt ?? null })));

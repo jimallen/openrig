@@ -72,8 +72,12 @@ describe("Down CLI", () => {
     summaryOverride = null;
     downCallCount = 0;
     server = http.createServer((req, res) => { void (async () => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of req) {
+        if (chunk instanceof Uint8Array) chunks.push(chunk);
+        else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
+      }
+      const body = Buffer.concat(chunks).toString("utf8");
 
       if (req.url?.split("?")[0] === "/api/rigs/summary" && req.method === "GET") {
         if (summaryOverride === null) {
