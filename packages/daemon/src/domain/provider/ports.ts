@@ -20,7 +20,7 @@ export { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfi
 export type { ClaudeHomeReader } from "./claude/claude-config-dir.js";
 export { piLiveIdentityMatchesResume } from "./pi/pi-seat-identity.js";
 export type { PiSeatIdentityReader } from "./pi/pi-seat-identity.js";
-export { ensureCodexSeatHome } from "./codex/codex-seat-home.js";
+export { codexSeatHomePath, ensureCodexSeatHome } from "./codex/codex-seat-home.js";
 export type { CodexSeatHomeFs } from "./codex/codex-seat-home.js";
 export type { CodexConfigWritePolicy } from "./codex/codex-config-write-policy.js";
 

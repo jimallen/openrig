@@ -628,7 +628,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     latest: (session) => sessionNameLookup.latest(session),
     latestSession: (seat) => sessionRecords.latestSessionOf(seat),
     resumeToken: (id) => sessionRecords.resumeTokenOf(id),
-    transcriptPath: (token, session) => contextUsageStore.readCodexTranscriptPath(token, codexSeatHomePath(OPENRIG_HOME, session)),
+    // The seat's own home first, then the shared one (ContextUsageStore.readSeatCodexThread): a daemon started with its own CODEX_HOME
+    // hands that home to its seats' codex (SeatLaunchEnvironment), so their records are there (43k2.59 merge-gate b197G11).
+    transcriptPath: (token, session) => contextUsageStore.readSeatCodexTranscriptPath(token, sessionName(session)),
   };
   const conversationRecord = new NodeSeatConversationRecord({
     codex: (name, node) => selectCodexConversation(name, node, codexConversationSources),

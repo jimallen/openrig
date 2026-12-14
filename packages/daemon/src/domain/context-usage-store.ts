@@ -7,6 +7,7 @@ import type { ContextUsage, ContextUnknownReason } from "./context-usage-types.j
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import { codexSeatHomePath } from "./provider/ports.js";
 
 /** Freshness threshold: samples older than this are considered stale for compact displays. */
 export const FRESHNESS_THRESHOLD_MS = 600_000; // 10 minutes per PM spec
@@ -31,8 +32,11 @@ export class ContextUsageStore {
   private readonly sources: ContextUsageSources;
 
   private readonly resolveOccupantBootAt: ((nodeId: NodeId) => string | null) | undefined;
+  /** The instance home: where each launched Codex seat's own CODEX_HOME lives (codexSeatHomePath). */
+  private readonly instanceHome: string;
   constructor(records: ContextUsageRecords, opts: ContextUsageStoreOpts, sources: ContextUsageSources) {
     this.records = records;
+    this.instanceHome = opts.stateDir;
     this.healthSamples = opts.healthSamples;
     this.sources = sources;
     this.resolveOccupantBootAt = opts.resolveOccupantBootAt;
@@ -80,7 +84,7 @@ export class ContextUsageStore {
     const threadId = input.threadId?.trim();
     if (!threadId) return this.unknownUsage("no_data");
 
-    const thread = this.sources.readCodexThread(threadId);
+    const thread = this.readSeatCodexThread(threadId, input.sessionName);
     if (!thread?.rolloutPath) return this.unknownUsage("no_data");
 
     const tokenEvent = this.sources.readLatestCodexTokenCount(thread.rolloutPath);
@@ -92,6 +96,20 @@ export class ContextUsageStore {
       threadId,
       transcriptPath: thread.rolloutPath,
     });
+  }
+
+  /**
+   * The record of a seat's Codex thread (workspaces-43k2.68): looked up in the seat's own home first (a launched seat runs with CODEX_HOME
+   * = codexSeatHomePath, which shares no state_*.sqlite with the operator's), then in the shared home (a claimed or older seat's). A thread
+   * id is unique, so a record found in either home is that thread's own; no other seat's home is ever read.
+   */
+  private readSeatCodexThread(threadId: string, sessionName: SessionName): { rolloutPath: string } | null {
+    return this.sources.readCodexThread(threadId, codexSeatHomePath(this.instanceHome, sessionName)) ?? this.sources.readCodexThread(threadId);
+  }
+
+  /** A seat's native thread's rollout, under readSeatCodexThread's rule, even before its first token count. */
+  readSeatCodexTranscriptPath(threadId: string, sessionName: SessionName): string | null {
+    return this.readSeatCodexThread(threadId, sessionName)?.rolloutPath ?? null;
   }
 
   /** Resolve an explicitly selected native thread, even before its first token count. */
