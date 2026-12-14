@@ -10,6 +10,16 @@ function requiredPath(): string {
   return value;
 }
 
+it("refuses to build the fixture launch path when PATH is absent", () => {
+  const saved = process.env["PATH"];
+  try {
+    delete process.env["PATH"];
+    expect(requiredPath).toThrow("test requires PATH to run its fixture");
+  } finally {
+    if (saved === undefined) delete process.env["PATH"]; else process.env["PATH"] = saved;
+  }
+});
+
 const hook = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/refocus.cjs");
 const boundary = "OpenRig post-compaction turn boundary. Please acknowledge this message briefly. Do not restore yet; the next normal user message will contain the restore instructions.";
 const roots: string[] = [];

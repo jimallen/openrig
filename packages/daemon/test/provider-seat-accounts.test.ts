@@ -36,6 +36,16 @@ function requiredPath(): string {
   return value;
 }
 
+it("refuses to build the fixture launch path when PATH is absent", () => {
+  const saved = process.env["PATH"];
+  try {
+    delete process.env["PATH"];
+    expect(requiredPath).toThrow("test requires PATH to run its fixture");
+  } finally {
+    if (saved === undefined) delete process.env["PATH"]; else process.env["PATH"] = saved;
+  }
+});
+
 const ASOF = "2026-10-13T15:00:00.000Z";
 
 const seat = (seatSession: string, runtime: string): ProviderSeat => ({ seatSession, rigName: "r", runtime, lifecycleState: "running" });

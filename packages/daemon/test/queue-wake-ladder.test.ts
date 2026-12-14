@@ -62,6 +62,16 @@ function requiredPath(): string {
   return value;
 }
 
+it("refuses to build the fixture launch path when PATH is absent", () => {
+  const saved = process.env["PATH"];
+  try {
+    delete process.env["PATH"];
+    expect(requiredPath).toThrow("test requires PATH to run its fixture");
+  } finally {
+    if (saved === undefined) delete process.env["PATH"]; else process.env["PATH"] = saved;
+  }
+});
+
 const ladderMod = () => import("../src/domain/queue-wake-ladder.js");
 
 interface WakeCall {

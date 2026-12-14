@@ -12,6 +12,16 @@ function requiredPath(): string {
   return value;
 }
 
+it("refuses to build the fixture launch path when PATH is absent", () => {
+  const saved = process.env["PATH"];
+  try {
+    delete process.env["PATH"];
+    expect(requiredPath).toThrow("test requires PATH to run its fixture");
+  } finally {
+    if (saved === undefined) delete process.env["PATH"]; else process.env["PATH"] = saved;
+  }
+});
+
 // #275 — the production reader against a fake `codex` on a temporary PATH. The fake speaks the
 // app-server JSON-lines exchange from the architecture review's 0.160.0 records and behaves as
 // told by mode.json beside it. No real Codex, credentials or network.

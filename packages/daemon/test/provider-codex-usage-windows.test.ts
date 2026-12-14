@@ -22,6 +22,16 @@ function requiredPath(): string {
   return value;
 }
 
+it("refuses to build the fixture launch path when PATH is absent", () => {
+  const saved = process.env["PATH"];
+  try {
+    delete process.env["PATH"];
+    expect(requiredPath).toThrow("test requires PATH to run its fixture");
+  } finally {
+    if (saved === undefined) delete process.env["PATH"]; else process.env["PATH"] = saved;
+  }
+});
+
 const T0 = "2026-10-12T20:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
 const epoch = (iso: string) => Date.parse(iso) / 1000;
