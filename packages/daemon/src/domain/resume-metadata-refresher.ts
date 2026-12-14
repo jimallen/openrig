@@ -369,7 +369,7 @@ export class ResumeMetadataRefresher {
       return "not_resumable";
     }
 
-    const probeSession = `rigged-refresh-${sanitizeTmuxName(sessionName)}-${Date.now().toString(36)}`;
+    const probeSession = `rigged-refresh-${this.tmuxAdapter.sessionNameFrom(sessionName)}-${Date.now().toString(36)}`;
     const create = this.tmuxAdapter.deliveryGuard
       ? await this.tmuxAdapter.createProbeSession(probeSession, resolveProbeCwd(cwd, this.workingDirectory))
       : await this.tmuxAdapter.createSession(probeSession, resolveProbeCwd(cwd, this.workingDirectory));
@@ -393,7 +393,7 @@ export class ResumeMetadataRefresher {
       if (!send.ok) {
         return "inconclusive";
       }
-      const enter = await this.tmuxAdapter.sendKeystrokes(probeSession, ["Enter"]);
+      const enter = await this.tmuxAdapter.submitInput(probeSession);
       if (!enter.ok) {
         return "inconclusive";
       }
@@ -527,10 +527,6 @@ function commandLooksLikeCodex(command: string): boolean {
     const base = nodePath.basename(unquoted);
     return base === "codex";
   });
-}
-
-function sanitizeTmuxName(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
 /** Where the probe runs: the session's own cwd, or the injected working directory when it has none (or only "."). */

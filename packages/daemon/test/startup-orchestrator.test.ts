@@ -23,7 +23,7 @@ import { NodePersonaDeliveryEvidence } from "../src/adapters/node-persona-delive
 import { NodeDeployedAgentsRelease } from "../src/adapters/node-deployed-agents-release.js";
 import { evaluatePersonaReleaseDrift } from "../src/domain/persona-release-drift.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -91,7 +91,7 @@ type MockTmux = TmuxAdapter & {
 };
 
 type MockTmuxOverrides = Partial<Pick<FnProps<TmuxAdapter>,
-  "sendText" | "sendKeys" | "killSession" | "hasSession" | "createSession" | "listSessions" | "listWindows" | "listPanes" | "getPaneCommand" | "getPanePid" | "capturePaneContent" | "probeSession" | "sendMessage" | "sendKeystrokes" | "sendShellCommand" | "launchLinePending" | "launchAnchor"
+  "sendText" | "sendKeys" | "killSession" | "hasSession" | "createSession" | "listSessions" | "listWindows" | "listPanes" | "getPaneCommand" | "getPanePid" | "capturePaneContent" | "probeSession" | "sendMessage" | "submitInput" | "sendShellCommand" | "launchLinePending" | "launchAnchor"
 >>;
 
 function mockTmux(overrides?: MockTmuxOverrides): MockTmux {
@@ -107,7 +107,7 @@ function mockTmux(overrides?: MockTmuxOverrides): MockTmux {
     listSessions: vi.fn(() => Promise.resolve([])),
     listWindows: vi.fn(() => Promise.resolve([])),
     listPanes: vi.fn(() => Promise.resolve([])),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys,
     getPaneCommand: vi.fn(() => Promise.resolve("claude")),
     getPanePid: vi.fn(() => Promise.resolve(100)),

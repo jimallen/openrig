@@ -7,7 +7,7 @@ import type { AppliedLaunchObservationReads } from "./applied-launch-observation
 import type { PaneObservation, SessionControl, SessionLifecycle, TerminalClient, TerminalWindow } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SeatStatusService } from "./seat-status-service.js";
-import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
+import type { SeatAttachCommand } from "./seat-attach-command.js";
 import type { LogicalId } from "./logical-id.js";
 import { sessionName as mintSessionName } from "./session-name.js";
 
@@ -27,8 +27,8 @@ import { sessionName as mintSessionName } from "./session-name.js";
 const RECONCILE_GUIDANCE =
   `Repair routing first (${setOff("rig reconcile-session <session>")}, or ${setOff("rig seat handover <seat> ...")}), then re-run switch-client. switch-client only retargets a client's view; it never repairs routing.`;
 
-function attachGuidance(session: string): string {
-  return `Attach a client first: ${tmuxAttachCommand(session)}, then re-run switch-client. switch-client never opens a new terminal.`;
+function attachGuidance(attachCommand: SeatAttachCommand, session: string): string {
+  return `Attach a client first: ${attachCommand("tmux", session)}, then re-run switch-client. switch-client never opens a new terminal.`;
 }
 
 export interface SeatSwitchClientRequest {
@@ -86,11 +86,14 @@ export class SeatSwitchClientService {
   private readonly statusService: Pick<SeatStatusService, "getStatus">;
   private tmuxAdapter: SeatSwitchClientTerminal;
   private host: Pick<HostEnvironment, "hostKind">;
+  /** workspaces-43k2.69: the attach command line, written by the terminal adapter. */
+  private readonly attachCommand: SeatAttachCommand;
 
-  constructor(deps: { statusService: Pick<SeatStatusService, "getStatus">; rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationReads; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind"> }) {
+  constructor(deps: { statusService: Pick<SeatStatusService, "getStatus">; rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationReads; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind">; attachCommand: SeatAttachCommand }) {
     this.statusService = deps.statusService;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.host = deps.host;
+    this.attachCommand = deps.attachCommand;
   }
 
   /** Honest probe-failure result. The tmux adapter intentionally RETHROWS
@@ -137,7 +140,7 @@ export class SeatSwitchClientService {
         ok: false,
         code: "not_supported_on_host",
         message: "switch-client retargets an attached tmux client, and seats run on hc, which has no attached clients to retarget.",
-        guidance: `Open the seat instead: ${hcAttachCommand(session)}, or find it by its label in the Herdr app.`,
+        guidance: `Open the seat instead: ${this.attachCommand("hc", session)}, or find it by its label in the Herdr app.`,
       };
     }
     // 2. Probe the canonical session (read-only). A genuine probe failure
@@ -191,7 +194,7 @@ export class SeatSwitchClientService {
         ok: false,
         code: "no_client",
         message: `No attached tmux client to retarget for seat "${req.seatRef}".`,
-        guidance: attachGuidance(session),
+        guidance: attachGuidance(this.attachCommand, session),
       };
     }
 

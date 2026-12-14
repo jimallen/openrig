@@ -119,8 +119,8 @@ export interface SeatDelivery {
   messageHandOff?: MessageHandOff | undefined;
   /** Hand a message to the seat's terminal; `beforeInput` runs once the guard has admitted the write and before the first byte. */
   sendMessage(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean; blocked?: BlockedDeliveryPolicy }): Promise<TerminalResult>;
-  /** Press named keys in the seat's terminal. */
-  sendKeystrokes(target: string, keys: string[], beforeInput?: () => void, options?: { blocked?: BlockedDeliveryPolicy }): Promise<TerminalResult>;
+  /** Submit what is in the seat's input: what a person does by pressing Enter. The terminal adapter chooses the key (workspaces-43k2.69). */
+  submitInput(target: string, beforeInput?: () => void, options?: { blocked?: BlockedDeliveryPolicy }): Promise<TerminalResult>;
 }
 
 /** What asking for a pane's pid answered. "gone": the terminal server positively said the pane is not there. "unknown": it could not be asked, or its answer
@@ -178,6 +178,8 @@ export interface SessionLifecycle {
   createSession(name: string, cwd?: string, env?: Record<string, string>, hints?: SeatLaunchHints): Promise<TerminalResult>;
   /** A throwaway session for probing the host; it never reuses a managed seat's name. */
   createProbeSession(name: string, cwd?: string): Promise<TerminalResult>;
+  /** workspaces-43k2.69: a word the terminal takes in a session name, made from a label (a seat name, say): the terminal's name grammar is its own. */
+  sessionNameFrom(label: string): string;
   probeSession(name: string): Promise<SessionPresence>;
   hasSession(name: string): Promise<boolean>;
   killSession(name: string): Promise<TerminalResult>;

@@ -27,7 +27,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // snapshots and events table identical before and after. Test-only; the harness is a copy of restore-fresh-reread's.
 // Boundary: these rows do not assert how many seats are probed on the live path (probing stops at the first live seat);
 // that is pinned by restore-orchestrator.test.ts "N-2: probing stops at the first live seat (1 probe of 3)".
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -169,7 +169,7 @@ describe("integ21 nit 1: OF-33 liveness refusal x OF-32s3 --fresh through one re
       capturePaneContent: vi.fn(() => Promise.resolve("")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });

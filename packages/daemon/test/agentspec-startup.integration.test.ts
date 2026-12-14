@@ -7,7 +7,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -46,7 +46,7 @@ function mockTmux(): TmuxAdapter {
     listSessions: vi.fn(() => Promise.resolve([])),
     listWindows: vi.fn(() => Promise.resolve([])),
     listPanes: vi.fn(() => Promise.resolve([])),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     capturePaneContent: vi.fn(() => Promise.resolve("❯ \n────────────────────\n")),
   });

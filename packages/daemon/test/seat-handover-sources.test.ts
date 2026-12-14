@@ -1,4 +1,5 @@
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { submitThrough } from "./helpers/sender-alias.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -116,7 +117,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   });
 
   function tmux(): TmuxAdapter {
-    return stubOf<TmuxAdapter>({ hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand });
+    return stubOf<TmuxAdapter>({ hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys), capturePaneScreen, getDefaultShell, getPaneCommand });
   }
 
   function codexAdapter(): RuntimeAdapter {

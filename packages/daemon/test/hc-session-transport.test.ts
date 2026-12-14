@@ -49,7 +49,7 @@ function mockTmux(over: { capture?: (n: string, lines?: number) => Promise<strin
   const tmux = tmuxStub({
     hasSession: () => Promise.resolve(true),
     probeSession: () => Promise.resolve({ state: "present" as const }),
-    sendText: calls.sendText, sendMessage: calls.sendText, sendKeys: calls.sendKeys, sendKeystrokes: calls.sendKeys, capturePaneContent: calls.capture,
+    sendText: calls.sendText, sendMessage: calls.sendText, sendKeys: calls.sendKeys, capturePaneContent: calls.capture,
     createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }),
     listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
     startPipePane: () => Promise.resolve({ ok: true as const }), stopPipePane: () => Promise.resolve({ ok: true as const }),

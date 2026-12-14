@@ -6,7 +6,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import type Database from "better-sqlite3";
 import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import {afterEach, expect, it, vi} from 'vitest';
 import {Hono} from 'hono';
@@ -48,7 +48,7 @@ function fixture(manualPrepWaitMs=1000, recordedPane?: string){
  const sendText=vi.fn((_:string,text:string)=>{writes.push(text);return Promise.resolve({ok:true as const});});
  const sendKeys=vi.fn((_:string,k:string[])=>{keys.push(k);return Promise.resolve({ok:true as const});});
  const capturePaneContent=vi.fn(()=>Promise.resolve(recordedPane ?? ''));
- const tmuxObj={probeSession:vi.fn(()=>Promise.resolve({state:'present' as const})),getPaneCommand:vi.fn(()=>Promise.resolve('claude')),capturePaneContent,get sendMessage() { return senderAlias(this, "sendText"); },sendText,get sendKeystrokes() { return senderAlias(this, "sendKeys"); },sendKeys};
+ const tmuxObj={probeSession:vi.fn(()=>Promise.resolve({state:'present' as const})),getPaneCommand:vi.fn(()=>Promise.resolve('claude')),capturePaneContent,get sendMessage() { return senderAlias(this, "sendText"); },sendText,get submitInput() { return submitAlias(this); },sendKeys};
  const tmux=stubOf<TmuxAdapter>(tmuxObj);
  const guard=composeSeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
  tmux.deliveryGuard=guard;

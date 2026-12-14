@@ -7,7 +7,7 @@
 // sibling. The fake tmux below resolves targets the same way, in both exec modes.
 import { describe, it, expect } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { tmuxAttachCommand } from "../src/domain/attach-commands.js";
+import { tmuxAttachCommand } from "../src/adapters/tmux-server.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 interface Session {

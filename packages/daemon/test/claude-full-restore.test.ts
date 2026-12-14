@@ -13,7 +13,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -93,7 +93,7 @@ describe("managed Claude full down/up", () => {
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
         sendShellCommand: sendShellCommandSpy,
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: sendKeysSpy,
       });
       const startedAt = "Thu Oct  1 05:53:16 2026";
@@ -205,7 +205,7 @@ describe("pod-aware Claude resume failure outcomes", () => {
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
       sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     });
     const startedAt = "Thu Oct  1 05:53:16 2026";

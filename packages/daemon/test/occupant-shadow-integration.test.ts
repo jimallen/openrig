@@ -1,7 +1,7 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { setContextValue } from "./helpers/context.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, expect, it } from "vitest";
@@ -45,7 +45,7 @@ function terminal(capture?:ShadowCapture) {
   } as Database.Database;
   const tmux=stubOf<TmuxAdapter>({hasSession:()=>Promise.resolve(true),probeSession:()=>{probes++;return Promise.resolve({state:"present"});},
     capturePaneContent:(_session:string,lines?:number)=>{captures++;hook();return Promise.resolve(lines===20?"idle\n❯ ":++verify%2?"before\n❯ ":"before\nhello world\n❯ ");},
-    get sendMessage() { return senderAlias(this, "sendText"); }, sendText:()=>{pastes++;return Promise.resolve({ok:true});},get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys:()=>{enters++;return Promise.resolve({ok:true});},getPaneCommand:()=>Promise.resolve(null)});
+    get sendMessage() { return senderAlias(this, "sendText"); }, sendText:()=>{pastes++;return Promise.resolve({ok:true});},get submitInput() { return submitAlias(this); }, sendKeys:()=>{enters++;return Promise.resolve({ok:true});},getPaneCommand:()=>Promise.resolve(null)});
   const transport=new SessionTransport(stubOf<ConstructorParameters<typeof SessionTransport>[0]>({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),rigRepo:stubOf<ConstructorParameters<typeof SessionTransport>[0]["rigRepo"]>({}), sessionRecords: stubOf<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]>({ sessionNameLookup: stubOf<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]["sessionNameLookup"]>({ latest: (sessionName: string) => stubOf<NonNullable<ReturnType<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]["sessionNameLookup"]["latest"]>>>({ id: "session", nodeId: mintNodeId("node"), sessionName: mintSessionName(sessionName) }), absenceTarget: () => undefined, deliveryMeta: () => ({runtime:"codex",attachmentType:"tmux",nodeId:mintNodeId("node"),bindingSession:mintSessionName("seat@rig"),pane,occupant,resumeToken:null,rotation:null}) }) }),tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{}}));
   return {db,tmux,transport,mutate:()=>{pane="%99";occupant="new";},setHook:(fn:()=>void)=>{hook=fn;},counts:()=>({probes,captures,pastes,enters})};
 }

@@ -16,7 +16,7 @@ import { testSeatStartupPorts } from "./seat-startup-ports.js";
 // Shared fixture for tests that run the REAL restore orchestrator and the restore-check over the same seat states
 // (restore-check-predicts-refusals.test.ts). Same world as restore-fresh-reread.test.ts: a spec library link, three
 // releases, a Claude adapter that records what it delivers, an in-memory tmux.
-import { senderAlias } from "./sender-alias.js";
+import { senderAlias, submitAlias } from "./sender-alias.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
 import { TMP_CREDENTIAL_FILES } from "./credential-files.js";
 import { vi } from "vitest";
@@ -161,7 +161,7 @@ export function createRestoreHarness(): RestoreHarness {
     capturePaneContent: vi.fn(() => Promise.resolve("")),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     setSessionOption: vi.fn((name: string, key: string, value: string) => {
       if (!alive.has(name)) return Promise.resolve({ ok: false as const, code: "session_not_found", message: "no session" });

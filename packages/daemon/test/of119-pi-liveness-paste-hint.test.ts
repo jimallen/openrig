@@ -12,7 +12,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // busy:false it reads idle, so a send is reported delivered into a pane that never reads it. (b): a paste whose end
 // marker never arrives swallows Ctrl-C and Enter with nothing on screen saying why.
 // The windows below are literals (60 s tick, 180 s alive window, 2 s hint); nothing here imports them.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { submitAlias } from "./helpers/sender-alias.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -193,7 +193,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
   function setup() {
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = stubOf<TmuxAdapter>({
-      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, get submitInput() { return submitAlias(this); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       capturePaneContent: () => Promise.resolve(F1_FRAME), createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }),
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
       startPipePane: () => Promise.resolve({ ok: true as const }), stopPipePane: () => Promise.resolve({ ok: true as const }),

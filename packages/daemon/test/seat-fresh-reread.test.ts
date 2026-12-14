@@ -18,7 +18,7 @@ import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-re
 // OF-32 stage 2: `rig seat launch --fresh` re-reads the rig's spec as it is now. The live failure: a rig launched
 // from a spec library link (library -> current -> release <sha>) kept delivering the first release's role and
 // culture to every fresh seat, because fresh launch replayed the absolute paths stored at first launch.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -179,7 +179,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       getPaneCommand: vi.fn(() => Promise.resolve("claude")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });

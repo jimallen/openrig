@@ -191,8 +191,8 @@ describe("workspaces-k0wy staged wake", () => {
         if (failedStage === "paste") return Promise.resolve({ ok: false, code: "paste_refused", message: "paste refused" });
         pastes.push(text); return Promise.resolve({ ok: true });
       });
-      const enter = vi.spyOn(tmux, "sendKeystrokes").mockImplementation((_session, keys) =>
-        Promise.resolve(failedStage !== "paste" && keys.includes("Enter") ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
+      const enter = vi.spyOn(tmux, "submitInput").mockImplementation(() =>
+        Promise.resolve(failedStage !== "paste" ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
       const sessionRecords = new SqliteSessionRecords(db);
       const bus = new EventBus(new SqliteRigEventLog(db));
       const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus });

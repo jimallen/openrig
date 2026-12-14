@@ -17,7 +17,7 @@ import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { Hono } from "hono";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -156,7 +156,7 @@ describe("managed Claude full down/up", () => {
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: vi.fn((_session: string, cmd: string) => { launched(cmd); return Promise.resolve({ ok: true as const }); }),
         sendShellCommand: vi.fn(async (_session: string, cmd: string) => { launched(cmd); if (timing.endsWith("before-ready")) await hook(); return { ok: true as const }; }),
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       });
       const startedAt = "Thu Oct  1 05:53:16 2026";

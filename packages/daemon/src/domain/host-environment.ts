@@ -29,6 +29,9 @@ export interface HostEnvironment {
   /** The process environment as the host names it, read at each call. What an authored `$VAR` in a seat's cwd means is this environment's answer
    *  (workspaces-ilu0); the domain asks for it here and never reads the process environment itself. */
   environment(): HostEnvVars;
+  /** workspaces-43k2.69: the variables that tie a process to the terminal client the daemon was started from. A child the daemon runs outside any
+   *  seat (an auth status read, say) is started without them. Which names they are is the terminal adapter's to say. */
+  terminalClientVariables(): readonly string[];
 }
 
 /** Environment variables by name; an unset variable is absent or undefined. */

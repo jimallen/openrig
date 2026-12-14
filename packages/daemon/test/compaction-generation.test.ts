@@ -5,7 +5,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { setContextValue } from "./helpers/context.js";
@@ -85,7 +85,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     markSeatIdentity: vi.fn(() => Promise.resolve()),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn((_: string, text: string) => { writes.push(text); return Promise.resolve({ ok: true as const }); }),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn((_: string, k: string[]) => { keys.push(k); return Promise.resolve({ ok: true as const }); }),
   });
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),

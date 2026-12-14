@@ -130,6 +130,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
         createSession: ok, createProbeSession: ok, probeSession: () => Promise.resolve({ state: "absent" as const }), hasSession: () => Promise.resolve(false),
         killSession: ok, respawnPane: ok, finishLaunchBinding: () => undefined, startServer: ok, listSessions: () => Promise.resolve([]),
         setRemainOnExit: ok, signalPaneProcess: ok, signalPid: ok,
+        sessionNameFrom: () => { throw new Error("preflight names no session"); },
       };
       const pf = new RigSpecPreflight({ host: h, cwdFs: nodeCwdFs, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), tmuxAdapter, probeExec: nodeRuntimeProbeExec(() => Promise.resolve("")) });
       const result = await pf.check({ schemaVersion: 1, name: "r98", version: "1.0.0", nodes: [{ id: "worker", runtime: "claude-code", cwd }], edges: [] });

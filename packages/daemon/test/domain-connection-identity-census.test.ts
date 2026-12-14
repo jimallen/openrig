@@ -3,6 +3,7 @@
 // Retired to zero across Slices P1..P5; no ratchet or allowlist remains.
 
 import { readdirSync, readFileSync } from "node:fs";
+import { seatAttachCommand } from "../src/adapters/tmux-server.js";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -500,7 +501,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       // sqliteConnectionForSeatInventory unwraps SeatInventoryService to its facts port and fails closed on unknown facts/fakes.
       const invA = inventoryOver(dbA);
       const invB = inventoryOver(dbB);
-      const invUnknownFacts = new SeatInventoryService({ facts: stubOf<SeatInventoryFacts>({}) });
+      const invUnknownFacts = new SeatInventoryService({ attachCommand: seatAttachCommand, facts: stubOf<SeatInventoryFacts>({}) });
       const invUnboundFake = refusingSeatInventory();
       expect(sqliteConnectionForSeatInventory(invA).sharesConnectionWith(dbA)).toBe(true);
       expect(sqliteConnectionForSeatInventory(invA).sharesConnectionWith(dbB)).toBe(false);
@@ -1170,7 +1171,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const unknownSeatEffortReads = stubOf<Parameters<typeof composePodRigInstantiator>[0]["seatEffortReads"]>({});
       const unknownSeatWriter = stubOf<SeatWriter>({});
       const unknownInventory = stubOf<SeatInventory>({});
-      const unknownServiceInventory = new SeatInventoryService({ facts: unknownSeatInventoryFacts });
+      const unknownServiceInventory = new SeatInventoryService({ attachCommand: seatAttachCommand, facts: unknownSeatInventoryFacts });
       const unknownPsFacts = stubOf<PsProjectionFacts>({});
       const unknownSeatReader = stubOf<SeatIdentityReader>({});
       const unknownPersonaLaunchWriter = stubOf<PersonaLaunchWriter>({});

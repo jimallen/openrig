@@ -16,7 +16,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 // `deliverStartup`'s `guidance_merge` branch writes the starter content
 // into the per-seat AGENTS.md managed block.
 
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -59,7 +59,7 @@ function mockTmux(): TmuxAdapter {
     listSessions: vi.fn(() => Promise.resolve([])),
     listWindows: vi.fn(() => Promise.resolve([])),
     listPanes: vi.fn(() => Promise.resolve([])),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     getPaneCommand: vi.fn(() => Promise.resolve("codex")),
     capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),

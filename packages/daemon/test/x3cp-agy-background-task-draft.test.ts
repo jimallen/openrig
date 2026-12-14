@@ -146,7 +146,7 @@ const AGY_COMPOSER_PARSERS = paneComposerParsersFromAdapters({
 function fakeTerminal(
   paneContent: string,
   sendMessage: (target: string, text: string, options?: unknown) => void,
-  sendKeystrokes: (target: string, keys: string[], options?: unknown) => void,
+  submitInput: (target: string, options?: unknown) => void,
 ): SessionTransportTerminal {
   return {
     probeSession: () => Promise.resolve({ state: "present" as const }),
@@ -170,9 +170,9 @@ function fakeTerminal(
       sendMessage(target, text, options);
       return Promise.resolve({ ok: true as const });
     },
-    sendKeystrokes: (target, keys, beforeInput, options) => {
+    submitInput: (target, beforeInput, options) => {
       beforeInput?.();
-      sendKeystrokes(target, keys, options);
+      submitInput(target, options);
       return Promise.resolve({ ok: true as const });
     },
   };
@@ -385,8 +385,8 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
       store.recordHookEvent({ runtime: "agy", sessionName: name, hookEvent: "Stop", occurredAt: new Date(now.getTime() - 2_000).toISOString(), generation });
     }
     const sendMessage = vi.fn<(target: string, text: string, options?: unknown) => void>();
-    const sendKeystrokes = vi.fn<(target: string, keys: string[], options?: unknown) => void>();
-    const tmux = fakeTerminal(paneContent, sendMessage, sendKeystrokes);
+    const submitInput = vi.fn<(target: string, options?: unknown) => void>();
+    const tmux = fakeTerminal(paneContent, sendMessage, submitInput);
     const transport = new SessionTransport({
       seatHistory: testSeatHistory(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -404,7 +404,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
     });
     const structural = new SeatStructuralActivityService(tmux);
     structural.attachPaneComposerParsers(AGY_COMPOSER_PARSERS);
-    return { transport, structural, tmux, name, sendMessage, sendKeystrokes };
+    return { transport, structural, tmux, name, sendMessage, submitInput };
   }
 
   it.each(["none", "stale_30s", "fresh_2s"] as const)(

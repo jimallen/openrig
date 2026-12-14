@@ -3,6 +3,7 @@
 import os from "node:os";
 import type { HostEnvironment, HostKind } from "../domain/host-environment.js";
 import { getCompatibleOpenRigPath, getOpenRigHome, resolveSharedDocsRigsRoot } from "../openrig-compat.js";
+import { TMUX_CLIENT_ENV_KEYS } from "./tmux-server.js";
 
 export function createNodeHostEnvironment(hostKind: () => HostKind): HostEnvironment {
   return {
@@ -14,5 +15,6 @@ export function createNodeHostEnvironment(hostKind: () => HostKind): HostEnviron
     tempDir: () => os.tmpdir(),
     hostKind,
     environment: () => process.env,
+    terminalClientVariables: () => TMUX_CLIENT_ENV_KEYS,
   };
 }

@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { TMUX_CLIENT_ENV_KEYS } from "../src/adapters/tmux-server.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -109,7 +110,7 @@ describe("the Claude auth status reader's child environment is the host's", () =
   });
 
   it("claudeAuthReaderEnv takes its base from the caller", () => {
-    expect(claudeAuthReaderEnv({ home: "/h" }, { KEEP: "k" })).toEqual({ KEEP: "k", HOME: "/h", DISABLE_AUTOUPDATER: "1" });
+    expect(claudeAuthReaderEnv({ home: "/h" }, { KEEP: "k" }, TMUX_CLIENT_ENV_KEYS)).toEqual({ KEEP: "k", HOME: "/h", DISABLE_AUTOUPDATER: "1" });
   });
 });
 

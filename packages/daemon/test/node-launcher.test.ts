@@ -3,7 +3,7 @@ import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { HostEnvironment } from "../src/domain/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -70,7 +70,7 @@ function mockTmuxAdapter(overrides?: {
     hasSession: () => Promise.resolve(false),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: () => Promise.resolve({ ok: true as const }),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: () => Promise.resolve({ ok: true as const }),
   });
 }

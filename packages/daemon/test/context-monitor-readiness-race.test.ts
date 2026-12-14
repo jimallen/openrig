@@ -10,7 +10,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -121,7 +121,7 @@ describe("ContextMonitor readiness ownership", () => {
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = stubOf<TmuxAdapter>({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      sendText, get submitInput() { return submitAlias(this); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       capturePaneContent: vi.fn(() => Promise.resolve("❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n")),
     });
     const project = vi.fn((): Promise<ProjectionResult> => Promise.resolve({ projected: [], skipped: [], failed: [] }));

@@ -10,7 +10,7 @@ import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-fact
 // /compact. Managed /compact relays no hook of its own, so until compaction ends the newest hook
 // is the preparation turn's Stop (idle). These tests compose the real monitor, usage store,
 // enforcer, activity store and SessionTransport over an inert tmux adapter.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -136,7 +136,7 @@ describe("post-compact drain readiness without a usage sample", () => {
       capturePaneContent,
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText,
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys,
       listSessions: () => Promise.resolve([]),
       listWindows: () => Promise.resolve([]),

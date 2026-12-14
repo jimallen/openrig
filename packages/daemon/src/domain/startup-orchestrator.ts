@@ -1250,7 +1250,7 @@ export class StartupOrchestrator {
     }
 
     await this.sleep(200);
-    const submitResult = await this.tmuxAdapter.sendKeystrokes(tmuxSession, ["Enter"]);
+    const submitResult = await this.tmuxAdapter.submitInput(tmuxSession);
     if (!submitResult.ok) {
       return { error: (submitResult as { message?: string }).message ?? "unknown" };
     }

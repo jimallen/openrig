@@ -7,7 +7,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -73,7 +73,7 @@ describe("auto-mode startup content requires the launched Claude identity", () =
       sendShellCommand: vi.fn((_target: string, text: string) => { calls.push({ kind: "launch", text }); return Promise.resolve({ ok: true as const }); }),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn((_target: string, text: string) => { calls.push({ kind: "content", text }); return Promise.resolve({ ok: true as const }); }),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn((_target: string, keys: string[]) => { calls.push({ kind: "submit", keys }); return Promise.resolve({ ok: true as const }); }),
     });
     const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {}, sessionIdFactory: () => token,

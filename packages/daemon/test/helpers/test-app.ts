@@ -24,7 +24,7 @@ import { SqliteBundleInstallFacts } from "../../src/adapters/sqlite-bundle-insta
 import { seatPersistence } from "./seat-persistence.js";
 import { testSeatStartupPorts } from "./seat-startup-ports.js";
 import { SqliteSeatStartupFacts } from "../../src/adapters/sqlite-seat-startup-facts.js";
-import { senderAlias } from "./sender-alias.js";
+import { senderAlias, submitAlias } from "./sender-alias.js";
 import type { ProtectedPaths } from "../../src/domain/files/path-safety.js";
 import { instanceCredentialPaths } from "../../src/domain/instance-credential-paths.js";
 import { getLegacyRiggedHome, getOpenRigHome } from "../../src/openrig-compat.js";
@@ -334,7 +334,7 @@ export function mockTmuxAdapterMembers() {
     probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     startPipePane: vi.fn(() => Promise.resolve({ ok: true as const })),
     setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),

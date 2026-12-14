@@ -5,7 +5,7 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 import { parseInstant } from "../src/domain/time-values.js";
 // Seat Messaging S1: the row commits before anything is written to the seat, and the id and body never change across attempts. Each
 // test reads the row at the moment of the write, through a tmux fake that looks at the database: that is the order, not the end state.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -60,7 +60,7 @@ describe("a seat message's row", () => {
       getPaneCommand: () => Promise.resolve("bash"),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: () => { atWrite.push(rows()); return Promise.resolve(sendTextResult); },
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => sendKeysError ? Promise.reject(sendKeysError) : Promise.resolve({ ok: true }),
     });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));

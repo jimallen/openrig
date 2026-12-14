@@ -1,4 +1,5 @@
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { submitThrough } from "./helpers/sender-alias.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -151,7 +152,7 @@ describe("SeatHandoverService", () => {
   });
 
   function tmuxMembers() {
-    return { hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand };
+    return { hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys), capturePaneScreen, getDefaultShell, getPaneCommand };
   }
 
   function tmux(): TmuxAdapter {

@@ -18,7 +18,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-99: a seat whose agent_ref is a path through a symlink keeps its startup files recorded under the path AS TYPED,
 // so a fresh launch, a restore and a compaction restore replay whatever the link points to NOW, not the release that was
 // current when the pod was added. (The kernel rig `path:~/.agents-release/current/agents/rsi-engineer` pinned d4f6a482.)
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import type { StartupFrom } from "../src/domain/seat-startup-source.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -196,7 +196,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
       capturePaneContent: vi.fn(() => Promise.resolve("")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });

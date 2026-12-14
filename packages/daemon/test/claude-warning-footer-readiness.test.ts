@@ -1,4 +1,5 @@
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -309,7 +310,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
       capturePaneContent,
       getPaneCommand: () => Promise.resolve("claude"),
       listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null),
-      sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
+      sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys),
     });
     // workspaces-94097: drive waitForIdle's deadline and observation race from a deterministic virtual clock
     // instead of wall-clock Date.now() / setTimeout so host load cannot starve the 20ms wait into no_observation_in_time.

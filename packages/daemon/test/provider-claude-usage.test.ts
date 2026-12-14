@@ -1,4 +1,5 @@
 import { nodeClaudeExecutableFiles } from "../src/adapters/node-provider-files.js";
+import { TMUX_CLIENT_ENV_KEYS } from "../src/adapters/tmux-server.js";
 // Slice 01 (OPR.0.7.0.1) — Claude usage windows: the seats' status-line samples joined with the identity
 // `claude auth status` reports on a refresh; the identity reader against a fake `claude`; and LOW-4 (rows a later
 // read superseded age to stale).
@@ -289,9 +290,9 @@ describe("claudeAuthStatusReader against a fake claude", () => {
     }
   }, 60_000);
 
-  it("the child environment drops TMUX, TMUX_PANE and seat variables, and keeps the config dir", () => {
+  it("the child environment drops the terminal client's variables (TMUX, TMUX_PANE) and seat variables, and keeps the config dir", () => {
     const env = claudeAuthReaderEnv({ launchPath: "/p", home: "/h", claudeConfigDir: "/c" },
-      { TMUX: "x", TMUX_PANE: "%1", OPENRIG_SESSION_NAME: "s@r", RIGGED_X: "1", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", KEEP: "k" });
+      { TMUX: "x", TMUX_PANE: "%1", OPENRIG_SESSION_NAME: "s@r", RIGGED_X: "1", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", KEEP: "k" }, TMUX_CLIENT_ENV_KEYS);
     expect(env).toEqual({ KEEP: "k", PATH: "/p", HOME: "/h", CLAUDE_CONFIG_DIR: "/c", DISABLE_AUTOUPDATER: "1" });
   });
 

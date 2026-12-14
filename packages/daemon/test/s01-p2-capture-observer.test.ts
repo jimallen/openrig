@@ -1,6 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -53,7 +53,7 @@ function terminal(opts?: { capture?: Capture; sendText?: (t: string, text: strin
       calls.sendText.push(text);
       return opts?.sendText ? opts.sendText(t, text) : { ok: true as const };
     },
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: () => { calls.sendKeys++; return Promise.resolve({ ok: true as const }); },
     capturePaneContent: async (t: string, lines?: number) => {
       calls.capture++;

@@ -46,7 +46,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
       });
       tmux.deliveryGuard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
       const sentText = vi.spyOn(tmux, "sendMessage");
-      const submitted = vi.spyOn(tmux, "sendKeystrokes");
+      const submitted = vi.spyOn(tmux, "submitInput");
       if (scenario === "unique") { sentText.mockResolvedValue({ ok: true }); submitted.mockResolvedValue({ ok: true }); }
       const inbox = new ClaudeNativeInbox({ endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
         eventLog: new SqliteRigEventLog(db), outbox: ports.outbox, enabled: () => true, panePid: () => Promise.resolve(null),

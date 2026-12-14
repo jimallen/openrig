@@ -405,6 +405,12 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
 
   /** Only the private probes use this door: the metadata probe and `rig doctor`'s seat-shell probe. Success proves allocation,
    * never authority over a pre-existing or registry-managed target. */
+  /** SessionLifecycle: tmux takes letters, digits, `_` and `-` in a session name word; every other run becomes one `-`, and none leads or trails
+   *  (workspaces-43k2.69: moved here from the resume-metadata refresher, which built its probe session's name with it). */
+  sessionNameFrom(label: string): string {
+    return label.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+
   async createProbeSession(name: string, cwd?: string): Promise<TmuxResult> {
     if (this.deliveryGuard?.maybeTarget(name)) return { ok: false, code: "guard_target_managed", message: "A probe cannot reuse a managed seat." };
     // #188: the create itself reports the new session's id and creation time, the only identity a rollback
@@ -1030,9 +1036,10 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     return this.sendText(target, text, ...rest);
   }
 
-  /** SeatDelivery: the domain's verb for sendKeys. */
-  sendKeystrokes(target: string, keys: string[], ...rest: [beforeInput?: () => void, options?: { blocked?: BlockedDeliveryPolicy }]): Promise<TmuxResult> {
-    return this.sendKeys(target, keys, ...rest);
+  /** SeatDelivery: the domain's submit is tmux's Enter key (workspaces-43k2.69). Calls this.sendKeys with the caller's own arguments after the key,
+   *  so a subclass's override (the hc host's) is the one that runs and the call it sees is the one the domain made before. */
+  submitInput(target: string, ...rest: [beforeInput?: () => void, options?: { blocked?: BlockedDeliveryPolicy }]): Promise<TmuxResult> {
+    return this.sendKeys(target, ["Enter"], ...rest);
   }
 
   /** `options.blocked` is the hc host's: a tmux pane has no blocked-dialog state, so this implementation does not read it (HcAdapter overrides sendKeys and does). */

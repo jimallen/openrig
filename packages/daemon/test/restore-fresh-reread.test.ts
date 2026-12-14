@@ -20,7 +20,7 @@ import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-re
 // is now, exactly as `rig seat launch --fresh` does, with the same `stored` escape. An exact resume keeps its saved
 // context. The snapshot hazard: a restore from a snapshot older than a re-read fresh launch used to write the
 // snapshot's old startup files back over the seat's newer saved context.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -175,7 +175,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
       capturePaneContent: vi.fn(() => Promise.resolve("")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });

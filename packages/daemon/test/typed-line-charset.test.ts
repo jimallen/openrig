@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { submitThrough } from "./helpers/sender-alias.js";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import type Database from "better-sqlite3";
@@ -12,7 +13,7 @@ import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher
 import { shellWord } from "../src/adapters/tmux-server.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
-import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -50,14 +51,15 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
     const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = {
       createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
-      // the refresher takes SeatDelivery, whose verbs are the domain's; one mock answers to both names
+      // the refresher takes SeatDelivery, whose verbs are the domain's; one mock answers to both (submitInput is sendKeys with Enter)
       sendText, sendMessage: sendText,
-      sendKeys, sendKeystrokes: sendKeys,
+      sendKeys, submitInput: submitThrough(sendKeys),
       // A shell until the line is typed, then claude: the probe reaches its verdict.
       getPaneCommand: vi.fn(() => Promise.resolve((typed ? "claude" : "zsh"))),
       capturePaneContent: vi.fn(() => Promise.resolve((typed ? "" : "user@host % "))),
       killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
       hasSession: vi.fn(() => Promise.resolve(true)),
+      sessionNameFrom: (label: string) => TmuxAdapter.prototype.sessionNameFrom(label),
     };
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: stubOf<TmuxAdapter>(tmux), sleep: async () => {}, homeDir: "/tmp",

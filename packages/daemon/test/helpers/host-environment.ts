@@ -1,4 +1,5 @@
 import os from "node:os";
+import { TMUX_CLIENT_ENV_KEYS } from "../../src/adapters/tmux-server.js";
 import { join } from "node:path";
 import { getCompatibleOpenRigPath, getDefaultOpenRigPath, getOpenRigHome, resolveSharedDocsRigsRoot } from "../../src/openrig-compat.js";
 
@@ -13,7 +14,7 @@ import type { HostEnvironment, HostKind } from "../../src/domain/host-environmen
 /** A HostEnvironment for a test: each answer is fixed, and no test silently reads the real host's home. The home and the account's home answer fixture folders
  *  (a test that needs the real one passes it; hc-test-isolation forbids asking the account database). The temp directory answers the real one: tests
  *  make real scratch folders in it. The environment answers empty, so no test reads the real process environment by accident (workspaces-ilu0). */
-export function fixedHostEnvironment(over: Partial<{ homeDir: string; accountHomeDir: string; openrigHome: string; statePath: (name: string) => string; sharedDocsRigsRoot: string; tempDir: string; hostKind: HostKind; environment: Readonly<Record<string, string | undefined>> }> = {}): HostEnvironment {
+export function fixedHostEnvironment(over: Partial<{ homeDir: string; accountHomeDir: string; openrigHome: string; statePath: (name: string) => string; sharedDocsRigsRoot: string; tempDir: string; hostKind: HostKind; environment: Readonly<Record<string, string | undefined>>; terminalClientVariables: readonly string[] }> = {}): HostEnvironment {
   return {
     homeDir: () => over.homeDir ?? "/fixture/home",
     accountHomeDir: () => over.accountHomeDir ?? "/fixture/account-home",
@@ -24,6 +25,8 @@ export function fixedHostEnvironment(over: Partial<{ homeDir: string; accountHom
     tempDir: () => over.tempDir ?? os.tmpdir(),
     hostKind: () => over.hostKind ?? "tmux",
     environment: () => over.environment ?? {},
+    // The real terminal adapter's names, so a test reads the scrub the daemon applies (workspaces-43k2.69).
+    terminalClientVariables: () => over.terminalClientVariables ?? TMUX_CLIENT_ENV_KEYS,
   };
 }
 

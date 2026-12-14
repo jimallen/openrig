@@ -17,7 +17,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // `rig seat launch --fresh`. The live failure (Sparky, 2026-10-21): the re-read resolved every member's agent_ref, and
 // builtin:terminal has no agent to resolve, so the fresh start was refused with "Cannot resolve agent_ref" although the
 // same seat had started at first boot. It worked only through `--startup-from stored`.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -116,7 +116,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
       getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn((_name: string, text: string) => { sent.push(text); return Promise.resolve({ ok: true as const }); }),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });

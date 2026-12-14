@@ -2665,7 +2665,7 @@ export class SessionTransport {
       if (targetFailure) return targetFailure;
       const submitResult = await this.runStage(
         "session_transport.submit",
-        () => this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"]),
+        () => this.tmuxAdapter.submitInput(sessionName),
         (result) => result.ok ? "ok" : "failed",
       );
       if (!submitResult.ok) {
@@ -2943,7 +2943,7 @@ export class SessionTransport {
     // A lone CR is an explicit key, never a message or an implicit submit retry.
     if (opts?.dangerouslyInteract && text === "\r") {
       if (!promptOverride) return observe({ ok: false, sessionName, sent: false, reason: "target_needs_input_unconfirmed", error: "A bare Enter requires a detected, auditable prompt. Nothing was sent." });
-      const result = await this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"], opts.beforeWrite, { blocked: "allow" });
+      const result = await this.tmuxAdapter.submitInput(sessionName, opts.beforeWrite, { blocked: "allow" });
       if (!result.ok) return observe({ ok: false, sessionName, sent: false, reason: "submit_failed", error: `Enter failed for '${sessionName}': ${result.message}` });
       return observe({ ok: true, sessionName, sent: true, verified: false, outcome: "rendered-unconfirmed", promptInteraction: "enter-sent" });
     }
@@ -3039,8 +3039,8 @@ export class SessionTransport {
       // 5. Submit (Enter)
       const submitResult = await this.runStage(
         "session_transport.submit",
-        () => { opts?.beforeWrite?.(); return promptOverride ? this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"], opts?.beforeWrite, { blocked: "allow" })
-          : opts?.beforeWrite ? this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"], opts.beforeWrite) : this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"]); },
+        () => { opts?.beforeWrite?.(); return promptOverride ? this.tmuxAdapter.submitInput(sessionName, opts?.beforeWrite, { blocked: "allow" })
+          : opts?.beforeWrite ? this.tmuxAdapter.submitInput(sessionName, opts.beforeWrite) : this.tmuxAdapter.submitInput(sessionName); },
         (result) => result.ok ? "ok" : "failed",
       );
       if (!submitResult.ok) {

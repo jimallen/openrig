@@ -1,6 +1,7 @@
-// workspaces-pocg.2 (2c, verify-sec2's FAIL on group 1): SeatDelivery speaks the domain's verbs, sendMessage and sendKeystrokes (build-arch's
-// verdict), not the adapter's sendText and sendKeys; the terminal adapter translates. These rows pin the port's vocabulary, that the domain
-// port file names no adapter, and the translation (including that a subclass's override is the one that runs: the hc seat host overrides sendText).
+// workspaces-pocg.2 (2c, verify-sec2's FAIL on group 1): SeatDelivery speaks the domain's verbs, sendMessage and submitInput (build-arch's
+// verdict; submitInput since workspaces-43k2.69, which replaced a key-list verb), not the adapter's sendText and sendKeys; the terminal adapter
+// translates, and it alone names a key. These rows pin the port's vocabulary, that the domain port file names no adapter, and the translation
+// (including that a subclass's override is the one that runs: the hc seat host overrides sendText and sendKeys).
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -16,11 +17,14 @@ describe("the SeatDelivery port speaks the domain's verbs", () => {
   const source = readFileSync(join(SRC, "domain", "seat-terminal.ts"), "utf8");
   const block = source.slice(source.indexOf("export interface SeatDelivery"), source.indexOf("export interface PaneObservation"));
 
-  it("its members are sendMessage and sendKeystrokes, and neither adapter verb appears in the port", () => {
+  it("its members are sendMessage and submitInput, and neither adapter verb nor a key appears in the port", () => {
     expect(block).toMatch(/\bsendMessage\(/);
-    expect(block).toMatch(/\bsendKeystrokes\(/);
+    expect(block).toMatch(/\bsubmitInput\(/);
     expect(block).not.toMatch(/\bsendText\b/);
     expect(block).not.toMatch(/\bsendKeys\b/);
+    expect(block).not.toMatch(/\bsendKeystrokes\b/);
+    expect(block).not.toMatch(/\bkeys\s*:/);
+    expect(block).not.toMatch(/"Enter"|'Enter'/);
     expect(block.length).toBeGreaterThan(200); // positive control: the slice found the interface
   });
 
@@ -43,14 +47,16 @@ describe("the terminal adapter translates the domain's verbs", () => {
     expect(sendText).toHaveBeenCalledWith("seat@rig", "hello", before, { bracketed: true });
   });
 
-  it("sendKeystrokes is sendKeys with the same arguments and the same result", async () => {
+  it("submitInput is sendKeys with the Enter key, then the caller's own arguments, and the same result", async () => {
     const adapter = new TmuxAdapter(exec);
     const sendKeys = vi.spyOn(adapter, "sendKeys").mockResolvedValue(OK);
     const before = () => undefined;
     const delivery: SeatDelivery = adapter;
-    await expect(delivery.sendKeystrokes("seat@rig", ["Enter"], before)).resolves.toBe(OK);
-    expect(sendKeys).toHaveBeenCalledOnce();
-    expect(sendKeys).toHaveBeenCalledWith("seat@rig", ["Enter"], before);
+    await expect(delivery.submitInput("seat@rig")).resolves.toBe(OK);
+    await expect(delivery.submitInput("seat@rig", before)).resolves.toBe(OK);
+    await expect(delivery.submitInput("seat@rig", before, { blocked: "allow" })).resolves.toBe(OK);
+    // Exact arity: a submit with no callback reaches sendKeys with none, as the domain's key-list call did before.
+    expect(sendKeys.mock.calls).toEqual([["seat@rig", ["Enter"]], ["seat@rig", ["Enter"], before], ["seat@rig", ["Enter"], before, { blocked: "allow" }]]);
   });
 
   it("a subclass that overrides sendText or sendKeys is what the domain verbs reach", async () => {
@@ -61,7 +67,7 @@ describe("the terminal adapter translates the domain's verbs", () => {
     }
     const delivery: SeatDelivery = new Host(exec);
     await delivery.sendMessage("a", "b");
-    await delivery.sendKeystrokes("a", ["C-c", "Enter"]);
-    expect(seen).toEqual(["text:a:b", "keys:a:C-c+Enter"]);
+    await delivery.submitInput("a");
+    expect(seen).toEqual(["text:a:b", "keys:a:Enter"]);
   });
 });

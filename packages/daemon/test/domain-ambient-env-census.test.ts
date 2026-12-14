@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { seatAttachCommand } from "../src/adapters/tmux-server.js";
 import path from "node:path";
 import os from "node:os";
 import ts from "typescript";
@@ -437,8 +438,8 @@ describe("workspaces-ilu0.1: Codex resume commands and SeatInventoryService igno
                  ('s2', 'n2', 'dev-two@demo', 'running', 'ready', '2020-01-01 00:00:04', NULL);
       `);
       const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
-      const clean = new SeatInventoryService({ facts, env: {} });
-      const yolo = new SeatInventoryService({ facts, env: { OPENRIG_YOLO: "1" } });
+      const clean = new SeatInventoryService({ attachCommand: seatAttachCommand, facts, env: {} });
+      const yolo = new SeatInventoryService({ attachCommand: seatAttachCommand, facts, env: { OPENRIG_YOLO: "1" } });
 
       const cleanRig = clean.ofRig(rigId("rig-1"));
       const yoloRig = yolo.ofRig(rigId("rig-1"));
@@ -481,8 +482,8 @@ describe("workspaces-ilu0.1: Codex resume commands and SeatInventoryService igno
     const db = seedInventoryDb();
     try {
       const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
-      const clean = new SeatInventoryService({ facts, env: {} });
-      const yolo = new SeatInventoryService({ facts, env: { OPENRIG_YOLO: "1" } });
+      const clean = new SeatInventoryService({ attachCommand: seatAttachCommand, facts, env: {} });
+      const yolo = new SeatInventoryService({ attachCommand: seatAttachCommand, facts, env: { OPENRIG_YOLO: "1" } });
 
       expect(clean.ofAllRigs().get("rig-1")?.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s workspace-write resume 'tok-1'");
       expect(yolo.ofAllRigs().get("rig-1")?.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s danger-full-access -a never resume 'tok-1'");
@@ -498,8 +499,8 @@ describe("workspaces-ilu0.1: Codex resume commands and SeatInventoryService igno
     const db = seedInventoryDb();
     try {
       const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
-      const clean = new SeatInventoryService({ facts, env: {} });
-      const yolo = new SeatInventoryService({ facts, env: { OPENRIG_YOLO: "1" } });
+      const clean = new SeatInventoryService({ attachCommand: seatAttachCommand, facts, env: {} });
+      const yolo = new SeatInventoryService({ attachCommand: seatAttachCommand, facts, env: { OPENRIG_YOLO: "1" } });
 
       const rigSet = new Set(["rig-1"]);
       expect(clean.ofRigs(rigSet).get("rig-1")?.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s workspace-write resume 'tok-1'");

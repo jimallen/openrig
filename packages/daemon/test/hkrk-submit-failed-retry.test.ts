@@ -50,8 +50,8 @@ async function firstFailureThenRetry(failAt: "enter" | "paste", route: (typeof R
       pastes.push(text);
       return Promise.resolve({ ok: true });
     });
-    vi.spyOn(tmux, "sendKeystrokes").mockImplementation((_s, keys) =>
-      Promise.resolve(failAt === "enter" && keys.includes("Enter") ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
+    vi.spyOn(tmux, "submitInput").mockImplementation(() =>
+      Promise.resolve(failAt === "enter" ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
 
     const first = await transport.send(seat, "staged body", { deliveryId: ID, actorSession: "sender@qa", forceTmux: true });
     expect(first).toMatchObject({ ok: false, reason: failAt === "enter" ? "submit_failed" : "send_failed" });
@@ -60,7 +60,7 @@ async function firstFailureThenRetry(failAt: "enter" | "paste", route: (typeof R
 
     // The retry's tmux succeeds: any second paste it is allowed to make is counted.
     vi.spyOn(tmux, "sendMessage").mockImplementation((_s, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });
-    vi.spyOn(tmux, "sendKeystrokes").mockResolvedValue({ ok: true });
+    vi.spyOn(tmux, "submitInput").mockResolvedValue({ ok: true });
     const opts = route === "committedOutboxIds" ? { committedOutboxIds: [ID], actorSession: "sender@qa" }
       : route === "pumpAttempt" ? { deliveryId: ID, pumpAttempt: true, actorSession: "sender@qa" }
       : { deliveryId: ID, actorSession: "sender@qa", forceTmux: true };

@@ -1,4 +1,4 @@
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import nodePath from "node:path";
@@ -39,7 +39,7 @@ function mockTmux(sessionExists: Record<string, boolean> = {}): TmuxAdapter {
     killSession: () => Promise.resolve({ ok: true as const }),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: () => Promise.resolve({ ok: true as const }),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: () => Promise.resolve({ ok: true as const }),
   });
 }

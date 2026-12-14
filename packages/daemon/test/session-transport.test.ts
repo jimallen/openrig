@@ -1,7 +1,7 @@
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -505,7 +505,7 @@ function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
   sendMessage: (target: string, text: string) => Promise<TmuxResult>;
   sendText: (target: string, text: string) => Promise<TmuxResult>;
-  sendKeystrokes: (target: string, keys: string[]) => Promise<TmuxResult>;
+  submitInput: (target: string) => Promise<TmuxResult>;
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (paneId: string, lines?: number, opts?: { escapeSequences?: boolean; joinWrappedLines?: boolean }) => Promise<string | null>;
   getPaneCommand: (paneId: string) => Promise<string | null>;
@@ -519,7 +519,7 @@ function mockTmux(overrides?: Partial<{
       (await hasSession(name)) ? { state: "present" as const } : { state: "absent" as const },
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: overrides?.sendText ?? (() => Promise.resolve({ ok: true as const })),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: overrides?.sendKeys ?? (() => Promise.resolve({ ok: true as const })),
     capturePaneContent: overrides?.capturePaneContent ?? (() => Promise.resolve("idle prompt\n❯ ")),
     createSession: () => Promise.resolve({ ok: true as const }),
@@ -609,7 +609,7 @@ describe("SessionTransport", () => {
     const tmux = mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: () => { callOrder.push("sendText"); return Promise.resolve({ ok: true }); },
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: (_t, keys) => { callOrder.push(`sendKeys:${keys.join(",")}`); return Promise.resolve({ ok: true }); },
     });
     const transport = createTransport(tmux);
@@ -668,7 +668,7 @@ describe("SessionTransport", () => {
   it("send where Enter fails returns submit_failed with guidance", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => Promise.resolve({ ok: false, code: "session_not_found", message: "session died" }),
     });
     const transport = createTransport(tmux);
@@ -710,7 +710,7 @@ describe("SessionTransport", () => {
       const prior = mode === "new render" || mode === "different message" ? "prior output"
         : mode === "indentation-only redraw" ? "❯ " + message : rendered;
       const tmux = mockTmux({
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
         capturePaneContent: () => {
           if (submitted && mode === "indentation-only redraw") return Promise.resolve(rendered + "\n❯ ");
@@ -758,7 +758,7 @@ describe("SessionTransport", () => {
       const prior = mode === "old transcript plus unsent copy" ? rendered + "\n" : "";
       let submitted = false;
       const tmux = mockTmux({
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
         capturePaneContent: () => Promise.resolve(prior + (submitted
           ? mode === "same envelope, different body"
@@ -781,7 +781,7 @@ describe("SessionTransport", () => {
       const rendered = "❯ " + message.split("\n").join("\n  ");
       let submitted = false;
       const tmux = mockTmux({
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
         capturePaneContent: () => Promise.resolve(!submitted ? "❯ " :
           (mode === "different tail" ? rendered.replace("Requested tail.", "Other tail.")
@@ -804,7 +804,7 @@ describe("SessionTransport", () => {
       const wrapped = rendered.replace("and wraps", "and\n  wraps");
       let submitted = false;
       const tmux = mockTmux({
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
         capturePaneContent: () => Promise.resolve(!submitted
           ? (mode === "wrapped redraw" ? rendered + "\n❯ " : "❯ ")
@@ -833,7 +833,7 @@ describe("SessionTransport", () => {
       if (mode === "footer suffix") rendered += " Extra footer text.";
       let submitted = false;
       const tmux = mockTmux({
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
         capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : "❯ " + rendered.split("\n").join("\n  ") + "\n❯ "),
       });
@@ -858,7 +858,7 @@ describe("SessionTransport", () => {
       const verified = mode === "empty framed input" || mode === "quoted framed draft";
       let submitted = false;
       const tmux = mockTmux({
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
         capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : rendered + (verified ? framed : "\n❯ ")),
       });
@@ -892,7 +892,7 @@ describe("SessionTransport", () => {
       if (mode === "next incoming after reply") output = render(message.replace("Requested body.", "Other body.")) + "\n⏺ Agent reply\n" + render(message);
       let submitted = false;
       const tmux = mockTmux({
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
         capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : output + "\n────────────────────\n❯ \n────────────────────\n? for shortcuts"),
       });
@@ -909,7 +909,7 @@ describe("SessionTransport", () => {
     let submitted = false;
     const captures: unknown[] = [];
     const tmux = mockTmux({
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
       capturePaneContent: (_session, _lines, options) => {
         captures.push(options);
@@ -929,7 +929,7 @@ describe("SessionTransport", () => {
       : "From: sender-agent@demo\nTo: dev-impl@my-rig\n---\nPlease check this task.";
     let submitted = false;
     const tmux = mockTmux({
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
       capturePaneContent: () => Promise.resolve(submitted ? "❯ " + message.split("\n").join("\n  ") : "❯ "),
     });
@@ -949,7 +949,7 @@ describe("SessionTransport", () => {
     const verified = mode === "raw submitted" || mode === "envelope submitted" || mode === "after reply" || mode === "flat transcript boundary";
     let submitted = false;
     const tmux = mockTmux({
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
       capturePaneContent: () => {
         if (!submitted) return Promise.resolve("Prior output\n" + glyph + " ");
@@ -991,7 +991,7 @@ describe("SessionTransport", () => {
     }
     let submitted = false;
     const tmux = mockTmux({
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
       capturePaneContent: () => Promise.resolve(submitted ? post : "❯ "),
     });
@@ -1008,7 +1008,7 @@ describe("SessionTransport", () => {
     const message = "Check the blue ledger, then report its total.";
     let submitted = false;
     const tmux = mockTmux({
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
       capturePaneContent: () => Promise.resolve(submitted ? "❯ " + message + "\n» reply quotation below live input" : "❯ "),
     });
@@ -1048,7 +1048,7 @@ describe("SessionTransport", () => {
 
     // Genuine transport failure: Enter does not land.
     const brokenTmux = mockTmux({
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => Promise.resolve({ ok: false, code: "session_not_found", message: "session died" }),
     });
     const failure = await createTransport(brokenTmux).send("dev-impl@my-rig", "hello", { verify: true });
@@ -1073,7 +1073,7 @@ describe("SessionTransport", () => {
     expect(sendFailed.outcome).toBe("failed");
 
     const noEnter = mockTmux({
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => Promise.resolve({ ok: false, code: "session_not_found", message: "gone" }),
     });
     const submitFailed = await createTransport(noEnter).send("dev-impl@my-rig", "hello");
@@ -1144,7 +1144,7 @@ describe("SessionTransport", () => {
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => {
         callOrder.push("sendKeys");
         return Promise.resolve({ ok: true as const });
@@ -1200,7 +1200,7 @@ describe("SessionTransport", () => {
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => {
         callOrder.push("sendKeys");
         return Promise.resolve({ ok: true as const });
@@ -2995,7 +2995,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
         writes.push(`end ${text}`);
         return { ok: true as const };
       },
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => Promise.resolve({ ok: true as const }),
       getPaneCommand: () => Promise.resolve(null),
       getPanePid: () => Promise.resolve(null),

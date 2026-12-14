@@ -1237,7 +1237,7 @@ export class SeatHandoverService {
     // input box (r2 measured 46s until a manual Enter) — the handover committed complete while the
     // packet was never consumed: the staged-not-consumed class, shipped by the product itself.
     await this.sleep(200);
-    const submit = await this.tmuxAdapter.sendKeystrokes(successorSession, ["Enter"]);
+    const submit = await this.tmuxAdapter.submitInput(successorSession);
     if (!submit.ok) {
       return { ok: false, message: (submit as { message?: string }).message ?? "submit failed" };
     }

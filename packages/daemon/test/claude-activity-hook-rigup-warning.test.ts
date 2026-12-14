@@ -16,7 +16,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 // rides along in the materialize result (→ up route → CLI). It must NOT gate startup, and it
 // must NOT appear when delivery is possible. Validation is the SHARED module the adapter uses.
 
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -72,7 +72,7 @@ function mockTmux(): TmuxAdapter {
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(() => Promise.resolve({ ok: true as const })), hasSession: vi.fn(() => Promise.resolve(true)),
     listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
   });
 }

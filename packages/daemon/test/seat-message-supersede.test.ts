@@ -29,7 +29,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -306,7 +306,7 @@ describe("rule 5: a replace key is honoured where the pump accepts, and refused 
       getPaneCommand: () => Promise.resolve("bash"),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: (_s: string, text: string) => { typed.push(text); return Promise.resolve({ ok: true }); },
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => Promise.resolve({ ok: true }),
       messageHandOff: handOff,
     });

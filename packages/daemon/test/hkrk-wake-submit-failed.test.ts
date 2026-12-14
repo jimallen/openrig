@@ -52,8 +52,8 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste") {
     pastes.push(text);
     return Promise.resolve({ ok: true });
   });
-  vi.spyOn(tmux, "sendKeystrokes").mockImplementation((_s, keys) =>
-    Promise.resolve(failAt === "enter" && keys.includes("Enter") ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
+  vi.spyOn(tmux, "submitInput").mockImplementation(() =>
+    Promise.resolve(failAt === "enter" ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
 
   // A handoff: the ladder examines only handed-off batons (queue-wake-ladder.ts, pendingHandedOffWakeCandidates).
   const source = await repo.create({ sourceSession: "sender@test", destinationSession: "relay@test", body: "do the work", nudge: false });
@@ -65,7 +65,7 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste") {
 
   // The retry's tmux works: any second paste it is allowed to make is counted.
   vi.spyOn(tmux, "sendMessage").mockImplementation((_s, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });
-  vi.spyOn(tmux, "sendKeystrokes").mockResolvedValue({ ok: true });
+  vi.spyOn(tmux, "submitInput").mockResolvedValue({ ok: true });
   // A real ladder tick, well past the retry interval, with the ladder's own default attemptWake (maybeNudge).
   const tick = await runWakeLadderTick({ db, queueRepo: repo, now: new Date(Date.now() + 6 * 3600_000), log: () => {} });
   return { wakeRow, firstResult, ladderMode: classifyWakeResult(firstResult), pastesAfterWake, pastes: pastes.length, tick };

@@ -201,7 +201,7 @@ const AGY_NARROW_33_PERMISSION = [
 function fakeTerminal(
   paneContent: string,
   sendMessage: (target: string, text: string, options?: unknown) => void,
-  sendKeystrokes: (target: string, keys: string[], options?: unknown) => void,
+  submitInput: (target: string, options?: unknown) => void,
 ): SessionTransportTerminal {
   return {
     probeSession: () => Promise.resolve({ state: "present" as const }),
@@ -225,9 +225,9 @@ function fakeTerminal(
       sendMessage(target, text, options);
       return Promise.resolve({ ok: true as const });
     },
-    sendKeystrokes: (target, keys, beforeInput, options) => {
+    submitInput: (target, beforeInput, options) => {
       beforeInput?.();
-      sendKeystrokes(target, keys, options);
+      submitInput(target, options);
       return Promise.resolve({ ok: true as const });
     },
   };
@@ -494,8 +494,8 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       generation,
     }).ok).toBe(true);
     const sendMessage = vi.fn<(target: string, text: string, options?: unknown) => void>();
-    const sendKeystrokes = vi.fn<(target: string, keys: string[], options?: unknown) => void>();
-    const tmux = fakeTerminal(paneContent, sendMessage, sendKeystrokes);
+    const submitInput = vi.fn<(target: string, options?: unknown) => void>();
+    const tmux = fakeTerminal(paneContent, sendMessage, submitInput);
     const transport = new SessionTransport({
       seatHistory: testSeatHistory(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -511,7 +511,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       sleep: () => Promise.resolve(),
       waitForIdlePollMs: 1,
     });
-    return { transport, tmux, name, sendMessage, sendKeystrokes };
+    return { transport, tmux, name, sendMessage, submitInput };
   }
 
   it.each([
@@ -554,7 +554,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       activity: { state: "needs_input", reason: "prompt_draft" },
     });
     expect(f.sendMessage).not.toHaveBeenCalled();
-    expect(f.sendKeystrokes).not.toHaveBeenCalled();
+    expect(f.submitInput).not.toHaveBeenCalled();
   });
 
   it("SeatStructuralActivityService.pollSeat reads narrow empty agy as non-draft and narrow/wide drafts as prompt_draft", async () => {
@@ -591,7 +591,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
     const tmux = fakeTerminal(
       claudeBlockquoteClipped,
       vi.fn<(target: string, text: string, options?: unknown) => void>(),
-      vi.fn<(target: string, keys: string[], options?: unknown) => void>(),
+      vi.fn<(target: string, options?: unknown) => void>(),
     );
     const probe = await probeSessionActivity({
       sessionName: "exec-cos@hvxo-rig",

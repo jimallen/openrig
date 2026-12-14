@@ -35,7 +35,7 @@ import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, launchHostOf } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
@@ -74,7 +74,7 @@ describe("crash-cart fleet restore after a reboot: an empty agent shell is not a
       killSession,
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
       getPanePid: vi.fn(() => Promise.resolve(1234)),

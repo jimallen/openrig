@@ -865,7 +865,7 @@ describe("workspaces-lhmu: stale-hook pane activity fallback for agy in classify
       isPaneDead: () => Promise.resolve(false),
       capturePaneHistory: () => Promise.resolve(null),
       sendMessage: () => Promise.resolve({ ok: true as const }),
-      sendKeystrokes: () => Promise.resolve({ ok: true as const }),
+      submitInput: () => Promise.resolve({ ok: true as const }),
     };
     const fakeHost = fixedHostEnvironment();
 

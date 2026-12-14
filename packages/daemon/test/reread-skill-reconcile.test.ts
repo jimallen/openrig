@@ -21,7 +21,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // changed a skill was delivered only in part, with no warning, and a seat whose cwd lost a skill folder was not repaired.
 // A seat that replays its stored context (`--startup-from stored`, a seat not listed with --fresh, an exact resume)
 // keeps the stored behaviour: no reconcile.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -188,7 +188,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
       capturePaneContent: vi.fn(() => Promise.resolve("")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });

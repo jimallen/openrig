@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { seatAttachCommand } from "../src/adapters/tmux-server.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -84,7 +85,7 @@ describe("seat inventory consumes binding values", () => {
     const node = seat(rigRepo, rig.id, "dev.one");
     const binding = { id: "binding", nodeId: node.id, attachmentType: "hc" as const, tmuxSession: null, tmuxWindow: null, tmuxPane: null, terminalAddress: "t7", externalSessionName: null, updatedAt: timeTextOf("today") };
     vi.spyOn(facts, "binding").mockReturnValue(binding);
-    const inventory = new SeatInventoryService({ facts });
+    const inventory = new SeatInventoryService({ attachCommand: seatAttachCommand, facts });
     expect(inventory.detail(rig.id, mintLogicalId("dev.one"))?.binding).toEqual(binding);
   });
 });
@@ -246,7 +247,7 @@ describe("SeatInventory: every read is one snapshot, and an empty set reads noth
   const watched = () => {
     const base = fresh();
     const facts = new WatchedFacts(base.db, new SqliteSeatReader(base.db));
-    return { ...base, watched: facts, service: new SeatInventoryService({ facts }) };
+    return { ...base, watched: facts, service: new SeatInventoryService({ attachCommand: seatAttachCommand, facts }) };
   };
 
   it("ofRig, ofRigs and ofAllRigs each read the seat rows inside the facts' snapshot (mutation S2)", () => {
@@ -334,7 +335,7 @@ describe("SeatInventory: detail, ofRigWithContext and detailWithContext are each
     const facts = new WatchedFacts(base.db, new SqliteSeatReader(base.db));
     const rig = base.rigRepo.createRig("n2-rig");
     seat(base.rigRepo, rig.id, "dev.one");
-    return { facts, rig, service: new SeatInventoryService({ facts }) };
+    return { facts, rig, service: new SeatInventoryService({ attachCommand: seatAttachCommand, facts }) };
   };
 
   it("detail reads the binding, the events and the edges inside one snapshot (mutation M2)", () => {
@@ -398,7 +399,7 @@ describe("SeatInventory reads a rig at one moment", () => {
         }
         return statement;
       });
-      const service = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(reading, new SqliteSeatReader(reading)) });
+      const service = new SeatInventoryService({ attachCommand: seatAttachCommand, facts: new SqliteSeatInventoryFacts(reading, new SqliteSeatReader(reading)) });
       const first = service.ofRig(mintRigId(rig));
       expect(fired).toBe(true);
       expect(first.map((e) => e.heldReason)).toEqual([null]);

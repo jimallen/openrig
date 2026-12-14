@@ -1,4 +1,5 @@
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -128,7 +129,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = stubOf<TmuxAdapter>({
-      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys),
       capturePaneContent: () => Promise.resolve(F1_FRAME), createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }),
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
       startPipePane: () => Promise.resolve({ ok: true as const }), stopPipePane: () => Promise.resolve({ ok: true as const }),
@@ -147,7 +148,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) }), eventBus: new EventBus(new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { pi, map, transport, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, tmux };
+    return { pi, map, transport, sendText, sendMessage: sendText, sendKeys, tmux };
   }
   const target = { sessionName: SEAT, nodeId: null };
 

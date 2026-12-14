@@ -14,7 +14,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 // rig with the same name, so the guard saw two targets for every seat name. An explicit YAML import now
 // archives prior same-name generations confirmed stopped, atomically with creating the replacement.
 // Real PodRigInstantiator.instantiate over a fixture DB; tmux, runtime adapters and files are fakes.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
@@ -85,7 +85,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     listSessions: vi.fn(() => Promise.resolve([])),
     listWindows: vi.fn(() => Promise.resolve([])),
     listPanes: vi.fn(() => Promise.resolve([])),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     ...(probe ? { probeSession: vi.fn(probe) } : {}),
   });

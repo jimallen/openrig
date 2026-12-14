@@ -13,7 +13,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -144,7 +144,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     tmux = stubOf<TmuxAdapter>({
       ...tmuxMocks,
       get sendMessage() { return senderAlias(this, "sendText"); },
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
     });
     adapter = {
       runtime: "claude-code",

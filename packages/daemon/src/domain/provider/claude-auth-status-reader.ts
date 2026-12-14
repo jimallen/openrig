@@ -8,7 +8,7 @@
 // documented contract: logged out, it prints {"loggedIn": false, ...} and exits 1, which is not_logged_in (no
 // identity fact is taken from it). Any other nonzero exit is auth_status_failed, whatever it printed. Only loggedIn, authMethod, email and orgId are read, plus orgName and
 // subscriptionType as labels. It runs with the HOME, CLAUDE_CONFIG_DIR and PATH a seat session gets, without
-// TMUX, TMUX_PANE or any OpenRig seat variable. It starts a Claude CLI process, not a session; what that
+// the terminal client's variables (HostEnvironment.terminalClientVariables) or any OpenRig seat variable. It starts a Claude CLI process, not a session; what that
 // process may write in the config dir is open for the native run. The reader never opens a credentials file.
 
 import type { ClaudeExecutableFiles } from "./provider-files.js";
@@ -61,12 +61,12 @@ export function resolveClaudeExecutable(env: NodeJS.ProcessEnv, files: ClaudeExe
   return null;
 }
 
-/** The child environment: the seat's HOME/CLAUDE_CONFIG_DIR/PATH, never TMUX, TMUX_PANE or seat variables. */
-export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: HostEnvVars): NodeJS.ProcessEnv {
+/** The child environment: the seat's HOME/CLAUDE_CONFIG_DIR/PATH, never the terminal client's variables (the host names them) or seat variables. */
+export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: HostEnvVars, terminalClientVariables: readonly string[]): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(base)) {
     if (value === undefined) continue;
-    if (key === "TMUX" || key === "TMUX_PANE" || key === "CLAUDECODE") continue;
+    if (terminalClientVariables.includes(key) || key === "CLAUDECODE") continue;
     if (key.startsWith("OPENRIG_") || key.startsWith("RIGGED_") || key.startsWith("CLAUDE_CODE_")) continue;
     env[key] = value;
   }
@@ -77,12 +77,12 @@ export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: Host
   return env;
 }
 
-export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<HostEnvironment, "environment">, files: ClaudeExecutableFiles, options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
+export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<HostEnvironment, "environment" | "terminalClientVariables">, files: ClaudeExecutableFiles, options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
   const timeoutMs = options.timeoutMs ?? CLAUDE_AUTH_STATUS_TIMEOUT_MS;
   const graceMs = options.graceMs ?? GRACE_MS;
   const now = options.now ?? (() => new Date().toISOString());
   return async () => {
-    const env = claudeAuthReaderEnv(options, host.environment());
+    const env = claudeAuthReaderEnv(options, host.environment(), host.terminalClientVariables());
     const fail = (reason: ClaudeAuthFailureReason, detail: string) => ({ ok: false as const, at: now(), reason, detail });
     const claude = resolveClaudeExecutable(env, files);
     if (claude === null) return fail("binary_not_found", "no claude executable on the daemon's PATH");

@@ -7,7 +7,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import * as crypto from "node:crypto";
@@ -64,7 +64,7 @@ describe("startup prompt submission", () => {
       listPanes: vi.fn(() => Promise.resolve([])),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn((_name: string, text: string) => { composer += text; return Promise.resolve({ ok: true as const }); }),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn((_name: string, keys: string[]) => {
         expect(keys).toEqual(["Enter"]);
         if (typeof lostEnters === "number" ? ++enters > lostEnters : !lostEnters.has(++enters)) { submitted.push(composer); composer = ""; }

@@ -3,7 +3,7 @@ import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -185,7 +185,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
         if (mode === "changed-after-paste") seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%2" });
         return Promise.resolve({ ok: true });
       },
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true }); },
     });
     const targets = new SqliteGuardNodeTargets(db, new SqliteSessionRecords(db));

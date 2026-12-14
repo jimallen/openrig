@@ -1,6 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { it, expect } from "vitest";
 import { verifyClaudePaneProcess } from "../src/domain/native-process-lineage.js";
@@ -134,7 +134,7 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
         if (mode === "changed-after-paste") seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%2" });
         return Promise.resolve({ ok: true });
       },
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true }); },
     });
     const observation = await verifyClaudePaneProcess({ target: "%1", tmux, listProcesses, expectedToken: token });

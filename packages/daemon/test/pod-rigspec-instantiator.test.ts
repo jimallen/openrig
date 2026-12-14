@@ -16,7 +16,7 @@ import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
@@ -88,7 +88,7 @@ function mockTmux(mocks = mockTmuxMocks()): TmuxAdapter {
   return stubOf<TmuxAdapter>({
     ...mocks,
     get sendMessage() { return senderAlias(this, "sendText"); },
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
   });
 }
 

@@ -27,7 +27,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 // - Composition with `session_source.mode: "rebuild"` works
 //   independently (both apply on fresh_start; per slice schema).
 
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -69,7 +69,7 @@ function mockTmux(): TmuxAdapter {
     listSessions: vi.fn(() => Promise.resolve([])),
     listWindows: vi.fn(() => Promise.resolve([])),
     listPanes: vi.fn(() => Promise.resolve([])),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
   });
 }

@@ -174,7 +174,7 @@ import { connectHcCore, pinCallsToCore, type HcCoreWatch } from "./adapters/hc-c
 import { HcDelivery } from "./adapters/hc-delivery.js";
 import { createSeatTerminalStatusReader } from "./adapters/hc-seat-terminal-status.js";
 import { TmuxAdapter } from "./adapters/tmux.js";
-import { setDaemonTmuxServer, tmuxServerArgs } from "./adapters/tmux-server.js";
+import { seatAttachCommand, setDaemonTmuxServer, tmuxServerArgs } from "./adapters/tmux-server.js";
 import { execArgvCommand, execCommand } from "./adapters/tmux-exec.js";
 import { boundedProbeExec } from "./adapters/bounded-probe-exec.js";
 import { execPreflightCommand } from "./adapters/preflight-exec.js";
@@ -602,7 +602,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     }),
   });
   const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
-    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord, env: process.env });
+    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord, env: process.env, attachCommand: seatAttachCommand });
   const seatDirectory = new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords));
   const sessionRegistry = new SessionRegistry(sessionRecords);
   // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.

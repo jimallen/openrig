@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { seatAttachCommand } from "../src/adapters/tmux-server.js";
 import { expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -28,7 +29,7 @@ function fixture() {
       VALUES ('n1', '[]', '[]', '[]', 'codex');
   `);
   const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
-  return { db, facts, inventory: new SeatInventoryService({ facts }) };
+  return { db, facts, inventory: new SeatInventoryService({ attachCommand: seatAttachCommand, facts }) };
 }
 
 it("seatRows answers domain-shaped values with no column names", () => {

@@ -7,7 +7,7 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 // reader, also after the activity service is rebuilt and for a hook source the oracle does not yet trust (Codex).
 // Harness adapted from review50-r2's PR #1001 review (real hook route, SQLite store, activity service, transport,
 // parked-owner policy, queue and ladder; only terminal I/O and the final orchestrator delivery are inert).
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { it, expect, vi, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -62,7 +62,7 @@ function fixture(runtime = "claude-code") {
     getPaneCommand: () => Promise.resolve(runtime === "codex" ? "codex" : "claude"), getPanePid: () => Promise.resolve(null),
     listPanes: () => Promise.resolve([]), hasSessionEnv: () => Promise.resolve(false), capturePaneContent: () => Promise.resolve("unrecognized provider content"),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter, readPaneLastActivity: () => Promise.resolve().then(() => now().getTime() / 1000 - 120),
+    sendText: paste, get submitInput() { return submitAlias(this); }, sendKeys: enter, readPaneLastActivity: () => Promise.resolve().then(() => now().getTime() / 1000 - 120),
   });
   const newOracle = () => new SeatActivityService({ tmux, defaultWindowSeconds: 3, now });
   let oracle = newOracle();

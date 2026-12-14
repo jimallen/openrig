@@ -35,13 +35,14 @@ class FakeClient extends HcClient {
 }
 
 /** Wrappers that run a caller's function inside the delivery guard. They touch no tmux, so HcAdapter inherits them.
- *  sendMessage and sendKeystrokes are SeatDelivery's domain verbs (domain/seat-terminal.ts): thin delegates to this.sendText and this.sendKeys,
- *  which HcAdapter overrides, so inheriting them reaches the core and never tmux (the row below pins that). */
+ *  sendMessage and submitInput are SeatDelivery's domain verbs (domain/seat-terminal.ts): thin delegates to this.sendText and this.sendKeys,
+ *  which HcAdapter overrides, so inheriting them reaches the core and never tmux (the row below pins that). sessionNameFrom is string work that
+ *  runs nothing (workspaces-43k2.69); the refresher applied the same rule on every host before it moved here. */
 /*  markSeatIdentity / clearSeatIdentity (SessionControl, 43k2.55) delegate to this.setSessionOption, and readPaneHold /
  *  restorePaneHold (PaneHoldReading) to this.getPaneLocalOption / this.restorePaneOption, all overridden here, so they
  *  reach the core too (pinned below). readsInCaptureBatch is a pure answer about a target's shape: no I/O at all. */
 const INHERITED_BY_DESIGN = [
-  "humanInput", "operation", "sendMessage", "sendKeystrokes",
+  "humanInput", "operation", "sendMessage", "submitInput", "sessionNameFrom",
   "markSeatIdentity", "clearSeatIdentity", "readPaneHold", "restorePaneHold", "readsInCaptureBatch",
 ];
 
@@ -71,7 +72,7 @@ describe("HcAdapter", () => {
     adapter.sendText = (target, text) => { seen.push(`text:${target}:${text}`); return Promise.resolve({ ok: true }); };
     adapter.sendKeys = (target, keys) => { seen.push(`keys:${target}:${keys.join("+")}`); return Promise.resolve({ ok: true }); };
     await adapter.sendMessage("qa@rig", "hello");
-    await adapter.sendKeystrokes("qa@rig", ["Enter"]);
+    await adapter.submitInput("qa@rig");
     expect(seen).toEqual(["text:qa@rig:hello", "keys:qa@rig:Enter"]);
     expect(Object.prototype.hasOwnProperty.call(HcAdapter.prototype, "sendText")).toBe(true); // positive control: the sender they reach is HcAdapter's own
     expect(Object.prototype.hasOwnProperty.call(HcAdapter.prototype, "sendKeys")).toBe(true);

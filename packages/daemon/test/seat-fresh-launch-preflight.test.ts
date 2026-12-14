@@ -45,7 +45,7 @@ import type { SeatMcpSelection } from "../src/domain/provider/codex/codex-mcp-se
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { seatPersistence, testLifecycleDeps } from "./helpers/seat-persistence.js";
@@ -267,7 +267,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       sendKeys: vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
       get sendMessage() { return senderAlias(this, "sendText"); },
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
     });
   });
 

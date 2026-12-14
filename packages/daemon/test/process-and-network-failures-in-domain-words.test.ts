@@ -3,6 +3,7 @@
 // code takes the answer that refuses or fails closed. Each row imports its module itself, so at a base without the change
 // every row fails on its own.
 import { spawn } from "node:child_process";
+import { TMUX_CLIENT_ENV_KEYS } from "../src/adapters/tmux-server.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { AppServerRequest, AppServerScript } from "../src/domain/provider/codex/codex-app-server-conversation.js";
@@ -51,7 +52,7 @@ describe("a failed program start, mapped once by the adapter", () => {
 
 describe("the Claude auth-status reader decides on the start failure's kind", () => {
   const files = { isExecutableFile: () => true };
-  const host = { environment: () => ({ PATH: "/opt/ca02-6-bin" }) };
+  const host = { environment: () => ({ PATH: "/opt/ca02-6-bin" }), terminalClientVariables: () => TMUX_CLIENT_ENV_KEYS };
   const readerWith = async (startFailure: { kind: "not_installed" | "could_not_start"; detail: string }, timedOut = false) =>
     (await claudeReader()).claudeAuthStatusReader(() => Promise.resolve({ code: null, stdout: "", startFailure, timedOut }), host, files, { now: () => "t" })();
 

@@ -1,6 +1,7 @@
 // The seat inventory over a test database (workspaces-pocg.9 U12d-3a): the service the daemon builds at its composition root, built here over the
 // connection a test already holds. One place, so a test never wires the facts adapter or the seat reader by hand.
 import type Database from "better-sqlite3";
+import { seatAttachCommand } from "../../src/adapters/tmux-server.js";
 import { bindSqliteConnection, sqliteDbFor } from "../../src/adapters/sqlite-connection-identity.js";
 import { SqliteSeatInventoryFacts } from "../../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
@@ -8,7 +9,7 @@ import { SeatInventoryService, type SeatInventory } from "../../src/domain/node-
 import type { SeatWriter } from "../../src/domain/seat/seat-writer.js";
 
 export function inventoryOver(db: Database.Database): SeatInventory {
-  return new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)) });
+  return new SeatInventoryService({ attachCommand: seatAttachCommand, facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)) });
 }
 
 /** An inventory for a fixture that builds a route's context by hand and never reads seats: every call fails by name, so a test that starts to read one says so. */

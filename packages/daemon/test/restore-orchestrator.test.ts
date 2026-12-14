@@ -16,7 +16,7 @@ import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-per
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest";
@@ -121,7 +121,7 @@ function tmuxMethods(): Partial<TmuxAdapter> {
     killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     getPaneCommand: vi.fn(() => Promise.resolve("claude")),
     getPanePid: vi.fn(() => Promise.resolve(1234)),
@@ -5481,7 +5481,7 @@ describe("RestoreOrchestrator", () => {
         killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+        get submitInput() { return submitAlias(this); },
         sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
         getPaneCommand: vi.fn(() => Promise.resolve("claude")),
         getPanePid: vi.fn(() => Promise.resolve(1234)),

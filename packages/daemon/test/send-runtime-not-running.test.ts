@@ -1,4 +1,5 @@
 import { storedTimeOf } from "../src/domain/time-values.js";
+import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // #142 — a seat whose agent runtime failed shows a bare shell. Automatic wakes (and any send) must not be
@@ -54,7 +55,7 @@ function tmuxWithPane(db: Database.Database, getPaneCommand: () => Promise<strin
     hasSession: () => Promise.resolve(true),
     probeSession: () => Promise.resolve({ state: "present" as const }),
     sendText, sendMessage: sendText,
-    sendKeys, sendKeystrokes: sendKeys,
+    sendKeys, submitInput: submitThrough(sendKeys),
     capturePaneContent: () => Promise.resolve("idle prompt\n❯ "),
     getPanePid: () => Promise.resolve(null),
     listPanes: () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%1" })]),
@@ -62,7 +63,7 @@ function tmuxWithPane(db: Database.Database, getPaneCommand: () => Promise<strin
   });
   const targets = new SqliteGuardNodeTargets(db, new SqliteSessionRecords(db));
   tmux.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
-  return { tmux, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys };
+  return { tmux, sendText, sendMessage: sendText, sendKeys };
 }
 
 describe("#142 transport refuses to type into a bare shell where an agent runtime should run", () => {

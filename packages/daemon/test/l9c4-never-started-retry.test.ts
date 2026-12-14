@@ -117,7 +117,7 @@ describe("same-id retries after a native write", () => {
         db.prepare("UPDATE outbox_entries SET delivery_state = ?, delivery_path = 'native', ack_evidence = ?, ack_detail = ? WHERE outbox_id = 'direct-race'").run(state, evidence, detail);
       }
       const sendText = vi.spyOn(tmux, "sendMessage").mockResolvedValue({ ok: true });
-      const sendEnter = vi.spyOn(tmux, "sendKeystrokes").mockResolvedValue({ ok: true });
+      const sendEnter = vi.spyOn(tmux, "submitInput").mockResolvedValue({ ok: true });
       const before = nativeWrites;
       const attemptsBefore: unknown = db.prepare("SELECT attempts FROM outbox_entries WHERE outbox_id = 'direct-race'").get();
       if (route === "deliveryId-missing-then-future") vi.spyOn(ports.outbox, "getById").mockReturnValueOnce(null);

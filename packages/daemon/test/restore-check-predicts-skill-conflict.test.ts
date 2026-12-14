@@ -23,7 +23,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 //
 // Deployed entrypoint: startup.ts constructs RestoreOrchestrator (seatStartupSource: podInstantiator, whose reader
 // does the skill reconcile in a read-only pass first) and server.ts mounts routes/restore-check.ts and routes/up.ts.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -195,7 +195,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
       capturePaneContent: vi.fn(() => Promise.resolve("")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });

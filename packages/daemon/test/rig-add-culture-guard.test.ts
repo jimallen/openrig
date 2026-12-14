@@ -12,7 +12,7 @@ import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-per
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { admitAnyTask } from "./helpers/admit-any-task.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { checkCultureFile, nodeGuardedReadOps, persistedCulturePath } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -59,7 +59,7 @@ function mockTmux(): TmuxAdapter {
     killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     hasSession: vi.fn(() => Promise.resolve(true)),
     getPaneCommand: vi.fn(() => Promise.resolve("claude")),

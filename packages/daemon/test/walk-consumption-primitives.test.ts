@@ -13,7 +13,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 //      current-generation identity + byte-addressed suffix via the ContextUsageStore sidecar,
 //      refusing LOUD when no record resolves.
 
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
@@ -61,7 +61,7 @@ function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
   sendMessage: (target: string, text: string) => Promise<TmuxResult>;
   sendText: (target: string, text: string) => Promise<TmuxResult>;
-  sendKeystrokes: (target: string, keys: string[]) => Promise<TmuxResult>;
+  submitInput: (target: string) => Promise<TmuxResult>;
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (paneId: string, lines?: number) => Promise<string | null>;
 }>): TmuxAdapter {
@@ -73,7 +73,7 @@ function mockTmux(overrides?: Partial<{
         : { state: "absent" as const },
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: overrides?.sendText ?? (() => Promise.resolve({ ok: true as const })),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: overrides?.sendKeys ?? (() => Promise.resolve({ ok: true as const })),
     capturePaneContent: overrides?.capturePaneContent ?? (() => Promise.resolve("idle\n❯ ")),
     getPaneCommand: () => Promise.resolve(null),

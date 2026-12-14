@@ -32,7 +32,7 @@ import { readSavedPackageRefs, readSavedSessionSource } from "./rig-repository.j
 import { resolveNodeWorkspace } from "./workspace/ports.js";
 import { deriveCanonicalSessionName, type SessionName } from "./session-name.js";
 import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexResumeCore } from "./native-resume-probe.js";
-import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
+import type { SeatAttachCommand } from "./seat-attach-command.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
@@ -450,6 +450,8 @@ export interface SeatInventoryDeps {
   personaRelease?: (nodeId: NodeId) => import("./persona-release-drift.js").PersonaReleaseDrift;
   /** workspaces-ilu0.1: caller-supplied environment for Codex resume command posture (defaults to {}, never process.env). */
   env?: NodeJS.ProcessEnv;
+  /** workspaces-43k2.69: the attach command line for a seat, written by the terminal adapter (the domain names no terminal grammar). */
+  attachCommand: SeatAttachCommand;
 }
 
 /** PL-007: the rig's typed workspace block from its stored JSON; absent or malformed is no workspace (null). */
@@ -482,7 +484,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
     const rows = d.facts.seatRows({ rig: rigId });
 
     return rows.map((row) =>
-      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord, env: d.env }),
+      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord, env: d.env, attachCommand: d.attachCommand }),
     );
   });
 }
@@ -496,6 +498,7 @@ interface InventoryBuildContext {
   conversationRecord?: SeatInventoryDeps["conversationRecord"];
   personaRelease?: SeatInventoryDeps["personaRelease"];
   env?: SeatInventoryDeps["env"];
+  attachCommand: SeatInventoryDeps["attachCommand"];
   usableSnapshot: Snapshot | null;
   workspaceSpec: WorkspaceSpec | null;
   identityVerdicts: ReadonlyMap<LogicalId, SeatIdentity>;
@@ -594,8 +597,7 @@ function buildInventoryEntry(
     handoverAt: row.handoverAt?.text ?? null,
     // The field keeps its name (it crosses repos: the rigs skill reads it); an hc seat's value is the hc attach command.
     tmuxAttachCommand: !row.sessionName ? null
-      : row.bindingAttachmentType === "tmux" ? tmuxAttachCommand(row.sessionName)
-      : row.bindingAttachmentType === "hc" ? hcAttachCommand(row.sessionName)
+      : row.bindingAttachmentType === "tmux" || row.bindingAttachmentType === "hc" ? ctx.attachCommand(row.bindingAttachmentType, row.sessionName)
       : null,
     resumeCommand: computeResumeCommand(row.runtime, row.resumeToken, row.codexConfigProfile, row.sessionCodeMode, row.sessionClaudeConfigDir, ctx.env ?? {}),
     // OPR.0.4.0.26: recoveryGuidance is NOT inlined per node in the LIST
@@ -657,6 +659,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
       personaRelease: d.personaRelease,
       conversationRecord: d.conversationRecord,
       env: d.env,
+      attachCommand: d.attachCommand,
     });
     let list = out.get(row.rigId);
     if (!list) { list = []; out.set(row.rigId, list); }

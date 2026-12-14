@@ -74,7 +74,7 @@ describe("same-id delivery custody", () => {
         if (first !== "native" && ++tmuxVisits === 1) { markEntered(); await paused; }
         beforeInput?.(); typed.push("text"); return { ok: true };
       });
-      const sendEnter = vi.spyOn(tmux, "sendKeystrokes").mockResolvedValue({ ok: true });
+      const sendEnter = vi.spyOn(tmux, "submitInput").mockResolvedValue({ ok: true });
       const options = { deliveryId: "direct-race", actorSession: "sender@qa" };
       const winner = transport.send(seat, "body", { ...options, forceTmux: first === "tmux" || first === "fallback", ...(first === "fallback" ? { ownsOutboxRow: true } : {}) });
       await entered;

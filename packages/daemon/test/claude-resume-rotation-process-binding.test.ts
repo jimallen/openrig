@@ -10,7 +10,7 @@ import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-fact
 // marker and generation; if the launched process's own first hook is missed, the child's hook must still
 // not rotate the seat's identity. Control: the parent's hook delivered first.
 
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { spawnSync } from "node:child_process";
@@ -106,7 +106,7 @@ describe("resume launch marker binds the reporting process", () => {
         hasSession: vi.fn(() => Promise.resolve(true)), probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })),
         capturePaneContent: vi.fn(() => Promise.resolve("Claude Code\n❯")),
         get sendMessage() { return senderAlias(this, "sendText"); },
-        sendText: vi.fn(() => Promise.resolve({ ok: true as const })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+        sendText: vi.fn(() => Promise.resolve({ ok: true as const })), get submitInput() { return submitAlias(this); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       });
       await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
       const identity = new SeededSeatIdentityStore(db).identityForNode(node.id);

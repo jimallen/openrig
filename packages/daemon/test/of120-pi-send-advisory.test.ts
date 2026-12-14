@@ -12,7 +12,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // (SessionTransport.send) reads the store's latest hook. These rows record the hook through the real store.
 // fixture is not touched: the advisory is limited to the pi and omp runtimes, and fixture-held-send-gate.test.ts (unchanged)
 // pins the fixture gate.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { submitAlias } from "./helpers/sender-alias.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -74,7 +74,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
   function setup(over: { store?: AgentActivityStore; extra?: Record<string, RuntimeAdapter> } = {}) {
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = stubOf<TmuxAdapter>({
-      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, get submitInput() { return submitAlias(this); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       capturePaneContent: () => Promise.resolve("idle"), createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }),
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
       startPipePane: () => Promise.resolve({ ok: true as const }), stopPipePane: () => Promise.resolve({ ok: true as const }),

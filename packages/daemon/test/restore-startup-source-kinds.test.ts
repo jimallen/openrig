@@ -20,7 +20,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // `stored / not_in_spec` (a seat listed with --fresh whose member the spec no longer declares keeps its saved setup).
 // These are the reviewer's probes PS1, PS2 and PS3 (rev-of32s3c-probes.test.ts). Test-only; the harness is a copy of
 // restore-fresh-reread.test.ts's so this file does not collide with parallel edits to it.
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -166,7 +166,7 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
       capturePaneContent: vi.fn(() => Promise.resolve("")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+      get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });

@@ -68,7 +68,7 @@ describe("native write uncertainty across the sweep", () => {
       expect(nativeWrites).toBe(1);
       expect(writes).toEqual([]);
       const sendText = vi.spyOn(tmux, "sendMessage").mockResolvedValue({ ok: true });
-      const sendEnter = vi.spyOn(tmux, "sendKeystrokes").mockResolvedValue({ ok: true });
+      const sendEnter = vi.spyOn(tmux, "submitInput").mockResolvedValue({ ok: true });
       for (const opts of [
         { deliveryId: "direct-race" },
         { deliveryId: "direct-race", forceTmux: true },

@@ -12,7 +12,7 @@ import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-co
 // 400; enforcer-unwired → 503. Reuses the shipped SessionTransport + the SAME
 // ClaudeCompactionEnforcer (no second path).
 
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { tmpdir } from "node:os";
@@ -61,7 +61,7 @@ function idleTmux(sendText?: (target: string, text: string) => Promise<{ ok: tru
     probeSession: () => Promise.resolve({ state: "present" as const }),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: sendText ?? (() => Promise.resolve({ ok: true as const })),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: () => Promise.resolve({ ok: true as const }),
     capturePaneContent: () => Promise.resolve("idle\n❯ "),
     createSession: () => Promise.resolve({ ok: true as const }),

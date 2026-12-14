@@ -2,7 +2,7 @@ import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activi
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { SessionTransport, classifyPaneActivity } from "../src/domain/session-transport.js";
@@ -167,7 +167,7 @@ describe("ordinary transport under current and historical questions", () => {
         const capture = vi.fn(() => Promise.resolve(content));
         const adapter = stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
           getPaneCommand: () => Promise.resolve("claude"), getPanePid: () => Promise.resolve(null), listPanes: () => Promise.resolve([]),
-          hasSessionEnv: () => Promise.resolve(false), capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter,
+          hasSessionEnv: () => Promise.resolve(false), capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get submitInput() { return submitAlias(this); }, sendKeys: enter,
         });
         const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: registry.sessionRecords, tmuxAdapter: adapter,
           agentActivityStore: store, now: () => now, sleep: () => Promise.resolve(undefined), activityEndpointFile: () => null });

@@ -11,7 +11,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ResumeTokenWrite } from "../src/domain/resume-token-policy.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -38,6 +38,8 @@ function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     getPaneCommand: vi.fn(() => Promise.resolve(null)),
     capturePaneContent: vi.fn(() => Promise.resolve(null)),
+    // The real adapter's session-name rule (workspaces-43k2.69): the probe session is named by the terminal.
+    sessionNameFrom: (label: string) => TmuxAdapter.prototype.sessionNameFrom(label),
     ...overrides,
   });
 }

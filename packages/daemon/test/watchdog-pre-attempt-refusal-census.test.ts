@@ -3,7 +3,7 @@
 //    DEFINITELY_UNSENT_REASONS ∪ UNCONFIRMED_SEND_REFUSAL_REASONS (no unclassified refusal reason, no stale entries).
 // 2. Every reason in DEFINITELY_UNSENT_REASONS is strictly pre-attempt at every send-path return site (never paired
 //    with sent: true, never returned after inbox.deliver in sendNative, never returned after hcDelivery.deliver before
-//    sendMessage, never returned after sendKeystrokes in submitOnly or sendMessage in sendUnguarded outside A2's
+//    sendMessage, never returned after submitInput in submitOnly or sendMessage in sendUnguarded outside A2's
 //    !textResult.ok send_failed branch, and in hcRefusal only reachable from outcome.state === "not_delivered").
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -222,7 +222,7 @@ function extractSendPathRefusalReasons(sf: ts.SourceFile, includeForwardedErrorC
 /**
  * Audit every send-path return site in session-transport.ts that can produce any reason in `checkedReasons`.
  * Returns every violation where a listed reason could be returned with `sent: true`, after `inbox.deliver` in
- * `sendNative`, after `hcDelivery.deliver` (before `sendMessage`), after `sendKeystrokes` in `submitOnly` or
+ * `sendNative`, after `hcDelivery.deliver` (before `sendMessage`), after `submitInput` in `submitOnly` or
  * `sendMessage` in `sendUnguarded` (outside A2's `!textResult.ok` branch for `send_failed`), or from a
  * non-`not_delivered` hc outcome.
  */
@@ -243,11 +243,11 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
   const sendNative = findMethod(sf, "sendNative");
   const nativeWritePos = firstCallEnd(sendNative, (c) => propAccessName(c.expression) === "deliver");
 
-  // 2. Scan `sendUnguarded`: locate submitOnly `sendKeystrokes`, `hcDelivery.deliver`, `sendMessage`, and `!textResult.ok`.
+  // 2. Scan `sendUnguarded`: locate submitOnly `submitInput`, `hcDelivery.deliver`, `sendMessage`, and `!textResult.ok`.
   const sendUnguarded = findMethod(sf, "sendUnguarded");
   const submitOnlyEnterEnd = firstCallEnd(
     sendUnguarded,
-    (c) => propAccessName(c.expression) === "sendKeystrokes",
+    (c) => propAccessName(c.expression) === "submitInput",
   );
   const hcDeliverEnd = firstCallEnd(
     sendUnguarded,
@@ -333,7 +333,7 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
             violations.push({ reason, line, kind: "post_socket_write", detail: "Returned after inbox.deliver in sendNative" });
           }
           if (pos > submitOnlyEnterEnd && pos <= submitOnlyBoundary) {
-            violations.push({ reason, line, kind: "post_paste_or_enter", detail: "Returned after sendKeystrokes in submitOnly" });
+            violations.push({ reason, line, kind: "post_paste_or_enter", detail: "Returned after submitInput in submitOnly" });
           }
           if (pos > hcDeliverEnd && pos < sendMessagePos) {
             violations.push({ reason, line, kind: "post_hc_deliver", detail: "Direct refusal returned after hcDelivery.deliver before sendMessage" });
@@ -494,7 +494,7 @@ describe("workspaces-40fq census: DEFINITELY_UNSENT_REASONS and full send-path r
     const submitAudit = auditDefinitelyUnsentReasons(sf, new Set(["submit_failed"]));
     expect(
       submitAudit.violations.some((v) => v.reason === "submit_failed" && v.kind === "post_paste_or_enter" && v.detail.includes("submitOnly")),
-      "must flag submit_failed after sendKeystrokes in submitOnly",
+      "must flag submit_failed after submitInput in submitOnly",
     ).toBe(true);
     expect(
       submitAudit.violations.some((v) => v.reason === "submit_failed" && v.kind === "post_paste_or_enter" && v.detail.includes("after sendMessage in sendUnguarded")),

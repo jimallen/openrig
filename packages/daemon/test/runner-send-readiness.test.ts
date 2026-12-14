@@ -1,4 +1,5 @@
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -79,7 +80,7 @@ describe("fixture L0: runner send readiness at the SessionTransport seam", () =>
     const adapter = stubOf<TmuxAdapter>({
       hasSession: () => Promise.resolve(true),
       probeSession: () => Promise.resolve({ state: "present" as const }),
-      sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
+      sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys),
       capturePaneContent: () => Promise.resolve(opts.pane ?? F1_FRAME),
       createSession: () => Promise.resolve({ ok: true as const }),
       killSession: () => Promise.resolve({ ok: true as const }),

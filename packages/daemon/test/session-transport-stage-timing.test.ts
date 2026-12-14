@@ -1,6 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
-import { senderAlias } from "./helpers/sender-alias.js";
+import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -74,7 +74,7 @@ class RecordingStageTimer {
 function mockTmux(overrides?: Partial<{
   sendMessage: (target: string, text: string) => Promise<TmuxResult>;
   sendText: (target: string, text: string) => Promise<TmuxResult>;
-  sendKeystrokes: (target: string, keys: string[]) => Promise<TmuxResult>;
+  submitInput: (target: string) => Promise<TmuxResult>;
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (target: string, lines?: number) => Promise<string | null>;
 }>): TmuxAdapter {
@@ -83,7 +83,7 @@ function mockTmux(overrides?: Partial<{
     probeSession: () => Promise.resolve({ state: "present" as const }),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: overrides?.sendText ?? (() => Promise.resolve({ ok: true as const })),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+    get submitInput() { return submitAlias(this); },
     sendKeys: overrides?.sendKeys ?? (() => Promise.resolve({ ok: true as const })),
     capturePaneContent: overrides?.capturePaneContent ?? (() => Promise.resolve("idle\n❯ ")),
     createSession: () => Promise.resolve({ ok: true as const }),

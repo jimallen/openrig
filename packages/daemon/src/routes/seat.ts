@@ -25,6 +25,7 @@ import type { DiscoveryRepository } from "../domain/discovery-repository.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
+import { seatAttachCommand } from "../adapters/tmux-server.js";
 import { observeClaudePaneStartedAt } from "../domain/native-process-lineage.js";
 import type { SeatStatusService } from "../domain/seat-status-service.js";
 import type { ComposedRigRepository } from "../adapters/compose-rig-repository.js";
@@ -740,6 +741,7 @@ seatRoutes.post("/switch-client/:seatRef", async (c) => {
     eventLog: c.get("eventBus").eventLog,
     tmuxAdapter,
     host: createNodeHostEnvironment(() => tmuxAdapter.hostKind),
+    attachCommand: seatAttachCommand,
   });
 
   const rawWindow = body["toWindow"];
