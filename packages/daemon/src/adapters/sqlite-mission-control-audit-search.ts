@@ -102,7 +102,10 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
     const rows = this.db.prepare("SELECT action_verb, audit_notes_json FROM mission_control_actions WHERE action_verb = 'approve'")
       .iterate() as Iterable<{ action_verb: string; audit_notes_json: string | null }>;
     for (const row of rows) {
-      if (approvalRecordMatches(question, row.action_verb, row.audit_notes_json)) return true;
+      if (row.audit_notes_json === null) continue;
+      let notes: unknown;
+      try { notes = JSON.parse(row.audit_notes_json); } catch { continue; }
+      if (approvalRecordMatches(question, row.action_verb, notes)) return true;
     }
     return false;
   }

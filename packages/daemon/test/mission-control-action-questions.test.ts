@@ -82,7 +82,7 @@ describe("has the operator approved this slice's spec or delivery", () => {
 
   it("matches the complete scope identity", () => {
     const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample" };
-    const notes = (id: string) => JSON.stringify(approvalNotes(id, "spec"));
+    const notes = (id: string) => approvalNotes(id, "spec");
     expect(approvalRecordMatches(question, "approve", notes("sample"))).toBe(true);
     expect(approvalRecordMatches(question, "approve", notes("sample-other"))).toBe(false);
     expect(approvalRecordMatches(question, "approve", notes("other-sample"))).toBe(false);

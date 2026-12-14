@@ -102,18 +102,12 @@ export interface ApprovalRecordedQuestion {
 }
 
 /** An approval applies only to the exact structured slice identity and scope that the operator recorded. */
-export function approvalRecordMatches(question: ApprovalRecordedQuestion, actionVerb: string, auditNotesJson: string | null): boolean {
+export function approvalRecordMatches(question: ApprovalRecordedQuestion, actionVerb: string, notes: unknown): boolean {
   const targetId = question.sliceId ?? question.sliceName;
-  if (actionVerb !== "approve" || !targetId || auditNotesJson === null) return false;
-  try {
-    const notes: unknown = JSON.parse(auditNotesJson);
-    if (notes === null || typeof notes !== "object" || Array.isArray(notes)) return false;
-    const record = notes as Record<string, unknown>;
-    return record["kind"] === "scope-approval" && record["scope_tier"] === "slice"
-      && record["approval_scope"] === question.approvalScope && record["scope_id"] === targetId;
-  } catch {
-    return false;
-  }
+  if (actionVerb !== "approve" || !targetId || notes === null || typeof notes !== "object" || Array.isArray(notes)) return false;
+  const record = notes as Record<string, unknown>;
+  return record["kind"] === "scope-approval" && record["scope_tier"] === "slice"
+    && record["approval_scope"] === question.approvalScope && record["scope_id"] === targetId;
 }
 
 /** One operator action as the readers see it: the columns the timeline and the decisions need, in the domain's words. */
