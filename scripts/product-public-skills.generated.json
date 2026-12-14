@@ -15,7 +15,8 @@
       "refocusing",
       "delegating-work",
       "context-engineering",
-      "openrig-software-factory"
+      "openrig-software-factory",
+      "rig-graph"
     ],
     "ship_after_fix": [
       "openrig-user",

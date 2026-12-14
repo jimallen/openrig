@@ -276,6 +276,13 @@
       ],
       "category": "core"
     },
+    "rig-graph": {
+      "edges": [
+        "canonical",
+        "spec"
+      ],
+      "category": "core"
+    },
     "rig-lifecycle": {
       "edges": [
         "canonical",

@@ -1,0 +1,7 @@
+name: rig-graph
+version: "1"
+taxonomy: skills
+purpose: "(eval fixture) run 2+ known literal commands locally with receipt-based gating (never for exploration)"
+files:
+  - path: content.md
+    role: source

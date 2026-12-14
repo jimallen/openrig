@@ -26,6 +26,7 @@ const ENTRIES = [
   { ref: "skills/process/systematic-debugging", purpose: "chase a failure methodically", teaches: "Instrument every boundary once and read where it actually breaks — one run beats five hypotheses." },
   { ref: "skills/openrig-operating-model", purpose: "place durable knowledge at the right context altitude", teaches: "Put context at the narrowest scope that needs it, and trace one filename toward the root." },
   { ref: "skills/queue-handoff", purpose: "pass active work durably before a turn ends", teaches: "Active work ends by handing off a queue baton, not by going idle at the prompt." },
+  { ref: "skills/core/rig-graph", purpose: "run 2+ known literal commands locally with receipt-based gating (never for exploration)", teaches: "Use `rig graph run` when you already know 2 or more literal commands to gate on receipts; never use it for open-ended exploration." },
   // distractors — present so selection is a real choice, not a singleton
   { ref: "skills/core/human-in-the-loop", purpose: "when and how to reach the human", teaches: "Reach the human by exception; orchestrators use discretion, others route through them." },
   { ref: "skills/pm/requirements-writer", purpose: "turn intent into requirements", teaches: "Proportional structured requirements — three capture points, elastic middle." },

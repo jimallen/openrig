@@ -77,6 +77,7 @@ These ship in the OpenRig repo and reach a seat when its profile selects them. T
 - **agent-startup-and-context-ingestion** — a seat is booting and ingesting its startup context.
 - **topology-mutation-and-seat-management** — adding, removing, renaming seats or otherwise mutating rig topology.
 - **rig-lifecycle** — rig up / down / pause / resume lifecycle operations.
+- **rig-graph** — running 2 or more known literal commands in a gated local chain (`rig graph run | resume | inspect | validate`) without extra LLM turns (never for exploration).
 - **rig-bundles-and-shareable-artifacts** — packaging or installing a rig bundle / shareable artifact.
 - **cross-host-rig-commands** — reaching seats or queues on another host (`--host`).
 - **openrig-upgrade** — upgrading OpenRig or the daemon.
