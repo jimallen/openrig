@@ -1,35 +1,25 @@
-import { readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
+import { loadCachedTsProgram, walkTsFiles } from "./helpers/census-program-cache.js";
 import { censusTimeout } from "./helpers/wait-timeout.js";
 // workspaces-8or4: this census costs 55.3 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(55_300) });
 
 const sourceRoot = fileURLToPath(new URL("../src/", import.meta.url));
-function sources(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    return entry.isDirectory() ? sources(path) : path.endsWith(".ts") ? [path] : [];
-  });
-}
+const defaultConfigPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
 
-let cachedProgram: { files: string[]; program: ts.Program; checker: ts.TypeChecker } | undefined;
-function daemonProgram(): { files: string[]; program: ts.Program; checker: ts.TypeChecker } {
-  if (cachedProgram) return cachedProgram;
-  const files = sources(sourceRoot);
-  const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
-  const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
-  const program = ts.createProgram(parsed.fileNames, parsed.options);
-  cachedProgram = { files, program, checker: program.getTypeChecker() };
-  return cachedProgram;
-}
-
-function constructionSites(className: string, declarationSuffix: string): { population: number; paths: string[] } {
-  const { files, program, checker } = daemonProgram();
+function constructionSites(
+  className: string,
+  declarationSuffix: string,
+  target: { rootDir: string; configPath: string } = { rootDir: sourceRoot, configPath: defaultConfigPath },
+): { population: number; paths: string[] } {
+  const files = walkTsFiles(target.rootDir);
+  const { program, checker } = loadCachedTsProgram(target.configPath, files);
   const paths: string[] = [];
   for (const path of files) {
     const source = program.getSourceFile(path);
@@ -41,7 +31,7 @@ function constructionSites(className: string, declarationSuffix: string): { popu
         const candidates = [symbol, checker.getTypeAtLocation(node.expression).getSymbol()];
         if (candidates.some((candidate) => candidate?.declarations?.some((declaration) => ts.isClassDeclaration(declaration)
           && declaration.name?.text === className && declaration.getSourceFile().fileName.endsWith(declarationSuffix)))) {
-          paths.push(relative(sourceRoot, path).split("\\").join("/"));
+          paths.push(relative(target.rootDir, path).split("\\").join("/"));
         }
       }
       ts.forEachChild(node, visit);
@@ -150,5 +140,48 @@ describe("rig repository construction census", () => {
       "adapters/sqlite-seat-writer.ts",
       "seed.ts",
     ]);
+  });
+
+  it("workspaces-9bd48 F1 pin: invalidates the cached program when a file is added, edited in place, or removed", () => {
+    const tmpDir = mkdtempSync(join(os.tmpdir(), "rig-repo-census-cache-"));
+    try {
+      const tmpSrc = join(tmpDir, "src");
+      mkdirSync(join(tmpSrc, "domain"), { recursive: true });
+      const tmpConfig = join(tmpDir, "tsconfig.json");
+      writeFileSync(tmpConfig, JSON.stringify({
+        compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true },
+        include: ["src/**/*.ts"],
+      }));
+      writeFileSync(join(tmpSrc, "domain", "rig-repository.ts"), "export class RigRepository {}\n");
+      const target = { rootDir: tmpSrc, configPath: tmpConfig };
+
+      // 1. Warm the cache on the initial source tree.
+      const before = constructionSites("RigRepository", "/domain/rig-repository.ts", target);
+      expect(before).toEqual({ population: 1, paths: [] });
+
+      // 2. Add a new source file that constructs RigRepository -> cache MUST invalidate and find it.
+      const probePath = join(tmpSrc, "probe-constructor.ts");
+      writeFileSync(
+        probePath,
+        'import { RigRepository } from "./domain/rig-repository.js";\nexport const r = new RigRepository();\n',
+      );
+      const afterAdd = constructionSites("RigRepository", "/domain/rig-repository.ts", target);
+      expect(afterAdd).toEqual({ population: 2, paths: ["probe-constructor.ts"] });
+
+      // 3. Edit that file in place (same millisecond) to remove construction -> cache MUST see new content.
+      writeFileSync(
+        probePath,
+        'import type { RigRepository } from "./domain/rig-repository.js";\nexport type R = RigRepository;\n',
+      );
+      const afterEdit = constructionSites("RigRepository", "/domain/rig-repository.ts", target);
+      expect(afterEdit).toEqual({ population: 2, paths: [] });
+
+      // 4. Remove the added file -> population drops back to 1.
+      rmSync(probePath, { force: true });
+      const afterRemove = constructionSites("RigRepository", "/domain/rig-repository.ts", target);
+      expect(afterRemove).toEqual({ population: 1, paths: [] });
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

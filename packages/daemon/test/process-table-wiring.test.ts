@@ -1,9 +1,11 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
+import { fingerprintFiles, walkTsFiles } from "./helpers/census-program-cache.js";
 import { censusTimeout } from "./helpers/wait-timeout.js";
 // workspaces-8or4: this census costs 19.6 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(19_600) });
@@ -14,17 +16,30 @@ vi.setConfig({ testTimeout: censusTimeout(19_600) });
  * positive control: the population it filtered is counted, so a clean zero from a wrong filter reads differently from a true absence.
  */
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
-const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-  entry.isDirectory() ? walk(nodePath.join(dir, entry.name)) : entry.isFile() && entry.name.endsWith(".ts") ? [nodePath.join(dir, entry.name)] : []);
-const files: { rel: string; source: ts.SourceFile }[] = walk(SRC).map((abs) => ({ rel: nodePath.relative(SRC, abs), source: ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, false) }));
 
 interface Site { rel: string; name: string; args: string; line: number }
+interface ParsedSource { rel: string; source: ts.SourceFile }
+interface ProcessTableSnapshot {
+  fingerprint: string;
+  files: ParsedSource[];
+  index: Map<string, Site[]>;
+}
 
-let indexedSites: Map<string, Site[]> | undefined;
-function siteIndex(): Map<string, Site[]> {
-  if (indexedSites) return indexedSites;
+const snapshotCache: Map<string, ProcessTableSnapshot> = new Map();
+
+/** Parses and indexes `srcDir`, rebuilding automatically whenever any `.ts` file is added, removed, or edited. */
+function snapshotOf(srcDir: string = SRC): ProcessTableSnapshot {
+  const absFiles = walkTsFiles(srcDir);
+  const fingerprint = fingerprintFiles(absFiles);
+  const cached = snapshotCache.get(srcDir);
+  if (cached && cached.fingerprint === fingerprint) return cached;
+
+  const parsedFiles: ParsedSource[] = absFiles.map((abs) => ({
+    rel: nodePath.relative(srcDir, abs).split("\\").join("/"),
+    source: ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, false),
+  }));
   const map: Map<string, Site[]> = new Map();
-  for (const { rel, source } of files) {
+  for (const { rel, source } of parsedFiles) {
     const visit = (node: ts.Node): void => {
       if (ts.isNewExpression(node) || ts.isCallExpression(node)) {
         const kind = ts.isNewExpression(node) ? "new" : "call";
@@ -48,17 +63,19 @@ function siteIndex(): Map<string, Site[]> {
     };
     visit(source);
   }
-  indexedSites = map;
-  return map;
+  const snapshot: ProcessTableSnapshot = { fingerprint, files: parsedFiles, index: map };
+  snapshotCache.set(srcDir, snapshot);
+  return snapshot;
 }
 
-/** Every `new <name>(...)` or `<name>(...)` (or `<x>.<name>(...)`) in src, with its argument text. */
-function sitesOf(name: string, kind: "new" | "call"): Site[] {
-  return siteIndex().get(`${kind}:${name}`) ?? [];
+/** Every `new <name>(...)` or `<name>(...)` (or `<x>.<name>(...)`) in srcDir, with its argument text. */
+function sitesOf(name: string, kind: "new" | "call", srcDir: string = SRC): Site[] {
+  return snapshotOf(srcDir).index.get(`${kind}:${name}`) ?? [];
 }
 
 describe("no module-level process-table state in src", () => {
   it("nothing installs, holds or reads a process table from a module", () => {
+    const { files } = snapshotOf();
     expect(files.length, "positive control: the census parsed the daemon's source").toBeGreaterThan(500);
     const offenders: string[] = [];
     for (const { rel, source } of files) {
@@ -75,7 +92,7 @@ describe("no module-level process-table state in src", () => {
   });
 
   it("the only module-level ProcessTable value is the honest unavailable one", () => {
-    const table = files.find((f) => f.rel === "domain/process-table.ts")!;
+    const table = snapshotOf().files.find((f) => f.rel === "domain/process-table.ts")!;
     const exported = table.source.statements.filter(ts.isVariableStatement).flatMap((s) => s.declarationList.declarations)
       .filter((d) => d.type?.getText(table.source) === "ProcessTable").map((d) => d.name.getText(table.source));
     expect(exported).toEqual(["UNAVAILABLE_PROCESS_TABLE"]);
@@ -126,7 +143,7 @@ describe("every production construction of a process-table reader names its depe
 });
 
 describe("the app context carries the process-table readers the routes use", () => {
-  const text = (rel: string) => files.find((f) => f.rel === rel)!.source.getFullText();
+  const text = (rel: string) => snapshotOf().files.find((f) => f.rel === rel)!.source.getFullText();
 
   it("startup builds the app's deps with the lister, the home resolver and the generation readers", () => {
     expect(text("startup.ts")).toMatch(/const deps: AppDeps = \{\s*hostEnvironment,\s*listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,/);
@@ -157,7 +174,7 @@ describe("one process table, so one scan gate, per host (workspaces-dd32)", () =
       const sites = sitesOf(name, "call");
       expect(sites.map((s) => `${s.rel}(${s.args})`), `${name}: positive control, the parse found its production call`).toEqual(["startup.ts(processTable)"]);
     }
-    const startup = files.find((f) => f.rel === "startup.ts")!.source.getFullText();
+    const startup = snapshotOf().files.find((f) => f.rel === "startup.ts")!.source.getFullText();
     expect(startup).toContain("const processTable = createNodeProcessTable();");
   });
 });
@@ -186,5 +203,23 @@ describe("every production call of a lineage reader carries a lister", () => {
   it("positive control: the census saw the production call sites at all", () => {
     const total = LINEAGE_READERS.map((name) => sitesOf(name, "call").filter((s) => !s.rel.endsWith("native-process-lineage.ts")).length).reduce((a, b) => a + b, 0);
     expect(total).toBeGreaterThan(20);
+  });
+
+  it("workspaces-9bd48 F1 pin: invalidates the cached site index when a source file is added or edited", () => {
+    const tmpDir = mkdtempSync(nodePath.join(os.tmpdir(), "process-table-wiring-cache-"));
+    try {
+      const seed = nodePath.join(tmpDir, "seed.ts");
+      writeFileSync(seed, "export const x = 1;\n");
+      expect(sitesOf("createNodeProcessTable", "call", tmpDir)).toEqual([]);
+
+      const added = nodePath.join(tmpDir, "added.ts");
+      writeFileSync(added, "export const p = createNodeProcessTable();\n");
+      expect(sitesOf("createNodeProcessTable", "call", tmpDir).map((s) => s.rel)).toEqual(["added.ts"]);
+
+      writeFileSync(added, "export const p = null;\n");
+      expect(sitesOf("createNodeProcessTable", "call", tmpDir)).toEqual([]);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

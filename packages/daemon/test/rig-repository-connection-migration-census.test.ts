@@ -2,21 +2,13 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { loadCachedDaemonProgram } from "./helpers/census-program-cache.js";
 
 const DAEMON_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CONNECTION_METHODS = new Set(["sharesConnectionWith", "isConnectionSharedBy"]);
 
-const programCache: Map<string, ts.Program> = new Map();
 function loadProgram(tsconfigName: "tsconfig.json" | "tsconfig.test.json"): ts.Program {
-  const existing = programCache.get(tsconfigName);
-  if (existing) return existing;
-  const configPath = path.join(DAEMON_ROOT, tsconfigName);
-  const config = ts.readConfigFile(configPath, (p) => ts.sys.readFile(p));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, DAEMON_ROOT);
-  const oldProgram = tsconfigName === "tsconfig.test.json" ? programCache.get("tsconfig.json") : undefined;
-  const program = ts.createProgram(parsed.fileNames, parsed.options, undefined, oldProgram);
-  programCache.set(tsconfigName, program);
-  return program;
+  return loadCachedDaemonProgram(tsconfigName).program;
 }
 
 function declaredConnectionMethods(program: ts.Program, relFile: string, typeName: string): string[] {

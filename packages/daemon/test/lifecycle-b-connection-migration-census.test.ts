@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { loadCachedDaemonProgram } from "./helpers/census-program-cache.js";
 
 const groups = [
   { name: "rig edge", path: "domain/rig-edge-service.ts" },
@@ -8,14 +9,8 @@ const groups = [
   { name: "rig teardown", path: "domain/rig-teardown.ts" },
 ];
 
-let cachedProgram: ts.Program | undefined;
 function programOfDaemon(): ts.Program {
-  if (cachedProgram) return cachedProgram;
-  const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
-  const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
-  cachedProgram = ts.createProgram(parsed.fileNames, parsed.options);
-  return cachedProgram;
+  return loadCachedDaemonProgram("tsconfig.json").program;
 }
 
 describe("lifecycle B connection migration", () => {
