@@ -21,6 +21,9 @@ function request(over: Partial<AppServerRequest> = {}): AppServerRequest {
   return { args: ["app-server"], env: { PATH: `${scratch}:/usr/bin:/bin` }, deadlineMs: 4_000, graceMs: 300, maxOutputBytes: 64 * 1024, ...over };
 }
 
+const reportEnd = (end: AppServerEnd): string => end.kind === "exited"
+  ? `exited:${end.code === null ? "null" : String(end.code)}` : `ended:${end.kind}`;
+
 beforeEach(() => { scratch = fs.mkdtempSync(path.join(os.tmpdir(), "node-codex-app-server-")); });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -72,10 +75,18 @@ describe("createNodeCodexAppServer", () => {
     const answer = await createNodeCodexAppServer().converse<string>(request(), {
       start: (send) => { send({ id: 1, method: "initialize", params: {} }); },
       onResponse: () => undefined,
-      onEnd: (end) => (end.kind === "exited" ? `exited:${end.code === null ? "null" : String(end.code)}` : `ended:${end.kind}`),
+      onEnd: reportEnd,
     });
     expect(answer).toBe("exited:3");
     expect(fs.readFileSync(path.join(scratch, "got"), "utf8").trim()).toBe('{"id":1,"method":"initialize","params":{}}');
+  });
+
+  it("reports a signal exit with a null exit code", async () => {
+    stubCodex("kill -TERM $$");
+    const answer = await createNodeCodexAppServer().converse<string>(request(), {
+      start: () => undefined, onResponse: () => undefined, onEnd: reportEnd,
+    });
+    expect(answer).toBe("exited:null");
   });
 
   it("reports a missing codex as spawn_failed, cause not_installed (workspaces-ca02.6: the adapter maps ENOENT)", async () => {
