@@ -35,6 +35,15 @@ export function selectCodexConversation(name: string, node: string, sources: Cod
   return token ? sources.transcriptPath(token, name) : null;
 }
 
+/** The rollout of the Codex conversation a seat's name currently answers for: its current session on its current node, under the same
+ *  rule as selectCodexConversation (a launched session's own token, read in its own seat home). workspaces-43k2.59 F430: the message gate
+ *  and the open-call read used to fork this with no node or origin check, reading the daemon's CODEX_HOME, which a launched seat's thread
+ *  is never recorded in. */
+export function currentCodexConversation(name: string, sources: CodexConversationSources): string | null {
+  const current = sources.latest(name);
+  return current ? selectCodexConversation(name, current.nodeId, sources) : null;
+}
+
 export function selectClaudeConversation(name: string, node: string, sources: ClaudeConversationSources): string | null {
   const current = sources.latest(name);
   if (!current || current.nodeId !== node) return null;

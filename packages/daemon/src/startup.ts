@@ -28,7 +28,7 @@ import { evaluatePersonaReleaseDrift } from "./domain/persona-release-drift.js";
 import { SeatPersonaHealthSource } from "./domain/seat-persona-health.js";
 import { SeatConversationHealthSource } from "./domain/seat-conversation-health.js";
 import { NodeSeatConversationRecord } from "./adapters/node-seat-conversation-record.js";
-import { selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation } from "./domain/seat/ports.js";
+import { currentCodexConversation, selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation, type CodexConversationSources } from "./domain/seat/ports.js";
 import { nodeConnectionAuditLog } from "./adapters/node-connection-audit-log.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
@@ -623,13 +623,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
   const personaReleasePorts = { launched: new SqliteLaunchedPersona(db, sessionRecords), deployed: new NodeDeployedAgentsRelease(deployedAgentsReleaseRoot()) };
   const seatInventoryFacts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
+  // A Codex seat's conversation, read in its own seat home: one set of sources for the conversation record and the message gate (43k2.59 F430).
+  const codexConversationSources: CodexConversationSources = {
+    latest: (session) => sessionNameLookup.latest(session),
+    latestSession: (seat) => sessionRecords.latestSessionOf(seat),
+    resumeToken: (id) => sessionRecords.resumeTokenOf(id),
+    transcriptPath: (token, session) => contextUsageStore.readCodexTranscriptPath(token, codexSeatHomePath(OPENRIG_HOME, session)),
+  };
   const conversationRecord = new NodeSeatConversationRecord({
-    codex: (name, node) => selectCodexConversation(name, node, {
-      latest: (session) => sessionNameLookup.latest(session),
-      latestSession: (seat) => sessionRecords.latestSessionOf(seat),
-      resumeToken: (id) => sessionRecords.resumeTokenOf(id),
-      transcriptPath: (token, session) => contextUsageStore.readCodexTranscriptPath(token, codexSeatHomePath(OPENRIG_HOME, session)),
-    }),
+    codex: (name, node) => selectCodexConversation(name, node, codexConversationSources),
     claude: (name, node) => selectClaudeConversation(name, node, {
       latest: (session) => sessionNameLookup.latest(session),
       endpoint: (seat) => claudeNativeInbox.endpointFor(seat),
@@ -1763,16 +1765,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const hcLaunchBlockedHealth = new HcLaunchBlockedHealthSource(() => hcClient?.launchBlockedBecause ?? null);
   const { HcUntestedVersionHealthSource } = await import("./domain/terminal/hc-untested-version-health.js");
   const hcUntestedVersionHealth = new HcUntestedVersionHealthSource(() => hcCoreVersion);
-  /** A Codex seat's rollout: that of its CURRENT session row only. A session whose token is not yet known (a fresh relaunch) has no rollout,
-   *  never an earlier session's thread (workspaces-o9o.31 review FIX 1, workspaces-o9o.87). The one lookup for the seat's message gate, which then
-   *  falls back to the gate.json its current occupant declared, and for its open-call read. */
-  const currentSessionCodexRollout = (seat: string): string | null => {
-    // The current row is the live-first one (o9o.87 review F1): a later archived rig that reused the name must not answer for the live seat.
-    const current = sessionNameLookup.latest(seat);
-    if (!current) return null;
-    const row = db.prepare("SELECT resume_token AS token FROM sessions WHERE id = ?").get(current.id) as { token: string | null } | undefined;
-    return row?.token ? contextUsageStore.readCodexTranscriptPath(row.token) : null;
-  };
+  /** A Codex seat's rollout: its current conversation (seat-conversation-selection.ts currentCodexConversation), the one lookup for the seat's
+   *  message gate, which then falls back to the gate.json its current occupant declared, and for its open-call read (o9o.31, o9o.87, 43k2.59). */
+  const currentSessionCodexRollout = (seat: string): string | null => currentCodexConversation(seat, codexConversationSources);
   /** workspaces-o9o.31: Codex relays no tool hook, so a Codex seat's running tool is read from its rollout. */
   const codexOpenCalls = new CodexRolloutOpenCalls(currentSessionCodexRollout);
   // Seat Messaging: one setting, read at boot, default on. Off, no pump and no health source exist, and every path is as it was.
@@ -3506,7 +3501,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     {
       const { ModelDivergenceMonitor, oversightSeatForModelDivergence } = await import("./domain/model-divergence/model-divergence-monitor.js");
       const { readClaudeEffectiveModel, readCodexEffectiveModel } = await import("./domain/model-divergence/effective-model-readers.js");
-      const { resolveIdentityVerifiedClaudeRecord, resolveLiveCodexThreadId } = await import("./domain/model-divergence/current-generation-record.js");
+      const { resolveIdentityVerifiedClaudeRecord, resolveLiveCodexRecord } = await import("./domain/model-divergence/current-generation-record.js");
       const nodeFs = await import("node:fs");
       const seatReader = new SqliteSeatReader(db);
       const population = new ModelDivergencePopulation(new SqliteModelDivergencePopulationReader(
@@ -3538,10 +3533,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           // monitor threads it; the shared coalescing census otherwise.
           const genDeps = cycle ? { ...currentGenDeps, listProcesses: cycle.listProcesses } : currentGenDeps;
           if (seat.runtime === "codex") {
-            const live = await resolveLiveCodexThreadId(seat.sessionName, genDeps);
-            if (!live.ok) return { ok: false as const, reason: live.reason };
-            const rollout = contextUsageStore.readCodexAndNormalize({ threadId: live.id, sessionName: seat.sessionName }).transcriptPath;
-            if (!rollout) return { ok: false as const, reason: `live thread ${live.id.slice(0, 8)}… has no readable rollout` };
+            const record = await resolveLiveCodexRecord(seat.sessionName, genDeps,
+              (threadId, sessionName) => contextUsageStore.readCodexAndNormalize({ threadId, sessionName }).transcriptPath);
+            if (!record.ok) return { ok: false as const, reason: record.reason };
+            const rollout = record.path;
             const model = readCodexEffectiveModel(rollout, nodeEffectiveModelFileReader);
             return model ? { ok: true as const, model } : { ok: false as const, reason: `no model signal in the bounded read of ${rollout}` };
           }

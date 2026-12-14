@@ -1,13 +1,14 @@
 // OPR.0.5.9.13 — no name-keyed pointer or transcript recency signal is occupant identity. Resolve
 // the canonical current generation through its binding and verified pane/process instead.
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   paneClaudeSessionIdArgument,
   resolveIdentityVerifiedClaudeRecord,
+  resolveLiveCodexRecord,
   resolveLiveCodexThreadId,
   type ProcessRow,
 } from "../src/domain/model-divergence/current-generation-record.js";
@@ -172,6 +173,27 @@ describe("resolveLiveCodexThreadId", () => {
   it("a codex process whose logs yield nothing is a NAMED reason", async () => {
     const out = await resolveLiveCodexThreadId("s", { ...deps, readThreadIdByPid: () => undefined });
     expect(!out.ok && out.reason).toContain("yielded no thread id");
+  });
+});
+
+describe("resolveLiveCodexRecord (workspaces-43k2.59 F412)", () => {
+  const seat = mintSessionName("cx@r");
+  it("answers the live thread's rollout, read for that thread and seat", async () => {
+    const rolloutOf = vi.fn(() => "/rollout.jsonl");
+    expect(await resolveLiveCodexRecord(seat, deps, rolloutOf)).toEqual({ ok: true, id: "thread-live-123", path: "/rollout.jsonl" });
+    expect(rolloutOf).toHaveBeenCalledWith("thread-live-123", seat);
+  });
+
+  it("a live thread with no readable rollout is a NAMED no-answer", async () => {
+    const out = await resolveLiveCodexRecord(seat, deps, () => null);
+    expect(out).toEqual({ ok: false, reason: "live thread thread-l… has no readable rollout" });
+  });
+
+  it("no live thread passes its own reason through and reads no rollout", async () => {
+    const rolloutOf = vi.fn(() => "/rollout.jsonl");
+    const out = await resolveLiveCodexRecord(seat, { ...deps, readThreadIdByPid: () => undefined }, rolloutOf);
+    expect(!out.ok && out.reason).toContain("yielded no thread id");
+    expect(rolloutOf).not.toHaveBeenCalled();
   });
 });
 

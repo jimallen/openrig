@@ -95,6 +95,11 @@ export interface RuntimePrerequisites { probe(): Promise<{ codex: string; claude
 export function runtimeAvailable(runtime: string | null, auth: { codex: string; claudeCode: string }): boolean {
   return runtime === "codex" ? auth.codex === "ok" : runtime === "claude-code" ? auth.claudeCode === "ok" : true;
 }
+/** Whether a fresh start is offered for a seat: its runtime is available and its pane is stopped (decideSeatStart refuses a fresh start on
+ *  any other pane, and on an unavailable runtime). workspaces-43k2.59 F401: the startup route used to restate this itself. */
+export function freshStartOffered(runtime: string | null, auth: { codex: string; claudeCode: string }, observed: { state: string }): boolean {
+  return runtimeAvailable(runtime, auth) && observed.state === "stopped";
+}
 
 
 /** What an effect reports: whether it worked, and whatever else it says (carried to the caller as is). */

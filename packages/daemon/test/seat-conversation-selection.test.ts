@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { nodeId } from "../src/domain/node-id.js";
-import { selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation } from "../src/domain/seat/ports.js";
+import { currentCodexConversation, selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation } from "../src/domain/seat/ports.js";
 
 const node = nodeId("node-1");
 const current = { id: "session-1", nodeId: node };
@@ -23,6 +23,20 @@ describe("selecting the current seat conversation", () => {
     const latestSession = vi.fn(() => ({ id: current.id, origin: "launched" }));
     expect(selectCodexConversation(name, "other", { ...sources, latestSession })).toBeNull();
     expect(latestSession).not.toHaveBeenCalled();
+  });
+
+  it("workspaces-43k2.59 F430: a seat's current Codex conversation is that of its name's current session, on its node, under the same rule", () => {
+    const sources = { latest: vi.fn(() => current), latestSession: vi.fn(() => ({ id: current.id, origin: "launched" })),
+      resumeToken: vi.fn(() => "token"), transcriptPath: vi.fn(() => "/seat-home/rollout") };
+    expect(currentCodexConversation(name, sources)).toBe("/seat-home/rollout");
+    // The seat's own name keys the read, so it is made in that seat's home (startup wires codexSeatHomePath).
+    expect(sources.transcriptPath).toHaveBeenCalledWith("token", name);
+    expect(sources.latestSession).toHaveBeenCalledWith(node);
+    expect(currentCodexConversation(name, { ...sources, latest: () => null })).toBeNull();
+    // The node's latest session is not the one the name answers for: no answer, never the other session's thread.
+    expect(currentCodexConversation(name, { ...sources, latestSession: () => ({ id: "old", origin: "launched" }) })).toBeNull();
+    expect(currentCodexConversation(name, { ...sources, latestSession: () => ({ id: current.id, origin: "claimed" }) })).toBeNull();
+    expect(currentCodexConversation(name, { ...sources, resumeToken: () => null })).toBeNull();
   });
 
   it("requires the current node, matching generation and name for Claude", () => {

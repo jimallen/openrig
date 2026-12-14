@@ -10,12 +10,12 @@ export { identityVerdictConfirmsSessionMissing } from "./seat-identity-verdict.j
 export type { SeatIdentityVerdictKind } from "./seat-identity-verdict.js";
 export type { AssignedWorkCounts, GenerationIdentity, SeatInventoryFact, SeatInventoryFacts, SeatRestoreEvent, SeatStartupContext } from "./seat-inventory-facts.js";
 export type { SeatEffortReads, SeatIdentityReader, SeatReader } from "./seat-reader.js";
-export { runtimeAvailable } from "./seat-start-consent.js";
+export { freshStartOffered, runtimeAvailable } from "./seat-start-consent.js";
 export type { ConsentStateReader } from "./seat-start-consent.js";
 export type { SeatStartupEvidence } from "./seat-startup-evidence.js";
 export type { ClaudeRetainedFields, DeclaredRetainedFields, PiRetainedFields, OlderSessionEnd, SeatWriter } from "./seat-writer.js";
 export { identityOfVerdict, seatId } from "./seat.js";
 export type { SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity } from "./seat.js";
 export { decideApplySeatSpec, decideSetSeatEnvPassthrough } from "./seat-spec-apply.js";
-export { selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation } from "./seat-conversation-selection.js";
+export { currentCodexConversation, selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation } from "./seat-conversation-selection.js";
 export type { AgyConversationSources, ClaudeConversationSources, CodexConversationSources, ConversationSession, ConversationSessionLookup, PiConversationSources } from "./seat-conversation-selection.js";

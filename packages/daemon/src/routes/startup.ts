@@ -22,7 +22,7 @@ import "./spec-host-selector-context.js";
 import { seatLifecycleService } from "./seat.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
-import { runtimeAvailable } from "../domain/seat/ports.js";
+import { freshStartOffered, runtimeAvailable } from "../domain/seat/ports.js";
 import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat/seat-start-consent.js";
 import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
@@ -105,7 +105,7 @@ startupRoutes.post("/kernel", (c) => exclusive(c, "kernel", async () => {
   if (standing.kind === "ambiguous") return c.json({ ok: false, message: "More than one kernel exists; select an exact rig before continuing." }, 409);
   if (standing.kind === "one") return c.json({ ok: true, rigId: standing.rigId, reused: true });
   const auth = await defaultProbeRuntimes(dep(c, "hostEnvironment"), process.env, dep(c, "authProbe"), nodeCredentialFileReader);
-  if ((body.runtime === "codex" ? auth.codex : auth.claudeCode) !== "ok") return c.json({ ok: false, code: "provider_prerequisite", message: "The selected runtime is unavailable or unauthenticated. Repair that prerequisite and retry; fresh history will not fix it." }, 409);
+  if (!runtimeAvailable(runtime, auth)) return c.json({ ok: false, code: "provider_prerequisite", message: "The selected runtime is unavailable or unauthenticated. Repair that prerequisite and retry; fresh history will not fix it." }, 409);
   const root = kernelRoot();
   const source = readFileSync(root + kernelVariantOfRuntime(runtime), "utf8");
   const result = await dep(c, "podInstantiator").materialize(source, root, {
@@ -134,7 +134,7 @@ startupRoutes.get("/:rigId", async (c) => {
     seats.push({ ...forecast, hasHistory, nodeId: node.id, runtime: node.runtime, model: node.model,
       revision: consentRevision(startupPorts(c).consentState.read(node.id)), observed,
       contextPending: history.some((session) => session.nodeId === node.id && dep(c, "startupOrchestrator")?.canContinueFresh(node.id, session.id)),
-      freshAllowed: available && observed.state === "stopped",
+      freshAllowed: freshStartOffered(node.runtime, auth, observed),
       ...(!available ? { prerequisite: `${node.runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.` } : {}) });
   }
   return c.json({ rigId: rig.rig.id, rigName: rig.rig.name, seats });

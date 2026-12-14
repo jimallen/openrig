@@ -3,7 +3,7 @@
 // (The HTTP route that drives them is pinned by startup-route.test.ts and startup-route-decisions.test.ts.)
 import { describe, it, expect, vi } from "vitest";
 import {
-  consentRevision, decideSeatStart, isSeatStartAction, observeSeat, runtimeAvailable, seatSessionName,
+  consentRevision, decideSeatStart, freshStartOffered, isSeatStartAction, observeSeat, runtimeAvailable, seatSessionName,
   type ConsentState, type KernelSeatLaunch, type ResumePreparation, type SeatObservation, type SeatStartAction, type SeatStartPorts,
   type SeatStartSeat, type StartEffects,
 } from "../src/domain/seat/seat-start-consent.js";
@@ -88,6 +88,17 @@ describe("the vocabulary", () => {
     expect(runtimeAvailable(null, down)).toBe(true);
     expect(runtimeAvailable("codex", { codex: "ok", claudeCode: "unavailable" })).toBe(true);
     expect(runtimeAvailable("claude-code", { codex: "unavailable", claudeCode: "ok" })).toBe(true);
+  });
+  it("workspaces-43k2.59 F401: a fresh start is offered only for an available runtime on a stopped pane", () => {
+    const up = { codex: "ok", claudeCode: "ok" };
+    const down = { codex: "unavailable", claudeCode: "unavailable" };
+    expect(freshStartOffered("codex", up, { state: "stopped" })).toBe(true);
+    expect(freshStartOffered("terminal", down, { state: "stopped" })).toBe(true);
+    expect(freshStartOffered("codex", down, { state: "stopped" })).toBe(false);
+    expect(freshStartOffered("claude-code", { codex: "ok", claudeCode: "unavailable" }, { state: "stopped" })).toBe(false);
+    for (const state of ["running", "attention_required", "unverified", "transport_unavailable", "ambiguous"]) {
+      expect(freshStartOffered("codex", up, { state }), state).toBe(false);
+    }
   });
 });
 

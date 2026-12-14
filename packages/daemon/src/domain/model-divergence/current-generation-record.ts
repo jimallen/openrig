@@ -235,3 +235,20 @@ export async function resolveLiveCodexThreadId(
   if (ids.size > 1) return { ok: false, reason: `multiple codex threads under the live pane of ${sessionTarget}` };
   return { ok: false, reason: `live codex process under ${sessionTarget} yielded no thread id from its logs` };
 }
+
+export type CodexRecordSelection =
+  | { ok: true; id: string; path: string }
+  | { ok: false; reason: string };
+
+/** The live Codex occupant's record: the thread its own pid's logs join to (resolveLiveCodexThreadId), and that thread's rollout. A live
+ *  thread with no readable rollout is no answer. workspaces-43k2.59 F412: the composition root used to hold this rule itself. */
+export async function resolveLiveCodexRecord(
+  sessionName: SessionName,
+  deps: CurrentGenerationDeps,
+  rolloutOf: (threadId: string, sessionName: SessionName) => string | null,
+): Promise<CodexRecordSelection> {
+  const live = await resolveLiveCodexThreadId(sessionName, deps);
+  if (!live.ok) return live;
+  const path = rolloutOf(live.id, sessionName);
+  return path ? { ok: true, id: live.id, path } : { ok: false, reason: `live thread ${live.id.slice(0, 8)}… has no readable rollout` };
+}
