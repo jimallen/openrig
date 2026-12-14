@@ -93,6 +93,22 @@ describe("startup consent and effect boundary", () => {
     if (available) expect(body.seats[0]).not.toHaveProperty("prerequisite");
     else expect(body.seats[0]?.prerequisite).toBe(`${runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.`);
   });
+  // workspaces-43k2.59 F401 (mutation survivors M6, M9): the route's wiring of the shared rules, not only the rules themselves.
+  it.each([
+    ["codex", { codex: "unavailable", claudeCode: "ok" }], ["claude-code", { codex: "ok", claudeCode: "unavailable" }],
+  ] as const)("POST /kernel refuses %s when that runtime is unavailable, whatever the other runtime says", async (runtime, auth) => {
+    vi.mocked(defaultProbeRuntimes).mockResolvedValue(auth);
+    const response = await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime }) });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ ok: false, code: "provider_prerequisite" });
+  });
+  it("a fresh start is offered only while the seat's pane is stopped, its runtime available", async () => {
+    const { rig } = seat();
+    const offered = async () => ((await (await setup.app.request(`/api/startup/${rig.id}`)).json()) as { seats: { freshAllowed: boolean; observed: { state: string } }[] }).seats[0];
+    expect(await offered()).toMatchObject({ freshAllowed: true, observed: { state: "stopped" } });  // positive control: same seat, stopped
+    (Reflect.get(setup.tmuxAdapter, "probeSession") as ReturnType<typeof vi.fn<typeof setup.tmuxAdapter.probeSession>>).mockRejectedValue(new Error("tmux unavailable"));
+    expect(await offered()).toMatchObject({ freshAllowed: false, observed: { state: "unverified" } });
+  });
   it("reports unavailable transport without authorizing fresh replacement", async () => {
     const { rig, node } = seat();
     (Reflect.get(setup.tmuxAdapter, "probeSession") as ReturnType<typeof vi.fn<typeof setup.tmuxAdapter.probeSession>>).mockResolvedValue({ state: "transport_unavailable", cause: "no server" });
