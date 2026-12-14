@@ -294,11 +294,13 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     }
 
     let tokens: TaskTokenMeasurement;
+    let ledgerError: string | null = null;
     try {
       tokens = await ledger.measure(execResult.seat, execResult.window);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      warnings.push(`ledger_error:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:${msg}`);
+      ledgerError = `ledger_error:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:${msg}`;
+      warnings.push(ledgerError);
       tokens = unmeasuredResult("ledger_error", [`ledger_error:${msg}`]);
     } finally {
       if (execResult.dispose) {
@@ -311,12 +313,13 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
       }
     }
 
-    let armError = execResult.error;
+    let armError = execResult.error ?? ledgerError;
     if (tokens.model !== null && tokens.model !== pinnedModel) {
       const mismatch = `model_pin_mismatch:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:expected=${pinnedModel}:observed=${tokens.model}`;
       warnings.push(mismatch);
       armError = armError ?? mismatch;
-    } else if (tokens.turns > 0 && tokens.model === null) {
+    } else if (tokens.model === null && ledgerError === null) {
+      // F1: ANY null model (including empty/zero-turn transcripts) fails model-pin verification.
       const unverified = `model_pin_unverified:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:expected=${pinnedModel}:observed=null`;
       warnings.push(unverified);
       armError = armError ?? unverified;
@@ -340,6 +343,31 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     };
   }
 
+  function checkBudgetHaltAfterArm(
+    runtime: PairedEvalRuntime,
+    ceiling: number | null,
+    outcome: PairedArmOutcome,
+  ): boolean {
+    if (ceiling === null) return false;
+    let halted = false;
+    const spent = spentByRuntime.get(runtime) ?? 0;
+    if (spent >= ceiling) {
+      if (!stoppedByBudgetRuntime.has(runtime)) {
+        stoppedByBudgetRuntime.add(runtime);
+        warnings.push(`budget_ceiling_reached:${runtime}:spent=${spent}:ceiling=${ceiling}`);
+      }
+      halted = true;
+    }
+    if (physicalTokensForBudget(outcome.tokens).unmeasuredCols === 4) {
+      if (!stoppedByBudgetRuntime.has(runtime)) {
+        stoppedByBudgetRuntime.add(runtime);
+        warnings.push(`budget_unmeasured_halt:${runtime}:ceiling=${ceiling}`);
+      }
+      halted = true;
+    }
+    return halted;
+  }
+
   for (const evalCase of validatedCases) {
     for (const runtime of evalCase.runtimes) {
       const pinnedModel = pinnedModels[runtime]!.trim();
@@ -359,6 +387,13 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
 
         const [firstArmSpec, secondArmSpec] = armOrderForRepetition(evalCase.arms, rep);
         const firstOutcome = await executeAndMeasureArm(evalCase, runtime, pinnedModel, firstArmSpec, rep, 0);
+
+        // F2: Enforce ceiling AND all-unmeasured halts BETWEEN arm 1 and arm 2 so arm 2 never
+        // launches after arm 1 already crossed the ceiling or produced an unmeasured reading.
+        if (checkBudgetHaltAfterArm(runtime, ceiling, firstOutcome)) {
+          break;
+        }
+
         const secondOutcome = await executeAndMeasureArm(evalCase, runtime, pinnedModel, secondArmSpec, rep, 1);
 
         const edgOff = firstOutcome.arm === "edg_off" ? firstOutcome : secondOutcome;
@@ -378,14 +413,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
         pairsByCellKey.get(cellKey)!.push(pairOutcome);
         completedPairsByRuntime.set(runtime, (completedPairsByRuntime.get(runtime) ?? 0) + 1);
 
-        const offAllUnmeasured = physicalTokensForBudget(edgOff.tokens).unmeasuredCols === 4;
-        const onAllUnmeasured = physicalTokensForBudget(edgOn.tokens).unmeasuredCols === 4;
-        if (ceiling !== null && (offAllUnmeasured || onAllUnmeasured)) {
-          if (!stoppedByBudgetRuntime.has(runtime)) {
-            stoppedByBudgetRuntime.add(runtime);
-            warnings.push(`budget_unmeasured_halt:${runtime}:ceiling=${ceiling}`);
-          }
-        }
+        checkBudgetHaltAfterArm(runtime, ceiling, secondOutcome);
       }
     }
   }
