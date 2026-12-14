@@ -9,6 +9,14 @@ import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
+function requiredPath(value: string | undefined): string {
+  if (value === undefined) throw new Error("test requires PATH to start the runner");
+  return value;
+}
+it("refuses an absent PATH in the runner fixture", () => {
+  expect(() => requiredPath(undefined)).toThrow("test requires PATH to start the runner");
+  expect(requiredPath("/bin")).toBe("/bin");
+});
 async function waitUntil(predicate: () => boolean, output: () => string) {
   const bound = waitBound(20_000);
   while (!predicate()) {
@@ -50,8 +58,7 @@ for (const runner of ["stub", "pi"] as const) {
     const children: ChildProcess[] = [];
     let output = "";
     const start = (deny: boolean) => {
-      const inheritedPath = process.env["PATH"];
-      if (inheritedPath === undefined) throw new Error("test requires PATH to start the runner");
+      const inheritedPath = requiredPath(process.env["PATH"]);
       const child = spawn(process.execPath, ["--import", "tsx", "--import", preload, entry, ...args], {
         cwd: resolve(here, ".."), env: { PATH: bin + delimiter + inheritedPath, HOME: home, OPENRIG_HOME: join(home, "openrig"), OPENRIG_URL: `http://127.0.0.1:${String(address.port)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-token", QDLZ_MARKER: marker, QDLZ_DENY: deny ? "1" : "0", TMPDIR: home, TSX_DISABLE_CACHE: "1" }, stdio: ["pipe", "pipe", "pipe"],
       });

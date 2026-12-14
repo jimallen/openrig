@@ -6,9 +6,12 @@ import { spawnSync } from "node:child_process";
 const hook = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/refocus.cjs");
 let root: string;
 let env: NodeJS.ProcessEnv;
+function requiredPath(value: string | undefined): string {
+  if (value === undefined) throw new Error("test requires PATH to run the shell tools");
+  return value;
+}
 beforeEach(() => {
-  const inheritedPath = process.env["PATH"];
-  if (inheritedPath === undefined) throw new Error("test requires PATH to run the shell tools");
+  const inheritedPath = requiredPath(process.env["PATH"]);
   root = mkdtempSync(join(tmpdir(), "role-refocus-"));
   mkdirSync(join(root, "bin"));
   const rig = join(root, "bin/rig");
@@ -28,6 +31,10 @@ exit 1
     CLAUDE_CONFIG_DIR: join(root, "claude"), TMPDIR: root, OPENRIG_SESSION_NAME: "a@test", OPENRIG_REFOCUS_TREES: "both",
     OPENRIG_TOPOLOGY_ROOT: root, OPENRIG_WORKSPACE_ROOT: root, PYTHON: python, CALLS: join(root, "calls"),
     ANSWER: JSON.stringify({ currentWork: { workNodePath: "/work/a" }, role }) };
+});
+it("refuses an absent PATH in the shell fixture", () => {
+  expect(() => requiredPath(undefined)).toThrow("test requires PATH to run the shell tools");
+  expect(requiredPath("/bin")).toBe("/bin");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 function run(runtime: string, event: string, overrides: NodeJS.ProcessEnv = {}, preload?: string) {
