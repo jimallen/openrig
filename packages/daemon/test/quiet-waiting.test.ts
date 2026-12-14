@@ -124,7 +124,12 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
   it("does not treat one old progress note or delivery machinery as permanent pickup", async () => {
     const { blocker } = await waiting();
     advance(1); queue.update({ qitemId: blocker, actorSession: "worker@rig", transitionNote: "Initial progress" });
-    worker = "idle-at-prompt"; advance(181);
+    worker = "idle-at-prompt";
+    // Healthy review-length pause (4 min) stays working once post-claim progress exists.
+    advance(240);
+    expect(queue["getByIdOrThrow"](blocker).pickup?.state).toBe("working");
+    // Past the post-progress silence grace (30 min), a bookkeeping transition still cannot keep the row working.
+    advance(27 * 60);
     queue.update({ qitemId: blocker, actorSession: "wake-ladder@system", transitionNote: "wake-attempt: 1/3" });
     expect(queue["getByIdOrThrow"](blocker).pickup?.state).toBe("stalled-after-claim");
     expect(queue["getByIdOrThrow"](blocker).pickup?.evidence).toContain("queue age does not prove idle");

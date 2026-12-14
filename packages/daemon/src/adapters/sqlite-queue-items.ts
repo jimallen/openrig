@@ -1298,15 +1298,17 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   waitingItemOf(qitemId: QitemId): WaitingItem | null {
-    const row = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, closure_required_at, ts_created
+    const row = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, closure_required_at, ts_created, claimed_at, last_heartbeat
       FROM queue_items WHERE qitem_id = ?`).get(qitemId) as {
-      qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; closure_required_at: string | null; ts_created: string;
+      qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; closure_required_at: string | null; ts_created: string; claimed_at: string | null; last_heartbeat: string | null;
     } | undefined;
     if (!row) return null;
     return {
       qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state,
       blockedOn: row.blocked_on, closureRequiredAt: row.closure_required_at === null ? null : storedTimeOf(row.closure_required_at),
       tsCreated: storedTimeOf(row.ts_created),
+      claimedAt: row.claimed_at === null ? null : storedTimeOf(row.claimed_at),
+      lastHeartbeat: row.last_heartbeat === null ? null : storedTimeOf(row.last_heartbeat),
     };
   }
 

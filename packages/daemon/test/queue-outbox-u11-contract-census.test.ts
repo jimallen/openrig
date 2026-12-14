@@ -481,6 +481,7 @@ function makeInMemoryQueueRig() {
     lastTransitionOf: () => null,
     touchedQitemsInWindow: () => [],
     lastMeaningfulOf: () => null,
+    isClaimTransition: () => false,
     lastReturnToPendingOf: () => null,
     motionAfterClaim: () => 0,
     listForStory: () => [],

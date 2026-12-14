@@ -1,4 +1,4 @@
-import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
+import { resolvePickupThresholdMinutes, resolvePickupWindow } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 import type { ArbitratedSeatState } from "../activity-taxonomy.js";
 import { nextDueAt } from "../watchdog-due.js";
@@ -36,6 +36,21 @@ export function isReturnToPending(step: TransitionStep): boolean {
   return step.state === "pending" && step.previousState !== null && step.previousState !== "pending";
 }
 
+/** Canonical transition notes written by `QueueRepository.claim`. Shared across the claim writer,
+ *  `isClaimStep`, and `motionAfterClaim` so claim-note spelling never drifts across layers. */
+export const CLAIM_TRANSITION_NOTE = "claimed";
+export const CLAIM_ADOPTED_NOTE_PREFIX = "claimed; adopted-from-node:";
+
+export function isClaimNote(note: string | null | undefined): boolean {
+  return note === CLAIM_TRANSITION_NOTE || (typeof note === "string" && note.startsWith(CLAIM_ADOPTED_NOTE_PREFIX));
+}
+
+/** Whether a transition step is the claim itself (not post-claim progress), evaluated by
+ *  `QueueTransitions.isClaimTransition`. */
+export function isClaimStep(step: TransitionStep & { transitionNote: string | null }): boolean {
+  return step.state === "in-progress" && step.previousState !== "in-progress" && isClaimNote(step.transitionNote);
+}
+
 /** A wait timer's job, as far as the waiting view reads it: whether it is active, and the scheduler's own due time (nextDueAt). */
 export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable"> & Partial<Pick<WatchdogJob, "lastFireAtText" | "deliveryRetryDueAt" | "deliveryRetryCount" | "deliveryRetryAnchor">>;
 
@@ -52,7 +67,7 @@ export interface WaitingRecoveryOwner {
  */
 export interface WaitingSources {
   items: Pick<QueueItems, "waitingItemOf">;
-  transitions: Pick<QueueTransitions, "lastMeaningfulOf" | "lastReturnToPendingOf">;
+  transitions: Pick<QueueTransitions, "lastMeaningfulOf" | "lastReturnToPendingOf"> & Partial<Pick<QueueTransitions, "isClaimTransition">>;
   wakes: Pick<QueueWakes, "armedWakeRefsOf">;
   jobs: { getById(jobId: string): WaitTimerJob | null };
   /** The orchestrator that recovers the destination's obligations; it may throw where the schema has no routing evidence. */
@@ -130,8 +145,25 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
   };
   if (row.state === "pending" || row.state === "in-progress") {
     // The grace starts at the Instant of the stored time (workspaces-j4r2): SQLite's UTC text is read as UTC, never as local time.
-    const base = row.state === "pending" ? actionable?.at ?? null : meaningful?.at.at ?? null;
-    const delay = row.state === "pending" ? unclaimedSeconds(settings) : resolvePickupThresholdMinutes(settings) * 60;
+    let base: Instant | null;
+    let delay: number;
+    if (row.state === "pending") {
+      base = actionable?.at ?? null;
+      delay = unclaimedSeconds(settings);
+    } else if (row.claimedAt) {
+      const meaningfulIsClaim = meaningful !== null && (sources.transitions.isClaimTransition?.(id, meaningful.id) ?? false);
+      const window = resolvePickupWindow({
+        claimedAt: row.claimedAt.text,
+        lastHeartbeat: row.lastHeartbeat?.text ?? null,
+        lastMeaningfulAt: meaningful?.at.text,
+        lastMeaningfulIsClaim: meaningfulIsClaim,
+      }, settings);
+      base = window?.anchorAt ?? null;
+      delay = (window?.effectiveThresholdMinutes ?? resolvePickupThresholdMinutes(settings)) * 60;
+    } else {
+      base = meaningful?.at.at ?? null;
+      delay = resolvePickupThresholdMinutes(settings) * 60;
+    }
     view.nextBackstop.owner = recoveryOwner ?? row.destinationSession;
     view.nextBackstop.dueAt = dueAfter(base, delay);
     view.nextBackstop.mechanism = row.state === "pending" ? "queue-stuck-sweep:unclaimed" : "queue-stuck-sweep:pickup (activity checked at detection)";
