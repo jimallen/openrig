@@ -36,6 +36,14 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: str
   }
 }
 
+function statusText(ms: number | null | undefined): string {
+  return ms === null ? "null" : ms === undefined ? "undefined" : String(ms);
+}
+
+it("keeps missing hc status timestamps distinct in diagnostics", () => {
+  expect([statusText(null), statusText(undefined), statusText(42)]).toEqual(["null", "undefined", "42"]);
+});
+
 describe.skipIf(!findHc())("a Pi seat's hc status through a long silent tool call (private core)", () => {
   let scratch: HcScratch;
   let temp: string;
@@ -101,7 +109,6 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       timeline.push({ t: Date.now() - sentAt, state: t.status?.state, status_ms: t.status_ms, turn: t.turn, live: t.state });
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
-    const statusText = (ms: number | null | undefined) => ms === null ? "null" : ms === undefined ? "undefined" : String(ms);
     console.log(`OF267 first working read: status_ms=${statusText(working.status_ms)} sentAt=${String(sentAt)} seenAt=${String(seenAt)} idleBefore.status_ms=${statusText(idleBefore.status_ms)}`);
     console.log(`OF267 timeline (${String(timeline.length)} polls): ${JSON.stringify(timeline.filter((_, i) => i % 5 === 0 || i === timeline.length - 1))}`);
 
