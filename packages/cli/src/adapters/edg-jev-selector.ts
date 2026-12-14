@@ -1,9 +1,19 @@
 // workspaces-q0ygw.1.5 (EDG U5): opt-in Jev step selector adapter over JevRun.
 // Implements the pure StepSelector port (@openrig/daemon/edg) for `rig graph run|resume --allow-jev --jev-config <file>`.
 // Threat boundary: contacted only when both flags are given and only at an ambiguous eligible set;
-// sends only validated eligible step ids and a capped receipt summary (never argv, spill paths,
-// raw stdout/stderr tails, or env values); any error, abstain, invalid id, or limit reached halts fail-closed.
-import { STEP_ID_PATTERN, type StepId, type StepSelector } from "@openrig/daemon/edg";
+// sends only validated eligible step ids and a capped summary built strictly from typed receipt
+// outcome fields (fixed tokens for spawn_failed and every other outcome — never argv, spill paths,
+// raw stdout/stderr tails, free-form error reasons, or env values); any error, abstain, invalid id,
+// or limit reached halts fail-closed.
+import {
+  GRAPH_ID_PATTERN,
+  STEP_ID_PATTERN,
+  type RunStatus,
+  type SelectorContext,
+  type SelectorStepOutcome,
+  type StepId,
+  type StepSelector,
+} from "@openrig/daemon/edg";
 import { JevRun, readBounded, type ChoiceQuestion } from "../commands/project-jev.js";
 
 /** Reserved choice key allowing Jev to decline picking an eligible step. */
@@ -11,8 +21,8 @@ export const EDG_JEV_ABSTAIN_CHOICE: string = "abstain";
 /** Maximum UTF-8 bytes of receipt summary forwarded to Jev (well under JevRun's 24 KiB request cap). */
 export const EDG_JEV_SUMMARY_MAX_BYTES: number = 4096;
 
-const TAIL_SECTION_HEADER = /^--- .+ (?:stderr|stdout) \(last bytes\) ---$/;
-const SUMMARY_STEP_LINE = /^ {2}[a-z0-9][a-z0-9_-]{0,63}: /;
+const POSIX_SIGNAL_PATTERN = /^SIG[A-Z0-9]{1,16}$/;
+const KNOWN_RUN_STATUSES: ReadonlySet<RunStatus> = new Set(["running", "complete", "halted"]);
 
 export interface EdgJevSelectorOptions {
   readonly configFile: string;
@@ -35,20 +45,53 @@ function truncateUtf8(text: string, maxBytes: number): string {
   return out;
 }
 
-/**
- * Extract only the capped receipt summary (status header + per-step outcome lines) from a receipt packet.
- * Strips argv lines, local spill paths, resume hints, and all stdout/stderr tail sections so full output
- * and environment values are never forwarded to the Jev endpoint.
- */
-export function sanitizeReceiptSummary(context: string, maxBytes: number = EDG_JEV_SUMMARY_MAX_BYTES): string {
-  const kept: string[] = [];
-  for (const line of context.split(/\r?\n/)) {
-    if (TAIL_SECTION_HEADER.test(line)) break;
-    if (line.startsWith("graph ") || SUMMARY_STEP_LINE.test(line)) {
-      kept.push(line);
-    }
+function formatTypedOutcome(outcome: SelectorStepOutcome): string {
+  switch (outcome.kind) {
+    case "exited":
+      return Number.isSafeInteger(outcome.code) ? `exit ${String(outcome.code)}` : "exit unknown";
+    case "signaled":
+      return `signal ${POSIX_SIGNAL_PATTERN.test(outcome.signal) ? outcome.signal : "UNKNOWN"}`;
+    case "timed_out":
+      return "timed_out";
+    case "spawn_failed":
+      return "spawn_failed";
   }
-  return truncateUtf8(kept.join("\n"), Math.max(0, maxBytes));
+}
+
+/**
+ * Formats a capped outbound summary strictly from typed SelectorContext fields (fixed tokens for
+ * every outcome including `spawn_failed`, validated ids, integer attempt/exit codes, rounded duration).
+ * Never reads, parses, or selects lines from a rendered human receipt packet or free-form error text.
+ */
+export function formatSelectorSummary(
+  context: SelectorContext,
+  maxBytes: number = EDG_JEV_SUMMARY_MAX_BYTES,
+): string {
+  const graphId = GRAPH_ID_PATTERN.exec(context.graphId)?.[0] === context.graphId ? context.graphId : "unknown";
+  const attempt = Number.isSafeInteger(context.attempt) && context.attempt >= 1 ? String(context.attempt) : "0";
+  const status = KNOWN_RUN_STATUSES.has(context.status) ? context.status : "unknown";
+  const lines: string[] = [`graph ${graphId} attempt ${attempt}: ${status}`];
+
+  for (const step of context.steps) {
+    if (STEP_ID_PATTERN.exec(step.stepId)?.[0] !== step.stepId) continue;
+    let detail: string;
+    if (step.state === "ran" && step.outcome) {
+      const dur =
+        typeof step.durationMs === "number" && Number.isFinite(step.durationMs) && step.durationMs >= 0
+          ? ` ${(step.durationMs / 1000).toFixed(1)}s`
+          : "";
+      detail = `${formatTypedOutcome(step.outcome)}${dur}`;
+    } else if (step.state === "skipped") {
+      detail = "skipped";
+    } else if (step.state === "pending") {
+      detail = "pending";
+    } else {
+      detail = "unknown";
+    }
+    lines.push(`  ${step.stepId}: ${detail}`);
+  }
+
+  return truncateUtf8(lines.join("\n"), Math.max(0, maxBytes));
 }
 
 export class EdgJevSelector implements StepSelector {
@@ -69,7 +112,7 @@ export class EdgJevSelector implements StepSelector {
 
   async choose(
     eligible: readonly StepId[],
-    context: string,
+    context: SelectorContext,
   ): Promise<
     | { readonly kind: "chose"; readonly step: StepId }
     | { readonly kind: "abstained"; readonly reason: string }
@@ -128,7 +171,7 @@ export class EdgJevSelector implements StepSelector {
 
     const state = {
       eligible_steps: [...eligible],
-      receipt_summary: sanitizeReceiptSummary(context, this.options.maxSummaryBytes ?? EDG_JEV_SUMMARY_MAX_BYTES),
+      receipt_summary: formatSelectorSummary(context, this.options.maxSummaryBytes ?? EDG_JEV_SUMMARY_MAX_BYTES),
     };
 
     const result = await this.run.request(state, questions);

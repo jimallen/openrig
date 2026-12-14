@@ -5,6 +5,7 @@ export {
   EdgRunner, canonicalHash, canonicalJson, certificateFor, decideNext, evaluateGuard, lastBytes, receiptPacket, resumeStepOf, runFromDocument, runToDocument, validateGraph,
   type Clock, type ConfinedCwd, type ConflictPolicy, type EdgGuard, type EdgRefusal, type EdgRefusalCode, type ExecStep, type GraphId,
   type GraphLimits, type GraphSpec, type GraphSpecBody, type GraphStore, type GraphValidation, type GuardScalar, type GuardView, type RunIdSource,
+  type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary,
   type SpillTarget, type StepExecution, type StepExecutor, type StepId, type StepObservation, type StepOutcome, type StepReceipt,
   type StepSelector, type WorkingDirectory,
   type Decision, type EdgRunnerPorts, type GraphRun, type HaltReason, type RunStatus, type RunnerRefusal, type RunnerResult, type StepRecord, type StepState,

@@ -2,7 +2,7 @@
 import type { Instant } from "../../src/domain/time-values.js";
 import { instantOf } from "../../src/domain/time-values.js";
 import type {
-  Clock, ConfinedCwd, GraphId, GraphStore, RunIdSource, SpillTarget, StepExecution, StepExecutor, StepId, StepObservation, StepOutcome, StepSelector,
+  Clock, ConfinedCwd, GraphId, GraphStore, RunIdSource, SelectorContext, SpillTarget, StepExecution, StepExecutor, StepId, StepObservation, StepOutcome, StepSelector,
   WorkingDirectory,
 } from "../../src/domain/edg/ports.js";
 
@@ -71,7 +71,7 @@ export class FakeSelector implements StepSelector {
   readonly asked: (readonly StepId[])[] = [];
   private readonly answer: (eligible: readonly StepId[]) => { readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string };
   constructor(answer: FakeSelector["answer"]) { this.answer = answer; }
-  choose(eligible: readonly StepId[], context: string): Promise<{ readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string }> {
+  choose(eligible: readonly StepId[], context: SelectorContext): Promise<{ readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string }> {
     void context;
     this.asked.push(eligible);
     return Promise.resolve(this.answer(eligible));

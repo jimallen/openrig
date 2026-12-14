@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { StepId } from "@openrig/daemon/edg";
+import type { GraphId, SelectorContext, StepId } from "@openrig/daemon/edg";
 import {
   EDG_JEV_ABSTAIN_CHOICE,
   EdgJevSelector,
-  sanitizeReceiptSummary,
+  formatSelectorSummary,
 } from "../src/adapters/edg-jev-selector.js";
 import type { GraphDeps } from "../src/commands/graph.js";
 import { JEV_ENDPOINT, JEV_MODEL, setExperiment } from "../src/commands/project-jev.js";
@@ -463,7 +463,7 @@ describe("workspaces-q0ygw.1.5: EDG U5 opt-in Jev selector (--allow-jev)", () =>
     }
   });
 
-  it("enforces EdgJevSelector pre-flight guards and sanitizeReceiptSummary byte/section stripping", async () => {
+  it("enforces EdgJevSelector pre-flight guards, typed formatSelectorSummary, and never leaks argv[0] from a real missing-program spawn_failed step", async () => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-u5-unit-"));
     try {
       const configPath = join(dir, "jev-config.json");
@@ -474,26 +474,35 @@ describe("workspaces-q0ygw.1.5: EDG U5 opt-in Jev selector (--allow-jev)", () =>
         env: { OPENROUTER_API_KEY: "synthetic" },
         fetch: neverFetch,
       });
+      const sampleCtx: SelectorContext = {
+        graphId: "g1" as GraphId,
+        attempt: 1,
+        status: "running",
+        steps: [
+          { stepId: "alpha" as StepId, state: "pending" },
+          { stepId: "beta" as StepId, state: "pending" },
+        ],
+      };
 
-      expect(await selector.choose(["only" as StepId], "graph g1 attempt 1: running")).toMatchObject({
+      expect(await selector.choose(["only" as StepId], sampleCtx)).toMatchObject({
         kind: "abstained",
         reason: "selector requires at least two eligible steps",
       });
-      const abstainCollision = await selector.choose(["alpha" as StepId, "abstain" as StepId], "graph g1 attempt 1: running");
+      const abstainCollision = await selector.choose(["alpha" as StepId, "abstain" as StepId], sampleCtx);
       expect(abstainCollision.kind).toBe("abstained");
       if (abstainCollision.kind === "abstained") {
         expect(abstainCollision.reason).toContain("abstain");
       }
-      expect(await selector.choose(["alpha" as StepId, "alpha" as StepId], "graph g1 attempt 1: running")).toMatchObject({
+      expect(await selector.choose(["alpha" as StepId, "alpha" as StepId], sampleCtx)).toMatchObject({
         kind: "abstained",
         reason: 'duplicate eligible step id "alpha"',
       });
-      expect(await selector.choose(["alpha" as StepId, "BAD_ID" as StepId], "graph g1 attempt 1: running")).toMatchObject({
+      expect(await selector.choose(["alpha" as StepId, "BAD_ID" as StepId], sampleCtx)).toMatchObject({
         kind: "abstained",
         reason: 'invalid eligible step id "BAD_ID"',
       });
       selector.stop();
-      expect(await selector.choose(["alpha" as StepId, "beta" as StepId], "graph g1 attempt 1: running")).toEqual({
+      expect(await selector.choose(["alpha" as StepId, "beta" as StepId], sampleCtx)).toEqual({
         kind: "abstained",
         reason: "canceled",
       });
@@ -510,29 +519,88 @@ describe("workspaces-q0ygw.1.5: EDG U5 opt-in Jev selector (--allow-jev)", () =>
           return readFileSync(p, "utf8");
         },
       });
-      expect(await latched.choose(["alpha" as StepId, "beta" as StepId], "graph g1 attempt 1: running")).toMatchObject({
+      expect(await latched.choose(["alpha" as StepId, "beta" as StepId], sampleCtx)).toMatchObject({
         kind: "abstained",
       });
-      expect(await latched.choose(["alpha" as StepId, "beta" as StepId], "graph g1 attempt 1: running")).toMatchObject({
+      expect(await latched.choose(["alpha" as StepId, "beta" as StepId], sampleCtx)).toMatchObject({
         kind: "abstained",
       });
       expect(readCalls).toBe(1);
 
-      // sanitizeReceiptSummary strips argv, spill, resume, and output tails and caps bytes cleanly.
-      const packet = [
+      // formatSelectorSummary builds strictly from typed receipt outcome fields (fixed tokens for spawn_failed/timed_out/unknown signal) and caps UTF-8 bytes.
+      const typedSummary = formatSelectorSummary({
+        graphId: "g1" as GraphId,
+        attempt: 1,
+        status: "running",
+        steps: [
+          { stepId: "build" as StepId, state: "ran", outcome: { kind: "spawn_failed" }, durationMs: 120 },
+          { stepId: "lint" as StepId, state: "ran", outcome: { kind: "exited", code: 1 }, durationMs: 300 },
+          { stepId: "sig" as StepId, state: "ran", outcome: { kind: "signaled", signal: "not a signal /secret/path" } },
+          { stepId: "hang" as StepId, state: "ran", outcome: { kind: "timed_out" } },
+          { stepId: "alpha" as StepId, state: "pending" },
+        ],
+      });
+      expect(typedSummary).toBe([
         "graph g1 attempt 1: running",
-        "resume: rig graph resume g1 --from build",
-        "  build: exit 1 0.3s",
-        "  alpha: not run",
-        '  argv build: ["node","-e","SECRET_ARG"]',
-        "  spill build: /tmp/secret/build.out /tmp/secret/build.err",
-        "--- build stderr (last bytes) ---",
-        "SECRET_STDERR_LINE",
-        "  fake: exit 0 0.0s",
-      ].join("\n");
-      const summary = sanitizeReceiptSummary(packet);
-      expect(summary).toBe(["graph g1 attempt 1: running", "  build: exit 1 0.3s", "  alpha: not run"].join("\n"));
-      expect(Buffer.byteLength(sanitizeReceiptSummary(packet, 20), "utf8")).toBeLessThanOrEqual(20);
+        "  build: spawn_failed 0.1s",
+        "  lint: exit 1 0.3s",
+        "  sig: signal UNKNOWN",
+        "  hang: timed_out",
+        "  alpha: pending",
+      ].join("\n"));
+      expect(typedSummary).not.toContain("/secret/path");
+      expect(Buffer.byteLength(formatSelectorSummary(sampleCtx, 20), "utf8")).toBeLessThanOrEqual(20);
+
+      // verify-sec F1 end-to-end pin: real spawn of a missing program (Node ENOENT carries argv[0] in spawn_failed.reason),
+      // followed by two ambiguous eligible steps (conflict_policy: jev) — outbound Jev request MUST contain fixed `spawn_failed`
+      // token and MUST NOT contain the missing program path/name.
+      const home = join(dir, "home-spawn-fail");
+      const work = join(dir, "work-spawn-fail");
+      mkdirSync(work, { recursive: true });
+      const missingProgram = ["u5-review", "argv-canary-1948"].join("-");
+      const orderLog = join(work, "order.txt");
+      const specAfterMissingSpawn = JSON.stringify({
+        version: 1,
+        graph_id: "u5-spawn-failed-egress",
+        conflict_policy: "jev",
+        nodes: [
+          { id: "build", kind: "exec", argv: [missingProgram, "--secret-flag"] },
+          {
+            id: "alpha",
+            kind: "exec",
+            depends_on: ["build"],
+            guard: { op: "always" },
+            argv: [process.execPath, "-e", `require("node:fs").appendFileSync(${JSON.stringify(orderLog)}, "alpha\\n")`],
+          },
+          {
+            id: "beta",
+            kind: "exec",
+            depends_on: ["build"],
+            guard: { op: "always" },
+            argv: [process.execPath, "-e", `require("node:fs").appendFileSync(${JSON.stringify(orderLog)}, "beta\\n")`],
+          },
+        ],
+      });
+      const capturedBodies: string[] = [];
+      const egressFetch: typeof fetch = vi.fn((_url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        capturedBodies.push(typeof init?.body === "string" ? init.body : "");
+        return Promise.resolve(jevChoiceResponse("alpha", ["alpha", "beta", "abstain"]));
+      });
+      const spawnRes = await runGraphCli(
+        ["run", "--stdin", "--allow-jev", "--jev-config", configPath, "--json"],
+        {
+          openRigHome: home,
+          cwd: work,
+          stdinText: specAfterMissingSpawn,
+          deps: { jevEnv: { OPENROUTER_API_KEY: "synthetic" }, jevFetch: egressFetch },
+        },
+      );
+      expect(spawnRes.exitCode, spawnRes.stderr).toBe(0);
+      expect(capturedBodies).toHaveLength(1);
+      expect(capturedBodies[0]).toContain("build: spawn_failed");
+      expect(capturedBodies[0]).not.toContain(missingProgram);
+      expect(capturedBodies[0]).not.toContain("--secret-flag");
+      expect(readFileSync(orderLog, "utf8").trim().split("\n")).toEqual(["alpha", "beta"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

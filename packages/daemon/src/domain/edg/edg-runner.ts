@@ -8,7 +8,7 @@ import type { Instant } from "../time-values.js";
 import { certificateFor } from "./edg-certificate.js";
 import { canonicalJson } from "./edg-hash.js";
 import { completed, fromDocument, halted, newRun, recordOf, resumedFrom, toDocument, withCertificate, withRan, withSkipped, type GraphRun } from "./edg-run.js";
-import { receiptPacket } from "./edg-receipt-cap.js";
+import { receiptPacket, selectorContextOf } from "./edg-receipt-cap.js";
 import { decideNext } from "./edg-scheduler.js";
 import type { GraphId, GraphSpec, StepId, StepReceipt } from "./edg-types.js";
 import { validateGraph, type EdgRefusal } from "./edg-validator.js";
@@ -104,7 +104,7 @@ export class EdgRunner {
       let batch: readonly StepId[];
       let selectorKind: "deterministic" | "jev" = "deterministic";
       if (decision.kind === "choose") {
-        const chosen = this.ports.selector ? await this.ports.selector.choose(decision.eligible, receiptPacket(spec, run)) : null;
+        const chosen = this.ports.selector ? await this.ports.selector.choose(decision.eligible, selectorContextOf(spec, run)) : null;
         if (chosen?.kind !== "chose" || !decision.eligible.includes(chosen.step)) {
           run = halted(run, { kind: "ambiguous", eligible: decision.eligible,
             detail: chosen === null ? "no selector (conflict_policy jev needs --allow-jev)" : chosen.kind === "abstained" ? `the selector abstained: ${chosen.reason}` : "the selector named a step that is not eligible" });

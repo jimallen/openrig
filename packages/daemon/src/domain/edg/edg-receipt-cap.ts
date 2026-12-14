@@ -8,8 +8,8 @@
 // The status line is cut to the budget rather than dropped (an ambiguity over 32 long ids can outgrow it); every other section is added
 // only while it fits, so the packet never exceeds the budget.
 import { lastBytes } from "./edg-guards.js";
-import { recordOf, type GraphRun, type HaltReason, type StepRecord } from "./edg-run.js";
-import type { GraphSpec, StepId, StepOutcome } from "./edg-types.js";
+import { recordOf, type GraphRun, type HaltReason, type RunStatus, type StepRecord, type StepState } from "./edg-run.js";
+import type { GraphId, GraphSpec, StepId, StepOutcome } from "./edg-types.js";
 
 const encoder = new TextEncoder();
 const bytesOf = (text: string): number => encoder.encode(text).length;
@@ -73,6 +73,69 @@ export function resumeStepOf(spec: GraphSpec, run: GraphRun): StepId | null {
 }
 
 const ARGV_LINE_BYTES = 240;
+
+const POSIX_SIGNAL_PATTERN = /^SIG[A-Z0-9]{1,16}$/;
+
+/** Typed step outcome handed to a StepSelector: free-form reasons (such as spawn_failed.reason carrying argv[0]) are stripped by type. */
+export type SelectorStepOutcome =
+  | { readonly kind: "exited"; readonly code: number }
+  | { readonly kind: "signaled"; readonly signal: string }
+  | { readonly kind: "timed_out" }
+  | { readonly kind: "spawn_failed" };
+
+export interface SelectorStepSummary {
+  readonly stepId: StepId;
+  readonly state: StepState;
+  readonly outcome?: SelectorStepOutcome;
+  readonly durationMs?: number;
+}
+
+/** Typed selector context handed across the StepSelector egress boundary (no argv, spill paths, output tails, or free-form error strings). */
+export interface SelectorContext {
+  readonly graphId: GraphId;
+  readonly attempt: number;
+  readonly status: RunStatus;
+  readonly steps: readonly SelectorStepSummary[];
+}
+
+function selectorOutcomeOf(outcome: StepOutcome): SelectorStepOutcome {
+  switch (outcome.kind) {
+    case "exited":
+      return { kind: "exited", code: outcome.code };
+    case "signaled":
+      return { kind: "signaled", signal: POSIX_SIGNAL_PATTERN.test(outcome.signal) ? outcome.signal : "UNKNOWN" };
+    case "timed_out":
+      return { kind: "timed_out" };
+    case "spawn_failed":
+      return { kind: "spawn_failed" };
+  }
+}
+
+/** Projects a run into a strictly typed SelectorContext containing only fixed outcome tokens and step states. */
+export function selectorContextOf(spec: GraphSpec, run: GraphRun): SelectorContext {
+  const steps: SelectorStepSummary[] = spec.steps.map((s) => {
+    const rec = recordOf(run, s.id);
+    if (!rec) {
+      return { stepId: s.id, state: "pending" };
+    }
+    const durationMs =
+      rec.startedAt && rec.finishedAt
+        ? Math.max(0, Date.parse(rec.finishedAt) - Date.parse(rec.startedAt))
+        : undefined;
+    return {
+      stepId: s.id,
+      state: rec.state,
+      ...(rec.state === "ran" && rec.receipt ? { outcome: selectorOutcomeOf(rec.receipt.outcome) } : {}),
+      ...(durationMs !== undefined && Number.isFinite(durationMs) ? { durationMs } : {}),
+    };
+  });
+  return {
+    graphId: run.graphId,
+    attempt: run.attempt,
+    status: run.status,
+    steps,
+  };
+}
 
 export function receiptPacket(spec: GraphSpec, run: GraphRun): string {
   const budget = spec.limits.maxOutputBytes;

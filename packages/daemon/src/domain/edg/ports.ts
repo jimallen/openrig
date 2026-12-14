@@ -2,6 +2,7 @@
 // words, and the names another package may import (through @openrig/daemon/edg). Phase 1's adapters live in the CLI (the steps run in the
 // invoking seat's own process context); Phase 3 adds daemon adapters for the same ports. Nothing here does I/O.
 import type { Instant } from "../time-values.js";
+import type { SelectorContext } from "./edg-receipt-cap.js";
 import type { GraphId, StepId, StepOutcome } from "./edg-types.js";
 
 /** A working directory the WorkingDirectory port has confined (realpath inside the invocation directory). Minted only by the port. */
@@ -60,7 +61,7 @@ export interface GraphStore {
 
 /** Picks one step out of an ambiguous eligible set, or abstains. Phase 1: Jev, only with --allow-jev and --jev-config. */
 export interface StepSelector {
-  choose(eligible: readonly StepId[], context: string): Promise<{ readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string }>;
+  choose(eligible: readonly StepId[], context: SelectorContext): Promise<{ readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string }>;
 }
 
 export interface Clock { now(): Instant }
@@ -75,5 +76,5 @@ export { canonicalHash, canonicalJson } from "./edg-hash.js";
 export { EdgRunner, type EdgRunnerPorts, type RunnerRefusal, type RunnerResult } from "./edg-runner.js";
 export { fromDocument as runFromDocument, toDocument as runToDocument, type GraphRun, type HaltReason, type RunStatus, type StepRecord, type StepState } from "./edg-run.js";
 export { decideNext, type Decision } from "./edg-scheduler.js";
-export { receiptPacket, resumeStepOf } from "./edg-receipt-cap.js";
+export { receiptPacket, resumeStepOf, selectorContextOf, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary } from "./edg-receipt-cap.js";
 export { certificateFor, type SubstitutionCertificate } from "./edg-certificate.js";
