@@ -2,6 +2,7 @@
 // this returns and judges it; nothing here judges.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import {
   DARWIN_PROCARGS2_MAX_BYTES,
   nodeDarwinProcessFactsIo,
@@ -91,12 +92,16 @@ export function parseProcEnviron(raw: Buffer): CodexProcessEnvironment {
   return { ...(home ? { HOME: home } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
 }
 
-/** Bounded read of `/proc/<pid>/environ` on Linux (no symlinks, hard cap = DARWIN_PROCARGS2_MAX_BYTES), or null. */
-function readLinuxProcEnviron(pid: number): Buffer | null {
-  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_PID) return null;
-  let fd: number;
+/** Bounded async read of a NUL-separated procfs environ file (no symlinks, hard cap = `maxBytes`), or null.
+ *  Uses `fs.promises.open` so `codex_thread_id.resolve_home` yields back to the event loop instead of blocking it. */
+export async function readProcEnvironFile(
+  filePath: string,
+  maxBytes: number = DARWIN_PROCARGS2_MAX_BYTES,
+): Promise<Buffer | null> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) return null;
+  let handle: FileHandle;
   try {
-    fd = fs.openSync(`/proc/${String(pid)}/environ`, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    handle = await fs.promises.open(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   } catch {
     return null;
   }
@@ -105,24 +110,31 @@ function readLinuxProcEnviron(pid: number): Buffer | null {
     const scratch = Buffer.allocUnsafe(64 * 1024);
     let total = 0;
     for (;;) {
-      const n = fs.readSync(fd, scratch, 0, scratch.length, null);
-      if (n === 0) break;
-      total += n;
-      if (total > DARWIN_PROCARGS2_MAX_BYTES) return null;
-      chunks.push(Buffer.from(scratch.subarray(0, n)));
+      const toRead = Math.min(scratch.length, maxBytes - total + 1);
+      const { bytesRead } = await handle.read(scratch, 0, toRead, null);
+      if (bytesRead <= 0) break;
+      total += bytesRead;
+      if (total > maxBytes) return null;
+      chunks.push(Buffer.from(scratch.subarray(0, bytesRead)));
     }
     return Buffer.concat(chunks, total);
   } catch {
     return null;
   } finally {
-    fs.closeSync(fd);
+    await handle.close().catch(() => {});
   }
+}
+
+/** Bounded async read of `/proc/<pid>/environ` on Linux (no symlinks, hard cap = DARWIN_PROCARGS2_MAX_BYTES), or null. */
+async function readLinuxProcEnviron(pid: number): Promise<Buffer | null> {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_PID) return null;
+  return readProcEnvironFile(`/proc/${String(pid)}/environ`);
 }
 
 export interface NodeProcessTableOptions {
   platform?: NodeJS.Platform;
   darwin?: DarwinProcessFactsIo;
-  readProcEnviron?: (pid: number) => Buffer | null;
+  readProcEnviron?: (pid: number) => Promise<Buffer | null>;
 }
 
 /** The HOME and CODEX_HOME of process `pid`, read from NUL-separated kernel environment sources (KERN_PROCARGS2 on macOS,
@@ -131,7 +143,7 @@ async function readCodexEnvironment(
   pid: number,
   platform: NodeJS.Platform,
   darwinIo: DarwinProcessFactsIo,
-  readProcEnviron: (pid: number) => Buffer | null,
+  readProcEnviron: (pid: number) => Promise<Buffer | null>,
 ): Promise<CodexProcessEnvironment | undefined> {
   if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_PID) return undefined;
   return runAsyncSite("codex_thread_id.resolve_home", async () => {
@@ -144,7 +156,7 @@ async function readCodexEnvironment(
       };
     }
     if (platform === "linux") {
-      const raw = readProcEnviron(pid);
+      const raw = await readProcEnviron(pid);
       return raw === null ? undefined : parseProcEnviron(raw);
     }
     return undefined;
