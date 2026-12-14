@@ -1,21 +1,15 @@
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { loadCachedDaemonProgram } from "./helpers/census-program-cache.js";
 
 const groups = [
   { name: "rig spec exporter", paths: ["domain/rigspec-exporter.ts"] },
   { name: "rig spec preflight", paths: ["domain/rigspec-preflight.ts"] },
 ];
 
-let cachedProgram: { program: ts.Program; checker: ts.TypeChecker } | undefined;
 function daemonProgram(): { program: ts.Program; checker: ts.TypeChecker } {
-  if (cachedProgram) return cachedProgram;
-  const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
-  const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
-  const program = ts.createProgram(parsed.fileNames, parsed.options);
-  cachedProgram = { program, checker: program.getTypeChecker() };
-  return cachedProgram;
+  return loadCachedDaemonProgram("tsconfig.json");
 }
 
 describe("rig spec connection migration", () => {

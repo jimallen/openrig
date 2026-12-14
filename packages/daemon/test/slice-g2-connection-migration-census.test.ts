@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { loadCachedDaemonProgram } from "./helpers/census-program-cache.js";
 
 const groups = [
   { name: "snapshot capture domain", path: "domain/snapshot-capture.ts" },
@@ -9,14 +10,8 @@ const groups = [
   { name: "startup orchestrator domain", path: "domain/startup-orchestrator.ts" },
 ];
 
-let cachedProgram: ts.Program | undefined;
 function programOfDaemon(): ts.Program {
-  if (cachedProgram) return cachedProgram;
-  const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
-  const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
-  cachedProgram = ts.createProgram(parsed.fileNames, parsed.options);
-  return cachedProgram;
+  return loadCachedDaemonProgram("tsconfig.json").program;
 }
 
 describe("workspaces-985z slice G2 connection migration", () => {
