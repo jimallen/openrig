@@ -388,6 +388,7 @@ const SINGLE_TESTS: Record<string, number> = {
   "daemon/test/restore-check-routes.test.ts": 1,
   "daemon/test/rig-add-culture-guard.test.ts": 2,
   "daemon/test/rig-body-guard.test.ts": 1,
+  "daemon/test/rig-repository-construction-census.test.ts": 2, // Removes probe-constructor.ts (F1 pin) and b.ts (R2-2 pin), each a single file this test itself wrote into its own mkdtemp dir.
   "daemon/test/scenario-tui-action.test.ts": 1,
   "daemon/test/scenario-tui-view.test.ts": 1,
   "daemon/test/scope-audit-parity-census.test.ts": 4,
