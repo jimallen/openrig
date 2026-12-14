@@ -6,6 +6,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { PodMember, PodRef, RigDirectory, SeatLifecycleRecord, SeatReleaseRecord } from "../domain/rig-directory.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
+import { resolveNodeReference } from "../domain/node-reference.js";
 
 interface SqlSeatLifecycleRow {
   node_id: NodeId;
@@ -48,7 +49,7 @@ function toSeatLifecycleRecord(row: SqlSeatLifecycleRow): SeatLifecycleRecord {
   };
 }
 
-const SEAT_BY = (column: "id" | "logical_id") => `
+const SEAT_BY_REF = `
       SELECT n.id AS node_id, n.rig_id, n.logical_id, n.pod_id, b.tmux_session,
         s.id AS latest_session_id,
         s.session_name AS latest_session_name,
@@ -59,8 +60,7 @@ const SEAT_BY = (column: "id" | "logical_id") => `
       LEFT JOIN sessions s ON s.id = (
         SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1
       )
-      WHERE n.rig_id = ? AND n.${column} = ?
-      LIMIT 1
+      WHERE n.rig_id = ? AND (n.id = ? OR n.logical_id = ?)
     `;
 
 export class SqliteRigDirectory implements RigDirectory {
@@ -70,10 +70,9 @@ export class SqliteRigDirectory implements RigDirectory {
   }
 
   resolveSeat(rigId: RigId, ref: string): SeatLifecycleRecord | null {
-    const exactId = this.db.prepare(SEAT_BY("id")).get(rigId, ref) as SqlSeatLifecycleRow | undefined;
-    if (exactId) return toSeatLifecycleRecord(exactId);
-    const byLogicalId = this.db.prepare(SEAT_BY("logical_id")).get(rigId, ref) as SqlSeatLifecycleRow | undefined;
-    return byLogicalId ? toSeatLifecycleRecord(byLogicalId) : null;
+    const rows = this.db.prepare(SEAT_BY_REF).all(rigId, ref, ref) as SqlSeatLifecycleRow[];
+    const match = resolveNodeReference(rows.map((row) => ({ id: row.node_id, logicalId: row.logical_id, row })), ref);
+    return match === undefined ? null : toSeatLifecycleRecord(match.row);
   }
 
   resolvePod(rigId: RigId, ref: string): PodRef | null {

@@ -28,6 +28,7 @@ import { OutboxHandlerError, WAKE_INTENT_PREFIX, type DeliveryCustody, type Outb
 import type { OutboxPorts } from "./outbox-ports.js";
 import { splitMarkedBlock } from "./seat-gate-marker.js";
 import type { RigRepository } from "./rig-repository.js";
+import { seatRefRigs } from "./rig-ref.js";
 import { renderSessionNameAmbiguity, sessionNameNodeIds, type SessionNameLookup, type SessionAbsenceTarget } from "./session-name-lookup.js";
 import type { SessionRecords } from "./session-records.js";
 import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
@@ -1674,11 +1675,9 @@ export class SessionTransport {
     return { ok: true, sessions };
   }
 
-  /** OF-156: the rigs `--rig <ref>` names: the rig with that id (an id wins, as everywhere a rig ref is read), else the
-   *  rigs with that name, as before (names keep working, unchanged). */
+  /** OF-156: id first, otherwise every live rig with the given name. */
   private rigsForRef(ref: string): { id: RigId; name: string }[] {
-    const byId = this.rigRepo.findRigByIdText(ref);
-    return byId ? [byId.rig] : this.rigRepo.findRigsByName(ref);
+    return seatRefRigs(this.rigRepo, ref);
   }
 
   /** OF-156: the broadcast header names a rig given by id by its name (the recipients read names, not ids). */

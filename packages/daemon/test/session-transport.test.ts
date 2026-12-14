@@ -2635,6 +2635,30 @@ describe("SessionTransport", () => {
       expect(names(await createTransport().resolveSessions({ rig: a.id }))).toEqual(["dev-a@twin"]);
     });
 
+    it.each([
+      ["rig", "name"], ["pod", "name"], ["rig", "id"], ["pod", "id"],
+    ] as const)("%s broadcast by %s excludes archived rigs", async (scope, reference) => {
+      const archived = rigRepo.createRig("shared");
+      runningSeat(archived.id, "dev.old", "dev-old@shared");
+      expect(rigRepo.archiveRig(archived.id)).toBe(true);
+      const live = rigRepo.createRig(reference === "name" ? "shared" : archived.id);
+      runningSeat(live.id, "dev.live", "dev-live@shared");
+      const sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
+      const transport = createTransport(mockTmux({ sendText }));
+      const ref = reference === "name" ? "shared" : archived.id;
+      const target = scope === "rig" ? { rig: ref } : { pod: "dev", rig: ref };
+      const result = await transport.broadcast(target, "hello", {});
+      if (reference === "name") {
+        expect(result.total).toBe(1);
+        expect(result.results.map((entry) => entry.sessionName)).toEqual(["dev-live@shared"]);
+        expect(sendText).toHaveBeenCalledOnce();
+      } else {
+        expect(result.total).toBe(0);
+        expect(result.results[0]?.reason).toBe("not_found");
+        expect(sendText).not.toHaveBeenCalled();
+      }
+    });
+
     it("the broadcast header names the rig, not the id it was given", async () => {
       const { a } = twins();
       const sent: string[] = [];
