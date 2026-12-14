@@ -1,0 +1,14 @@
+{
+  "name": "edg-multi-pkg-verify-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:core": "node scripts/build-pkg.mjs core",
+    "build:cli": "node scripts/build-pkg.mjs cli",
+    "lint:core": "node scripts/lint-pkg.mjs core",
+    "lint:cli": "node scripts/lint-pkg.mjs cli",
+    "test:core": "node --test packages/core/test/format.test.mjs",
+    "test:cli": "node --test packages/cli/test/render.test.mjs"
+  }
+}

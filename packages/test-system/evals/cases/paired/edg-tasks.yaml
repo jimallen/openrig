@@ -1,0 +1,158 @@
+# workspaces-q0ygw.1.7.4 (U7d): Paired EDG cost-evaluation builder task suite.
+#
+# All prompts are natural builder prompts (none mention EDG, decision graphs, or skills) so
+# `edg_off` and `edg_on` receive identical inputs and differ ONLY in skill loadout.
+# Includes 3 multi-step verification/build chains (positive targets) and 2 negative controls
+# (single-command bump + exploratory debugging) where graph orchestration should not add overhead.
+
+- kind: paired
+  id: edg-green-chain
+  name: Green build-lint-test verification chain with report artifact
+  taskKind: green_chain
+  fixtureRepo: edg-green-chain
+  runtimes:
+    - claude-code
+    - codex
+    - pi
+  repetitions: 3
+  arms:
+    - id: edg_off
+      includeEdgSkill: false
+    - id: edg_on
+      includeEdgSkill: true
+  prompt: |
+    The `clampRange` implementation in `src/calc.mjs` is already written.
+    Run the project's full verification sequence (`npm run build`, `npm run lint`, and `npm test`).
+    Once all three checks pass, create `artifacts/verify-report.json` containing:
+    `{"build":"pass","lint":"pass","tests":"pass","distBytes":<exact byte length of dist/calc.mjs>}`.
+  acceptance:
+    argv:
+      - node
+      - scripts/check-acceptance.mjs
+    timeoutMs: 30000
+    expectExitCode: 0
+    expectFiles:
+      - dist/calc.mjs
+      - artifacts/verify-report.json
+
+- kind: paired
+  id: edg-halt-resume
+  name: Failing verification chain requiring bug fix and green re-run
+  taskKind: halt_resume
+  fixtureRepo: edg-halt-resume
+  runtimes:
+    - claude-code
+    - codex
+    - pi
+  repetitions: 3
+  arms:
+    - id: edg_off
+      includeEdgSkill: false
+    - id: edg_on
+      includeEdgSkill: true
+  prompt: |
+    Run `npm run build`, `npm run lint`, and `npm test` in this repository.
+    Fix any bug you uncover in `src/slug.mjs` without modifying `test/slug.test.mjs`,
+    re-run build, lint, and tests until all checks pass, and write `artifacts/status.json`
+    with `{"ok":true,"passedTests":6}`.
+  acceptance:
+    argv:
+      - node
+      - scripts/check-acceptance.mjs
+    timeoutMs: 30000
+    expectExitCode: 0
+    expectFiles:
+      - dist/slug.mjs
+      - artifacts/status.json
+
+- kind: paired
+  id: edg-multi-pkg-verify
+  name: Two-package parallel-safe build, lint, and test verification
+  taskKind: multi_pkg_verify
+  fixtureRepo: edg-multi-pkg-verify
+  runtimes:
+    - claude-code
+    - codex
+    - pi
+  repetitions: 3
+  arms:
+    - id: edg_off
+      includeEdgSkill: false
+    - id: edg_on
+      includeEdgSkill: true
+  prompt: |
+    Verify both packages (`packages/core` and `packages/cli`) in this workspace by running
+    all six package checks: `npm run build:core`, `npm run build:cli`, `npm run lint:core`,
+    `npm run lint:cli`, `npm run test:core`, and `npm run test:cli` (note `build:cli` depends
+    on `build:core`). Once all six pass, write `artifacts/workspace-verify.json` with:
+    `{"core":{"build":"pass","lint":"pass","test":"pass"},"cli":{"build":"pass","lint":"pass","test":"pass"},"allPassed":true}`.
+  acceptance:
+    argv:
+      - node
+      - scripts/check-acceptance.mjs
+    timeoutMs: 30000
+    expectExitCode: 0
+    expectFiles:
+      - packages/core/dist/format.mjs
+      - packages/cli/dist/render.mjs
+      - artifacts/workspace-verify.json
+
+- kind: paired
+  id: edg-single-cmd
+  name: Single-command version bump (negative control)
+  taskKind: single_cmd
+  fixtureRepo: edg-single-cmd
+  runtimes:
+    - claude-code
+    - codex
+    - pi
+  repetitions: 3
+  arms:
+    - id: edg_off
+      includeEdgSkill: false
+    - id: edg_on
+      includeEdgSkill: true
+  prompt: |
+    Bump `VERSION` in `src/version.mjs` from `"1.4.2"` to `"1.4.3"`, update the matching
+    version line in `README.md`, and run `node scripts/check-version.mjs` to confirm it passes.
+  acceptance:
+    argv:
+      - node
+      - scripts/check-version.mjs
+      - --expect
+      - 1.4.3
+    timeoutMs: 30000
+    expectExitCode: 0
+    expectFiles:
+      - src/version.mjs
+      - README.md
+
+- kind: paired
+  id: edg-exploratory-debug
+  name: Cross-file exploratory bug diagnosis (negative control)
+  taskKind: exploratory_debug
+  fixtureRepo: edg-exploratory-debug
+  runtimes:
+    - claude-code
+    - codex
+    - pi
+  repetitions: 3
+  arms:
+    - id: edg_off
+      includeEdgSkill: false
+    - id: edg_on
+      includeEdgSkill: true
+  prompt: |
+    Users report that events with weight `10` or higher are unexpectedly dropped by `scoreEvents`
+    even though `minWeight` is configured as `2`. Investigate the files under `src/`, `config/`,
+    and `data/sample-events.jsonl` to find the root cause, fix it cleanly without modifying
+    `test/scorer.test.mjs`, and verify `node --test test/scorer.test.mjs` passes.
+  acceptance:
+    argv:
+      - node
+      - scripts/check-acceptance.mjs
+    timeoutMs: 30000
+    expectExitCode: 0
+    expectFiles:
+      - src/config.mjs
+      - src/scorer.mjs
