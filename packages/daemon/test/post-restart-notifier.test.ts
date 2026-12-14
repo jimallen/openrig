@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -224,6 +225,34 @@ describe("delivery and the outbox", () => {
     expect(f.sent.length).toBe(30); // 20 s, then one attempt a minute inside 30 minutes
     expect(f.db.prepare("SELECT delivery_state AS s, ack_detail AS d FROM outbox_entries WHERE outbox_id = 'post-restart-9-node-a'").get())
       .toEqual({ s: "failed", d: "post-restart window closed: target_needs_input" });
+  });
+
+  // 43k2.54 F2 / workspaces-qut5b: the transport answers a throw that may have followed the write as delivery_outcome_unknown
+  // on every path, not only hc. The notifier must not retry it, or call it already_sent or failed.
+  it("a tmux send whose outcome is unknown is unconfirmed on the first attempt: recorded indeterminate, never retried", async () => {
+    const f = make({ script: [{ ok: false, reason: "delivery_outcome_unknown", error: "input may have landed" }, { ok: true, verified: true }] });
+    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
+    expect(out[0]).toMatchObject({ outcome: "unconfirmed", attempts: 1, detail: "delivery_outcome_unknown" });
+    expect(f.sent).toHaveLength(1);
+    expect(f.sleeps).toEqual([20_000]);
+    expect(f.outbox.getById("post-restart-9-node-a")?.deliveryState).toBe("indeterminate");
+  });
+
+  it("a row the transport already settled indeterminate is reported unconfirmed at once, not already_sent after a wait", async () => {
+    const f = make();
+    const settleThenAnswerUnknown: PostRestartDeps["send"] = (sessionName, text, o) => {
+      f.sent.push({ sessionName, text, ...o });
+      f.outbox.record({ outboxId: o.deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: sessionName, body: text,
+        auditPointer: o.deliveryId, identityProvenance: "transport:v1", messageClass: "content" }, targetNode.unrecorded("test: the transport's own row"));
+      f.outbox.markIndeterminate(o.deliveryId);
+      return Promise.resolve({ ok: false, reason: "delivery_outcome_unknown" });
+    };
+    const g = make({ over: { send: settleThenAnswerUnknown, outbox: f.outbox } });
+    const out = await g.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
+    expect(out[0]).toMatchObject({ outcome: "unconfirmed", attempts: 1 });
+    expect(f.sent).toHaveLength(1);
+    expect(g.sleeps).toEqual([20_000]);
+    expect(f.outbox.getById("post-restart-9-node-a")?.deliveryState).toBe("indeterminate");
   });
 
   it("no running session for the node within the window: nothing sent, no row", async () => {

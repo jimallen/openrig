@@ -19,7 +19,7 @@
 // Seat Messaging S4b: a seat the pump serves takes none of the above loop. Its prompt is committed at the restore under the same fixed id,
 // first attempt `firstDelayMs` out, bound to the occupant, and the pump carries it until the gate records it. The loop, the window and the
 // row written after the send are for a seat with no gate, until S5. A later occupant ends the row (`whyNoLongerWanted`), with no notice.
-import { labelForTmuxSend, type OutboxEntry, type OutboxRecordInput, type OutboxOutcomeLabel } from "./outbox-handler.js";
+import { isUnconfirmedHcSend, labelForTmuxSend, type OutboxEntry, type OutboxRecordInput, type OutboxOutcomeLabel } from "./outbox-handler.js";
 import { targetNode, type MessageHandOff, messageId, type ObligedMessage } from "./seat-messaging/ports.js";
 import { inertStartupText } from "./packet-text.js";
 import type { RestoreNodeResult, RestoreResult } from "./restore-result.js";
@@ -210,10 +210,11 @@ export class PostRestartNotifier {
             this.deps.outbox.markDelivered(deliveryId, labelForTmuxSend(last));
             return { nodeId, sessionName, outcome: "delivered", attempts };
           }
-          // An hc seat whose reply never came, or whose text the core still holds for a person typing: the text may be
-          // delivered, or already is. The retry loop below would put it in twice, so it stops here, and the row says why
-          // (indeterminate, with the pending record a sweep settles by).
-          if (last.path === "hc" && (last.reason === "waiting_on_person" || last.reason === "delivery_outcome_unknown")) {
+          // A send whose text may be delivered, or already is: an hc seat whose reply never came or whose text the core holds
+          // for a person typing, or (43k2.54) any path where the transport answered a failure that may have followed the write.
+          // The retry loop below would put it in twice, so it stops here, and the row says why (indeterminate, with the pending
+          // record a sweep settles by).
+          if (isUnconfirmedHcSend(last)) {
             this.deps.outbox.record({ outboxId: deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: session.name, body: text,
               auditPointer: deliveryId, identityProvenance: "transport:v1", messageClass: "content" }, targetNode.node(nodeId));
             this.deps.outbox.markIndeterminate(deliveryId, labelForTmuxSend(last));
