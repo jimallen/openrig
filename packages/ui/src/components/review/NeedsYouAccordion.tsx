@@ -24,9 +24,9 @@ import type { JSX } from "react";
 function ageLabel(iso: string | null): string {
   if (!iso) return "—";
   const mins = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
-  if (mins < 60) return `${mins}m`;
-  if (mins < 60 * 24) return `${Math.floor(mins / 60)}h`;
-  return `${Math.floor(mins / (60 * 24))}d`;
+  if (mins < 60) return `${String(mins)}m`;
+  if (mins < 60 * 24) return `${String(Math.floor(mins / 60))}h`;
+  return `${String(Math.floor(mins / (60 * 24)))}d`;
 }
 
 function ExpandedCard({

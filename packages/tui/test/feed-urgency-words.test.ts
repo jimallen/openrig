@@ -55,7 +55,7 @@ describe("Feed urgency reads in the operator's words", () => {
 
   it("words that are already words (queue priority, health severity) read as served", () => {
     const words = ["routine", "urgent", "critical", "warning", "info", "outcome", "failed", "blocked"];
-    const read: AttentionRead = { scope: "instance", readAt: AT, items: words.map((w, i) => ({ ...seat(`w${i}`, w, `item ${w}`), kind: i % 2 ? "update" : "action" })),
+    const read: AttentionRead = { scope: "instance", readAt: AT, items: words.map((w, i) => ({ ...seat(`w${String(i)}`, w, `item ${w}`), kind: i % 2 ? "update" : "action" })),
       sources: [{ source: "seats", state: "available", detail: "Seats." }], detail: null, detailError: null };
     const snap: FleetSnapshot = { ...emptySnapshot(), attentionRead: read };
     const view = createViewState({ instanceId: "ix2", getSnapshot: () => snap });

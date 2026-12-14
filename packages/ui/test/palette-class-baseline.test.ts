@@ -28,8 +28,8 @@ describe("o9o.164: hard-coded palette colour classes can only shrink", () => {
 
   it("packages/ui/src has no palette class above the baseline, and no stale baseline entry", () => {
     const drift = compareToBaseline(countPaletteClasses(UI_DIR), readBaseline(baselinePath(UI_DIR)));
-    const raised = drift.raised.map((r) => `${r.key}: ${r.count} (baseline allows ${r.allowed})`);
-    const stale = drift.stale.map((s) => `${s.key}: ${s.count} (baseline still allows ${s.allowed})`);
+    const raised = drift.raised.map((r) => `${r.key}: ${String(r.count)} (baseline allows ${String(r.allowed)})`);
+    const stale = drift.stale.map((s) => `${s.key}: ${String(s.count)} (baseline still allows ${String(s.allowed)})`);
     expect(raised, "a hard-coded palette colour ignores the theme: use a theme token (tailwind.config.ts)").toEqual([]);
     expect(stale, "palette classes were removed: shrink the baseline with `npx tsx test/palette-classes.ts --update`").toEqual([]);
   });

@@ -208,7 +208,7 @@ export function partitionProjectMissions<T extends ProjectMissionGroup>(
 export function projectSliceMeta(slice: ProjectSliceRow): string {
   const parts: string[] = [];
   if (slice.qitemCount > 0) {
-    parts.push(`${slice.qitemCount} qitem${slice.qitemCount === 1 ? "" : "s"}`);
+    parts.push(`${String(slice.qitemCount)} qitem${slice.qitemCount === 1 ? "" : "s"}`);
   }
   const staticStatus =
     (slice.status === "active" || slice.status === "draft") && !isCurrentProjectSlice(slice)

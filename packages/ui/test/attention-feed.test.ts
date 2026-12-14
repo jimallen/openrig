@@ -176,7 +176,7 @@ describe("mergeAttentionIntoFeed — queue supersedes events for attention kinds
   // surfaces it because the queue is the source of truth.
   it("HG-2 stress: 200 routine event cards + 1 queue-derived attention card → attention card present after merge", () => {
     const eventDerived: FeedCard[] = Array.from({ length: 200 }, (_, i) =>
-      makeFeedCard({ kind: "shipped", qitemId: `q-routine-${i}` }),
+      makeFeedCard({ kind: "shipped", qitemId: `q-routine-${String(i)}` }),
     );
     const queueDerived: FeedCard[] = [
       attentionItemToFeedCard(makeAttention({ qitemId: "qitem-survives", destinationSession: "human-z@kernel" })),

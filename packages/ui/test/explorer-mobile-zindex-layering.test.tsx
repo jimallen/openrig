@@ -85,7 +85,7 @@ describe("Explorer mobile drawer z-index layering (slice 26.B HG-8 OPT-B repair)
         expect(explorer.className).not.toMatch(/\bz-20\b/);
       });
 
-      it(`Explorer aside z-index value is numerically greater than mobile-rail-tray z-index (${MOBILE_RAIL_TRAY_Z})`, async () => {
+      it(`Explorer aside z-index value is numerically greater than mobile-rail-tray z-index (${String(MOBILE_RAIL_TRAY_Z)})`, async () => {
         renderExplorerAt(surface, "/path-for-test");
         await waitFor(() => {
           expect(screen.getByTestId("explorer")).toBeTruthy();

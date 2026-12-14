@@ -36,7 +36,7 @@ function fileBadge(name: string): string {
 /** Size straight from the /list entry (bytes -> human KB). */
 function formatSize(bytes: number | null): string {
   if (bytes == null) return "—";
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024) return `${String(bytes)} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
@@ -82,7 +82,7 @@ function FolderNode({
   const list = useFilesList(expanded ? root : null, path);
   const entries = list.data?.entries ?? [];
   const isSelected = selectedFolder === path;
-  const indent = (d: number) => ({ paddingLeft: `${d * 12 + 4}px` });
+  const indent = (d: number) => ({ paddingLeft: `${String(d * 12 + 4)}px` });
 
   return (
     <li data-testid={`artifacts-tree-node-${path}`}>
@@ -155,7 +155,7 @@ function FolderNode({
                     root={root}
                     path={joinPath(path, e.name)}
                     testId={`artifacts-tree-file-${joinPath(path, e.name)}`}
-                    style={{ paddingLeft: `${(depth + 1) * 12 + 24}px` }}
+                    style={{ paddingLeft: `${String((depth + 1) * 12 + 24)}px` }}
                     className="block w-full truncate py-0.5 text-left font-mono text-[11px] text-on-surface-variant hover:text-on-surface hover:underline"
                   >
                     {e.name}
@@ -173,7 +173,7 @@ function FolderNode({
 function FolderFileList({ root, path }: { root: string; path: string }) {
   const list = useFilesList(root, path);
   const files = (list.data?.entries ?? []).filter((e) => e.type === "file");
-  const header = `${(path || root).toUpperCase()} · ${files.length} FILE${files.length === 1 ? "" : "S"}`;
+  const header = `${(path || root).toUpperCase()} · ${String(files.length)} FILE${files.length === 1 ? "" : "S"}`;
 
   return (
     <div data-testid="artifacts-file-list" className="min-w-0 flex-1">

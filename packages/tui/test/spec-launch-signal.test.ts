@@ -42,7 +42,7 @@ else if (process.argv[2] === 'up') {
   const child = spawn(process.execPath, [
     "--import", "tsx",
     fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "launch-signal", "--no-color",
-    "--url", `http://127.0.0.1:${address.port}`,
+    "--url", `http://127.0.0.1:${String(address.port)}`,
   ], { env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
   const exit: Promise<{ code: number | null; signal: string | null }> = new Promise(resolve => child.once("exit", (code, signal) => resolve({ code, signal })));
   let output = "", errors = "";

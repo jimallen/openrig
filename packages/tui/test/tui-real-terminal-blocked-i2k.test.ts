@@ -34,19 +34,20 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
     let presses = 0;
     for (let unchanged = 0; unchanged < 2 && presses < seats * 4; presses++) {
       h.keys("down");
-      const next = await settled(h, `Down #${presses + 1}`);
+      const next = await settled(h, `Down #${String(presses + 1)}`);
       // The content pane only: the header's "last <time>" moves on its own.
       unchanged = content(next).join("\n") === content(screen).join("\n") ? unchanged + 1 : 0;
       screen = next;
       const marked = content(screen).filter((l) => l.includes("›"));
-      expect(marked.length, `Down #${presses + 1}: exactly one marker in the content pane\n${screen}`).toBe(1);
-      expect(marked[0], `Down #${presses + 1}: the marker is never in the scroll line\n${screen}`).not.toMatch(/scroll ↑/);
+      expect(marked.length, `Down #${String(presses + 1)}: exactly one marker in the content pane\n${screen}`).toBe(1);
+      expect(marked[0], `Down #${String(presses + 1)}: the marker is never in the scroll line\n${screen}`).not.toMatch(/scroll ↑/);
     }
     expect(presses, "the selection came to rest before the bound").toBeLessThan(seats * 4);
+    const last = `w${String(seats)}`;
     const seat = /· (w\d\d)\b/.exec(content(screen).find((l) => l.includes("›")) ?? "")?.[1];
-    expect(seat, `after Down x${presses} the marker rests on the last seat\n${screen}`).toBe(`w${seats}`);
+    expect(seat, `after Down x${String(presses)} the marker rests on the last seat\n${screen}`).toBe(last);
     h.keys("enter");
-    const opened = await h.waitForScreen(new RegExp(`agent crew\\.${seat}\\b`), SCREEN_MS, `the seat ${seat} opened`);
-    expect(opened).toMatch(new RegExp(`\\b${seat}\\b`));
+    const opened = await h.waitForScreen(new RegExp(`agent crew\\.${last}\\b`), SCREEN_MS, `the seat ${last} opened`);
+    expect(opened).toMatch(new RegExp(`\\b${last}\\b`));
   }, BLOCKED_ROW_MS);
 });

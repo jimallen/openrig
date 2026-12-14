@@ -27,7 +27,7 @@ it("classifies all nine daemon transport boundaries and has no outside direct fe
     ts.forEachChild(node, visit);
   };
   visit(client);
-  console.log(`TUI daemon route boundaries: ${counts.size} / ${expected.length}; page-read is the fetch wrapper`);
+  console.log(`TUI daemon route boundaries: ${String(counts.size)} / ${String(expected.length)}; page-read is the fetch wrapper`);
   expect([...counts.keys()].sort()).toEqual([...expected].sort());
   for (const name of expected) expect(counts.get(name), name).toEqual({ fetch: 1, classify: 1 });
   const direct: string[] = [];

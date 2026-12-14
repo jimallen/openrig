@@ -35,7 +35,7 @@ async function fetchList(skillId: string, path: string): Promise<SkillFilesListR
   const res = await fetch(
     `/api/skills/${encodeURIComponent(skillId)}/files/list?path=${encodeURIComponent(path)}`,
   );
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as SkillFilesListResponse;
 }
 
@@ -43,7 +43,7 @@ async function fetchRead(skillId: string, path: string): Promise<SkillFilesReadR
   const res = await fetch(
     `/api/skills/${encodeURIComponent(skillId)}/files/read?path=${encodeURIComponent(path)}`,
   );
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as SkillFilesReadResponse;
 }
 

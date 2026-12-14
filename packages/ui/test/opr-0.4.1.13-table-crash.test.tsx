@@ -121,7 +121,7 @@ describe("OPR.0.4.1.13 — table-view crash repro (malformed row + filter)", () 
     mockFetch.mockImplementation((url: string) => {
       if (url.includes("/api/rigs/summary")) {
         return Promise.resolve(new Response(JSON.stringify(
-          Array.from({ length: 6 }, (_, i) => ({ id: `rig-${i}`, name: i % 2 === 0 ? `rig-${i}` : null })),
+          Array.from({ length: 6 }, (_, i) => ({ id: `rig-${String(i)}`, name: i % 2 === 0 ? `rig-${String(i)}` : null })),
         )));
       }
       const m = /\/api\/rigs\/rig-(\d+)\/nodes/.exec(url);
@@ -132,7 +132,7 @@ describe("OPR.0.4.1.13 — table-view crash repro (malformed row + filter)", () 
             const bad = (idx + j) % 3 === 0;
             return bad
               ? { logicalId: null, runtime: null, sessionStatus: null, podNamespace: null, canonicalSessionName: null, contextUsage: null }
-              : { logicalId: `rig-${idx}.seat-${j}`, runtime: "codex", sessionStatus: "running", podNamespace: "p", canonicalSessionName: `s${j}@rig-${idx}`, startupStatus: "ready", contextUsage: null };
+              : { logicalId: `rig-${String(idx)}.seat-${String(j)}`, runtime: "codex", sessionStatus: "running", podNamespace: "p", canonicalSessionName: `s${String(j)}@rig-${String(idx)}`, startupStatus: "ready", contextUsage: null };
           }),
         )));
       }

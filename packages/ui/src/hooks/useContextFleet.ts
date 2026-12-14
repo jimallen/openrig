@@ -54,7 +54,7 @@ interface PsRig {
 
 async function fetchFleet(): Promise<FleetData> {
   const psRes = await fetch("/api/ps");
-  if (!psRes.ok) throw new Error(`HTTP ${psRes.status} from /api/ps`);
+  if (!psRes.ok) throw new Error(`HTTP ${String(psRes.status)} from /api/ps`);
   const rigs = (await psRes.json()) as PsRig[];
 
   const seats: FleetSeat[] = [];

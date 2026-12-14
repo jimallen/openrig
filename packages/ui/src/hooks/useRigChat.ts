@@ -14,7 +14,7 @@ export interface ChatMessage {
 
 async function fetchChatHistory(rigId: string): Promise<ChatMessage[]> {
   const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/chat/history?limit=50`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as ChatMessage[];
 }
 
@@ -24,7 +24,7 @@ async function sendChatMessage(rigId: string, body: string, sender: string): Pro
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sender, body }),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as ChatMessage;
 }
 

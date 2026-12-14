@@ -14,14 +14,14 @@ it("a directly launched TUI reads from its daemon with no token, a leftover vari
   let reads = 0;
   const tokened: string[] = [];
   const server = createServer((request, response) => {
-    if (request.headers.authorization !== undefined) tokened.push(`${request.method} ${request.url}`);
+    if (request.headers.authorization !== undefined) tokened.push(`${request.method ?? "?"} ${request.url ?? "?"}`);
     if (request.method === "GET") reads++;
     response.writeHead(200, { "content-type": "application/json" }).end("[]");
   });
   const claimedPort = await claimTestPort();
   await new Promise<void>((done) => server.listen(claimedPort, "127.0.0.1", done));
   const port = (server.address() as { port: number }).port;
-  const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${port}`, "--socket", join(root, "t.sock")], {
+  const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${String(port)}`, "--socket", join(root, "t.sock")], {
     cwd: root,
     env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: root, OPENRIG_TERMINAL_BEARER_TOKEN: "fixture-tui-leftover", NO_COLOR: "1" },
     stdio: ["pipe", "pipe", "pipe"],

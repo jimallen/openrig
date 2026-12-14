@@ -90,7 +90,7 @@ export const FLEET_QUERY_KEY = ["review", "fleet"] as const;
 
 async function fetchFleet(): Promise<ComposedFleet> {
   const res = await fetch("/api/review/fleet");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as ComposedFleet;
 }
 

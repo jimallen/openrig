@@ -31,7 +31,7 @@ function dispatch(button: number, action: Action, startupOpen = false) {
     perform, draw: vi.fn(), resolveMouseAction,
   };
   const handle = vm.runInNewContext(native + "\nhandleInput", context) as (events: ReturnType<typeof decodeInput>) => void;
-  handle(decodeInput(`\x1b[<${button};5;3M`));
+  handle(decodeInput(`\x1b[<${String(button)};5;3M`));
   return { perform, key };
 }
 

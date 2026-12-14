@@ -124,7 +124,7 @@ function persistStoredValue(key: string, value: unknown) {
 
 function createDraft(kind: "rig" | "agent", yaml: string, label?: string): SpecsDraft {
   return {
-    id: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    id: `${kind}-${String(Date.now())}-${Math.random().toString(36).slice(2, 8)}`,
     kind,
     label: label ?? (kind === "rig" ? "Untitled RigSpec" : "Untitled AgentSpec"),
     yaml,

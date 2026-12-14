@@ -86,7 +86,7 @@ export function HotPotatoEdge({
               className={crossRig ? "fill-outline hot-potato-packet-cross" : "fill-emerald-600 hot-potato-packet"}
             >
               <animateMotion
-                dur={`${packet.durationMs}ms`}
+                dur={`${String(packet.durationMs)}ms`}
                 path={edgePath}
                 fill="freeze"
                 calcMode="spline"

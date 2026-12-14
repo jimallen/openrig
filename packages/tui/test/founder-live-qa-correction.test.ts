@@ -16,19 +16,19 @@ interface SemanticLine { text: string; action?: Action; segs?: { text: string; t
 function missionSnapshot(count = 14): FleetSnapshot {
   const base = demoSnapshot();
   const scopeTemplate = base.scopes![0]!.slices[0]!;
-  const ids = Array.from({ length: count }, (_, i) => `OPR.0.5.9.${i + 1}`);
+  const ids = Array.from({ length: count }, (_, i) => `OPR.0.5.9.${String(i + 1)}`);
   const slices = ids.map((id, i) => ({
     ...scopeTemplate,
     id,
-    dirName: `${String(i + 1).padStart(2, "0")}-slice-${i + 1}`,
-    displayName: `Slice ${String(i + 1).padStart(2, "0")} — A deliberately descriptive terminal-native change ${i + 1}`,
+    dirName: `${String(i + 1).padStart(2, "0")}-slice-${String(i + 1)}`,
+    displayName: `Slice ${String(i + 1).padStart(2, "0")} — A deliberately descriptive terminal-native change ${String(i + 1)}`,
     status: i < 4 ? "done" : "active",
     proof: { paired: i < 4 ? 4 : 1, total: 4 },
   }));
   const q1 = ids.slice(0, 2).map((slice, i) => ({
-    qitem_id: `qitem-${i + 1}`,
+    qitem_id: `qitem-${String(i + 1)}`,
     slice,
-    seat: `dev-${i + 1}@rig`,
+    seat: `dev-${String(i + 1)}@rig`,
     activity: {
       activity: i === 0 ? "working" : "idle-at-prompt",
       needs_input: { count: i === 1 ? 1 : 0, reason: i === 1 ? "founder choice" : null },
@@ -63,7 +63,7 @@ function missionSnapshot(count = 14): FleetSnapshot {
         slice_id: slice,
         dir: slices[i]!.dirName,
         locked: { value: true, basis: "plan lock" },
-        built: i < 4 ? { candidate_sha: `candidate${i}`, basis: "candidate row" } : { candidate_sha: "INDETERMINATE", basis: "no candidate row" },
+        built: i < 4 ? { candidate_sha: `candidate${String(i)}`, basis: "candidate row" } : { candidate_sha: "INDETERMINATE", basis: "no candidate row" },
         reviewed: i < 4 ? { value: true, basis: "review receipt" } : { value: "INDETERMINATE", basis: "no reachable repo context" },
         folded: i < 4 ? { value: true, basis: "git" } : { value: "INDETERMINATE", basis: "no reachable repo context" },
         adopted: { value: false, basis: "daemon differs" },
@@ -107,18 +107,18 @@ describe("founder live-QA correction — mission dashboard", () => {
       const progress = lines.findIndex((line) => /\bPROGRESS\b/.test(line.text));
       const attention = lines.findIndex((line) => line.text.includes("NEEDS HUMAN"));
       const wave = lines.findIndex((line) => line.text.includes("WAVE production-system"));
-      expect(mission, `${cols}: identity/state`).toBe(0);
-      expect(now, `${cols}: NOW follows identity`).toBeGreaterThan(mission);
-      expect(next, `${cols}: NEXT follows NOW`).toBeGreaterThan(now);
-      expect(progress, `${cols}: PROGRESS follows NEXT`).toBeGreaterThan(next);
-      expect(attention, `${cols}: conditional attention`).toBeGreaterThan(progress);
+      expect(mission, `${String(cols)}: identity/state`).toBe(0);
+      expect(now, `${String(cols)}: NOW follows identity`).toBeGreaterThan(mission);
+      expect(next, `${String(cols)}: NEXT follows NOW`).toBeGreaterThan(now);
+      expect(progress, `${String(cols)}: PROGRESS follows NEXT`).toBeGreaterThan(next);
+      expect(attention, `${String(cols)}: conditional attention`).toBeGreaterThan(progress);
       expect(lines[attention]!.action).toEqual({ type: "execution-open", key: "slice:OPR.0.5.9.2" });
-      expect(wave, `${cols}: wave begins promptly`).toBeLessThan(cols === 84 ? 14 : 10);
+      expect(wave, `${String(cols)}: wave begins promptly`).toBeLessThan(cols === 84 ? 14 : 10);
       expect(body).not.toContain("declared in slice files");
       expect(body).not.toContain("live now:");
       if (cols === 84) expect(body).toContain("provenance · evidence gap");
       expectTokens(lines, ["accentBright", "bright", "ok", "warn", "dim", "chrome"]);
-      expect(lines.every((line) => line.text.length <= width), `${cols}: no content overflow`).toBe(true);
+      expect(lines.every((line) => line.text.length <= width), `${String(cols)}: no content overflow`).toBe(true);
     }
   });
 
@@ -132,18 +132,18 @@ describe("founder live-QA correction — mission dashboard", () => {
         .filter((action): action is Extract<Action, { type: "execution-open" }> => action?.type === "execution-open")
         .map((action) => action.key)
         .filter((key) => key.startsWith("slice:")));
-      expect(sliceTargets.size, `${cols}: every slice selectable`).toBe(14);
+      expect(sliceTargets.size, `${String(cols)}: every slice selectable`).toBe(14);
       expect(body).not.toMatch(/\+\d+ more|\d+ below|open all \d+ rows/);
 
       const view = openMission(snap);
       let screen = renderScreen(view.get(), snap, { cols, rows });
-      expect(screen.contentMaxOffset, `${cols}: long mission scrolls`).toBeGreaterThan(0);
+      expect(screen.contentMaxOffset, `${String(cols)}: long mission scrolls`).toBeGreaterThan(0);
       view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
       view.dispatch({ type: "content-scroll", delta: screen.contentMaxOffset });
       screen = renderScreen(view.get(), snap, { cols, rows });
-      expect(screen.lines.join("\n"), `${cols}: last slice reachable`).toContain("OPR.0.5.9.14");
+      expect(screen.lines.join("\n"), `${String(cols)}: last slice reachable`).toContain("OPR.0.5.9.14");
       const styled = stylizeLines(screen, createStyle("truecolor"));
-      styled.forEach((line, i) => expect(stripAnsi(line), `${cols}: strip line ${i}`).toBe(screen.lines[i]));
+      styled.forEach((line, i) => expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]));
       expect(stylizeLines(screen, createStyle("none"))).toEqual(screen.lines);
     }
   });
@@ -153,7 +153,7 @@ describe("founder live-QA correction — truthful explorer disclosures", () => {
   it("gives the disclosure cell precedence while the row label keeps its drill action", () => {
       const snap = missionSnapshot();
       for (const pulse of [false, true]) {
-        const view = createViewState({ instanceId: `disclosure-${pulse}`, getSnapshot: () => snap });
+        const view = createViewState({ instanceId: `disclosure-${String(pulse)}`, getSnapshot: () => snap });
       view.dispatch({ type: "jump", section: "scopes" });
       if (pulse) view.dispatch({ type: "tab", tab: "pulse" });
       let screen = renderScreen(view.get(), snap, { cols: 120, rows: 34 });
@@ -161,17 +161,17 @@ describe("founder live-QA correction — truthful explorer disclosures", () => {
       const line = screen.lines[rowIndex]!;
       const glyphX = line.indexOf("›") + 1;
       const labelX = line.indexOf("release-0.5.9") + 1;
-      expect(hitAt(screen, glyphX, rowIndex + 1)?.action, `${pulse}: glyph`).toEqual({ type: "toggle-expand", key: "scopes-mission:release-0.5.9" });
-      expect(hitAt(screen, labelX, rowIndex + 1)?.action, `${pulse}: label`).toEqual({ type: "scopes-mission-open", mission: "release-0.5.9" });
+      expect(hitAt(screen, glyphX, rowIndex + 1)?.action, `${String(pulse)}: glyph`).toEqual({ type: "toggle-expand", key: "scopes-mission:release-0.5.9" });
+      expect(hitAt(screen, labelX, rowIndex + 1)?.action, `${String(pulse)}: label`).toEqual({ type: "scopes-mission-open", mission: "release-0.5.9" });
       view.dispatch(hitAt(screen, glyphX, rowIndex + 1)!.action);
-      expect(view.get().scopesMission, `${pulse}: glyph preserves content selection`).toBeNull();
+      expect(view.get().scopesMission, `${String(pulse)}: glyph preserves content selection`).toBeNull();
       expect(view.get().expanded).toContain("scopes-mission:release-0.5.9");
       screen = renderScreen(view.get(), snap, { cols: 120, rows: 34 });
       expect(screen.lines.join("\n")).toContain("01-slice-1");
       const openRow = screen.explorerRows.find((row) => row.key === "scopes-mission:release-0.5.9")!;
       view.dispatch(openRow.disclosureAction!);
       expect(view.get().expanded).not.toContain("scopes-mission:release-0.5.9");
-      expect(view.get().scopesMission, `${pulse}: closing disclosure preserves content selection`).toBeNull();
+      expect(view.get().scopesMission, `${String(pulse)}: closing disclosure preserves content selection`).toBeNull();
       view.dispatch(openRow.action);
       expect(view.get().scopesMission).toBe("release-0.5.9");
       expect(view.get().expanded).toContain("scopes-mission:release-0.5.9");
@@ -413,7 +413,7 @@ describe("founder live-QA correction — slice information architecture", () => 
       expect(intent).toBeGreaterThan(0);
       expect(requirements).toBeGreaterThan(intent);
       expect(proof).toBeGreaterThan(requirements);
-      expect(lines.every((line) => line.text.length <= width), `${cols}: no overflow`).toBe(true);
+      expect(lines.every((line) => line.text.length <= width), `${String(cols)}: no overflow`).toBe(true);
       expectTokens(lines, ["accentBright", "bright", "ok", "warn", "dim", "chrome"]);
       expect(body).not.toContain("C1 drop ·");
       expect(body).not.toMatch(/── .* ── .* ──/);
@@ -446,7 +446,7 @@ describe("founder live-QA correction — slice information architecture", () => 
       expect(screen.lines.join("\n")).toContain("OWNERSHIP");
       expect(screen.lines.join("\n")).toContain("EVIDENCE · declared spec");
       const styled = stylizeLines(screen, createStyle("truecolor"));
-      styled.forEach((line, i) => expect(stripAnsi(line), `${cols}: strip line ${i}`).toBe(screen.lines[i]));
+      styled.forEach((line, i) => expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]));
       expect(stylizeLines(screen, createStyle("none"))).toEqual(screen.lines);
       if (screen.contentMaxOffset > 0) {
         view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
@@ -458,12 +458,12 @@ describe("founder live-QA correction — slice information architecture", () => 
         }
       }
       const reachable = seen.join("\n");
-      expect(reachable, `${cols}: operational ownership reachable`).toContain("OWNERSHIP");
-      expect(reachable, `${cols}: authored intent reachable`).toContain("── INTENT ");
-      expect(reachable, `${cols}: authored proof reachable`).toContain("── PROOF ·");
-      expect(reachable, `${cols}: provenance reachable`).toContain("SOURCES");
-      expect(reachable, `${cols}: evidence start reachable`).toContain("focused-independent");
-      expect(reachable, `${cols}: evidence end reachable`).toContain("ame.md");
+      expect(reachable, `${String(cols)}: operational ownership reachable`).toContain("OWNERSHIP");
+      expect(reachable, `${String(cols)}: authored intent reachable`).toContain("── INTENT ");
+      expect(reachable, `${String(cols)}: authored proof reachable`).toContain("── PROOF ·");
+      expect(reachable, `${String(cols)}: provenance reachable`).toContain("SOURCES");
+      expect(reachable, `${String(cols)}: evidence start reachable`).toContain("focused-independent");
+      expect(reachable, `${String(cols)}: evidence end reachable`).toContain("ame.md");
     }
   });
 

@@ -62,7 +62,7 @@ export function connectionsLines(snap: FleetSnapshot, width: number, timeZone: s
   const c = snap.connections;
   const h = snap.controlPlane;
   const lines: ContentLine[] = [{ text: "Connections · this daemon's instance" },
-    ...(c ? [{ text: `  Slack: ${c.state} · humans: ${c.registry.state === "available" ? c.humans.length : "unknown"} · Next: ${c.nextAction}` }] : []),
+    ...(c ? [{ text: `  Slack: ${c.state} · humans: ${String(c.registry.state === "available" ? c.humans.length : "unknown")} · Next: ${c.nextAction}` }] : []),
     { text: "  Passive view · refresh sends nothing · back returns to work" },
     sectionRule("Running control plane", width),
     fieldLine({ label: "daemon", value: h ? `${h.status ?? "unknown"} · ${h.semver ?? "version unstamped"} · ${h.commit ?? "commit unstamped"}${h.dirty === true ? " · dirty" : ""}` : "unavailable — check rig status" }),
@@ -73,7 +73,7 @@ export function connectionsLines(snap: FleetSnapshot, width: number, timeZone: s
   if (!c) return wrapDetailLines([...lines, { text: "" }, { text: "  Connections unavailable — the daemon could not serve this view." },
     { text: "  Next: rig status; rig --version; rig daemon logs" },
     { text: "  An older daemon may not support Connections. No readiness inferred." }], width);
-  lines.push(fieldLine({ label: "process", value: `PID ${c.pid} · home ${c.home ?? "unreported"}` }),
+  lines.push(fieldLine({ label: "process", value: `PID ${String(c.pid)} · home ${c.home ?? "unreported"}` }),
     fieldLine({ label: "observed", value: displayTime(c.observedAt, timeZone) }),
     sectionRule("Instance settings · resolved values", width));
   lines.push(fieldLine({ label: "settings", value: c.settingsSource ?? "source unavailable" }));

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { createViewState } from "../src/state.js";
 import { parseCommand } from "../src/grammar.js";
 import { renderScreen } from "../src/render.js";
@@ -41,10 +41,12 @@ function underCommandBar(screen: Screen): string {
 
 describe("a command error is shown where the operator is looking, in full, at every width (workspaces-eay)", () => {
   for (const [cols, rows] of [[80, 24], [120, 40]] as const) {
-    it(`${cols}x${rows}: after a long breadcrumb, the error stands in full under the command bar`, () => {
+    it(`${String(cols)}x${String(rows)}: after a long breadcrumb, the error stands in full under the command bar`, () => {
       const { store, snap } = erred("agent nosuch");
       const screen = renderScreen(store.get(), snap, { cols, rows });
-      expect(underCommandBar(screen)).toBe(`✗ ${store.get().lastError}`);
+      const { lastError } = store.get();
+      assert(lastError, "positive control: the command was refused");
+      expect(underCommandBar(screen)).toBe(`✗ ${lastError}`);
       expect(store.get().lastError).toBe('no such agent "nosuch"');
     });
   }

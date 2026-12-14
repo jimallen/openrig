@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { afterAll, expect, it } from "vitest";
 import net from "node:net";
 import fs from "node:fs";
@@ -62,7 +63,8 @@ it("recovers the owned stale socket of a killed launcher", async () => {
     expect(await query(path)).toMatchObject({ instanceId: "recovered" });
     // A dead reservation owner alone does not make a live endpoint stale.
     const replacement = fs.lstatSync(path);
-    fs.writeFileSync(`${path}.recovery.lock`, `${child.pid}\n`);
+    assert(child.pid !== undefined, "the child started");
+    fs.writeFileSync(`${path}.recovery.lock`, `${String(child.pid)}\n`);
     await expect(createControlSocket({ socketPath: path, view: createViewState({ instanceId: "late" }) }))
       .rejects.toMatchObject({ code: "EADDRINUSE" });
     expect(fs.lstatSync(path).ino).toBe(replacement.ino);
@@ -76,7 +78,7 @@ it("recovers the owned stale socket of a killed launcher", async () => {
 });
 
 
-it.each(["existing reservation", `${process.pid}\n`])("reports an active or unidentifiable recovery reservation without changing its live socket (%j)", async (metadata) => {
+it.each(["existing reservation", `${String(process.pid)}\n`])("reports an active or unidentifiable recovery reservation without changing its live socket (%j)", async (metadata) => {
   const path = socketPath("reserved");
   const reservation = `${path}.recovery.lock`;
   const first = await createControlSocket({ socketPath: path, view: createViewState({ instanceId: "reserved-owner" }) });
@@ -98,7 +100,7 @@ it.each(["existing reservation", `${process.pid}\n`])("reports an active or unid
 
 
 it("binds an independent endpoint within the byte cap in a long runtime directory", async () => {
-  const suffixBytes = Buffer.byteLength(`-${process.pid}-12345678.sock`);
+  const suffixBytes = Buffer.byteLength(`-${String(process.pid)}-12345678.sock`);
   const directoryBytes = MAX_SOCKET_PATH_BYTES - Buffer.byteLength(socketRoot + path.sep) - suffixBytes - 2;
   expect(directoryBytes).toBeGreaterThan(0);
   const directory = path.join(socketRoot, "x".repeat(directoryBytes));
@@ -113,7 +115,7 @@ it("binds an independent endpoint within the byte cap in a long runtime director
     expect(path.dirname(second.path)).toBe(directory);
     expect(second.path).not.toBe(configured);
     expect(Buffer.byteLength(second.path)).toBeLessThanOrEqual(MAX_SOCKET_PATH_BYTES);
-    expect(path.basename(second.path)).toContain(`-${process.pid}-`);
+    expect(path.basename(second.path)).toContain(`-${String(process.pid)}-`);
     expect(await query(configured)).toMatchObject({ instanceId: "long-owner" });
     expect(await query(second.path)).toMatchObject({ instanceId: "long-second" });
   } finally { await second?.close(); await first.close(); }

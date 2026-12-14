@@ -517,7 +517,7 @@ export function Feed(): JSX.Element {
       )}
       {pendingUndo !== null ? (
         <UndoToast
-          key={pendingUndo.kind === "seq" ? `seq-${pendingUndo.seq}` : `id-${pendingUndo.id}`}
+          key={pendingUndo.kind === "seq" ? `seq-${String(pendingUndo.seq)}` : `id-${pendingUndo.id}`}
           label="Card dismissed"
           onUndo={handleUndo}
           onExpire={handleUndoExpire}

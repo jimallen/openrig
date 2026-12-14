@@ -14,7 +14,7 @@ describe("activity stream header deadline", () => {
     const server = createServer((_req, res) => { res.on("close", () => { closed = true; }); });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const address = server.address() as { port: number };
-    const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${address.port}` });
+    const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${String(address.port)}` });
     let guard: ReturnType<typeof setTimeout> | undefined;
     try {
       await expect(Promise.race([
@@ -37,7 +37,7 @@ describe("activity stream header deadline", () => {
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const address = server.address() as { port: number };
-    const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${address.port}` });
+    const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${String(address.port)}` });
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
       const response = await client.openFleetEvents(null);
@@ -71,7 +71,7 @@ describe("temporary activity stream opening failures", () => {
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const address = server.address() as { port: number };
-    const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${address.port}` });
+    const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${String(address.port)}` });
     const statuses: string[] = [];
     let received = false;
     const sub = subscribeEventStream({ translate: notice,
@@ -83,7 +83,7 @@ describe("temporary activity stream opening failures", () => {
     try {
       const bound = waitBound(6_500);
       while (!received) {
-        if (bound.expired()) throw waitTimedOut(`the reconnected stream delivered no event (calls ${calls}, statuses ${statuses.join(",")})`, bound);
+        if (bound.expired()) throw waitTimedOut(`the reconnected stream delivered no event (calls ${String(calls)}, statuses ${statuses.join(",")})`, bound);
         await delay(10);
       }
       expect(calls).toBe(2);

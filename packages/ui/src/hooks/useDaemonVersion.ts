@@ -15,7 +15,7 @@ export interface DaemonVersionPayload {
 
 async function fetchDaemonVersion(): Promise<DaemonVersionPayload> {
   const res = await fetch("/api/health-summary/version");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as DaemonVersionPayload;
 }
 

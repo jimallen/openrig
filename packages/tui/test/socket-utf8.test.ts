@@ -37,7 +37,7 @@ describe("control socket UTF-8 stream", () => {
       try {
         for (let split = Buffer.byteLength("/") + 1; split < command.length - 1; split++) {
           const reply = JSON.parse(await sendSplit(control.path, command, split)) as { filter?: string };
-          expect(reply.filter, `split byte ${split}`).toBe(text);
+          expect(reply.filter, `split byte ${String(split)}`).toBe(text);
           expect(view.get().filter).toBe(text);
         }
       } finally {

@@ -35,7 +35,7 @@ function ageCell(snap: FleetSnapshot, width: number): string {
 
 describe("workspaces-mx3: the health table's AGE is how long the finding has stood", () => {
   for (const width of [55, 89, 167]) {
-    it(`RED: at content width ${width}, a finding that started 10 minutes before evaluation with 1 s old evidence reads 10m`, () => {
+    it(`RED: at content width ${String(width)}, a finding that started 10 minutes before evaluation with 1 s old evidence reads 10m`, () => {
       expect(ageCell(finding("2026-11-20T06:04:53.000Z"), width)).toBe("10m");
     });
   }

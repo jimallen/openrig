@@ -66,7 +66,7 @@ async function fetchAgentImages(): Promise<AgentImageEntry[]> {
   const res = await fetch("/api/agent-images/library");
   if (!res.ok) {
     if (res.status === 503) return [];
-    throw new Error(`HTTP ${res.status}`);
+    throw new Error(`HTTP ${String(res.status)}`);
   }
   const body: unknown = await res.json().catch(() => null);
   return Array.isArray(body) ? (body as AgentImageEntry[]) : [];
@@ -82,7 +82,7 @@ export function useAgentImageLibrary(): UseQueryResult<AgentImageEntry[], Error>
 
 async function fetchAgentImagePreview(id: string): Promise<AgentImagePreview> {
   const res = await fetch(`/api/agent-images/library/${encodeURIComponent(id)}/preview`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as AgentImagePreview;
 }
 
@@ -113,7 +113,7 @@ export function useAgentImagePin(): UseMutationResult<AgentImagePinResult, Error
     mutationFn: async (input: AgentImagePinRequest) => {
       const verb = input.pin ? "pin" : "unpin";
       const res = await fetch(`/api/agent-images/library/${encodeURIComponent(input.id)}/${verb}`, { method: "POST" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
       return res.json() as Promise<AgentImagePinResult>;
     },
     onSuccess: () => {

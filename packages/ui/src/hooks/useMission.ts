@@ -64,7 +64,7 @@ async function fetchMission(missionId: string, hostId: string): Promise<MissionD
       error: "mission_not_found",
     };
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as MissionDataResponse;
 }
 

@@ -149,12 +149,12 @@ function ageLabel(iso: string | null | undefined, nowMs: number): string {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return "";
   const sec = Math.max(0, Math.floor((nowMs - t) / 1000));
-  if (sec < 60) return `${sec}s`;
+  if (sec < 60) return `${String(sec)}s`;
   const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m`;
+  if (min < 60) return `${String(min)}m`;
   const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}h`;
-  return `${Math.floor(hr / 24)}d`;
+  if (hr < 24) return `${String(hr)}h`;
+  return `${String(Math.floor(hr / 24))}d`;
 }
 
 /** First non-empty line of a body, trimmed — the NEEDS-YOU subject fallback. */
@@ -276,7 +276,7 @@ function parkedRows(
         glyph: "◌",
         token: "warn",
         subject: verdict.session,
-        claim: ` · ${idleText}, ${verdict.openCount} open ${verdict.openCount === 1 ? "obligation" : "obligations"}${verdict.unhealthyHeldCount > 0 ? `, ${verdict.unhealthyHeldCount} held without a working wake` : ""}, none in progress`,
+        claim: ` · ${idleText}, ${String(verdict.openCount)} open ${verdict.openCount === 1 ? "obligation" : "obligations"}${verdict.unhealthyHeldCount > 0 ? `, ${String(verdict.unhealthyHeldCount)} held without a working wake` : ""}, none in progress`,
         meta: " → enter: transcript check",
       });
     }

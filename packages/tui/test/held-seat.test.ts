@@ -84,7 +84,7 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
   it("the rig table: a held seat reads ◐ held; a failed or blocked launch, a stop on purpose and a missing session keep theirs", async () => {
     const { lines } = await viewed([host, rig]);
     const cell = (name: string) => lines.map(pane).map((l) => new RegExp(`([✕◐○?·●⚑]) ${name}\\b.*?\\b(held|failed|blocked|stopped|detached|unknown|needs you)\\b`).exec(l)).find(Boolean);
-    expect(SEATS.map(([id]) => { const m = cell(short(id)); return m ? `${m[1]} ${m[2]}` : undefined; }), lines.join("\n"))
+    expect(SEATS.map(([id]) => { const m = cell(short(id)); return m?.slice(1, 3).join(" "); }), lines.join("\n"))
       .toEqual(SEATS.map(([, , mark, word]) => `${mark} ${word}`));
   });
 

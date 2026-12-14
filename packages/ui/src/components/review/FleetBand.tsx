@@ -71,7 +71,7 @@ export function FleetBand(): JSX.Element | null {
         <span className="text-amber-700">▲ {data.rollup.exceptionCount}</span>
         <span className="text-on-surface-variant">
           {data.rollup.hostCount} hosts
-          {data.rollup.unreachableCount > 0 ? ` · ${data.rollup.unreachableCount} unreachable` : ""}
+          {data.rollup.unreachableCount > 0 ? ` · ${String(data.rollup.unreachableCount)} unreachable` : ""}
         </span>
       </span>
       {data.registryError ? (

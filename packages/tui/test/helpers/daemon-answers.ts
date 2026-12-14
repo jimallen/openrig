@@ -41,7 +41,7 @@ export function checkDaemonAnswers(answers: unknown): ReadonlyMap<string, Daemon
     const { status, body, contentType } = a;
     if (typeof status !== "number" || !Number.isInteger(status) || status < 100 || status > 599) refuse(`${route}: status ${JSON.stringify(status)} is not an HTTP status`);
     if (typeof body !== "string") return refuse(`${route}: the body is not text`);
-    if (Buffer.byteLength(body) > ANSWER_BODY_MAX_BYTES) refuse(`${route}: the body is over ${ANSWER_BODY_MAX_BYTES} bytes`);
+    if (Buffer.byteLength(body) > ANSWER_BODY_MAX_BYTES) refuse(`${route}: the body is over ${String(ANSWER_BODY_MAX_BYTES)} bytes`);
     if (contentType !== undefined && (typeof contentType !== "string" || contentType === "" || /[\r\n]/.test(contentType))) refuse(`${route}: contentType is not one line of text`);
     out.set(route, { status: status as number, body, ...(typeof contentType === "string" ? { contentType } : {}) });
   }
@@ -99,7 +99,7 @@ export async function startDaemonAnswerServer(answers: ReadonlyMap<string, Daemo
   const { port } = server.address() as AddressInfo;
   let closed: Promise<void> | null = null;
   return {
-    url: `http://127.0.0.1:${port}`,
+    url: `http://127.0.0.1:${String(port)}`,
     served: (route) => counts.get(route) ?? 0,
     forwarded: (route) => passed.get(route) ?? 0,
     total: () => [...counts.values(), ...passed.values()].reduce((sum, count) => sum + count, 0),

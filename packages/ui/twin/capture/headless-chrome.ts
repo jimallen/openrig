@@ -30,7 +30,7 @@ export function fileUrl(absPath: string): string {
 export function buildChromeScreenshotArgs(input: ChromeScreenshotInput): string[] {
   const args = ["--headless=new", "--window-size=1440,900"];
   if (typeof input.virtualTimeBudgetMs === "number" && input.virtualTimeBudgetMs > 0) {
-    args.push(`--virtual-time-budget=${input.virtualTimeBudgetMs}`);
+    args.push(`--virtual-time-budget=${String(input.virtualTimeBudgetMs)}`);
   }
   args.push(`--screenshot=${input.pngPath}`, input.url);
   return args;
@@ -63,7 +63,7 @@ export function classifyCaptureResult(r: CaptureResultInput): CaptureVerdict {
   }
   if (r.status !== 0) {
     const sig = r.signal ? ` (signal ${r.signal})` : "";
-    return { ok: false, reason: `chrome exited with status ${r.status ?? "null"}${sig}` };
+    return { ok: false, reason: `chrome exited with status ${String(r.status ?? "null")}${sig}` };
   }
   if (!r.pngExists) {
     return { ok: false, reason: "chrome exited 0 but no screenshot was written" };

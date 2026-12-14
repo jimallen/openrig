@@ -28,7 +28,7 @@ function boldText(styled: string): string {
         continue;
       }
     }
-    if (bold) out += styled[i];
+    if (bold) out += styled.charAt(i);
     i += 1;
   }
   return out;
@@ -415,7 +415,7 @@ describe("PULSE view increment 3 — Lanes LIVE (NOW / JUST FINISHED / UP NEXT +
   });
 
   it("UP NEXT: pending in the SERVED order (verbatim — no client priority synthesis); beyond the cap shows a '…' overflow row with the TRUE total count", () => {
-    const pend = Array.from({ length: 6 }, (_, i) => attn({ qitemId: `p${i}`, state: "pending", summary: `pending item ${i}`, claimedAt: null }));
+    const pend = Array.from({ length: 6 }, (_, i) => attn({ qitemId: `p${String(i)}`, state: "pending", summary: `pending item ${String(i)}`, claimedAt: null }));
     const un = buildPulseModel(liveSnap({ pending: pend }), NOW).lanes[2];
     expect(un.label).toBe("UP NEXT");
     expect(un.count).toBe(6); // TRUE total (honesty floor — header is the referent total)
@@ -546,7 +546,7 @@ describe("PULSE view increment 4 — compact-seat lane form + drill-in actions",
   });
 
   it("UP NEXT rows drill to the DESTINED seat; the '…' overflow marker carries NO action (not an entity → not selectable)", () => {
-    const pend = Array.from({ length: 6 }, (_, i) => attn({ qitemId: `p${i}`, state: "pending", destinationSession: "dev50-qa@openrig-build", summary: `item ${i}`, claimedAt: null }));
+    const pend = Array.from({ length: 6 }, (_, i) => attn({ qitemId: `p${String(i)}`, state: "pending", destinationSession: "dev50-qa@openrig-build", summary: `item ${String(i)}`, claimedAt: null }));
     const un = buildPulseModel(liveSnap({ pending: pend }), NOW).lanes[2];
     expect(un.rows[0]!.action).toEqual({ type: "drill", resource: "agent", name: "dev50.qa", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
     expect(un.rows[4]!.label).toBe("…");

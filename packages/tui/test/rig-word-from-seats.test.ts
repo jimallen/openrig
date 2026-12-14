@@ -186,7 +186,7 @@ describe("a rig whose seats a view does not load reads 'attention' (workspaces-y
       ["dev-refused@blocked-rig", ["blocked", "attention", "attention"]],
     ] as const) {
       const { snap, loaded } = await asViewed({ section: "connections", drill: [], inbound });
-      expect(Object.keys(RIGS).map(loaded), `control, inbound ${inbound}`).toEqual(Object.keys(RIGS).map((name) => inbound?.endsWith(`@${name}`) ?? false));
+      expect(Object.keys(RIGS).map(loaded), `control, inbound ${String(inbound)}`).toEqual(Object.keys(RIGS).map((name) => inbound?.endsWith(`@${name}`) ?? false));
       expect(snap.connections?.configuration?.inboundDestination ?? null, "control: the reading is the one served").toBe(inbound);
       const text = connectionsLines(snap, 160).map((l) => l.text).join("\n");
       expect(Object.keys(RIGS).map((name) => new RegExp(`${name} · observed ([a-z ]+) ·`).exec(text)?.[1]), text).toEqual([...expected]);

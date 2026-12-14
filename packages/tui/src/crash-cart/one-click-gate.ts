@@ -29,7 +29,7 @@ export interface OneClickGate {
  *  (fresh-prime or skip). It NAMES the deltas (R7: no silent resume→fresh downgrade) and describes the
  *  decision that follows; it never promises an action the restore doesn't request. */
 export function restoreConfirmMessage(deltas: OneClickDelta[]): string {
-  const names = deltas.map((d) => `${d.rigName} (${d.nonResumable}/${d.seatCount})`).join(", ");
+  const names = deltas.map((d) => `${d.rigName} (${String(d.nonResumable)}/${String(d.seatCount)})`).join(", ");
   return `⏎ RESTORE: ${names} have seats that can't resume — they'll need a decision (fresh-prime or skip) in the triage list. Press ⏎ to proceed, Esc to cancel.`;
 }
 

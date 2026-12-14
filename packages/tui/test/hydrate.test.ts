@@ -396,8 +396,8 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     const items = [
       { source: "agent", identity: "q-high", summary: "HIGH HUMAN APPROVAL", leg: "human-routed", where: "human@kernel", priority: "high", destinationSession: "human@kernel", derived: null, hostId: "local" },
       ...Array.from({ length: 30 }, (_, index) => ({
-        source: "derived", identity: `normal-${index}@rig|stuck|${index}`, summary: `normal exception ${index}`, leg: "stuck", where: "rig", priority: "normal",
-        derived: { kind: "stuck", evidence: `normal evidence ${index}` }, hostId: "local",
+        source: "derived", identity: `normal-${String(index)}@rig|stuck|${String(index)}`, summary: `normal exception ${String(index)}`, leg: "stuck", where: "rig", priority: "normal",
+        derived: { kind: "stuck", evidence: `normal evidence ${String(index)}` }, hostId: "local",
       })),
     ];
     const snap = await hydrateSnapshot(fixtureClient({}, {
@@ -613,8 +613,8 @@ describe("footer stream tail via the bounded latest-active projection", () => {
   }
 
   const item = (n: number) => ({
-    streamItemId: `si-${n}`, tsEmitted: `2026-08-03T07:${String(n % 60).padStart(2, "0")}:00.000Z`,
-    streamSortKey: `k${String(n).padStart(4, "0")}`, sourceSession: "qa@rig", body: `item-${n}`,
+    streamItemId: `si-${String(n)}`, tsEmitted: `2026-08-03T07:${String(n % 60).padStart(2, "0")}:00.000Z`,
+    streamSortKey: `k${String(n).padStart(4, "0")}`, sourceSession: "qa@rig", body: `item-${String(n)}`,
     format: "text", hintType: null, hintUrgency: null, hintDestination: null, hintTags: null, interrupt: false, archivedAt: null,
   });
 
@@ -764,12 +764,12 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
       const lines = renderScreen(view.get(), snap, { cols, rows: 34 }).lines;
       const launch = lines.find((line) => /\blaunch\s/.test(line)) ?? "";
       const input = lines.find((line) => /\binput\s/.test(line)) ?? "";
-      expect(launch, `${cols} cols`).toMatch(/\bblocked\b/);
-      expect(launch, `${cols} cols`).not.toContain("needs you");
-      expect(input, `${cols} cols`).toContain("needs you");
+      expect(launch, `${String(cols)} cols`).toMatch(/\bblocked\b/);
+      expect(launch, `${String(cols)} cols`).not.toContain("needs you");
+      expect(input, `${String(cols)} cols`).toContain("needs you");
       const held = lines.find((line) => /\bheld\s/.test(line)) ?? "";
-      expect(held, `${cols} cols`).toMatch(/\bblocked\b/);
-      expect(held, `${cols} cols`).not.toContain("needs you");
+      expect(held, `${String(cols)} cols`).toMatch(/\bblocked\b/);
+      expect(held, `${String(cols)} cols`).not.toContain("needs you");
     }
   });
 
@@ -850,11 +850,11 @@ describe("a running seat whose activity is unknown reads unknown, never idle (wo
       const lines = renderScreen(view.get(), snap, { cols, rows: 34 }).lines;
       for (const name of ["nohook", "unread"]) {
         const row = lines.find((line) => new RegExp(`\\b${name}\\s`).test(line)) ?? "";
-        expect(row, `${name} at ${cols} cols`).toMatch(/\bunknown\b/);
-        expect(row, `${name} at ${cols} cols`).not.toMatch(/\bidle\b/);
+        expect(row, `${name} at ${String(cols)} cols`).toMatch(/\bunknown\b/);
+        expect(row, `${name} at ${String(cols)} cols`).not.toMatch(/\bidle\b/);
       }
       const quiet = lines.find((line) => /\bquiet\s/.test(line)) ?? "";
-      expect(quiet, `quiet at ${cols} cols`).toMatch(/\bidle\b/);
+      expect(quiet, `quiet at ${String(cols)} cols`).toMatch(/\bidle\b/);
     }
   });
 
@@ -895,9 +895,9 @@ describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)"
     for (const cols of [140, 100, 84]) {
       const lines = renderScreen(view.get(), snap, { cols, rows: 34 }).lines;
       const halted = lines.find((line) => /\bhalted\s/.test(line)) ?? "";
-      expect(halted, `${cols} cols`).toMatch(/○ halted\b.*\bstopped\b/);
-      expect(halted, `${cols} cols`).not.toMatch(/\bunknown\b|\bdetached\b/);
-      expect(lines.find((line) => /\bgone\s/.test(line)) ?? "", `${cols} cols`).toMatch(/\? gone\b.*\bunknown\b/);
+      expect(halted, `${String(cols)} cols`).toMatch(/○ halted\b.*\bstopped\b/);
+      expect(halted, `${String(cols)} cols`).not.toMatch(/\bunknown\b|\bdetached\b/);
+      expect(lines.find((line) => /\bgone\s/.test(line)) ?? "", `${String(cols)} cols`).toMatch(/\? gone\b.*\bunknown\b/);
     }
     view.dispatch({ type: "drill", resource: "agent", name: "dev.halted", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
     expect(renderScreen(view.get(), snap, { cols: 120, rows: 40 }).lines.join("\n")).toContain("agent dev.halted · ○ stopped");
@@ -940,8 +940,8 @@ describe("the summaries count seats of unknown activity apart from those needing
     const snap = await mixSnap(true);
     for (const cols of [140, 100, 84]) {
       const { rig, host } = summaries(snap, cols);
-      expect(rig, `rig at ${cols}`).toContain("4 seats · 1 working · 1 needs attention · 1 unknown · ");
-      expect(host, `host at ${cols}`).toContain("4 seats · 1 working · 1 needs attention · 1 unknown · ");
+      expect(rig, `rig at ${String(cols)}`).toContain("4 seats · 1 working · 1 needs attention · 1 unknown · ");
+      expect(host, `host at ${String(cols)}`).toContain("4 seats · 1 working · 1 needs attention · 1 unknown · ");
     }
   });
 

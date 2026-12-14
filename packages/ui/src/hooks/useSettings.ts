@@ -69,7 +69,7 @@ async function fetchSettings(): Promise<SettingsResponse> {
   const res = await fetch("/api/config");
   if (!res.ok) {
     const body = await res.json().catch(() => ({})) as { error?: string };
-    throw new Error(body.error ?? `HTTP ${res.status}`);
+    throw new Error(body.error ?? `HTTP ${String(res.status)}`);
   }
   return (await res.json()) as SettingsResponse;
 }
@@ -112,7 +112,7 @@ export function useSetSetting(): UseMutationResult<SettingChangeResult, Error, S
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+        throw new Error(body.error ?? `HTTP ${String(res.status)}`);
       }
       return res.json() as Promise<SettingChangeResult>;
     },
@@ -129,7 +129,7 @@ export function useResetSetting(): UseMutationResult<SettingChangeResult, Error,
       const res = await fetch(`/api/config/${encodeURIComponent(key)}`, { method: "DELETE" });
       if (!res.ok) {
         const body = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+        throw new Error(body.error ?? `HTTP ${String(res.status)}`);
       }
       return res.json() as Promise<SettingChangeResult>;
     },
@@ -158,7 +158,7 @@ export function useInitWorkspace(): UseMutationResult<InitWorkspaceResponse, Err
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+        throw new Error(body.error ?? `HTTP ${String(res.status)}`);
       }
       return res.json() as Promise<InitWorkspaceResponse>;
     },

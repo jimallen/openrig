@@ -11,7 +11,7 @@ export const INSTANCE_ID_MAX_BYTES = 128;
 /** Why `instanceId` is too long to be an instance id, or null when it fits. */
 export function instanceIdProblem(instanceId: string): string | null {
   const bytes = utf8Bytes(instanceId);
-  if (bytes > INSTANCE_ID_MAX_BYTES) return `the instance id is ${bytes} bytes; the limit is ${INSTANCE_ID_MAX_BYTES} bytes (UTF-8)`;
+  if (bytes > INSTANCE_ID_MAX_BYTES) return `the instance id is ${String(bytes)} bytes; the limit is ${String(INSTANCE_ID_MAX_BYTES)} bytes (UTF-8)`;
   return null;
 }
 

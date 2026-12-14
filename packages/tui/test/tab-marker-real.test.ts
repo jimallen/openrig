@@ -34,7 +34,7 @@ describe.skipIf(!canRunTuiHarness())("the tab row's selection marker in a real t
   afterEach(async () => { await stopHarnesses(started.splice(0)); }, (STOP_MS + 5_000) * MAX_LOAD_SCALE);
 
   for (const { cols, rows } of SIZES) {
-    it(`${cols}x${rows}: Right, Down, Down walk TABLE, RECENT, OVERVIEW with every bracket intact`, async () => {
+    it(`${String(cols)}x${String(rows)}: Right, Down, Down walk TABLE, RECENT, OVERVIEW with every bracket intact`, async () => {
       const h = await startTuiHarness({ cols, rows, topology: "topo-stub-baton" });
       started.push(h);
       await h.waitForScreen(/▦ scn-baton/, SCREEN_MS, "the fixture rig in the Explorer");

@@ -36,7 +36,7 @@ const DOWN = "\x1b[B";
 
 function scrollableSpecSnapshot(): FleetSnapshot {
   const longDescription = Array.from({ length: 40 }, (_, i) =>
-    `paragraph ${i}: this agent guidance body is deliberately long so the detail overflows a small viewport`,
+    `paragraph ${String(i)}: this agent guidance body is deliberately long so the detail overflows a small viewport`,
   ).join(" ");
   return {
     ...emptySnapshot(),

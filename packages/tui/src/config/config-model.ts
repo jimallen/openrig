@@ -121,10 +121,10 @@ export function configValue(entry: ConfigEntry, defaultValue = false): string {
   if (v === null || v === "") return "Unset";
   if (typeof v === "boolean") return v ? "On" : "Off";
   if (typeof v === "number") {
-    if (entry.key.endsWith("_seconds") || entry.key.endsWith("Seconds")) return v >= 60 && v % 60 === 0 ? v / 60 + " min" : v + " sec";
-    if (entry.key.endsWith("_minutes")) return v + " min";
-    if (entry.key.endsWith("_days")) return v + " days";
-    if (entry.key.endsWith("_percent")) return v + "%";
+    if (entry.key.endsWith("_seconds") || entry.key.endsWith("Seconds")) return v >= 60 && v % 60 === 0 ? `${String(v / 60)} min` : `${String(v)} sec`;
+    if (entry.key.endsWith("_minutes")) return `${String(v)} min`;
+    if (entry.key.endsWith("_days")) return `${String(v)} days`;
+    if (entry.key.endsWith("_percent")) return `${String(v)}%`;
   }
   return String(v);
 }
@@ -212,13 +212,14 @@ function configContentLines(state: ViewState, snap: FleetSnapshot, width: number
     { text: snap.configError ?? "The cause was not identified. Compatibility is unverified." },
     { text: "Optional diagnosis: rig status; rig --version; rig daemon logs" }, back,
   ], width)];
-  if (!category) return [...heading, { text: "" }, ...[
+  const questions: readonly (readonly [string, string])[] = [
     ["Where is my work?", "workspace.root"], ["Which context root?", "context.root"],
     ["Which timezone?", "ui.timezone"], ["How long between retries?", "queue.wake_retry_interval_seconds"],
     ["Are periodic snapshots on?", "snapshots.periodic.enabled"],
-  ].flatMap(([label, key]) => {
+  ];
+  if (!category) return [...heading, { text: "" }, ...questions.flatMap(([label, key]) => {
     const entry = read.entries.find(e => e.key === key);
-    return wrapDetailLines([{ text: `${label}  ${entry ? configValue(entry) : "Unavailable"}`, action: { type: "config-setting" as const, key: key! } }], width);
+    return wrapDetailLines([{ text: `${label}  ${entry ? configValue(entry) : "Unavailable"}`, action: { type: "config-setting" as const, key } }], width);
   }),
   { text: "" }, { text: `Slack: ${snap.connections?.state ?? "unavailable"}` },
   { text: "Categories at left · / searches every setting" },

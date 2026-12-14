@@ -22,12 +22,9 @@ interface AddMemberResponse {
   };
 }
 
-interface ForkNowResult {
-  ok: boolean;
-  status?: string;
-  error?: string;
-  logicalId?: string | undefined;
-}
+type ForkNowResult =
+  | { ok: true; status: string; error?: undefined; logicalId?: string | undefined }
+  | { ok: false; status?: string; error: string; logicalId?: string | undefined };
 
 export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -54,7 +51,7 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Elemen
   const selectedSiblingNode = podNodes.find((n) => n.logicalId === selectedSibling);
 
   const forkMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<ForkNowResult> => {
       if (!selectedRigId || !selectedPod || !selectedSiblingNode || !newMemberId.trim()) {
         throw new Error("Missing required fields");
       }
@@ -84,7 +81,7 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Elemen
       );
       const data = (await res.json()) as AddMemberResponse;
       if (!res.ok || !data.ok) {
-        throw new Error(data.message ?? data.errors?.join("; ") ?? data.code ?? `HTTP ${res.status}`);
+        throw new Error(data.message ?? data.errors?.join("; ") ?? data.code ?? `HTTP ${String(res.status)}`);
       }
       const nodeStatus = data.result?.node?.status;
       if (nodeStatus === "failed" || nodeStatus === "attention_required") {

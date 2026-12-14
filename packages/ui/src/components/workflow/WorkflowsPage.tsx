@@ -73,7 +73,7 @@ export function WorkflowsPage(): JSX.Element {
           description={
             isLoading
               ? "Loading instances…"
-              : `${rows.length} instance${rows.length === 1 ? "" : "s"} · ${attention} need attention · ${live} live · ${closed} completed — computed from /api/workflow/list`
+              : `${String(rows.length)} instance${rows.length === 1 ? "" : "s"} · ${String(attention)} need attention · ${String(live)} live · ${String(closed)} completed — computed from /api/workflow/list`
           }
           actions={
             <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>
@@ -120,7 +120,7 @@ export function WorkflowsPage(): JSX.Element {
                 )}
                 <span className="font-mono text-[10px] text-on-surface-variant">
                   {g.rows.length} instance{g.rows.length === 1 ? "" : "s"} · {gLive} live
-                  {gAttention > 0 ? ` · ▲ ${gAttention}` : ""}
+                  {gAttention > 0 ? ` · ▲ ${String(gAttention)}` : ""}
                 </span>
                 {damagedSpecs.has(g.key) ? (
                   <span

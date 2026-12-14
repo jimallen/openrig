@@ -231,7 +231,7 @@ describe("Activity Feed", () => {
     // Send 105 events
     act(() => {
       for (let i = 0; i < 105; i++) {
-        es.simulateMessage(JSON.stringify({ type: "rig.created", rigId: `r-${i}`, seq: i, createdAt: new Date().toISOString() }));
+        es.simulateMessage(JSON.stringify({ type: "rig.created", rigId: `r-${String(i)}`, seq: i, createdAt: new Date().toISOString() }));
       }
     });
 
@@ -242,7 +242,7 @@ describe("Activity Feed", () => {
 
   it("shows recent-log disclosure copy and capped-history footer", async () => {
     const events = Array.from({ length: 100 }, (_, i) =>
-      makeEvent({ type: "rig.created", seq: i + 1, payload: { rigId: `r-${i}` } })
+      makeEvent({ type: "rig.created", seq: i + 1, payload: { rigId: `r-${String(i)}` } })
     );
 
     renderFeedWithRouter({ events, open: true });

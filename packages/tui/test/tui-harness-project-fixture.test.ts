@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   applyReadBreaks, assertPrivateDaemonEnv, BOUND_WORKFLOW_INSTANCE, BREAKABLE_READS, checkBreakReads, CLAIMED_SLICE_QITEM_AT, claimHarnessSliceQitem, checkProjectFixture, harnessDbPath, PROJECT_FIXTURE_MAX_BYTES,
@@ -38,7 +38,7 @@ describe("projectFixture: the name and the tree are checked before anything is r
     project("nest/inner");
     expect(() => checkProjectFixture("Upper_Case", root)).toThrow(/is not a fixture name/);
     expect(() => checkProjectFixture("nest/inner", root)).toThrow(/is not a fixture name/);
-    expect(() => checkProjectFixture("../" + root.split("/").pop() + "/nest/inner", root)).toThrow(/is not a fixture name/);
+    expect(() => checkProjectFixture(`../${basename(root)}/nest/inner`, root)).toThrow(/is not a fixture name/);
   });
 
   it("refuses a name that is not there, a file where a folder belongs, and a folder without project.yaml", () => {
@@ -60,7 +60,7 @@ describe("projectFixture: the name and the tree are checked before anything is r
 
   it("refuses a fixture over the entry cap and one over the byte cap", () => {
     const many: Record<string, string> = { "project.yaml": "id: x\n" };
-    for (let i = 0; i <= PROJECT_FIXTURE_MAX_ENTRIES; i++) many[`f${i}`] = "";
+    for (let i = 0; i <= PROJECT_FIXTURE_MAX_ENTRIES; i++) many[`f${String(i)}`] = "";
     project("many", many);
     expect(() => checkProjectFixture("many", root)).toThrow(/entries/);
     project("big", { "project.yaml": "id: x\n", "blob": "x".repeat(PROJECT_FIXTURE_MAX_BYTES + 1) });

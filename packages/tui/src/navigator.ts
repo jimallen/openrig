@@ -113,7 +113,7 @@ function metaOf(row: ExplorerRow, snap: FleetSnapshot): { text: string; segs: Ma
     // ROUND-3 LOCKED: runtime marks are OFF explorer rows (detail + topology
     // only; stacked rows too busy) — the meta is bare ctx%, honest — when
     // unknown; spelled runtime stays dead; name-first-untruncated holds.
-    const value = agent.context == null ? "—" : `${agent.context}%`;
+    const value = agent.context == null ? "—" : `${String(agent.context)}%`;
     return { text: value, segs: [{ text: value, token: "dim" }] };
   }
   if (parsed.kind === "pod") {
@@ -204,8 +204,11 @@ function navigatorLabelsInner(rows: ExplorerRow[], snap: FleetSnapshot, width: n
     // keeps the previous behaviour (the pane edge clips it).
     if (parsed.kind === "rig" && prefix.length + content.length > width) {
       const fit = /^(\S) (.*) (\([^()]*\))$/.exec(content);
-      const room = fit ? width - prefix.length - 2 - (fit[3]!.length + 1) : 0;
-      if (fit && room >= 4) content = `${fit[1]} ${middleEllipsis(fit[2]!, room)} ${fit[3]}`;
+      if (fit) {
+        const [, mark = "", name = "", tail = ""] = fit;
+        const room = width - prefix.length - 2 - (tail.length + 1);
+        if (room >= 4) content = `${mark} ${middleEllipsis(name, room)} ${tail}`;
+      }
     }
     if (!meta) { metasOut.push(runs.length ? runs : null); return `${prefix}${content}`; }
     // S19 re-sealed width policy (guard NOT-CLEAR finding 1): the NAME renders

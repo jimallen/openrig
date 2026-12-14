@@ -146,7 +146,7 @@ function HeatmapSliceRow({ row }: { row: HeatmapRow }) {
           params={{ sliceId: row.name }}
           className="block truncate font-mono text-[11px] uppercase tracking-[0.12em] text-on-surface hover:underline"
           title={row.displayName}
-          aria-label={`${row.displayName} (${row.doneItems}/${row.totalItems} acceptance items)`}
+          aria-label={`${row.displayName} (${String(row.doneItems)}/${String(row.totalItems)} acceptance items)`}
         >
           {row.displayName}
         </Link>
@@ -155,7 +155,7 @@ function HeatmapSliceRow({ row }: { row: HeatmapRow }) {
       <Cells row={row} />
       <div className="font-mono text-[10px] text-on-surface tabular-nums whitespace-nowrap">
         {row.doneItems}/{row.totalItems || 0}
-        {row.totalItems > 0 ? ` (${row.percentage}%)` : ""}
+        {row.totalItems > 0 ? ` (${String(row.percentage)}%)` : ""}
       </div>
     </article>
   );
@@ -187,7 +187,7 @@ function Cells({ row }: { row: HeatmapRow }) {
       {row.items.map((item, idx) => (
         <span
           key={idx}
-          data-testid={`mission-progress-heatmap-cell-${row.name}-${idx}`}
+          data-testid={`mission-progress-heatmap-cell-${row.name}-${String(idx)}`}
           data-done={item.done ? "true" : "false"}
           role="img"
           aria-label={`${item.text} (${item.done ? "done" : "not done"})`}

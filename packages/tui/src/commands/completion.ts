@@ -30,5 +30,5 @@ export function completeCommand(line: string, ctx: CompletionContext, context = 
   for (const candidate of candidates) while (!candidate.startsWith(common)) common = common.slice(0, -1);
   let completed = head + common;
   if (!head && candidates.length === 1 && VERB_TABLE.get(common)?.args) completed += " ";
-  return { line: completed, candidates, message: candidates.length === 1 ? "Completed · Enter runs · Esc clears" : `${candidates.length} matches · keep typing, then Tab` };
+  return { line: completed, candidates, message: candidates.length === 1 ? "Completed · Enter runs · Esc clears" : `${String(candidates.length)} matches · keep typing, then Tab` };
 }

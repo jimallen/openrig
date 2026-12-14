@@ -95,7 +95,7 @@ function StepIndicator({ currentStep, errorAtStep }: { currentStep: Step; errorA
               <div className={`w-6 h-px mx-spacing-1 ${isCompleted ? "bg-primary/40" : "bg-foreground-muted/20"}`} />
             )}
             <span
-              data-testid={`step-${s.num}`}
+              data-testid={`step-${String(s.num)}`}
               className={cn(
                 "text-label-sm uppercase tracking-[0.04em] font-mono px-spacing-2 py-spacing-1 transition-colors whitespace-nowrap",
                 isCompleted ? "text-foreground-muted" :

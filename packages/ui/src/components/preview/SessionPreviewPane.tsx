@@ -28,9 +28,9 @@ import type { JSX } from "react";
 // regardless of how short the captured lines are - just like a real 90-col terminal.
 const STATIC_TERMINAL_GEOMETRY: CSSProperties = {
   fontFamily: LIVE_TERMINAL_FONT_FAMILY,
-  fontSize: `${LIVE_TERMINAL_FONT_SIZE}px`,
+  fontSize: `${String(LIVE_TERMINAL_FONT_SIZE)}px`,
   lineHeight: LIVE_TERMINAL_LINE_HEIGHT,
-  width: `${LIVE_TERMINAL_COLS}ch`,
+  width: `${String(LIVE_TERMINAL_COLS)}ch`,
 };
 
 interface SessionPreviewPaneProps {

@@ -252,9 +252,9 @@ export function TerminalPreviewPopover({
         // so the bottom is never cut off.
         className="max-w-[calc(100vw-2rem)]"
         style={{
-          width: `${LIVE_TERMINAL_COLS}ch`,
+          width: `${String(LIVE_TERMINAL_COLS)}ch`,
           fontFamily: LIVE_TERMINAL_FONT_FAMILY,
-          fontSize: `${LIVE_TERMINAL_FONT_SIZE}px`,
+          fontSize: `${String(LIVE_TERMINAL_FONT_SIZE)}px`,
         }}
       >
         {progressive ? (

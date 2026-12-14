@@ -59,7 +59,7 @@ export function DotTimeline({ entries, testId = "primitive-dot-timeline" }: { en
         const tokens = STATUS_TOKENS[e.status];
         const isLast = i === entries.length - 1;
         return (
-          <li key={i} className="relative pl-9 pb-4" data-testid={`primitive-dot-timeline-entry-${i}`}>
+          <li key={i} className="relative pl-9 pb-4" data-testid={`primitive-dot-timeline-entry-${String(i)}`}>
             {!isLast && (
               <div className="absolute left-[13px] top-6 bottom-0 w-px bg-outline-variant" aria-hidden="true" />
             )}
@@ -95,7 +95,7 @@ export function StatCardBand({ entries, testId = "primitive-stat-card-band" }: {
       {entries.map((e, i) => (
         <div
           key={i}
-          data-testid={`primitive-stat-card-${i}`}
+          data-testid={`primitive-stat-card-${String(i)}`}
           className="border border-outline-variant bg-surface-lowest/45 px-3 py-2 hard-shadow"
         >
           <div className="font-mono text-[8px] uppercase tracking-[0.18em] text-on-surface-variant">{e.label}</div>
@@ -135,7 +135,7 @@ export function RiskTableGrid({ entries, testId = "primitive-risk-table-grid" }:
             const prob = RISK_TOKENS[e.probability];
             const imp = RISK_TOKENS[e.impact];
             return (
-              <tr key={i} data-testid={`primitive-risk-row-${i}`}>
+              <tr key={i} data-testid={`primitive-risk-row-${String(i)}`}>
                 <td className="border border-outline-variant px-2 py-1 text-on-surface">{e.risk}</td>
                 <td className={`border border-outline-variant px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] ${prob.ink}`}>{prob.label}</td>
                 <td className={`border border-outline-variant px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] ${imp.ink}`}>{imp.label}</td>
@@ -168,7 +168,7 @@ export function CompareTable({ columns, rows, testId = "primitive-compare-table"
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} data-testid={`primitive-compare-row-${i}`}>
+            <tr key={i} data-testid={`primitive-compare-row-${String(i)}`}>
               <td className="border border-outline-variant px-2 py-1 font-mono text-[10px] font-semibold text-on-surface">{row.label}</td>
               {columns.map((_c, j) => (
                 <td key={j} className="border border-outline-variant px-2 py-1 text-on-surface">{row.values[j] ?? ""}</td>
@@ -192,7 +192,7 @@ export function ActionChecklist({ items, testId = "primitive-action-checklist" }
       {items.map((item, i) => (
         <li
           key={i}
-          data-testid={`primitive-action-checklist-item-${i}`}
+          data-testid={`primitive-action-checklist-item-${String(i)}`}
           className="flex items-baseline gap-2 text-[12px]"
         >
           <span

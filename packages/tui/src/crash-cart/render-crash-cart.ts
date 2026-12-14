@@ -170,7 +170,7 @@ export function renderRestoreLifecycleView(vm: RestoreLifecycleVM): Line[] {
   const c = vm.counts;
   const total = c.fully_restored + c.partially_restored + c.failed + c.not_attempted;
   const countsSeg: Seg = {
-    text: `${c.fully_restored} restored · ${c.partially_restored} partial · ${c.failed} failed · ${c.not_attempted} not attempted`,
+    text: `${String(c.fully_restored)} restored · ${String(c.partially_restored)} partial · ${String(c.failed)} failed · ${String(c.not_attempted)} not attempted`,
     token: "dim",
   };
 
@@ -178,7 +178,7 @@ export function renderRestoreLifecycleView(vm: RestoreLifecycleVM): Line[] {
     const out: Line[] = [
       line([
         { text: "⟳ RESTORING FLEET", token: "bright", bold: true },
-        { text: `  — ${total} of the fleet done so far`, token: "dim" },
+        { text: `  — ${String(total)} of the fleet done so far`, token: "dim" },
       ]),
       line([countsSeg]),
     ];

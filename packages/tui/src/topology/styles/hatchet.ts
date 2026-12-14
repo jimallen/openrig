@@ -43,7 +43,7 @@ export function drawNodeBox(canvas: GraphCanvas, p: PlacedNode, ctx: StyleContex
     if (seg.bg) for (let i = 0; i < seg.text.length; i++) canvas.set(mx + i, p.y + 2, seg.text[i]!, seg.token, seg.bold, seg.bg);
     mx += seg.text.length;
   }
-  const ctxText = ` ${p.node.data.contextUsedPercentage == null ? "—" : `${Math.round(p.node.data.contextUsedPercentage)}%`}`;
+  const ctxText = ` ${p.node.data.contextUsedPercentage == null ? "—" : `${String(Math.round(p.node.data.contextUsedPercentage))}%`}`;
   canvas.text(mx, p.y + 2, ctxText, "dim");
   // the WHOLE box is the hit surface — every row emits the same drill action
   const action = drillAction(p, ctx);
@@ -205,7 +205,7 @@ export function renderHatchet(layout: GraphLayout, ctx: StyleContext, width: num
       arrows.push(drawDetour(canvas, from, to, edge.label, detourLane, columnRight));
       continue;
     }
-    const laneKey = `${to.x}:${to.x + to.w < from.x ? "back" : "fwd"}`;
+    const laneKey = `${String(to.x)}:${to.x + to.w < from.x ? "back" : "fwd"}`;
     const lane = lanes.get(laneKey) ?? 0;
     lanes.set(laneKey, lane + 1);
     arrows.push(drawEdge(canvas, from, to, edge.label, lane, [...layout.placed, ...layout.containers.filter((c) => c.kind === "pod")]));

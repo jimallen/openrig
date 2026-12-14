@@ -13,7 +13,7 @@ describe("stateful stdin decoding", () => {
           ...decoder.write(bytes.subarray(0, split)),
           ...decoder.write(bytes.subarray(split)),
         ];
-        expect(actual, `${JSON.stringify(vector)} split ${split}`).toEqual(expected);
+        expect(actual, `${JSON.stringify(vector)} split ${String(split)}`).toEqual(expected);
       }
     }
   });

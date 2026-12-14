@@ -37,7 +37,7 @@ function readSearchParam(key: string): string | null {
 function ageLabel(iso: string | null): string {
   if (!iso) return "—";
   const mins = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
-  return mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.floor(mins / 60)}h` : `${Math.floor(mins / 1440)}d`;
+  return mins < 60 ? `${String(mins)}m` : mins < 1440 ? `${String(Math.floor(mins / 60))}h` : `${String(Math.floor(mins / 1440))}d`;
 }
 
 function HostChip({ hostId }: { hostId: string }) {
@@ -192,7 +192,7 @@ export function FleetPage(): JSX.Element {
           <span className="text-amber-700">
             ▲ {data.rollup.exceptionCount} exceptions
             {data.rollup.exceptionsByKind.length > 0
-              ? ` (${data.rollup.exceptionsByKind.map((e) => `${e.count} ${e.kind}`).join(" · ")})`
+              ? ` (${data.rollup.exceptionsByKind.map((e) => `${String(e.count)} ${e.kind}`).join(" · ")})`
               : ""}
           </span>
           <span className="text-on-surface-variant">{data.rollup.hostCount} hosts</span>

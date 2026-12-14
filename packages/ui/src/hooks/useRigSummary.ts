@@ -23,7 +23,7 @@ async function fetchSummary(hostId: string, signal?: AbortSignal): Promise<RigSu
   // keeps today's bare path unchanged (withHostParam is identity for local).
   // slice-04: forward the TanStack query AbortSignal so cancelled fetches abort.
   const res = await fetch(withHostParam("/api/rigs/summary", hostId), signal !== undefined ? { signal } : {});
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as RigSummary[];
 }
 

@@ -114,7 +114,7 @@ export async function createControlSocket(options: ControlSocketOptions): Promis
   } catch (error) {
     if (!options.fallbackOnCollision || (error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
     const directory = path.dirname(options.socketPath);
-    const suffix = `-${process.pid}-${randomUUID().slice(0, 8)}.sock`;
+    const suffix = `-${String(process.pid)}-${randomUUID().slice(0, 8)}.sock`;
     const budget = MAX_SOCKET_PATH_BYTES - Buffer.byteLength(directory + path.sep + suffix);
     if (budget < 0) {
       throw new Error(`socket runtime directory is too long for an independent control endpoint: ${directory} — use a shorter $OPENRIG_HOME/run or --socket path`, { cause: error });
@@ -130,10 +130,10 @@ export async function createControlSocket(options: ControlSocketOptions): Promis
 /** Publish the PID before the exclusive name exists, so a killed writer cannot
  * leave an empty reservation with no identifiable owner. */
 function publishRecoveryReservation(reservation: string): () => void {
-  const temporary = path.join(path.dirname(reservation), `.tui-lock-${process.pid}-${randomUUID()}.tmp`);
+  const temporary = path.join(path.dirname(reservation), `.tui-lock-${String(process.pid)}-${randomUUID()}.tmp`);
   let fd: number | undefined = fs.openSync(temporary, "wx", 0o600);
   try {
-    fs.writeFileSync(fd, `${process.pid}\n`);
+    fs.writeFileSync(fd, `${String(process.pid)}\n`);
     const owned = fs.fstatSync(fd);
     fs.closeSync(fd);
     fd = undefined;
@@ -185,7 +185,7 @@ function acquireRecoveryReservation(reservation: string, depth = 0): () => void 
   }
   const abandoned = abandonedRecoveryReservation(reservation);
   if (!abandoned || depth >= 8) throw recoveryReservationError(reservation);
-  const identity = createHash("sha256").update(`${abandoned.dev}:${abandoned.ino}`).digest("hex").slice(0, 24);
+  const identity = createHash("sha256").update(`${String(abandoned.dev)}:${String(abandoned.ino)}`).digest("hex").slice(0, 24);
   const claim = path.join(path.dirname(reservation), `.tui-reclaim-${identity}.lock`);
   const releaseClaim = acquireRecoveryReservation(claim, depth + 1);
   try {
@@ -209,7 +209,7 @@ async function createReservedControlSocket(options: ControlSocketOptions): Promi
   const bytes = Buffer.byteLength(socketPath);
   if (bytes > MAX_SOCKET_PATH_BYTES) {
     throw new Error(
-      `socket path too long (${bytes} bytes; unix sun_path caps ~104): ${socketPath} — use a short runtime dir (default: $OPENRIG_HOME/run)`,
+      `socket path too long (${String(bytes)} bytes; unix sun_path caps ~104): ${socketPath} — use a short runtime dir (default: $OPENRIG_HOME/run)`,
     );
   }
   fs.mkdirSync(path.dirname(socketPath), { recursive: true });

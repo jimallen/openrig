@@ -499,7 +499,7 @@ function ContextPackReviewBody({
                         role: {f.role}
                         {missing
                           ? " · MISSING"
-                          : ` · ${f.bytes}B · ~${f.estimatedTokens} tokens`}
+                          : ` · ${String(f.bytes ?? "?")}B · ~${String(f.estimatedTokens ?? "?")} tokens`}
                       </span>
                     </div>
                     {f.summary && (
@@ -640,7 +640,7 @@ function AgentImageReviewBody({
           />
           <WorkflowSummaryCard label="Forks" value={String(entry.stats.forkCount)} testId="lib-image-forks" />
           <WorkflowSummaryCard label="Tokens (~)" value={String(entry.derivedEstimatedTokens)} testId="lib-image-tokens" />
-          <WorkflowSummaryCard label="Size" value={`${entry.stats.estimatedSizeBytes}B`} testId="lib-image-size" />
+          <WorkflowSummaryCard label="Size" value={`${String(entry.stats.estimatedSizeBytes)}B`} testId="lib-image-size" />
         </WorkflowSummaryGrid>
 
         <div data-testid="lib-image-source" className="font-mono text-[9px] text-on-surface-variant space-y-0.5">
@@ -722,7 +722,7 @@ function AgentImageReviewBody({
                       <span className="font-bold truncate underline decoration-dotted decoration-outline">{f.path}</span>
                       <span className="font-mono text-[8px] text-on-surface-variant shrink-0">
                         role: {f.role}
-                        {f.bytes === null ? " · MISSING" : ` · ${f.bytes}B`}
+                        {f.bytes === null ? " · MISSING" : ` · ${String(f.bytes)}B`}
                       </span>
                     </div>
                     {f.summary && <div className="mt-0.5 text-on-surface-variant text-[9px]">{f.summary}</div>}

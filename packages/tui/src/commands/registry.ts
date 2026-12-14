@@ -314,17 +314,20 @@ export function unknownCommandMessage(verb: string): string {
 
 /** ONE availability rule (I3 palette + I4 socket share it): "always" satisfies any
  *  context; otherwise the entry's context must equal the current one. */
-export function evaluateAvailability(entry: CommandEntry, currentContext: string): { available: boolean; reason?: string } {
+/** Whether a command's context is satisfied; when it is not, the reason names the required context. */
+export type CommandAvailability = { available: true; reason?: undefined } | { available: false; reason: string };
+
+export function evaluateAvailability(entry: CommandEntry, currentContext: string): CommandAvailability {
   const available = entry.context === "always" || entry.context === currentContext;
   return available ? { available } : { available: false, reason: `needs ${entry.context} context` };
 }
 
 /** I4 — the socket "commands" OBSERVE projection: the data contract + LIVE availability.
  *  Serialized from the ONE registry (PM pin 2), evaluated per-session (PM pin 3). */
-export function serializeCommands(currentContext: string): {
+export function serializeCommands(currentContext: string): ({
   name: string; aliases: string[]; args: string; description: string; context: string;
-  sample: string; available: boolean; reason?: string;
-}[] {
+  sample: string;
+} & CommandAvailability)[] {
   return COMMAND_REGISTRY.map((e) => ({
     name: e.name, aliases: e.aliases, args: e.args, description: e.description,
     context: e.context, sample: e.sample, ...evaluateAvailability(e, currentContext),

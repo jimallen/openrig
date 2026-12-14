@@ -112,7 +112,7 @@ function RigGroupNodeInner({ data }: { data: RigGroupNodeData }): JSX.Element {
         <div className="px-3 pt-8 pb-3 flex items-center justify-between gap-2 flex-1">
           <div className="flex flex-col gap-0.5 min-w-0">
             <div className="font-mono text-[9px] uppercase tracking-wider text-on-surface-variant">
-              {podCount !== undefined ? `${podCount} pods / ` : ""}
+              {podCount !== undefined ? `${String(podCount)} pods / ` : ""}
               {nodeCount} agent{nodeCount === 1 ? "" : "s"}
             </div>
             <div className="font-mono text-[9px] text-on-surface-variant">
@@ -125,7 +125,7 @@ function RigGroupNodeInner({ data }: { data: RigGroupNodeData }): JSX.Element {
           className="absolute right-3 top-3 flex items-center gap-2 font-mono text-[8px] uppercase tracking-[0.12em] text-on-surface-variant"
           data-testid={`rig-group-expanded-counts-${rigId}`}
         >
-          <span>{podCount !== undefined ? `${podCount} pods` : ""}</span>
+          <span>{podCount !== undefined ? `${String(podCount)} pods` : ""}</span>
           {podCount !== undefined ? <span>/</span> : null}
           <span>{nodeCount} agents</span>
           <span>/</span>

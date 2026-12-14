@@ -49,7 +49,7 @@ export async function postResume(instanceId: string): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ actorSession: SURFACE_ACTOR }),
   });
-  if (!res.ok) throw new Error(`resume failed — HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`resume failed — HTTP ${String(res.status)}`);
 }
 
 /** Position history from the recorded trail: visited steps + the taken
@@ -62,8 +62,10 @@ function takenFromTrail(
   const seq = trail.map((t) => t.stepId);
   if (currentStepId) seq.push(currentStepId);
   const edgeKeys: string[] = [];
-  for (let i = 0; i + 1 < seq.length; i++) {
-    if (seq[i] !== seq[i + 1]) edgeKeys.push(`${seq[i]}→${seq[i + 1]}`);
+  let from: string | undefined;
+  for (const to of seq) {
+    if (from !== undefined && from !== to) edgeKeys.push(`${from}→${to}`);
+    from = to;
   }
   return { visited: trail.map((t) => t.stepId), edgeKeys };
 }
@@ -104,7 +106,7 @@ export function ExceptionBanner({
       {failed ? (
         <p className="font-mono text-[11px] text-red-700">
           ▲ FAILED — no remediation branch mapped for the failing exit
-          {instance.resumeCount > 0 ? ` · resumed ${instance.resumeCount}× already` : ""}
+          {instance.resumeCount > 0 ? ` · resumed ${String(instance.resumeCount)}× already` : ""}
         </p>
       ) : null}
       {overdue ? (
@@ -231,8 +233,8 @@ export function WorkflowInstancePage({
           title={instance.instanceId}
           description={
             instance.currentStepId
-              ? `${instance.status} at ${instance.currentStepId} · hop ${instance.hopCount}`
-              : `${instance.status} · hop ${instance.hopCount}`
+              ? `${instance.status} at ${instance.currentStepId} · hop ${String(instance.hopCount)}`
+              : `${instance.status} · hop ${String(instance.hopCount)}`
           }
           actions={
             <div className="flex gap-2 items-center">

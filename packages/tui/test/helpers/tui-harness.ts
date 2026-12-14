@@ -153,7 +153,7 @@ export interface TuiHarness {
 function hcJson(core: HcScratch, [sub, ...rest]: [string, ...string[]]): unknown {
   const args = [sub, "--json", ...rest];
   const r = core.run(args);
-  if (r.status !== 0) throw new Error(`hc ${args.join(" ")} failed (exit ${r.status}): ${(r.stderr || r.stdout).trim()}`);
+  if (r.status !== 0) throw new Error(`hc ${args.join(" ")} failed (exit ${String(r.status ?? r.signal ?? "unknown")}): ${(r.stderr || r.stdout).trim()}`);
   const parsed: unknown = JSON.parse(r.stdout);
   return parsed;
 }
@@ -334,10 +334,10 @@ export function checkProjectFixture(name: string, root: string = PROJECT_FIXTURE
       const p = join(d, entry);
       const st = lstatSync(p);
       entries += 1;
-      if (entries > PROJECT_FIXTURE_MAX_ENTRIES) refuse(`more than ${PROJECT_FIXTURE_MAX_ENTRIES} entries`);
+      if (entries > PROJECT_FIXTURE_MAX_ENTRIES) refuse(`more than ${String(PROJECT_FIXTURE_MAX_ENTRIES)} entries`);
       if (st.isSymbolicLink()) refuse(`${p} is a symlink`);
       if (st.isDirectory()) walk(p);
-      else if (st.isFile()) { bytes += st.size; if (bytes > PROJECT_FIXTURE_MAX_BYTES) refuse(`more than ${PROJECT_FIXTURE_MAX_BYTES} bytes`); }
+      else if (st.isFile()) { bytes += st.size; if (bytes > PROJECT_FIXTURE_MAX_BYTES) refuse(`more than ${String(PROJECT_FIXTURE_MAX_BYTES)} bytes`); }
       else refuse(`${p} is not a file or a folder`);
     }
   };
@@ -415,7 +415,7 @@ export function seedBoundWorkflow(dbPath: string, scaffoldRoot: string): void {
     db.pragma("busy_timeout = 5000");
     db.transaction(() => {
       const packets = db.prepare("SELECT qitem_id FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as { qitem_id: string }[];
-      if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow needs exactly one slice queue item, found ${packets.length}`);
+      if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow needs exactly one slice queue item, found ${String(packets.length)}`);
       const present = db.prepare("SELECT COUNT(*) AS n FROM workflow_instances WHERE instance_id = ?").get(BOUND_WORKFLOW_INSTANCE.instanceId) as { n: number };
       if (present.n !== 0) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow: the instance ${BOUND_WORKFLOW_INSTANCE.instanceId} already exists`);
       db.prepare(`INSERT INTO workflow_instances (instance_id, workflow_name, workflow_version, created_by_session, created_at, status, current_frontier_json, current_step_id, hop_count)
@@ -436,7 +436,7 @@ export function claimHarnessSliceQitem(dbPath: string, scaffoldRoot: string): vo
     db.pragma("busy_timeout = 5000");
     db.transaction(() => {
       const packets = db.prepare("SELECT qitem_id, state FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as { qitem_id: string; state: string }[];
-      if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem needs exactly one slice queue item, found ${packets.length}`);
+      if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem needs exactly one slice queue item, found ${String(packets.length)}`);
       if (packets[0]!.state !== "pending") throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem: the slice queue item is ${packets[0]!.state}, not pending`);
       db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(CLAIMED_SLICE_QITEM_AT, packets[0]!.qitem_id);
     }).immediate();
@@ -697,8 +697,8 @@ export class ScreenWatch {
  */
 export function screenWaitEvidence(w: { reads: number; changes: number; lastChangeAgoMs: number | null; screen: string }): string {
   const blank = w.screen.trim() === "";
-  const history = w.changes > 0 && w.lastChangeAgoMs !== null ? `the last ${w.lastChangeAgoMs} ms before the end` : "it never changed from the first read";
-  return `${w.reads} screen read(s), ${w.changes} change(s): ${history}; the screen ${blank ? "was blank at the end" : "showed"}:\n${w.screen.trimEnd().split("\n").slice(-12).join("\n")}`;
+  const history = w.changes > 0 && w.lastChangeAgoMs !== null ? `the last ${String(w.lastChangeAgoMs)} ms before the end` : "it never changed from the first read";
+  return `${String(w.reads)} screen read(s), ${String(w.changes)} change(s): ${history}; the screen ${blank ? "was blank at the end" : "showed"}:\n${w.screen.trimEnd().split("\n").slice(-12).join("\n")}`;
 }
 
 /** The CLI's own `rig up` request is bounded at 120 s (LONG_RUNNING_UP_TIMEOUT_MS) and says the daemon may still be working. */
@@ -898,7 +898,7 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
       const members = staged.map(([member]) => member);
       const outcome = evaluateRigUpOutcome(up, members, stagedSpec);
       if (outcome.kind === "refused") {
-        throw new Error(`tui harness: rig up ${topology} refused (exit ${up.code}): ${formatRefusalMessage(outcome.refusal)}`);
+        throw new Error(`tui harness: rig up ${topology} refused (exit ${String(up.code)}): ${formatRefusalMessage(outcome.refusal)}`);
       }
       let started = outcome.kind === "started";
       rigUpJudgedBy = "cli";
@@ -914,16 +914,16 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
         settledLast = ` (the CLI stopped waiting; the daemon's seats then read: ${settled.last})`;
       }
       if (!started) {
-        const late = up.timedOut ? ` (the CLI was killed at its ${RIG_UP_MS * MAX_LOAD_SCALE} ms ceiling, RIG_UP_MS x ${MAX_LOAD_SCALE}; 1-minute load now ${bound.reading.load1.toFixed(2)} on ${bound.reading.cores} cores)` : "";
-        throw new Error(`tui harness: rig up ${topology} failed (exit ${up.code})${late}${settledLast}: ${(up.stderr || up.stdout).slice(0, 2000)}`);
+        const late = up.timedOut ? ` (the CLI was killed at its ${String(RIG_UP_MS * MAX_LOAD_SCALE)} ms ceiling, RIG_UP_MS x ${String(MAX_LOAD_SCALE)}; 1-minute load now ${bound.reading.load1.toFixed(2)} on ${String(bound.reading.cores)} cores)` : "";
+        throw new Error(`tui harness: rig up ${topology} failed (exit ${String(up.code)})${late}${settledLast}: ${(up.stderr || up.stdout).slice(0, 2000)}`);
       }
     }
     if (rawOpts.sliceQitem === true) {
       assertPrivateDaemonEnv(daemon.readEnv, daemon.baseUrl, scaffold.root);
       const created = await runRig(["queue", "create", "--source", "harness@scratch", "--destination", "human@kernel", "--mission", HARNESS_MISSION, "--slice", HARNESS_SLICE, "--tags", `project:${HARNESS_PROJECT}`, "--body", "a queue item on the harness slice", "--summary", HARNESS_QITEM_SUMMARY, "--evidence-ref", "missions/harness-mission/README.md", "--json"], daemon.readEnv, RIG_BIN, 60_000, scaffold.root);
       const createdRefusal = parseJsonRefusalDocument(created.stdout, { method: "POST", route: "/api/queue" });
-      if (createdRefusal !== null) throw new Error(`tui harness: rig queue create refused (exit ${created.code}): ${formatRefusalMessage(createdRefusal)}`);
-      if (created.code !== 0) throw new Error(`tui harness: rig queue create failed (exit ${created.code}): ${`${created.stderr}\n${created.stdout}`.slice(-3000)}`);
+      if (createdRefusal !== null) throw new Error(`tui harness: rig queue create refused (exit ${String(created.code)}): ${formatRefusalMessage(createdRefusal)}`);
+      if (created.code !== 0) throw new Error(`tui harness: rig queue create failed (exit ${String(created.code)}): ${`${created.stderr}\n${created.stdout}`.slice(-3000)}`);
     }
     if (rawOpts.claimSliceQitem === true) claimHarnessSliceQitem(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root);
     if (rawOpts.boundWorkflow === true) seedBoundWorkflow(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root);
@@ -965,7 +965,7 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
     const keysTo = (address: string, keys: string[]): void => {
       guard(address);
       const r = scratch.run(["keys", address, ...keys]);
-      if (r.status !== 0) throw new Error(`hc keys failed (exit ${r.status}): ${(r.stderr || r.stdout).trim()}`);
+      if (r.status !== 0) throw new Error(`hc keys failed (exit ${String(r.status ?? r.signal ?? "unknown")}): ${(r.stderr || r.stdout).trim()}`);
     };
     const screen = (): string => text(hcJson(scratch, ["read", terminal]), "text", "read");
     return {

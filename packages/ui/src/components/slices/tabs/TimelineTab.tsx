@@ -139,7 +139,7 @@ export function TimelineTab({
       <div data-testid="story-step-tree" data-order="newest-first" className="relative border border-outline-variant bg-surface-lowest/35 p-3 backdrop-blur-sm">
         {pagedEvents.map((event, idx) => (
           <StoryStepCard
-            key={`${event.ts}-${event.kind}-${idx}`}
+            key={`${event.ts}-${event.kind}-${String(idx)}`}
             event={event}
             phaseMeta={phaseMeta}
             isLast={idx === pagedEvents.length - 1}
@@ -221,7 +221,7 @@ function qitemViewerData(event: StoryEvent, queueItem: QueueItemDetail | undefin
 function previewText(text: string, maxLines = 12): string {
   const lines = text.split("\n");
   if (lines.length <= maxLines) return text;
-  return `${lines.slice(0, maxLines).join("\n")}\n... ${lines.length - maxLines} more lines`;
+  return `${lines.slice(0, maxLines).join("\n")}\n... ${String(lines.length - maxLines)} more lines`;
 }
 
 function StoryStepCard({

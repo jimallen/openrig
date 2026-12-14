@@ -63,7 +63,7 @@ export function WorkflowStepIndicator({
         return (
           <div key={step.num} className="flex items-center gap-2 sm:gap-3">
             <div
-              data-testid={`step-${step.num}`}
+              data-testid={`step-${String(step.num)}`}
               data-step-state={state}
               className={cn(
                 "inline-flex min-h-0 items-center gap-2 border-b-2 px-1 py-1 font-mono text-[10px] uppercase tracking-[0.16em] transition-colors",

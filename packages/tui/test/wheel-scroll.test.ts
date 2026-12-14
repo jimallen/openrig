@@ -10,7 +10,7 @@ import { demoSnapshot } from "../src/demo-data.js";
 // path), and guards that plain clicks still decode (regression).
 
 // SGR wheel: ESC [ < <button> ; x ; y M — 64 = wheel up, 65 = wheel down.
-const wheel = (button: number, x = 10, y = 5) => `\x1b[<${button};${x};${y}M`;
+const wheel = (button: number, x = 10, y = 5) => `\x1b[<${String(button)};${String(x)};${String(y)}M`;
 
 function events(seq: string) {
   return createInputDecoder().write(seq);

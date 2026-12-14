@@ -405,7 +405,7 @@ describe("AppShell — Phase 2 chrome", () => {
           }
           expect(
             isLineComment || isInsideBlockComment,
-            `${label}:${i + 1} contains live (non-comment) "45rem" — bounce-fix #3 width-coupling regression`,
+            `${label}:${String(i + 1)} contains live (non-comment) "45rem" — bounce-fix #3 width-coupling regression`,
           ).toBe(true);
         }
       };

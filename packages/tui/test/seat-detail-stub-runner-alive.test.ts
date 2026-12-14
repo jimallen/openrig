@@ -55,7 +55,7 @@ describe.skipIf(!canRunTuiHarness())("a live stub seat keeps its last hook state
     for (let sample = 0; sample < HOLD_MS / SAMPLE_MS; sample++) {
       await new Promise((r) => setTimeout(r, SAMPLE_MS));
       node = await servedWorker();
-      seen.push(`${node?.activityState?.activity}/${node?.activityState?.decidedBy}`);
+      seen.push(`${String(node?.activityState?.activity)}/${String(node?.activityState?.decidedBy)}`);
     }
     expect(seen.length).toBe(HOLD_MS / SAMPLE_MS);
     expect(new Set(seen), JSON.stringify(seen)).toEqual(new Set(["idle-at-prompt/lifecycle-hooks"]));

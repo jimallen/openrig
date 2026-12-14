@@ -59,7 +59,7 @@ export function statusGlyph(data: GraphNodeData): StatusGlyph {
   const status = named === "not_running" ? (typeof data.status === "string" && data.status !== "" ? data.status : "unknown") : named;
   const mark = markOf(status);
   // the ctx% rides the ◐ marks only: a seat that needs you shows how full its context is
-  const overlay = mark.glyph === "◐" && data.contextUsedPercentage != null ? `${Math.round(data.contextUsedPercentage)}%` : null;
+  const overlay = mark.glyph === "◐" && data.contextUsedPercentage != null ? `${String(Math.round(data.contextUsedPercentage))}%` : null;
   return { ...mark, overlay, status };
 }
 

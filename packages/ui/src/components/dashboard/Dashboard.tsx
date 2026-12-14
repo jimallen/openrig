@@ -285,7 +285,7 @@ function DashboardFooter() {
         {arts.map((a, i) => (
           <i
             key={i}
-            style={{ left: `${a.left}px`, top: `${a.top}px`, width: `${a.w}px`, height: `${a.h}px` }}
+            style={{ left: `${String(a.left)}px`, top: `${String(a.top)}px`, width: `${String(a.w)}px`, height: `${String(a.h)}px` }}
           />
         ))}
       </div>

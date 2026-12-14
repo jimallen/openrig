@@ -68,7 +68,7 @@ class FakeTerminal {
 
 describe("Print link to copy — real key path to the action", () => {
   for (const size of [{ cols: 60, rows: 20 }, { cols: 100, rows: 30 }]) {
-    it(`${size.cols}x${size.rows}: arrow keys and Enter reach the action carrying the exact link`, () => {
+    it(`${String(size.cols)}x${String(size.rows)}: arrow keys and Enter reach the action carrying the exact link`, () => {
       const action = pressEnterOnPrintLink(snapshot("missing"), size);
       expect(action?.type).toBe("print-for-copy");
       if (action?.type === "print-for-copy") {
@@ -172,7 +172,7 @@ function sessionDeps(terminal: CopyTerminal, over: Partial<{ shutting: () => boo
     log,
     deps: {
       terminal, label: "label", value: bundle.url,
-      setSuspended: (on: boolean) => log.push(`suspended:${on}`),
+      setSuspended: (on: boolean) => log.push(`suspended:${String(on)}`),
       isShuttingDown: over.shutting ?? (() => false),
       notice: (m: string) => log.push(`notice:${m}`),
       draw: () => log.push("draw"),

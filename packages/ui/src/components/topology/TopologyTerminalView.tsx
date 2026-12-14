@@ -52,20 +52,20 @@ function isActiveRunning(seat: NodeInventoryEntry): boolean {
 
 function ContextMetric({ seat }: { seat: NodeInventoryEntry }) {
   const usage = seat.contextUsage;
-  const known = usage?.availability === "known" && typeof usage.usedPercentage === "number";
+  const percentage = usage?.availability === "known" && typeof usage.usedPercentage === "number" ? usage.usedPercentage : null;
   return (
     <span
       data-testid={`terminal-card-context-${seat.rigId}-${seat.logicalId}`}
       className={`font-mono text-[8px] font-bold uppercase tracking-wide ${contextUsageTextClass(usage?.usedPercentage, usage?.fresh, usage?.availability)}`}
       title={
-        known
+        percentage !== null
           ? usage?.fresh === false
             ? "Context usage (stale sample)"
             : "Context usage (fresh)"
           : "Context sample unavailable"
       }
     >
-      {known ? `${usage.usedPercentage}%` : "--"}
+      {percentage !== null ? `${String(percentage)}%` : "--"}
     </span>
   );
 }
@@ -180,7 +180,7 @@ function TerminalGrid({
             onClick={() => setShowAll((s) => !s)}
             className="px-2 py-0.5 border border-outline-variant font-mono text-[9px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
           >
-            {showAll ? `show first ${SAFE_N}` : `show all ${seats.length}`}
+            {showAll ? `show first ${String(SAFE_N)}` : `show all ${String(seats.length)}`}
           </button>
         ) : null}
       </div>
@@ -337,7 +337,7 @@ export function TopologyTerminalView({ scope, rigId, podName }: TopologyTerminal
         emptyLabel="NO SEATS"
         emptyDescription={
           scope === "pod"
-            ? `No agent seats in pod ${podName}.`
+            ? podName ? `No agent seats in pod ${podName}.` : "No agent seats in this pod."
             : "No agent seats in this rig."
         }
       />

@@ -20,7 +20,7 @@ it("cancels an HTTP activity stream that finishes opening after subscription shu
     reportArrival();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
   const onEvent = vi.fn();
   const onStatus = vi.fn();
   const sub = subscribeEventStream({ translate: notice,  open: () => fetch(url), onEvent, onStatus });

@@ -299,12 +299,12 @@ export function renderMarkdown(
   const lines = [
     `# Twin accessibility scan (axe-core ${meta.axeVersion}, ${meta.ruleSet === "all" ? "every rule, off-by-default and experimental included" : "default rules"})`,
     "",
-    `Commit ${meta.commit}. ${ok.length} scans (surface x theme) ran, ${clean} clean; ${failed.length} failed; ${rules.length} rules violated, ${rules.reduce((n, r) => n + r.nodes, 0)} elements.`,
+    `Commit ${meta.commit}. ${String(ok.length)} scans (surface x theme) ran, ${String(clean)} clean; ${String(failed.length)} failed; ${String(rules.length)} rules violated, ${String(rules.reduce((n, r) => n + r.nodes, 0))} elements.`,
     "",
   ];
   for (const r of rules) {
     lines.push(`## ${r.id} (${r.impact ?? "no impact"}): ${r.help}`, "", r.helpUrl, "");
-    for (const h of r.hits) lines.push(`- ${h.surface} [${h.theme}]: ${h.nodes} (${h.targets.slice(0, 3).join(" | ")}${h.targets.length > 3 ? " | ..." : ""})`);
+    for (const h of r.hits) lines.push(`- ${h.surface} [${h.theme}]: ${String(h.nodes)} (${h.targets.slice(0, 3).join(" | ")}${h.targets.length > 3 ? " | ..." : ""})`);
     lines.push("");
   }
   if (failed.length) {

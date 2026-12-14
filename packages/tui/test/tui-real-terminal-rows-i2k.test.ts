@@ -19,25 +19,26 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
     return h;
   };
 
-  it(`i2k ${CROWD.cols}x${CROWD.rows}: past the last seat the selection stays on a shown seat row, never in the scroll line, and Enter opens it`, async () => {
+  it(`i2k ${String(CROWD.cols)}x${String(CROWD.rows)}: past the last seat the selection stays on a shown seat row, never in the scroll line, and Enter opens it`, async () => {
     const h = await start(CROWD.cols, CROWD.rows, CROWD.topology);
     await h.waitForScreen(new RegExp(`▦ ${CROWD.rig}`), SCREEN_MS, "the rig in the Explorer");
     command(h, `rig ${CROWD.rig}`);
     const table = await h.waitForScreen(/· w01\b/, SCREEN_MS, "the rig's seat table");
-    expect(content(table).some((l) => l.includes('scroll ↑')), `positive control: the list is longer than the pane at ${CROWD.cols}x${CROWD.rows}\n${table}`).toBe(true);
+    expect(content(table).some((l) => l.includes('scroll ↑')), `positive control: the list is longer than the pane at ${String(CROWD.cols)}x${String(CROWD.rows)}\n${table}`).toBe(true);
     h.keys("right");
     let screen = await settled(h, "focus on the content pane");
     for (let n = 1; n <= CROWD.seats + 6; n++) {
       h.keys("down");
-      screen = await settled(h, `Down #${n}`);
+      screen = await settled(h, `Down #${String(n)}`);
       const marked = content(screen).filter((l) => l.includes("›"));
-      expect(marked.length, `Down #${n}: exactly one marker in the content pane\n${screen}`).toBe(1);
-      expect(marked[0], `Down #${n}: the marker is never in the scroll line\n${screen}`).not.toMatch(/scroll ↑/);
+      expect(marked.length, `Down #${String(n)}: exactly one marker in the content pane\n${screen}`).toBe(1);
+      expect(marked[0], `Down #${String(n)}: the marker is never in the scroll line\n${screen}`).not.toMatch(/scroll ↑/);
     }
+    const last = `w${String(CROWD.seats).padStart(2, "0")}`;
     const seat = /· (w\d\d)\b/.exec(content(screen).find((l) => l.includes("›")) ?? "")?.[1];
-    expect(seat, `after Down x${CROWD.seats + 6} the marker is on a seat row\n${screen}`).toBe(`w${String(CROWD.seats).padStart(2, "0")}`);
+    expect(seat, `after Down x${String(CROWD.seats + 6)} the marker is on a seat row\n${screen}`).toBe(last);
     h.keys("enter");
-    const opened = await h.waitForScreen(new RegExp(`\\bcrew\\.${seat}\\b|→ ${seat}\\b|agent ${seat}\\b`), SCREEN_MS, `the seat ${seat} opened`);
-    expect(opened).toMatch(new RegExp(`\\b${seat}\\b`));
+    const opened = await h.waitForScreen(new RegExp(`\\bcrew\\.${last}\\b|→ ${last}\\b|agent ${last}\\b`), SCREEN_MS, `the seat ${last} opened`);
+    expect(opened).toMatch(new RegExp(`\\b${last}\\b`));
   }, ROWS_ROW_MS);
 });

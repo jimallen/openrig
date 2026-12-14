@@ -100,7 +100,7 @@ export function computeLintWarnings(file: ProgressFileNode, hasChildFiles: boole
       warnings.push({
         ruleId: "long-row",
         line: row.line,
-        message: `Row text is ${row.text.length} chars (over ${LONG_ROW_THRESHOLD_CHARS}). Split into a parent rail + sub-items.`,
+        message: `Row text is ${String(row.text.length)} chars (over ${String(LONG_ROW_THRESHOLD_CHARS)}). Split into a parent rail + sub-items.`,
         citation: "workstream-continuity/README.md § rule 1 (items ≤ 2 visual lines)",
       });
     }
@@ -134,7 +134,7 @@ export function computeLintWarnings(file: ProgressFileNode, hasChildFiles: boole
       warnings.push({
         ruleId: "narrative-mixed",
         line: first.line,
-        message: `Section starting near L${sectionStartLine} interleaves ${sectionNarrativeCount} narrative line(s) with ${sectionCheckboxes.length} rail item(s). Move prose to the section heading body or a sibling notes file.`,
+        message: `Section starting near L${String(sectionStartLine)} interleaves ${String(sectionNarrativeCount)} narrative line(s) with ${String(sectionCheckboxes.length)} rail item(s). Move prose to the section heading body or a sibling notes file.`,
         citation: "workstream-continuity/README.md § rule 3 (narrative vs. rail-item separation)",
       });
     }

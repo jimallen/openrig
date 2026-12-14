@@ -48,7 +48,7 @@ export function DocsTab({ sliceName, tree }: { sliceName: string; tree: DocsTree
                 ? "py-1 text-on-surface-variant"
                 : `cursor-pointer py-1 hover:bg-surface-low ${entry.relPath === selected ? "bg-surface-high/80 text-on-surface" : "text-on-surface"}`
             }`}
-            style={{ paddingLeft: `${(entry.relPath.split("/").length - 1) * 0.75 + 0.25}rem` }}
+            style={{ paddingLeft: `${String((entry.relPath.split("/").length - 1) * 0.75 + 0.25)}rem` }}
           >
             <span className="inline-flex min-w-0 items-center gap-1.5">
               {entry.type === "dir" ? (

@@ -47,7 +47,7 @@ describe("the install plan's noop policy status is readable (o9o.119)", () => {
     it(`${name}: the noop status text on --background clears 4.5:1`, () => {
       const t = tokens(theme);
       const ratio = contrastAt(t["on-surface-variant"]!, noopAlpha(), t["background"]!);
-      expect(ratio, `noop status (${name}) = ${ratio.toFixed(2)} at opacity ${noopAlpha()}`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio, `noop status (${name}) = ${ratio.toFixed(2)} at opacity ${String(noopAlpha())}`).toBeGreaterThanOrEqual(4.5);
     });
   }
 

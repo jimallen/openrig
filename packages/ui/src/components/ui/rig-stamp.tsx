@@ -28,7 +28,7 @@ const sizeClass: Record<RigStampSize, string> = {
 
 function toCss(v: number | string | undefined): string | undefined {
   if (v === undefined) return undefined;
-  return typeof v === "number" ? `${v}px` : v;
+  return typeof v === "number" ? `${String(v)}px` : v;
 }
 
 export function RigStamp({

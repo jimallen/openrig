@@ -97,7 +97,7 @@ export function SpecTopologyPreview({ graph, testId }: SpecTopologyPreviewProps)
     });
 
     const rfEdges: Edge[] = safeGraph.edges.map((e, i) => ({
-      id: `e-${i}`,
+      id: `e-${String(i)}`,
       source: e.source,
       target: e.target,
       label: e.kind,

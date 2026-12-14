@@ -91,11 +91,11 @@ describe("ACTIONS column = real drive-structure acts (BR-9)", () => {
       const screen = renderScreen(s.get(), snap, { cols, rows: 34 });
       const runningRow = screen.lines.find((line) => line.includes("┃ dev50") && line.includes("driver"));
       const runnableRow = screen.lines.find((line) => /\? qa\s/.test(line));
-      expect(runningRow, `running row at ${cols}`).toContain("term ▸");
-      expect(runnableRow, `runnable row at ${cols}`).toContain("run ▸ · term ▸");
+      expect(runningRow, `running row at ${String(cols)}`).toContain("term ▸");
+      expect(runnableRow, `runnable row at ${String(cols)}`).toContain("run ▸ · term ▸");
       const acts = screen.contentTargets.filter((target) => target.action.type === "act");
-      expect(acts.length, `act count at ${cols}`).toBeGreaterThan(0);
-      expect(acts.every((target) => target.x1 >= 1 && target.x2 <= cols), `act bounds at ${cols}`).toBe(true);
+      expect(acts.length, `act count at ${String(cols)}`).toBeGreaterThan(0);
+      expect(acts.every((target) => target.x1 >= 1 && target.x2 <= cols), `act bounds at ${String(cols)}`).toBe(true);
       const runY = screen.lines.findIndex((line) => /\? qa\s/.test(line)) + 1;
       const runX = runnableRow!.indexOf("run ▸") + 1;
       expect(hitAt(screen, runX, runY)?.action).toEqual({ type: "act", act: "run", rigId: "openrig-build", agent: "dev50.qa" });

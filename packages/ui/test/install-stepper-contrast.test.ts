@@ -48,7 +48,7 @@ describe("the install stepper's inactive steps are readable (o9o.118)", () => {
     it(`${name}: the inactive step text on --background clears 4.5:1`, () => {
       const t = tokens(theme);
       const ratio = contrastAt(t["on-surface-variant"]!, inactiveAlpha(), t["background"]!);
-      expect(ratio, `inactive step (${name}) = ${ratio.toFixed(2)} at opacity ${inactiveAlpha()}`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio, `inactive step (${name}) = ${ratio.toFixed(2)} at opacity ${String(inactiveAlpha())}`).toBeGreaterThanOrEqual(4.5);
     });
   }
 

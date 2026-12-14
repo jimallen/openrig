@@ -23,20 +23,20 @@ beforeEach(() => {
     effects.push({ method, params });
     if (failPage) throw new Error("fixture layout refused");
     const id = ++seq;
-    return { space: "own-fixture", tab: `tb${id}`, terminal: `t${id}` };
+    return { space: "own-fixture", tab: `tb${String(id)}`, terminal: `t${String(id)}` };
   };
   const provider = new HerdrAppProvider({
-    layout: () => { if (!providerAlive) return Promise.reject(new Error("the Herdr app is not running")); return Promise.resolve({ spaces: [{ id: "sp", name: "s", tabs: [{ id: "tb", name: "t", terminals: Array.from({ length: 60 }, (_, i) => ({ terminal: `t${i + 1}`, pane: `p${i + 1}` })) }] }] }); },
+    layout: () => { if (!providerAlive) return Promise.reject(new Error("the Herdr app is not running")); return Promise.resolve({ spaces: [{ id: "sp", name: "s", tabs: [{ id: "tb", name: "t", terminals: Array.from({ length: 60 }, (_, i) => ({ terminal: `t${String(i + 1)}`, pane: `p${String(i + 1)}` })) }] }] }); },
     openSpace: (params) => new Promise((resolve) => { resolve(opened("openSpace", params)); }),
     openTab: (params) => new Promise((resolve) => { resolve(opened("openTab", params)); }),
-    splitPane: (params) => { effects.push({ method: "splitPane", params }); return Promise.resolve({ pane: `p${++seq}` }); },
+    splitPane: (params) => { effects.push({ method: "splitPane", params }); return Promise.resolve({ pane: `p${String(++seq)}` }); },
     selectTab: (tab) => { effects.push({ method: "selectTab", params: { tab } }); return Promise.resolve(); },
     renameSpace: () => Promise.reject(new Error("not used")),
     renameTab: () => Promise.reject(new Error("not used")),
     parkTerminal: () => Promise.reject(new Error("not used")),
   });
   const saved = { id: "fixture", name: "Reading room", members: [
-    ...Array.from({ length: 19 }, (_, i) => ({ seat: `member-${i + 1}`, tmuxSession: `member-${i + 1}`, readOnly: i === 0 })),
+    ...Array.from({ length: 19 }, (_, i) => ({ seat: `member-${String(i + 1)}`, tmuxSession: `member-${String(i + 1)}`, readOnly: i === 0 })),
     { seat: "missing", tmuxSession: "missing" }, { seat: "remote-http", host: "http" },
   ] };
   service = new TerminalService({ resolveProvider: name => name === "herdr" ? provider : null, viewsStore: { get: id => id === "fixture" ? saved : null, list: () => [saved] }, listRigNames: () => ["fixture"], listRigSeats: name => name === "fixture" ? [{ canonicalSessionName: mintSessionName("derived"), tmuxSession: mintSessionName("member-1"), attachmentType: "tmux", rigName: "fixture", logicalId: mintLogicalId("derived") }] : null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "http", transport: "http", url: "http://fixture" }), hasSession: name => name !== "missing" && (alive || name !== "member-1") });

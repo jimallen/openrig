@@ -59,8 +59,8 @@ function contextPackRow(entry: ContextPackEntry): LibraryRow {
 
 function agentImageRow(entry: AgentImageEntry): LibraryRow {
   const parts: string[] = [`v${entry.version}`];
-  if (entry.derivedEstimatedTokens > 0) parts.push(`~${entry.derivedEstimatedTokens} tok`);
-  if (entry.stats.forkCount > 0) parts.push(`forks: ${entry.stats.forkCount}`);
+  if (entry.derivedEstimatedTokens > 0) parts.push(`~${String(entry.derivedEstimatedTokens)} tok`);
+  if (entry.stats.forkCount > 0) parts.push(`forks: ${String(entry.stats.forkCount)}`);
   if (entry.stats.lastUsedAt) parts.push(`used: ${formatRelativeAge(entry.stats.lastUsedAt)}`);
   return {
     id: entry.id,
@@ -74,11 +74,11 @@ function formatRelativeAge(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
   if (ms < 0) return "just now";
   const mins = Math.floor(ms / 60_000);
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) return `${String(mins)}m ago`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 24) return `${String(hrs)}h ago`;
   const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
+  return `${String(days)}d ago`;
 }
 
 function LibrarySection({
@@ -106,7 +106,7 @@ function LibrarySection({
           data-testid={`library-section-${id}-badge`}
           className="shrink-0 font-mono text-[9px] uppercase tracking-[0.12em] text-on-surface-variant"
         >
-          {isLoading ? "loading" : badge ?? `${rows.length} items`}
+          {isLoading ? "loading" : badge ?? `${String(rows.length)} items`}
         </span>
       </header>
       {rows.length > 0 ? (
@@ -149,7 +149,7 @@ function formatBytes(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   const value = bytes / Math.pow(1024, i);
-  return `${i === 0 ? value : value.toFixed(value >= 100 || i === 0 ? 0 : 1)} ${units[i]}`;
+  return `${String(i === 0 ? value : value.toFixed(value >= 100 || i === 0 ? 0 : 1))} ${units[i] ?? "B"}`;
 }
 
 function LibraryRowContent({ row }: { row: LibraryRow }) {
@@ -187,7 +187,7 @@ function PluginsSection({
       <header className="flex items-baseline justify-between border-b border-outline-variant bg-surface-lowest/30 px-3 py-2">
         <SectionHeader tone="default">Plugins</SectionHeader>
         <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.12em] text-on-surface-variant">
-          {isLoading ? "loading" : `${plugins.length} plugins`}
+          {isLoading ? "loading" : `${String(plugins.length)} plugins`}
         </span>
       </header>
       {plugins.length === 0 ? (
@@ -240,7 +240,7 @@ function SkillsSection({
       <header className="flex items-baseline justify-between border-b border-outline-variant bg-surface-lowest/30 px-3 py-2">
         <SectionHeader tone="default">Skills</SectionHeader>
         <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.12em] text-on-surface-variant">
-          {isLoading ? "loading" : `${skills.length} folders`}
+          {isLoading ? "loading" : `${String(skills.length)} folders`}
         </span>
       </header>
       {skills.length === 0 ? (
@@ -301,7 +301,7 @@ export function SpecsLibraryPage(): JSX.Element {
   const agentImageBadge = useMemo(() => {
     const count = agentImages.length;
     const totalBytes = agentImages.reduce((sum, e) => sum + (e.stats?.estimatedSizeBytes ?? 0), 0);
-    return `${count} ${count === 1 ? "image" : "images"} · ${formatBytes(totalBytes)}`;
+    return `${String(count)} ${count === 1 ? "image" : "images"} · ${formatBytes(totalBytes)}`;
   }, [agentImages]);
 
   const total =

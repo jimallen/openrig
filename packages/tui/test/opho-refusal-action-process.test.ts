@@ -20,7 +20,7 @@ it.each(["launch", "config"] as const)("shows a refused %s in the real TUI and s
     reason: "No native history", observed: { state: "stopped", detail: "No terminal", sessionName: "operator-agent@kernel" } };
   const server = createServer((req, res) => {
     const route = new URL(req.url ?? "/", "http://fixture").pathname;
-    requests.push(`${req.method} ${route}`);
+    requests.push(`${req.method ?? "?"} ${route}`);
     const refused = action === "launch" ? req.method === "POST" && route === "/api/startup/r1/operator.agent" : route === "/api/config";
     const body = refused ? { error: "outside_tailnet", what_to_do: hint }
       : route === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }]
@@ -34,7 +34,7 @@ it.each(["launch", "config"] as const)("shows a refused %s in the real TUI and s
   if (!address || typeof address === "string") throw new Error("fixture failed to bind");
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)));
   Object.assign(env, { TSX_DISABLE_CACHE: "1", TMPDIR: root, TMP: root, TEMP: root, HOME: root, OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli, OPENRIG_TUI_SOCKET: path.join(root, "t.sock"), AWS_EC2_METADATA_DISABLED: "true" });
-  const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho-action", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho-action", "--no-color", "--url", `http://127.0.0.1:${String(address.port)}`], { env, stdio: ["pipe", "pipe", "pipe"] });
   let output = "", errors = "";
   child.stdout.on("data", chunk => { output += String(chunk); });
   child.stderr.on("data", chunk => { errors += String(chunk); });

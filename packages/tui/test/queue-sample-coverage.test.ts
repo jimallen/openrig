@@ -27,7 +27,7 @@ function fixture(rig = "selected", seat = "dev.worker") {
   app.route("/api/queue", queueRoutes());
   let sequence = 0;
   const seed = (destination = `${seat}@${rig}`, state = "blocked", blocker = "fold:test", qitemId?: string) => {
-    const id = qitemId ?? `coverage-${sequence}`; sequence++;
+    const id = qitemId ?? `coverage-${String(sequence)}`; sequence++;
     const at = new Date(sequence * 1000).toISOString();
     db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body,blocked_on) VALUES(?,?,?,?,?,?,?,?)")
       .run(id, at, at, "source@selected", destination, state, `Work ${id}`, blocker);

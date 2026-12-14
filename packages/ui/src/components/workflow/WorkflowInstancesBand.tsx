@@ -44,9 +44,9 @@ function shortUlid(id: string): string {
 
 function ageLabel(iso: string): string {
   const mins = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
-  if (mins < 60) return `${mins}m`;
-  if (mins < 60 * 24) return `${Math.floor(mins / 60)}h`;
-  return `${Math.floor(mins / (60 * 24))}d`;
+  if (mins < 60) return `${String(mins)}m`;
+  if (mins < 60 * 24) return `${String(Math.floor(mins / 60))}h`;
+  return `${String(Math.floor(mins / (60 * 24)))}d`;
 }
 
 /** The recorded live position, honest to the list payload: an active/waiting
@@ -161,7 +161,7 @@ export function WorkflowInstancesBand({
       <div className="font-mono text-[8px] uppercase tracking-[0.16em] text-on-surface-variant">
         Instances
         <span className="ml-2 normal-case tracking-normal">
-          {rows.length} total · {live} live{exceptional > 0 ? ` · ${exceptional} need attention` : ""}
+          {rows.length} total · {live} live{exceptional > 0 ? ` · ${String(exceptional)} need attention` : ""}
         </span>
       </div>
       <ul className="divide-y divide-outline-variant/50 border border-outline-variant">

@@ -20,7 +20,7 @@ export class RestoreError extends Error {
   code: string;
 
   constructor(data: { code?: string; error?: string }, status: number) {
-    super(data.error ?? `HTTP ${status}`);
+    super(data.error ?? `HTTP ${String(status)}`);
     this.name = "RestoreError";
     this.code = data.code ?? "unknown";
   }
@@ -34,7 +34,7 @@ export function useCreateSnapshot(rigId: string): UseMutationResult<unknown, Err
       const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/snapshots`, { method: "POST" });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? `Snapshot failed (HTTP ${res.status})`);
+        throw new Error(data.error ?? `Snapshot failed (HTTP ${String(res.status)})`);
       }
       return (await res.json()) as unknown;
     },
@@ -82,7 +82,7 @@ export function useTeardownRig(rigId: string): UseMutationResult<TeardownRigResu
       });
       const data = await res.json().catch(() => ({})) as TeardownRigResult;
       if (!res.ok) {
-        throw new Error(data.error ?? `Teardown failed (HTTP ${res.status})`);
+        throw new Error(data.error ?? `Teardown failed (HTTP ${String(res.status)})`);
       }
       // Body-driven: errors[] on 200 is a failure
       if (Array.isArray(data.errors) && data.errors.length > 0) {
@@ -110,7 +110,7 @@ export function useStartRig(rigId: string): UseMutationResult<StartRigResult, Er
       const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/up`, { method: "POST" });
       const data = await res.json().catch(() => ({})) as StartRigResult;
       if (!res.ok) {
-        throw new Error(data.error ?? `Start failed (HTTP ${res.status})`);
+        throw new Error(data.error ?? `Start failed (HTTP ${String(res.status)})`);
       }
       return data;
     },
@@ -226,7 +226,7 @@ export function useExpandRig(): UseMutationResult<ExpandRigResult, Error, Expand
       });
       const data = await res.json() as ExpandRigResult;
       if (res.status >= 400 || !data.ok) {
-        throw new Error(data.error ?? `Expansion failed (HTTP ${res.status})`);
+        throw new Error(data.error ?? `Expansion failed (HTTP ${String(res.status)})`);
       }
       return data;
     },
@@ -251,7 +251,7 @@ export function useRemoveLibrarySpec(): UseMutationResult<LibrarySpecChangeResul
       const res = await fetch(`/api/specs/library/${encodeURIComponent(entryId)}`, { method: "DELETE" });
       const data = await res.json().catch(() => ({})) as LibrarySpecChangeResult;
       if (!res.ok) {
-        throw new Error(data.error ?? `Remove failed (HTTP ${res.status})`);
+        throw new Error(data.error ?? `Remove failed (HTTP ${String(res.status)})`);
       }
       return data;
     },
@@ -278,7 +278,7 @@ export function useRenameLibrarySpec(): UseMutationResult<LibrarySpecChangeResul
       });
       const data = await res.json().catch(() => ({})) as LibrarySpecChangeResult;
       if (!res.ok) {
-        throw new Error(data.error ?? `Rename failed (HTTP ${res.status})`);
+        throw new Error(data.error ?? `Rename failed (HTTP ${String(res.status)})`);
       }
       return data;
     },

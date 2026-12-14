@@ -42,7 +42,7 @@ export class PageRead {
         if (response.status >= 500) {
           // This response is discarded in favor of a failed read or cached value.
           void response.body?.cancel().catch(() => {});
-          throw new Error(`HTTP ${response.status}`);
+          throw new Error(`HTTP ${String(response.status)}`);
         }
         // Absence/access refusal is a new answer; do not resurrect deleted or
         // newly forbidden content from the prior successful response.
@@ -50,7 +50,7 @@ export class PageRead {
           signal.throwIfAborted();
           this.values.delete(key);
           this.denied(key);
-          this.errors.push(`${new URL(key).pathname}: HTTP ${response.status}`);
+          this.errors.push(`${new URL(key).pathname}: HTTP ${String(response.status)}`);
           return response;
         }
         let body = await response.text();

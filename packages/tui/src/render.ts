@@ -182,9 +182,9 @@ function tableModel(model: string | null | undefined): string {
 
 function contextCompact(value: number | null, narrow: boolean): string {
   if (value == null) return "—";
-  if (narrow) return `${value}%`;
+  if (narrow) return `${String(value)}%`;
   const filled = Math.max(0, Math.min(3, Math.round(value / 33.4)));
-  return `${value}%${"▪".repeat(filled)}${"▫".repeat(3 - filled)}`;
+  return `${String(value)}%${"▪".repeat(filled)}${"▫".repeat(3 - filled)}`;
 }
 
 /** workspaces-egy6.6: the daemon's attention count for these rigs (the sum of the ps read's attentionCount), or null when any rig's was not served. */
@@ -201,7 +201,7 @@ function daemonAttention(rigs: readonly RigNode[]): number | null {
 /** workspaces-rxk: " · N terminal seat(s)" for rigs that have terminal (non-agent) seats, so no seat count leaves them out in silence. */
 function terminalCount(rigs: readonly RigNode[]): string {
   const n = rigs.reduce((count, rig) => count + (rig.terminals?.length ?? 0), 0);
-  return n ? ` · ${n} terminal ${n === 1 ? "seat" : "seats"}` : "";
+  return n ? ` · ${String(n)} terminal ${n === 1 ? "seat" : "seats"}` : "";
 }
 
 function operationalState(status: string, motion: MotionCtx): { mark: string; word: string } {
@@ -282,7 +282,7 @@ function queueIncomplete(snap: FleetSnapshot): boolean {
 }
 
 function queueCount(snap: FleetSnapshot, count: number): string | number {
-  return queueIncomplete(snap) ? count ? `${count}+` : "?" : count || "·";
+  return queueIncomplete(snap) ? count ? `${String(count)}+` : "?" : count || "·";
 }
 
 function queueSampleLines(snap: FleetSnapshot, width: number): ContentLine[] {
@@ -361,8 +361,8 @@ function agentDetailLines(
   const toolStart = tool ? displayTime(tool.since, timeZone) : "";
   const toolValue = tool
     ? tool.confirmed
-      ? `${tool.name} · running${toolAgeText ? ` ${toolAgeText}` : ""} · since ${toolStart}${tool.more ? ` · +${tool.more} more` : ""}`
-      : `${tool.name} · started ${toolStart}${toolAgeText ? `, ${toolAgeText} ago` : ""} · no end recorded${tool.more ? ` · +${tool.more} more` : ""}`
+      ? `${tool.name} · running${toolAgeText ? ` ${toolAgeText}` : ""} · since ${toolStart}${tool.more ? ` · +${String(tool.more)} more` : ""}`
+      : `${tool.name} · started ${toolStart}${toolAgeText ? `, ${toolAgeText} ago` : ""} · no end recorded${tool.more ? ` · +${String(tool.more)} more` : ""}`
     : null;
   const specInLibrary = !!agent.spec && !!findSpec(snap, agent.spec, "agent");
   const currentRows = session ? rowsForAgent(session, [snap.attention, snap.blocked, snap.inProgress]) : [];
@@ -437,9 +437,9 @@ function agentDetailLines(
           : [fieldLine({ label: "reason", value: "the daemon served no launch error for this seat" })],
       }] : []),
       {
-        title: `CONTEXT · ${context == null ? "unknown" : `${context}%`}`,
+        title: `CONTEXT · ${context == null ? "unknown" : `${String(context)}%`}`,
         lines: [
-          fieldLine({ label: "meter", value: context == null ? "— (not yet known)" : `${context}% used  ${barCells(context / 100, meterWidth)}` }),
+          fieldLine({ label: "meter", value: context == null ? "— (not yet known)" : `${String(context)}% used  ${barCells(context / 100, meterWidth)}` }),
           fieldLine({ label: "tokens", value: `${number(agent.totalInputTokens)} input · ${number(agent.totalOutputTokens)} output · ${number(agent.contextWindowSize)} window` }),
           runtimeLine,
           ...(agent.attach ? [fieldLine({ label: "attach", value: agent.attach })] : []),
@@ -471,18 +471,18 @@ function agentDetailLines(
           local: found.host === snap.hosts[0],
         }, contentWidth),
       },
-      { title: `CURRENT WORK · ${currentRows.length}${queueIncomplete(snap) ? " sampled" : ""}`, lines: workRows(currentRows, contentWidth, queueIncomplete(snap)) },
+      { title: `CURRENT WORK · ${String(currentRows.length)}${queueIncomplete(snap) ? " sampled" : ""}`, lines: workRows(currentRows, contentWidth, queueIncomplete(snap)) },
       {
         title: "QUEUE",
         lines: [
           ...queueSampleLines(snap, contentWidth),
-          ...wrapDetailValue("depth", `${agent.assignedWorkCount == null && queueIncomplete(snap) ? `${assigned}+` : assigned} assigned · ${agent.pendingWorkCount == null && queueIncomplete(snap) ? `${pending}+` : pending} pending · ${agent.inProgressWorkCount == null && queueIncomplete(snap) ? `${inProgress}+` : inProgress} in progress · ${agent.blockedWorkCount == null && queueIncomplete(snap) ? `${blocked}+` : blocked} blocked`, contentWidth),
+          ...wrapDetailValue("depth", `${String(agent.assignedWorkCount == null && queueIncomplete(snap) ? `${String(assigned)}+` : assigned)} assigned · ${String(agent.pendingWorkCount == null && queueIncomplete(snap) ? `${String(pending)}+` : pending)} pending · ${String(agent.inProgressWorkCount == null && queueIncomplete(snap) ? `${String(inProgress)}+` : inProgress)} in progress · ${String(agent.blockedWorkCount == null && queueIncomplete(snap) ? `${String(blocked)}+` : blocked)} blocked`, contentWidth),
           ...(agent.assignedWorkCount == null ? wrapDetailValue("basis", `${count(visibleAssigned, "row")} visible in bounded list reads; complete count not served`, contentWidth) : []),
         ],
       },
-      { title: `UP NEXT · ${pending}${queueIncomplete(snap) ? " · sampled rows" : ""}`, lines: workRows(pendingRows, contentWidth, queueIncomplete(snap)) },
+      { title: `UP NEXT · ${String(pending)}${queueIncomplete(snap) ? " · sampled rows" : ""}`, lines: workRows(pendingRows, contentWidth, queueIncomplete(snap)) },
       // workspaces-0xml (verify-screen3): the count follows the rows: a hold is one thing to answer, as a blocked launch is
-      { title: `NEEDS YOU · ${needs.length || (heldFor != null || tableNeedsYou ? 1 : waitingOnInput ? agent.activity?.needsInput?.count || 1 : 0)}`, lines: needsRows },
+      { title: `NEEDS YOU · ${String(needs.length || (heldFor != null || tableNeedsYou ? 1 : waitingOnInput ? agent.activity?.needsInput?.count || 1 : 0))}`, lines: needsRows },
       ...(recentRows.length ? [{ title: "RECENTLY FINISHED · bounded window", lines: workRows(recentRows, contentWidth) }] : []),
       {
         title: "SEAT",
@@ -598,7 +598,7 @@ function recentLines(snap: FleetSnapshot, scope: RecentScope, width: number, exp
   if (rows.length === 0) return [...lines, { text: "  No recorded transitions in the current window." }];
   for (const row of rows) {
     const actor = formatActorWithProvenance(row.actorSession || "actor unknown", row.identityProvenance);
-    lines.push(listItem(`${displayTime(row.ts, timeZone)} · #${row.transitionId}`, { type: "recent-open", transitionId: row.transitionId }),
+    lines.push(listItem(`${displayTime(row.ts, timeZone)} · #${String(row.transitionId)}`, { type: "recent-open", transitionId: row.transitionId }),
       { text: `    ${actor} · ${row.change || "change unknown"}` },
       { text: `    ${recentWorkText(snap, row)}` },
       { text: `    ${row.targetKind}: ${row.target}${scope.kind === "instance" ? ` · rig ${row.rig ?? "unknown"}` : ""}` },
@@ -611,7 +611,7 @@ function recentDetailLines(state: ViewState, snap: FleetSnapshot, width: number)
   const row = state.recentOpen!;
   const target = recentTargetAction(snap, row);
   return wrapDetailLines([
-    { text: `Recent event #${row.transitionId} · Esc returns` },
+    { text: `Recent event #${String(row.transitionId)} · Esc returns` },
     fieldLine({ label: "when", value: displayTime(row.ts, state.timeZone) }),
     fieldLine({ label: "actor", value: formatActorWithProvenance(row.actorSession || "unknown", row.identityProvenance) }),
     ...(isRelayedProvenance(row.identityProvenance) ? [fieldLine({ label: "provenance", value: RELAYED_PROVENANCE_DETAIL })] : []),
@@ -765,10 +765,10 @@ function toolAge(since: string, nowMs: number): string | null {
   const start = Date.parse(since);
   if (!nowMs || !Number.isFinite(start)) return null;
   const sec = Math.max(0, Math.floor((nowMs - start) / 1000));
-  if (sec < 60) return `${sec}s`;
+  if (sec < 60) return `${String(sec)}s`;
   const min = Math.floor(sec / 60);
-  if (min < 120) return `${min}m`;
-  return min % 60 === 0 ? `${Math.floor(min / 60)}h` : `${Math.floor(min / 60)}h ${min % 60}m`;
+  if (min < 120) return `${String(min)}m`;
+  return min % 60 === 0 ? `${String(Math.floor(min / 60))}h` : `${String(Math.floor(min / 60))}h ${String(min % 60)}m`;
 }
 
 /**
@@ -777,7 +777,7 @@ function toolAge(since: string, nowMs: number): string | null {
  */
 function toolCell(tool: NonNullable<AgentRow["runningTool"]>, nowMs: number, width: number): string {
   const age = toolAge(tool.since, nowMs);
-  const suffix = `${age ? ` ${age}` : ""}${tool.confirmed ? "" : "?"}${tool.more ? ` +${tool.more}` : ""}`;
+  const suffix = `${age ? ` ${age}` : ""}${tool.confirmed ? "" : "?"}${tool.more ? ` +${String(tool.more)}` : ""}`;
   const full = `⚙ ${tool.name}${suffix}`;
   if (full.length <= width) return full;
   const room = width - 1 - suffix.length;  // "⚙", the name, the suffix
@@ -895,7 +895,7 @@ function instanceContentLines(
     const rigAction: Action = { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } };
     if (agents.length === 0) {
       lines.push({
-        text: tableRow(columns, { rig: rig.name, pod: "—", seat: rig.inventoryUnavailable ? "(read failed)" : rig.terminals?.length ? `(${rig.terminals.length} ${rig.terminals.length === 1 ? "terminal" : "terminals"})` : "(no seats)", status: rigStateWord(rig.lifecycleState ?? "unknown", seatsOf(rig)) }),
+        text: tableRow(columns, { rig: rig.name, pod: "—", seat: rig.inventoryUnavailable ? "(read failed)" : rig.terminals?.length ? `(${String(rig.terminals.length)} ${rig.terminals.length === 1 ? "terminal" : "terminals"})` : "(no seats)", status: rigStateWord(rig.lifecycleState ?? "unknown", seatsOf(rig)) }),
         action: rigAction,
       });
       continue;
@@ -932,7 +932,7 @@ function instanceContentLines(
     }
   }
   // workspaces-fr2: wrapped, not clipped, so every count stays readable on a narrow pane.
-  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${count(host.rigs.length, "rig")} · inventory incomplete · ${count(seatCount, "seat")} read` : `${count(host.rigs.length, "rig")} · ${count(seatCount, "seat")}${terminalCount(host.rigs)} · ${workingCount} working · ${scopedAttentionWords(daemonAttention(host.rigs), seatCount < host.rigs.reduce((n, r) => n + r.pods.reduce((m, p) => m + p.agents.length, 0), 0) ? "all rigs" : null)} · ${unknownCount > 0 ? `${unknownCount} unknown · ` : ""}${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openCount, "row")}` }], contentWidth));
+  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${count(host.rigs.length, "rig")} · inventory incomplete · ${count(seatCount, "seat")} read` : `${count(host.rigs.length, "rig")} · ${count(seatCount, "seat")}${terminalCount(host.rigs)} · ${String(workingCount)} working · ${scopedAttentionWords(daemonAttention(host.rigs), seatCount < host.rigs.reduce((n, r) => n + r.pods.reduce((m, p) => m + p.agents.length, 0), 0) ? "all rigs" : null)} · ${unknownCount > 0 ? `${String(unknownCount)} unknown · ` : ""}${String(openCount)}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openCount, "row")}` }], contentWidth));
   lines.push(...recentLines(snap, scope, contentWidth, false, state.timeZone));
   return lines;
 }
@@ -991,7 +991,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     if (leaf?.kind === "host" && host) return instanceContentLines(state, snap, host, contentWidth, motion);
     if (!leaf && host?.rigs.length) return wrapDetailLines([
       { text: `TOPOLOGY · ${host.name}` }, { text: "Choose a rig to read its seats and work." },
-      { text: `${host.rigs.length} rig${host.rigs.length === 1 ? "" : "s"} · select one in Explorer` },
+      { text: `${String(host.rigs.length)} rig${host.rigs.length === 1 ? "" : "s"} · select one in Explorer` },
       { text: "Bright ▦ live agents · gray ▦ none · ? unknown" },
     ], contentWidth);
     const rigName = state.drill.find((d) => d.kind === "rig")?.name ;
@@ -1172,9 +1172,9 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       .filter((t) => !podFilter || t.pod === podFilter)
       .filter((t) => !state.filter || t.name.includes(state.filter) || t.pod.includes(state.filter));
     const openRows = rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0);
-    lines.push({ text: `${count(rows.length, "seat")}${terminalCount([{ ...rig, terminals }])} · ${working} working · ${scopedAttentionWords(daemonAttention([rig]), rows.length < all.length ? "rig" : null)} · ${unknown > 0 ? `${unknown} unknown · ` : ""}${openRows}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openRows, "row")}` });
+    lines.push({ text: `${count(rows.length, "seat")}${terminalCount([{ ...rig, terminals }])} · ${String(working)} working · ${scopedAttentionWords(daemonAttention([rig]), rows.length < all.length ? "rig" : null)} · ${unknown > 0 ? `${String(unknown)} unknown · ` : ""}${String(openRows)}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openRows, "row")}` });
     if (terminals.length) {
-      lines.push({ text: "" }, { text: `TERMINAL SEATS · ${terminals.length} · shells, not agents: no activity, context or queue is read` });
+      lines.push({ text: "" }, { text: `TERMINAL SEATS · ${String(terminals.length)} · shells, not agents: no activity, context or queue is read` });
       for (const t of terminals) {
         lines.push({ text: `  ${seatMemberName(t.pod, t.name)}  ${t.sessionStatus ?? "unknown"}  ${t.runtime}` });
         lines.push(...wrapDetailValue("attach", t.attach ?? "not served", contentWidth));
@@ -1382,7 +1382,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     } else {
       lines.push({ text: "SPEC LIBRARY" }, { text: "Choose a spec at left to preview its purpose, contents and source." },
         { text: "Enter reads details · / filters · source opens current disk content" }, { text: "" });
-      if (snap.specsLoaded !== false && !snap.readErrors.some(e => e.startsWith("specs-library"))) for (const kind of ["rig", "agent", "workflow"] as const) lines.push({ text: `${kind}: ${snap.specs.filter((spec) => spec.kind === kind).length} available` });
+      if (snap.specsLoaded !== false && !snap.readErrors.some(e => e.startsWith("specs-library"))) for (const kind of ["rig", "agent", "workflow"] as const) lines.push({ text: `${kind}: ${String(snap.specs.filter((spec) => spec.kind === kind).length)} available` });
       if (!snap.specs.length) {
         if (motion.loading) {
           if (!motion.reduced) motion.used = true;
@@ -1423,12 +1423,12 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     const sel = state.scopesSelected;
     const missionName = state.scopesMission;
     const mission = snap.scopes?.find(m => m.mission === missionName);
-    if (mission?.error) return [...projectHeader, ...wrapDetailLines([{ text: `${missionName} · Source unavailable` }, { text: mission.error }, { text: "Correct the source and refresh; Back returns to other missions." }], contentWidth)];
+    if (mission?.error) return [...projectHeader, ...wrapDetailLines([{ text: `${mission.mission} · Source unavailable` }, { text: mission.error }, { text: "Correct the source and refresh; Back returns to other missions." }], contentWidth)];
     const execution = snap.execution?.mission === missionName ? snap.execution : null;
     const detail = sel
       ? (snap.scopes ?? []).find((m) => m.mission === sel.mission)?.slices.find((sl) => sl.dirName === sel.slice) ?? null
       : null;
-    if (detail?.error) return [...projectHeader, ...wrapDetailLines([{ text: `${missionName}/${detail.dirName} · Source unavailable` }, { text: detail.error }, { text: "Correct the source and refresh; Back returns to other slices." }], contentWidth)];
+    if (sel && detail?.error) return [...projectHeader, ...wrapDetailLines([{ text: `${sel.mission}/${detail.dirName} · Source unavailable` }, { text: detail.error }, { text: "Correct the source and refresh; Back returns to other slices." }], contentWidth)];
     if (!sel && !state.executionOpen) projectHeader.push(...(mission?.slices.filter(s => s.error) ?? []).map(s => listItem(`${s.dirName} · source unavailable`, { type: "scopes-open", mission: missionName!, slice: s.dirName })));
     if (state.executionOpen && execution) {
       return [...projectHeader, ...executionContentLines(execution, snap.scopes, snap.readErrors, state.executionOpen, contentWidth, false, snap.sliceDetail, {
@@ -1790,7 +1790,8 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
   lines.push(paneRule(cols, explW, "bottom"));
   lines.push(pad(fitHints(keybindHints(state), cols), cols));
   const drillPath = state.drill.map((d) => d.name).join(" → ");
-  const readWarn = snap.readErrors.length > 0 ? `  ⚠ ${snap.readErrors.length} read(s) failed: ${snap.readErrors[0]}` : "";
+  const [firstReadError] = snap.readErrors;
+  const readWarn = firstReadError !== undefined ? `  ⚠ ${String(snap.readErrors.length)} read(s) failed: ${firstReadError}` : "";
   // Honest first-load lifecycle: while the refresh owner's FIRST hydrate is in
   // flight (!settled) show a spinner-tagged "loading" — distinguishing "still
   // reading" from a genuinely empty fleet. Once settled, refreshes are silent;
@@ -1897,7 +1898,7 @@ function crashCartShell(
   lines.push(paneRule(cols, explW, "top", "{ EXPLORER }", contentTitle));
 
   // The explorer's source note, then any discovered rigs (name + seat count).
-  const leftRows: string[] = [led.note, "", ...led.rows.map((r) => `${r.label} (${r.seatCount})`)];
+  const leftRows: string[] = [led.note, "", ...led.rows.map((r) => `${r.label} (${String(r.seatCount)})`)];
   const contentWidth = Math.max(cols - explW - 2, 0);
   if (opts?.wrap) content = wrapContentLines(content, contentWidth);
   const bodyRows = Math.max(rows - lines.length - 3, 1); // minus cmd bar (+ its error lines) + top rule + (bottom rule, hints, status)
@@ -1917,7 +1918,7 @@ function crashCartShell(
   }
   lines.push(paneRule(cols, explW, "bottom"));
   lines.push(pad("", cols));
-  const scrollHint = contentMaxOffset > 0 ? ` · ↑↓ scroll (${scroll}/${contentMaxOffset})` : "";
+  const scrollHint = contentMaxOffset > 0 ? ` · ↑↓ scroll (${String(scroll)}/${String(contentMaxOffset)})` : "";
   lines.push(pad(`[crash-cart] ${led.note}${scrollHint}`, cols));
   while (lines.length < rows) lines.push("");
   return {
@@ -1980,7 +1981,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     const content = wrapContentLines(startupLines(startup, state.timeZone).map((line) => ({ ...line,
       text: redactTuiDiagnosticText(line.text),
     })), Math.max(1, cols - explW - 2));
-    const selected = content.findIndex((line) => line.action?.type === "startup" && line.action.key === `select:${startup.local?.selected ?? startup.selected}`);
+    const selected = content.findIndex((line) => line.action?.type === "startup" && line.action.key === `select:${String(startup.local?.selected ?? startup.selected)}`);
     const scroll = startup.local && !startup.local.result.entries ? startup.local.scroll : startup.expanded ? startup.scroll : Math.max(0, selected - Math.max(1, rows - 12));
     const screen = crashCartShell(content, { note: "startup", rows: [] }, "START AND RETURN", cols, rows, "", { scroll, error: state.lastError });
     screen.lines[rows - 1] = pad(startup.recoveryRefused ? "q Quit" : "? Help · w Skip · L Local · ↑↓ scroll · Enter read · Esc Back · q Quit", cols);
@@ -2109,7 +2110,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   const contentStart = Math.min(state.contentOffset, maxContentOffset);
   const visibleContent = content.slice(contentStart, contentStart + contentRows);
   if (content.length > bodyRows) {
-    const scrollText = `scroll ↑/↓ · ${contentStart + 1}-${contentStart + visibleContent.length} of ${content.length}`;
+    const scrollText = `scroll ↑/↓ · ${String(contentStart + 1)}-${String(contentStart + visibleContent.length)} of ${String(content.length)}`;
     const up = scrollText.indexOf("↑");
     const down = scrollText.indexOf("↓");
     visibleContent.push({
@@ -2182,7 +2183,8 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
 
   if (footer) lines.push(pad(footer, cols));
   const drillPath = state.drill.map((d) => d.name).join(" → ");
-  const readWarn = snap.readErrors.length > 0 ? `  ⚠ ${snap.readErrors.length} read(s) failed: ${snap.readErrors[0]}` : "";
+  const [firstReadError] = snap.readErrors;
+  const readWarn = firstReadError !== undefined ? `  ⚠ ${String(snap.readErrors.length)} read(s) failed: ${firstReadError}` : "";
   lines.push(fullReading ? "━".repeat(cols) : paneRule(cols, explW, "bottom"));
   lines.push(pad(fullReading ? "↑↓ scroll / links · → links · Enter open · Esc Back · refresh · v copy" : fitHints(keybindHints(state), cols), cols));
   lines.push(

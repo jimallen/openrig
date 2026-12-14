@@ -47,7 +47,7 @@ describe("one main landmark: only the shell renders <main> (o9o.130)", () => {
     const hits = components(COMPONENTS)
       .filter((f) => path.basename(f) !== "AppShell.tsx")
       .flatMap((f) => readFileSync(f, "utf8").split("\n").flatMap((line, i) =>
-        MAIN.test(line) && !line.trim().startsWith("//") && !line.trim().startsWith("*") ? [`${path.relative(COMPONENTS, f)}:${i + 1}`] : []));
+        MAIN.test(line) && !line.trim().startsWith("//") && !line.trim().startsWith("*") ? [`${path.relative(COMPONENTS, f)}:${String(i + 1)}`] : []));
     expect(hits).toEqual([]);
   });
 

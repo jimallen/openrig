@@ -63,7 +63,7 @@ export function ContextUsageRing({ percent, fresh, availability, testIdSuffix }:
   if (tier === "unknown") {
     titleParts.push("context: unknown");
   } else if (typeof percent === "number") {
-    titleParts.push(`context: ${percent}% (${tier})`);
+    titleParts.push(`context: ${String(percent)}% (${tier})`);
   }
   if (tier !== "unknown" && fresh === false) titleParts.push("stale sample");
   const title = titleParts.join(" · ");

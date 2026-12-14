@@ -41,7 +41,7 @@ export function refusalDocumentOf(
     typeof rawError === "string" && rawError.trim() !== ""
       ? rawError.trim()
       : status > 0
-        ? `HTTP ${status}`
+        ? `HTTP ${String(status)}`
         : "daemon_refusal";
   return { method: defaults.method, route: defaults.route, status, error, whatToDo };
 }

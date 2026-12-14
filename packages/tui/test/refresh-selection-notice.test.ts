@@ -59,7 +59,7 @@ describe("startup guidance through background selection refresh", () => {
   it("keeps the warning when the selected row disappears and refresh moves the cursor to its parent", () => {
     const after = snapshot([]);
     const remainingRows = computeExplorerRows(createViewState({ instanceId: "empty" }).get(), after).length;
-    const before = snapshot([...Array.from({ length: remainingRows }, (_, i) => `other-${i}`), "target"]);
+    const before = snapshot([...Array.from({ length: remainingRows }, (_, i) => `other-${String(i)}`), "target"]);
     const view = selected(before), previousIndex = view.get().selection;
     redraw(view, before, after);
     expect(view.get().selection).toBeLessThan(previousIndex);

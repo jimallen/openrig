@@ -38,7 +38,7 @@ function fixture() {
   let n = 0;
   /** A queue row; `tags` is the raw saved column, so `{not json` is a really damaged row. */
   const seed = (o: { destination?: string; state: string; tags?: string | null; blocker?: string | null; body?: string; humanIntent?: string }) => {
-    const id = `dmg-${n}`; n++;
+    const id = `dmg-${String(n)}`; n++;
     const at = new Date(Date.UTC(2026, 9, 27, 10, 0, n)).toISOString();
     db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body,blocked_on,tags,human_intent) VALUES(?,?,?,?,?,?,?,?,?,?)")
       .run(id, at, at, "source@selected", o.destination ?? `${SEAT}@${RIG}`, o.state, o.body ?? `Work ${id}`, o.blocker ?? null, o.tags ?? null, o.humanIntent ?? null);

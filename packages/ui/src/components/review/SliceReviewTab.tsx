@@ -157,7 +157,7 @@ function DeliveredSection({ d, ctx, attributed }: { d: ComposedSliceReview["deli
             <div key={i} className="border-b border-outline-variant/60">
               <button
                 type="button"
-                data-testid={`delivered-item-${i}`}
+                data-testid={`delivered-item-${String(i)}`}
                 onClick={() => setOpenIdx(open ? null : i)}
                 className="flex w-full flex-col gap-y-1 px-3 py-2 text-left hover:bg-surface-variant/30 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3"
               >
@@ -165,7 +165,7 @@ function DeliveredSection({ d, ctx, attributed }: { d: ComposedSliceReview["deli
                 <span className={cn("shrink-0 font-mono text-[10px] uppercase tracking-wide", v.cls)}>{attributed ? item.verified === "verified" ? "✓ accepted under selected policy" : "◇ current acceptance absent" : v.label}</span>
               </button>
               {open ? (
-                <div data-testid={`delivered-item-open-${i}`} className="space-y-3 border-t border-outline-variant/60 px-3 py-3">
+                <div data-testid={`delivered-item-open-${String(i)}`} className="space-y-3 border-t border-outline-variant/60 px-3 py-3">
                   {item.promised.plannedRef ? (
                     <div>
                       <p className="mb-1 font-mono text-[9px] uppercase tracking-wide text-on-surface-variant">planned (the locked mockup)</p>
@@ -191,7 +191,7 @@ function DeliveredSection({ d, ctx, attributed }: { d: ComposedSliceReview["deli
                     <p className="font-mono text-[11px] text-on-surface-variant">— nothing delivered for this item</p>
                   )}
                   {item.note ? (
-                    <p data-testid={`delivered-note-${i}`} className="font-mono text-[11px] text-on-surface-variant">
+                    <p data-testid={`delivered-note-${String(i)}`} className="font-mono text-[11px] text-on-surface-variant">
                       Judgment note: {item.note}
                     </p>
                   ) : null}

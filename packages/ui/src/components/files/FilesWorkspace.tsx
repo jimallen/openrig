@@ -426,7 +426,7 @@ function SpecValidationPanel({ kind, yaml }: { kind: "rig" | "agent"; yaml: stri
           {errors.map((err, idx) => (
             <li
               key={idx}
-              data-testid={`files-spec-validation-error-${idx}`}
+              data-testid={`files-spec-validation-error-${String(idx)}`}
               className="text-[10px]"
             >
               {err.field && <span className="font-bold">{err.field}: </span>}

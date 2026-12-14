@@ -7,7 +7,7 @@ import { count } from "../words.js";
 export function terminalWindowNotice(view: string, result: TerminalOpenResult): string {
   return [
     `Terminal view requested: ${view}`,
-    `${count(result.opened.length, "tile")} prepared; ${result.absent.length} absent; ${result.degraded.length} degraded.`,
+    `${count(result.opened.length, "tile")} prepared; ${String(result.absent.length)} absent; ${String(result.degraded.length)} degraded.`,
     ...(result.error ? [result.error] : []),
     ...result.absent.map(member => `Absent: ${member.seat} — ${member.reason}`),
     ...result.degraded.map(member => `Skipped: ${member.seat} — ${member.reason}`),

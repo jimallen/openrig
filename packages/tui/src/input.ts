@@ -175,7 +175,7 @@ export function decodeInput(bytes: string | Buffer): InputEvent[] {
 
 /** Test/automation helper: the SGR bytes a terminal emits for a left click at (x, y). */
 export function sgrClick(x: number, y: number): string {
-  return `\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`;
+  return `\x1b[<0;${String(x)};${String(y)}M\x1b[<0;${String(x)};${String(y)}m`;
 }
 
 /** Resolve the back control advertised by SCOPES detail pages. */

@@ -30,11 +30,11 @@ function formatAge(timestamp: string): string {
   const diffMs = now - then;
   const diffMin = Math.floor(diffMs / 60_000);
   if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return `${String(diffMin)}m ago`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return `${String(diffHr)}h ago`;
   const diffDay = Math.floor(diffHr / 24);
-  return `${diffDay}d ago`;
+  return `${String(diffDay)}d ago`;
 }
 
 // Uses shared restore-status-colors.ts — single source of truth for restore vocabulary

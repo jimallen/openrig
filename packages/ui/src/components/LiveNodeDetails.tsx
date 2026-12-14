@@ -340,14 +340,14 @@ function StatusSection({ data }: { data: NodeDetailData }) {
               <div className="font-mono text-[8px] text-on-surface-variant mb-1">{data.recoveryGuidance.summary}</div>
               <div className="space-y-0.5 mb-1">
                 {data.recoveryGuidance.commands.map((command, index) => (
-                  <code key={`${command}-${index}`} className="font-mono text-[8px] text-on-surface bg-surface-low px-1 py-0.5 block">
+                  <code key={`${command}-${String(index)}`} className="font-mono text-[8px] text-on-surface bg-surface-low px-1 py-0.5 block">
                     {command}
                   </code>
                 ))}
               </div>
               <div className="space-y-0.5">
                 {data.recoveryGuidance.notes.map((note, index) => (
-                  <div key={`${note}-${index}`} className="font-mono text-[8px] text-on-surface-variant">
+                  <div key={`${note}-${String(index)}`} className="font-mono text-[8px] text-on-surface-variant">
                     {note}
                   </div>
                 ))}
@@ -375,7 +375,7 @@ function RecentEventsSection({ data }: { data: NodeDetailData }) {
       </div>
       <div className="space-y-0.5">
         {data.recentEvents.slice(0, 10).map((e, i) => (
-          <div key={`${e.type}-${i}`} className="font-mono text-[9px] flex justify-between gap-3">
+          <div key={`${e.type}-${String(i)}`} className="font-mono text-[9px] flex justify-between gap-3">
             <span className="text-on-surface truncate">{e.type}</span>
             <span className="text-on-surface-variant ml-2 shrink-0">{e.createdAt}</span>
           </div>
@@ -397,14 +397,14 @@ function EdgesSection({ data }: { data: NodeDetailData }) {
       <div className="font-mono text-[8px] text-on-surface-variant uppercase tracking-wider mb-2">Edges</div>
       <div className="space-y-0.5 font-mono text-[10px]">
         {outgoing.map((e, i) => (
-          <div key={`out-${i}`} className="flex gap-1">
+          <div key={`out-${String(i)}`} className="flex gap-1">
             <span className="text-on-surface-variant">-&gt;</span>
             <span className="text-on-surface-variant">{e.kind}</span>
             <span className="text-on-surface">{e.to?.logicalId ?? "?"}</span>
           </div>
         ))}
         {incoming.map((e, i) => (
-          <div key={`in-${i}`} className="flex gap-1">
+          <div key={`in-${String(i)}`} className="flex gap-1">
             <span className="text-on-surface-variant">&lt;-</span>
             <span className="text-on-surface-variant">{e.kind}</span>
             <span className="text-on-surface">{e.from?.logicalId ?? "?"}</span>
@@ -444,8 +444,8 @@ function ContextUsageSection({ data }: { data: NodeDetailData }) {
       <div className="font-mono text-[8px] text-on-surface-variant uppercase tracking-wider mb-2">Context</div>
       {contextUsage?.availability === "known" ? (
         <div className="space-y-0.5 font-mono text-[10px]">
-          <InfoRow label="Used" value={contextUsage.usedPercentage != null ? `${contextUsage.usedPercentage}%` : null} />
-          <InfoRow label="Remaining" value={contextUsage.remainingPercentage != null ? `${contextUsage.remainingPercentage}%` : null} />
+          <InfoRow label="Used" value={contextUsage.usedPercentage != null ? `${String(contextUsage.usedPercentage)}%` : null} />
+          <InfoRow label="Remaining" value={contextUsage.remainingPercentage != null ? `${String(contextUsage.remainingPercentage)}%` : null} />
           <InfoRow label="Window" value={contextUsage.contextWindowSize?.toLocaleString()} />
           <InfoRow label="Input tokens" value={contextUsage.totalInputTokens?.toLocaleString()} />
           <InfoRow label="Output tokens" value={contextUsage.totalOutputTokens?.toLocaleString()} />
@@ -588,7 +588,7 @@ function StartupContent({ rigId: _rigId, logicalId: _logicalId, data }: { rigId:
           <div className="font-mono text-[8px] uppercase tracking-wider text-on-surface-variant mb-2">Startup Actions</div>
           <div className="space-y-1">
             {data.startupActions.map((action, index) => (
-              <div key={`${action.type}-${action.value}-${index}`} className="font-mono text-[10px] text-on-surface">
+              <div key={`${action.type}-${action.value}-${String(index)}`} className="font-mono text-[10px] text-on-surface">
                 <span className="text-on-surface-variant">{action.type}:</span> {action.value}
               </div>
             ))}
@@ -604,7 +604,7 @@ function StartupContent({ rigId: _rigId, logicalId: _logicalId, data }: { rigId:
           <ul className="divide-y divide-outline-variant">
             {data.startupFiles.map((f, i) => (
               <li
-                key={`${f.path}-${i}`}
+                key={`${f.path}-${String(i)}`}
                 data-testid={`live-startup-file-${f.path}`}
               >
                 <FileReferenceTrigger

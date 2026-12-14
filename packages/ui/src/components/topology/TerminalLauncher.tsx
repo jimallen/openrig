@@ -29,6 +29,7 @@ import { useSlices } from "../../hooks/useSlices.js";
 import { useTerminalViews } from "../../hooks/useTerminalViews.js";
 import { useReviewAgents } from "../../hooks/useReviewAgents.js";
 import { OUTSIDE_TAILNET, OUTSIDE_TAILNET_REASON } from "../mission-control/outsideTailnet.js";
+import { sessionMemberLabel } from "../../lib/session-name.js";
 import type { JSX } from "react";
 
 type ProviderId = "herdr";
@@ -79,7 +80,7 @@ export function describeOpenResult(r: OpenViewResult): { ok: boolean; headline: 
     ...r.degraded.map((d) => `${d.seat} (${d.host}): ${d.reason}`),
   ].join(" · ");
   if (r.opened.length > 0) {
-    return { ok: true, headline: `Opened ${r.opened.length} in ${r.provider}`, disclosure };
+    return { ok: true, headline: `Opened ${String(r.opened.length)} in ${r.provider}`, disclosure };
   }
   const why = r.error ? `${r.code ? `${r.code}: ` : ""}${r.error}` : (r.code ?? "no tiles opened");
   return { ok: false, headline: `No tiles opened in ${r.provider} — ${why}`, disclosure };
@@ -197,7 +198,7 @@ export function buildLauncherViews(input: {
       id: `pod:${rigId}/${ns}`,
       kind: "pod",
       label: `${ns} pod`,
-      sub: `${members.length} agent${members.length === 1 ? "" : "s"} · this rig`,
+      sub: `${String(members.length)} agent${members.length === 1 ? "" : "s"} · this rig`,
       seats: members.map(nodeToSeat),
     });
   }
@@ -217,7 +218,7 @@ export function buildLauncherViews(input: {
       id: sv.id,
       kind: "saved",
       label: sv.name,
-      sub: `${sv.members.length} agent${sv.members.length === 1 ? "" : "s"} · saved`,
+      sub: `${String(sv.members.length)} agent${sv.members.length === 1 ? "" : "s"} · saved`,
       seats: sv.members.map((m) => ({ session: m.seat, live: true, activity: "idle" as const })),
       crossRig: sv.members.length > 0 && sv.members.every((m) => m.readOnly === true),
     });
@@ -288,7 +289,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
       });
       if (res.status === 403) return { provider, ok: false, opened: [], absent: [], degraded: [], pages: 0, code: OUTSIDE_TAILNET_REASON, error: OUTSIDE_TAILNET };
       const body = (await res.json().catch(() => null)) as OpenViewResult | null;
-      if (!res.ok || !body) throw new Error(body?.error ?? `HTTP ${res.status}`);
+      if (!res.ok || !body) throw new Error(body?.error ?? `HTTP ${String(res.status)}`);
       return body;
     },
   });
@@ -450,7 +451,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                 <div
                   aria-hidden="true"
                   className="grid gap-1 p-1.5 border border-outline-variant bg-surface-low"
-                  style={{ gridTemplateColumns: `repeat(${layout.cols}, 14px)`, gridTemplateRows: `repeat(${layout.rows}, 12px)` }}
+                  style={{ gridTemplateColumns: `repeat(${String(layout.cols)}, 14px)`, gridTemplateRows: `repeat(${String(layout.rows)}, 12px)` }}
                 >
                   {Array.from({ length: layout.shown }).map((_, i) => (
                     <span key={i} className="bg-on-surface/70" />
@@ -485,7 +486,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                     <>
                       {" · "}
                       <span className="text-warning-ink" data-testid="launcher-honest-partial">
-                        {absent.length} absent ({absent.map((s) => `${s.session.split("@")[0]}: ${s.reason}`).join(", ")})
+                        {absent.length} absent ({absent.map((s) => `${sessionMemberLabel(s.session)}: ${s.reason ?? "not launched"}`).join(", ")})
                       </span>
                     </>
                   ) : (
@@ -521,7 +522,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                 className="shrink-0 inline-flex items-center gap-2 bg-inverse-surface text-background px-4 py-2.5 font-headline font-bold uppercase tracking-widest text-[11px] hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-60"
               >
                 <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-                {openMut.isPending ? "Opening…" : `Open ${layout.shown} in ${providerLabel}`}
+                {openMut.isPending ? "Opening…" : `Open ${String(layout.shown)} in ${providerLabel}`}
               </button>
             </div>
           </div>

@@ -27,7 +27,7 @@ async function post(url: string, body: unknown): Promise<ActionOutcome> {
       body: JSON.stringify(body),
     });
     if (res.ok) return { ok: true, message: "recorded" };
-    let detail = `HTTP ${res.status}`;
+    let detail = `HTTP ${String(res.status)}`;
     try {
       const json = (await res.json()) as { error?: string; message?: string; hint?: string };
       detail = json.message ?? json.error ?? detail;

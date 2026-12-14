@@ -10,7 +10,7 @@ import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpe
 async function line(child: ChildProcessWithoutNullStreams): Promise<string> {
   return new Promise((resolve, reject) => {
     const onData = (data: Buffer) => { cleanup(); resolve(data.toString().trim()); };
-    const onExit = (code: number | null) => { cleanup(); reject(new Error(`launcher exited before reply: ${code}`)); };
+    const onExit = (code: number | null, signal: NodeJS.Signals | null) => { cleanup(); reject(new Error(`launcher exited before reply: ${String(code ?? signal)}`)); };
     const cleanup = () => { child.stdout.off("data", onData); child.off("exit", onExit); };
     child.stdout.once("data", onData);
     child.once("exit", onExit);
@@ -61,7 +61,7 @@ it("two processes recovering one stale socket cannot unlink a live replacement",
     let observations = 0;
     fs.lstatSync = function(target, ...args) {
       const result = originalStat.call(fs, target, ...args);
-      if (target === socketPath && ++observations === 2 && ${pause}) {
+      if (target === socketPath && ++observations === 2 && ${String(pause)}) {
         // Pause after a genuine inode observation; another OS process can run.
         process.stdout.write("checked\\n");
         fs.readSync(0, Buffer.alloc(1), 0, 1, null);
@@ -114,14 +114,14 @@ it("two standalone TUIs stay usable and expose the second control path without r
       stdio: ["pipe", "pipe", "pipe"],
     });
     launched.push(child); outputs.set(child, "");
-    for (const stream of [child.stdout, child.stderr]) stream.on("data", data => outputs.set(child, outputs.get(child)! + data));
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (data: Buffer) => outputs.set(child, outputs.get(child)! + data.toString()));
     return child;
   };
   const waitFor = async (child: ChildProcessWithoutNullStreams, predicate: () => boolean) => {
     const bound = waitBound(5000);
     while (!predicate()) {
       if (child.exitCode !== null || child.signalCode !== null || bound.expired()) {
-        throw waitTimedOut(`Standalone TUI did not become usable: ${outputs.get(child)}`, bound);
+        throw waitTimedOut(`Standalone TUI did not become usable: ${outputs.get(child) ?? ""}`, bound);
       }
       await new Promise(resolve => setTimeout(resolve, 20));
     }
@@ -176,7 +176,7 @@ it.each([false, true])("recovers after a killed reservation owner without removi
     const originalRead = fs.readFileSync;
     fs.readFileSync = function(target, ...args) {
       const result = originalRead.call(fs, target, ...args);
-      if (target === socketPath + ".recovery.lock" && ${delayLockRead}) {
+      if (target === socketPath + ".recovery.lock" && ${String(delayLockRead)}) {
         process.stdout.write("observed\\n");
         fs.readSync(0, Buffer.alloc(1), 0, 1, null);
       }
@@ -185,7 +185,7 @@ it.each([false, true])("recovers after a killed reservation owner without removi
     let observations = 0;
     fs.lstatSync = function(target, ...args) {
       const result = originalStat.call(fs, target, ...args);
-      if (target === socketPath && ++observations === 2 && ${pause}) {
+      if (target === socketPath && ++observations === 2 && ${String(pause)}) {
         process.stdout.write("checked\\n");
         fs.readSync(0, Buffer.alloc(1), 0, 1, null);
       }

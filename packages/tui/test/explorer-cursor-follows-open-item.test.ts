@@ -45,7 +45,7 @@ describe("workspaces-2si: the Explorer cursor follows the open item", () => {
       const before = computeExplorerRows(view.get(), snap);
       const oldKey = before[view.get().selection]?.key;
       expect(oldKey, "the cursor is on the open seat").toMatch(/^agent:.*\/dev50\.driver$/);
-      const [, host, rig, pod] = /^agent:([^/]+)\/([^/]+)\/([^/]+)\//.exec(oldKey!)!;
+      const [, host = "", rig = "", pod = ""] = /^agent:([^/]+)\/([^/]+)\/([^/]+)\//.exec(oldKey!)!;
       const after = computeExplorerRows(view.get(), without(snap, "dev50.driver", podToo));
       const index = refreshedSelection(after, oldKey, view.get().selection);
       expect(after[index]?.key).toBe(podToo ? `rig:${host}/${rig}` : `pod:${host}/${rig}/${pod}`);

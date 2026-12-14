@@ -59,7 +59,7 @@ const words = (text: string) => text.replace(/\s+/g, " ").trim();
 describe("workspaces-lc4: the System HEALTH table shows the finding", () => {
   // The content pane's width at the survey's terminal widths (80, 120, 200 columns).
   for (const width of [55, 89, 167]) {
-    it(`${width < 167 ? "RED: " : ""}at content width ${width}, every finding is shown in full, in reading order`, () => {
+    it(`${width < 167 ? "RED: " : ""}at content width ${String(width)}, every finding is shown in full, in reading order`, () => {
       const lines = healthListLines(systemSnapshot(), { kind: "instance", local: true }, width);
       for (const [word, summary] of [["WARNING", LOST], ["INFO", STALLED]] as const) {
         const block = rowBlock(lines, word);
@@ -68,7 +68,7 @@ describe("workspaces-lc4: the System HEALTH table shows the finding", () => {
       }
     });
 
-    it(`RED: at content width ${width}, SCOPE never shows a clipped id`, () => {
+    it(`RED: at content width ${String(width)}, SCOPE never shows a clipped id`, () => {
       const rows = healthListLines(systemSnapshot(), { kind: "instance", local: true }, width).filter((line) => /^(WARNING|INFO)/.test(line.text));
       expect(rows).toHaveLength(2);
       for (const row of rows) expect(row.text).not.toMatch(/01M7WM[0-9A-Z]*/);

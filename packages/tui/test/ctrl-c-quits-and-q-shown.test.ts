@@ -73,7 +73,7 @@ describe("workspaces-bw8: Ctrl-C quits", () => {
 
 describe("workspaces-bw8: q is shown in the hint bar at every width the views survey covers", () => {
   for (const [cols, rows] of [[80, 24], [100, 30], [120, 40]] as const) {
-    it(`${cols === 80 ? "RED: " : ""}${cols}x${rows}: the hint bar ends in "q quit", in full`, () => {
+    it(`${cols === 80 ? "RED: " : ""}${String(cols)}x${String(rows)}: the hint bar ends in "q quit", in full`, () => {
       const snap = demoSnapshot();
       const view = createViewState({ instanceId: "tui-bw8", getSnapshot: () => snap });
       const screen = renderScreen(view.get(), snap, { cols, rows });

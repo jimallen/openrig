@@ -1,6 +1,7 @@
 // workspaces-caj: the harness that drives the real `rig tui` (test/helpers/tui-harness.ts), its guards, and one real TUI test through it.
 // Every row runs the shipped CLI in a private hc core against a private daemon; nothing reaches the account's HOME, config, terminal
 // server or desktop (incident workspaces-ve1). Linux rows read /proc.
+import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -31,7 +32,7 @@ const inside = (root: string, path: string): boolean => {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };
 const environOf = (pid: number): Record<string, string> => Object.fromEntries(
-  readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
+  readFileSync(`/proc/${String(pid)}/environ`, "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
 
 describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fixture rig (workspaces-caj)", () => {
   let h: TuiHarness;
@@ -47,7 +48,8 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
   it("(a) the TUI runs with exactly the launcher's environment, every path in it private, and no display, session bus or other server", () => {
     const pid = h.pid();
     expect(pid, "positive control: hc reports the TUI's pid").toBeGreaterThan(0);
-    const env = environOf(pid!);
+    assert(pid !== null, "the TUI's pid");
+    const env = environOf(pid);
     expect(env).toEqual(h.tuiEnv);
     for (const name of Object.keys(env)) expect(name).not.toMatch(/^(DISPLAY|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|XAUTHORITY|TMUX|TMUX_PANE|SSH_AUTH_SOCK|HC_.*)$/);
     const roots = h.privateRoots;
@@ -56,7 +58,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
     expect(paths.map(([name]) => name), "positive control: the path variables checked").toEqual(expect.arrayContaining(["HOME", "OPENRIG_HOME"]));
     for (const [name, value] of paths) expect(roots.some((r) => inside(r, value)), `${name}=${value}`).toBe(true);
     expect(env["OPENRIG_URL"]).toBe(h.daemon.baseUrl);
-    expect(inside(h.coreRoot, readlinkSync(`/proc/${pid}/cwd`)), "its working directory").toBe(true);
+    expect(inside(h.coreRoot, readlinkSync(`/proc/${String(pid)}/cwd`)), "its working directory").toBe(true);
     // The terminal server's own environment is private too: its HOME and XDG dirs are inside its root.
     for (const name of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"]) {
       expect(inside(h.coreRoot, h.coreEnv[name] ?? ""), `core ${name}`).toBe(true);
@@ -109,11 +111,12 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness tears down on
     // A stray of this test's own, carrying the TUI core's root in its environment, as a core restarted outside the harness would.
     const stray = spawn("sleep", ["60"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", XDG_RUNTIME_DIR: join(h.coreRoot, "r") } });
     try {
+      assert(stray.pid !== undefined, "the stray started");
       expect(processesCarrying(h.coreRoot), "positive control: the stray carries the root").toContain(stray.pid);
       const err = await h.stop().catch((e: unknown) => e);
       expect(err).toBeInstanceOf(AggregateError);
       const causes = err instanceof AggregateError ? err.errors.map((e: unknown) => (e instanceof Error ? e.message : String(e))) : [];
-      expect(causes.join("\n")).toMatch(new RegExp(`processes still carry its private roots .*pids .*\\b${stray.pid}\\b`));
+      expect(causes.join("\n")).toMatch(new RegExp(`processes still carry its private roots .*pids .*\\b${String(stray.pid)}\\b`));
     } finally {
       stray.kill("SIGKILL");
     }

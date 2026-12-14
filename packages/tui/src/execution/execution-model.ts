@@ -319,11 +319,11 @@ function sliceAction(execution: ExecutionViewSnap, slice: SliceFacts): Action {
 function countWords(slices: SliceFacts[]): string {
   const counts: Map<string, number> = new Map();
   for (const slice of slices) counts.set(stateWord(slice), (counts.get(stateWord(slice)) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([word, n]) => `${n} ${word}`).join(", ");
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([word, n]) => `${String(n)} ${word}`).join(", ");
 }
 
 function waveTitle(wave: string, members: SliceFacts[]): string {
-  return `WAVE ${wave} · ${members.length} slice${members.length === 1 ? "" : "s"} · ${countWords(members)}`;
+  return `WAVE ${wave} · ${String(members.length)} slice${members.length === 1 ? "" : "s"} · ${countWords(members)}`;
 }
 
 function stateMark(word: string): string {
@@ -384,7 +384,7 @@ function planningLines(execution: ExecutionViewSnap, width: number, wave?: strin
     sectionRule(`Authored guidance${wave ? " · " + wave : " · mission"}`, width),
     { text: "  Admission guides decisions. Executable dependencies, proof and custody are separate facts." },
     ...guidance.map(item => ({ text: `  ${item.label}: ${item.text}` })),
-    { text: `  Source: ${guidance[0]!.source.split("#")[0]} · arrangement${wave ? ".waves" : ""}` },
+    { text: `  Source: ${guidance[0]!.source.replace(/#.*$/s, "")} · arrangement${wave ? ".waves" : ""}` },
   ], width);
 }
 
@@ -475,7 +475,7 @@ function evidenceDetail(execution: ExecutionViewSnap, slices: SliceFacts[], widt
     { text: `  git:         ${gitBasis}` },
     ...wrapDetailLines([{ text: "  Build, review and merge facts remain on each slice's code evidence. Daemon adoption applies only to the unscoped daemon-source view. Artifact acceptance supplies none of these code facts." }], width));
   for (const item of collectIndeterminate(execution, slices)) {
-    lines.push({ text: "" }, sectionRule(`${item.where} unconfirmed for ${item.members.length} slice${item.members.length === 1 ? "" : "s"}`, width));
+    lines.push({ text: "" }, sectionRule(`${item.where} unconfirmed for ${String(item.members.length)} slice${item.members.length === 1 ? "" : "s"}`, width));
     lines.push({ text: `  basis:       ${item.basis}` });
     for (const member of item.members) lines.push(listItem(member, open(`slice:${member}`)));
   }
@@ -509,7 +509,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
     : slices.length > 0 && openSlices.length === 0 ? "none open — every slice declared settled; outcomes remain open"
     : "next eligibility unknown";
   const declared = slices.filter(slice => stateWord(slice) === "declared done").length;
-  const progress = `${done}/${slices.length} ${noun(slices.length, "outcome")} complete · ${live} working${problems ? ` · ${problems} waiting` : ""}${declared ? ` · ${declared} declared done` : ""}${unknown ? ` · ${unknown} proof unknown` : ""}`;
+  const progress = `${String(done)}/${String(slices.length)} ${noun(slices.length, "outcome")} complete · ${String(live)} working${problems ? ` · ${String(problems)} waiting` : ""}${declared ? ` · ${String(declared)} declared done` : ""}${unknown ? ` · ${String(unknown)} proof unknown` : ""}`;
   const fact = (label: string, value: string, token: Token): ContentLine => semantic([
     { text: `  ${label.padEnd(10)}`, token: "dim", bold: true },
     { text: value, token },
@@ -519,7 +519,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
     { text: " · ", token: "chrome" },
     { text: execution.lifecycle_instances?.length ? `Slices: ${missionState}` : missionState, token: missionToken, bold: true },
     { text: " · ", token: "chrome" },
-    { text: `${slices.length} slice${slices.length === 1 ? "" : "s"}`, token: "bright" },
+    { text: `${String(slices.length)} slice${slices.length === 1 ? "" : "s"}`, token: "bright" },
   ], width)];
 
   lines.push(fact("NOW", nowText, active.length ? "ok" : "dim"));
@@ -531,12 +531,13 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
   lines.push(fact("NEXT", nextValue, next ? "accentBright" : "dim"));
   lines.push(fact("PROGRESS", progress, "bright"));
   lines.push(fact("LIFECYCLE", `${execution.readiness?.historicalStatus ?? "unknown"} · separate from outcomes`, "dim"));
-  if (needsHuman.length) {
-    const first = needsHuman[0]!;
+  const [firstNeedingHuman] = needsHuman;
+  const humanProblem = firstNeedingHuman ? problemText(firstNeedingHuman) : null;
+  if (firstNeedingHuman && humanProblem !== null) {
     lines.push(semanticAction([
       { text: "  ⚑ NEEDS HUMAN ", token: "warn", bold: true },
-      { text: `${needsHuman.map((slice) => slice.id).join(", ")} · ${problemText(first)}`, token: "bright" },
-    ], sliceAction(execution, first), width));
+      { text: `${needsHuman.map((slice) => slice.id).join(", ")} · ${humanProblem}`, token: "bright" },
+    ], sliceAction(execution, firstNeedingHuman), width));
   }
   const waves: Map<string, SliceFacts[]> = new Map();
   for (const slice of slices) waves.set(waveOf(slice), [...(waves.get(waveOf(slice)) ?? []), slice]);
@@ -544,7 +545,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
   const provenanceAction = attributed || unknown > 0 ? open("evidence") : open("sources");
   const provenance: SemanticSeg[] = [
     { text: "  provenance · ", token: "dim" },
-    { text: attributed ? `proof judgments · ${done}/${slices.length} ready${unknown ? ` · ${unknown} legacy unknown` : ""}` : unknown > 0 ? `evidence gap ${unknown}/${slices.length} unknown` : `daemon build ${build}`, token: unknown > 0 || (attributed && execution.readiness!.state === "unknown") ? "warn" : "dim" },
+    { text: attributed ? `proof judgments · ${String(done)}/${String(slices.length)} ready${unknown ? ` · ${String(unknown)} legacy unknown` : ""}` : unknown > 0 ? `evidence gap ${String(unknown)}/${String(slices.length)} unknown` : `daemon build ${build}`, token: unknown > 0 || (attributed && execution.readiness!.state === "unknown") ? "warn" : "dim" },
   ];
   const localTime = displayTime(execution.derived_at, timeZone);
   if (provenance.reduce((n, s) => n + s.text.length, 0) + localTime.length + 3 <= width) {
@@ -666,7 +667,7 @@ function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = h
       ...wrappedCardField("actor", formatActorWithProvenance(actor, event.identityProvenance), width),
       ...wrappedCardField("last change", `${displayTime(event.ts, timeZone) || event.ts} · ${event.kind}${event.qitemId ? ` · ${event.qitemId}` : ""}`, width),
     ]),
-    cardField("history", `${latest.size} served actor${latest.size === 1 ? "" : "s"} · latest ${shown.length} shown`),
+    cardField("history", `${String(latest.size)} served actor${latest.size === 1 ? "" : "s"} · latest ${String(shown.length)} shown`),
     ...gaps,
   ];
 }
@@ -682,7 +683,7 @@ function rulingRows(detail: SliceDetailSnap | null, width: number, timeZone = ho
     ...(isRelayedProvenance(latest.identityProvenance) ? wrappedCardField("provenance", RELAYED_PROVENANCE_DETAIL, width) : []),
     ...wrappedCardField("qitem", latest.qitemId, width),
     ...wrappedCardField("decision", latest.reason ?? "no decision reason served", width),
-    cardField("history", `${detail.decisions.rows.length} served decision${detail.decisions.rows.length === 1 ? "" : "s"} · latest shown`),
+    cardField("history", `${String(detail.decisions.rows.length)} served decision${detail.decisions.rows.length === 1 ? "" : "s"} · latest shown`),
   ];
 }
 

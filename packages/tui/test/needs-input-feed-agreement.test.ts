@@ -64,7 +64,7 @@ describe("seat detail NEEDS YOU agrees with the seat's needs-you status", () => 
       a.latestError = status === "detached" ? null : "launch exited 1";
       a.activity = { activity: "unknown", needsInput: { count: 1, reason: "permission_prompt" }, decidedBy: null, signalReason: "permission_prompt", signalSource: "runtime_hook", eventAt: null };
     }));
-    expect(out).toMatch(new RegExp(`NEEDS YOU · ${count}`));
+    expect(out).toMatch(new RegExp(`NEEDS YOU · ${String(count)}`));
     if (count === 1) expect(out).toMatch(/reason:\s+launch exited 1/);
   });
 

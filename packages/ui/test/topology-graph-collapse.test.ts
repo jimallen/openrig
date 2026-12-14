@@ -19,7 +19,7 @@ const ITEMS = [
 const OPTS = { nodesep: 34, ranksep: 34 };
 
 function distinctCount(positions: Map<string, { x: number; y: number }>): number {
-  return new Set([...positions.values()].map((p) => `${p.x},${p.y}`)).size;
+  return new Set([...positions.values()].map((p) => `${String(p.x)},${String(p.y)}`)).size;
 }
 
 describe("OPR.0.4.2.17 resolveDagrePositions — never collapse to one coordinate", () => {
@@ -77,7 +77,7 @@ describe("OPR.0.4.2.17 layoutHybridRig — every pod lays at a distinct position
     });
     const pods = layout.nodes.filter((n) => n.type === "podGroup");
     expect(pods).toHaveLength(3);
-    const podKeys = new Set(pods.map((p) => `${Math.round(p.position.x)},${Math.round(p.position.y)}`));
+    const podKeys = new Set(pods.map((p) => `${String(Math.round(p.position.x))},${String(Math.round(p.position.y))}`));
     expect(podKeys.size).toBe(3);
   });
 });

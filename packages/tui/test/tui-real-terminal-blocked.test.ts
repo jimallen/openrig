@@ -45,7 +45,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
   }, BLOCKED_ROW_MS);
 
   for (const [cols, rows] of [[80, 24], [120, 40]] as const) {
-    it(`f4v ${cols}x${rows}: a failed and a held launch read blocked, and each seat's page names the daemon's reason and its fix`, async () => {
+    it(`f4v ${String(cols)}x${String(rows)}: a failed and a held launch read blocked, and each seat's page names the daemon's reason and its fix`, async () => {
       const h = await start({ ...BLOCKED, cols, rows });
       // What startTuiHarness staged in its scaffold (verify-sec2, h896 review: staging is internal to it, so it is read here): the
       // fixture's spec, culture file and agent, copied whole, and each scripted seat's script in that seat's own cwd, no other.

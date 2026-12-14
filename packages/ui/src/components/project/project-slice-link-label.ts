@@ -7,7 +7,7 @@ import type { ProjectSliceRow } from "../../lib/project-mission-state.js";
 
 /** `meta` is projectSliceMeta(slice): "N qitems · status · proof", with the count part only when it is above 0. */
 export function projectSliceLinkLabel(slice: Pick<ProjectSliceRow, "displayName" | "qitemCount">, meta: string): string {
-  const count = `${slice.qitemCount} qitem${slice.qitemCount === 1 ? "" : "s"}`;
+  const count = `${String(slice.qitemCount)} qitem${slice.qitemCount === 1 ? "" : "s"}`;
   const rest = meta.startsWith(`${count} · `) ? meta.slice(count.length + 3) : meta;
   return `${slice.displayName} ${count} · ${rest}`;
 }

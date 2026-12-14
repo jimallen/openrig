@@ -23,7 +23,7 @@ export function startToken(pid: number): string {
   if (!Number.isInteger(pid) || pid <= 0) return "";
   if (existsSync("/proc/self/stat")) {
     try {
-      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
       return `proc:${stat.slice(stat.lastIndexOf(")") + 2).trim().split(/\s+/)[19] ?? ""}`;
     } catch { return ""; }
   }
@@ -38,7 +38,7 @@ export function startToken(pid: number): string {
  */
 export function argTokens(pid: number): string[] {
   if (existsSync("/proc/self/cmdline")) {
-    try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").split(/[\0\s]+/).filter(Boolean); } catch { return []; }
+    try { return readFileSync(`/proc/${String(pid)}/cmdline`, "utf8").split(/[\0\s]+/).filter(Boolean); } catch { return []; }
   }
   const out = spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" });
   return out.status === 0 ? out.stdout.trim().split(/\s+/).filter(Boolean) : [];

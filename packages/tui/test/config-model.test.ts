@@ -5,7 +5,7 @@ import { SETTINGS_VALID_KEYS } from "../../daemon/src/domain/user-settings/setti
 /** Element at an index, failing the test (not the type-checker) when the fixture is shorter than the test assumes. */
 const at = <T,>(xs: readonly T[], i: number): T => {
   const x = xs[i];
-  if (x === undefined) throw new Error(`fixture has no element at index ${i}`);
+  if (x === undefined) throw new Error(`fixture has no element at index ${String(i)}`);
   return x;
 };
 const entry = (key: string, overrides: Partial<ConfigEntry> = {}): ConfigEntry => ({

@@ -26,7 +26,7 @@ export function formatUsd(value: number): string {
 
 const tok = (t: unknown): string => {
   const v = t as { input?: number | null; output?: number | null } | undefined;
-  return `tokens in ${v?.input ?? "?"} / out ${v?.output ?? "?"}`;
+  return `tokens in ${String(v?.input ?? "?")} / out ${String(v?.output ?? "?")}`;
 };
 
 /** OpenRouter's actual charge, beside the estimate, as `rig usage cost` words it. */
@@ -36,19 +36,19 @@ function providerChargeText(raw: unknown): string {
     requests?: { covered?: number; charged?: number; pending?: number; unavailable?: { count: number; reasons: Record<string, number> };
       notCovered?: { count: number } }; accountContext?: { credentialSources?: string[]; workspaceIds?: string[] } };
   const q = c.requests ?? {};
-  const top = (reasons: Record<string, number> | undefined) => Object.entries(reasons ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const notCovered = q.notCovered?.count ? `, ${q.notCovered.count} not covered` : "";
+  const top = (reasons: Record<string, number> | undefined): string => Object.entries(reasons ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "unknown";
+  const notCovered = q.notCovered?.count ? `, ${String(q.notCovered.count)} not covered` : "";
   switch (c.status) {
     case "reported":
     case "partial": {
       const beside = c.estimateForChargedUsd !== null && c.estimateForChargedUsd !== undefined ? `, Pi estimate for them ${formatUsd(c.estimateForChargedUsd)}` : "";
-      const rest = [q.pending ? `${q.pending} pending` : "", q.unavailable?.count ? `${q.unavailable.count} unavailable (${top(q.unavailable.reasons)})` : ""].filter(Boolean).join(", ");
+      const rest = [q.pending ? `${String(q.pending)} pending` : "", q.unavailable?.count ? `${String(q.unavailable.count)} unavailable (${top(q.unavailable.reasons)})` : ""].filter(Boolean).join(", ");
       const who = c.accountContext?.credentialSources?.length ? ` via ${c.accountContext.credentialSources.join(", ")}` : "";
-      return `OpenRouter charge ${formatUsd(Number(c.costUsd))} USD for ${q.charged} of ${q.covered} ${noun(q.covered ?? 0, "request")}${who}${beside}${rest ? `; ${rest}` : ""}${notCovered} (provider-reported, not added to the estimate)`;
+      return `OpenRouter charge ${formatUsd(Number(c.costUsd))} USD for ${String(q.charged ?? "?")} of ${String(q.covered ?? "?")} ${noun(q.covered ?? 0, "request")}${who}${beside}${rest ? `; ${rest}` : ""}${notCovered} (provider-reported, not added to the estimate)`;
     }
-    case "pending": return `OpenRouter charge pending for ${q.pending} request${q.pending === 1 ? "" : "s"}${notCovered}`;
+    case "pending": return `OpenRouter charge pending for ${String(q.pending ?? "?")} request${q.pending === 1 ? "" : "s"}${notCovered}`;
     case "unavailable": return `OpenRouter charge unavailable (${top(q.unavailable?.reasons)})${notCovered}`;
-    case "none": return q.covered ? `OpenRouter charge not looked up (usage.pi_openrouter_charge off, or not run yet)${notCovered}` : (q.notCovered?.count ? `OpenRouter charge: ${q.notCovered.count} request${q.notCovered.count === 1 ? "" : "s"} not covered` : "");
+    case "none": return q.covered ? `OpenRouter charge not looked up (usage.pi_openrouter_charge off, or not run yet)${notCovered}` : (q.notCovered?.count ? `OpenRouter charge: ${String(q.notCovered.count)} request${q.notCovered.count === 1 ? "" : "s"} not covered` : "");
     default: return "";
   }
 }
@@ -59,16 +59,16 @@ function piHeadLine(seat: Seat, timeZone: string): string {
     inherited?: { count: number; costUsd: number | null }; unknownOrigin?: { count: number; costUsd: number | null } };
   const t = (seat["tokens"] ?? {}) as { input?: number; output?: number };
   const extras = [
-    e.ownWithoutCost ? `${e.ownWithoutCost} entr${e.ownWithoutCost === 1 ? "y" : "ies"} without a cost` : "",
-    e.errorOrAborted ? `${e.errorOrAborted} error/aborted turn${e.errorOrAborted === 1 ? "" : "s"} included` : "",
-    e.inherited?.count ? `${e.inherited.count} inherited from the fork, not counted${e.inherited.costUsd !== null ? ` (${formatUsd(e.inherited.costUsd)})` : ""}` : "",
-    e.unknownOrigin?.count ? `${e.unknownOrigin.count} of unknown origin, not counted${e.unknownOrigin.costUsd !== null ? ` (${formatUsd(e.unknownOrigin.costUsd)})` : ""}` : "",
+    e.ownWithoutCost ? `${String(e.ownWithoutCost)} entr${e.ownWithoutCost === 1 ? "y" : "ies"} without a cost` : "",
+    e.errorOrAborted ? `${String(e.errorOrAborted)} error/aborted turn${e.errorOrAborted === 1 ? "" : "s"} included` : "",
+    e.inherited?.count ? `${String(e.inherited.count)} inherited from the fork, not counted${e.inherited.costUsd !== null ? ` (${formatUsd(e.inherited.costUsd)})` : ""}` : "",
+    e.unknownOrigin?.count ? `${String(e.unknownOrigin.count)} of unknown origin, not counted${e.unknownOrigin.costUsd !== null ? ` (${formatUsd(e.unknownOrigin.costUsd)})` : ""}` : "",
   ].filter(Boolean).join("; ");
   const head = seat.status === "reported"
-    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${e.own ?? 0} own entries) for Pi session ${w.piSessionId}${w.since ? ` since ${servedTime(w.since, timeZone)}` : ""}${w.asOf ? `, last ${servedTime(w.asOf, timeZone)}` : ""}`
-    : `cost: not reported (${valStr(seat["reason"])}) for Pi session ${w.piSessionId}`;
+    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${String(e.own ?? 0)} own entries) for Pi session ${w.piSessionId ?? "unknown"}${w.since ? ` since ${servedTime(w.since, timeZone)}` : ""}${w.asOf ? `, last ${servedTime(w.asOf, timeZone)}` : ""}`
+    : `cost: not reported (${valStr(seat["reason"])}) for Pi session ${w.piSessionId ?? "unknown"}`;
   const charge = providerChargeText(seat["providerCharge"]);
-  return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}${charge ? `; ${charge}` : ""}  tokens in ${t.input ?? "?"} / out ${t.output ?? "?"}`;
+  return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}${charge ? `; ${charge}` : ""}  tokens in ${String(t.input ?? "?")} / out ${String(t.output ?? "?")}`;
 }
 
 /** The line `rig usage cost` prints for this seat. */
@@ -78,17 +78,17 @@ export function costHeadLine(seat: Seat, timeZone: string): string {
   if (seat.status === "reported") {
     const stale = seat["stale"] ? `, STALE (${valStr(seat["ageSeconds"] ?? "?")}s old; kept as history)` : "";
     const resetCount = Number(seat["resets"]);
-    const resets = resetCount > 0 ? `, ${resetCount} reset${resetCount === 1 ? "" : "s"}` : "";
-    return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId} since ${servedTime(w.since, timeZone)}, as of ${servedTime(w.asOf, timeZone)}${resets}${stale}  ${tok(seat["tokens"])}`;
+    const resets = resetCount > 0 ? `, ${String(resetCount)} reset${resetCount === 1 ? "" : "s"}` : "";
+    return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId ?? "unknown"} since ${servedTime(w.since, timeZone)}, as of ${servedTime(w.asOf, timeZone)}${resets}${stale}  ${tok(seat["tokens"])}`;
   }
   if (seat.status === "absent") return `${seat.seatSession}  cost: not reported (${valStr(seat["reason"])})  ${tok(seat["tokens"])}`;
   if (seat.status === "no-cost-method") return `${seat.seatSession}  ${tok(seat["tokens"])}  cost: ${valStr(seat["note"])}`;
   return `${seat.seatSession}  cost: unknown (${valStr(seat["reason"])})`;
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const count = (n: number, one: string, many = `${one}s`) => `${String(n)} ${n === 1 ? one : many}`;
 const reasons = (label: string, rs: Record<string, number> | undefined): ContentLine[] =>
-  Object.entries(rs ?? {}).map(([reason, n]) => ({ text: `      ${label}: ${reason} (${n})` }));
+  Object.entries(rs ?? {}).map(([reason, n]) => ({ text: `      ${label}: ${reason} (${String(n)})` }));
 
 /** The served provider-charge block, in full: never added to the estimate it sits beside. */
 function chargeLines(raw: unknown): ContentLine[] {
@@ -103,10 +103,10 @@ function chargeLines(raw: unknown): ContentLine[] {
   const lines: ContentLine[] = [
     { text: `    ${str(c["kind"], "provider charge")}, beside the estimate and never added to it: ${str(c["status"])} · ${money}` },
     { text: `      source: ${str(c["source"])}` },
-    { text: `      requests: ${q.openRouter ?? "?"} OpenRouter · ${q.covered ?? "?"} covered · ${q.charged ?? 0} charged · ${q.pending ?? 0} pending · ${q.unavailable?.count ?? 0} unavailable · ${q.notCovered?.count ?? 0} not covered` },
+    { text: `      requests: ${String(q.openRouter ?? "?")} OpenRouter · ${String(q.covered ?? "?")} covered · ${String(q.charged ?? 0)} charged · ${String(q.pending ?? 0)} pending · ${String(q.unavailable?.count ?? 0)} unavailable · ${String(q.notCovered?.count ?? 0)} not covered` },
     ...reasons("unavailable", q.unavailable?.reasons),
     ...reasons("not covered", q.notCovered?.reasons),
-    { text: `      account context: credential ${a.credentialSources?.length ? a.credentialSources.join(", ") : "not established"} · workspace ${a.workspaceIds?.length ? a.workspaceIds.join(", ") : "not reported"} · BYOK requests ${a.byokRequests ?? 0}` },
+    { text: `      account context: credential ${a.credentialSources?.length ? a.credentialSources.join(", ") : "not established"} · workspace ${a.workspaceIds?.length ? a.workspaceIds.join(", ") : "not reported"} · BYOK requests ${String(a.byokRequests ?? 0)}` },
   ];
   if (c["coverage"]) lines.push({ text: `      coverage: ${valStr(c["coverage"])}` });
   return lines;
@@ -120,12 +120,12 @@ function detailLines(seat: Seat, timeZone: string): ContentLine[] {
   if (seat["runtime"] === "pi") {
     lines.push({ text: `    window: Pi session ${str(w["piSessionId"])} · first own entry ${servedTime(w["since"], timeZone, "none")} · last ${servedTime(w["asOf"], timeZone, "none")}` });
     const k = (seat["kinds"] ?? {}) as Record<string, number>;
-    if (Object.keys(k).length) lines.push({ text: `    own entries by kind: ${Object.entries(k).map(([kind, n]) => `${kind} ${n}`).join(" · ")}` });
+    if (Object.keys(k).length) lines.push({ text: `    own entries by kind: ${Object.entries(k).map(([kind, n]) => `${kind} ${String(n)}`).join(" · ")}` });
     const e = (seat["entries"] ?? {}) as { own?: number; ownWithoutCost?: number; errorOrAborted?: number;
       inherited?: { count: number; costUsd: number | null }; unknownOrigin?: { count: number; costUsd: number | null } };
     const apart = (n: { count: number; costUsd: number | null } | undefined) =>
-      `${n?.count ?? 0}${n?.costUsd !== null && n?.costUsd !== undefined ? ` (${formatUsd(n.costUsd)})` : ""}`;
-    lines.push({ text: `    own ${e.own ?? 0} (counted; ${e.ownWithoutCost ?? 0} without a cost, ${e.errorOrAborted ?? 0} error/aborted) · inherited ${apart(e.inherited)} and unknown origin ${apart(e.unknownOrigin)}: shown apart, not counted` });
+      `${String(n?.count ?? 0)}${n?.costUsd !== null && n?.costUsd !== undefined ? ` (${formatUsd(n.costUsd)})` : ""}`;
+    lines.push({ text: `    own ${String(e.own ?? 0)} (counted; ${String(e.ownWithoutCost ?? 0)} without a cost, ${String(e.errorOrAborted ?? 0)} error/aborted) · inherited ${apart(e.inherited)} and unknown origin ${apart(e.unknownOrigin)}: shown apart, not counted` });
     const t = (seat["tokens"] ?? {}) as Row;
     lines.push({ text: `    tokens: in ${str(t["input"], "?")} · out ${str(t["output"], "?")} · cache read ${str(t["cacheRead"], "?")} · cache write ${str(t["cacheWrite"], "?")}` });
   } else if (seat["runtime"] === "claude-code" || seat["runtime"] === "codex") {

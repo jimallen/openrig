@@ -22,7 +22,7 @@ export function localLines(s: LocalReadingState, timeZone: string = hostTimeZone
     { text: "LOCAL READING · this machine's configured sources" },
     { text: "Disk snapshot only. Live queue, execution and topology are unavailable here." },
     { text: "r re-reads disk · Esc Back · ↑↓ choose/scroll · Enter read" },
-    { text: `Source: ${r.absolutePath ?? r.source ?? (s.request.root ? `${s.request.root}/${s.request.path}` : "configured workspace roots")}` },
+    { text: `Source: ${r.absolutePath ?? r.source ?? (s.request.root ? `${s.request.root}/${s.request.path ?? ""}` : "configured workspace roots")}` },
   ];
   if (s.busy) return [...lines, { text: "Reading selected source… Help and Back remain available." }];
   if (r.error) return [...lines, { text: `UNAVAILABLE: ${r.error}` }, { text: r.message ?? "" }];
@@ -30,12 +30,13 @@ export function localLines(s: LocalReadingState, timeZone: string = hostTimeZone
     lines.push({ text: `Read at ${r.readAt ? localTime(r.readAt, timeZone) : "unknown"}` }, { text: "" });
     for (const [i, entry] of r.entries.entries()) lines.push({
       text: `${i === s.selected ? "▶" : " "} ${entry.label}${entry.kind === "directory" ? "/" : ""}${entry.error ? ` · ${entry.error}` : ""}`,
-      action: { type: "startup", key: `select:${i}` },
+      action: { type: "startup", key: `select:${String(i)}` },
     });
     if (!r.entries.length) lines.push({ text: "No visible entries in this selected directory." });
   } else {
-    lines.push({ text: `Modified ${r.mtime} · ${r.totalBytes} ${noun(r.totalBytes ?? 0, "byte")}` }, { text: `SHA-256 ${r.contentHash}` },
-      { text: r.truncated ? `TRUNCATED at ${r.truncatedAtBytes} of ${r.totalBytes} ${noun(r.totalBytes ?? 0, "byte")}.` : "Complete disk read. May change after this read; not daemon state." });
+    const size = `${String(r.totalBytes ?? "unknown")} ${noun(r.totalBytes ?? 0, "byte")}`;
+    lines.push({ text: `Modified ${r.mtime ?? "unknown"} · ${size}` }, { text: `SHA-256 ${r.contentHash ?? "unknown"}` },
+      { text: r.truncated ? `TRUNCATED at ${String(r.truncatedAtBytes ?? "unknown")} of ${size}.` : "Complete disk read. May change after this read; not daemon state." });
     if (r.binary) lines.push({ text: "Binary / non-UTF-8 file; text is not displayed." });
     else lines.push({ text: "" }, ...(r.content ?? "").split(/\r\n|\r|\n/).map((text) => ({ text })));
   }

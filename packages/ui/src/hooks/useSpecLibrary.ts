@@ -93,7 +93,7 @@ async function fetchLibraryEntries(kind: SpecLibraryKind | undefined, hostId: st
   // local path unchanged (withHostParam is identity for local).
   const url = kind ? `/api/specs/library?kind=${kind}` : "/api/specs/library";
   const res = await fetch(withHostParam(url, hostId));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as SpecLibraryEntry[];
 }
 
@@ -101,7 +101,7 @@ async function fetchLibraryReview(id: string, hostId: string): Promise<LibraryRi
   const res = await fetch(withHostParam(`/api/specs/library/${encodeURIComponent(id)}/review`, hostId));
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(data.error ?? `HTTP ${res.status}`);
+    throw new Error(data.error ?? `HTTP ${String(res.status)}`);
   }
   return (await res.json()) as LibraryRigReview | LibraryAgentReview | LibraryWorkflowReview;
 }
@@ -138,7 +138,7 @@ export interface ActiveLensPayload {
 
 async function fetchActiveLens(): Promise<ActiveLensPayload | null> {
   const res = await fetch("/api/specs/library/active-lens");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   const body = (await res.json()) as { activeLens: ActiveLensPayload | null };
   return body.activeLens ?? null;
 }
@@ -157,12 +157,12 @@ export async function setActiveLens(specName: string, specVersion: string): Prom
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ specName, specVersion }),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   const body = (await res.json()) as { activeLens: ActiveLensPayload | null };
   return body.activeLens ?? null;
 }
 
 export async function clearActiveLens(): Promise<void> {
   const res = await fetch("/api/specs/library/active-lens", { method: "DELETE" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
 }

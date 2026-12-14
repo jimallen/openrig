@@ -39,7 +39,7 @@ function getBootstrapErrorMessage(data: BootstrapErrorPayload, status: number): 
     data.errors?.find((value): value is string => typeof value === "string") ??
     stageDetailErrors[0] ??
     data.error ??
-    `HTTP ${status}`
+    `HTTP ${String(status)}`
   );
 }
 

@@ -20,7 +20,7 @@ describe("page error response ownership", () => {
       response.on("close", () => { disconnected = true; });
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/ps`;
+    const url = `http://127.0.0.1:${String((server.address() as { port: number }).port)}/api/ps`;
     const page = new PageRead(() => 10);
     const read = page.fetch(fetch, new AbortController().signal);
     try {

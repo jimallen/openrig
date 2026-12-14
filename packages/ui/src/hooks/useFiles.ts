@@ -35,7 +35,7 @@ async function fetchRoots(): Promise<FilesRootsResponse | FilesUnavailable> {
     const body = (await res.json().catch(() => ({}))) as Partial<FilesUnavailable> & { error?: string; hint?: string };
     return { unavailable: true, error: body.error ?? "files_routes_unavailable", hint: body.hint };
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as FilesRootsResponse;
 }
 
@@ -69,7 +69,7 @@ export interface FilesListResponse {
 
 async function fetchList(root: string, path: string): Promise<FilesListResponse> {
   const res = await fetch(`/api/files/list?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as FilesListResponse;
 }
 
@@ -126,7 +126,7 @@ export class FilesReadError extends Error {
   readonly code: "absent" | "read_error" | "bad_path";
   readonly status: number;
   constructor(status: number) {
-    super(`HTTP ${status}`); // message BYTE-SAME as the pre-R1 `new Error("HTTP <status>")` (arch pin)
+    super(`HTTP ${String(status)}`); // message BYTE-SAME as the pre-R1 `new Error("HTTP <status>")` (arch pin)
     // DELIBERATE byte-compat (arch ruling P2): name stays "Error" so any
     // `${err}` / err.name render is byte-identical to pre-split output. Do NOT
     // "fix" this to "FilesReadError" in a cleanup pass — it would change every
@@ -198,7 +198,7 @@ async function postWrite(req: FileWriteRequest): Promise<FileWriteResult> {
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-    throw new Error(body.message ?? body.error ?? `HTTP ${res.status}`);
+    throw new Error(body.message ?? body.error ?? `HTTP ${String(res.status)}`);
   }
   return (await res.json()) as FileWriteSuccess;
 }

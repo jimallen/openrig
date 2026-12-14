@@ -42,6 +42,6 @@ describe.skipIf(!canRunTuiHarness())("PULSE's PARKED section follows the daemon'
     command(h, "tab pulse");
     const pulse = await h.waitForScreen(/NOW/, SCREEN_MS, "the pulse view");
     if (parkedCount === 0) expect(pulse, "no seat is parked by the daemon's word, so the section is omitted").not.toContain("PARKED WITH BATON");
-    else expect(pulse, `the daemon calls ${parkedCount} seat(s) parked\n${pulse}`).toContain("PARKED WITH BATON");
+    else expect(pulse, `the daemon calls ${String(parkedCount)} seat(s) parked\n${pulse}`).toContain("PARKED WITH BATON");
   }, ROW_MS);
 });

@@ -233,7 +233,7 @@ export function eventSummary(event: ActivityEvent): string {
       return rigTail ? `restore rig#${rigTail} started` : "restore started";
     case "restore.completed": {
       const nodes = Array.isArray(p["result"]) ? p["result"] : ((p["result"] as Record<string, unknown>)?.["nodes"] as unknown[]) ?? [];
-      return rigTail ? `restore rig#${rigTail} ${nodes.length} nodes restored` : `restore ${nodes.length} nodes restored`;
+      return rigTail ? `restore rig#${rigTail} ${String(nodes.length)} nodes restored` : `restore ${String(nodes.length)} nodes restored`;
     }
     case "node.launched":
       return `startup ${logicalId ?? normalizeText(p["nodeId"]) ?? "unknown"} launched`;

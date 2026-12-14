@@ -110,7 +110,7 @@ describe("S12 instance mission control", () => {
     const snap = multiRigSnapshot();
     const buildRig = snap.hosts[0]!.rigs[0]!;
     buildRig.pods[0]!.agents.push(...Array.from({ length: 36 }, (_, index) =>
-      agent(`dev.extra-${index}`, `dev-extra-${index}@build`, "active", 20 + index),
+      agent(`dev.extra-${String(index)}`, `dev-extra-${String(index)}@build`, "active", 20 + index),
     ));
     const expectedAgents = new Set(
       snap.hosts[0]!.rigs.flatMap((rig) => rig.pods.flatMap((pod) => pod.agents.map((candidate) => candidate.name))),
@@ -131,7 +131,7 @@ describe("S12 instance mission control", () => {
         const headingVisible = screen.lines.some((line) => stripAnsi(line).slice(screen.explorerWidth + 2).includes(`RIG ${rig} ·`));
         if (headingVisible) continue;
         scrolledSeatRows += 1;
-        expect(content.trimStart().startsWith(rig), `${cols}: scrolled seat row retains rig identity`).toBe(true);
+        expect(content.trimStart().startsWith(rig), `${String(cols)}: scrolled seat row retains rig identity`).toBe(true);
       }
       view.dispatch({ type: "content-scroll", delta: 1 });
     }

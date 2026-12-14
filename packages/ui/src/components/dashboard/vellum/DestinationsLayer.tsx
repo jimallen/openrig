@@ -29,7 +29,7 @@ interface DestinationsLayerProps {
 export function DestinationsLayer({ librarySize }: DestinationsLayerProps = {}): JSX.Element {
   const libraryBody =
     librarySize && librarySize > 0
-      ? `Specs · Plugins · Skills · Context packs. Field catalog 0.3.1 — ${librarySize} active artifacts.`
+      ? `Specs · Plugins · Skills · Context packs. Field catalog 0.3.1 — ${String(librarySize)} active artifacts.`
       : "Specs · Plugins · Skills · Context packs. Field catalog 0.3.1 — 38 active artifacts.";
 
   return (

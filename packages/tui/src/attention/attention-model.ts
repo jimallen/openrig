@@ -22,13 +22,14 @@ export function composeHumanUpdates(attention: AttentionRead | null, updates: De
     sources: [{ source: "queue", state: "unavailable", detail: "Human requests have not answered." }, { source: "outcomes and health", state: "unavailable", detail: "Feed source unavailable." }],
   };
   read.sources.push({ source: "delivered updates", state: !updates ? "unavailable" : updates.truncated ? "partial" : "available",
-    detail: updates ? `Latest ${updates.limit} confirmed delivered updates; retained receipt window${updates.truncated ? ", more omitted" : ""}.` : "Delivered updates have not answered." });
+    detail: updates ? `Latest ${String(updates.limit)} confirmed delivered updates; retained receipt window${updates.truncated ? ", more omitted" : ""}.` : "Delivered updates have not answered." });
   for (const q of updates?.items ?? []) {
     const projects = [...new Set((q.tags ?? []).filter(t => t.startsWith("project:")).map(t => t.slice(8)))];
     const damaged = damagedColumns(q);
+    const [onlyProject] = projects;
     const item: AttentionItem = { id: `human-update:${q.qitemId}`, kind: "update", summary: `${damaged.length > 0 ? `[${damagedPhrase(q)}] ` : ""}${q.summary || q.body.trim().split(/\r?\n/).find(Boolean) || "Delivered update"}`,
       recipient: q.destinationSession, urgency: "update", unblocks: null, at: q.deliveredAt,
-      scope: projects.length === 1 ? `project ${projects[0]} (queue tag)` : damaged.length > 0 ? `project unknown (saved ${damaged.join(", ")} unreadable)` : "instance · project unknown", project: null,
+      scope: onlyProject !== undefined && projects.length === 1 ? `project ${onlyProject} (queue tag)` : damaged.length > 0 ? `project unknown (saved ${damaged.join(", ")} unreadable)` : "instance · project unknown", project: null,
       source: `/api/queue/${encodeURIComponent(q.qitemId)}` };
     read.items.push(item);
     if (wanted === item.id) {

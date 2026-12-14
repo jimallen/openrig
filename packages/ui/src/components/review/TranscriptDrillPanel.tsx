@@ -31,7 +31,7 @@ async function fetchDrill(session: string, mode: DrillMode, pattern: string): Pr
     const body = (await res.json()) as { content?: string; matches?: string[]; error?: string };
     if (!res.ok) {
       // The daemon's honest per-seat error, verbatim.
-      return { content: null, error: body.error ?? `HTTP ${res.status}` };
+      return { content: null, error: body.error ?? `HTTP ${String(res.status)}` };
     }
     if (mode === "grep") {
       const matches = body.matches ?? [];

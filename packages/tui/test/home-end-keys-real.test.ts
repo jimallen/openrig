@@ -34,7 +34,7 @@ describe.skipIf(!canRunTuiHarness())("Home and End in a real terminal (workspace
   afterEach(async () => { await stopHarnesses(started.splice(0)); }, (STOP_MS + 5_000) * MAX_LOAD_SCALE);
 
   for (const { cols, rows } of SIZES) {
-    it(`${cols}x${rows}: End shows the seat detail's last lines, Home its first`, async () => {
+    it(`${String(cols)}x${String(rows)}: End shows the seat detail's last lines, Home its first`, async () => {
       const h = await startTuiHarness({ cols, rows, topology: "topo-stub-baton" });
       started.push(h);
       await h.waitForScreen(/▦ scn-baton/, SCREEN_MS, "the fixture rig in the Explorer");
@@ -46,7 +46,7 @@ describe.skipIf(!canRunTuiHarness())("Home and End in a real terminal (workspace
       expect(first, "positive control: the detail opens at its top").toBe(1);
       h.keys("end");
       const [, endLast, endTotal] = await range(h, "after End");
-      expect(endLast, `End reaches the last line (of ${total})`).toBe(endTotal);
+      expect(endLast, `End reaches the last line (of ${String(total)})`).toBe(endTotal);
       h.keys("home");
       const [homeFirst] = await range(h, "after Home");
       expect(homeFirst, "Home returns to the first line").toBe(1);

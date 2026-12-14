@@ -241,7 +241,7 @@ describe("qitem-markdown-bare-marker-loop — parser terminates on a bare list m
     // infinite loop it is, not as an opaque nonzero exit.
     expect(
       outcome.code,
-      `child must exit 0 (terminated + visible degradation); got code=${outcome.code} signal=${outcome.signal}` +
+      `child must exit 0 (terminated + visible degradation); got code=${String(outcome.code)} signal=${String(outcome.signal)}` +
         `${outcome.code === 134 ? " — V8 OOM abort, i.e. the bare-marker infinite loop" : ""}. stderr: ${outcome.err.slice(0, 300)}`,
     ).toBe(0);
     expect(outcome.out).toContain("TERMINATED_OK");

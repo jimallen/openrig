@@ -32,7 +32,7 @@ export async function runSpecLaunch(d: {
     d.pauseInput();
     try {
       const code = await (d.run ?? spawnLaunch)(d.command);
-      result = code === null ? "rig up ended by signal; inspect rig ps before retrying." : `rig up exited ${code}. Read its result above, including any partial launch or attention required.`;
+      result = code === null ? "rig up ended by signal; inspect rig ps before retrying." : `rig up exited ${String(code)}. Read its result above, including any partial launch or attention required.`;
     } catch (err) {
       result = `rig up: ${err instanceof Error ? err.message : String(err)}. Inspect rig ps before retrying.`;
     } finally { d.resumeInput(); }

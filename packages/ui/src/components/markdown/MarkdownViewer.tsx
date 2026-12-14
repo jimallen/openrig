@@ -288,8 +288,8 @@ function BlockRenderer({ block, assetBasePath }: { block: Block; assetBasePath?:
     const sizes = { 1: "text-lg font-bold", 2: "text-base font-bold", 3: "text-sm font-bold", 4: "text-xs font-bold" } as const;
     // workspaces-o9o.171: a document is always shown inside a page that has its own h1 title, so its headings sit one level
     // below it (# renders as h2). The size and the test id still follow the source level, so nothing looks different.
-    const Tag = (`h${block.level + 1}` as "h2" | "h3" | "h4" | "h5");
-    return <Tag data-testid={`md-heading-${block.level}`} className={`${sizes[block.level]} mt-4 text-on-surface`}>{renderInline(block.text, assetBasePath)}</Tag>;
+    const Tag = (`h${String(block.level + 1)}` as "h2" | "h3" | "h4" | "h5");
+    return <Tag data-testid={`md-heading-${String(block.level)}`} className={`${sizes[block.level]} mt-4 text-on-surface`}>{renderInline(block.text, assetBasePath)}</Tag>;
   }
   if (block.type === "paragraph") {
     return <p data-testid="md-paragraph" className="text-[12px] leading-relaxed text-on-surface">{renderInline(block.text, assetBasePath)}</p>;
@@ -332,7 +332,7 @@ function BlockRenderer({ block, assetBasePath }: { block: Block; assetBasePath?:
           <li
             key={idx}
             value={block.ordered && item.ordinal !== null ? item.ordinal : undefined}
-            style={{ marginLeft: `${item.depth * 1}rem` }}
+            style={{ marginLeft: `${String(item.depth * 1)}rem` }}
           >
             {renderInline(item.text, assetBasePath)}
           </li>

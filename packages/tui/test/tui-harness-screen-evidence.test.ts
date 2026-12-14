@@ -17,7 +17,7 @@ describe("screenWaitEvidence", () => {
   });
 
   it("only the last 12 lines of the screen are kept, after the counters", () => {
-    const lines = Array.from({ length: 30 }, (_, n) => `row ${n + 1}`);
+    const lines = Array.from({ length: 30 }, (_, n) => `row ${String(n + 1)}`);
     const text = screenWaitEvidence({ reads: 5, changes: 1, lastChangeAgoMs: 10, screen: draw(...lines) });
     expect(text).toContain("row 30");
     expect(text).toContain("row 19");

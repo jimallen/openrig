@@ -27,7 +27,7 @@ it("Specs kinds and Derived views start collapsed, expand deliberately, and reta
   const snap = demoSnapshot();
   snap.terminals = { catalogLoaded: true, preview: null, catalog: [
     { view: "saved:watch", name: "Build watch", kind: "saved", members: ["owner@build"], ready: 0, absent: 0, degraded: 0, pages: 0, readinessUnverified: true },
-    ...Array.from({ length: 24 }, (_, n) => ({ view: `rig:r${n}`, name: `rig-${n}`, kind: "derived" as const, members: [], ready: 0, absent: 0, degraded: 0, pages: 0, readinessUnverified: true })),
+    ...Array.from({ length: 24 }, (_, n) => ({ view: `rig:r${String(n)}`, name: `rig-${String(n)}`, kind: "derived" as const, members: [], ready: 0, absent: 0, degraded: 0, pages: 0, readinessUnverified: true })),
   ] };
   const view = createViewState({ instanceId: "groups", getSnapshot: () => snap });
   view.dispatch({ type: "jump", section: "specs" });

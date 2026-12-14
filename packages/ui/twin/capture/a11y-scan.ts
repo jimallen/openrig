@@ -120,7 +120,7 @@ class Cdp {
       await withTimeout(new Promise<void>((resolve, reject) => {
         ws.addEventListener("open", () => resolve());
         ws.addEventListener("error", () => reject(new Error(`cannot connect to ${url}`)));
-      }), timeoutMs, `Chrome did not answer the DevTools protocol within ${timeoutMs} ms`);
+      }), timeoutMs, `Chrome did not answer the DevTools protocol within ${String(timeoutMs)} ms`);
     } catch (e) { ws.close(); throw e; }
     return new Cdp(ws);
   }
@@ -174,13 +174,13 @@ async function launch(chrome: string, noSandbox: boolean, timeoutMs: number, hel
   const proc = spawn(chrome, args, { stdio: ["ignore", "ignore", "pipe"] });
   held.proc = proc;
   held.chrome = { pid: proc.pid ?? 0, start: proc.pid ? startToken(proc.pid) : "" };
-  if (held.chrome.start) reaper.stdin?.write(`chrome ${held.chrome.pid} ${held.chrome.start}\n`);
+  if (held.chrome.start) reaper.stdin?.write(`chrome ${String(held.chrome.pid)} ${held.chrome.start}\n`);
   return withTimeout(new Promise<string>((resolve, reject) => {
     let buf = "";
     proc.stderr.on("data", (d: Buffer) => { buf += d.toString(); const m = /DevTools listening on (ws:\/\/\S+)/.exec(buf); if (m) resolve(m[1]!); });
     proc.on("error", (e) => reject(new Error(`chrome could not start: ${e.message}`)));
-    proc.on("exit", (code) => reject(new Error(`chrome exited (${code}) before listening: ${buf.trim().split("\n").slice(-1)[0] ?? ""}`)));
-  }), timeoutMs, `chrome did not start within ${timeoutMs} ms`);
+    proc.on("exit", (code, signal) => reject(new Error(`chrome exited (${String(code ?? signal ?? "unknown")}) before listening: ${buf.trim().split("\n").slice(-1)[0] ?? ""}`)));
+  }), timeoutMs, `chrome did not start within ${String(timeoutMs)} ms`);
 }
 
 /**
@@ -258,7 +258,7 @@ async function scanOne(cdp: Cdp, surface: Surface, theme: Theme, axeSource: stri
     // workspaces-tfl: the surface's scripted steps, in order. Each action's element must exist, and a focus or hover must
     // take (:focus-visible, :hover), so a step that silently did nothing is a named failure, never a scan of the wrong state.
     for (const [i, step] of (surface.steps ?? []).entries()) {
-      const n = `step ${i + 1}`;
+      const n = `step ${String(i + 1)}`;
       const problem = stepProblem(step);
       if (problem !== null) return { surface: surface.id, theme, ok: false, error: `${n} is malformed: ${problem}` };
       const action = stepAction(step);
@@ -298,7 +298,7 @@ async function scanOne(cdp: Cdp, surface: Surface, theme: Theme, axeSource: stri
     if (allRules) {
       const ran = new Set(raw.ran);
       const missed = raw.all.filter((id) => !ran.has(id));
-      if (missed.length) return { surface: surface.id, theme, ok: false, error: `--all-rules: axe did not evaluate ${missed.length} rule(s): ${missed.join(", ")}` };
+      if (missed.length) return { surface: surface.id, theme, ok: false, error: `--all-rules: axe did not evaluate ${String(missed.length)} rule(s): ${missed.join(", ")}` };
     }
     const violations: Violation[] = raw.violations.map((v) => ({ id: v.id, impact: v.impact ?? null, help: v.help, helpUrl: v.helpUrl, targets: v.nodes.map((n) => n.target.map(String).join(" ")) }));
     return { surface: surface.id, theme, ok: true, violations };
@@ -343,7 +343,7 @@ async function main() {
         const b = spawnSync("npm", ["run", "twin:build"], { cwd: UI_DIR, env: { ...process.env, TWIN_ROUTE: surface.route }, encoding: "utf8", timeout: args.buildTimeoutMs, killSignal: "SIGKILL" });
         if (b.status !== 0) {
           const errorCode = b.error && "code" in b.error ? b.error.code : undefined;
-          const why = errorCode === "ETIMEDOUT" ? `twin:build timed out after ${args.buildTimeoutMs} ms` : `twin:build failed (${b.status})`;
+          const why = errorCode === "ETIMEDOUT" ? `twin:build timed out after ${String(args.buildTimeoutMs)} ms` : `twin:build failed (${String(b.status ?? b.signal ?? "unknown")})`;
           for (const theme of THEMES) {
             records.push({ surface: surface.id, theme, ok: false, error: why });
             process.stdout.write(`FAILED: ${why}  ${surface.id} [${theme}]\n`);
@@ -354,10 +354,10 @@ async function main() {
         built = surface.route;
       }
       for (const theme of THEMES) {
-        const r = await withTimeout(scanOne(cdp, surface, theme, axeSource, args.allRules), args.surfaceTimeoutMs, `timed out after ${args.surfaceTimeoutMs} ms`)
+        const r = await withTimeout(scanOne(cdp, surface, theme, axeSource, args.allRules), args.surfaceTimeoutMs, `timed out after ${String(args.surfaceTimeoutMs)} ms`)
           .catch((e: unknown): ScanRecord => ({ surface: surface.id, theme, ok: false, error: (e instanceof Error ? e.message : String(e)) }));
         records.push(r);
-        process.stdout.write(`${r.ok ? `${r.violations.length} rule(s)` : `FAILED: ${r.error}`}  ${surface.id} [${theme}]\n`);
+        process.stdout.write(`${r.ok ? `${String(r.violations.length)} rule(s)` : `FAILED: ${r.error}`}  ${surface.id} [${theme}]\n`);
       }
     }
   } finally {

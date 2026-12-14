@@ -171,7 +171,7 @@ export function QueueItemViewer({
             {chain && chain.length > 0 ? (
               <span data-testid="qitem-chain" className="flex min-w-0 flex-col items-end gap-0.5 text-right">
                 {chain.map((id, i) => (
-                  <span key={`${id}-${i}`} className="break-all text-on-surface">
+                  <span key={`${id}-${String(i)}`} className="break-all text-on-surface">
                     {i === 0 ? id : `↳ ${id}`}
                   </span>
                 ))}
@@ -198,7 +198,7 @@ export function QueueItemViewer({
             data-testid="qitem-body-toggle"
             className="mt-2 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:text-on-surface underline"
           >
-            {showFull ? "Show less" : `Show full body (${bodyLines.length} lines)`}
+            {showFull ? "Show less" : `Show full body (${String(bodyLines.length)} lines)`}
           </button>
         ) : null}
       </div>
@@ -207,7 +207,7 @@ export function QueueItemViewer({
           <SectionHeader tone="muted">Related</SectionHeader>
           <ul className="mt-2 space-y-1 font-mono text-xs">
             {related.map((r, i) => (
-              <li key={`${r.kind}-${i}`} className="flex items-baseline gap-2">
+              <li key={`${r.kind}-${String(i)}`} className="flex items-baseline gap-2">
                 <span className="inline-flex w-12 shrink-0 items-center gap-1 text-on-surface-variant text-[10px] uppercase tracking-wide">
                   <RelatedKindIcon kind={r.kind} label={r.label} />
                   {r.kind}

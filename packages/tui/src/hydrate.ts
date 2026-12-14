@@ -237,7 +237,7 @@ function toQueueRead(item: QueueItemRead): QueueRead {
 function fmtTokens(input: number | null, output: number | null): string | null {
   if (input == null && output == null) return null;
   const total = (input ?? 0) + (output ?? 0);
-  return total >= 1000 ? `${Math.round(total / 1000)}k` : String(total);
+  return total >= 1000 ? `${String(Math.round(total / 1000))}k` : String(total);
 }
 
 /** workspaces-0yz3: a seat's table status as the daemon serves it. Absent (an older daemon, or an entry that skipped the enrichment) is the
@@ -667,7 +667,7 @@ export async function hydrateSnapshot(
       // rig-down leg (§4.A): summary lifecycleState verbatim, enriched by the
       // rig-status projection where it answers — composed BESIDE the items.
       const st = await safe<RigStatusRead>(`rig-status(${rig.name})`, () => client.rigStatus(rig.id));
-      const seatDetail = st && st.seatsTotal != null ? `${st.seatsRunning ?? 0}/${st.seatsTotal} seats running` : undefined;
+      const seatDetail = st && st.seatsTotal != null ? `${String(st.seatsRunning ?? 0)}/${String(st.seatsTotal)} seats running` : undefined;
       rigsDown.push({
         hostId: `rig:${rig.name}`,
         status: st?.status ? `${rig.lifecycleState} (${st.status})` : rig.lifecycleState,

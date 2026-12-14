@@ -184,7 +184,7 @@ export function RigGraph({
         ...(shouldAnimate ? { className: "edge-draw-in" } : {}),
         style: {
           ...styleResult.style,
-          animationDelay: shouldAnimate ? `${Math.min(rawNodes.length * 50 + 100, 2000)}ms` : undefined,
+          animationDelay: shouldAnimate ? `${String(Math.min(rawNodes.length * 50 + 100, 2000))}ms` : undefined,
         },
       };
     });
@@ -227,7 +227,7 @@ export function RigGraph({
       className: shouldAnimate ? "node-enter" : undefined,
       style: {
         ...(node.style ?? {}),
-        animationDelay: shouldAnimate ? `${Math.min(index * 50, 2000)}ms` : undefined,
+        animationDelay: shouldAnimate ? `${String(Math.min(index * 50, 2000))}ms` : undefined,
       },
     }));
     return managed as Node[];

@@ -90,7 +90,7 @@ export function KernelStatusCard(): JSX.Element {
   const src = [
     `kernel-status.kernel_state=${kernel.kernel_state ?? "unknown"}`,
     ...(kernel.variant ? [`variant=${kernel.variant}`] : []),
-    `agents ${readyAgents}/${agents.length} ready`,
+    `agents ${String(readyAgents)}/${String(agents.length)} ready`,
     ...(kernel.detail ? [kernel.detail] : []),
   ];
 

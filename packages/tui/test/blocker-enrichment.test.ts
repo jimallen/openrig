@@ -16,7 +16,7 @@ const gates = [
   "human-founder@kernel", "human-founder@kernel@remote-host",
 ];
 const refs = [...gates, "qitem-present", "qitem-missing"];
-const blocked = refs.map((blockedOn, i) => ({ qitemId: `qitem-waiter-${i}`, blockedOn,
+const blocked = refs.map((blockedOn, i) => ({ qitemId: `qitem-waiter-${String(i)}`, blockedOn,
   state: "blocked", destinationSession: "worker@rig", handedOffTo: null,
   tier: null, tags: null, summary: "Waiting", claimedAt: null, tsUpdated: "2026-09-11T00:00:00Z" }));
 // Blocker enrichment belongs to the explicitly selected Pulse work view.
@@ -36,7 +36,7 @@ function fixture(humanRefs: string[] = [], collide = false) {
     try {
       if (failure?.route === route) return Promise.resolve(fail(failure.mode));
       if (route === "/api/queue/list?state=blocked") return Promise.resolve(Response.json([
-        ...blocked, ...humanRefs.map((blockedOn, i) => ({ ...blocked[0], qitemId: `qitem-human-${i}`, blockedOn })),
+        ...blocked, ...humanRefs.map((blockedOn, i) => ({ ...blocked[0], qitemId: `qitem-human-${String(i)}`, blockedOn })),
       ]));
       if (collide && humanRefs.some(ref => route === `/api/queue/${encodeURIComponent(ref)}`)) {
         return Promise.resolve(Response.json({ destinationSession: "unrelated-owner@rig" }));

@@ -76,7 +76,7 @@ export function HumanSeatCard({
           <div className="mt-3 flex items-center gap-2">
             <StatusPip
               status="warning"
-              label={`${blockedCount} blocked`}
+              label={`${String(blockedCount)} blocked`}
               variant="pill"
               testId="mc-human-seat-blocked"
             />
@@ -85,7 +85,7 @@ export function HumanSeatCard({
           <div className="mt-3">
             <StatusPip
               status={pendingTone}
-              label={pendingCount === 0 ? "all clear" : `${pendingCount} pending`}
+              label={pendingCount === 0 ? "all clear" : `${String(pendingCount)} pending`}
               variant="pill"
             />
           </div>

@@ -51,7 +51,7 @@ export function AcceptanceTab({ acceptance }: { acceptance: SliceDetail["accepta
             className="h-2 bg-emerald-500 transition-all"
             data-testid="acceptance-progress-fill"
             data-percentage={percentage}
-            style={{ width: `${percentage}%` }}
+            style={{ width: `${String(percentage)}%` }}
           />
         </div>
         {closureCallout && (
@@ -94,7 +94,7 @@ export function AcceptanceTab({ acceptance }: { acceptance: SliceDetail["accepta
       ) : (
         <ul className="space-y-1" data-testid="acceptance-list">
           {filtered.map((item, idx) => (
-            <AcceptanceRow key={`${item.source.file}:${item.source.line}`} item={item} idx={idx} />
+            <AcceptanceRow key={`${item.source.file}:${String(item.source.line)}`} item={item} idx={idx} />
           ))}
         </ul>
       )}
@@ -192,36 +192,36 @@ function AcceptanceRow({ item, idx }: { item: AcceptanceItem; idx: number }) {
   const { pillClass, pillIcon, pillLabel } = pillStyle(item.done);
   return (
     <li
-      data-testid={`acceptance-item-${idx}`}
+      data-testid={`acceptance-item-${String(idx)}`}
       data-done={item.done}
       className="border-b border-outline-variant"
     >
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        data-testid={`acceptance-item-${idx}-toggle`}
+        data-testid={`acceptance-item-${String(idx)}-toggle`}
         className="flex w-full items-start gap-2 py-1.5 text-left hover:bg-background"
       >
         <span
-          data-testid={`acceptance-pill-${idx}`}
+          data-testid={`acceptance-pill-${String(idx)}`}
           className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.10em] ${pillClass}`}
         >
           <span aria-hidden="true">{pillIcon}</span>
           <span>{pillLabel}</span>
         </span>
         <span className="flex-1 font-mono text-[10px] text-on-surface">{item.text}</span>
-        <span className="font-mono text-[8px] text-on-surface-variant" title={`${item.source.file}:${item.source.line}`}>
+        <span className="font-mono text-[8px] text-on-surface-variant" title={`${item.source.file}:${String(item.source.line)}`}>
           {item.source.file}:{item.source.line}
         </span>
       </button>
       {expanded && (
         <div
-          data-testid={`acceptance-item-${idx}-detail`}
+          data-testid={`acceptance-item-${String(idx)}-detail`}
           className="ml-2 mt-1 border-l-2 border-outline-variant bg-background px-3 py-2 font-mono text-[9px] text-on-surface"
         >
           <div>
             <span className="font-bold">Source:</span>{" "}
-            <span data-testid={`acceptance-item-${idx}-citation`}>{item.source.file}:{item.source.line}</span>
+            <span data-testid={`acceptance-item-${String(idx)}-citation`}>{item.source.file}:{item.source.line}</span>
           </div>
           <div className="mt-1">
             <span className="font-bold">Status:</span> {pillLabel}

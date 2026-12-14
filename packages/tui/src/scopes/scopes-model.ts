@@ -51,8 +51,8 @@ export function sliceGlyph(s: SliceScopeSnap): string {
 /** The founder lock-glyph form: `proof: N/M 🔒` ONLY when delivery-locked — no del token,
  *  no unproven suffix; the visible COUNT carries the honesty (4/6 🔒 shows partial). */
 export function proofBadge(s: SliceScopeSnap): string {
-  if (s.readiness?.configured) return `accepted: ${s.readiness.items.filter(i => i.state === "accepted").length}/${s.readiness.items.length} · ${s.readiness.state}`;
-  const base = `proof: ${s.proof.paired}/${s.proof.total} paired`;
+  if (s.readiness?.configured) return `accepted: ${String(s.readiness.items.filter(i => i.state === "accepted").length)}/${String(s.readiness.items.length)} · ${s.readiness.state}`;
+  const base = `proof: ${String(s.proof.paired)}/${String(s.proof.total)} paired`;
   return s.locks.delivery ? `${base} 🔒` : base;
 }
 
@@ -154,7 +154,7 @@ export function proofProvenanceLines(proof: ReadinessSnap | null | undefined, wi
   if (!proof.items.length) add("No item judgments available; inspect the contract and issues above.", "warn");
   for (const item of proof.items) {
     lines.push({ text: "" });
-    add("Item " + item.index + " · " + item.state.toUpperCase() + " · " + item.text, item.state === "accepted" ? "ok" : "warn");
+    add(`Item ${String(item.index)} · ${item.state.toUpperCase()} · ${item.text}`, item.state === "accepted" ? "ok" : "warn");
     add(item.reason, item.state === "unknown" ? "warn" : "dim");
     const judgment = item.judgment;
     if (!judgment) { add("No current attributed judgment.", "warn"); continue; }
@@ -255,7 +255,7 @@ function proofStack(detail: SliceScopeSnap, width: number): ContentLine[] {
   for (const item of detail.proofContract) {
     const status = itemState(detail, item);
     lines.push(semantic([
-      { text: `  REQ ${item.index} · `, token: "accentBright", bold: true },
+      { text: `  REQ ${String(item.index)} · `, token: "accentBright", bold: true },
       { text: status, token: status === "ACCEPTED" ? "ok" : "warn", bold: true },
     ], width));
     lines.push(...wrapped(item.text, width, "    "));
@@ -276,7 +276,7 @@ export interface ScopeContentOpts {
  * canonical slice detail. Keeping it here prevents Explorer and mission-graph
  * navigation from growing separate slice pages again. */
 export function scopeIdentityLines(detail: SliceScopeSnap, mission: string | null, width: number): ContentLine[] {
-  if (detail.error) return wrapped(`${mission}/${detail.dirName} · Source unavailable: ${detail.error}`, width, "", "warn");
+  if (detail.error) return wrapped(`${mission === null ? "" : `${mission}/`}${detail.dirName} · Source unavailable: ${detail.error}`, width, "", "warn");
   const lines: ContentLine[] = [];
   const w = Math.max(24, width);
   const stage = detail.readiness?.configured ? (detail.readiness.state === "ready" ? "outcome complete" : detail.readiness.items.some(i => i.state === "withdrawn" || i.state === "rejected") ? "reopened" : "outcomes pending") : detail.stage ?? detail.status ?? "unknown";
@@ -299,13 +299,13 @@ export function scopeIdentityLines(detail: SliceScopeSnap, mission: string | nul
   }
   if (w < 70) {
     lines.push(semantic([{ text: "  STATE  ", token: "dim" }, { text: stage, token: stateToken, bold: true }], w));
-    lines.push(semantic([{ text: "  PROOF  ", token: "dim" }, { text: `${detail.proof.paired}/${detail.proof.total}`, token: proofToken, bold: true }], w));
+    lines.push(semantic([{ text: "  PROOF  ", token: "dim" }, { text: `${String(detail.proof.paired)}/${String(detail.proof.total)}`, token: proofToken, bold: true }], w));
     lines.push(semantic([{ text: "  LOCKS  ", token: "dim" }, { text: locks, token: detail.locks.delivery ? "ok" : "bright" }], w));
   } else {
     lines.push(semantic([
       { text: "  STATE ", token: "dim" }, { text: stage, token: stateToken, bold: true },
       { text: " · ", token: "chrome" },
-      { text: "PROOF ", token: "dim" }, { text: `${detail.proof.paired}/${detail.proof.total}`, token: proofToken, bold: true },
+      { text: "PROOF ", token: "dim" }, { text: `${String(detail.proof.paired)}/${String(detail.proof.total)}`, token: proofToken, bold: true },
       { text: " · ", token: "chrome" },
       { text: "LOCKS ", token: "dim" }, { text: locks, token: detail.locks.delivery ? "ok" : "bright" },
     ], w));
@@ -313,7 +313,7 @@ export function scopeIdentityLines(detail: SliceScopeSnap, mission: string | nul
   if (detail.readiness?.configured) lines.push({ text: `  judgment basis ${detail.readiness.revision.slice(0, 12)} · publication is separate` });
   const provenance = [
     detail.specShaShort ? `spec ${detail.specShaShort}` : "spec sha unknown",
-    detail.locks.spec ? `${detail.locks.spec.at.slice(5, 10)} ${detail.locks.spec.by.split("@")[0]}` : "unlocked",
+    detail.locks.spec ? `${detail.locks.spec.at.slice(5, 10)} ${detail.locks.spec.by.replace(/@.*$/s, "")}` : "unlocked",
     detail.prdExists ? "PRD" : "no PRD",
   ].join(" · ");
   // Narrow detail prioritizes identity, state, and the first proof relation in
@@ -339,12 +339,12 @@ export function scopeContractLines(detail: SliceScopeSnap, opts: Pick<ScopeConte
   lines.push({ text: "" }, rule("INTENT", w));
   lines.push(...wrapped(detail.intent, w, "  "));
 
-  lines.push({ text: "" }, rule(`REQUIREMENTS (${detail.miniRequirements.length}) · M collapses`, w));
+  lines.push({ text: "" }, rule(`REQUIREMENTS (${String(detail.miniRequirements.length)}) · M collapses`, w));
   if (!opts.collapseReqs) {
     detail.miniRequirements.forEach((requirement, i) => {
       const chunks = wrapText(requirement, Math.max(1, w - 5));
       chunks.forEach((chunk, j) => lines.push(semantic([
-        { text: j === 0 ? `  ${i + 1}  ` : "     ", token: j === 0 ? "accentBright" : undefined, bold: j === 0 },
+        { text: j === 0 ? `  ${String(i + 1)}  ` : "     ", token: j === 0 ? "accentBright" : undefined, bold: j === 0 },
         { text: chunk, token: "bright" },
       ], w)));
     });
@@ -352,7 +352,7 @@ export function scopeContractLines(detail: SliceScopeSnap, opts: Pick<ScopeConte
     lines.push(semantic([{ text: "  collapsed · M expands", token: "dim" }], w));
   }
 
-  lines.push({ text: "" }, rule(`PROOF · ${detail.proof.paired}/${detail.proof.total} paired`, w));
+  lines.push({ text: "" }, rule(`PROOF · ${String(detail.proof.paired)}/${String(detail.proof.total)} paired`, w));
   lines.push(...(w < 70 ? proofStack(detail, w) : proofColumns(detail, w)));
   return lines;
 }

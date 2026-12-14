@@ -45,7 +45,7 @@ describe("no solid success or destructive fill carries white text (o9o.117)", ()
 
   it("no line puts white text on a solid success, tertiary or destructive fill", () => {
     const hits = files.flatMap((f) =>
-      readFileSync(f, "utf8").split("\n").flatMap((line, i) => (SOLID_FILL.test(line) && WHITE_TEXT.test(line) ? [`${path.relative(UI, f)}:${i + 1}`] : [])));
+      readFileSync(f, "utf8").split("\n").flatMap((line, i) => (SOLID_FILL.test(line) && WHITE_TEXT.test(line) ? [`${path.relative(UI, f)}:${String(i + 1)}`] : [])));
     expect(hits).toEqual([]);
   });
 

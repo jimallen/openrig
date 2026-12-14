@@ -19,7 +19,7 @@ vi.mock("node:os", async (importActual) => {
 import { cliHomeTokenTransport, homeTokenDaemonClient } from "../src/daemon-client.js";
 
 const PORT = 28433;
-const OWN = `http://100.64.0.7:${PORT}`;
+const OWN = `http://100.64.0.7:${String(PORT)}`;
 let scratch = "";
 
 /** The CLI's chokepoint as main.ts builds it, from the CLI's own client module (the source, not a fake). */
@@ -47,7 +47,7 @@ afterEach(() => {
 
 describe("06u5 F2: the TUI and a pre-upgrade OPENRIG_URL", () => {
   it("a loopback address on the home's port reaches this home's daemon at its tailnet endpoint", async () => {
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${PORT}`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(PORT)}`);
     expect(homeTokenDaemonClient(undefined, await cliHome()).baseUrl).toBe(OWN);
   });
 

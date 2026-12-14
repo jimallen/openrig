@@ -67,17 +67,17 @@ const SEATS_PER_RIG = 5;
 const TOTAL_SEATS = RIG_COUNT * SEATS_PER_RIG;
 
 function makeRig(i: number) {
-  return { id: `rig-${i}`, name: `synth-rig-${i}` };
+  return { id: `rig-${String(i)}`, name: `synth-rig-${String(i)}` };
 }
 
 function makeSeat(rigId: string, rigName: string, idx: number) {
   return {
     rigId,
     rigName,
-    logicalId: `${rigName}.seat-${idx}`,
+    logicalId: `${rigName}.seat-${String(idx)}`,
     podId: idx % 2 === 0 ? "orch" : "specialist",
     podNamespace: idx % 2 === 0 ? "orch" : "specialist",
-    canonicalSessionName: `${rigName}-seat-${idx}@${rigName}`,
+    canonicalSessionName: `${rigName}-seat-${String(idx)}@${rigName}`,
     nodeKind: "agent",
     runtime: "claude-code",
     sessionStatus: "running",

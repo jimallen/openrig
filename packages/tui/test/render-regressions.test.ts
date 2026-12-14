@@ -100,7 +100,7 @@ describe("live visual regressions", () => {
     const base = demoSnapshot();
     const snap: FleetSnapshot = {
       ...base,
-      specs: Array.from({ length: 20 }, (_, i) => ({ name: `spec-${i}`, kind: "agent" as const })),
+      specs: Array.from({ length: 20 }, (_, i) => ({ name: `spec-${String(i)}`, kind: "agent" as const })),
     };
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     view.dispatch({ type: "jump", section: "specs" });
@@ -220,7 +220,7 @@ describe("live visual regressions", () => {
         name: "long-rig",
         kind: "rig",
         format: "pod_aware",
-        pods: Array.from({ length: 18 }, (_, i) => ({ id: `pod-${i}`, members: [], edges: [] })),
+        pods: Array.from({ length: 18 }, (_, i) => ({ id: `pod-${String(i)}`, members: [], edges: [] })),
       }],
     };
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
@@ -260,7 +260,7 @@ describe("live visual regressions", () => {
       const base = demoSnapshot();
       const demoRig = base.hosts[0]!.rigs[0]!;
       const rigs = [...counts, ...notLoaded.map(() => undefined)].map((attentionCount, n) => {
-        const rig = { ...structuredClone(demoRig), name: `rig${n}`, ...(n >= counts.length ? { inventoryNotLoaded: true, pods: [] } : {}) };
+        const rig = { ...structuredClone(demoRig), name: `rig${String(n)}`, ...(n >= counts.length ? { inventoryNotLoaded: true, pods: [] } : {}) };
         Reflect.deleteProperty(rig, "attentionCount"); // the demo rig carries one; this rig has only what the case gives it
         return attentionCount === undefined ? rig : { ...rig, attentionCount };
       });

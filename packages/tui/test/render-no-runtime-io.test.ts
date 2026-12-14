@@ -42,12 +42,13 @@ export interface Reach { modules: string[]; hits: string[] }
 export function workspaceSource(spec: string, read: (rel: string) => string): string | null {
   const m = /^@openrig\/([^/]+)(\/.+)?$/.exec(spec);
   if (!m) return null;
-  const sub = m[2] ? `.${m[2]}` : ".";
-  const exportsMap = (JSON.parse(read(`../../${m[1]}/package.json`)) as { exports?: Record<string, { import?: string } | string> }).exports ?? {};
+  const [, pkg = "", subpath] = m;
+  const sub = subpath ? `.${subpath}` : ".";
+  const exportsMap = (JSON.parse(read(`../../${pkg}/package.json`)) as { exports?: Record<string, { import?: string } | string> }).exports ?? {};
   const entry = exportsMap[sub];
   const target = typeof entry === "string" ? entry : entry?.import;
   if (!target) return null;
-  return `../../${m[1]}/${target.replace(/^\.\/dist\//, "src/").replace(/\.js$/, ".ts")}`;
+  return `../../${pkg}/${target.replace(/^\.\/dist\//, "src/").replace(/\.js$/, ".ts")}`;
 }
 
 /** Every module `entry` reaches by value imports (the TUI's own, and the workspace packages' sources behind `@openrig/*`), and every I/O reach on the way (a

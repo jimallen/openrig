@@ -142,10 +142,10 @@ function wrapWords(text: string, width: number): string[] {
 /** A duration in its largest whole unit ("45s", "20m", "3h", "2d"); "—" when unknown. */
 function duration(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return "—";
-  if (seconds < 60) return `${Math.floor(seconds)}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
-  return `${Math.floor(seconds / 86_400)}d`;
+  if (seconds < 60) return `${String(Math.floor(seconds))}s`;
+  if (seconds < 3600) return `${String(Math.floor(seconds / 60))}m`;
+  if (seconds < 86_400) return `${String(Math.floor(seconds / 3600))}h`;
+  return `${String(Math.floor(seconds / 86_400))}d`;
 }
 
 /** workspaces-mx3: how long the finding has stood: from its startedAt to the projection's own evaluatedAt (never this TUI's clock). */
@@ -164,7 +164,7 @@ function evidenceSummary(record: HealthRecord): string {
   if (record.evidence.length === 0) return "none";
   const counts: Map<string, number> = new Map();
   for (const evidence of record.evidence) counts.set(evidence.type, (counts.get(evidence.type) ?? 0) + 1);
-  return [...counts].map(([type, count]) => `${type}${count > 1 ? ` ×${count}` : ""}`).join(", ");
+  return [...counts].map(([type, count]) => `${type}${count > 1 ? ` ×${String(count)}` : ""}`).join(", ");
 }
 
 function scopedEmptyLabel(scope: HealthDisplayScope): string {
@@ -215,17 +215,17 @@ export function healthSummaryLine(snap: FleetSnapshot, scope: HealthDisplayScope
   };
   const categories: Map<string, number> = new Map();
   for (const record of active) categories.set(record.category, (categories.get(record.category) ?? 0) + 1);
-  const categoryText = [...categories].sort(([a], [b]) => a.localeCompare(b, "en-US")).map(([name, count]) => `${name} ${count}`).join(" ");
+  const categoryText = [...categories].sort(([a], [b]) => a.localeCompare(b, "en-US")).map(([name, count]) => `${name} ${String(count)}`).join(" ");
   const indeterminate = records.filter((record) => record.status === "indeterminate").length;
   const top = records[0]!;
   const compact = width < 80;
   return fitLine([
     { text: "HEALTH  ", token: "bright", bold: true },
     { text: compact ? "ACTIVE " : "ACTIVE · ", token: "bright", bold: true },
-    { text: `CRIT ${counts.critical}`, token: counts.critical ? "error" : "dim", bold: counts.critical > 0 },
-    { text: `  WARN ${counts.warning}`, token: counts.warning ? "warn" : "dim", bold: counts.warning > 0 },
-    ...(!compact ? [{ text: `  INFO ${counts.info}`, token: counts.info ? "info" as const : "dim" as const }] : []),
-    ...(indeterminate > 0 ? [{ text: ` · Unknown ${indeterminate}`, token: "warn" as const, bold: true }] : []),
+    { text: `CRIT ${String(counts.critical)}`, token: counts.critical ? "error" : "dim", bold: counts.critical > 0 },
+    { text: `  WARN ${String(counts.warning)}`, token: counts.warning ? "warn" : "dim", bold: counts.warning > 0 },
+    ...(!compact ? [{ text: `  INFO ${String(counts.info)}`, token: counts.info ? "info" as const : "dim" as const }] : []),
+    ...(indeterminate > 0 ? [{ text: ` · Unknown ${String(indeterminate)}`, token: "warn" as const, bold: true }] : []),
     // PARTIAL precedes the variable-length summary so a narrow line cannot truncate it away.
     ...(snap.health?.truncated || partialCoverage(snap).length ? [{ text: " · PARTIAL", token: "warn" as const, bold: true }] : []),
     ...(categoryText ? [{ text: compact ? ` · TYPE ${categoryText}` : ` · BY TYPE ${categoryText}`, token: "bright" as const }] : []),
@@ -276,7 +276,7 @@ export function healthListLines(snap: FleetSnapshot, scope: HealthDisplayScope, 
       ? `NOTICE · ${c.source}: ${c.reason}`
       : c.status === "unavailable"
       ? `UNAVAILABLE · ${c.source}: ${reasonWords(c.reason)}. This source was not assessed; the result is partial.`
-      : `PARTIAL · ${c.source} evaluated ${c.evaluated} of ${c.total} ${c.unit}; ${c.omitted} omitted were not evaluated and are not healthy`,
+      : `PARTIAL · ${c.source} evaluated ${String(c.evaluated)} of ${String(c.total)} ${c.unit}; ${String(c.omitted)} omitted were not evaluated and are not healthy`,
   })), width).map(line => ({ ...line, segs: [{ text: line.text, token: "warn" as const, bold: true }] }));
   if (records.length === 0) return wrapDetailLines([emptyLine(scope, Infinity, snap), ...coverageLines], width);
   const { wide, sevWidth, signalWidth, scopeWidth, ageWidth, confWidth, evidenceWidth } = healthColumnWidths(width);
@@ -359,7 +359,7 @@ export function healthDetailLines(snap: FleetSnapshot, findingId: string, width:
     ...wrap("inspect", record.suggestedInspection, width),
     ...(record.indeterminateReason ? wrap("unknown", record.indeterminateReason, width, "warn") : []),
     { text: "" },
-    sectionRule(`EVIDENCE · ${record.evidence.length}`, width),
+    sectionRule(`EVIDENCE · ${String(record.evidence.length)}`, width),
   ];
   if (record.ceremony) {
     for (const ref of record.ceremony.context) lines.push(...wrap("normal context", `${ref.role}: ${ref.path} (${ref.state}${ref.sha256 ? ` sha256:${ref.sha256}` : ""})`, width));

@@ -6,16 +6,12 @@
 //     rides parseCommand -> dispatch (the BR-9 one-resolver path) — argless entries
 //     execute the line verbatim, argful entries PRE-FILL the command bar.
 import { evaluateAvailability } from "./registry.js";
-import type { CommandEntry } from "./registry.js";
+import type { CommandAvailability, CommandEntry } from "./registry.js";
 
-export interface PaletteRow {
+export type PaletteRow = CommandAvailability & {
   entry: CommandEntry;
-  /** True when the entry's context is satisfied in the CURRENT context. */
-  available: boolean;
-  /** When unavailable: the honest reason naming the required context. */
-  reason?: string;
   score: number;
-}
+};
 
 /** Subsequence fuzzy score: exact-prefix > word-prefix > subsequence; alias hits use the
  *  best-scoring name among canonical + aliases (first-class, pin 5). 0 = no match. */

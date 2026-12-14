@@ -68,7 +68,7 @@ export function refusalOf(method: string, route: string, status: number, body: u
   const record: RefusalResponse | null = body !== null && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
   const whatToDo = typeof record?.what_to_do === "string" && record.what_to_do.trim() ? record.what_to_do.trim() : null;
   if (whatToDo === null && (typeof status !== "number" || (status >= 200 && status < 300))) return null;
-  const error = typeof record?.error === "string" ? record.error : `HTTP ${status}`;
+  const error = typeof record?.error === "string" ? record.error : `HTTP ${String(status)}`;
   return { method, route, status, error, whatToDo };
 }
 
@@ -85,7 +85,7 @@ export class StartupRequestError extends Error {
   constructor(status: number, result: StartupResponse) {
     // OF-38: a refusal's `guidance` is the operator's next step (for a refused fresh re-read, the CLI command that starts
     // the seat on its saved startup files); the notice shows it with the message, as it shows the warnings.
-    super([unknownToText(result.message ?? result.error ?? `Startup request returned HTTP ${status}`),
+    super([unknownToText(result.message ?? result.error ?? `Startup request returned HTTP ${String(status)}`),
       ...(typeof result.guidance === "string" && result.guidance !== "" ? [result.guidance] : []),
       ...(Array.isArray(result.warnings) ? result.warnings.filter((w): w is string => typeof w === "string") : []),
     ].join("\n"));
@@ -289,7 +289,7 @@ export class DaemonClient {
       throw error;
     }
     const parsed: unknown = await res.json().catch((error: unknown) => {
-      if (required) return this.failRequiredRead("GET", route, res.status, `Invalid JSON in required daemon read: GET ${route} (HTTP ${res.status})`);
+      if (required) return this.failRequiredRead("GET", route, res.status, `Invalid JSON in required daemon read: GET ${route} (HTTP ${String(res.status)})`);
       if (res.ok) throw error;
       return null;
     });
@@ -297,7 +297,7 @@ export class DaemonClient {
     if (required && valid && !valid(parsed)) this.failRequiredRead("GET", route, res.status, `The daemon did not return a usable rig list. (GET ${route})`);
     if (!res.ok) {
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${unknownToText(parsed.error)}` : "";
-      throw new Error(`daemon read failed: GET ${route} → ${res.status}${detail}`);
+      throw new Error(`daemon read failed: GET ${route} → ${String(res.status)}${detail}`);
     }
     return parsed;
   }
@@ -319,7 +319,7 @@ export class DaemonClient {
     this.checkRefusal("POST", route, res.status, parsed);
     if (!res.ok) {
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${unknownToText(parsed.error)}` : "";
-      throw new Error(`daemon write failed: POST ${route} → ${res.status}${detail}`);
+      throw new Error(`daemon write failed: POST ${route} → ${String(res.status)}${detail}`);
     }
     return parsed;
   }
@@ -339,7 +339,7 @@ export class DaemonClient {
     }
     const data = await res.json().catch(() => null) as Partial<import("./config/config-model.js").ConfigRead> | null;
     this.checkRefusal("GET", "/api/config?view=browser", res.status, data);
-    if (!res.ok) throw new Error(`HTTP ${res.status} · ${res.status === 401 || res.status === 403 ? "Access denied by the displayed daemon."
+    if (!res.ok) throw new Error(`HTTP ${String(res.status)} · ${res.status === 401 || res.status === 403 ? "Access denied by the displayed daemon."
       : res.status === 404 ? "CONFIG browser endpoint was not found; version compatibility is unverified."
       : "CONFIG could not be read; the cause was not identified."}`);
     // Older daemons ignore the view query and return raw settings; never render that response.
@@ -362,7 +362,7 @@ export class DaemonClient {
       const response = await this.fetchImpl(`${this.baseUrl}/api/files/read?${query.toString()}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
       const data: FileReadResponse | null = await response.json() as Record<string, unknown> | null;
       this.checkRefusal("GET", "/api/files/read", response.status, data);
-      if (!response.ok) return { error: unknownToText(data?.error ?? `HTTP ${response.status}`), message: unknownToText(data?.message ?? "Current file could not be read") };
+      if (!response.ok) return { error: unknownToText(data?.error ?? `HTTP ${String(response.status)}`), message: unknownToText(data?.message ?? "Current file could not be read") };
       if (!data || typeof data.content !== "string" || typeof data.absolutePath !== "string" || typeof data.mtime !== "string" || typeof data.contentHash !== "string" || typeof data.truncated !== "boolean") {
         return { error: "invalid_file_response", message: "Reader did not serve current-file content and metadata" };
       }
@@ -400,7 +400,7 @@ export class DaemonClient {
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     this.checkRefusal("GET", "/api/provider/status", res.status, data);
-    if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}` };
+    if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${String(res.status)}` };
     if (!data || typeof data !== "object" || Array.isArray(data)) return { status: res.status, error: "the response was not a provider read model" };
     return { model: data };
   }
@@ -423,7 +423,7 @@ export class DaemonClient {
     if (!res.ok) {
       return {
         status: res.status,
-        error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}`,
+        error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${String(res.status)}`,
         ...(typeof data?.["message"] === "string" ? { message: data["message"] } : {}),
       };
     }
@@ -442,7 +442,7 @@ export class DaemonClient {
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     this.checkRefusal("GET", "/api/telemetry/usage/cost", res.status, data);
-    if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}` };
+    if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${String(res.status)}` };
     // Every seat must be an object naming its seat and status, or the whole body isn't a cost view: a malformed
     // member reads as unavailable, never as a partial view or a render failure.
     const isSeat = (s: unknown) => !!s && typeof s === "object" && !Array.isArray(s)
@@ -455,7 +455,7 @@ export class DaemonClient {
 
   /** Bounded canonical findings; the TUI filters this one record set by scope. */
   healthFindings(limit = 200): Promise<unknown> {
-    return this.get(`/api/health?limit=${limit}`);
+    return this.get(`/api/health?limit=${String(limit)}`);
   }
 
   // --- Crash-cart fleet restore (B1 conductor — the TUI OWNS the kick/poll/cancel
@@ -534,7 +534,7 @@ export class DaemonClient {
     const query = scope.kind === "instance"
       ? "scope=instance"
       : `scope=rig&rig=${encodeURIComponent(scope.rig)}`;
-    return this.get(`/api/queue/recent-transitions?${query}&limit=${limit}`);
+    return this.get(`/api/queue/recent-transitions?${query}&limit=${String(limit)}`);
   }
 
   queueAttention(): Promise<unknown> {
@@ -560,7 +560,7 @@ export class DaemonClient {
    * serves ts_created DESC; the PULSE render keeps only unclaimed + caps display.
    * Bounded so a huge backlog can't unbound the frame. */
   queuePending(limit = 50): Promise<unknown> {
-    return this.get(`/api/queue/list?state=pending&limit=${limit}`);
+    return this.get(`/api/queue/list?state=pending&limit=${String(limit)}`);
   }
   /** Recent terminal transitions (JUST FINISHED) via the SAME shipped /list
    * route with a COMMA multi-state ?state=done,handed-off (queue.ts splits
@@ -568,7 +568,7 @@ export class DaemonClient {
    * this is a bounded RECENT WINDOW fetched in ts_created order; the PULSE render
    * re-sorts by tsUpdated DESC (finish time) for newest-first. NOT a new endpoint. */
   queueRecentlyFinished(limit = 20): Promise<unknown> {
-    return this.get(`/api/queue/list?state=done,handed-off&limit=${limit}`);
+    return this.get(`/api/queue/list?state=done,handed-off&limit=${String(limit)}`);
   }
   /** A single qitem by id via the shipped GET /api/queue/:qitemId (queue.ts:864,
    * returns the QueueItem or 404). Used for the BLOCKED ON AGENTS bounded per-row
@@ -600,11 +600,11 @@ export class DaemonClient {
   // --- rig-stream footer (§4.A row 7: the rig stream read surface) ---
   /** legacy chronological page contract, retained for additive API compatibility */
   streamList(limit = 100, afterSortKey?: string): Promise<unknown> {
-    return this.get(`/api/stream/list?limit=${limit}${afterSortKey ? `&afterSortKey=${encodeURIComponent(afterSortKey)}` : ""}`);
+    return this.get(`/api/stream/list?limit=${String(limit)}${afterSortKey ? `&afterSortKey=${encodeURIComponent(afterSortKey)}` : ""}`);
   }
   /** newest bounded page of the maintained active stream, returned oldest→newest */
   streamLatest(limit = 5): Promise<unknown> {
-    return this.get(`/api/stream/list?limit=${limit}&direction=latest`);
+    return this.get(`/api/stream/list?limit=${String(limit)}&direction=latest`);
   }
 
   // --- drive-structure writes (BR-8: EXISTING contracts only; the ONLY two) ---
@@ -618,7 +618,7 @@ export class DaemonClient {
   async previewTerminal(view: string): Promise<import("./terminals/terminal-model.js").TerminalPreview> {
     // The interactive TUI has a TTY; measure each preview again after a resize. Unknown stays narrow.
     const columns = process.stdout.isTTY ? process.stdout.columns : undefined;
-    const viewport = Number.isSafeInteger(columns) && columns! > 0 ? `&viewportColumns=${columns}` : "";
+    const viewport = columns !== undefined && Number.isSafeInteger(columns) && columns > 0 ? `&viewportColumns=${String(columns)}` : "";
     return await this.get(`/api/terminal/preview?view=${encodeURIComponent(view)}&provider=herdr${viewport}`) as import("./terminals/terminal-model.js").TerminalPreview;
   }
   async openTerminal(view: string, expectedPlan?: string): Promise<TerminalOpenResult> {

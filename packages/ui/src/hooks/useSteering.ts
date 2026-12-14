@@ -65,7 +65,7 @@ async function fetchSteering(): Promise<SteeringPayload | SteeringUnavailable> {
     const body = (await res.json().catch(() => ({}))) as { error?: string; hint?: string };
     return { unavailable: true, error: body.error ?? "steering_unavailable", hint: body.hint };
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as SteeringPayload;
 }
 
@@ -97,13 +97,13 @@ export interface ContextHealthSummary {
 
 async function fetchNodeHealth(): Promise<NodeHealthSummary> {
   const res = await fetch("/api/health-summary/nodes");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as NodeHealthSummary;
 }
 
 async function fetchContextHealth(): Promise<ContextHealthSummary> {
   const res = await fetch("/api/health-summary/context");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as ContextHealthSummary;
 }
 
@@ -151,7 +151,7 @@ async function fetchSpecReview(kind: "rig" | "agent", yaml: string): Promise<Spe
   if (res.status === 400) {
     return (await res.json()) as SpecReviewResponse;
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as SpecReviewResponse;
 }
 

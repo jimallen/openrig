@@ -196,7 +196,7 @@ export function ShippedCard({ source }: { source: ShippedCardSource }): JSX.Elem
         source.sections && source.sections.length > 0 ? (
           <ol className="space-y-2 text-[11px]">
             {source.sections.slice(0, 3).map((s) => (
-              <li key={s.number} data-testid={`feed-card-shipped-${source.sliceId}-section-${s.number}`} className="flex gap-2">
+              <li key={s.number} data-testid={`feed-card-shipped-${source.sliceId}-section-${String(s.number)}`} className="flex gap-2">
                 <span className="font-mono text-[10px] font-bold text-on-surface-variant">{s.number}.</span>
                 <div>
                   <div className="font-semibold text-on-surface">{s.heading}</div>
@@ -255,7 +255,7 @@ export function IncidentCard({ source }: { source: IncidentCardSource }): JSX.El
         source.recentEntries && source.recentEntries.length > 0 ? (
           <ul className="space-y-2 text-[11px]">
             {source.recentEntries.slice(0, 3).map((e, i) => (
-              <li key={i} data-testid={`feed-card-incident-${source.sliceId}-entry-${i}`} className="flex items-baseline gap-2">
+              <li key={i} data-testid={`feed-card-incident-${source.sliceId}-entry-${String(i)}`} className="flex items-baseline gap-2">
                 <span className={`inline-block h-2 w-2 rounded-full ${STATUS_DOT[e.status]} shrink-0`} aria-hidden="true" />
                 <span className="font-mono text-[9px] uppercase tracking-[0.10em] text-on-surface-variant shrink-0">{e.time}</span>
                 <span className="text-on-surface">{e.title}</span>
@@ -340,7 +340,7 @@ export function ProgressCard({
           <span
             data-testid={`feed-card-progress-${source.missionId}-bar-fill`}
             className="block h-full bg-sky-500"
-            style={{ width: `${pct}%` }}
+            style={{ width: `${String(pct)}%` }}
           />
         </span>
       }

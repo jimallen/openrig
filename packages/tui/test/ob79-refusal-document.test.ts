@@ -264,7 +264,7 @@ describe("workspaces-ob79.3: openTerminalInWindow follows the ob79 refusal docum
     const root = mkdtempSync(join(tmpdir(), "ob79-window-"));
     roots.push(root);
     const entry = join(root, "rig.mjs");
-    writeFileSync(entry, `process.stdout.write(${JSON.stringify(JSON.stringify(result))});\nprocess.exit(${exitCode});\n`);
+    writeFileSync(entry, `process.stdout.write(${JSON.stringify(JSON.stringify(result))});\nprocess.exit(${String(exitCode)});\n`);
     return entry;
   }
 

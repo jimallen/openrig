@@ -130,7 +130,7 @@ function HybridAgentNodeInner({ data }: { data: HybridAgentNodeData }): JSX.Elem
   const timeInState = getTimeInState(data.agentActivity);
   const activityCard = getActivityCardSignal({ activityRing: data.activityRing, activityState });
   const runtimeTitle = data.runtime || data.model ? formatRuntimeModel(data.runtime, data.model) : null;
-  const contextKnown = data.contextAvailability === "known" && typeof data.contextUsedPercentage === "number";
+  const knownPercentage = data.contextAvailability === "known" && typeof data.contextUsedPercentage === "number" ? data.contextUsedPercentage : null;
   const tokenTotal = sumTokenCounts(data.contextTotalInputTokens, data.contextTotalOutputTokens);
   const tokenLabel = formatCompactTokenCount(tokenTotal);
   const tokenTitle = formatTokenTotalTitle(data.contextTotalInputTokens, data.contextTotalOutputTokens);
@@ -222,7 +222,7 @@ function HybridAgentNodeInner({ data }: { data: HybridAgentNodeData }): JSX.Elem
             className={cn("font-mono text-[14px] font-bold leading-none", contextClass(data.contextUsedPercentage, data.contextFresh))}
             data-testid="hybrid-context-badge"
           >
-            {contextKnown ? `${data.contextUsedPercentage}%` : "--"}
+            {knownPercentage !== null ? `${String(knownPercentage)}%` : "--"}
           </div>
           <div
             className={cn(

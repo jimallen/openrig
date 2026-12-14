@@ -22,7 +22,7 @@ function drilled() {
 
 describe("rig detail — Open terminals link", () => {
   for (const size of [{ cols: 140, rows: 32 }, { cols: 60, rows: 20 }]) {
-    it(`${size.cols}x${size.rows}: shown on the default tab, reachable by keys, and Enter opens the rig view`, () => {
+    it(`${String(size.cols)}x${String(size.rows)}: shown on the default tab, reachable by keys, and Enter opens the rig view`, () => {
       const v = drilled();
       expect(v.get().viewTab).toBe("table");
       const draw = () => { const sc = renderScreen(v.get(), snap, size); v.dispatch({ type: "layout", contentMaxOffset: sc.contentMaxOffset, contentTargetCount: sc.contentTargets.length }); return sc; };

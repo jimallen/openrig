@@ -119,7 +119,7 @@ describe("source census: no span or div in src/ names itself without a role", ()
           const attrs = n.attributes.properties.filter(ts.isJsxAttribute).map((a) => a.name.getText(sf));
           if (attrs.some((a) => NAMING.has(a))) {
             named++;
-            if (!attrs.includes("role")) offenders.push(`${nodePath.relative(root, f)}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`);
+            if (!attrs.includes("role")) offenders.push(`${nodePath.relative(root, f)}:${String(sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1)}`);
           }
         }
         ts.forEachChild(n, visit);

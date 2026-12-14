@@ -22,7 +22,7 @@ class BrailleField {
   setDot(px: number, py: number, token: Token): void {
     const cellX = Math.floor(px / 2);
     const cellY = Math.floor(py / 4);
-    const key = `${cellX},${cellY}`;
+    const key = `${String(cellX)},${String(cellY)}`;
     const bits = DOT_BITS[px % 2]![py % 4]!;
     const existing = this.cells.get(key);
     this.cells.set(key, { bits: (existing?.bits ?? 0) | bits, token: existing?.token ?? token });

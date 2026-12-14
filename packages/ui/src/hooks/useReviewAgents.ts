@@ -25,7 +25,7 @@ export interface ReviewAgentsBand {
 
 async function fetchReviewAgents(scope: string, hostId: string): Promise<ReviewAgentsBand> {
   const res = await fetch(withHostParam(`/api/review/agents?scope=${encodeURIComponent(scope)}`, hostId));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as ReviewAgentsBand;
 }
 

@@ -191,7 +191,7 @@ function ProofSliceCard({
       ) : null}
 
       {/* Artifact gallery — the proof/ captures, browser-viewable via /api/files/asset. */}
-      {images.length > 0 ? (
+      {images.length > 0 && proofRel !== null ? (
         <div className="mt-3">
           <div className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-on-surface-variant">
             proof/ · {images.length} capture{images.length === 1 ? "" : "s"}
@@ -215,7 +215,7 @@ function ProofSliceCard({
       ) : null}
 
       {/* Non-image proof artifacts (logs/videos/etc) — listed AS-IS as links, nothing hidden. */}
-      {otherFiles.length > 0 ? (
+      {otherFiles.length > 0 && proofRel !== null ? (
         <ul data-testid={`proof-files-${sliceId}`} className="mt-3 space-y-1 font-mono text-[10px]">
           {otherFiles.map((f) => (
             <li key={f.name}>

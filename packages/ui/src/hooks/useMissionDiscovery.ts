@@ -145,7 +145,7 @@ export function useMissionDiscovery(opts?: { enabled?: boolean }): UseMissionDis
       missions: [],
       unavailable: true,
       isLoading,
-      hint: `No allowlist root contains workspace.root (${workspace.root}). Set OPENRIG_FILES_ALLOWLIST=<name>:<path> to register.`,
+      hint: `No allowlist root contains workspace.root (${workspace.root ?? "not read yet"}). Set OPENRIG_FILES_ALLOWLIST=<name>:<path> to register.`,
     };
   }
 
@@ -156,7 +156,7 @@ export function useMissionDiscovery(opts?: { enabled?: boolean }): UseMissionDis
       missions: [],
       unavailable: true,
       isLoading,
-      hint: `Could not list ${missionsRelPath} under ${chosenRoot?.name}.`,
+      hint: `Could not list ${missionsRelPath ?? "missions"} under ${chosenRoot?.name ?? "an unknown root"}.`,
     };
   }
 

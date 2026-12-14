@@ -130,7 +130,7 @@ export interface GateOutcome {
 }
 
 const list = (es: BaselineEntry[], max = 20) =>
-  es.slice(0, max).map((e) => `  ${e.rule}  ${e.scan}  ${e.target}`).join("\n") + (es.length > max ? `\n  ... and ${es.length - max} more` : "");
+  es.slice(0, max).map((e) => `  ${e.rule}  ${e.scan}  ${e.target}`).join("\n") + (es.length > max ? `\n  ... and ${String(es.length - max)} more` : "");
 
 /**
  * The gate's verdict on a finished run. `check`: compare and say. `update`: rewrite the baseline to the run, only if the
@@ -140,15 +140,15 @@ export function gateOutcome(mode: GateMode, records: ScanRecord[], baseline: A11
   const d = compareToBaseline(records, baseline, surfaces);
   const incomplete = d.failed.length > 0 || d.unscanned.length > 0;
   const lines: string[] = [];
-  if (d.failed.length) lines.push(`${d.failed.length} scan(s) failed, so the run cannot judge them:`, ...d.failed.map((f) => `  ${f.scan}: ${f.error}`));
-  if (d.unscanned.length) lines.push(`${d.unscanned.length} scan(s) did not run:`, ...d.unscanned.slice(0, 20).map((s) => `  ${s}`));
-  if (d.added.length) lines.push(`${d.added.length} violation(s) not in the baseline (a fixed rule came back, or a new one):`, list(d.added));
-  if (d.stale.length) lines.push(`${d.stale.length} baseline entr(y/ies) no longer violated: shrink the baseline with --update:`, list(d.stale));
+  if (d.failed.length) lines.push(`${String(d.failed.length)} scan(s) failed, so the run cannot judge them:`, ...d.failed.map((f) => `  ${f.scan}: ${f.error}`));
+  if (d.unscanned.length) lines.push(`${String(d.unscanned.length)} scan(s) did not run:`, ...d.unscanned.slice(0, 20).map((s) => `  ${s}`));
+  if (d.added.length) lines.push(`${String(d.added.length)} violation(s) not in the baseline (a fixed rule came back, or a new one):`, list(d.added));
+  if (d.stale.length) lines.push(`${String(d.stale.length)} baseline entr(y/ies) no longer violated: shrink the baseline with --update:`, list(d.stale));
   if (mode === "check") {
     if (incomplete) return { exitCode: 2, message: ["a11y gate: CANNOT JUDGE", ...lines].join("\n") };
     if (d.added.length || d.stale.length) return { exitCode: 1, message: ["a11y gate: FAIL", ...lines].join("\n") };
     const n = entries(canonical(baseline)).length;
-    return { exitCode: 0, message: `a11y gate: PASS (${records.length} scans; ${n} baselined element(s), none new, none stale)` };
+    return { exitCode: 0, message: `a11y gate: PASS (${String(records.length)} scans; ${String(n)} baselined element(s), none new, none stale)` };
   }
   if (incomplete) return { exitCode: 2, message: ["a11y baseline NOT updated: the run is incomplete", ...lines].join("\n") };
   if (d.added.length && !acceptNew) {
@@ -157,7 +157,7 @@ export function gateOutcome(mode: GateMode, records: ScanRecord[], baseline: A11
   const next = baselineFromRecords(records);
   return {
     exitCode: 0,
-    message: `a11y baseline updated: ${entries(next).length} element(s) (was ${entries(canonical(baseline)).length}; ${d.stale.length} removed, ${d.added.length} added)`,
+    message: `a11y baseline updated: ${String(entries(next).length)} element(s) (was ${String(entries(canonical(baseline)).length)}; ${String(d.stale.length)} removed, ${String(d.added.length)} added)`,
     write: serializeBaseline(next),
   };
 }
@@ -171,9 +171,9 @@ export function plainScanOutcome(records: ScanRecord[], surfaces: Surface[]): { 
   const ran = new Set(records.map((r) => scanKey(r.surface, r.theme)));
   const failed = records.filter((r) => !r.ok).map((r) => scanKey(r.surface, r.theme));
   const unscanned = expectedScans(surfaces).filter((k) => !ran.has(k));
-  if (failed.length === 0 && unscanned.length === 0) return { exitCode: 0, message: `twin:a11y: ${records.length} scan(s) ran, none failed` };
+  if (failed.length === 0 && unscanned.length === 0) return { exitCode: 0, message: `twin:a11y: ${String(records.length)} scan(s) ran, none failed` };
   return {
     exitCode: 2,
-    message: [`twin:a11y: INCOMPLETE: ${failed.length} scan(s) failed, ${unscanned.length} did not run`, ...failed.map((k) => `  failed: ${k}`), ...unscanned.slice(0, 20).map((k) => `  not run: ${k}`)].join("\n"),
+    message: [`twin:a11y: INCOMPLETE: ${String(failed.length)} scan(s) failed, ${String(unscanned.length)} did not run`, ...failed.map((k) => `  failed: ${k}`), ...unscanned.slice(0, 20).map((k) => `  not run: ${k}`)].join("\n"),
   };
 }

@@ -37,7 +37,7 @@ async function fetchList(pluginId: string, path: string): Promise<PluginFilesLis
   const res = await fetch(
     `/api/plugins/${encodeURIComponent(pluginId)}/files/list?path=${encodeURIComponent(path)}`,
   );
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as PluginFilesListResponse;
 }
 
@@ -45,7 +45,7 @@ async function fetchRead(pluginId: string, path: string): Promise<PluginFilesRea
   const res = await fetch(
     `/api/plugins/${encodeURIComponent(pluginId)}/files/read?path=${encodeURIComponent(path)}`,
   );
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as PluginFilesReadResponse;
 }
 

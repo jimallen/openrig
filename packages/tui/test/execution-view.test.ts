@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { executionContentLines, executionSliceStripLines } from "../src/execution/execution-model.js";
 import { demoSnapshot } from "../src/demo-data.js";
 import { renderScreen } from "../src/render.js";
@@ -13,8 +13,8 @@ const REPO_BASIS = "no reachable repo context (no EC-3 worktree on the board)";
  *  is idle with a needs-input flag and a parked row, slice 3 is folded, the rest are
  *  built-or-unrecorded with the ladder above build INDETERMINATE for one shared reason. */
 function executionFixture(count = 4): NonNullable<FleetSnapshot["execution"]> {
-  const ids = Array.from({ length: count }, (_, index) => `OPR.0.5.8.${index + 1}`);
-  const built = (index: number) => index % 2 === 0 ? { candidate_sha: `sha${index}00000000`, resolved_commit: "INDETERMINATE", basis: `candidate:* tag on row qitem-${index + 1}` } : { candidate_sha: "INDETERMINATE", basis: "no candidate:* tag on any row bound to this slice" };
+  const ids = Array.from({ length: count }, (_, index) => `OPR.0.5.8.${String(index + 1)}`);
+  const built = (index: number) => index % 2 === 0 ? { candidate_sha: `sha${String(index)}00000000`, resolved_commit: "INDETERMINATE", basis: `candidate:* tag on row qitem-${String(index + 1)}` } : { candidate_sha: "INDETERMINATE", basis: "no candidate:* tag on any row bound to this slice" };
   return {
     view: "execution",
     mission: "release-0.5.8",
@@ -26,9 +26,9 @@ function executionFixture(count = 4): NonNullable<FleetSnapshot["execution"]> {
       build_info: { commit: "257f47e93bdc48b8142f32135cafdbc748fccc46" },
     },
     q1_lanes: ids.slice(0, 2).map((slice, index) => ({
-      qitem_id: `qitem-${index + 1}`,
+      qitem_id: `qitem-${String(index + 1)}`,
       slice,
-      seat: `dev-${index + 1}@rig`,
+      seat: `dev-${String(index + 1)}@rig`,
       worktree_path: "INDETERMINATE",
       branch: "INDETERMINATE",
       head_sha: "INDETERMINATE",
@@ -41,7 +41,7 @@ function executionFixture(count = 4): NonNullable<FleetSnapshot["execution"]> {
         changed_at: "2026-09-01T20:58:12.000Z",
       },
       pickup: { state: index === 0 ? "working" : "parked" },
-      source: { qitem_id: `qitem-${index + 1}` },
+      source: { qitem_id: `qitem-${String(index + 1)}` },
     })),
     q2_sequencing: ids.map((slice, index) => ({
       slice_id: slice,
@@ -84,9 +84,9 @@ function executionScopes(count = 4, status: (index: number) => string = (index) 
     mission: "release-0.5.8",
     slices: Array.from({ length: count }, (_, index) => ({
       ...template,
-      id: `OPR.0.5.8.${index + 1}`,
+      id: `OPR.0.5.8.${String(index + 1)}`,
       dirName: `${String(index + 1).padStart(2, "0")}-slice`,
-      displayName: `Slice ${String(index + 1).padStart(2, "0")} — Readable Name ${index + 1}`,
+      displayName: `Slice ${String(index + 1).padStart(2, "0")} — Readable Name ${String(index + 1)}`,
       status: status(index),
       proof: { paired: index === 1 ? 0 : 4, total: index === 1 ? 0 : 4 },
     })),
@@ -200,6 +200,7 @@ describe("mission execution story — readable rows over the shipped projections
       const body = text(lines).replace(/\s+/g, " ");
       expect(body).toContain("Authored guidance");
       expect(body).toContain("Alpha core accepted; full contract remains open.");
+      expect(body).toContain("Source: /work/mission.yaml · arrangement");
       if (key) {
         expect(body).toContain("Implement alpha before beta; investigation may overlap.");
         expect(body).toContain("Full contracts still need the cumulative journey.");
@@ -433,7 +434,7 @@ describe("mission execution story — readable rows over the shipped projections
       view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
       let action: string | null = null;
       for (let offset = 0; offset <= screen.contentMaxOffset && action == null; offset++) {
-        expect(screen.lines.every((line) => line.length <= size.cols), `${size.cols}x${size.rows}`).toBe(true);
+        expect(screen.lines.every((line) => line.length <= size.cols), `${String(size.cols)}x${String(size.rows)}`).toBe(true);
         const content = screen.lines.map((line) => line.slice(screen.explorerWidth + 2).trimEnd());
         let cursor = content.findIndex((line) => line.trimStart().startsWith("action rig workflow project"));
         if (cursor >= 0) {
@@ -448,12 +449,12 @@ describe("mission execution story — readable rows over the shipped projections
           screen = renderScreen(view.get(), snap, size);
         }
       }
-      expect(action, `${size.cols}x${size.rows}: complete action is scroll-reachable`).not.toBeNull();
+      assert(action !== null, `${String(size.cols)}x${String(size.rows)}: complete action is scroll-reachable`);
       const argv = execFileSync("/bin/sh", ["-c", `set -- ${action}\nprintf '%s\\0' "$@"`])
         .toString()
         .split("\0")
         .filter(Boolean);
-      expect(argv, `${size.cols}x${size.rows}`).toEqual([
+      expect(argv, `${String(size.cols)}x${String(size.rows)}`).toEqual([
         "rig", "workflow", "project",
         "--instance", "WF-ACCEPTANCE",
         "--current-packet", "qitem-acceptance-packet",
@@ -463,7 +464,7 @@ describe("mission execution story — readable rows over the shipped projections
         "--acceptance-verdict", "CLEAR",
         "--acceptance-evidence-ref", evidence,
       ]);
-      expect(action, `${size.cols}x${size.rows}`).not.toContain("…");
+      expect(action, `${String(size.cols)}x${String(size.rows)}`).not.toContain("…");
     }
   });
 
@@ -759,7 +760,7 @@ describe("slice source provenance", () => {
         return rows;
       };
       for (const width of [80, 120, 160]) {
-        it(`at ${width} columns the full sentence is there and no row is wider than the screen`, () => {
+        it(`at ${String(width)} columns the full sentence is there and no row is wider than the screen`, () => {
           const rows = wrappedAt(width);
           expect(rows.map((row) => row.text.trim()).join(" ")).toContain(FULL);
           for (const row of rows) expect(row.text.length).toBeLessThanOrEqual(width);

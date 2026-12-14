@@ -48,7 +48,7 @@ async function fetchKernelStatus(): Promise<KernelStatusResult> {
   const res = await fetch("/api/kernel/status");
   // 503 returns a valid JSON envelope (tracker unavailable) — consume it, don't throw.
   if (res.status === 503) return (await res.json()) as KernelStatusUnavailable;
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as KernelStatus;
 }
 

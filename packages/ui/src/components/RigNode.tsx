@@ -123,7 +123,7 @@ export function RigNode({ data }: { data: RigNodeData }): JSX.Element {
     runtimeTitle ? `Runtime: ${runtimeTitle}` : null,
     data.resolvedSpecName ? `Spec: ${data.resolvedSpecName}` : null,
     data.profile ? `Profile: ${data.profile}` : null,
-    typeof data.edgeCount === "number" ? `Edges: ${data.edgeCount}` : null,
+    typeof data.edgeCount === "number" ? `Edges: ${String(data.edgeCount)}` : null,
     tokenTitle,
     ...qitemHoverLines,
   ].filter((line): line is string => Boolean(line));

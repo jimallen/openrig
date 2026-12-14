@@ -415,6 +415,10 @@ export function specDetailArrowsScroll(state: ViewState): boolean {
   return (!!state.file || !!state.externalUrl || (state.section === "specs" && state.drill.length > 0) || (state.section === "config" && !!state.configKey)) && state.contentMaxOffset > 0 && state.focusedPane !== "content";
 }
 
+function drillPath(drill: readonly DrillSegment[]): string {
+  return drill.map((seg) => seg.name).join("/");
+}
+
 /** The explorer key for the state's current location (drill leaf or section). */
 export function locationKey(state: ViewState): string {
   if (state.section === "system") return "system:health";
@@ -424,18 +428,16 @@ export function locationKey(state: ViewState): string {
   if (state.section === "scopes" && state.scopesSelected) return `scopes-slice:${state.scopesSelected.mission}/${state.scopesSelected.slice}`;
   if (state.section === "scopes" && state.scopesMission) return `scopes-mission:${state.scopesMission}`;
   if (state.section === "scopes" && state.project) return `project:${state.project.id}`;
-  const names = new Map(state.drill.map((seg) => [seg.kind, seg.name]));
   const leaf = state.drill.at(-1);
   if (!leaf || state.runningOf) return `section:${state.section}`;
   switch (leaf.kind) {
     case "host":
       return `host:${leaf.name}`;
     case "rig":
-      return `rig:${names.get("host")}/${leaf.name}`;
     case "pod":
-      return `pod:${names.get("host")}/${names.get("rig")}/${leaf.name}`;
     case "agent":
-      return `agent:${names.get("host")}/${names.get("rig")}/${names.get("pod")}/${leaf.name}`;
+      // The drill holds the leaf's parents in order (host, rig, pod), so its names are the row key's path.
+      return `${leaf.kind}:${drillPath(state.drill)}`;
     case "spec":
       return `spec:${leaf.specKind ?? "rig"}:${leaf.name}`;
     default:
@@ -462,13 +464,13 @@ function explorerAncestorKeys(key: string): string[] {
   const depth = kinds.indexOf(key.slice(0, colon));
   const parts = key.slice(colon + 1).split("/");
   if (depth <= 0 || parts.length !== depth + 1) return [];
-  return Array.from({ length: depth }, (_, i) => `${kinds[depth - 1 - i]}:${parts.slice(0, depth - i).join("/")}`);
+  return kinds.slice(0, depth).reverse().map((kind, i) => `${kind}:${parts.slice(0, depth - i).join("/")}`);
 }
 
 function syncSelection(state: ViewState, snap: FleetSnapshot): ViewState {
   const expanded = new Set(state.expanded);
-  const names = new Map(state.drill.map((seg) => [seg.kind, seg.name]));
-  if (names.has("pod")) expanded.add(`pod:${names.get("host")}/${names.get("rig")}/${names.get("pod")}`);
+  const podAt = state.drill.findIndex((seg) => seg.kind === "pod");
+  if (podAt >= 0) expanded.add(`pod:${drillPath(state.drill.slice(0, podAt + 1))}`);
   const leaf = state.drill.at(-1);
   if (leaf?.kind === "spec") {
     const spec = findSpec(snap, leaf.name, leaf.specKind);
@@ -705,7 +707,7 @@ export function computeExplorerRows(state: ViewState, snap: FleetSnapshot): Expl
             const podKey = `pod:${host.name}/${rig.name}/${pod.name}`;
             const open = expanded.has(podKey);
             rows.push({
-              label: `      ${open ? "▾" : "▸"} ${pod.name} (${pod.agents.length})`,
+              label: `      ${open ? "▾" : "▸"} ${pod.name} (${String(pod.agents.length)})`,
               action: { type: "drill", resource: "pod", name: pod.name, target: { host: host.name, rig: rig.name } },
               disclosureAction: { type: "toggle-expand", key: podKey },
               key: podKey,
@@ -737,7 +739,7 @@ export function computeExplorerRows(state: ViewState, snap: FleetSnapshot): Expl
         if (list.length === 0) continue;
         const key = `specs-kind:${kind}`;
         const openKind = expanded.has(key) || !!state.filter;
-        rows.push({ label: `  ${openKind ? "▾" : "▸"} ${kind.toUpperCase()} SPECS (${list.length})`, action: { type: "toggle-expand", key }, disclosureAction: { type: "toggle-expand", key }, key });
+        rows.push({ label: `  ${openKind ? "▾" : "▸"} ${kind.toUpperCase()} SPECS (${String(list.length)})`, action: { type: "toggle-expand", key }, disclosureAction: { type: "toggle-expand", key }, key });
         if (!openKind) continue;
         if (kind !== "agent") {
           for (const spec of list)
@@ -756,7 +758,7 @@ export function computeExplorerRows(state: ViewState, snap: FleetSnapshot): Expl
           const open = namespace === "(root)" || expanded.has(`folder:${namespace}`) || !!state.filter;
           if (namespace !== "(root)")
             rows.push({
-              label: `    ${open ? "▾" : "▸"} ${namespace}/ (${specs.length})`,
+              label: `    ${open ? "▾" : "▸"} ${namespace}/ (${String(specs.length)})`,
               action: { type: "toggle-expand", key: `folder:${namespace}` },
               disclosureAction: { type: "toggle-expand", key: `folder:${namespace}` },
               key: `folder:${namespace}`,

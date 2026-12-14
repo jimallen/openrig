@@ -45,7 +45,7 @@ async function fetchAudit(filters: AuditQueryFilters): Promise<AuditQueryResult>
   const qs = params.toString();
   const url = `/api/mission-control/audit${qs ? `?${qs}` : ""}`;
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as AuditQueryResult;
 }
 

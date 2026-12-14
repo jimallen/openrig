@@ -40,7 +40,7 @@ function field(lines: string[], label: string): string {
 
 describe("workspaces-r1r: the seat detail keeps the posture's since-time at 80 columns", () => {
   for (const [cols, rows] of [[80, 60], [120, 60]] as const) {
-    it(`${cols === 80 ? "RED: " : ""}${cols} columns: the posture line is shown in full, since-time included, within the pane`, () => {
+    it(`${cols === 80 ? "RED: " : ""}${String(cols)} columns: the posture line is shown in full, since-time included, within the pane`, () => {
       const { snap, name } = seat();
       const view = createViewState({ instanceId: "r1r", getSnapshot: () => snap });
       view.dispatch({ type: "drill", resource: "agent", name });

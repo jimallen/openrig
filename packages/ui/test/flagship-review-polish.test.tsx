@@ -45,14 +45,14 @@ function withQuery(node: React.ReactElement) {
 
 function agents(count: number): AgentRow[] {
   return Array.from({ length: count }, (_, i) => ({
-    agentName: `Agent ${i + 1}`,
+    agentName: `Agent ${String(i + 1)}`,
     runtime: "codex",
     stateGlyph: "unknown",
-    doing: `owns item ${i + 1}`,
+    doing: `owns item ${String(i + 1)}`,
     holdsCount: 1,
     lastTransitionIso: null,
     exception: null,
-    sessionName: `agent-${i + 1}@rig`,
+    sessionName: `agent-${String(i + 1)}@rig`,
     slices: ["04-review-tab-observability"],
   }));
 }

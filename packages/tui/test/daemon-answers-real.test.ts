@@ -67,12 +67,12 @@ describe("workspaces-2avb: the answer server answers listed routes itself and fo
   let server: DaemonAnswerServer;
   beforeAll(async () => {
     upstream = createServer((req, res) => {
-      seen.push(`${req.method} ${req.url} host=${req.headers.host} forwarded=${String(req.headers["x-forwarded-for"] ?? "none")}`);
+      seen.push(`${req.method ?? "?"} ${req.url ?? "?"} host=${req.headers.host ?? "none"} forwarded=${String(req.headers["x-forwarded-for"] ?? "none")}`);
       res.writeHead(201, { "content-type": "text/plain", "x-upstream": "yes" });
-      res.end(`upstream ${req.url}`);
+      res.end(`upstream ${req.url ?? "?"}`);
     });
     await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
-    upstreamUrl = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+    upstreamUrl = `http://127.0.0.1:${String((upstream.address() as AddressInfo).port)}`;
     server = await startDaemonAnswerServer(checkDaemonAnswers({ [RIG_LIST]: MALFORMED_RIG_LIST, [HEALTHZ]: "no-answer" }), upstreamUrl);
   });
   afterAll(async () => {

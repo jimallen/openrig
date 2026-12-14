@@ -383,7 +383,7 @@ function RigOverviewTab({ rigId, rigName }: { rigId: string; rigName: string | n
       <div className="p-6">
         <EmptyState
           label="AMBIGUOUS RIG SPEC"
-          description={`${matches.length} rig spec entries match "${rigName ?? rigId}". Disambiguate at /specs.`}
+          description={`${String(matches.length)} rig spec entries match "${rigName ?? rigId}". Disambiguate at /specs.`}
           variant="card"
         />
       </div>

@@ -85,7 +85,7 @@ async function fetchRigReview(yaml: string, sourceState = "draft"): Promise<RigS
   });
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { errors?: string[] };
-    throw new Error(data.errors?.join("; ") ?? `HTTP ${res.status}`);
+    throw new Error(data.errors?.join("; ") ?? `HTTP ${String(res.status)}`);
   }
   return (await res.json()) as RigSpecReview;
 }
@@ -98,7 +98,7 @@ async function fetchAgentReview(yaml: string, sourceState = "draft"): Promise<Ag
   });
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { errors?: string[] };
-    throw new Error(data.errors?.join("; ") ?? `HTTP ${res.status}`);
+    throw new Error(data.errors?.join("; ") ?? `HTTP ${String(res.status)}`);
   }
   return (await res.json()) as AgentSpecReview;
 }

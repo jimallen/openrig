@@ -44,7 +44,7 @@ function clickAt(store: ViewStateStore, x: number, y: number): boolean {
 function findContentLine(store: ViewStateStore, match: RegExp): { y: number; text: string } {
   const screen = renderScreen(store.get(), snap, { cols: 120, rows: 32 });
   const idx = screen.lines.findIndex((l) => match.test(l));
-  if (idx < 0) throw new Error(`no rendered line matches ${match}\n${screen.lines.join("\n")}`);
+  if (idx < 0) throw new Error(`no rendered line matches ${String(match)}\n${screen.lines.join("\n")}`);
   return { y: idx + 1, text: screen.lines[idx]! };
 }
 

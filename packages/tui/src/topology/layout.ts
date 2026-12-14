@@ -62,7 +62,7 @@ export function nodeLines(node: GraphNode): { glyph: StatusGlyph; title: string;
     : node.data.logicalId;
   const nameLine = `${glyph.glyph} ${member}${glyph.overlay ? `  ${glyph.overlay}` : ""}`;
   // S19 MR2: meta = web-family runtime MARK + adjacent ctx% (honest-unknown —)
-  const metaLine = `${markText(runtimeMarkSegs(node.data.runtime))} ${ctx == null ? "—" : `${Math.round(ctx)}%`}`;
+  const metaLine = `${markText(runtimeMarkSegs(node.data.runtime))} ${ctx == null ? "—" : `${String(Math.round(ctx))}%`}`;
   return { glyph, title: member, nameLine, metaLine };
 }
 

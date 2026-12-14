@@ -6,12 +6,12 @@
 // appears alone. G1 rule: each gate chip renders the RECORDED token verbatim
 // (a CONCERNING never renders as FAIL) with a separately derived tone.
 
-import type { VerifyLineage } from "../../hooks/useReview.js";
+import type { VerdictCell, VerifyLineage } from "../../hooks/useReview.js";
 import { cn } from "../../lib/utils.js";
 import { VELLUM_CARD } from "./vellum.js";
 import type { JSX } from "react";
 
-const TONE_CLASS: Record<string, string> = {
+const TONE_CLASS: Record<VerdictCell["tone"], string> = {
   pass: "bg-emerald-100 text-emerald-900 border-emerald-300",
   fail: "bg-red-100 text-red-900 border-red-300",
   unknown: "bg-surface-variant text-on-surface-variant border-outline-variant",
@@ -30,7 +30,7 @@ export function VerifyLineageCard({ lineage }: { lineage: VerifyLineage }): JSX.
         {" · "}
         <span data-testid="lineage-freshness">
           freshness {lineage.freshness}
-          {lineage.staleBehind !== null ? ` (${lineage.staleBehind} behind)` : ""}
+          {lineage.staleBehind !== null ? ` (${String(lineage.staleBehind)} behind)` : ""}
         </span>
       </p>
       <div className="flex flex-wrap gap-1" data-testid="lineage-gate-cells">

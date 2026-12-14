@@ -27,7 +27,7 @@ export function SkillsIndexPage(): JSX.Element {
             Skills
           </h1>
           <span data-testid="skills-index-count" className="font-mono text-[10px] uppercase tracking-[0.12em] text-on-surface-variant">
-            {isLoading ? "loading" : `${sorted.length} ${sorted.length === 1 ? "skill" : "skills"}`}
+            {isLoading ? "loading" : `${String(sorted.length)} ${sorted.length === 1 ? "skill" : "skills"}`}
           </span>
         </div>
       </header>

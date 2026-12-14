@@ -37,7 +37,7 @@ export function renderExceptionSection(section: PulseExceptionSection): Line[] {
       line([{ text: ` ${section.pending}`, token: "dim" }]),
     ];
   }
-  const header = line([{ text: `${section.glyph} ${section.label} (${section.rows.length})`, token: section.token, bold: true }]);
+  const header = line([{ text: `${section.glyph} ${section.label} (${String(section.rows.length)})`, token: section.token, bold: true }]);
   const rows = section.rows.map((r) =>
     line([
       { text: ` ${r.glyph} `, token: r.token },
@@ -70,10 +70,10 @@ export function renderLaneRule(lanes: [PulseLane, PulseLane, PulseLane]): Line {
   const seg = (label: string, count: number, w: number): string => {
     // Keep the space after "(n)"; dashes begin AFTER it (mock: "── NOW (4) ───…").
     // Span the content width + the gutter so the dashes align with the columns.
-    const head = `── ${label} (${count}) `;
+    const head = `── ${label} (${String(count)}) `;
     return head + "─".repeat(Math.max(0, w + LANE_GUTTER.length - head.length));
   };
-  const text = seg(lanes[0].label, lanes[0].count, COL[0]) + seg(lanes[1].label, lanes[1].count, COL[1]) + `── ${lanes[2].label} (${lanes[2].count}) ` + "──────────";
+  const text = seg(lanes[0].label, lanes[0].count, COL[0]) + seg(lanes[1].label, lanes[1].count, COL[1]) + `── ${lanes[2].label} (${String(lanes[2].count)}) ` + "──────────";
   return line([{ text, token: "dim" }]);
 }
 
@@ -164,7 +164,7 @@ export function pulseLaneTargets(model: PulseModel): PulseLaneTarget[] {
 }
 
 export function renderPulseFooter(f: PulseModel["footer"]): Line {
-  return line([{ text: `${f.active} active · ${f.parked} parked · ${f.waitingYou} waiting-you · updated ${f.updatedAgo}`, token: "dim" }]);
+  return line([{ text: `${String(f.active)} active · ${String(f.parked)} parked · ${String(f.waitingYou)} waiting-you · updated ${f.updatedAgo}`, token: "dim" }]);
 }
 
 /** The whole PULSE view (increment 1: static from demoPulseModel). REUSABLE parts above. */

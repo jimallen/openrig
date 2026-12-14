@@ -161,7 +161,7 @@ export function SettingsTab(): JSX.Element {
     setInitResult(null);
     try {
       const r = await initWorkspace.mutateAsync({});
-      setInitResult(`Initialized at ${r.root} — created ${r.subdirs.filter((s) => s.created).length} subdir(s).`);
+      setInitResult(`Initialized at ${r.root} — created ${String(r.subdirs.filter((s) => s.created).length)} subdir(s).`);
     } catch (err) {
       setInitError((err as Error).message);
     }

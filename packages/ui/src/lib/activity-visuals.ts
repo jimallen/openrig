@@ -188,14 +188,14 @@ export function getTimeInState(activity: AgentActivitySummary | null | undefined
 }
 
 function formatDuration(totalSeconds: number): string {
-  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 60) return `${String(totalSeconds)}s`;
   const minutes = Math.floor(totalSeconds / 60);
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return `${String(minutes)}m`;
   const hours = Math.floor(minutes / 60);
   const remainMins = minutes % 60;
-  if (hours < 24) return remainMins > 0 ? `${hours}h ${remainMins}m` : `${hours}h`;
+  if (hours < 24) return remainMins > 0 ? `${String(hours)}h ${String(remainMins)}m` : `${String(hours)}h`;
   const days = Math.floor(hours / 24);
-  return `${days}d`;
+  return `${String(days)}d`;
 }
 
 export function isHookGradeNeedsInput(result: ActivityStateResult): boolean {
@@ -232,11 +232,11 @@ export function computeActivityRollup(
 
 export function formatRollupLabel(rollup: ActivityRollup): string {
   const parts: string[] = [];
-  if (rollup.working > 0) parts.push(`${rollup.working} working`);
-  if (rollup.idle > 0) parts.push(`${rollup.idle} idle`);
-  if (rollup.needsInputHookGrade > 0) parts.push(`${rollup.needsInputHookGrade} needs you`);
+  if (rollup.working > 0) parts.push(`${String(rollup.working)} working`);
+  if (rollup.idle > 0) parts.push(`${String(rollup.idle)} idle`);
+  if (rollup.needsInputHookGrade > 0) parts.push(`${String(rollup.needsInputHookGrade)} needs you`);
   const paneNeedsInput = rollup.needsInput - rollup.needsInputHookGrade;
-  if (paneNeedsInput > 0) parts.push(`${paneNeedsInput} needs input (activity-grade)`);
-  if (rollup.unknown > 0) parts.push(`${rollup.unknown} unknown`);
+  if (paneNeedsInput > 0) parts.push(`${String(paneNeedsInput)} needs input (activity-grade)`);
+  if (rollup.unknown > 0) parts.push(`${String(rollup.unknown)} unknown`);
   return parts.join(" · ") || "no seats";
 }

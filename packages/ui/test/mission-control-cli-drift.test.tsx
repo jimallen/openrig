@@ -22,7 +22,7 @@ describe("Mission Control CLI capability display", () => {
     );
 
     expect(screen.getByTestId("mc-cli-drift-unknown-count").textContent).toContain(
-      `${count} ${count === 1 ? "rig" : "rigs"} with unknown CLI capabilities`,
+      `${String(count)} ${count === 1 ? "rig" : "rigs"} with unknown CLI capabilities`,
     );
     expect(screen.queryByTestId("mc-cli-drift-stale-count")).toBeNull();
   });

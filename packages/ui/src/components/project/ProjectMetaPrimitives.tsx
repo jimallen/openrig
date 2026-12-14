@@ -240,7 +240,7 @@ export function QueueCountIcon({
   count: number;
   testId?: string;
 }): JSX.Element {
-  const label = `${count} qitem${count === 1 ? "" : "s"}`;
+  const label = `${String(count)} qitem${count === 1 ? "" : "s"}`;
   return (
     <span
       data-testid={testId}

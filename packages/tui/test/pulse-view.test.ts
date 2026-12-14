@@ -399,7 +399,7 @@ describe("PULSE view (5.2 Wave B) — tab-strip active PULSE renders bold [P2]",
           continue;
         }
       }
-      if (bold) out += styled[i];
+      if (bold) out += styled.charAt(i);
       i += 1;
     }
     return out;

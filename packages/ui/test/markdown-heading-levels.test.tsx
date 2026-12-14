@@ -11,7 +11,7 @@ describe("o9o.171: a markdown document never adds an h1 to the page", () => {
   it("renders each source heading one level below the page title, and no h1", () => {
     const { container } = render(<MarkdownViewer content={"# Steering\n\n## Goals\n\n### Notes\n\n#### Detail"} hideRawToggle />);
     expect(container.querySelector("h1")).toBeNull();
-    expect([1, 2, 3, 4].map((level) => screen.getByTestId(`md-heading-${level}`).tagName)).toEqual(["H2", "H3", "H4", "H5"]);
+    expect([1, 2, 3, 4].map((level) => screen.getByTestId(`md-heading-${String(level)}`).tagName)).toEqual(["H2", "H3", "H4", "H5"]);
     expect(screen.getByTestId("md-heading-1").textContent).toBe("Steering");
   });
 });

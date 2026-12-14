@@ -17,11 +17,11 @@ describe("workspaces-8m9u F3: a TUI pointed at an older CLI refuses at start", (
     writeFileSync(join(root, "client.js"), "export class DaemonClient { get() {} }\n");
     writeFileSync(entry, "process.stdout.write(JSON.stringify({ value: null }));\n");
     const requests: string[] = [];
-    const server = createServer((request, response) => { requests.push(`${request.method} ${request.url}`); response.writeHead(200, { "content-type": "application/json" }).end("[]"); });
+    const server = createServer((request, response) => { requests.push(`${request.method ?? "?"} ${request.url ?? "?"}`); response.writeHead(200, { "content-type": "application/json" }).end("[]"); });
     const claimedPort = await claimTestPort();
     await new Promise<void>((done) => server.listen(claimedPort, "127.0.0.1", done));
     const port = (server.address() as { port: number }).port;
-    const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${port}`, "--socket", join(root, "t.sock")], {
+    const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${String(port)}`, "--socket", join(root, "t.sock")], {
       cwd: root,
       env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: root, OPENRIG_TERMINAL_BEARER_TOKEN: "fixture-8m9u-older-cli", OPENRIG_TUI_CLI_ENTRY: entry, NO_COLOR: "1" },
       stdio: ["pipe", "pipe", "pipe"],

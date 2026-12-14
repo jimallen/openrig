@@ -44,7 +44,7 @@ async function fetchContextPacks(): Promise<ContextPackEntry[]> {
   const res = await fetch("/api/context-packs/library");
   if (!res.ok) {
     if (res.status === 503) return []; // honest fallback when library not configured
-    throw new Error(`HTTP ${res.status}`);
+    throw new Error(`HTTP ${String(res.status)}`);
   }
   const body: unknown = await res.json().catch(() => null);
   // Cross-CLI-version drift guard: an older daemon that doesn't ship
@@ -65,7 +65,7 @@ export function useContextPackLibrary(): UseQueryResult<ContextPackEntry[], Erro
 // Slice-03 Atom 5: preview addresses by the pack's path-like ref.
 async function fetchContextPackPreview(ref: string): Promise<ContextPackPreview> {
   const res = await fetch(`/api/context-packs/library/by-ref/preview?ref=${encodeURIComponent(ref)}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as ContextPackPreview;
 }
 
@@ -89,7 +89,7 @@ export function useContextPackSync(): UseMutationResult<ContextPackSyncResult, E
   return useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/context-packs/library/sync", { method: "POST" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
       return res.json() as Promise<ContextPackSyncResult>;
     },
     onSuccess: () => {

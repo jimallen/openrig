@@ -25,7 +25,7 @@ describe("Wave-O B3 — overlapping refreshes coalesce into ONE trailing hydrate
     const hydrate = vi.fn((): Promise<FleetSnapshot> => {
       calls += 1;
       if (calls === 1) return new Promise<FleetSnapshot>((r) => { release = () => r(snap("snapshot-1")); });
-      return Promise.resolve(snap(`snapshot-${calls}`));
+      return Promise.resolve(snap(`snapshot-${String(calls)}`));
     });
     const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
 
@@ -45,7 +45,7 @@ describe("Wave-O B3 — overlapping refreshes coalesce into ONE trailing hydrate
     const hydrate = vi.fn((): Promise<FleetSnapshot> => {
       calls += 1;
       if (calls === 1) return new Promise<FleetSnapshot>((r) => { release = () => r(snap("snapshot-1")); });
-      return Promise.resolve(snap(`snapshot-${calls}`));
+      return Promise.resolve(snap(`snapshot-${String(calls)}`));
     });
     const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
     const first = live.refresh();

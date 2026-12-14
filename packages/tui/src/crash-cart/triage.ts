@@ -71,7 +71,7 @@ export function renderTriage(rows: TriageRow[]): Line[] {
   if (rows.length === 0) {
     return [line([{ text: " ✓ ", token: "ok" }, { text: "all seats restored clean" }])];
   }
-  const out: Line[] = [line([{ text: `NEEDS ATTENTION (${rows.length})`, token: "warn", bold: true }])];
+  const out: Line[] = [line([{ text: `NEEDS ATTENTION (${String(rows.length)})`, token: "warn", bold: true }])];
   for (const r of rows) {
     const glyph = r.status === "red" ? "●" : "◌";
     const tok: Token = r.status === "red" ? "error" : "warn";

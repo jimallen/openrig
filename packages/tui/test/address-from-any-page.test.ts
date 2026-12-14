@@ -197,7 +197,7 @@ describe("the control socket does not report a pending address as done", () => {
   it("replies that it switched to Topology and is resolving; state then reports the result", async () => {
     interface SocketReply { screen?: string; resolving?: string; notice?: string; state?: { ok?: boolean; resolving?: string; drill?: string[] } }
     const { view, read } = await viewOn("terminals");
-    open = await createControlSocket({ socketPath: path.join(os.tmpdir(), `tui-a-${process.pid}-${Math.floor(Math.random() * 1e6)}.sock`), view });
+    open = await createControlSocket({ socketPath: path.join(os.tmpdir(), `tui-a-${String(process.pid)}-${String(Math.floor(Math.random() * 1e6))}.sock`), view });
     const [reply, state] = (await ask(open.path, ["rig workshop", "state"])).map((line) => JSON.parse(line) as SocketReply);
     expect(reply).toMatchObject({ screen: "topology", resolving: "rig workshop" });
     expect(reply!.notice).toMatch(/^Switched to Topology; resolving rig "workshop" once its read settles\. Send "state" for the result\./);

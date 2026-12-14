@@ -359,7 +359,7 @@ export function makeHotPotatoPacket(input: {
     input.sourceSession.rigId !== input.targetSession.rigId,
   );
   return {
-    id: `${input.createdAt}-${input.sequence}-${input.sourceSession.nodeId}-${input.targetSession.nodeId}`,
+    id: `${String(input.createdAt)}-${String(input.sequence)}-${input.sourceSession.nodeId}-${input.targetSession.nodeId}`,
     eventType: input.eventType,
     qitemId: input.qitemId ?? null,
     sourceSession: input.sourceSession.session,

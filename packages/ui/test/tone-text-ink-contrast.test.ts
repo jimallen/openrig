@@ -49,7 +49,7 @@ describe("no green text class except the ink (o9o.120)", () => {
 
   it("no source file uses the brand green as a text colour", () => {
     const hits = files.flatMap((f) =>
-      readFileSync(f, "utf8").split("\n").flatMap((line, i) => (BARE.test(line) && !/^\s*(\*|\/\/)/.test(line) ? [`${path.relative(UI, f)}:${i + 1}`] : [])));
+      readFileSync(f, "utf8").split("\n").flatMap((line, i) => (BARE.test(line) && !/^\s*(\*|\/\/)/.test(line) ? [`${path.relative(UI, f)}:${String(i + 1)}`] : [])));
     expect(hits).toEqual([]);
   });
 

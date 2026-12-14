@@ -43,7 +43,7 @@ export function usePackageInfo(packageId: string): UseQueryResult<PackageInfo, E
     queryKey: ["packages", packageId],
     queryFn: async () => {
       const res = await fetch(`/api/packages/${packageId}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
       return (await res.json()) as PackageInfo;
     },
     enabled: !!packageId,
@@ -55,7 +55,7 @@ export function useInstallHistory(packageId: string): UseQueryResult<InstallSumm
     queryKey: ["packages", packageId, "installs"],
     queryFn: async () => {
       const res = await fetch(`/api/packages/${packageId}/installs`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
       return (await res.json()) as InstallSummary[];
     },
     enabled: !!packageId,
@@ -66,8 +66,9 @@ export function useJournalEntries(installId: string | null): UseQueryResult<Jour
   return useQuery<JournalEntry[]>({
     queryKey: ["installs", installId, "journal"],
     queryFn: async () => {
+      if (installId === null) throw new Error("no install to read a journal for");
       const res = await fetch(`/api/packages/installs/${installId}/journal`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
       return (await res.json()) as JournalEntry[];
     },
     enabled: !!installId,
@@ -81,7 +82,7 @@ export function useRollbackInstall(packageId: string): UseMutationResult<unknown
       const res = await fetch(`/api/packages/${installId}/rollback`, {
         method: "POST",
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
       return (await res.json()) as unknown;
     },
     onSuccess: () => {

@@ -148,11 +148,15 @@ function queueBody(payload: Record<string, unknown>): string | undefined {
         : destination
           ? `Destination: ${destination}`
           : undefined;
+  const priority = pickString(payload, "priority");
+  const tier = pickString(payload, "tier");
+  const state = pickString(payload, "state", "toState");
+  const closure = pickString(payload, "closureReason");
   const meta = [
-    pickString(payload, "priority") ? `priority=${pickString(payload, "priority")}` : undefined,
-    pickString(payload, "tier") ? `tier=${pickString(payload, "tier")}` : undefined,
-    pickString(payload, "state", "toState") ? `state=${pickString(payload, "state", "toState")}` : undefined,
-    pickString(payload, "closureReason") ? `closure=${pickString(payload, "closureReason")}` : undefined,
+    priority ? `priority=${priority}` : undefined,
+    tier ? `tier=${tier}` : undefined,
+    state ? `state=${state}` : undefined,
+    closure ? `closure=${closure}` : undefined,
   ].filter((item): item is string => Boolean(item));
 
   return [route, meta.length > 0 ? meta.join(" / ") : undefined]
@@ -182,7 +186,7 @@ function classifyEvent(evt: ActivityEvent): FeedCard | null {
   const rigId = pickString(payload, "rig_id", "rigId");
   const summary = pickString(payload, "summary", "body", "title");
   const base = {
-    id: `${evt.type}-${evt.seq}`,
+    id: `${evt.type}-${String(evt.seq)}`,
     title: summary ?? evt.type,
     body: asString(payload.body),
     authorSession: author,

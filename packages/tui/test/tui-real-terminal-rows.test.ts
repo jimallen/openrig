@@ -17,7 +17,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
   };
 
   for (const size of SIZES) {
-    const at = `${size.cols}x${size.rows}`;
+    const at = `${String(size.cols)}x${String(size.rows)}`;
 
     it(`2d1 ${at}: a daemon that stops answering mid-session is named, and the Explorer keeps its rig`, async () => {
       const h = await start(size.cols, size.rows, "topo-stub-baton");

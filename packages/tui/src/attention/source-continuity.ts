@@ -11,7 +11,7 @@ function dependsOn(item: AttentionItem, source: string): boolean {
   const project = `proof: project ${item.project.id}`;
   if (source === project) return true;
   if (!source.startsWith(project + "/")) return false;
-  const [mission, slice] = source.slice(project.length + 1).split("/");
+  const [mission = "", slice] = source.slice(project.length + 1).split("/");
   return item.id.startsWith(`proof:${item.project.id}:${mission}/${slice ? `slices/${slice}:` : ""}`);
 }
 

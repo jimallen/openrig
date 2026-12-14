@@ -95,7 +95,7 @@ export function AgentSpecDisplay({ review, yaml, testIdPrefix = "agent", sourceP
               <span className="text-on-surface-variant">Guidance:</span>{" "}
               {resources.guidance.map((g, i) => (
                 <FileChip
-                  key={`${g}-${i}`}
+                  key={`${g}-${String(i)}`}
                   label={g}
                   sourcePath={sourcePath}
                   testId={`${testIdPrefix}-guidance-file-trigger-${g}`}
@@ -112,7 +112,7 @@ export function AgentSpecDisplay({ review, yaml, testIdPrefix = "agent", sourceP
             <div>
               <span className="text-on-surface-variant">Plugins:</span>{" "}
               {resources.plugins.map((p, i) => (
-                <span key={`${p}-${i}`} className="mr-1 mb-0.5 inline-flex items-center gap-1 bg-surface-low px-1.5 py-0.5">
+                <span key={`${p}-${String(i)}`} className="mr-1 mb-0.5 inline-flex items-center gap-1 bg-surface-low px-1.5 py-0.5">
                   <ToolMark tool="file" size="xs" decorative />
                   {p}
                 </span>

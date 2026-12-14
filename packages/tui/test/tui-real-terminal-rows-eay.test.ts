@@ -18,7 +18,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
   };
 
   for (const size of SIZES) {
-    const at = `${size.cols}x${size.rows}`;
+    const at = `${String(size.cols)}x${String(size.rows)}`;
 
     it(`eay ${at}: after a long breadcrumb a command error stands in full under the command bar`, async () => {
       const h = await start(size.cols, size.rows, "topo-tui-long-name");

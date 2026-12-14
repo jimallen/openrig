@@ -4,7 +4,7 @@ import { DaemonClient } from "../src/daemon-client.js";
 
 describe("activity stream response ownership", () => {
   for (const [status, contentType] of [[401, "text/event-stream"], [200, "application/json"]] as const) {
-    it(`closes a rejected HTTP ${status} ${contentType} body`, async () => {
+    it(`closes a rejected HTTP ${String(status)} ${contentType} body`, async () => {
       let closed = false;
       const server = createServer((_req, res) => {
         res.writeHead(status, { "content-type": contentType });
@@ -13,7 +13,7 @@ describe("activity stream response ownership", () => {
       });
       await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
       const address = server.address() as { port: number };
-      const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${address.port}` });
+      const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${String(address.port)}` });
       try {
         expect(await client.openFleetEvents(null)).toBeNull();
         await vi.waitFor(() => expect(closed).toBe(true), { timeout: 1_000 });

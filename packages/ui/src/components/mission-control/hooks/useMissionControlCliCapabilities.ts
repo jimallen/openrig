@@ -24,7 +24,7 @@ export interface FleetRollup {
 
 async function fetchCliCapabilities(): Promise<FleetRollup> {
   const res = await fetch("/api/mission-control/cli-capabilities");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as FleetRollup;
 }
 

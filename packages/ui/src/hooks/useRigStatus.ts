@@ -43,7 +43,7 @@ export interface RigStatusObject {
 
 async function fetchRigStatus(rigId: string): Promise<RigStatusObject> {
   const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/status`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as RigStatusObject;
 }
 

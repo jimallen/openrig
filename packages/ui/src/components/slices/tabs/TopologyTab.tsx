@@ -99,9 +99,9 @@ export function TopologyTab({ topology }: { topology: SliceDetail["topology"] })
 function deriveRuntimeGraph(affectedRigs: SliceDetail["topology"]["affectedRigs"]): SpecGraphPayload | null {
   if (affectedRigs.length === 0) return null;
   const nodes = affectedRigs.map((rig, index) => ({
-    stepId: rig.rigName || rig.rigId || `rig-${index + 1}`,
-    label: rig.rigName || rig.rigId || `Rig ${index + 1}`,
-    role: `${rig.sessionNames.length} seat${rig.sessionNames.length === 1 ? "" : "s"}`,
+    stepId: rig.rigName || rig.rigId || `rig-${String(index + 1)}`,
+    label: rig.rigName || rig.rigId || `Rig ${String(index + 1)}`,
+    role: `${String(rig.sessionNames.length)} seat${rig.sessionNames.length === 1 ? "" : "s"}`,
     preferredTarget: rig.sessionNames[0] ?? null,
     isEntry: index === 0,
     isCurrent: index === affectedRigs.length - 1,

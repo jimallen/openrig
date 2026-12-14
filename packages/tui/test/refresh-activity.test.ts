@@ -76,7 +76,7 @@ esac
     if (!address || typeof address === "string") throw new Error("test server did not bind TCP");
 
     // workspaces-o9o.150: vitest 4 no longer ships vite-node; tsx runs the TypeScript entry, as the daemon's child-process tests do.
-    const child = spawn(process.execPath, ["--import", "tsx", entry, "--instance", "refresh-policy-test", "--no-color", "--url", `http://127.0.0.1:${address.port}`], {
+    const child = spawn(process.execPath, ["--import", "tsx", entry, "--instance", "refresh-policy-test", "--no-color", "--url", `http://127.0.0.1:${String(address.port)}`], {
       env: {
         ...process.env,
         OPENRIG_HOME: root,

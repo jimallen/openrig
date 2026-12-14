@@ -13,6 +13,6 @@ export function specGraph(graph: SpecGraphData): RigGraph {
       ...graph.nodes.map(n => ({ id: n.id, type: "rigNode", ...(n.pod ? { parentId: podId(n.pod) } : {}),
         data: { ...empty, logicalId: n.id, podNamespace: n.pod, runtime: n.runtime, nodeKind: n.kind } })),
     ],
-    edges: graph.edges.map((e, i) => ({ id: `spec-edge:${i}`, source: e.source, target: e.target, label: e.kind })),
+    edges: graph.edges.map((e, i) => ({ id: `spec-edge:${String(i)}`, source: e.source, target: e.target, label: e.kind })),
   };
 }

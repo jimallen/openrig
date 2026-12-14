@@ -49,7 +49,7 @@ describe.skipIf(!canRunTuiHarness())("the seat detail reads an idle seat as idle
     }
     const home = h.daemon.readEnv["OPENRIG_HOME"];
     const { baseUrl } = readActivityEndpointFallback(home ?? "");
-    expect(baseUrl, `the private daemon's activity endpoint under ${home}`).toBeTruthy();
+    expect(baseUrl, `the private daemon's activity endpoint under ${home ?? "(no OPENRIG_HOME)"}`).toBeTruthy();
 
     for (const key of ["down", "down", "enter", "down", "enter", "down", "enter"]) {
       h.keys(key);
@@ -66,7 +66,7 @@ describe.skipIf(!canRunTuiHarness())("the seat detail reads an idle seat as idle
     });
     expect(post.status, await post.clone().text()).toBeLessThan(300);
     const served = await servedWorker();
-    expect(`${served?.activityState?.activity}/${served?.activityState?.decidedBy}`).toBe("idle-at-prompt/lifecycle-hooks");
+    expect(`${String(served?.activityState?.activity)}/${String(served?.activityState?.decidedBy)}`).toBe("idle-at-prompt/lifecycle-hooks");
 
     // The TUI re-reads on the hook's change signal; the line is read until it says idle, and a timeout reports what it said.
     const lineBound = waitBound(10_000);

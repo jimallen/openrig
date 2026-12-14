@@ -30,7 +30,7 @@ export const str = (v: unknown, fallback = "unknown"): string => (v === null || 
 
 function windowName(w: Row): string {
   const mins = w["durationMins"];
-  const label = mins === 300 ? "5h" : mins === 10080 ? "weekly" : typeof mins === "number" ? `${mins} min` : null;
+  const label = mins === 300 ? "5h" : mins === 10080 ? "weekly" : typeof mins === "number" ? `${String(mins)} min` : null;
   return label ? `${label} (${str(w["window"])})` : str(w["window"]);
 }
 
@@ -71,7 +71,7 @@ export function allowanceLines(r: Row, timeZone: string): ContentLine[] {
   if (unresolved) {
     const dropped = Number(unresolved["droppedReads"] ?? 0);
     lines.push({ text: `    ${str(unresolved["note"])}` },
-      { text: `    kept from the ${str(unresolved["keptReads"])} most recent unresolved reads${dropped > 0 ? ` (${dropped} older dropped)` : ""}` });
+      { text: `    kept from the ${str(unresolved["keptReads"])} most recent unresolved reads${dropped > 0 ? ` (${String(dropped)} older dropped)` : ""}` });
   }
   for (const w of (r["windows"] as Row[] | undefined) ?? []) {
     const left = w["remainingPercent"] === null || w["remainingPercent"] === undefined ? "?% left" : `${valStr(w["remainingPercent"])}% left`;

@@ -9,7 +9,7 @@ export function noun(n: number, singular: string, plural = `${singular}s`): stri
 /** workspaces-egy6.6: the attention phrase of a summary line. The number is the daemon's own (the ps read's attentionCount); a count the daemon
  *  did not serve is said to be unread, never rebuilt from the status words (HEX-003). `n` null = unread. */
 export function attentionWords(n: number | null): string {
-  return n === null ? "attention unread" : `${n} ${noun(n, "needs", "need")} attention`;
+  return n === null ? "attention unread" : `${String(n)} ${noun(n, "needs", "need")} attention`;
 }
 
 /** The daemon's count with its scope named (verify-screen F1): the daemon serves attention per rig, so a view that shows fewer seats than the rig
@@ -21,7 +21,7 @@ export function scopedAttentionWords(n: number | null, scope: string | null): st
 
 /** "1 seat", "2 seats", "0 seats". */
 export function count(n: number, singular: string, plural?: string): string {
-  return `${n} ${noun(n, singular, plural)}`;
+  return `${String(n)} ${noun(n, singular, plural)}`;
 }
 
 /** A daemon token in plain words: underscores become spaces (permission_prompt → permission prompt). A token the daemon

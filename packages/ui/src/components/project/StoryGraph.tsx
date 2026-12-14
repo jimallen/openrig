@@ -165,7 +165,7 @@ export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
   }
 
   return (
-    <div className="sg-wrap" data-testid="story-graph" style={{ ["--sg-gutter" as string]: `${gutterWidth}px` }}>
+    <div className="sg-wrap" data-testid="story-graph" style={{ ["--sg-gutter" as string]: `${String(gutterWidth)}px` }}>
       <div className="sg-legend">
         STORY &middot; QUEUE LINEAGE AS A GIT GRAPH &middot; ONE CLEAN LINE PER NODE &middot; CLICK TO EXPAND &middot;{" "}
         <b>HUMAN-ORIGIN LANE</b>
@@ -184,7 +184,7 @@ export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
             <svg
               width={gutterWidth}
               height={layout.totalH}
-              viewBox={`0 0 ${gutterWidth} ${layout.totalH}`}
+              viewBox={`0 0 ${String(gutterWidth)} ${String(layout.totalH)}`}
               preserveAspectRatio="none"
             >
               {/* Parent edges: child (upper) -> parent (lower). Same lane = straight;
@@ -198,8 +198,8 @@ export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
                 const stroke = nodeStroke(node);
                 const d =
                   cx === px
-                    ? `M${cx},${centerY} L${px},${py}`
-                    : `M${cx},${centerY} C${cx},${(centerY + py) / 2} ${px},${(centerY + py) / 2} ${px},${py}`;
+                    ? `M${String(cx)},${String(centerY)} L${String(px)},${String(py)}`
+                    : `M${String(cx)},${String(centerY)} C${String(cx)},${String((centerY + py) / 2)} ${String(px)},${String((centerY + py) / 2)} ${String(px)},${String(py)}`;
                 return <path key={`e-${node.qitemId}`} d={d} stroke={stroke} strokeWidth={3} fill="none" />;
               })}
               {/* Nodes */}

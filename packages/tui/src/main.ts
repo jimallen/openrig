@@ -267,7 +267,7 @@ async function run(): Promise<void> {
       process.stdout.write(PASTE_DISABLE + MOUSE_DISABLE + ALT_SCREEN_OFF);
       try {
         const code = await attachSharedTui(seat.observed.sessionName);
-        if (code !== 0) throw new Error(`Native terminal attachment exited ${code}. Refresh to inspect the existing occupant.`);
+        if (code !== 0) throw new Error(`Native terminal attachment exited ${String(code)}. Refresh to inspect the existing occupant.`);
       } finally {
         if (process.stdin.isTTY) process.stdin.setRawMode(true);
         process.stdin.resume();

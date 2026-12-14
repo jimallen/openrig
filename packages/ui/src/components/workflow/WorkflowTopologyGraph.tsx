@@ -239,7 +239,7 @@ export function WorkflowTopologyGraph({
       const wasTaken = taken.has(`${e.fromStepId}→${e.toStepId}`);
       const { sourceHandle, targetHandle } = assignEdgeHandles(e.fromStepId, e.toStepId, depth);
       return {
-        id: `e-${i}`,
+        id: `e-${String(i)}`,
         source: e.fromStepId,
         target: e.toStepId,
         sourceHandle,

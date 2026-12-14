@@ -43,7 +43,7 @@ export interface LibrarySkillEntry {
 async function fetchLibrarySkills(): Promise<LibrarySkillEntry[]> {
   const res = await fetch("/api/skills/library");
   if (res.status === 503) return [];
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as LibrarySkillEntry[];
 }
 

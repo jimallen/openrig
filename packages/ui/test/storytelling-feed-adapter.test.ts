@@ -253,12 +253,12 @@ describe("buildStorytellingFeedItems — production adapter", () => {
 
   it("HG-4 cap: ConceptCard items capped at 2 per the curated-band rule", () => {
     const slices = Array.from({ length: 5 }).map((_, i) => ({
-      name: `cand-${i}`,
+      name: `cand-${String(i)}`,
       missionId: "backlog",
-      displayName: `Candidate ${i}`,
+      displayName: `Candidate ${String(i)}`,
       status: "draft" as const,
       rawStatus: "candidate",
-      description: `desc-${i}`,
+      description: `desc-${String(i)}`,
     }));
     const items = buildStorytellingFeedItems([], slices);
     expect(items.filter((i) => i.kind === "concept")).toHaveLength(2);

@@ -69,7 +69,7 @@ describe("P5.3 hybrid layout helpers", () => {
     ]);
 
     expect(positions).toHaveLength(4);
-    expect(new Set(positions.map((rig) => `${rig.position.x}:${rig.position.y}`)).size).toBe(4);
+    expect(new Set(positions.map((rig) => `${String(rig.position.x)}:${String(rig.position.y)}`)).size).toBe(4);
   });
 
   it("shares the cross-rig dashed style constant", () => {

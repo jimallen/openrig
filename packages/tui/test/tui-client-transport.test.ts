@@ -62,7 +62,7 @@ it("uses a loopback TUI connection without inspecting ownership, and sends no Au
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", LEFTOVER);
     const inspect = vi.fn(() => true);
-    const client = homeTokenDaemonClient(`http://127.0.0.1:${address.port}`, cliHome({ connectionOwnership: { ownedByCurrentUser: inspect } }));
+    const client = homeTokenDaemonClient(`http://127.0.0.1:${String(address.port)}`, cliHome({ connectionOwnership: { ownedByCurrentUser: inspect } }));
     await client.openTerminal("rig:acme");
     await client.openTerminal("rig:acme");
     expect(seen).toEqual([undefined, undefined]);

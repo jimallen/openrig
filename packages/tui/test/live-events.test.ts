@@ -28,7 +28,7 @@ function sseServer(): Promise<{ server: Server; url: string; push: (data: unknow
     server.listen(0, "127.0.0.1", () => {
       resolve({
         server,
-        url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
+        url: `http://127.0.0.1:${String((server.address() as { port: number }).port)}`,
         push: (data) => { for (const s of sockets) s.write(`data: ${JSON.stringify(data)}\n\n`); },
         pushRaw: (frame) => { for (const s of sockets) s.write(frame); },
         connections: () => sockets.size,
@@ -69,7 +69,7 @@ describe("S19 AM-R18 — the subscription path", () => {
   it("THE OPEN VIEW UPDATES ITSELF (by effect): a pushed change re-renders the refresh owner's snapshot with ZERO manual refreshes", async () => {
     const { server, url, push, connections } = await sseServer();
     let served = 1;
-    const hydrate = vi.fn((): Promise<FleetSnapshot> => Promise.resolve({ ...emptySnapshot(), hydratedAt: `snap-${served++}` }));
+    const hydrate = vi.fn((): Promise<FleetSnapshot> => Promise.resolve({ ...emptySnapshot(), hydratedAt: `snap-${String(served++)}` }));
     const frames: string[] = [];
     const live = createLiveRefresh({ hydrate, onFrame: () => frames.push("frame"), now: () => Date.now() });
     const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: () => { void live.refresh(); } });
@@ -131,7 +131,7 @@ describe("S19 AM-R18 — the subscription path", () => {
       res.end("{}");
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const url = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
     const statuses: string[] = [];
     const open = async () => {
       const res = await fetch(`${url}/api/events`, { headers: { accept: "text/event-stream" } });

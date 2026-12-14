@@ -236,7 +236,7 @@ function BriefPanel({ missionId }: { missionId: string | null }) {
         ))}
         {/* Unknown/extra sections render AFTER the known ones, in document order — never dropped. */}
         {extras.map((s, i) => (
-          <BriefSectionBlock key={`extra-${i}-${s.header}`} header={s.header} body={s.body} />
+          <BriefSectionBlock key={`extra-${String(i)}-${s.header}`} header={s.header} body={s.body} />
         ))}
       </div>
     );

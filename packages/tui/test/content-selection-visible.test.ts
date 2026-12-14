@@ -76,10 +76,10 @@ describe("a long content list keeps the keyboard selection on a shown row (works
       press(store, snap, DOWN);
       const screen = synced(store, snap);
       const marked = markedRows(screen);
-      expect(marked.length, `Down #${n}: exactly one content marker\n${screen.lines.join("\n")}`).toBe(1);
-      expect(marked[0]!.text, `Down #${n}: the marker is never in the scroll indicator`).not.toMatch(/scroll ↑/);
+      expect(marked.length, `Down #${String(n)}: exactly one content marker\n${screen.lines.join("\n")}`).toBe(1);
+      expect(marked[0]!.text, `Down #${String(n)}: the marker is never in the scroll indicator`).not.toMatch(/scroll ↑/);
       const selected = screen.contentTargets[store.get().contentSelection];
-      expect(selected?.y, `Down #${n}: the selected target is the marked row`).toBe(marked[0]!.y);
+      expect(selected?.y, `Down #${String(n)}: the selected target is the marked row`).toBe(marked[0]!.y);
     }
   });
 

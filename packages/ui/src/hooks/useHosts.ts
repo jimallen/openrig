@@ -33,7 +33,7 @@ async function fetchHosts(): Promise<HostsResponse> {
   const res = await fetch("/api/hosts");
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? `HTTP ${res.status}`);
+    throw new Error(body.error ?? `HTTP ${String(res.status)}`);
   }
   return (await res.json()) as HostsResponse;
 }
@@ -116,7 +116,7 @@ export function useSelectHost(): UseMutationResult<unknown, Error, SelectHostReq
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+        throw new Error(body.error ?? `HTTP ${String(res.status)}`);
       }
       return (await res.json()) as unknown;
     },
@@ -148,7 +148,7 @@ export function usePairHost(): UseMutationResult<PairStart, Error, PairHostReque
         body: JSON.stringify(input),
       });
       const body = (await res.json().catch(() => ({}))) as PairStart & { error?: string; message?: string };
-      if (!res.ok) throw new Error(body.message ?? body.error ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(body.message ?? body.error ?? `HTTP ${String(res.status)}`);
       return body;
     },
   });
@@ -168,9 +168,10 @@ export function usePairPoll(pairId: string | null): UseQueryResult<PairPollResul
     queryKey: ["hosts-pair", pairId],
     enabled: pairId !== null,
     queryFn: async () => {
+      if (pairId === null) throw new Error("no pairing to poll");
       const res = await fetch(`/api/hosts/pair/${pairId}`);
       const body = (await res.json().catch(() => ({}))) as PairPollResult & { error?: string; message?: string };
-      if (!res.ok) throw new Error(body.message ?? body.error ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(body.message ?? body.error ?? `HTTP ${String(res.status)}`);
       if (body.status === "approved") void qc.invalidateQueries({ queryKey: ["hosts"] });
       return body;
     },

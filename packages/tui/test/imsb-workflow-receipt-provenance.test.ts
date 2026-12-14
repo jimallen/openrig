@@ -159,8 +159,8 @@ describe("workspaces-imsb: workflow-model renders relayed provenance via ztzw sh
         .map((l) => l.text)
         .join("\n")
         .replace(/\s+/g, " ");
-      expect(rendered, `width=${width}`).toContain("recorded by: peer-op@peer-rig@sparky (relayed, unverified)");
-      expect(rendered, `width=${width}`).toContain(`provenance: ${RELAYED_PROVENANCE_DETAIL}`);
+      expect(rendered, `width=${String(width)}`).toContain("recorded by: peer-op@peer-rig@sparky (relayed, unverified)");
+      expect(rendered, `width=${String(width)}`).toContain(`provenance: ${RELAYED_PROVENANCE_DETAIL}`);
     }
   });
 

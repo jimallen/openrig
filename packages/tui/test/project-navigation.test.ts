@@ -17,10 +17,10 @@ it.each([[140, 42], [80, 24]])("retains exact project through equal-ID work, fil
     let body: unknown;
     if (u.pathname === "/api/scopes/projects") body = { catalogPath: "/books/workspace.yaml", projects: projects.map(p => ({ ...p, ...(unavailable && p.id === "a" ? { error: "SPEC unavailable" } : {}) })) };
     else if (u.pathname === "/api/files/roots") body = { roots: projects.map(p => ({ name: p.id, path: p.root })) };
-    else if (u.pathname === "/api/scopes") body = { missions: [{ mission: "release-x", slices: [{ ...demoSnapshot().scopes![0]!.slices[0]!, dirName: "01-story", id: "same-id", intent: `${id} unique intent`, sourcePath: `/books/${id}/missions/release-x/slices/01-story/SPEC.md` }] }], sources: { "release-x": `/books/${id}/missions/release-x/SPEC.md` } };
+    else if (u.pathname === "/api/scopes") body = { missions: [{ mission: "release-x", slices: [{ ...demoSnapshot().scopes![0]!.slices[0]!, dirName: "01-story", id: "same-id", intent: `${String(id)} unique intent`, sourcePath: `/books/${String(id)}/missions/release-x/slices/01-story/SPEC.md` }] }], sources: { "release-x": `/books/${String(id)}/missions/release-x/SPEC.md` } };
     else if (u.pathname === "/api/views/execution") body = { rows: [{ view: "execution", mission: "release-x", sources: {}, q1_lanes: [], q2_sequencing: [], q4_ladder: [], q5_park: [] }] };
     else if (u.pathname.startsWith("/api/slices")) body = null;
-    else if (u.pathname === "/api/files/read") body = { root: u.searchParams.get("root"), path: u.searchParams.get("path"), absolutePath: `/books/${u.searchParams.get("root")}/SPEC.md`, content: "Authored project source", mtime: "2026-09-10T00:00:00Z", contentHash: "abc", size: 10, truncated: false, truncatedAtBytes: null, totalBytes: 10 };
+    else if (u.pathname === "/api/files/read") body = { root: u.searchParams.get("root"), path: u.searchParams.get("path"), absolutePath: `/books/${u.searchParams.get("root") ?? ""}/SPEC.md`, content: "Authored project source", mtime: "2026-09-10T00:00:00Z", contentHash: "abc", size: 10, truncated: false, truncatedAtBytes: null, totalBytes: 10 };
     else return Promise.reject(new Error(`Unexpected read ${u.pathname}`));
     return Promise.resolve(Response.json(body));
   }) });

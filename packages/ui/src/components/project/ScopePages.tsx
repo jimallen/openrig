@@ -316,7 +316,7 @@ function ScopeProgressRollup({
             <div className="mt-3 grid gap-2 font-mono text-[10px] text-on-surface sm:grid-cols-4">
               <SliceMetric label="Qitems" value={detail?.qitemIds.length ?? row.qitemCount} />
               <SliceMetric label="Proof" value={detail ? detail.tests.proofPackets.length : row.hasProofPacket ? 1 : 0} />
-              <SliceMetric label="Progress" value={detail ? `${detail.acceptance.percentage}%` : "unknown"} />
+              <SliceMetric label="Progress" value={detail ? `${String(detail.acceptance.percentage)}%` : "unknown"} />
               <SliceMetric label="Last activity" value={formatMaybeDate(row.lastActivityAt)} />
             </div>
           </article>
@@ -891,7 +891,7 @@ function queueBodyPreview(qitemId: string, item: QueueItemDetail | undefined): s
   if (!item?.body) return qitemId;
   const lines = item.body.split("\n");
   if (lines.length <= 8) return item.body;
-  return `${lines.slice(0, 8).join("\n")}\n... ${lines.length - 8} more lines`;
+  return `${lines.slice(0, 8).join("\n")}\n... ${String(lines.length - 8)} more lines`;
 }
 
 function SliceQueueTab({
@@ -993,7 +993,7 @@ function SliceOverviewTab({ detail, remoteGated }: { detail: SliceDetail; remote
     <div data-testid="slice-overview-tab" className="space-y-6">
       <section data-testid="slice-overview-summary" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SliceMetric label="Status" value={detail.status} />
-        <SliceMetric label="Progress" value={`${detail.acceptance.percentage}%`} />
+        <SliceMetric label="Progress" value={`${String(detail.acceptance.percentage)}%`} />
         <SliceMetric label="Qitems" value={detail.qitemIds.length} />
         <SliceMetric label="Last Activity" value={formatMaybeDate(detail.lastActivityAt)} />
       </section>
@@ -1182,7 +1182,7 @@ export function SliceScopePage(): JSX.Element {
               }
               variant="card"
               testId="slice-progress-rail-status"
-              action={{ label: `rig scope audit --mission ${detail.missionId}` }}
+              {...(detail.missionId === null ? {} : { action: { label: `rig scope audit --mission ${detail.missionId}` } })}
             />
           )}
           {sliceAuditEntry && sliceAuditEntry.findings.length > 0 && (

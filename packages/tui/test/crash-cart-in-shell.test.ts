@@ -150,8 +150,8 @@ describe("renderScreen — restore triage is KEYBOARD-WALKABLE beyond the viewpo
   // Short needs (fit one line, no wrap) so this isolates VERTICAL reachability (HIGH-2) from width-wrap.
   const attention = Array.from({ length: 28 }, (_, i) => ({
     rigId: "kernel",
-    seat: `seat${i}`,
-    need: `NEED-${i}: resume seat ${i}`,
+    seat: `seat${String(i)}`,
+    need: `NEED-${String(i)}: resume seat ${String(i)}`,
   }));
   const vm = buildRestoreLifecycleVM(
     frame({

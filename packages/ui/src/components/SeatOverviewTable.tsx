@@ -95,7 +95,7 @@ export function SeatOverviewTable({ data, activityVisual: recentVisual }: SeatOv
   const contextPercentage =
     data.contextUsage?.availability === "known" &&
     typeof data.contextUsage.usedPercentage === "number"
-      ? `${data.contextUsage.usedPercentage}%`
+      ? `${String(data.contextUsage.usedPercentage)}%`
       : null;
   const tokenTotal = sumTokenCounts(
     data.contextUsage?.totalInputTokens,

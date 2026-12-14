@@ -9,17 +9,17 @@ import { hydrateSnapshot } from "../src/hydrate.js";
 
 const style = createStyle("truecolor");
 describe("rig presence survives clipping, selection and lifecycle text", () => {
-  for (const [cols, rows] of [[80, 24], [140, 42]]) {
+  for (const [cols, rows] of [[80, 24], [140, 42]] as const) {
     for (const name of ["short", "long-rig-name-with-a-clipped-status-suffix"]) {
       for (const selected of [false, true]) for (const focused of [false, true]) {
-        it(`${cols}x${rows} ${name} selected=${selected} focused=${focused}`, () => {
+        it(`${String(cols)}x${String(rows)} ${name} selected=${String(selected)} focused=${String(focused)}`, () => {
           for (const presence of [true, false, null]) {
             const snap = demoSnapshot();
             snap.hosts = [{ name: "host", reachable: true, rigs: [{ name, hasLiveAgents: presence, lifecycleState: presence === false ? "stopped" : "degraded", pods: [] }] }];
             const view = createViewState({ instanceId: "instance", getSnapshot: () => snap });
             const index = computeExplorerRows(view.get(), snap).findIndex(row => row.key === `rig:host/${name}`);
             const state = { ...view.get(), selection: selected ? index : 0, focusedPane: focused ? "explorer" as const : "content" as const };
-            const screen = renderScreen(state, snap, { cols: cols!, rows: rows!, colorMode: "truecolor" });
+            const screen = renderScreen(state, snap, { cols, rows, colorMode: "truecolor" });
             const painted = stylizeLines(screen, style);
             painted.forEach((line, i) => expect(stripAnsi(line)).toBe(screen.lines[i]));
             const y = screen.explorerRows.find(row => row.key === `rig:host/${name}`)!.y;

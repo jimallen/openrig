@@ -46,9 +46,9 @@ describe("a spec's provenance reads in words (workspaces-0q2g, render.ts provena
 
 function startupWith(seatsServed: [state: string, intendedAction: string][]) {
   const seats: StartupSeat[] = seatsServed.map(([state, intendedAction], i) => ({
-    nodeId: `n${i}`, logicalId: `dev.s${i}`, runtime: "claude-code", model: null, revision: `rev${i}`, hasHistory: true,
+    nodeId: `n${String(i)}`, logicalId: `dev.s${String(i)}`, runtime: "claude-code", model: null, revision: `rev${String(i)}`, hasHistory: true,
     intendedAction, freshRequired: false, tokenState: "present",
-    observed: { state, detail: `detail ${i}`, sessionName: `dev-s${i}@fixture` },
+    observed: { state, detail: `detail ${String(i)}`, sessionName: `dev-s${String(i)}@fixture` },
   }));
   const fetchImpl: typeof fetch = (input) => {
     const route = new URL(input instanceof Request ? input.url : input.toString()).pathname;

@@ -89,19 +89,19 @@ function buildListUrl(opts: UsePluginsOpts | undefined): string {
 
 async function fetchPlugins(opts: UsePluginsOpts | undefined): Promise<PluginEntry[]> {
   const res = await fetch(buildListUrl(opts));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return res.json() as Promise<PluginEntry[]>;
 }
 
 async function fetchPlugin(id: string): Promise<PluginDetail> {
   const res = await fetch(`/api/plugins/${encodeURIComponent(id)}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return res.json() as Promise<PluginDetail>;
 }
 
 async function fetchPluginUsedBy(id: string): Promise<PluginAgentReference[]> {
   const res = await fetch(`/api/plugins/${encodeURIComponent(id)}/used-by`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return res.json() as Promise<PluginAgentReference[]>;
 }
 

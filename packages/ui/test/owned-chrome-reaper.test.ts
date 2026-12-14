@@ -2,7 +2,8 @@
 // scanner gone. Under load the reaper (node with tsx's loader) can finish booting after the scanner was SIGKILLed; its first look then
 // reaped at once, before reading the "chrome <pid> <start>" line already in its stdin, so a Chrome process carrying no profile flag was
 // never signalled (twin-a11y-scan-cleanup's SIGKILL row, seen under full-suite load). Here the owner is dead before the reaper starts.
-import { describe, it, expect, afterEach } from "vitest";
+import assert from "node:assert/strict";
+import { afterEach, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -54,7 +55,8 @@ describe("the owner-death reaper (owned-chrome.ts reap-when-gone)", () => {
     let stderr = "";
     reaper.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
     // The scanner's handover, already in the pipe before the reaper reads anything; then the scanner's end closes, as at its death.
-    reaper.stdin.end(`chrome ${chrome.pid} ${chromeStart}\n`);
+    assert(chrome.pid !== undefined, "the stand-in chrome started");
+    reaper.stdin.end(`chrome ${String(chrome.pid)} ${chromeStart}\n`);
     const reaperExit = await new Promise<number | null>((resolve) => reaper.once("exit", (code) => resolve(code)));
 
     expect(reaperExit, `the reaper exits 0 once it has reaped; stderr: ${stderr}`).toBe(0);

@@ -123,7 +123,7 @@ describe("the change stream resumes where it left off", () => {
         req.on("close", () => open.delete(res));
       });
       server.listen(0, "127.0.0.1", () => resolve({
-        server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, opens,
+        server, url: `http://127.0.0.1:${String((server.address() as { port: number }).port)}`, opens,
         write: (frame) => { for (const res of open) res.write(frame); },
         drop: () => { for (const res of open) res.destroy(); open.clear(); },
       }));
@@ -449,7 +449,7 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     let calls = 0;
     const lines: string[] = [];
     const live: ReturnType<typeof createLiveRefresh> = createLiveRefresh({ hydrate: () => { calls += 1; return calls === 1 ? first.promise : second.promise; },
-      onFrame: () => { const l = live.load(); if (!l.inFlight && l.stale) lines.push(`${l.staleCause} ${screenLine(live)}`); }, now: () => Date.now() });
+      onFrame: () => { const l = live.load(); if (!l.inFlight && l.stale) lines.push(`${String(l.staleCause)} ${screenLine(live)}`); }, now: () => Date.now() });
     live.connectionStatus("reconnecting");
     const early = live.refresh();
     live.connectionStatus("connected");

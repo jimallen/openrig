@@ -76,14 +76,14 @@ describe("parseTerminalSizeFrame", () => {
     ["a string dimension", '{"type":"size","cols":"10","rows":10}'],
     ["a zero dimension", '{"type":"size","cols":0,"rows":10}'],
     ["a negative dimension", '{"type":"size","cols":10,"rows":-1}'],
-    ["an absurd grid", `{"type":"size","cols":${MAX_TERMINAL_CELLS + 1},"rows":10}`],
+    ["an absurd grid", `{"type":"size","cols":${String(MAX_TERMINAL_CELLS + 1)},"rows":10}`],
     ["output that begins like the frame but is cut off", '{"type":"size","cols":10,"ro'],
     ["output that merely contains the frame", 'x{"type":"size","cols":10,"rows":10}'],
   ])("takes %s for output", (_what, data) => {
     expect(parseTerminalSizeFrame(data)).toBeNull();
   });
   it("accepts the largest grid it allows", () => {
-    expect(parseTerminalSizeFrame(`{"type":"size","cols":${MAX_TERMINAL_CELLS},"rows":${MAX_TERMINAL_CELLS}}`)).toEqual({ cols: MAX_TERMINAL_CELLS, rows: MAX_TERMINAL_CELLS });
+    expect(parseTerminalSizeFrame(`{"type":"size","cols":${String(MAX_TERMINAL_CELLS)},"rows":${String(MAX_TERMINAL_CELLS)}}`)).toEqual({ cols: MAX_TERMINAL_CELLS, rows: MAX_TERMINAL_CELLS });
   });
 });
 

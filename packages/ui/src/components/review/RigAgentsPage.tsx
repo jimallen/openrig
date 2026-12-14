@@ -43,7 +43,7 @@ function readSearchParam(key: string): string | null {
 
 function ageLabel(iso: string): string {
   const mins = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
-  return mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.floor(mins / 60)}h` : `${Math.floor(mins / 1440)}d`;
+  return mins < 60 ? `${String(mins)}m` : mins < 1440 ? `${String(Math.floor(mins / 60))}h` : `${String(Math.floor(mins / 1440))}d`;
 }
 
 export function RigAgentsPage(): JSX.Element {

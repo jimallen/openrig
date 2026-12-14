@@ -98,7 +98,7 @@ export function ScaleToFitTerminal({ children, testId, className, fit = "width" 
       >
         <div
           ref={innerRef}
-          style={{ width: "max-content", transform: `scale(${scale})`, transformOrigin: "center center" }}
+          style={{ width: "max-content", transform: `scale(${String(scale)})`, transformOrigin: "center center" }}
         >
           {children}
         </div>
@@ -115,7 +115,7 @@ export function ScaleToFitTerminal({ children, testId, className, fit = "width" 
     >
       <div
         ref={innerRef}
-        style={{ width: "max-content", transform: `scale(${scale})`, transformOrigin: "top left" }}
+        style={{ width: "max-content", transform: `scale(${String(scale)})`, transformOrigin: "top left" }}
       >
         {children}
       </div>

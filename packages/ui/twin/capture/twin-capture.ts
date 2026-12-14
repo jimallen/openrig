@@ -138,7 +138,7 @@ function main(): void {
     env: { ...process.env, TWIN_ROUTE: args.route },
     stdio: "inherit",
   });
-  if (build.status !== 0) fail(`twin:build failed (status ${build.status})`);
+  if (build.status !== 0) fail(`twin:build failed (status ${String(build.status ?? build.signal ?? "unknown")})`);
 
   const builtHtml = path.join(UI_DIR, "twin-out", "intent.html");
   if (!existsSync(builtHtml)) fail(`expected build output not found: ${builtHtml}`);

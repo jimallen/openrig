@@ -51,7 +51,7 @@ async function fetchLaunchPlan(rigId: string, freshLogicalIds?: string[]): Promi
   });
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(data.error ?? `Launch plan failed (HTTP ${res.status})`);
+    throw new Error(data.error ?? `Launch plan failed (HTTP ${String(res.status)})`);
   }
   return (await res.json()) as LaunchPlan;
 }

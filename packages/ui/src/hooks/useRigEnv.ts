@@ -23,7 +23,7 @@ export interface RigEnvData {
 
 async function fetchRigEnv(rigId: string): Promise<RigEnvData> {
   const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/env`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as RigEnvData;
 }
 

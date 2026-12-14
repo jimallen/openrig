@@ -50,7 +50,7 @@ function identity(store: ViewStateStore, snap: FleetSnapshot, cols: number, rows
   const target = screen.contentTargets[store.get().contentSelection];
   if (!target) return "(none)";
   const plain = renderScreen({ ...store.get(), focusedPane: "explorer" }, snap, { cols, rows });
-  return `${plain.lines[target.y - 1]!.slice(screen.explorerWidth + 1).trimEnd()} @${target.x1}`;
+  return `${plain.lines[target.y - 1]!.slice(screen.explorerWidth + 1).trimEnd()} @${String(target.x1)}`;
 }
 
 function openCrowd(cols: number, rows: number) {
@@ -68,12 +68,12 @@ function allTargets(cols: number): string[] {
   const screen = synced(store, snap, cols, 400);
   expect(screen.contentMaxOffset, "the tall render shows every row").toBe(0);
   const plain = renderScreen({ ...store.get(), focusedPane: "explorer" }, snap, { cols, rows: 400 });
-  return screen.contentTargets.map((target) => `${plain.lines[target.y - 1]!.slice(screen.explorerWidth + 1).trimEnd()} @${target.x1}`);
+  return screen.contentTargets.map((target) => `${plain.lines[target.y - 1]!.slice(screen.explorerWidth + 1).trimEnd()} @${String(target.x1)}`);
 }
 
 describe("workspaces-6ge: each Down moves the selection to the next target", () => {
   for (const [cols, rows] of [[80, 24], [120, 40]] as const) {
-    it(`RED: ${cols}x${rows}: Down walks every target in order, one per press, none skipped, none repeated`, () => {
+    it(`RED: ${String(cols)}x${String(rows)}: Down walks every target in order, one per press, none skipped, none repeated`, () => {
       const truth = allTargets(cols);
       const { store, snap } = openCrowd(cols, rows);
       const scrolls = synced(store, snap, cols, rows).contentMaxOffset > 0;
@@ -86,7 +86,7 @@ describe("workspaces-6ge: each Down moves the selection to the next target", () 
       expect(walked).toEqual(truth);
     });
 
-    it(`RED: ${cols}x${rows}: Up from the last target walks them all back, one per press`, () => {
+    it(`RED: ${String(cols)}x${String(rows)}: Up from the last target walks them all back, one per press`, () => {
       const truth = allTargets(cols);
       const { store, snap } = openCrowd(cols, rows);
       for (let n = 1; n < truth.length * 3; n++) press(store, snap, DOWN, cols, rows);

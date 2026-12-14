@@ -92,7 +92,7 @@ async function fetchSlicesList(
       hint: body.hint,
     };
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as SliceListResponse;
 }
 
@@ -140,7 +140,7 @@ export function useRefreshSlices(): UseMutationResult<RefreshSlicesResult, Error
   return useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/slices/refresh", { method: "POST" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
       return (await res.json()) as RefreshSlicesResult;
     },
     onSuccess: () => {
@@ -309,7 +309,7 @@ export interface SliceDetail {
 async function fetchSliceDetail(name: string, hostId: string): Promise<SliceDetail> {
   // OPR.0.4.6.MH2 FR-2 — selected-host envelope; origin shape verbatim.
   const res = await fetch(withHostParam(`/api/slices/${encodeURIComponent(name)}`, hostId), { signal: AbortSignal.timeout(5_000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as SliceDetail;
 }
 
@@ -375,7 +375,7 @@ export interface SliceDocResponse {
 async function fetchSliceDoc(name: string, relPath: string, hostId: string): Promise<SliceDocResponse> {
   // OPR.0.4.6.MH2 FR-2 — selected-host envelope; origin shape verbatim.
   const res = await fetch(withHostParam(`/api/slices/${encodeURIComponent(name)}/doc/${encodeURI(relPath)}`, hostId));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as SliceDocResponse;
 }
 
@@ -440,7 +440,7 @@ export interface QueueItemMapResult {
 async function fetchQueueItem(qitemId: string): Promise<QueueItemDetail | null> {
   const res = await fetch(`/api/queue/${encodeURIComponent(qitemId)}`);
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as QueueItemDetail;
 }
 

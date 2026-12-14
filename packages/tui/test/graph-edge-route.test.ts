@@ -61,7 +61,7 @@ const touches = (c: Cell, p: PlacedNode) => c.x >= p.x - 1 && c.x <= p.x + p.w &
 
 /** the edge cells reachable from the cells touching `from`, stepping between orthogonal neighbours */
 function reachable(cells: Cell[], from: PlacedNode): Cell[] {
-  const key = (c: Cell) => `${c.x},${c.y}`;
+  const key = (c: Cell) => `${String(c.x)},${String(c.y)}`;
   const all = new Map(cells.map((c) => [key(c), c]));
   const seen: Map<string, Cell> = new Map();
   const queue = cells.filter((c) => touches(c, from));
@@ -69,7 +69,7 @@ function reachable(cells: Cell[], from: PlacedNode): Cell[] {
   while (queue.length) {
     const c = queue.shift()!;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const n = all.get(`${c.x + dx},${c.y + dy}`);
+      const n = all.get(`${String(c.x + dx)},${String(c.y + dy)}`);
       if (n && !seen.has(key(n))) { seen.set(key(n), n); queue.push(n); }
     }
   }

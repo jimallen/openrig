@@ -64,9 +64,17 @@ const pidOf = (name: string) => Number(readFileSync(path.join(dir, `${name}.pid`
 const profileOf = (name: string) => readFileSync(path.join(dir, `${name}.args`), "utf8").split("\n").find((a) => a.startsWith("--user-data-dir="))?.slice("--user-data-dir=".length);
 
 describe("twin:a11y start-up failure leaves nothing behind (o9o.130)", () => {
+  it("a Chrome killed by a signal before listening is reported by the signal's name, not as 'null'", async () => {
+    const chrome = path.join(dir, "chrome-killed");
+    writeFileSync(chrome, "#!/usr/bin/env bash\nkill -KILL $$\n");
+    chmodSync(chrome, 0o755);
+    const { code, stderr } = await runScan(chrome);
+    expect(code).toBe(1);
+    expect(stderr).toContain("chrome exited (SIGKILL) before listening");
+  }, 45_000 * MAX_LOAD_SCALE);
   const cases: [string, (port: number) => string | null, RegExp][] = [
     ["a Chrome that never prints its DevTools URL", () => null, /did not start within 800 ms/],
-    ["a Chrome whose DevTools port accepts and never answers", (port) => `DevTools listening on ws://127.0.0.1:${port}/devtools/browser/x`, /did not answer the DevTools protocol within 800 ms/],
+    ["a Chrome whose DevTools port accepts and never answers", (port) => `DevTools listening on ws://127.0.0.1:${String(port)}/devtools/browser/x`, /did not answer the DevTools protocol within 800 ms/],
   ];
   for (const [label, line, message] of cases) {
     it(`${label}: exits 1, its process is gone, its profile is gone, no report`, async () => {
@@ -181,7 +189,7 @@ async function fakeDevtools(silent: string): Promise<{ url: string; close: () =>
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   const port = (server.address() as net.AddressInfo).port;
-  return { url: `ws://127.0.0.1:${port}/devtools/browser/x`, close: () => { for (const s of socks) s.destroy(); server.close(); } };
+  return { url: `ws://127.0.0.1:${String(port)}/devtools/browser/x`, close: () => { for (const s of socks) s.destroy(); server.close(); } };
 }
 
 /** Run the scanner with extra arguments and PATH entries; `killAfterPid` SIGKILLs the scanner once that stand-in started. */
@@ -189,7 +197,7 @@ function runScan2(chrome: string, extra: string[], opts: { pathHead?: string; ki
   const tmp = path.join(dir, "tmp");
   mkdirSync(tmp, { recursive: true });
   return new Promise((resolve) => {
-    const env = { ...process.env, TMPDIR: tmp, ...(opts.pathHead ? { PATH: `${opts.pathHead}:${process.env["PATH"]}` } : {}) };
+    const env = { ...process.env, TMPDIR: tmp, ...(opts.pathHead ? { PATH: `${opts.pathHead}:${process.env["PATH"] ?? ""}` } : {}) };
     // The scanner IS the child (node with tsx's loader), not a tsx launcher above it: killing it is the scanner's own death,
     // and the test's cap leaves no scanner orphaned under a dead launcher.
     const child = spawn(process.execPath, ["--import", "tsx", "twin/capture/a11y-scan.ts", "--out", path.join(dir, "out"), "--chrome", chrome, ...extra], { cwd: UI, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -197,8 +205,9 @@ function runScan2(chrome: string, extra: string[], opts: { pathHead?: string; ki
     child.stdout.on("data", (d: Buffer) => { stdout += d.toString(); });
     child.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
     const cap = setTimeout(() => child.kill("SIGKILL"), waitBound(opts.capMs ?? 30_000).ms);   // scaled by load (workspaces-0w6)
-    if (opts.killAfterPid) {
-      const poll = setInterval(() => { if (existsSync(path.join(dir, `${opts.killAfterPid}.helper.pid`))) { clearInterval(poll); setTimeout(() => child.kill("SIGKILL"), 300); } }, 50);
+    const helper = opts.killAfterPid;
+    if (helper) {
+      const poll = setInterval(() => { if (existsSync(path.join(dir, `${helper}.helper.pid`))) { clearInterval(poll); setTimeout(() => child.kill("SIGKILL"), 300); } }, 50);
       child.on("exit", () => clearInterval(poll));
     }
     child.on("exit", (code, signal) => { clearTimeout(cap); resolve({ code, signal, stdout, stderr }); });
@@ -223,7 +232,7 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
     const port = (server.address() as net.AddressInfo).port;
     try {
       const name = "chrome-owner-death";
-      const r = await runScan2(standInWithHelper(name, `DevTools listening on ws://127.0.0.1:${port}/devtools/browser/x`, false), ["--start-timeout-ms", "20000", "--only", "/"], { killAfterPid: name });
+      const r = await runScan2(standInWithHelper(name, `DevTools listening on ws://127.0.0.1:${String(port)}/devtools/browser/x`, false), ["--start-timeout-ms", "20000", "--only", "/"], { killAfterPid: name });
       expect(r.signal).toBe("SIGKILL");
       const pid = pidOf(name), helper = helperPidOf(name), profile = profileOf(name)!;
       // Positive control: the scan had started its Chrome and the helper (both pids recorded), and given them a profile.
@@ -244,7 +253,7 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
     const port = (server.address() as net.AddressInfo).port;
     try {
       const name = "chrome-kills-parent";
-      const r = await runScan2(standInWithHelper(name, `DevTools listening on ws://127.0.0.1:${port}/devtools/browser/x`, false, { killParent: true, flagInTitle: true }),
+      const r = await runScan2(standInWithHelper(name, `DevTools listening on ws://127.0.0.1:${String(port)}/devtools/browser/x`, false, { killParent: true, flagInTitle: true }),
         ["--start-timeout-ms", "20000", "--only", "/"]);
       expect(r.signal).toBe("SIGKILL");
       await until(() => existsSync(path.join(dir, `${name}.helper.pid`)), 5_000, "positive control: the helper started");
@@ -263,10 +272,10 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
     const port = (server.address() as net.AddressInfo).port;
     try {
       const name = "chrome-with-decoys";
-      const r = await runScan2(standInWithHelper(name, `DevTools listening on ws://127.0.0.1:${port}/devtools/browser/x`, false, { decoys: true }),
+      const r = await runScan2(standInWithHelper(name, `DevTools listening on ws://127.0.0.1:${String(port)}/devtools/browser/x`, false, { decoys: true }),
         ["--start-timeout-ms", "20000", "--only", "/"], { killAfterPid: name });
       expect(r.signal).toBe("SIGKILL");
-      const decoys = [1, 2].map((i) => Number(readFileSync(path.join(dir, `${name}.decoy${i}.pid`), "utf8").trim()));
+      const decoys = [1, 2].map((i) => Number(readFileSync(path.join(dir, `${name}.decoy${String(i)}.pid`), "utf8").trim()));
       expect(decoys.every((d) => d > 0), "positive control: both decoys started").toBe(true);
       await until(() => !alive(pidOf(name)) && !alive(helperPidOf(name)), 10_000, "Chrome and its exact-flag helper are reaped");
       expect(decoys.map(alive)).toEqual([true, true]);

@@ -90,10 +90,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const drift = compareToBaseline(counts, readBaseline(baselinePath(uiDir)));
   if (drift.raised.length > 0) {
     console.error("palette classes: refusing --update; the baseline can only shrink. Use a theme token instead of:");
-    for (const r of drift.raised) console.error(`  ${r.key}: ${r.count} (baseline allows ${r.allowed})`);
+    for (const r of drift.raised) console.error(`  ${r.key}: ${String(r.count)} (baseline allows ${String(r.allowed)})`);
     process.exit(1);
   }
   const sorted = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
   writeFileSync(baselinePath(uiDir), `${JSON.stringify(sorted, null, 2)}\n`);
-  console.log(`palette classes: baseline rewritten (${Object.keys(sorted).length} entries, ${drift.stale.length} lowered or removed)`);
+  console.log(`palette classes: baseline rewritten (${String(Object.keys(sorted).length)} entries, ${String(drift.stale.length)} lowered or removed)`);
 }

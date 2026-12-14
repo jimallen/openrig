@@ -70,7 +70,7 @@ export function useBundleInspect(): UseMutationResult<InspectResult, Error, Bund
       });
       const data = (await res.json()) as InspectResult & { error?: string };
       if (data.error) throw new Error(data.error);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
       return data;
     },
   });
@@ -85,7 +85,7 @@ export function useBundleInstall(): UseMutationResult<BundleInstallResult, Error
         body: JSON.stringify({ bundlePath, plan, autoApprove, targetRoot }),
       });
       const data = (await res.json()) as BundleInstallResult & { error?: string };
-      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${String(res.status)}`);
       return data;
     },
   });

@@ -83,7 +83,7 @@ describe("no amber text class except the ink (o9o.113)", () => {
 
   it("no source file uses the brand amber as a text colour", () => {
     const hits = files.flatMap((f) =>
-      readFileSync(f, "utf8").split("\n").flatMap((line, i) => (line.match(BARE) ? [`${path.relative(UI, f)}:${i + 1}`] : [])));
+      readFileSync(f, "utf8").split("\n").flatMap((line, i) => (line.match(BARE) ? [`${path.relative(UI, f)}:${String(i + 1)}`] : [])));
     expect(hits).toEqual([]);
   });
 
@@ -93,7 +93,7 @@ describe("no amber text class except the ink (o9o.113)", () => {
   it("no solid amber fill carries white text", () => {
     const hits = files.flatMap((f) =>
       readFileSync(f, "utf8").split("\n").flatMap((line, i) =>
-        SOLID_FILL.test(line) && /(?<![\w-])(?:[a-z-]+:)*text-white(?![\w-])/.test(line) ? [`${path.relative(UI, f)}:${i + 1}`] : []));
+        SOLID_FILL.test(line) && /(?<![\w-])(?:[a-z-]+:)*text-white(?![\w-])/.test(line) ? [`${path.relative(UI, f)}:${String(i + 1)}`] : []));
     expect(hits).toEqual([]);
   });
 

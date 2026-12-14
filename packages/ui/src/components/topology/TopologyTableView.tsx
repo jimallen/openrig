@@ -49,7 +49,7 @@ import type { JSX } from "react";
 
 async function fetchNodeInventory(rigId: string, hostId: string): Promise<NodeInventoryEntry[]> {
   const res = await fetch(withHostParam(`/api/rigs/${encodeURIComponent(rigId)}/nodes`, hostId));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as NodeInventoryEntry[];
 }
 
@@ -114,20 +114,20 @@ StatusCell.displayName = "StatusCell";
  *  row's context-usage payload didn't change. */
 const ContextCell = memo(function ContextCell({ row }: { row: AgentRow }) {
   const usage = row.contextUsage;
-  const known = usage?.availability === "known" && typeof usage.usedPercentage === "number";
+  const percentage = usage?.availability === "known" && typeof usage.usedPercentage === "number" ? usage.usedPercentage : null;
   return (
     <span
       data-testid={`topology-table-context-${row.logicalId}`}
       className={`font-mono text-xs font-bold ${contextUsageTextClass(usage?.usedPercentage, usage?.fresh, usage?.availability)}`}
       title={
-        known
+        percentage !== null
           ? usage?.fresh === false
             ? "Context usage (stale sample)"
             : "Context usage (fresh)"
           : "Context sample unavailable"
       }
     >
-      {known ? `${usage.usedPercentage}%` : "--"}
+      {percentage !== null ? `${String(percentage)}%` : "--"}
     </span>
   );
 }, (prev, next) => {

@@ -94,7 +94,7 @@ describe("S06 installed presentation contracts", () => {
     expect(snap.config).toBeNull();
     expect(snap.configError).toMatch(reason);
     const body = renderScreen(view.get(), snap, { cols: 80, rows: 24 }).lines.join("\n");
-    expect(body).toContain(`HTTP ${status}`);
+    expect(body).toContain(`HTTP ${String(status)}`);
     expect(body).not.toMatch(/older daemon|synthetic-secret/);
   });
 

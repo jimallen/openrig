@@ -95,7 +95,7 @@ export interface WorkflowTrace {
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   await throwIfSavedRowUnreadable(res);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as T;
 }
 

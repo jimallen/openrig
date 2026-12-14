@@ -91,7 +91,7 @@ function ScrollingTopoLinesBackground() {
       const w2 = Math.sin(cycle(x, 5, i * 0.5)) * 9;
       const w3 = Math.sin(cycle(x, 3, i * 0.18)) * 14;
       const dy = w1 + w2 + w3;
-      path += ` L ${x} ${(baseY + dy).toFixed(2)}`;
+      path += ` L ${String(x)} ${(baseY + dy).toFixed(2)}`;
     }
     lines.push(path);
   }
@@ -106,7 +106,7 @@ function ScrollingTopoLinesBackground() {
       <svg
         className="absolute top-0 left-0 h-full vellum-scroll-x"
         style={{ width: "200%" }}
-        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+        viewBox={`0 0 ${String(VIEW_W)} ${String(VIEW_H)}`}
         preserveAspectRatio="xMidYMid slice"
       >
         {lines.map((d, idx) => (
@@ -182,7 +182,7 @@ function TopoLinesBackground() {
     >
       <svg
         className="w-full h-full"
-        viewBox={`0 0 ${viewBoxW} ${viewBoxH}`}
+        viewBox={`0 0 ${String(viewBoxW)} ${String(viewBoxH)}`}
         preserveAspectRatio="xMidYMid slice"
       >
         {lines.map((d, i) => (
@@ -467,7 +467,7 @@ function IsoSvg({ type }: { type: IsoShapeType }) {
         <svg className="w-full h-full text-on-surface" viewBox="0 0 60 60" fill="currentColor">
           {Array.from({ length: 6 }).map((_, r) =>
             Array.from({ length: 6 }).map((_, c) => (
-              <circle key={`${r}-${c}`} cx={10 + c * 8} cy={10 + r * 8} r="1.4" />
+              <circle key={`${String(r)}-${String(c)}`} cx={10 + c * 8} cy={10 + r * 8} r="1.4" />
             ))
           )}
         </svg>

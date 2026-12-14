@@ -29,7 +29,7 @@ export async function fetchNodePreview(
   logicalId: string,
   lines: number,
 ): Promise<NodePreviewResponse | NodePreviewUnavailable> {
-  const url = `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(logicalId)}/preview?lines=${lines}`;
+  const url = `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(logicalId)}/preview?lines=${String(lines)}`;
   const res = await fetch(url);
   if (res.status === 403) return { unavailable: true, reason: OUTSIDE_TAILNET_REASON, hint: OUTSIDE_TAILNET };
   // 404 from a daemon without the route OR with no such node → unavailable.
@@ -49,7 +49,7 @@ export async function fetchNodePreview(
     const body = await res.json().catch(() => ({})) as { error?: string; hint?: string };
     return { unavailable: true, reason: body.error ?? "preview_unavailable", hint: body.hint };
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as NodePreviewResponse;
 }
 
@@ -93,7 +93,7 @@ export async function fetchSessionPreview(
   sessionName: string,
   lines: number,
 ): Promise<NodePreviewResponse | NodePreviewUnavailable> {
-  const url = `/api/sessions/${encodeURIComponent(sessionName)}/preview?lines=${lines}`;
+  const url = `/api/sessions/${encodeURIComponent(sessionName)}/preview?lines=${String(lines)}`;
   const res = await fetch(url);
   if (res.status === 403) return { unavailable: true, reason: OUTSIDE_TAILNET_REASON, hint: OUTSIDE_TAILNET };
   if (res.status === 404) {
@@ -104,7 +104,7 @@ export async function fetchSessionPreview(
     const body = await res.json().catch(() => ({})) as { error?: string; hint?: string };
     return { unavailable: true, reason: body.error ?? "preview_unavailable", hint: body.hint };
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as NodePreviewResponse;
 }
 

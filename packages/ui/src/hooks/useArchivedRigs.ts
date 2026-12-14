@@ -9,7 +9,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 // stream-items archived precedent: a dedicated archived-only read.
 async function fetchArchived(): Promise<RigSummary[]> {
   const res = await fetch("/api/rigs/summary?archived=only");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as RigSummary[];
 }
 

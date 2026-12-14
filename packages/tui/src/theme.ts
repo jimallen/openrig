@@ -83,13 +83,13 @@ export function createStyle(mode: ColorMode = detectColorMode()): Style {
     if (opts?.blink) parts.push("5");
     if (opts?.inverse) parts.push("7");
     const [rgb, x256, basic] = PALETTE[token];
-    if (mode === "truecolor") parts.push(`38;2;${rgb[0]};${rgb[1]};${rgb[2]}`);
-    else if (mode === "256") parts.push(`38;5;${x256}`);
+    if (mode === "truecolor") parts.push(`38;2;${String(rgb[0])};${String(rgb[1])};${String(rgb[2])}`);
+    else if (mode === "256") parts.push(`38;5;${String(x256)}`);
     else parts.push(String(basic));
     if (opts?.bg) {
       const [brgb, b256, bBasic] = PALETTE[opts.bg];
-      if (mode === "truecolor") parts.push(`48;2;${brgb[0]};${brgb[1]};${brgb[2]}`);
-      else if (mode === "256") parts.push(`48;5;${b256}`);
+      if (mode === "truecolor") parts.push(`48;2;${String(brgb[0])};${String(brgb[1])};${String(brgb[2])}`);
+      else if (mode === "256") parts.push(`48;5;${String(b256)}`);
       // 16-color: fg code + 10 = the matching bg code (30-37→40-47, 90-97→100-107)
       else parts.push(String(bBasic + 10));
     }

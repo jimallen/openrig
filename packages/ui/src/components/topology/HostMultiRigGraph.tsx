@@ -64,7 +64,7 @@ interface GraphData {
 
 async function fetchGraph(rigId: string, hostId: string): Promise<GraphData> {
   const res = await fetch(withHostParam(`/api/rigs/${encodeURIComponent(rigId)}/graph`, hostId));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as GraphData;
 }
 

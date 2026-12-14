@@ -139,7 +139,7 @@ describe("hatchet mainline in the SHIPPED content pane (frame-01 visual contract
     const ESC = "\x1b";
     expect(joined).toMatch(new RegExp(`${ESC}\\[38;2;111;168;255m[^${ESC}]*─`)); // G2 blue delegates run
     expect(joined).toMatch(new RegExp(`${ESC}\\[38;2;244;190;92m[^${ESC}]*[─│┘└▴]`)); // G2 amber escalate run
-    styled.forEach((line, i) => expect(stripAnsi(line), `line ${i}`).toBe(screen.lines[i]));
+    styled.forEach((line, i) => expect(stripAnsi(line), `line ${String(i)}`).toBe(screen.lines[i]));
   });
 });
 
@@ -286,7 +286,7 @@ describe("Phase-3 live-glyph honesty (the states the fleet GENUINELY serves)", (
         logicalId: "x", podNamespace: "p", runtime: "codex", model: null,
         status, nodeKind: "agent" as const, startupStatus: status === "stopped" ? null : null, contextUsedPercentage: null,
       }));
-      expect(g.glyph, `status=${status}`).not.toBe("●");
+      expect(g.glyph, `status=${String(status)}`).not.toBe("●");
     }
   });
 });
@@ -395,7 +395,7 @@ describe("R2 c47219f1 — offscreen nodes are neither keyboard-selectable nor ac
     for (const cols of [140, 80]) {
       const { screen } = screenAt(cols);
       for (const t of screen.contentTargets) {
-        expect(t.x1, `cols=${cols}: target ${JSON.stringify(t.action)} starts on-screen`).toBeLessThanOrEqual(cols);
+        expect(t.x1, `cols=${String(cols)}: target ${JSON.stringify(t.action)} starts on-screen`).toBeLessThanOrEqual(cols);
       }
     }
   });
@@ -410,9 +410,9 @@ describe("R2 c47219f1 — offscreen nodes are neither keyboard-selectable nor ac
       s.dispatch({ type: "content-select", index: last });
       const sel = renderScreen(s.get(), snap, { cols, rows: 34 });
       const markerRow = sel.lines.findIndex((l, i) => i > 1 && l.slice(31).includes("›"));
-      expect(markerRow, `cols=${cols}: a visible marker exists for the last selectable target`).toBeGreaterThan(0);
+      expect(markerRow, `cols=${String(cols)}: a visible marker exists for the last selectable target`).toBeGreaterThan(0);
       const styled = stylizeLines(sel, createStyle("truecolor"));
-      expect(styled[markerRow]!, `cols=${cols}: marker visible in truecolor`).toContain("›");
+      expect(styled[markerRow]!, `cols=${String(cols)}: marker visible in truecolor`).toContain("›");
       expect(stripAnsi(styled[markerRow]!)).toBe(sel.lines[markerRow]!);
       // Enter dispatches a real, visible-target action
       expect(sel.contentTargets[Math.min(last, sel.contentTargets.length - 1)]!.action).toBeDefined();
@@ -608,7 +608,7 @@ describe("ROUND-3 LOCKED SET (orch locked-scope GO; pins 02259adb/29a10b62)", ()
       const styled = stylizeLines(screen, createStyle("truecolor"));
       const idx = screen.lines.findIndex((l) => l.slice(31).includes("runtime:"));
       expect(idx, `runtime field row for ${agent}`).toBeGreaterThan(0);
-      styled.forEach((l, j) => expect(stripAnsi(l), `${agent} line ${j}`).toBe(screen.lines[j]));
+      styled.forEach((l, j) => expect(stripAnsi(l), `${agent} line ${String(j)}`).toBe(screen.lines[j]));
       return { plain: screen.lines[idx]!, styled: styled[idx]! };
     };
     const ESC = "\x1b";

@@ -12,7 +12,7 @@ export interface Snapshot {
 
 async function fetchSnapshots(rigId: string): Promise<Snapshot[]> {
   const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/snapshots`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as Snapshot[];
 }
 

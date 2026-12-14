@@ -45,7 +45,7 @@ async function fetchProgressTree(): Promise<ProgressTreeResult | ProgressUnavail
     const body = (await res.json().catch(() => ({}))) as Partial<ProgressUnavailable> & { error?: string; hint?: string };
     return { unavailable: true, error: body.error ?? "progress_indexer_unavailable", hint: body.hint };
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as ProgressTreeResult;
 }
 

@@ -40,7 +40,7 @@ it.each([[140, 42], [80, 24]])("first-visit navigation keeps scope-labelled prio
 
 it("a 24-rig landing fetches names only; a selected rig never reads unrelated inventory, missions or reviews", async () => {
   const calls: string[] = [];
-  const rigs = Array.from({ length: 24 }, (_, n) => ({ id: `r${n}`, name: `rig${n}`, lifecycleState: "running" }));
+  const rigs = Array.from({ length: 24 }, (_, n) => ({ id: `r${String(n)}`, name: `rig${String(n)}`, lifecycleState: "running" }));
   const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (input => {
     const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url); calls.push(u.pathname + u.search);
     if (u.pathname === "/healthz") return Promise.resolve(Response.json({ selfHostId: "fixture" }));
@@ -89,7 +89,7 @@ it("terminal names never wait for all-rig liveness or any provider preview", asy
     const raw = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     calls.push(raw);
     if (raw !== "http://fixture/api/terminal/views") return Promise.reject(new Error("Expensive read before selection"));
-    return Promise.resolve(Response.json({ saved: [{ id: "watch", name: "Build watch", members: [{ seat: "owner@build" }] }], rigs: Array.from({ length: 24 }, (_, n) => `rig${n}`) }));
+    return Promise.resolve(Response.json({ saved: [{ id: "watch", name: "Build watch", members: [{ seat: "owner@build" }] }], rigs: Array.from({ length: 24 }, (_, n) => `rig${String(n)}`) }));
   }) });
   const state = { ...createViewState({ instanceId: "names" }).get(), section: "terminals" };
   const snap = await hydrateSnapshot(client, undefined, null, null, null, state);

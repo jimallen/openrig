@@ -41,7 +41,7 @@ describe("stylize invariant: strip(styled) === plain, every view, every mode", (
         const styled = stylizeLines(screen, style);
         expect(styled.length, name).toBe(screen.lines.length);
         for (let i = 0; i < styled.length; i++) {
-          expect(stripAnsi(styled[i]!), `${name} line ${i + 1} (${mode})`).toBe(screen.lines[i]!);
+          expect(stripAnsi(styled[i]!), `${name} line ${String(i + 1)} (${mode})`).toBe(screen.lines[i]!);
         }
       }
     });

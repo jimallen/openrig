@@ -38,7 +38,7 @@ async function query(sockPath: string, line: string): Promise<SocketReply> {
 let n = 0;
 async function withSocket(snapshot: FleetSnapshot, load: LoadState | null, run: (q: (line: string) => Promise<SocketReply>, mutations: () => number, view: ReturnType<typeof createViewState>, qBytes: (line: string) => Promise<Buffer>) => Promise<void>, instanceId = "o9o172") {
   const view = createViewState({ instanceId, getSnapshot: () => snapshot });
-  const sockPath = path.join(os.tmpdir(), `t-o9o172-${process.pid}-${n++}.sock`);
+  const sockPath = path.join(os.tmpdir(), `t-o9o172-${String(process.pid)}-${String(n++)}.sock`);
   let mutated = 0;
   const sock = await createControlSocket({ socketPath: sockPath, view, onMutation: () => { mutated++; }, observeView: () => ({ snapshot, load }) });
   try { await run((line) => query(sockPath, line), () => mutated, view, (line) => queryBytes(sockPath, line)); } finally { await sock.close(); }
@@ -95,7 +95,7 @@ describe("the socket 'view' query (o9o.172)", () => {
 
   it("a TUI started without the snapshot port answers ok:false, and still never mutates", async () => {
     const view = createViewState({ instanceId: "o9o172-noport", getSnapshot: () => demoSnapshot() });
-    const sockPath = path.join(os.tmpdir(), `t-o9o172-noport-${process.pid}.sock`);
+    const sockPath = path.join(os.tmpdir(), `t-o9o172-noport-${String(process.pid)}.sock`);
     let mutated = 0;
     const sock = await createControlSocket({ socketPath: sockPath, view, onMutation: () => { mutated++; } });
     try {
@@ -118,7 +118,7 @@ describe("the socket 'view' query (o9o.172)", () => {
   // verify-qa2 review: EVERY variable-length field is bounded: each list AND each string, and truncated says when anything was cut.
   it("hostsDown is capped (100) and says truncated", async () => {
     const snapshot = demoSnapshot();
-    snapshot.hostsDown = Array.from({ length: 10_000 }, (_v, i) => ({ hostId: `host-${i}`, status: "unreachable" }));
+    snapshot.hostsDown = Array.from({ length: 10_000 }, (_v, i) => ({ hostId: `host-${String(i)}`, status: "unreachable" }));
     await withSocket(snapshot, null, async (q) => {
       const view = (await q("view")).view as { hostsDown: string[]; truncated: boolean };
       expect(view.hostsDown).toHaveLength(100);
@@ -155,7 +155,7 @@ describe("the socket 'view' query (o9o.172)", () => {
     const snapshot = demoSnapshot();
     const big = unit.repeat(5000);
     const agent = { ...snapshot.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!, name: big, session: big, status: big };
-    snapshot.hosts = [{ ...snapshot.hosts[0]!, name: big, rigs: Array.from({ length: 600 }, (_v, i) => ({ ...snapshot.hosts[0]!.rigs[0]!, id: big, name: `${i}${big}`,
+    snapshot.hosts = [{ ...snapshot.hosts[0]!, name: big, rigs: Array.from({ length: 600 }, (_v, i) => ({ ...snapshot.hosts[0]!.rigs[0]!, id: big, name: `${String(i)}${big}`,
       inventoryNotLoaded: false, inventoryUnavailable: false,
       pods: [{ ...snapshot.hosts[0]!.rigs[0]!.pods[0]!, agents: Array.from({ length: 300 }, () => agent) }] })) }];
     snapshot.hostsDown = Array.from({ length: 500 }, () => ({ hostId: big, status: "unreachable" }));
@@ -178,7 +178,7 @@ describe("the socket 'view' query (o9o.172)", () => {
     const snapshot = demoSnapshot();
     const big = "\u6f22".repeat(5000);
     const agent = { ...snapshot.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!, name: big, session: big, status: big };
-    snapshot.hosts = [{ ...snapshot.hosts[0]!, name: big, rigs: Array.from({ length: 600 }, (_v, i) => ({ ...snapshot.hosts[0]!.rigs[0]!, id: big, name: `${i}${big}`,
+    snapshot.hosts = [{ ...snapshot.hosts[0]!, name: big, rigs: Array.from({ length: 600 }, (_v, i) => ({ ...snapshot.hosts[0]!.rigs[0]!, id: big, name: `${String(i)}${big}`,
       inventoryNotLoaded: false, inventoryUnavailable: false,
       pods: [{ ...snapshot.hosts[0]!.rigs[0]!.pods[0]!, agents: Array.from({ length: 300 }, () => agent) }] })) }];
     snapshot.hostsDown = Array.from({ length: 500 }, () => ({ hostId: big, status: "unreachable" }));
@@ -196,7 +196,7 @@ describe("the socket 'view' query (o9o.172)", () => {
 
   it("an over-long instance id is refused, naming the limit: the 1,100,000-character id verify-qa2 measured", () => {
     expect(() => createViewState({ instanceId: "i".repeat(1_100_000), getSnapshot: () => demoSnapshot() }))
-      .toThrow(`the instance id is 1100000 bytes; the limit is ${ID_LIMIT} bytes (UTF-8)`);
+      .toThrow(`the instance id is 1100000 bytes; the limit is ${String(ID_LIMIT)} bytes (UTF-8)`);
   });
 
   it("the id limit is in UTF-8 bytes, inclusive: 128 bytes start, 129 are refused, whatever the characters", () => {
@@ -204,14 +204,14 @@ describe("the socket 'view' query (o9o.172)", () => {
     const refused = ["i".repeat(ID_LIMIT + 1), "\u6f22".repeat(43), "\ud83d\ude00".repeat(32) + "i"];
     for (const instanceId of [...accepted, ...refused]) expect(Buffer.byteLength(instanceId, "utf8")).toBe(accepted.includes(instanceId) ? ID_LIMIT : ID_LIMIT + 1);
     for (const instanceId of accepted) expect(createViewState({ instanceId, getSnapshot: () => demoSnapshot() }).instanceId).toBe(instanceId);
-    for (const instanceId of refused) expect(() => createViewState({ instanceId, getSnapshot: () => demoSnapshot() }), JSON.stringify(instanceId)).toThrow(`the limit is ${ID_LIMIT} bytes`);
+    for (const instanceId of refused) expect(() => createViewState({ instanceId, getSnapshot: () => demoSnapshot() }), JSON.stringify(instanceId)).toThrow(`the limit is ${String(ID_LIMIT)} bytes`);
   });
 
   it("the control socket refuses a view store with an over-long id before it binds", async () => {
     const view = { ...createViewState({ instanceId: "o9o172", getSnapshot: () => demoSnapshot() }), instanceId: "i".repeat(1_100_000) };
-    const sockPath = path.join(os.tmpdir(), `t-o9o172-${process.pid}-${n++}.sock`);
+    const sockPath = path.join(os.tmpdir(), `t-o9o172-${String(process.pid)}-${String(n++)}.sock`);
     await expect(createControlSocket({ socketPath: sockPath, view, observeView: () => ({ snapshot: demoSnapshot(), load: null }) }))
-      .rejects.toThrow(`the limit is ${ID_LIMIT} bytes`);
+      .rejects.toThrow(`the limit is ${String(ID_LIMIT)} bytes`);
     expect(fs.existsSync(sockPath)).toBe(false);
   });
 
@@ -250,7 +250,7 @@ describe("the socket 'view' query (o9o.172)", () => {
       const stop = setTimeout(() => child.kill("SIGTERM"), 10_000);
       const code = await new Promise<number | null>((resolve) => child.on("exit", (c) => resolve(c))).finally(() => clearTimeout(stop));
       expect(code).toBe(1);
-      expect(stderr).toContain(`the instance id is ${ID_LIMIT + 1} bytes; the limit is ${ID_LIMIT} bytes (UTF-8)`);
+      expect(stderr).toContain(`the instance id is ${String(ID_LIMIT + 1)} bytes; the limit is ${String(ID_LIMIT)} bytes (UTF-8)`);
       expect(fs.existsSync(socketPath)).toBe(false);
       // The CLI child outlives a TUI that exits right after starting it, so give it time to leave its mark before reading.
       await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -273,7 +273,7 @@ describe("the socket 'view' query (o9o.172)", () => {
     const cjk = "\u6f22".repeat(5000);
     const template = snapshot.hosts[0]!.rigs[0]!;
     const agent = { ...template.pods[0]!.agents[0]!, name: cjk, session: cjk, status: cjk };
-    snapshot.hosts = [{ ...snapshot.hosts[0]!, rigs: Array.from({ length: 40 }, (_v, i) => ({ ...template, name: `rig-${i}`, inventoryNotLoaded: false, inventoryUnavailable: false,
+    snapshot.hosts = [{ ...snapshot.hosts[0]!, rigs: Array.from({ length: 40 }, (_v, i) => ({ ...template, name: `rig-${String(i)}`, inventoryNotLoaded: false, inventoryUnavailable: false,
       pods: [{ ...template.pods[0]!, agents: Array.from({ length: 50 }, () => agent) }] })) }];
     snapshot.hostsDown = [];
     await withSocket(snapshot, null, async (_q, _m, _v, qBytes) => {
@@ -281,7 +281,7 @@ describe("the socket 'view' query (o9o.172)", () => {
       expect(line.length).toBeLessThanOrEqual(REPLY_BOUND);
       const view = (JSON.parse(line.toString("utf8")) as { view: { rigs: { name: string; agentCount: number; agents: unknown[] }[]; truncated: boolean } }).view;
       expect(view.truncated).toBe(true);
-      expect(view.rigs.map((r) => r.name)).toEqual(Array.from({ length: 40 }, (_v, i) => `rig-${i}`));
+      expect(view.rigs.map((r) => r.name)).toEqual(Array.from({ length: 40 }, (_v, i) => `rig-${String(i)}`));
       expect(view.rigs.every((r) => r.agentCount === 50)).toBe(true);
       expect(view.rigs.reduce((n, r) => n + r.agents.length, 0)).toBeLessThan(2000);
       // Cut from the last rig back: the first rig keeps its whole capped list.
@@ -313,7 +313,7 @@ describe("the socket 'view' query (o9o.172)", () => {
     const snapshot = demoSnapshot();
     const host = snapshot.hosts[0]!;
     const template = host.rigs[0]!;
-    host.rigs = Array.from({ length: 600 }, (_v, i) => ({ ...template, name: `rig-${i}`, pods: [] }));
+    host.rigs = Array.from({ length: 600 }, (_v, i) => ({ ...template, name: `rig-${String(i)}`, pods: [] }));
     await withSocket(snapshot, null, async (q) => {
       const view = (await q("view")).view as { rigs: unknown[]; truncated: boolean; counts: { rigs: number } };
       expect(view.rigs).toHaveLength(500);
@@ -326,7 +326,7 @@ describe("the socket 'view' query (o9o.172)", () => {
   // snapshot with pods [] and the digest said agentCount 0. "Not read" must never read as "no agents".
   it("a rig whose seats the TUI has not read (or could not read) has agentCount null and says which, never 0", async () => {
     const snapshot = demoSnapshot();
-    const [read, notLoaded, unavailable] = [0, 1, 2].map((i) => ({ ...snapshot.hosts[0]!.rigs[0]!, name: `r${i}` }));
+    const [read, notLoaded, unavailable] = [0, 1, 2].map((i) => ({ ...snapshot.hosts[0]!.rigs[0]!, name: `r${String(i)}` }));
     snapshot.hosts[0]!.rigs = [read!, { ...notLoaded!, pods: [], inventoryNotLoaded: true }, { ...unavailable!, pods: [], inventoryUnavailable: true }];
     await withSocket(snapshot, null, async (q) => {
       const view = (await q("view")).view as { rigs: { name: string; inventory: string; agentCount: number | null }[] };

@@ -39,10 +39,10 @@ export function referenceLines(text: string, origin: FileTarget): ContentLine[] 
   const links: ContentLine[] = [];
   const seen: Set<string> = new Set();
   for (const match of text.matchAll(/\[([^\]\n]+)\]\(<?([^\s)>]+)>?(?:\s+"[^"\n]*")?\)/g)) {
-    const href = match[2]!;
+    const [, label = "", href = ""] = match;
     if (seen.has(href)) continue;
     seen.add(href);
-    links.push(listItem(`${match[1]} · ${/^https?:/i.test(href) ? "external URL" : href}`, referenceAction(origin, href)));
+    links.push(listItem(`${label} · ${/^https?:/i.test(href) ? "external URL" : href}`, referenceAction(origin, href)));
   }
   return links;
 }
@@ -61,7 +61,7 @@ export function fileLines(result: FileReadResult | null | undefined, target: Fil
   lines.push(fieldLine({ label: "source", value: result.absolutePath }),
     { text: `Read from disk · modified ${result.mtime}` },
     { text: `${count(result.totalBytes, "byte")} · SHA-256 ${result.contentHash}` },
-    { text: result.truncated ? `TRUNCATED at ${result.truncatedAtBytes} ${noun(result.truncatedAtBytes ?? 0, "byte")} of ${result.totalBytes}; incomplete content.` : "Complete file read · refresh reads disk again" });
+    { text: result.truncated ? `TRUNCATED at ${String(result.truncatedAtBytes ?? "unknown")} ${noun(result.truncatedAtBytes ?? 0, "byte")} of ${String(result.totalBytes)}; incomplete content.` : "Complete file read · refresh reads disk again" });
   if (result.binary || result.content.includes("\0")) return wrapDetailLines([...lines, { text: "Binary / non-UTF-8 file; text is not displayed." }], width);
   const sourceRows = result.content.split(/\r\n|\r|\n/);
   let start = 0;
@@ -84,10 +84,10 @@ export function fileLines(result: FileReadResult | null | undefined, target: Fil
       if (!heading) return false;
       const slug = headingSlug(heading[1]!);
       const n = slugs.get(slug) ?? 0; slugs.set(slug, n + 1);
-      return (n ? `${slug}-${n}` : slug) === target.anchor;
+      return (n ? `${slug}-${String(n)}` : slug) === target.anchor;
     });
     if (found < 0) lines.push({ text: `Heading not found: #${target.anchor}${result.truncated ? " in the returned prefix" : ""}; showing from start.` });
-    else { start = found; lines.push({ text: `Showing from #${target.anchor} · source line ${start + 1}` }); }
+    else { start = found; lines.push({ text: `Showing from #${target.anchor} · source line ${String(start + 1)}` }); }
     lines.push(listItem("Read from start", { type: "file-open", target: { root: target.root, path: target.path } }));
   }
   const origin = { ...target, path: result.resolvedPath ?? result.path };

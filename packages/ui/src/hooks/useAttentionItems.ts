@@ -69,13 +69,13 @@ async function fetchAttentionItems(limit?: number): Promise<AttentionQueueItem[]
   const params = new URLSearchParams({ attention: "1" });
   if (limit !== undefined) params.set("limit", String(limit));
   const res = await fetch(`/api/queue/list?${params.toString()}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return (await res.json()) as AttentionQueueItem[];
 }
 
 async function fetchAggregatedAttention(limit?: number): Promise<AttentionData> {
   const res = await fetch("/api/queue/attention-aggregate");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   const payload = (await res.json()) as Partial<AttentionData>;
   const items = Array.isArray(payload.items) ? payload.items : [];
   return {

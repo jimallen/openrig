@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 function shortSockPath(): string {
-  return path.join(os.tmpdir(), `tui-t-${process.pid}-${Math.floor(Math.random() * 1e6)}.sock`);
+  return path.join(os.tmpdir(), `tui-t-${String(process.pid)}-${String(Math.floor(Math.random() * 1e6))}.sock`);
 }
 
 function ask(sockPath: string, lines: string[]): Promise<string[]> {

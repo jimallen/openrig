@@ -4,7 +4,7 @@
 export function at<T>(items: ArrayLike<T>, index: number): T {
   const item = items[index];
   if (item === undefined) {
-    throw new Error(`expected an element at index ${index}, but the collection has ${items.length}`);
+    throw new Error(`expected an element at index ${String(index)}, but the collection has ${String(items.length)}`);
   }
   return item;
 }

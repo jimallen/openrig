@@ -106,7 +106,7 @@ export function startupLines(s: StartupState, timeZone?: string): { text: string
   if (s.busy) return [...lines, { text: "Working… repeated input will not start another operation." }, { text: "Esc Back / skip · q Quit; an accepted operation continues." }];
   if (s.page === "down") lines.push(button("Enter / s  Start daemon; choose seats next", "s"));
   if (s.page === "rigs") {
-    s.rigs.forEach((r, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${r.name}${r.name === "kernel" ? " · recommended first" : ""}`, `select:${i}`)));
+    s.rigs.forEach((r, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${r.name}${r.name === "kernel" ? " · recommended first" : ""}`, `select:${String(i)}`)));
     if (!s.rigs.some((r) => r.name === "kernel")) lines.push(button("k  Set up kernel (operator recommended)", "k"));
     if (s.rigs.length) lines.push(button("Enter  Choose seats in selected rig", "enter"));
   }
@@ -117,11 +117,11 @@ export function startupLines(s: StartupState, timeZone?: string): { text: string
   }
   if (s.page === "seats" && s.rig) {
     lines.push({ text: `${s.rig.rigName} · choose one seat; unselected seats remain unchanged` });
-    s.rig.seats.forEach((seat, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${seat.logicalId} · ${seatStateWord(seat.observed.state)} · ${seat.hasHistory ? intendedActionWords(seat.intendedAction) : "new seat"}`, `select:${i}`)));
+    s.rig.seats.forEach((seat, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${seat.logicalId} · ${seatStateWord(seat.observed.state)} · ${seat.hasHistory ? intendedActionWords(seat.intendedAction) : "new seat"}`, `select:${String(i)}`)));
     if (s.rig.seats.some((seat) => seat.observed.state === "transport_unavailable")) lines.push(button("t  Start terminal service (no seats); then inspect recovery choices", "t"));
     const seat = s.rig.seats[s.selected];
     if (seat) {
-      lines.push({ text: "" }, { text: `${seat.logicalId} · ${seat.runtime} · model ${seat.model ?? "configured default"}` },
+      lines.push({ text: "" }, { text: `${seat.logicalId} · ${seat.runtime ?? "unknown"} · model ${seat.model ?? "configured default"}` },
         { text: seat.prerequisite ?? (seat.observed.state === "running" && seat.contextPending
           ? "This fresh conversation is waiting for its configured context. Press c to finish that delivery."
           : ["running", "attention_required", "unverified"].includes(seat.observed.state) ? seat.observed.detail : seat.reason ?? seat.observed.detail) },

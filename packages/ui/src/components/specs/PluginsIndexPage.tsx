@@ -20,7 +20,7 @@ export function PluginsIndexPage(): JSX.Element {
             Plugins
           </h1>
           <span data-testid="plugins-index-count" className="font-mono text-[10px] uppercase tracking-[0.12em] text-on-surface-variant">
-            {isLoading ? "loading" : `${sorted.length} ${sorted.length === 1 ? "plugin" : "plugins"}`}
+            {isLoading ? "loading" : `${String(sorted.length)} ${sorted.length === 1 ? "plugin" : "plugins"}`}
           </span>
         </div>
       </header>

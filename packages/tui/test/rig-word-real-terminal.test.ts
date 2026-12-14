@@ -2,7 +2,7 @@
 // whose every seat's launch is blocked is attention_required in the daemon. The TOPOLOGY home loads no rig's seats, so its Explorer
 // reads the neutral "(attention)", never "(needs you)"; the host view loads them, so the Explorer and the GRAPH read "blocked" and
 // each seat shows the ✕ blocked mark. Every seat is scripted (two that exit, one held short of ready), so no seat launches.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, assert, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
 import { canRunTuiHarness, RIG_UP_MS, startTuiHarness, STOP_MS, stopHarnesses, type TuiHarness } from "./helpers/tui-harness.js";
 
@@ -26,7 +26,7 @@ describe.skipIf(!canRunTuiHarness())("a rig whose every seat's launch is blocked
   afterEach(async () => { await stopHarnesses(started.splice(0)); }, (STOP_MS + 5_000) * MAX_LOAD_SCALE);
 
   for (const [cols, rows] of [[80, 24], [120, 40]] as const) {
-    it(`${cols}x${rows}: the TOPOLOGY home reads "attention", the host view "blocked", and every seat ✕ blocked`, async () => {
+    it(`${String(cols)}x${String(rows)}: the TOPOLOGY home reads "attention", the host view "blocked", and every seat ✕ blocked`, async () => {
       const h = await startTuiHarness({
         cols, rows, topology: "topo-tui-blocked",
         stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold", "dev.fine": "launch-exit" },
@@ -40,6 +40,7 @@ describe.skipIf(!canRunTuiHarness())("a rig whose every seat's launch is blocked
 
       const host = /⊕ (host-[0-9a-f]+)/.exec(home)?.[1];
       expect(host, "the private host's name in the Explorer").toBeDefined();
+      assert(host !== undefined, "the private host's name in the Explorer");
       command(h, `host ${host}`);
       const table = await h.waitForScreen(/✕ refused\b/, SCREEN_MS, "the host view's seat table");
       expect(rigWord(table), `the host view loads the rig's seats, so the Explorer reads what they say\n${table}`).toBe("blocked");

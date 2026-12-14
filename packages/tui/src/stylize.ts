@@ -93,10 +93,16 @@ function paintContent(text: string, s: Style): string {
   if (/\bNODE\b.*\bLABEL\b.*\bRUNTIME\b/.test(text)) return s.paint("accentBright", text, { bold: true });
   // detail vocabulary: section rule "  ── title ────"
   const rule = /^( {2})── (.+?) (─+)$/.exec(text);
-  if (rule) return `${rule[1]}${s.paint("chrome", "──")} ${s.paint("bright", rule[2]!, { bold: true })} ${s.paint("chrome", rule[3]!)}`;
+  if (rule) {
+    const [, indent = "", title = "", tail = ""] = rule;
+    return `${indent}${s.paint("chrome", "──")} ${s.paint("bright", title, { bold: true })} ${s.paint("chrome", tail)}`;
+  }
   // detail vocabulary: field row "  label:      value" → dim label, inline-painted value
   const field = /^( {2})([a-z][a-z0-9 -]{0,14}:)( +)(\S.*)$/.exec(text);
-  if (field) return `${field[1]}${s.paint("dim", field[2]!)}${field[3]}${paintInline(field[4]!, s)}`;
+  if (field) {
+    const [, indent = "", label = "", gap = "", value = ""] = field;
+    return `${indent}${s.paint("dim", label)}${gap}${paintInline(value, s)}`;
+  }
   if (/^(SPEC LIBRARY|NEEDS-YOU|agent spec |rig spec |agent |seats running spec )/.test(text.trimStart()) && !text.includes("│"))
     return paintTitleLine(text, s);
   if (/^\s*\/ filter/.test(text)) return s.paint("dim", text);
@@ -115,7 +121,8 @@ function paintTitleLine(text: string, s: Style): string {
   // headings: bright-bold the heading token, leave the rest to inline painting
   const m = /^(\s*)(SPEC LIBRARY|NEEDS-YOU|agent spec \S+|rig spec \S+|agent \S+|seats running spec "[^"]*")(.*)$/.exec(text);
   if (!m) return paintInline(text, s);
-  return `${m[1]}${s.paint("bright", m[2]!, { bold: true })}${paintInline(m[3] ?? "", s)}`;
+  const [, indent = "", heading = "", rest = ""] = m;
+  return `${indent}${s.paint("bright", heading, { bold: true })}${paintInline(rest, s)}`;
 }
 
 function paintRule(line: string, s: Style): string {

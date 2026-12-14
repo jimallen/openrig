@@ -61,7 +61,7 @@ it("80-column startup exposes utility keys and local text scrolls as logical row
   let screen = renderScreen(view.get(), emptySnapshot(), { cols: 80, rows: 24, startup: controller.state });
   expect(screen.lines.join("\n")).toContain("? Help · w Skip · L Local");
   controller.state.local = { request: { op: "read" }, selected: 0, scroll: 15, busy: false,
-    result: { content: Array.from({ length: 50 }, (_, i) => `source line ${i}`).join("\r\n"), absolutePath: "/fixture/SPEC.md", totalBytes: 100, mtime: "now", contentHash: "abc" } };
+    result: { content: Array.from({ length: 50 }, (_, i) => `source line ${String(i)}`).join("\r\n"), absolutePath: "/fixture/SPEC.md", totalBytes: 100, mtime: "now", contentHash: "abc" } };
   screen = renderScreen(view.get(), emptySnapshot(), { cols: 80, rows: 24, startup: controller.state });
   expect(screen.lines.join("\n")).toContain("source line 10");
   expect(screen.lines.every((line) => !line.includes("\r"))).toBe(true);

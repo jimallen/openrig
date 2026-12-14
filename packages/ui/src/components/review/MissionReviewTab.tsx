@@ -21,6 +21,7 @@ import {
   useSliceReview,
   type BoardSlot,
   type ComposedMissionReview,
+  type VerdictCell,
 } from "../../hooks/useReview.js";
 import { AgentsBandView } from "./AgentsBandView.js";
 import { VerifyLineageCard } from "./VerifyLineageCard.js";
@@ -38,7 +39,7 @@ const LANES = ["INTENT", "PLAN", "BUILD", "REVIEW", "LOCKED"] as const;
 const COLLAPSE_THRESHOLD = 12;
 const SURFACE_ACTOR = "human@host";
 
-const TONE_CLASS: Record<string, string> = {
+const TONE_CLASS: Record<VerdictCell["tone"], string> = {
   pass: "bg-emerald-100 text-emerald-900 border-emerald-300",
   fail: "bg-red-100 text-red-900 border-red-300",
   unknown: "bg-surface-variant text-on-surface-variant border-outline-variant",
@@ -233,7 +234,7 @@ function Board({ review }: { review: ComposedMissionReview }) {
           onClick={() => setShowAll((v) => !v)}
           className="font-mono text-[10px] underline text-on-surface-variant"
         >
-          {showAll ? "collapse to attention-worthy" : `show all ${review.board.length} slices`}
+          {showAll ? "collapse to attention-worthy" : `show all ${String(review.board.length)} slices`}
         </button>
       ) : null}
     </section>

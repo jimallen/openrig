@@ -137,7 +137,7 @@ describe("crashMessage: the router's error screen is a failed scan, not the rout
 });
 
 const v = (id: string, impact: Violation["impact"], n: number): Violation =>
-  ({ id, impact, help: `help ${id}`, helpUrl: `https://example.invalid/${id}`, targets: Array.from({ length: n }, (_, i) => `#${id}-${i}`) });
+  ({ id, impact, help: `help ${id}`, helpUrl: `https://example.invalid/${id}`, targets: Array.from({ length: n }, (_, i) => `#${id}-${String(i)}`) });
 
 describe("summarizeByRule (o9o.130)", () => {
   const records: ScanRecord[] = [
@@ -151,7 +151,7 @@ describe("summarizeByRule (o9o.130)", () => {
     const rules = summarizeByRule(records);
     expect(rules.map((r) => r.id)).toEqual(["button-name", "color-contrast", "region"]);
     expect(rules.find((r) => r.id === "color-contrast")!.nodes).toBe(4);
-    expect(rules.find((r) => r.id === "color-contrast")!.hits.map((h) => `${h.surface}:${h.theme}:${h.nodes}`)).toEqual(["/:light:3", "/:dark:1"]);
+    expect(rules.find((r) => r.id === "color-contrast")!.hits.map((h) => `${h.surface}:${h.theme}:${String(h.nodes)}`)).toEqual(["/:light:3", "/:dark:1"]);
   });
 
   // The worse impact (moderate) is reported second, so keeping the first one would fail this row.

@@ -130,7 +130,7 @@ export function RigEnvPanel({ rigId, envData }: RigEnvPanelProps): JSX.Element {
           <div className="font-mono text-[8px] text-on-surface-variant uppercase tracking-wider mb-2">Health Gates</div>
           <div className="space-y-2">
             {waitFor.map((gate, index) => (
-              <div key={`${formatWaitTarget(gate.target)}-${index}`} className="space-y-1 font-mono text-[10px]">
+              <div key={`${formatWaitTarget(gate.target)}-${String(index)}`} className="space-y-1 font-mono text-[10px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-on-surface break-all">{formatWaitTarget(gate.target)}</span>
                   <span className={

@@ -146,15 +146,15 @@ describe("unchanged rig up invocation and terminal handoff", () => {
     let notice = "";
     await runSpecLaunch({ command: { executable: "rig", args: ["up"], env: {} },
       run: () => { events.push("CLI: partially_restored; one seat failed"); return Promise.resolve(code); },
-      terminal: { write: s => { events.push(s); }, setRawMode: on => { events.push(`raw:${on}`); }, waitForEnter: () => { events.push("wait"); return Promise.resolve("enter"); } },
-      pauseInput: () => { events.push("pause"); }, resumeInput: () => { events.push("resume"); }, setSuspended: on => { events.push(`suspended:${on}`); },
+      terminal: { write: s => { events.push(s); }, setRawMode: on => { events.push(`raw:${String(on)}`); }, waitForEnter: () => { events.push("wait"); return Promise.resolve("enter"); } },
+      pauseInput: () => { events.push("pause"); }, resumeInput: () => { events.push("resume"); }, setSuspended: on => { events.push(`suspended:${String(on)}`); },
       isShuttingDown: () => false, notice: s => { notice = s; }, draw: () => { events.push("draw"); },
     });
     expect(events.indexOf("pause")).toBeLessThan(events.indexOf("CLI: partially_restored; one seat failed"));
     expect(events.indexOf("wait")).toBeLessThan(events.indexOf("raw:true"));
     expect(events.at(-1)).toBe("draw");
     expect(notice).not.toMatch(/success|launched/i);
-    expect(notice).toContain(code === null ? "signal" : `exited ${code}`);
+    expect(notice).toContain(code === null ? "signal" : `exited ${String(code)}`);
   });
 
   it("restores input after spawn error, names uncertainty, and never retries", async () => {
