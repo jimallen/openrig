@@ -4,7 +4,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { targetNode } from "../domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX } from "../domain/outbox-handler.js";
-import { admitCallerOutboxId, admitRemoteEnvelope, farSendFallback } from "../domain/seat-messaging/message-admission.js";
+import { admitCallerOutboxId, admitFarTarget, admitRemoteEnvelope, farSendFallback } from "../domain/seat-messaging/message-admission.js";
 import { crossHostMessageId, farSeatName, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
 import { mintMessageId } from "../domain/seat-messaging/ports.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
@@ -215,27 +215,19 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
         ...(body.urgent === true && far.takeUrgencyAcknowledgement(host, old.outboxId) ? { urgency: "urgent" as const } : {}),
         ...(old.farBindingMode ? { binding: old.farBindingMode } : {}) });
     }
-    const answer = await far.boundTarget(host, session);
-    if (answer.kind === "unavailable") return c.json({ ok: false, reason: "far_unreachable", error: `The destination host ${host} is not answering; the message was not accepted.` }, 503);
-    if (answer.kind === "no") return c.json({ ok: false, reason: "far_target_unavailable", error: `The destination ${session} on ${host} has no uniquely bound, gated node; the message was not accepted.` }, 409);
-    if (answer.kind === "legacy") {
-      const capability = await far.capability(host);
-      if (capability === "unknown") return c.json({ ok: false, reason: "far_unreachable", error: `The destination host ${host} is not answering; the message was not accepted.` }, 503);
-      if (capability === "legacy") return legacy(`${host} has no accept route (far_unbound)`, true);
-    }
-    const legacyAnswer = answer.kind === "legacy" ? await far.seatAnswer(host, session) : null;
-    if (legacyAnswer?.kind === "unreachable") return c.json({ ok: false, reason: "far_unreachable", error: `The destination host ${host} is not answering; the message was not accepted.` }, 503);
-    if (legacyAnswer?.kind === "no") return legacy(`${session} on ${host} has no gate (far_unbound)`, true);
-    const remoteSeat = answer.kind === "bound" ? answer.seat : legacyAnswer?.kind === "takes" ? legacyAnswer.seat : session;
-    const seat = farSeatName(host, remoteSeat);
+    const farTarget = await admitFarTarget(host, session, far);
+    if (farTarget.kind === "unavailable") return c.json({ ok: false, reason: "far_unreachable", error: `The destination host ${host} is not answering; the message was not accepted.` }, 503);
+    if (farTarget.kind === "no_bound_target") return c.json({ ok: false, reason: "far_target_unavailable", error: `The destination ${session} on ${host} has no uniquely bound, gated node; the message was not accepted.` }, 409);
+    if (farTarget.kind === "legacy") return legacy(farTarget.reason, farTarget.unbound);
+    const seat = farSeatName(host, farTarget.seat);
     const id = typeof body.deliveryId === "string" ? body.deliveryId : mintMessageId();
     const accepted = handOff.accept({
       id: messageId(id), seat, body: text, sender: attributedSender, identityProvenance: sender ? "transport:v1" : "origin-unknown:v1", messageClass: "content", lane: 2,
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
       farRequestedSeat: session,
-      ...(answer.kind === "bound" ? { requireTargetNode: true } : {}),
-      ...(answer.kind === "legacy" ? { farBindingMode: "far_unbound" as const } : {}),
-    }, answer.kind === "bound" ? targetNode.node(answer.nodeId) : targetNode.noLocalNode());
+      ...(farTarget.kind === "bound" ? { requireTargetNode: true } : {}),
+      ...(farTarget.kind === "unbound" ? { farBindingMode: "far_unbound" as const } : {}),
+    }, farTarget.kind === "bound" ? targetNode.node(farTarget.nodeId) : targetNode.noLocalNode());
     if (accepted.kind === "conflict") return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
     if (accepted.kind === "ambiguous") return c.json({ ok: false, reason: "seat_identity_ambiguous", error: accepted.reason }, 409);
     const waitMs = typeof body.waitMs === "number" ? Math.min(Math.max(body.waitMs, 0), FAR_WAIT_MS) : FAR_WAIT_MS;
@@ -243,10 +235,10 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
     if (outcome === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: id, host }, 409);
     if (outcome === "unverifiable") return c.json({ outcome: "unverifiable", messageId: id, host });
     const urgency = body.urgent === true && far.takeUrgencyAcknowledgement(host, id) ? { urgency: "urgent" as const } : {};
-    if (outcome === "received") return c.json({ outcome: "received", messageId: id, host, ...urgency, ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
+    if (outcome === "received") return c.json({ outcome: "received", messageId: id, host, ...urgency, ...(farTarget.kind === "unbound" ? { binding: "far_unbound" } : {}) });
     return c.json({ outcome: c.get("seatMessages")?.headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host,
       ...urgency,
-      ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
+      ...(farTarget.kind === "unbound" ? { binding: "far_unbound" } : {}) });
   });
 
   return router;

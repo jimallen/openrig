@@ -5,6 +5,7 @@ import {
   admitCallerOutboxId,
   admitRemoteEnvelope,
   farSendFallback,
+  admitFarTarget,
 } from "../src/domain/seat-messaging/message-admission.js";
 
 describe("seat messaging admission", () => {
@@ -39,5 +40,23 @@ describe("seat messaging admission", () => {
     expect(farSendFallback({ pumpAvailable: false, textPumpable: true })).toBe("pump_off");
     expect(farSendFallback({ pumpAvailable: true, textPumpable: false })).toBe("text_unpumpable");
     expect(farSendFallback({ pumpAvailable: true, textPumpable: true })).toBeNull();
+  });
+
+  it("a legacy far daemon without acceptance keeps the at-most-once fallback", async () => {
+    const decision = await admitFarTarget("stu", "reader@rig", {
+      boundTarget: () => Promise.resolve({ kind: "legacy" }),
+      capability: () => Promise.resolve("legacy"),
+      seatAnswer: () => Promise.reject(new Error("must not probe a legacy daemon's seat")),
+    });
+    expect(decision).toEqual({ kind: "legacy", reason: "stu has no accept route (far_unbound)", unbound: true });
+  });
+
+  it("a capable far daemon with a legacy bound-target answer may take the seat without a node binding", async () => {
+    const decision = await admitFarTarget("stu", "reader@rig", {
+      boundTarget: () => Promise.resolve({ kind: "legacy" }),
+      capability: () => Promise.resolve("capable"),
+      seatAnswer: () => Promise.resolve({ kind: "takes", seat: "reader@rig" }),
+    });
+    expect(decision).toEqual({ kind: "unbound", seat: "reader@rig" });
   });
 });
