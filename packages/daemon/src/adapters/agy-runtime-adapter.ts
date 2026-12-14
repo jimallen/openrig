@@ -50,6 +50,7 @@ export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   readdir?(dirPath: string): string[];
   listFiles?(dirPath: string): string[];
   removeFile?(path: string): void;
+  removeEmptyDir?(path: string): boolean;
   realpath?(path: string): string;
   statMode?(path: string): number;
   chmod?(path: string, mode: number): void;
@@ -329,10 +330,9 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     }
     const explicitResolved = this.resolveExplicitSkillSources(sessionName, target?.nodeId);
     if (!explicitResolved.ok) return { ok: false, error: explicitResolved.error };
-    if (explicitResolved.sources.length > 0) {
-      const skillCheck = preflightAgyExplicitSkills(this.fs, this.stateRoot, seat, explicitResolved.sources);
-      if (!skillCheck.ok) return skillCheck;
-    }
+    // dlno.5 F1: an empty declaration still reconciles at launch, so its preflight (record readable, no withdrawn file a link) runs too.
+    const skillCheck = preflightAgyExplicitSkills(this.fs, this.stateRoot, seat, explicitResolved.sources);
+    if (!skillCheck.ok) return skillCheck;
     return { ok: true };
   }
 
@@ -398,9 +398,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       if (explicitResolved.warning) {
         console.error(`[openrig] agy skill_sources warning (${sessionName}): ${explicitResolved.warning}`);
       }
-      if (explicitResolved.sources.length > 0) {
-        projectAgyExplicitSkills(this.fs, this.stateRoot, paths, explicitResolved.sources);
-      }
+      // dlno.5 F1: reconcile on every launch, an empty declaration included, so a withdrawn skill_sources skill leaves the seat.
+      projectAgyExplicitSkills(this.fs, this.stateRoot, paths, explicitResolved.sources);
       const leanResult = this.writeLeanSeatManifests(paths, perSeatHomeActive);
       if (!leanResult.ok) {
         return { ok: false, error: leanResult.error };

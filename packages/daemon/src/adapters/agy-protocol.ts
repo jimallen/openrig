@@ -2,6 +2,7 @@
 // manifest generators, launch command builder, sidecar parsers, and TUI readiness / attention classifiers.
 // Pure helpers (filesystem ops injected) so unit tests exercise every security boundary deterministically.
 
+import { createHash } from "node:crypto";
 import nodePath from "node:path";
 import type { GuardedReadOps } from "../domain/credential-file.js";
 import {
@@ -70,6 +71,9 @@ export interface AgySeatPaths {
   statusPath: string;
   launchPath: string;
   logPath: string;
+  /** Daemon-private record of every explicit skill file the projector wrote (<seatDir>/daemon/explicit-skills.json), OUTSIDE --add-dir:
+   *  the only list reconciliation may delete from (workspaces-dlno.5 F1, verify-sec round 2). */
+  explicitSkillsManifestPath: string;
 }
 
 export interface AgyLaunchState {
@@ -131,6 +135,7 @@ export function agySeatPaths(stateRoot: string, sessionName: string): AgySeatPat
     statusPath: nodePath.join(daemonDir, "status.json"),
     launchPath: nodePath.join(daemonDir, "launch.json"),
     logPath: nodePath.join(daemonDir, "agy.log"),
+    explicitSkillsManifestPath: nodePath.join(daemonDir, "explicit-skills.json"),
   };
 }
 
@@ -626,6 +631,8 @@ export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
   readFileBytes?(path: string): Uint8Array;
   readdir?(dirPath: string): string[];
   removeFile?(path: string): void;
+  /** rmdir of an EMPTY directory, never recursive: false when the directory still holds entries. */
+  removeEmptyDir?(path: string): boolean;
   realpath?(path: string): string;
   /** Descriptor-based O_NOFOLLOW|O_NONBLOCK reader required for explicit agy skill preflight and copy (nlink/size/identity checks). */
   guardedRead?: GuardedReadOps;
@@ -1195,18 +1202,190 @@ function collectValidatedAgySkillFiles(
   return files;
 }
 
+const AGY_EXPLICIT_SKILLS_MANIFEST_VERSION = 1;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/** One file the projector wrote: its path under `<seatDir>/workspace/.agents/skills/` ("<skill>/<relative path>") and the sha256 of
+ *  every byte content it wrote there that is not yet superseded. Only a file whose current bytes match one of them is still the
+ *  projector's: anything else (a persona or startup skill written over it) is left alone. */
+interface AgyExplicitSkillsManifestEntry {
+  readonly path: string;
+  readonly sha256: readonly string[];
+}
+
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function managedSkillKey(skillName: string, relativePath: string): string {
+  return [skillName, ...relativePath.split(nodePath.sep)].join("/");
+}
+
+/** The absolute target of a manifest path, refusing any path the projector could not have written (each segment a safe name). */
+function managedSkillTarget(seat: AgySeatPaths, key: string): string {
+  const parts = key.split("/");
+  if (parts.length < 2 || !parts.every((part) => isSafeAgySkillName(part))) {
+    throw new Error(`Refused: explicit agy skills manifest "${seat.explicitSkillsManifestPath}" names an unsafe path "${key}"`);
+  }
+  return nodePath.join(seat.skillsDir, ...parts);
+}
+
+function parseAgyExplicitSkillsManifest(raw: string, manifestPath: string): AgyExplicitSkillsManifestEntry[] {
+  const invalid = (why: string): Error =>
+    new Error(`Refused: explicit agy skills manifest "${manifestPath}" is invalid (${why}); remove it only after checking the seat's skills`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`Refused: explicit agy skills manifest "${manifestPath}" is not valid JSON (${err instanceof Error ? err.message : String(err)})`, { cause: err });
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw invalid("not an object");
+  const obj = parsed as Record<string, unknown>;
+  if (obj["version"] !== AGY_EXPLICIT_SKILLS_MANIFEST_VERSION) throw invalid("unknown version");
+  const files = obj["files"];
+  if (!Array.isArray(files)) throw invalid("files is not a list");
+  const entries: AgyExplicitSkillsManifestEntry[] = [];
+  for (const item of files as unknown[]) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw invalid("an entry is not an object");
+    const entry = item as Record<string, unknown>;
+    const path = entry["path"];
+    const hashes = entry["sha256"];
+    if (typeof path !== "string") throw invalid("an entry has no path");
+    if (!Array.isArray(hashes) || hashes.length === 0 || !hashes.every((h) => typeof h === "string" && SHA256_HEX.test(h))) {
+      throw invalid(`entry "${path}" has no sha256 list`);
+    }
+    entries.push({ path, sha256: hashes as string[] });
+  }
+  return entries;
+}
+
+/** Read the projector's own record without following a link: a missing manifest is an empty record; a link, a directory or
+ *  unparsable content refuses (fail closed) rather than guessing what the projector wrote. */
+function readAgyExplicitSkillsManifest(
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "readFile">,
+  stateRoot: string,
+  seat: AgySeatPaths,
+): AgyExplicitSkillsManifestEntry[] {
+  checkConfinedExistingDir(fsOps, stateRoot, seat.daemonDir);
+  const kind = fsOps.lstat!(seat.explicitSkillsManifestPath);
+  if (kind === null) return [];
+  if (kind !== "file") {
+    throw new Error(`Refused: explicit agy skills manifest "${seat.explicitSkillsManifestPath}" is a ${kind}, not a regular file`);
+  }
+  const entries = parseAgyExplicitSkillsManifest(fsOps.readFile(seat.explicitSkillsManifestPath), seat.explicitSkillsManifestPath);
+  for (const entry of entries) managedSkillTarget(seat, entry.path);
+  return entries;
+}
+
+interface StaleAgySkillFile {
+  readonly key: string;
+  readonly target: string;
+  readonly sha256: readonly string[];
+}
+
+/** Recorded files the current declaration no longer projects. Read-only: refuses (fail closed) when a recorded path, or any
+ *  directory above it inside the state root, is now a link or another non-file, so no delete ever goes through a link. */
+function planStaleAgySkillFiles(
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat">,
+  stateRoot: string,
+  seat: AgySeatPaths,
+  recorded: readonly AgyExplicitSkillsManifestEntry[],
+  keep: ReadonlySet<string>,
+): StaleAgySkillFile[] {
+  const stale: StaleAgySkillFile[] = [];
+  for (const entry of recorded) {
+    if (keep.has(entry.path)) continue;
+    const target = managedSkillTarget(seat, entry.path);
+    checkConfinedExistingDir(fsOps, stateRoot, nodePath.dirname(target));
+    const kind = fsOps.lstat!(target);
+    if (kind === null) continue;
+    if (kind !== "file") {
+      throw new Error(`Refused: managed explicit agy skill file "${target}" is now a ${kind}; it is not removed through a link or replaced type`);
+    }
+    stale.push({ key: entry.path, target, sha256: entry.sha256 });
+  }
+  return stale;
+}
+
+/** sha256 of a file's current bytes, read on an O_NOFOLLOW descriptor; null when it is no longer a regular file within the
+ *  per-file limit (so it cannot be bytes the projector wrote). */
+function currentAgySkillFileHash(guardedRead: GuardedReadOps, target: string, maxBytes: number): string | null {
+  let fd: number;
+  try {
+    fd = guardedRead.openNoFollow(target);
+  } catch (err) {
+    throw new Error(
+      `Refused: managed explicit agy skill file "${target}" could not be opened safely for removal (${err instanceof Error ? err.message : String(err)})`,
+      { cause: err },
+    );
+  }
+  try {
+    const st = guardedRead.fstat(fd);
+    if (!st.isFile || st.size > maxBytes) return null;
+    const hash = createHash("sha256");
+    const scratch = Buffer.alloc(64 * 1024);
+    let total = 0;
+    for (;;) {
+      const got = guardedRead.read(fd, scratch, 0, scratch.length);
+      if (got === 0) break;
+      total += got;
+      if (total > maxBytes) return null;
+      hash.update(scratch.subarray(0, got));
+    }
+    return hash.digest("hex");
+  } finally {
+    guardedRead.close(fd);
+  }
+}
+
+function writeAgyExplicitSkillsManifest(
+  fsOps: AgyAmbientReadFsOps,
+  stateRoot: string,
+  seat: AgySeatPaths,
+  files: ReadonlyMap<string, ReadonlySet<string>>,
+): void {
+  const entries = [...files.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([path, hashes]) => ({ path, sha256: [...hashes].sort() }));
+  ensureConfinedDir(fsOps, stateRoot, seat.daemonDir);
+  writeConfinedFile(
+    fsOps,
+    stateRoot,
+    seat.explicitSkillsManifestPath,
+    `${JSON.stringify({ version: AGY_EXPLICIT_SKILLS_MANIFEST_VERSION, files: entries }, null, 2)}\n`,
+  );
+}
+
+/** Remove directories the removal left empty, from the file's own directory up to (never including) the seat's skills dir.
+ *  rmdir only: a directory still holding anything (a persona file) stops the walk. */
+function pruneEmptyAgySkillDirs(fsOps: AgyAmbientReadFsOps, seat: AgySeatPaths, removedTarget: string): void {
+  if (!fsOps.removeEmptyDir) return;
+  const skillsDir = nodePath.resolve(seat.skillsDir);
+  let dir = nodePath.dirname(nodePath.resolve(removedTarget));
+  while (dir !== skillsDir && dir.startsWith(`${skillsDir}${nodePath.sep}`)) {
+    if (fsOps.lstat!(dir) !== "directory") return;
+    if (!fsOps.removeEmptyDir(dir)) return;
+    dir = nodePath.dirname(dir);
+  }
+}
+
 /** Read-only preflight for Option 3B explicit agy skill projection (workspaces-dlno.5 + workspaces-2j5m).
  *  Validates every declared source root, skill entry, symlink containment (h07j), single hard-link
- *  descriptor check (nlink === 1), file-count / byte / depth caps, and target path without writing. */
+ *  descriptor check (nlink === 1), file-count / byte / depth caps, and target path without writing; and, for an existing seat,
+ *  that the projector's own record is readable and that no file it would now withdraw has become a link (dlno.5 F1). */
 export function preflightAgyExplicitSkills(
-  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir" | "guardedRead">,
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir" | "guardedRead" | "readFile">,
   stateRoot: string,
   seat: AgySeatPaths | null,
   sources: readonly AgyExplicitSkillSource[],
   limits: AgyExplicitSkillLimits = DEFAULT_AGY_EXPLICIT_SKILL_LIMITS,
 ): { ok: true } | { ok: false; error: string } {
   try {
-    collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources, limits);
+    const files = collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources, limits);
+    if (seat) {
+      const recorded = readAgyExplicitSkillsManifest(fsOps, stateRoot, seat);
+      planStaleAgySkillFiles(fsOps, stateRoot, seat, recorded, new Set(files.map((f) => managedSkillKey(f.skillName, f.relativePath))));
+    }
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -1218,34 +1397,71 @@ export function preflightAgyExplicitSkills(
  *  symlinks, hard-linked files nlink > 1, and trees over file-count/byte/depth caps fail-closed), then
  *  re-checks nlink/kind/size/identity on a fresh O_NOFOLLOW descriptor for every file at copy time before
  *  writing regular files (zero symlinks) at mode 0600 into `<seatDir>/workspace/.agents/skills/<skillName>/...`.
- *  Never touches `<seatHome>/.gemini/config/skills/`. */
+ *  Never touches `<seatHome>/.gemini/config/skills/`.
+ *
+ *  Reconciles, on every launch, resume and handover and for an EMPTY declaration too (dlno.5 F1): the projected set becomes
+ *  exactly the current declaration. It deletes only files recorded in its own manifest whose bytes are still the ones it
+ *  wrote, never follows a link to delete (a recorded path that became a link refuses), and removes a directory only once
+ *  empty. The manifest is widened to the union before any write and narrowed to the declaration after, so a crash between
+ *  the two never leaves a projected file unrecorded. */
 export function projectAgyExplicitSkills(
   fsOps: AgyAmbientReadFsOps,
   stateRoot: string,
   seat: AgySeatPaths,
   sources: readonly AgyExplicitSkillSource[],
   limits: AgyExplicitSkillLimits = DEFAULT_AGY_EXPLICIT_SKILL_LIMITS,
-): { projected: string[] } {
+): { projected: string[]; removed: string[] } {
   const validatedFiles = collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources, limits);
-  if (validatedFiles.length === 0) return { projected: [] };
-  const guardedRead = fsOps.guardedRead!;
-  const verifiedWrites: { skillName: string; targetPath: string; bytes: Uint8Array }[] = [];
+  const recorded = readAgyExplicitSkillsManifest(fsOps, stateRoot, seat);
+  if (validatedFiles.length === 0 && recorded.length === 0) return { projected: [], removed: [] };
+  if (!fsOps.guardedRead) {
+    throw new Error("Refused: guardedRead (O_NOFOLLOW/fstat descriptor reader) is required for explicit agy skill reconciliation");
+  }
+  const guardedRead = fsOps.guardedRead;
+  const verifiedWrites: { key: string; skillName: string; targetPath: string; bytes: Uint8Array; sha256: string }[] = [];
   let copiedBytes = 0;
   for (const item of validatedFiles) {
     const bytes = readAgySkillFileOnFd(guardedRead, item, limits, copiedBytes);
     copiedBytes += bytes.length;
     verifiedWrites.push({
+      key: managedSkillKey(item.skillName, item.relativePath),
       skillName: item.skillName,
       targetPath: nodePath.join(seat.skillsDir, item.skillName, item.relativePath),
       bytes,
+      sha256: sha256Hex(bytes),
     });
   }
+  const declared = new Set(verifiedWrites.map((w) => w.key));
+  const stale = planStaleAgySkillFiles(fsOps, stateRoot, seat, recorded, declared);
+  if (stale.length > 0 && !fsOps.removeFile) {
+    throw new Error("Refused: removeFile is required to withdraw explicit agy skills no longer declared");
+  }
+
+  const widened: Map<string, Set<string>> = new Map(recorded.map((e) => [e.path, new Set(e.sha256)]));
+  for (const write of verifiedWrites) {
+    const hashes = widened.get(write.key) ?? new Set<string>();
+    hashes.add(write.sha256);
+    widened.set(write.key, hashes);
+  }
+  writeAgyExplicitSkillsManifest(fsOps, stateRoot, seat, widened);
+
   const projectedSkills: Set<string> = new Set();
   for (const entry of verifiedWrites) {
     writeConfinedBytes(fsOps, stateRoot, entry.targetPath, entry.bytes, 0o600);
     projectedSkills.add(entry.skillName);
   }
-  return { projected: [...projectedSkills].sort() };
+
+  const removed: string[] = [];
+  for (const file of stale) {
+    const current = currentAgySkillFileHash(guardedRead, file.target, limits.maxFileBytes);
+    if (current === null || !file.sha256.includes(current)) continue;
+    fsOps.removeFile!(file.target);
+    removed.push(file.key);
+    pruneEmptyAgySkillDirs(fsOps, seat, file.target);
+  }
+
+  writeAgyExplicitSkillsManifest(fsOps, stateRoot, seat, new Map(verifiedWrites.map((w) => [w.key, new Set([w.sha256])])));
+  return { projected: [...projectedSkills].sort(), removed: removed.sort() };
 }
 
 /** Prepare the confined per-seat HOME (`<seatDir>/home`, mode 0700), seed the 3 auth/account-scope files

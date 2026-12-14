@@ -56,6 +56,15 @@ function makeRealFsOps(): AgyAdapterFsOps {
     realpath: (p) => fs.realpathSync(p),
     readdir: (dir) => fs.readdirSync(dir),
     removeFile: (p) => fs.unlinkSync(p),
+    removeEmptyDir: (p) => {
+      try {
+        fs.rmdirSync(p);
+        return true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOTEMPTY") return false;
+        throw err;
+      }
+    },
     statMode: (p) => fs.statSync(p).mode,
     chmod: (p, mode) => fs.chmodSync(p, mode),
     guardedRead: nodeGuardedReadOps,
@@ -562,3 +571,151 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     if (!deepPreflight.ok) expect(deepPreflight.error).toMatch(/maximum directory depth/i);
   });
 });
+
+// workspaces-dlno.5 F1 (verify-sec round 2): reconciliation deletes only what the projector recorded and still owns, and never
+// deletes through a link.
+describe("workspaces-dlno.5 F1: explicit skill reconciliation is bounded by the projector's own record", () => {
+  function reconcileFixture() {
+    const f = createFixture();
+    const source = path.join(f.root, "release-skills");
+    writeFileDeep(path.join(source, "house-doctrine", "SKILL.md"), "# House Doctrine\n");
+    writeFileDeep(path.join(source, "house-doctrine", "references", "guide.md"), "guide\n");
+    const seat = agySeatPaths(f.stateRoot, "build-impl@openrig");
+    const declared = [{ sourceRoot: source }];
+    const outside = path.join(f.root, "outside");
+    writeFileDeep(path.join(outside, "SKILL.md"), "outside bytes\n");
+    writeFileDeep(path.join(outside, "guide.md"), "outside guide\n");
+    return { f, seat, declared, outside };
+  }
+
+  it("an empty declaration withdraws every recorded file and its emptied directories, and records nothing", () => {
+    const { f, seat, declared } = reconcileFixture();
+    const fsOps = makeRealFsOps();
+    expect(projectAgyExplicitSkills(fsOps, f.stateRoot, seat, declared).projected).toEqual(["house-doctrine"]);
+    const result = projectAgyExplicitSkills(fsOps, f.stateRoot, seat, []);
+    expect(result).toEqual({ projected: [], removed: ["house-doctrine/SKILL.md", "house-doctrine/references/guide.md"] });
+    expect(fs.readdirSync(seat.skillsDir)).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(seat.explicitSkillsManifestPath, "utf8"))).toEqual({ version: 1, files: [] });
+  });
+
+  it("an empty declaration with no record writes nothing (today's behaviour)", () => {
+    const { f, seat } = reconcileFixture();
+    expect(projectAgyExplicitSkills(makeRealFsOps(), f.stateRoot, seat, [])).toEqual({ projected: [], removed: [] });
+    expect(fs.existsSync(seat.explicitSkillsManifestPath)).toBe(false);
+  });
+
+  it("keeps a recorded path whose bytes another writer replaced (a persona or startup skill), and stops recording it", () => {
+    const { f, seat, declared } = reconcileFixture();
+    const fsOps = makeRealFsOps();
+    projectAgyExplicitSkills(fsOps, f.stateRoot, seat, declared);
+    const replaced = path.join(seat.skillsDir, "house-doctrine", "SKILL.md");
+    fs.writeFileSync(replaced, "# persona's own house-doctrine\n");
+    const result = projectAgyExplicitSkills(fsOps, f.stateRoot, seat, []);
+    expect(result.removed).toEqual(["house-doctrine/references/guide.md"]);
+    expect(fs.readFileSync(replaced, "utf8")).toBe("# persona's own house-doctrine\n");
+    expect(fs.readdirSync(path.join(seat.skillsDir, "house-doctrine"))).toEqual(["SKILL.md"]);
+    expect(JSON.parse(fs.readFileSync(seat.explicitSkillsManifestPath, "utf8"))).toEqual({ version: 1, files: [] });
+  });
+
+  it("refuses, in preflight and in projection, a withdrawn recorded file that is now a symlink, and never touches the link or its target", () => {
+    const { f, seat, declared, outside } = reconcileFixture();
+    const fsOps = makeRealFsOps();
+    projectAgyExplicitSkills(fsOps, f.stateRoot, seat, declared);
+    const managed = path.join(seat.skillsDir, "house-doctrine", "SKILL.md");
+    fs.unlinkSync(managed);
+    fs.symlinkSync(path.join(outside, "SKILL.md"), managed);
+
+    const pre = preflightAgyExplicitSkills(fsOps, f.stateRoot, seat, []);
+    expect(pre.ok).toBe(false);
+    expect(pre.ok ? "" : pre.error).toMatch(/managed explicit agy skill file .*SKILL\.md" is now a symlink/);
+    expect(() => projectAgyExplicitSkills(fsOps, f.stateRoot, seat, [])).toThrow(/is now a symlink/);
+    expect(fs.lstatSync(managed).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(path.join(outside, "SKILL.md"), "utf8")).toBe("outside bytes\n");
+    expect(fs.existsSync(path.join(seat.skillsDir, "house-doctrine", "references", "guide.md"))).toBe(true);
+  });
+
+  it("the adapter's preflight (before --stop) and launch refuse a withdrawn recorded file that became a symlink, with an EMPTY declaration", async () => {
+    const { f, declared, outside } = reconcileFixture();
+    let current: readonly { sourceRoot: string }[] = declared;
+    const adapter = new AgyRuntimeAdapter({
+      tmux: makeTmux().tmux,
+      fsOps: makeRealFsOps(),
+      stateRoot: f.stateRoot,
+      statusHookPath: path.join(f.root, "agy-status-hook.mjs"),
+      operatorGeminiConfigDir: f.operatorGeminiConfigDir,
+      daemonHome: f.daemonHome,
+      platform: "linux",
+      explicitSkillSources: () => current,
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const binding = makeBinding(f.cwd);
+    const first = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(first.ok, JSON.stringify(first)).toBe(true);
+    const seat = agySeatPaths(f.stateRoot, binding.tmuxSession!);
+    const managed = path.join(seat.skillsDir, "house-doctrine", "SKILL.md");
+    fs.unlinkSync(managed);
+    fs.symlinkSync(path.join(outside, "SKILL.md"), managed);
+
+    current = [];
+    const pre = adapter.preflightFreshLaunch(binding, { name: binding.tmuxSession! });
+    expect(pre.ok).toBe(false);
+    expect(pre.ok ? "" : pre.error).toMatch(/is now a symlink/);
+    const launched = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(launched.ok).toBe(false);
+    expect(fs.lstatSync(managed).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(path.join(outside, "SKILL.md"), "utf8")).toBe("outside bytes\n");
+  });
+
+  it("refuses a withdrawn recorded file whose skill directory became a symlink, deleting nothing through it", () => {
+    const { f, seat, declared, outside } = reconcileFixture();
+    const fsOps = makeRealFsOps();
+    projectAgyExplicitSkills(fsOps, f.stateRoot, seat, declared);
+    const skillDir = path.join(seat.skillsDir, "house-doctrine");
+    fs.rmSync(path.join(skillDir, "references", "guide.md"));
+    fs.rmdirSync(path.join(skillDir, "references"));
+    fs.unlinkSync(path.join(skillDir, "SKILL.md"));
+    fs.rmdirSync(skillDir);
+    fs.symlinkSync(outside, skillDir);
+
+    expect(preflightAgyExplicitSkills(fsOps, f.stateRoot, seat, []).ok).toBe(false);
+    expect(() => projectAgyExplicitSkills(fsOps, f.stateRoot, seat, [])).toThrow(/is a symlink, not a real directory/);
+    expect(fs.readdirSync(outside).sort()).toEqual(["SKILL.md", "guide.md"]);
+  });
+
+  it("refuses an unreadable record (corrupt JSON, or a link) instead of guessing what it owns", () => {
+    const { f, seat, declared, outside } = reconcileFixture();
+    const fsOps = makeRealFsOps();
+    projectAgyExplicitSkills(fsOps, f.stateRoot, seat, declared);
+    fs.writeFileSync(seat.explicitSkillsManifestPath, "{not json");
+    expect(preflightAgyExplicitSkills(fsOps, f.stateRoot, seat, []).ok).toBe(false);
+    expect(() => projectAgyExplicitSkills(fsOps, f.stateRoot, seat, [])).toThrow(/is not valid JSON/);
+    fs.unlinkSync(seat.explicitSkillsManifestPath);
+    fs.symlinkSync(path.join(outside, "SKILL.md"), seat.explicitSkillsManifestPath);
+    expect(() => projectAgyExplicitSkills(fsOps, f.stateRoot, seat, [])).toThrow(/manifest .* is a symlink, not a regular file/);
+    expect(fs.existsSync(path.join(seat.skillsDir, "house-doctrine", "SKILL.md"))).toBe(true);
+  });
+
+  it("records a file before writing it, so a failure part-way through never leaves a projected file unrecorded", () => {
+    const { f, seat, declared } = reconcileFixture();
+    const real = makeRealFsOps();
+    let writes = 0;
+    const failing = {
+      ...real,
+      writeFileBytesAtomic: (p: string, content: Uint8Array, mode?: number) => {
+        writes += 1;
+        if (writes === 2) throw new Error("disk full");
+        real.writeFileBytesAtomic!(p, content, mode);
+      },
+    };
+    expect(() => projectAgyExplicitSkills(failing, f.stateRoot, seat, declared)).toThrow(/disk full/);
+    const recorded = (JSON.parse(fs.readFileSync(seat.explicitSkillsManifestPath, "utf8")) as { files: { path: string }[] }).files.map((e) => e.path);
+    expect(recorded).toEqual(["house-doctrine/SKILL.md", "house-doctrine/references/guide.md"]);
+    const result = projectAgyExplicitSkills(real, f.stateRoot, seat, []);
+    expect(result.removed).toEqual(["house-doctrine/SKILL.md"]);
+    // No file survives; the directory the failed write had already created stays empty (rmdir walks up only from a removed file).
+    expect(fs.readdirSync(seat.skillsDir, { recursive: true }).filter((e) => fs.lstatSync(path.join(seat.skillsDir, String(e))).isFile())).toEqual([]);
+  });
+});
+

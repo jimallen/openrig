@@ -65,6 +65,15 @@ function makeRealAgyFsOps(): AgyAdapterFsOps {
     readdir: (d) => fs.readdirSync(d),
     listFiles,
     removeFile: (p) => fs.unlinkSync(p),
+    removeEmptyDir: (p) => {
+      try {
+        fs.rmdirSync(p);
+        return true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOTEMPTY") return false;
+        throw err;
+      }
+    },
     realpath: (p) => fs.realpathSync(p),
     statMode: (p) => fs.statSync(p).mode,
     chmod: (p, m) => fs.chmodSync(p, m),
@@ -542,6 +551,145 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
         expect(resolved.sources).toEqual([]);
         expect(resolved.warning).toContain("Rig skill_sources could not be read");
       }
+    } finally {
+      f.db.close();
+    }
+  });
+});
+
+// workspaces-dlno.5 F1 (verify-sec round 2): the seat's projected set follows the CURRENT rig.yaml declaration through the
+// stored-spec lookup. Declared -> a different source, then -> unset, on launch and on resume: every withdrawn file leaves the
+// seat (and its emptied directory), while a persona-written skill and an unmanaged file beside a managed one stay.
+describe("workspaces-dlno.5 F1: a withdrawn rig.yaml skill_sources skill leaves the agy seat", () => {
+  const DECLARED = 'skill_sources:\n  - "../../skills"\n';
+
+  function redeclare(rigYamlPath: string, block: string): void {
+    const before = fs.readFileSync(rigYamlPath, "utf8");
+    const current = /skill_sources:\n(?: {2}- .*\n)+/.exec(before)?.[0] ?? "";
+    const after = current ? before.replace(current, block) : before.replace("pods:\n", `${block}pods:\n`);
+    expect(after).not.toBe(before);
+    fs.writeFileSync(rigYamlPath, after);
+  }
+
+  function seedOtherWriters(skillsDir: string): { persona: string; unmanaged: string } {
+    const persona = path.join(skillsDir, "persona-skill", "SKILL.md");
+    const unmanaged = path.join(skillsDir, "house-doctrine", "NOTES.md");
+    fs.mkdirSync(path.dirname(persona), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(persona, "# Persona skill\n");
+    fs.writeFileSync(unmanaged, "operator notes\n");
+    return { persona, unmanaged };
+  }
+
+  function lookupFor(f: ReturnType<typeof buildReleaseFixture>) {
+    return agySkillSourceLookup(f.db, f.rigRepo, {
+      trustedSpecRoots: () => [f.root],
+      io: PERMISSIVE_JUDGE_IO,
+      recordedExactDepthRoot: () => path.join(f.root, "shared-docs", "rigs"),
+      envSources: [],
+    });
+  }
+
+  function seedSecondSource(releaseDir: string): void {
+    fs.mkdirSync(path.join(releaseDir, "skills-b", "beta"), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(releaseDir, "skills-b", "beta", "SKILL.md"), "# Beta\n");
+  }
+
+  function manifestPaths(manifestPath: string): string[] {
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as { files: { path: string }[] };
+    return parsed.files.map((entry) => entry.path);
+  }
+
+  it("launch: declared -> different source -> unset, through the stored spec, reconciles the seat to exactly the declaration", async () => {
+    const f = buildReleaseFixture({ skillSourcesYaml: DECLARED });
+    try {
+      seedSecondSource(f.releaseDir);
+      const adapter = new AgyRuntimeAdapter({
+        tmux: makeFakeTmux().tmux,
+        fsOps: makeRealAgyFsOps(),
+        stateRoot: f.stateRoot,
+        statusHookPath: "/nonexistent/hook.mjs",
+        daemonHome: f.daemonHome,
+        platform: "linux",
+        explicitSkillSources: lookupFor(f),
+        sleep: () => Promise.resolve(),
+        readinessPollMs: 1,
+        readinessAttempts: 2,
+      });
+      const binding: NodeBinding = {
+        id: "b-1", nodeId: f.nodeId, attachmentType: "tmux", tmuxSession: f.sessionName, tmuxWindow: null,
+        tmuxPane: "%1", updatedAt: timeTextOf(""), cwd: f.seatCwd,
+      };
+      const target = { nodeId: f.nodeId, tmuxSession: f.sessionName, cwd: f.seatCwd };
+      const seat = agySeatPaths(f.stateRoot, f.sessionName);
+      const house = path.join(seat.skillsDir, "house-doctrine", "SKILL.md");
+      const lessonsDir = path.join(seat.skillsDir, "lessons");
+      const beta = path.join(seat.skillsDir, "beta", "SKILL.md");
+
+      const first = await adapter.launchHarness(binding, { name: f.sessionName });
+      expect(first.ok, JSON.stringify(first)).toBe(true);
+      expect(fs.existsSync(house)).toBe(true);
+      expect(fs.existsSync(path.join(lessonsDir, "SKILL.md"))).toBe(true);
+      expect(manifestPaths(seat.explicitSkillsManifestPath)).toEqual(["house-doctrine/SKILL.md", "lessons/SKILL.md"]);
+      const others = seedOtherWriters(seat.skillsDir);
+
+      redeclare(f.rigYamlPath, 'skill_sources:\n  - "../../skills-b"\n');
+      expect(adapter.preflightFreshLaunch(target, { name: f.sessionName })).toEqual({ ok: true });
+      const second = await adapter.launchHarness(binding, { name: f.sessionName });
+      expect(second.ok, JSON.stringify(second)).toBe(true);
+      expect(fs.existsSync(beta)).toBe(true);
+      expect(fs.existsSync(house)).toBe(false);
+      expect(fs.existsSync(lessonsDir)).toBe(false);
+      expect(fs.readFileSync(others.unmanaged, "utf8")).toBe("operator notes\n");
+      expect(fs.readFileSync(others.persona, "utf8")).toBe("# Persona skill\n");
+      expect(manifestPaths(seat.explicitSkillsManifestPath)).toEqual(["beta/SKILL.md"]);
+
+      redeclare(f.rigYamlPath, "");
+      expect(adapter.preflightFreshLaunch(target, { name: f.sessionName })).toEqual({ ok: true });
+      const third = await adapter.launchHarness(binding, { name: f.sessionName });
+      expect(third.ok, JSON.stringify(third)).toBe(true);
+      expect(fs.existsSync(path.join(seat.skillsDir, "beta"))).toBe(false);
+      expect(fs.readdirSync(seat.skillsDir).sort()).toEqual(["house-doctrine", "persona-skill"]);
+      expect(fs.readdirSync(path.join(seat.skillsDir, "house-doctrine"))).toEqual(["NOTES.md"]);
+      expect(manifestPaths(seat.explicitSkillsManifestPath)).toEqual([]);
+    } finally {
+      f.db.close();
+    }
+  });
+
+  it("resume: declared -> different source -> unset, through the stored spec, reconciles the seat to exactly the declaration", async () => {
+    const f = buildReleaseFixture({ skillSourcesYaml: DECLARED });
+    try {
+      seedSecondSource(f.releaseDir);
+      const resume = new AgyResumeAdapter(
+        makeFakeTmux().tmux,
+        makeRealAgyFsOps(),
+        { stateRoot: f.stateRoot, statusHookPath: "/nonexistent/hook.mjs" },
+        { daemonHome: f.daemonHome, platform: "linux", explicitSkillSources: lookupFor(f), sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 50 },
+      );
+      const resumeOnce = () => resume.resume(f.sessionName, "agy_id", "11111111-2222-4333-8444-555555555555", f.seatCwd, "floor");
+      const seat = agySeatPaths(f.stateRoot, f.sessionName);
+      const house = path.join(seat.skillsDir, "house-doctrine", "SKILL.md");
+      const beta = path.join(seat.skillsDir, "beta", "SKILL.md");
+
+      const first = await resumeOnce();
+      expect(first.ok, JSON.stringify(first)).toBe(true);
+      expect(fs.existsSync(house)).toBe(true);
+      const others = seedOtherWriters(seat.skillsDir);
+
+      redeclare(f.rigYamlPath, 'skill_sources:\n  - "../../skills-b"\n');
+      const second = await resumeOnce();
+      expect(second.ok, JSON.stringify(second)).toBe(true);
+      expect(fs.existsSync(beta)).toBe(true);
+      expect(fs.existsSync(house)).toBe(false);
+      expect(fs.existsSync(path.join(seat.skillsDir, "lessons"))).toBe(false);
+
+      redeclare(f.rigYamlPath, "");
+      const third = await resumeOnce();
+      expect(third.ok, JSON.stringify(third)).toBe(true);
+      expect(fs.existsSync(path.join(seat.skillsDir, "beta"))).toBe(false);
+      expect(fs.readdirSync(seat.skillsDir).sort()).toEqual(["house-doctrine", "persona-skill"]);
+      expect(fs.readFileSync(others.unmanaged, "utf8")).toBe("operator notes\n");
+      expect(fs.readFileSync(others.persona, "utf8")).toBe("# Persona skill\n");
     } finally {
       f.db.close();
     }

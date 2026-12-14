@@ -35,6 +35,7 @@ export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readFileBytes?(path: string): Uint8Array;
   readdir?(dirPath: string): string[];
   removeFile?(path: string): void;
+  removeEmptyDir?(path: string): boolean;
   realpath?(path: string): string;
   guardedRead?: GuardedReadOps;
 }
@@ -144,9 +145,8 @@ export class AgyResumeAdapter implements AgySeatResume {
       if (explicitResolved.warning) {
         console.error(`[openrig] agy skill_sources warning (${tmuxSessionName}): ${explicitResolved.warning}`);
       }
-      if (explicitResolved.sources.length > 0) {
-        projectAgyExplicitSkills(this.fs, this.paths.stateRoot, seat, explicitResolved.sources);
-      }
+      // dlno.5 F1: reconcile on every resume, an empty declaration included, so a withdrawn skill_sources skill leaves the seat.
+      projectAgyExplicitSkills(this.fs, this.paths.stateRoot, seat, explicitResolved.sources);
       const leanResult = this.writeLeanSeatManifests(seat, perSeatHomeActive);
       if (!leanResult.ok) {
         return { ok: false, code: "resume_failed", message: leanResult.error };
