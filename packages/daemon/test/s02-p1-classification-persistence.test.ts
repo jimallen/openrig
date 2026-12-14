@@ -468,6 +468,11 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       expect(acquired.status).toBe(201);
       const { leaseId } = (await acquired.json()) as { leaseId: string };
       generation = "g2";
+      const staleSources = await app(occupants).request("/api/projects/worker-sources?expectedOccupant=g1",
+        { headers: { "x-openrig-session": "occ@rig" } });
+      expect(staleSources.status).toBe(409);
+      expect(await staleSources.json()).toEqual({ error: "occupant_changed",
+        message: "Classifier occupant is unavailable or changed; do not reuse its lease." });
       const stale = await post("/lease/heartbeat?expectedOccupant=g1", { leaseId, classifierSession: "occ@rig" }, occupants);
       expect(stale.status).toBe(409);
       expect(await stale.json()).toEqual({ error: "occupant_changed",
