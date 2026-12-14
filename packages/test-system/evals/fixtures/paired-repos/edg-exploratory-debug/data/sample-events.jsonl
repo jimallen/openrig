@@ -1,0 +1,5 @@
+{"id":"evt-1","weight":"1","kind":"info"}
+{"id":"evt-2","weight":"2","kind":"warn"}
+{"id":"evt-3","weight":"5","kind":"warn"}
+{"id":"evt-4","weight":"10","kind":"error"}
+{"id":"evt-5","weight":"12","kind":"critical"}

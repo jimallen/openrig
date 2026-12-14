@@ -1,0 +1,9 @@
+{
+  "name": "edg-single-cmd-fixture",
+  "version": "1.4.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check-version.mjs"
+  }
+}
