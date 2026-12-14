@@ -87,6 +87,26 @@ function shellToArgv(cmd: string): string[] {
 const SIBLING = "dev-impl@my-rig2";
 const GONE = "dev-impl@my-rig";
 
+describe("fake tmux missing-value diagnostics", () => {
+  it("preserves an absent display value", () => {
+    const sessions: Sessions = new Map([["fixture", { screen: "", env: {} }]]);
+    expect(runTmux(["tmux", "display-message", "-t", "=fixture:", "#{pane_pid}"], sessions)).toBe("undefined\n");
+  });
+
+  it("refuses an incomplete resize", () => {
+    const sessions: Sessions = new Map([["fixture", { screen: "", env: {} }]]);
+    expect(() => runTmux(["tmux", "resize-window", "-t", "=fixture:", "-x", "80", "-y"], sessions))
+      .toThrow("resize dimensions missing");
+    expect(() => runTmux(["tmux", "resize-window", "-t", "=fixture:", "-y", "24", "-x"], sessions))
+      .toThrow("resize dimensions missing");
+  });
+
+  it("names an absent command in the refusal", () => {
+    const sessions: Sessions = new Map([["tmux", { screen: "", env: {} }]]);
+    expect(() => runTmux(["tmux"], sessions)).toThrow("unexpected tmux command undefined");
+  });
+});
+
 describe("generated attach command targets the exact session", () => {
   it("refuses the prefix sibling after the intended session disappears", () => {
     const sessions: Sessions = new Map([[GONE, { screen: "intended", env: {} }], [SIBLING, { screen: "sibling", env: {} }]]);
