@@ -14,12 +14,15 @@
  */
 
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
+import { NodeSettingsFile, STDERR_DIAGNOSTIC_SINK } from "../../src/adapters/node-settings-file.js";
 import { runFromDocument } from "../../src/domain/edg/ports.js";
 import { codexSeatHomePath } from "../../src/domain/provider/ports.js";
+import { SettingsStore } from "../../src/domain/user-settings/settings-store.js";
 import { testContextUsageStore } from "./context-usage-store.js";
 import { getFreeLoopbackPort, inheritedTestEnv, TEST_DAEMON_BIND_HOST, TEST_DAEMON_LISTENER } from "./daemon-entrypoint.js";
 import {
@@ -89,7 +92,11 @@ export interface LiveIsolatedRigArmDeps {
   readonly rigBin?: string;
   readonly startDaemon?: (
     openrigHome: string,
-    opts: { readonly isolateUserHome: boolean; readonly runtime: PairedEvalRuntime },
+    opts: {
+      readonly isolateUserHome: boolean;
+      readonly runtime: PairedEvalRuntime;
+      readonly piOperatorLoginDir?: string;
+    },
   ) => Promise<LiveArmDaemonHandle>;
   readonly execRig?: LiveRigExecFn;
   readonly ledgerLocator?: PairedArmLedgerRegistry;
@@ -107,6 +114,90 @@ export interface LiveIsolatedRigArmDeps {
   readonly commandTimeoutMs?: number;
   /** When true, points HOME/XDG_* to a sibling temp home beside openrigHome (used by hermetic fake-runtime tests). */
   readonly isolateUserHome?: boolean;
+  /**
+   * Explicit operator Pi login folder (`pi.operator_login_dir`) to configure on the private Pi daemon.
+   * Pass `null` or `""` to disable operator login linking explicitly; omit to inspect `OPENRIG_PI_OPERATOR_LOGIN_DIR`
+   * or `~/.pi/agent` when `isolateUserHome` is false. Credentials stay symlink-only via `linkPiOperatorLogin`.
+   */
+  readonly piOperatorLoginDir?: string | null;
+}
+
+export interface PiOperatorLoginConfig {
+  readonly operatorLoginDir: string | undefined;
+  readonly linkOperatorModels: boolean;
+}
+
+function isRegularFile(filePath: string): boolean {
+  try {
+    return statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves the operator Pi login folder and whether `models.json` is present alongside `auth.json`
+ * (using `stat` only — never opening, reading, or copying credentials).
+ * Ensures `pi.link_operator_models: true` is only ever emitted when BOTH `pi.operator_login_dir`
+ * is configured on the private daemon AND `<operatorDir>/models.json` exists as a regular file.
+ */
+export function resolvePiOperatorLoginConfig(opts: {
+  readonly isolateUserHome: boolean;
+  readonly explicitOperatorDir?: string | null;
+  readonly parentEnv?: NodeJS.ProcessEnv;
+  readonly hasFile?: (filePath: string) => boolean;
+}): PiOperatorLoginConfig {
+  const hasFile = opts.hasFile ?? isRegularFile;
+  let candidate: string | undefined;
+  if (opts.explicitOperatorDir !== undefined) {
+    const trimmed = opts.explicitOperatorDir?.trim() ?? "";
+    if (trimmed.length === 0) {
+      return { operatorLoginDir: undefined, linkOperatorModels: false };
+    }
+    candidate = path.resolve(trimmed);
+  } else {
+    if (opts.isolateUserHome) {
+      return { operatorLoginDir: undefined, linkOperatorModels: false };
+    }
+    const env = opts.parentEnv ?? process.env;
+    const fromEnv = env["OPENRIG_PI_OPERATOR_LOGIN_DIR"]?.trim();
+    if (fromEnv) {
+      candidate = path.resolve(fromEnv);
+    } else {
+      const home = env["HOME"]?.trim() || os.homedir();
+      candidate = path.join(home, ".pi", "agent");
+    }
+  }
+
+  if (!hasFile(path.join(candidate, "auth.json"))) {
+    return { operatorLoginDir: undefined, linkOperatorModels: false };
+  }
+  const linkOperatorModels = hasFile(path.join(candidate, "models.json"));
+  return { operatorLoginDir: candidate, linkOperatorModels };
+}
+
+/**
+ * Writes `<openrigHome>/config.json` through the real `SettingsStore` / `NodeSettingsFile` so the
+ * private Pi daemon resolves `usage.pi_cost_facts = true` and (when available) `pi.operator_login_dir`
+ * (symlink-only via `linkPiOperatorLogin`, never copying credentials).
+ */
+export function writePrivatePiDaemonConfig(
+  openrigHome: string,
+  operatorLoginDir?: string,
+): string {
+  mkdirSync(openrigHome, { recursive: true });
+  const configPath = path.join(openrigHome, "config.json");
+  const store = new SettingsStore(
+    new NodeSettingsFile(configPath),
+    openrigHome,
+    {},
+    STDERR_DIAGNOSTIC_SINK,
+  );
+  store.set("usage.pi_cost_facts", "true");
+  if (operatorLoginDir) {
+    store.set("pi.operator_login_dir", operatorLoginDir);
+  }
+  return configPath;
 }
 
 /**
@@ -184,7 +275,11 @@ function defaultExecRig(rigBin: string): LiveRigExecFn {
 
 async function defaultStartPrivateDaemon(
   openrigHome: string,
-  opts: { readonly isolateUserHome: boolean; readonly runtime: PairedEvalRuntime },
+  opts: {
+    readonly isolateUserHome: boolean;
+    readonly runtime: PairedEvalRuntime;
+    readonly piOperatorLoginDir?: string;
+  },
   execRig: LiveRigExecFn,
   rigBin: string,
 ): Promise<LiveArmDaemonHandle> {
@@ -194,10 +289,10 @@ async function defaultStartPrivateDaemon(
   mkdirSync(openrigHome, { recursive: true });
   mkdirSync(path.join(openrigHome, "tmux"), { recursive: true });
 
-  // Enable Pi per-call cost facts on the private eval daemon so `pi_usage_entries` is populated.
+  // Configure Pi per-call cost facts and (when configured) operator login dir on the private daemon's config.json.
+  // Credentials remain symlink-only via `linkPiOperatorLogin` at launch.
   if (opts.runtime === "pi") {
-    const settingsPath = path.join(openrigHome, "settings.json");
-    writeFileSync(settingsPath, `${JSON.stringify({ usage: { pi_cost_facts: true } }, null, 2)}\n`, "utf8");
+    writePrivatePiDaemonConfig(openrigHome, opts.piOperatorLoginDir);
   }
 
   const port = await getFreeLoopbackPort();
@@ -358,57 +453,82 @@ export function collectEdgGraphFacts(openrigHome: string): PairedGraphFacts {
 
 interface ParsedUpOutput {
   readonly rigId: string | null;
-  readonly sessionName: string | null;
   readonly status: string | null;
+}
+
+/** Deterministic canonical session name for our v0.2 paired scratch rig (`pods[0].id="eval"`, `members[0].id="builder"`). */
+export function canonicalPairedSeatSessionName(rigName: string): string {
+  return `eval-builder@${rigName}`;
 }
 
 function parseRigUpJson(stdout: string): ParsedUpOutput {
   const parsed = JSON.parse(stdout) as Record<string, unknown>;
   const rigId = typeof parsed["rigId"] === "string" && parsed["rigId"].length > 0 ? parsed["rigId"] : null;
   const status = typeof parsed["status"] === "string" ? parsed["status"] : null;
-  const attach = typeof parsed["attachCommand"] === "string" ? parsed["attachCommand"] : "";
-  const attachMatch = /-t\s+(\S+)/.exec(attach);
-  if (attachMatch?.[1]) {
-    return { rigId: rigId ?? attachMatch[1].split("@").pop() ?? null, sessionName: attachMatch[1], status };
-  }
-  const directSession = typeof parsed["sessionName"] === "string" && parsed["sessionName"].length > 0
-    ? parsed["sessionName"]
-    : null;
-  return { rigId, sessionName: directSession, status };
+  return { rigId, status };
 }
 
-function parseSeatActivityFromPs(stdout: string, sessionName: string): string | null {
+/**
+ * Extracts node rows from the real `rig ps --nodes --rig <rigName> --json` output
+ * (`NodeEntry[]` top-level array by default, or `{ entries: NodeEntry[] }` when enveloped).
+ */
+function parsePsNodeEntries(stdout: string): Record<string, unknown>[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch {
-    return null;
+    return [];
   }
-  const nodes = Array.isArray(parsed)
+  const rawList = Array.isArray(parsed)
     ? parsed
-    : (parsed !== null && typeof parsed === "object" && Array.isArray((parsed as Record<string, unknown>)["nodes"])
-        ? ((parsed as Record<string, unknown>)["nodes"] as unknown[])
+    : (parsed !== null && typeof parsed === "object" && Array.isArray((parsed as Record<string, unknown>)["entries"])
+        ? ((parsed as Record<string, unknown>)["entries"] as unknown[])
         : []);
-  for (const item of nodes) {
-    if (item === null || typeof item !== "object") continue;
-    const rec = item as Record<string, unknown>;
-    const name = rec["canonicalSessionName"] ?? rec["sessionName"] ?? rec["session"];
-    if (name !== sessionName) continue;
-    const act = rec["agentActivity"] ?? rec["activity"];
-    if (typeof act === "string") return act;
+  const out: Record<string, unknown>[] = [];
+  for (const item of rawList) {
+    if (item !== null && typeof item === "object" && !Array.isArray(item)) {
+      out.push(item as Record<string, unknown>);
+    }
+  }
+  return out;
+}
+
+/** Resolves the seat's `canonicalSessionName` from `rig ps --nodes --rig <rigName> --json`. */
+export function parseSeatSessionNameFromPs(stdout: string, rigName: string): string | null {
+  const entries = parsePsNodeEntries(stdout);
+  for (const rec of entries) {
+    const entryRigName = rec["rigName"];
+    const name = rec["canonicalSessionName"];
+    if (typeof name !== "string" || name.length === 0) continue;
+    if (entryRigName === rigName || name.endsWith(`@${rigName}`)) {
+      return name;
+    }
   }
   return null;
 }
 
-function isIdleActivity(activity: string | null): boolean {
-  return activity === "idle" || activity === "idle-at-prompt";
+/**
+ * Extracts the real `agentActivity.state` (`"running" | "needs_input" | "idle" | "unknown"`)
+ * for `sessionName` from `rig ps --nodes --rig <rigName> --json` output.
+ */
+export function parseSeatActivityStateFromPs(stdout: string, sessionName: string): string | null {
+  const entries = parsePsNodeEntries(stdout);
+  for (const rec of entries) {
+    if (rec["canonicalSessionName"] !== sessionName) continue;
+    const act = rec["agentActivity"];
+    if (act !== null && typeof act === "object" && !Array.isArray(act)) {
+      const state = (act as Record<string, unknown>)["state"];
+      if (typeof state === "string") return state;
+    }
+  }
+  return null;
 }
 
 async function waitForSeatIdle(opts: {
   readonly execRig: LiveRigExecFn;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly cwd: string;
-  readonly rigId: string;
+  readonly rigName: string;
   readonly sessionName: string;
   readonly pollMs: number;
   readonly stableIdlePolls: number;
@@ -420,23 +540,21 @@ async function waitForSeatIdle(opts: {
   const bound = waitBound(opts.timeoutMs);
   let consecutiveIdle = 0;
   let sawWork = !opts.requireActivityOrGracePoll;
-  let polls = 0;
 
   while (!bound.expired()) {
-    const ps = await opts.execRig(["ps", "--nodes", "--rig", opts.rigId, "--json"], opts.env, opts.cwd, 15_000);
-    polls += 1;
+    const ps = await opts.execRig(["ps", "--nodes", "--rig", opts.rigName, "--json"], opts.env, opts.cwd, 15_000);
     if (ps.code === 0) {
-      const activity = parseSeatActivityFromPs(ps.stdout, opts.sessionName);
-      if (activity === "working") {
+      const activity = parseSeatActivityStateFromPs(ps.stdout, opts.sessionName);
+      if (activity === "running") {
         sawWork = true;
         consecutiveIdle = 0;
-      } else if (isIdleActivity(activity)) {
-        // After prompt delivery, either we observed working->idle OR we waited at least 1 grace poll
-        // (for ultra-fast turns that complete between polls) before counting stable idle polls.
-        if (sawWork || polls >= 2) {
-          consecutiveIdle += 1;
-          if (consecutiveIdle >= opts.stableIdlePolls) return;
-        }
+      } else if (activity === "idle") {
+        // After prompt delivery, observing `running` settles after `stableIdlePolls` consecutive idle
+        // polls; if `running` was never observed (e.g. an ultra-fast turn or 1-poll ps snapshot lag),
+        // require 2 extra consecutive idle grace polls before settling so we never exit early.
+        consecutiveIdle += 1;
+        const requiredIdlePolls = sawWork ? opts.stableIdlePolls : opts.stableIdlePolls + 2;
+        if (consecutiveIdle >= requiredIdlePolls) return;
       } else {
         consecutiveIdle = 0;
       }
@@ -514,7 +632,7 @@ export function createLiveIsolatedRigArmRunner(
     const armStartedMs = now().getTime();
     let daemon: LiveArmDaemonHandle | null = null;
     let spawnedRigId: string | null = null;
-    let seatSessionName = `eval-builder@${ctx.request.caseId}`;
+    let seatSessionName = canonicalPairedSeatSessionName(ctx.rigName);
     let occupantGeneration: string | undefined;
     let startIso = now().toISOString();
     let endIso: string;
@@ -522,7 +640,18 @@ export function createLiveIsolatedRigArmRunner(
     let armError: string | null = null;
 
     try {
-      daemon = await startDaemon(ctx.openrigHome, { isolateUserHome, runtime: ctx.request.runtime });
+      const piOperatorLoginDir = ctx.request.runtime === "pi"
+        ? (ctx.piOperatorLoginDir
+            ?? resolvePiOperatorLoginConfig({
+                isolateUserHome,
+                ...(deps.piOperatorLoginDir !== undefined ? { explicitOperatorDir: deps.piOperatorLoginDir } : {}),
+              }).operatorLoginDir)
+        : undefined;
+      daemon = await startDaemon(ctx.openrigHome, {
+        isolateUserHome,
+        runtime: ctx.request.runtime,
+        ...(piOperatorLoginDir !== undefined ? { piOperatorLoginDir } : {}),
+      });
 
       const upRes = await execRig(["up", ctx.rigSpecPath, "--json"], daemon.env, ctx.workspaceDir, commandTimeoutMs);
       if (upRes.code !== 0) {
@@ -530,11 +659,19 @@ export function createLiveIsolatedRigArmRunner(
       }
       const up = parseRigUpJson(upRes.stdout);
       spawnedRigId = up.rigId;
-      if (up.status !== "completed" || !up.rigId || !up.sessionName) {
-        throw new Error(`rig up did not launch a seat (status=${up.status ?? "?"}, rigId=${up.rigId ?? "?"}, session=${up.sessionName ?? "?"})`);
+      if (up.status !== "completed" || !up.rigId) {
+        throw new Error(`rig up did not launch a rig (status=${up.status ?? "?"}, rigId=${up.rigId ?? "?"})`);
       }
-      const activeRigId = up.rigId;
-      seatSessionName = up.sessionName;
+
+      // Derive the canonical seat session name from `rig ps --nodes --rig <rigName> --json`
+      // (never regex-scraping `attachCommand`), falling back to the known v0.2 seat name `eval-builder@${ctx.rigName}`.
+      const discoveryPs = await execRig(["ps", "--nodes", "--rig", ctx.rigName, "--json"], daemon.env, ctx.workspaceDir, 15_000);
+      if (discoveryPs.code === 0) {
+        const discovered = parseSeatSessionNameFromPs(discoveryPs.stdout, ctx.rigName);
+        if (discovered) {
+          seatSessionName = discovered;
+        }
+      }
 
       // Capture occupant generation identity via `rig whoami` when available.
       const whoRes = await execRig(["whoami", "--session", seatSessionName, "--json"], daemon.env, ctx.workspaceDir, commandTimeoutMs);
@@ -554,7 +691,7 @@ export function createLiveIsolatedRigArmRunner(
         execRig,
         env: daemon.env,
         cwd: ctx.workspaceDir,
-        rigId: activeRigId,
+        rigName: ctx.rigName,
         sessionName: seatSessionName,
         pollMs,
         stableIdlePolls: 1,
@@ -566,7 +703,7 @@ export function createLiveIsolatedRigArmRunner(
 
       startIso = now().toISOString();
       const sendRes = await execRig(
-        ["send", "--raw", seatSessionName, ctx.request.prompt],
+        ["send", "--raw", "--", seatSessionName, ctx.request.prompt],
         daemon.env,
         ctx.workspaceDir,
         commandTimeoutMs,
@@ -579,7 +716,7 @@ export function createLiveIsolatedRigArmRunner(
         execRig,
         env: daemon.env,
         cwd: ctx.workspaceDir,
-        rigId: activeRigId,
+        rigName: ctx.rigName,
         sessionName: seatSessionName,
         pollMs,
         stableIdlePolls,
@@ -594,6 +731,7 @@ export function createLiveIsolatedRigArmRunner(
         graphFacts = collectEdgGraphFacts(ctx.openrigHome);
       }
     } catch (err) {
+      console.error("[eval-paired-live-arm] arm failed:", err);
       endIso = now().toISOString();
       armError = err instanceof Error ? err.message : String(err);
     } finally {
