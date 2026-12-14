@@ -21,6 +21,15 @@ const daemons: EntrypointDaemon[] = [];
 const servers: net.Server[] = [];
 let restoreEnv: (() => void) | null = null;
 
+function envDiagnostic(name: string, value: string | undefined): string {
+  return `${name}=${value ?? "undefined"}`;
+}
+
+it("keeps missing daemon environment values visible in diagnostics", () => {
+  expect(envDiagnostic("TMUX_TMPDIR", undefined)).toBe("TMUX_TMPDIR=undefined");
+  expect(envDiagnostic("XDG_STATE_HOME", "/fixture")).toBe("XDG_STATE_HOME=/fixture");
+});
+
 function tempDir(prefix: string): string {
   // Short, so a socket path inside it stays under the platform's sun_path limit.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -163,9 +172,9 @@ describe("o9o.61: a test daemon started outside vitest gets none of the caller's
     expect(userHome.startsWith(home + path.sep)).toBe(false);
     // Every place the daemon's children find a server or keep state is under the test home: with no TMUX_TMPDIR, tmux's default
     // server is the operator's (/tmp/tmux-<uid>/default); with no XDG_STATE_HOME, hc's socket falls back to HOME (private too).
-    expect(childEnv["TMUX_TMPDIR"]?.startsWith(home + path.sep), `TMUX_TMPDIR=${childEnv["TMUX_TMPDIR"] ?? "undefined"}`).toBe(true);
+    expect(childEnv["TMUX_TMPDIR"]?.startsWith(home + path.sep), envDiagnostic("TMUX_TMPDIR", childEnv["TMUX_TMPDIR"])).toBe(true);
     for (const name of ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"]) {
-      expect(childEnv[name]?.startsWith(userHome + path.sep), `${name}=${childEnv[name] ?? "undefined"}`).toBe(true);
+      expect(childEnv[name]?.startsWith(userHome + path.sep), envDiagnostic(name, childEnv[name])).toBe(true);
     }
     // The names the daemon needs still reach it (the allow-list is not empty).
     expect(childEnv["PATH"]).toBe(process.env["PATH"]);
