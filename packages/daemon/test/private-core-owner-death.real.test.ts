@@ -55,6 +55,11 @@ function coreProcesses(meta: WorkerMeta): Proc[] {
   return found;
 }
 
+it("refuses to identify a worker's core without its runtime directory", () => {
+  expect(() => coreProcesses({ type: "ready", helper: "fixture", pid: 1, root: "/fixture", env: {}, hcPath: "/fixture/hc" }))
+    .toThrow("worker runtime directory missing");
+});
+
 const sameProc = (p: Proc): boolean => procOf(p.pid)?.start === p.start;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
