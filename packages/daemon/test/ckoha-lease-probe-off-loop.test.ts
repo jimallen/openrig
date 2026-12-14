@@ -40,6 +40,9 @@ afterEach(async () => {
 
 interface ClientResult { first: { status: number; ms: number; body: string }; second: { status: number; ms: number } }
 
+const clientExitError = (code: number | null, stderr: string): Error =>
+  new Error(`client exited ${code === null ? "null" : String(code)}: ${stderr}`);
+
 function clientResultOf(out: string): ClientResult {
   const parsed: unknown = JSON.parse(out);
   const timed = (v: unknown): v is { status: number; ms: number } =>
@@ -68,11 +71,15 @@ function clientRun(url: string): Promise<ClientResult> {
     child.stdout.on("data", (d: Buffer) => { out += d.toString(); });
     child.stderr.on("data", (d: Buffer) => { err += d.toString(); });
     child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve(clientResultOf(out)) : reject(new Error(`client exited ${code === null ? "null" : String(code)}: ${err}`))));
+    child.on("close", (code) => (code === 0 ? resolve(clientResultOf(out)) : reject(clientExitError(code, err))));
   });
 }
 
 describe("workspaces-ckoha: the lease probe's ps does not hold the daemon's event loop", () => {
+  it("reports a signalled client's null exit code", () => {
+    expect(clientExitError(null, "terminated").message).toBe("client exited null: terminated");
+    expect(clientExitError(2, "failed").message).toBe("client exited 2: failed");
+  });
   it("another HTTP request is answered while a slow ps runs for a lease registration, which still records the holder's start time", async () => {
     writeExecutable(nodePath.join(scratch, "bin"), "ps", `sleep ${String(SLOW_PS_SECONDS)}\necho "${STUB_STARTED_AT}"`);
     vi.stubEnv("PATH", `${nodePath.join(scratch, "bin")}:/usr/bin:/bin`);
