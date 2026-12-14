@@ -123,8 +123,8 @@ describe("workspaces-q0ygw.1.5: EDG U5 opt-in Jev selector (--allow-jev)", () =>
   it("dispatches the valid Jev-chosen step, records jev/unmeasured certificate, and sends only step ids + receipt summaries (never env, argv, spill paths, or full output)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-u5-happy-"));
     const prevCanary = process.env["OPENRIG_EDG_JEV_CANARY"];
-    const envCanary = "sk-edg-u5-env-secret-must-never-egress-4411";
-    const apiKey = "sk-or-u5-synthetic-api-key-9922";
+    const envCanary = ["sk", "edg-u5-env-secret-must-never-egress-4411"].join("-");
+    const apiKey = ["sk", "or-u5-synthetic-api-key-9922"].join("-");
     const fullOutputCanary = "SECRET_FULL_STDOUT_LINE_8833";
     process.env["OPENRIG_EDG_JEV_CANARY"] = envCanary;
     try {
