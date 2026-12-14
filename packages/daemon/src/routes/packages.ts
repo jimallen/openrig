@@ -3,7 +3,7 @@ import nodePath from "node:path";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { PackageRepository } from "../domain/bundle/package-repository.js";
 import type { InstallRepository } from "../domain/install-repository.js";
-import type { InstallEngine } from "../domain/install-engine.js";
+import { InstallRollbackRefusal, type InstallEngine } from "../domain/install-engine.js";
 import type { PackageInstallService } from "../domain/bundle/package-install-service.js";
 import { InstallPlanner } from "../domain/install-planner.js";
 import { detectConflicts } from "../domain/conflict-detector.js";
@@ -234,17 +234,8 @@ packagesRoutes.post("/install", async (c) => {
 
 // POST /api/packages/:installId/rollback
 packagesRoutes.post("/:installId/rollback", (c) => {
-  const { installEngine, installRepo } = getDeps(c);
+  const { installEngine } = getDeps(c);
   const installId = c.req.param("installId");
-
-  const install = installRepo.getInstall(installId);
-  if (!install) {
-    return c.json({ error: "Install not found" }, 404);
-  }
-
-  if (install.status !== "applied") {
-    return c.json({ error: "Install is not in applied state", code: "not_applied", status: install.status }, 409);
-  }
 
   try {
     const result = installEngine.rollback(installId);
@@ -252,6 +243,10 @@ packagesRoutes.post("/:installId/rollback", (c) => {
     eventBus.emit({ type: "package.rolledback", installId, restored: result.restored.length });
     return c.json(result);
   } catch (err) {
+    if (err instanceof InstallRollbackRefusal) {
+      if (err.code === "install_not_found") return c.json({ error: err.message }, 404);
+      return c.json({ error: err.message, code: "not_applied", status: err.status }, 409);
+    }
     return c.json({ error: (err as Error).message }, 500);
   }
 });

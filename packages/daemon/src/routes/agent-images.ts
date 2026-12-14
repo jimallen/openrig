@@ -19,7 +19,6 @@
 import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { AgentImageLibraryService, ImageRootChoice } from "../domain/agent-images/agent-image-library-service.js";
-import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import type { ForkSources } from "../domain/agent-images/fork-sources.js";
 import { chooseForkImageNames, decideForkImageRetention, decideForkImageTarget } from "../domain/agent-images/ports.js";
@@ -414,51 +413,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const body = (await c.req.json<PruneBody>().catch(() => ({}))) as PruneBody;
     const dryRun = body.dryRun !== false;
     const force = !!body.force;
-    const images = lib.list();
-    const protections = evaluateProtection({
-      images,
-      specRoots: deps.specRoots(),
-      specLibrary: deps.specLibrary,
-    });
-    const protectedImages = protections.filter((p) => p.protected);
-    const evictable = protections.filter((p) => !p.protected);
-    if (dryRun) {
-      return c.json({
-        dryRun: true,
-        protected: protectedImages,
-        evictable: evictable.map((p) => ({ imageId: p.imageId, imageName: p.imageName, imageVersion: p.imageVersion })),
-      });
-    }
-    // Real prune: delete evictable images. Force overrides the guard
-    // — protected images get deleted too. CATASTROPHIC bounce risk on
-    // force; surface it visibly in the response.
-    const targets = force ? protections : evictable;
-    const deleted: string[] = [];
-    // workspaces-p646: each error carries the refusal's message and details, as the single-image routes do, so a shared id's error names its roots.
-    const errors: { imageId: string; error: string; message: string; details: Record<string, unknown> | null }[] = [];
-    // workspaces-p646: list() holds every copy, so an id two roots hold appears twice; it is tried once, and discard refuses it.
-    const tried: Set<string> = new Set();
-    for (const t of targets) {
-      if (tried.has(t.imageId)) continue;
-      tried.add(t.imageId);
-      try {
-        lib.discard(t.imageId);
-        deleted.push(t.imageId);
-      } catch (err) {
-        if (err instanceof AgentImageError && err.code === "image_not_found") continue;
-        errors.push(err instanceof AgentImageError
-          ? { imageId: t.imageId, error: err.code, message: err.message, details: err.details ?? null }
-          : { imageId: t.imageId, error: (err as Error).message, message: (err as Error).message, details: null });
-      }
-    }
-    lib.scan();
-    return c.json({
-      dryRun: false,
-      forced: force,
-      deleted,
-      errors,
-      protected: force ? [] : protectedImages,
-    });
+    return c.json(lib.prune({ dryRun, force, specRoots: deps.specRoots(), specLibrary: deps.specLibrary }));
   });
 
   router.get("/library/:id", (c) => {
@@ -557,27 +512,14 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       throw err;
     }
     if (!entry) return c.json({ error: `Agent image '${id}' not found in library` }, 404);
-    // Evidence guard for non-force deletes.
-    if (!force) {
-      const protections = evaluateProtection({
-        images: lib.list(),
-        specRoots: deps.specRoots(),
-        specLibrary: deps.specLibrary,
-      });
-      const status = protections.find((p) => p.imageId === id);
-      if (status && status.protected) {
-        return c.json({
-          error: "image_referenced",
-          message: `Agent image '${id}' is protected: ${status.reasons.join(", ")}. Use force=true to override.`,
-          reasons: status.reasons,
-          references: status.references,
-        }, 409);
-      }
-    }
     try {
-      lib.discard(id, choice);
+      lib.discard(id, choice, { force, specRoots: deps.specRoots(), specLibrary: deps.specLibrary });
       return c.json({ ok: true, id, forced: force });
     } catch (err) {
+      if (err instanceof AgentImageError && err.code === "image_referenced") {
+        return c.json({ error: err.code, message: err.message,
+          reasons: err.details?.["reasons"], references: err.details?.["references"] }, 409);
+      }
       if (err instanceof AgentImageError && err.code === "image_ambiguous") {
         return c.json({ error: err.code, message: err.message }, 409);
       }

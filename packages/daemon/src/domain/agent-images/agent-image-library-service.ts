@@ -14,7 +14,8 @@
 // workspace-local .openrig/agent-images/<name>/. NO new SQLite tables.
 
 import { basename, join, relative } from "node:path";
-import type { AgentImageShelf } from "./agent-image-ports.js";
+import type { AgentImageShelf, SpecLibrarySource } from "./agent-image-ports.js";
+import { evaluateProtection, type ImageProtectionStatus } from "./evidence-guard.js";
 import { parseAgentImageManifest } from "./manifest-parser.js";
 import {
   AgentImageError,
@@ -43,6 +44,20 @@ export interface AgentImageLibraryOpts {
   roots: AgentImageLibraryRoot[];
   /** Where the images are stored; the composition root wires the node adapter. */
   shelf: AgentImageShelf;
+}
+
+/** Evidence read through the spec-library port when an image may be removed. */
+export interface ImageRemovalEvidence {
+  specRoots: readonly string[];
+  specLibrary: SpecLibrarySource;
+}
+
+export interface ImageDiscardDecision extends ImageRemovalEvidence {
+  force: boolean;
+}
+
+export interface ImagePruneDecision extends ImageDiscardDecision {
+  dryRun: boolean;
 }
 
 /** Stable id format: agent-image:<name>:<version> (parallel to context-pack:). */
@@ -250,10 +265,55 @@ export class AgentImageLibraryService {
     entry.pinned = false;
   }
 
-  /** Remove the image an id names and everything in it, then rescan (see exactEntry). */
-  discard(id: string, choice: ImageRootChoice = {}): void {
-    this.shelf.discard(this.exactEntry(id, choice).sourcePath);
+  /** Remove only an evictable image, unless the caller explicitly overrides protection. */
+  discard(id: string, choice: ImageRootChoice, decision: ImageDiscardDecision): void {
+    const entry = this.exactEntry(id, choice);
+    if (!decision.force) {
+      const status = this.protectionStatuses(decision).find((candidate) => candidate.imageId === id);
+      if (status?.protected) {
+        throw new AgentImageError("image_referenced", `Agent image '${id}' is protected: ${status.reasons.join(", ")}. Use force=true to override.`,
+          { reasons: status.reasons, references: status.references });
+      }
+    }
+    this.shelf.discard(entry.sourcePath);
     this.scan();
+  }
+
+  /** List or remove the current evictable images; protection and force selection live here. */
+  prune(decision: ImagePruneDecision):
+    | { dryRun: true; protected: ImageProtectionStatus[]; evictable: { imageId: string; imageName: string; imageVersion: string }[] }
+    | { dryRun: false; forced: boolean; deleted: string[]; errors: { imageId: string; error: string; message: string; details: Record<string, unknown> | null }[]; protected: ImageProtectionStatus[] } {
+    const protections = this.protectionStatuses(decision);
+    const protectedImages = protections.filter((status) => status.protected);
+    const evictable = protections.filter((status) => !status.protected);
+    if (decision.dryRun) {
+      return { dryRun: true, protected: protectedImages,
+        evictable: evictable.map((status) => ({ imageId: status.imageId, imageName: status.imageName, imageVersion: status.imageVersion })) };
+    }
+    const targets = decision.force ? protections : evictable;
+    const deleted: string[] = [];
+    const errors: { imageId: string; error: string; message: string; details: Record<string, unknown> | null }[] = [];
+    const tried = new Set<string>();
+    for (const target of targets) {
+      if (tried.has(target.imageId)) continue;
+      tried.add(target.imageId);
+      try {
+        this.shelf.discard(this.exactEntry(target.imageId, {}).sourcePath);
+        this.scan();
+        deleted.push(target.imageId);
+      } catch (error) {
+        if (error instanceof AgentImageError && error.code === "image_not_found") continue;
+        errors.push(error instanceof AgentImageError
+          ? { imageId: target.imageId, error: error.code, message: error.message, details: error.details ?? null }
+          : { imageId: target.imageId, error: (error as Error).message, message: (error as Error).message, details: null });
+      }
+    }
+    this.scan();
+    return { dryRun: false, forced: decision.force, deleted, errors, protected: decision.force ? [] : protectedImages };
+  }
+
+  private protectionStatuses(evidence: ImageRemovalEvidence): ImageProtectionStatus[] {
+    return evaluateProtection({ images: this.list(), specRoots: evidence.specRoots, specLibrary: evidence.specLibrary });
   }
 
   /**

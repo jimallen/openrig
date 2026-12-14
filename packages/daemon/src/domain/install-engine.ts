@@ -27,6 +27,17 @@ export interface RollbackResult {
   deleted: string[];
 }
 
+/** A rollback refusal decided from the install's current stored state. */
+export class InstallRollbackRefusal extends Error {
+  readonly code: "install_not_found" | "not_applied";
+  readonly status: string | undefined;
+  constructor(code: "install_not_found" | "not_applied", status?: string) {
+    super(code === "install_not_found" ? "Install not found" : "Install is not in applied state");
+    this.code = code;
+    this.status = status;
+  }
+}
+
 const BLOCK_START = (name: string) => `<!-- BEGIN OpenRig MANAGED BLOCK: ${name} -->`;
 const BLOCK_END = (name: string) => `<!-- END OpenRig MANAGED BLOCK: ${name} -->`;
 
@@ -125,6 +136,9 @@ export class InstallEngine {
   }
 
   rollback(installId: string): RollbackResult {
+    const install = this.installRepo.getInstall(installId);
+    if (!install) throw new InstallRollbackRefusal("install_not_found");
+    if (install.status !== "applied") throw new InstallRollbackRefusal("not_applied", install.status);
     const entries = this.installRepo.getJournalEntries(installId);
     const applyEntries = entries.filter((e) => e.action !== "rollback");
     const { restored, deleted } = this.rollbackEntries(installId, applyEntries);

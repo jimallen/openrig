@@ -11,7 +11,7 @@ import {
   estimateTokensFromBytes,
 } from "../src/domain/agent-images/agent-image-library-service.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
-import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
+import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 
 function writeImage(root: string, name: string, manifest: string, files: Record<string, string>) {
   const dir = join(root, name);
@@ -35,6 +35,50 @@ describe("AgentImageLibraryService", () => {
     mkdirSync(workspaceRoot, { recursive: true });
   });
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+
+  it("refuses a direct non-force discard of a pinned image before touching its directory", () => {
+    writeImage(userRoot, "pinned", `
+name: pinned
+version: 1
+runtime: claude-code
+source_seat: x@y
+source_session_id: sid
+source_resume_token: tok
+files: []
+`, {});
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    lib.scan();
+    const id = agentImageId("pinned", "1");
+    lib.pin(id);
+
+    let refusal: unknown;
+    try {
+      lib.discard(id, {}, { force: false, specRoots: [], specLibrary: nodeSpecLibrary });
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toMatchObject({ code: "image_referenced", details: { reasons: ["pinned"] } });
+    expect(existsSync(join(userRoot, "pinned", "manifest.yaml"))).toBe(true);
+  });
+
+  it("allows an explicitly forced discard of a pinned image", () => {
+    writeImage(userRoot, "pinned", `
+name: pinned
+version: 1
+runtime: claude-code
+source_seat: x@y
+source_session_id: sid
+source_resume_token: tok
+files: []
+`, {});
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    lib.scan();
+    const id = agentImageId("pinned", "1");
+    lib.pin(id);
+
+    lib.discard(id, {}, { force: true, specRoots: [], specLibrary: nodeSpecLibrary });
+    expect(existsSync(join(userRoot, "pinned", "manifest.yaml"))).toBe(false);
+  });
 
   it("scans an image and emits a normalized entry", () => {
     writeImage(userRoot, "smoke", `

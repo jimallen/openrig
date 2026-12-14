@@ -304,6 +304,38 @@ describe("InstallEngine", () => {
     expect(install!.rolledBackAt).toBeDefined();
   });
 
+  it("refuses a second direct rollback before changing the journal", () => {
+    const pkg = seedPackage();
+    const sourcePath = writeSource("skills/foo/SKILL.md", "Content");
+    const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
+    const entry = makeEntry({ targetPath, sourcePath });
+    const engine = new InstallEngine(installRepo, realFs());
+    const installId = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot).installId;
+    engine.rollback(installId);
+    const before = installRepo.getJournalEntries(installId).length;
+
+    let refusal: unknown;
+    try {
+      engine.rollback(installId);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toMatchObject({ code: "not_applied", status: "rolled_back" });
+    expect(installRepo.getJournalEntries(installId)).toHaveLength(before);
+    expect(installRepo.getInstall(installId)?.status).toBe("rolled_back");
+  });
+
+  it("refuses a direct rollback of an unknown install", () => {
+    const engine = new InstallEngine(installRepo, realFs());
+    let refusal: unknown;
+    try {
+      engine.rollback("missing-install");
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toMatchObject({ code: "install_not_found" });
+  });
+
   // Test 11: Failed mid-apply -> compensating rollback
   it("failed mid-apply -> compensating rollback, status = failed", () => {
     const pkg = seedPackage();
