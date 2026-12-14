@@ -338,7 +338,7 @@ export class TerminalService {
     //    or the explicit `rig:<id-or-name>` form the rig-scoped route alias
     //    composes (arch R1: the alias just prefixes `rig:<rigId>` and delegates,
     //    zero composition logic of its own). `listRigSeats` resolves the arg as
-    //    a rig name first, then as a rig id.
+    //    an exact rig id first, then a unique rig name.
     const explicitRig = view.startsWith("rig:");
     const rigArg = explicitRig ? view.slice("rig:".length) : view;
     const rigRows = await this.deps.listRigSeats(rigArg);

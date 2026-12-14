@@ -1,3 +1,4 @@
+import { resolveNodeReference } from "./node-reference.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { RigRecords } from "./rig-records.js";
@@ -78,7 +79,7 @@ export class RigEdgeService {
     }
     const rig = this.deps.rigRepo.getRig(input.rigId);
     if (!rig) return { ok: false, code: "rig_not_found", message: `Rig '${input.rigId}' not found.` };
-    const find = (ref: string) => rig.nodes.find((n) => n.logicalId === ref || n.id === ref);
+    const find = (ref: string) => resolveNodeReference(rig.nodes, ref);
     const source = find(from);
     const target = find(to);
     const missing = !source ? from : !target ? to : null;

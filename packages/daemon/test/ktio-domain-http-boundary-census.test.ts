@@ -298,7 +298,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
         startupReadPorts: { rehydrateSnapshotFacts: () => { throw DG(); } },
         bootstrapOrchestrator: { tryAcquire: () => true, release: () => {} },
         upRouter: { route: () => ({ sourceKind: "rig_name", rigName: "my-rig" }) },
-        rigRepo: { findRigByIdText: () => ({ rig: { id: "rig-1", name: "my-rig" } }), getRig: () => { throw DG(); }, findRigsByName: () => [{ rig: { id: "rig-1", name: "my-rig" } }] },
+        rigRepo: { findRigByIdText: () => ({ rig: { id: "rig-1", name: "my-rig" } }), findRigById: () => ({ rig: { id: "rig-1", name: "my-rig" }, archived: false }), getRig: () => { throw DG(); }, findRigsByName: () => [{ rig: { id: "rig-1", name: "my-rig" } }] },
       }).request("/api/up", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rigId: "rig-1", sourceRef: "my-rig" }) })],
       ["restoreRoutes", mountSub("/api/restore", restoreRoutes, {
         snapshotRepo: { getSnapshot: () => { throw DG(); } },

@@ -1,3 +1,4 @@
+import { resolveRigReference } from "./domain/rig-ref.js";
 import { nodeRequirementsProbe } from "./adapters/node-requirements-probe.js";
 import { composeRestoreOrchestrator } from "./adapters/sqlite-restore-composition.js";
 import { SqliteSchemaVersionReader } from "./adapters/sqlite-schema-version.js";
@@ -3046,25 +3047,23 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       resolveLocalHc: () => resolveOnPath("hc", process.env["PATH"]),
       viewsStore: new TerminalViewsStore(nodePath.join(hostEnvironment.openrigHome(), "terminal-views.yaml"), nodeTerminalViewsFiles),
       listRigSeatsBatch: (names) => {
-        const rigs = rigRepo.listRigs();
-        // Match listRigSeats' first-name resolution, including duplicate names.
         const selected = new Map(names.flatMap(name => {
-          const rig = rigs.find(rig => rig.name === name);
-          return rig ? [[name, rig] as const] : [];
+          const reference = resolveRigReference(rigRepo, name);
+          return reference.kind === "found" ? [[name, reference.rig] as const] : [];
         }));
         const inventory = seatInventory.ofRigs(new Set([...selected.values()].map(rig => rig.id)));
         return new Map([...selected].map(([name, rig]) => [name, (inventory.get(rig.id) ?? []).map(toLiveSeatRow)]));
       },
       listRigSeats: (rigArg) => {
-        const rigs = rigRepo.listRigs();
-        const rig = rigs.find((r) => r.name === rigArg) ?? rigs.find((r) => r.id === rigArg);
-        if (!rig) return null;
+        const reference = resolveRigReference(rigRepo, rigArg);
+        if (reference.kind !== "found") return null;
+        const rig = reference.rig;
         return seatInventory.ofRig(rig.id).map(toLiveSeatRow);
       },
       listPodSeats: (rigArg, pod) => {
-        const rigs = rigRepo.listRigs();
-        const rig = rigs.find((r) => r.name === rigArg) ?? rigs.find((r) => r.id === rigArg);
-        if (!rig) return null;
+        const reference = resolveRigReference(rigRepo, rigArg);
+        if (reference.kind !== "found") return null;
+        const rig = reference.rig;
         const rows = seatInventory.ofRig(rig.id)
           .filter((e) => e.podNamespace === pod)
           .map(toLiveSeatRow);

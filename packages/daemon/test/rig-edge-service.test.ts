@@ -108,6 +108,19 @@ describe("rig edge add / list", () => {
     expect(r.ok && r.edge).toMatchObject({ from: "advisor.lead", to: "queue.worker" });
   });
 
+  it.each(["from", "to"] as const)("an exact node id selects its seat for the %s edge endpoint", (endpoint) => {
+    const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
+    const earlier = nodes.find((n) => n.logicalId === "advisor.lead")!;
+    const target = nodes.find((n) => n.logicalId === "operator.agent")!;
+    db.prepare("UPDATE nodes SET logical_id = ? WHERE id = ?").run(target.id, earlier.id);
+    const result = endpoint === "from"
+      ? add(target.id, "queue.worker", "can_observe")
+      : add("queue.worker", target.id, "can_observe");
+    expect(result.ok).toBe(true);
+    const edge = rigRepo.getRig(mintRigId(rigId))!.edges[0]!;
+    expect(endpoint === "from" ? edge.sourceId : edge.targetId).toBe(target.id);
+  });
+
   it("tells live subscribers about the add, once, and not about a repeat", () => {
     const seen: string[] = [];
     eventBus.subscribe((e) => { seen.push(e.type); });

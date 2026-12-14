@@ -36,6 +36,8 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
+import type { TerminalServiceDeps } from "../src/domain/terminal/terminal-service.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
@@ -111,6 +113,36 @@ describe("createDaemon startup composition", () => {
   afterAll(() => {
     delete process.env["OPENRIG_NO_KERNEL"];
   });
+
+  it.each(["rig", "pod"] as const)("terminal %s view selects an exact rig id before another rig's name", async (view) => {
+    const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
+    try {
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(daemon.db));
+      const selected = repo.createRig("selected");
+      const lookalike = repo.createRig(selected.id);
+      const pods = new SqlitePodRepository(daemon.db);
+      const selectedPod = pods.createPod(selected.id, "dev", "Dev");
+      const otherPod = pods.createPod(lookalike.id, "dev", "Dev");
+      repo.addNode(selected.id, mintLogicalId("dev.selected"), { podId: selectedPod.id });
+      repo.addNode(lookalike.id, mintLogicalId("dev.other"), { podId: otherPod.id });
+      const terminal = daemon.deps.terminalService!;
+      const ports = Reflect.get(terminal, "deps") as TerminalServiceDeps;
+      const rows = view === "rig" ? await ports.listRigSeats(selected.id) : await ports.listPodSeats(selected.id, "dev");
+      expect(rows?.map((row) => row.logicalId)).toEqual(["dev.selected"]);
+      if (view === "rig") {
+        const batch = await ports.listRigSeatsBatch!([selected.id]);
+        expect(batch.get(selected.id)?.map((row) => row.logicalId)).toEqual(["dev.selected"]);
+      }
+      repo.createRig("duplicate");
+      repo.createRig("duplicate");
+      const ambiguous = view === "rig" ? await ports.listRigSeats("duplicate") : await ports.listPodSeats("duplicate", "dev");
+      expect(ambiguous).toBeNull();
+      if (view === "rig") {
+        const batch = await ports.listRigSeatsBatch!(["duplicate"]);
+        expect(batch.has("duplicate")).toBe(false);
+      }
+    } finally { daemon.db.close(); }
+  }, 30000);
 
   it("createDaemon runs no cmux command at startup (cmux was removed; positive control: tmuxExec saw other commands)", async () => {
     const seen: string[] = [];

@@ -25,6 +25,19 @@ export function seatRefRigs(rigs: RigRefLookup, ref: string): Rig[] {
   return rigs.findUnarchivedRigsByName(ref);
 }
 
+/** Resolve a reference where a caller needs exactly one live rig. */
+export type RigReferenceResolution =
+  | { kind: "found"; rig: Rig }
+  | { kind: "not_found" }
+  | { kind: "ambiguous"; rigs: Rig[] };
+
+export function resolveRigReference(rigs: RigRefLookup, ref: string): RigReferenceResolution {
+  const matches = seatRefRigs(rigs, ref);
+  if (matches.length === 0) return { kind: "not_found" };
+  if (matches.length > 1) return { kind: "ambiguous", rigs: matches };
+  return { kind: "found", rig: matches[0]! };
+}
+
 /**
  * What advice should print for a rig in `rig up <rig> --existing` or `<seat>@<rig>`: its name while that name reaches it
  * and only it, else its id (OF-135; the rule `rig down` advice already follows, OF-123). The name reaches it when no rig has

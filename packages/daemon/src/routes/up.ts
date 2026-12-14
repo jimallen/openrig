@@ -21,7 +21,7 @@ import type { HttpHostEntry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 import { hcAttachCommand, tmuxAttachCommand } from "../adapters/tmux-server.js";
-import { rigAdviceHandle } from "../domain/rig-ref.js";
+import { rigAdviceHandle, resolveRigReference } from "../domain/rig-ref.js";
 import { setOff } from "../domain/running-name-guard.js";
 import { shellWord } from "../domain/active-occupant.js";
 import { type LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
@@ -316,21 +316,15 @@ upRoutes.post("/", async (c) => {
         const next = archived.rigIds.length === 1 ? shellWord(archived.rigIds[0]!) : "<rig-id>";
         return c.json({ error: `${archived.message} Then run ${setOff(`rig up ${next} --existing`)}.`, code: archived.code, archivedRigIds: archived.rigIds }, 409);
       }
-      const byId = rigRepo.findRigByIdText(sourceRef);
-      if (byId) {
-        restoreTarget = { rigId: byId.rig.id, rigName: byId.rig.name, freshLogicalIds: freshLogicalIdsOf() };
-      } else {
-        const rigs = rigRepo.findUnarchivedRigsByName(sourceRef);
-        if (rigs.length === 0) {
-          // OF-150: a name only archived rigs carry was refused above (the rule), as the CLI refuses it (OPR.0.3.3.19 AC-7).
-          return c.json({ error: `No rig found named "${sourceRef}". Provide a .yaml spec path to create a new rig.`, code: "rig_not_found" }, 404);
-        }
-        if (rigs.length > 1) {
-          const ids = rigs.map((r) => r.id).join(", ");
-          return c.json({ error: `Multiple rigs named "${sourceRef}" found (IDs: ${ids}). Name the one you mean by its id: ${setOff("rig up <rig-id> --existing")}.`, code: "ambiguous_name" }, 409);
-        }
-        restoreTarget = { rigId: rigs[0]!.id, rigName: sourceRef, freshLogicalIds: freshLogicalIdsOf() };
+      const reference = resolveRigReference(rigRepo, sourceRef);
+      if (reference.kind === "not_found") {
+        return c.json({ error: `No rig found named "${sourceRef}". Provide a .yaml spec path to create a new rig.`, code: "rig_not_found" }, 404);
       }
+      if (reference.kind === "ambiguous") {
+        const ids = reference.rigs.map((r) => r.id).join(", ");
+        return c.json({ error: `Multiple rigs named "${sourceRef}" found (IDs: ${ids}). Name the one you mean by its id: ${setOff("rig up <rig-id> --existing")}.`, code: "ambiguous_name" }, 409);
+      }
+      restoreTarget = { rigId: reference.rig.id, rigName: reference.rig.name, freshLogicalIds: freshLogicalIdsOf() };
       resolvedSourceRef = sourceRef;
     } else {
       if (startupFrom !== undefined) {
