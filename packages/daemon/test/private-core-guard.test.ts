@@ -2,7 +2,7 @@
 // (XDG_RUNTIME_DIR=<root>/r). That entry is unique only while the runtime dir is inside the core's own fresh root, so the guard
 // refuses any other, and the helper that builds it leaves no root behind when it is refused.
 import { describe, expect, it } from "vitest";
-import { readdirSync, rmSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
 import { PrivateCore } from "./hc-private-core.js";
@@ -39,7 +39,7 @@ describe("o9o.163: the private core guard selects only the core's own processes"
       expect(core.isMine(process.pid)).toBe(false);
       core.env["XDG_RUNTIME_DIR"] = runtime;
     } finally {
-      rmSync(core.root, { recursive: true, force: true });
+      core.stop();
     }
   });
 });
