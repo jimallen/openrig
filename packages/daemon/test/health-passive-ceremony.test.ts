@@ -24,6 +24,14 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
+function requireNotification<T>(notification: T | null): T {
+  if (notification === null) throw new Error("missing owner notification");
+  return notification;
+}
+it("refuses a missing owner notification in the fixture", () => {
+  expect(() => requireNotification(null)).toThrow("missing owner notification");
+  expect(requireNotification({ transitionId: 1 })).toEqual({ transitionId: 1 });
+});
 async function setup(count = 30) {
   const home = mkdtempSync(join(tmpdir(), "passive-ceremony-"));
   cleanup.push(() => rmSync(home, { recursive: true, force: true }));
@@ -363,8 +371,7 @@ it("confirmed policy sends one human request; suspicion, uncertainty, unavailabl
   await t.service.evaluate("system:health", true); expect(t.readiness).toHaveBeenCalledTimes(checks);
   const [human] = humans;
   if (human === undefined) throw new Error("missing human queue item");
-  const notification = t.queue.transitionLog.latestOwnerNotificationForQitem(human.qitemId);
-  if (notification === null) throw new Error("missing owner notification");
+  const notification = requireNotification(t.queue.transitionLog.latestOwnerNotificationForQitem(human.qitemId));
   const key = `${human.qitemId}:${String(notification.transitionId)}`;
   t.queue.update({ qitemId: human.qitemId, actorSession: "connector@fixture", transitionNote: `slack-owner-notification-transport-failed notification_key=${key} error=fixture-offline` });
   expect(t.service.show(id).humanDelivery?.outcome).toBe("transport-failed");

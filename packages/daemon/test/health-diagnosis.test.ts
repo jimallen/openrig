@@ -28,6 +28,14 @@ import { setContextValue } from "./helpers/context.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
+function requireNotification<T>(notification: T | null): T {
+  if (notification === null) throw new Error("missing owner notification");
+  return notification;
+}
+it("refuses a missing owner notification in the fixture", () => {
+  expect(() => requireNotification(null)).toThrow("missing owner notification");
+  expect(requireNotification({ transitionId: 1 })).toEqual({ transitionId: 1 });
+});
 
 function setup() {
   const home = mkdtempSync(join(tmpdir(), "health-diagnosis-"));
@@ -335,8 +343,7 @@ it("human escalation requires both an admitted agent disposition and ready deliv
   expect(second.qitemId).toBe(first.qitemId);
   expect(first.deliveryOutcome).not.toBe("posted");
   expect(t.queue.list({ limit: 100 })).toHaveLength(2);
-  const notification = t.queue.transitionLog.latestOwnerNotificationForQitem(first.qitemId);
-  if (notification === null) throw new Error("missing owner notification");
+  const notification = requireNotification(t.queue.transitionLog.latestOwnerNotificationForQitem(first.qitemId));
   const key = `${first.qitemId}:${String(notification.transitionId)}`;
   t.queue.update({ qitemId: first.qitemId, actorSession: "connector@fixture", transitionNote: `slack-owner-notification-transport-failed notification_key=${key} error=fixture-offline` });
   expect(service.show(id).humanDelivery?.outcome).toBe("transport-failed");

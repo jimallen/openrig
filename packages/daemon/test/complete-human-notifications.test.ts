@@ -36,6 +36,15 @@ const request = { sourceSession: "author@rig", destinationSession: "human-founde
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
 describe("complete human notifications", () => {
+  function requireNotification<T>(notification: T | null): T {
+    if (notification === null) throw new Error("missing owner notification");
+    return notification;
+  }
+
+  it("refuses a missing owner notification in the fixture", () => {
+    expect(() => requireNotification(null)).toThrow("missing owner notification");
+    expect(requireNotification({ transitionId: 1 })).toEqual({ transitionId: 1 });
+  });
   let home: string;
   let db: ReturnType<typeof createDb>;
   let repo: ComposedQueueRepository;
@@ -206,8 +215,7 @@ describe("complete human notifications", () => {
   it("keeps digest timing but dispatches each human request/update completely with stable identity", async () => {
     for (const humanIntent of ["decision", "update"] as const) {
       const item = await repo.create({ ...request, humanIntent, humanDetail: "Supplemental detail." });
-      const notification = repo.transitionLog.latestOwnerNotificationForQitem(item.qitemId);
-      if (notification === null) throw new Error("missing owner notification");
+      const notification = requireNotification(repo.transitionLog.latestOwnerNotificationForQitem(item.qitemId));
       const key = `${item.qitemId}:${String(notification.transitionId)}`;
       repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", transitionNote: `delivery-decision: digest window=4h notification_key=${key}` });
     }
