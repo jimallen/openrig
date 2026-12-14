@@ -88,7 +88,7 @@ describe("startup consent and effect boundary", () => {
     vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "unavailable", claudeCode: "unavailable" });
     const response = await setup.app.request(`/api/startup/${rig.id}`);
     expect(response.status).toBe(200);
-    const body = await response.json() as { seats: Array<{ runtime: string | null; freshAllowed: boolean; prerequisite?: string }> };
+    const body = await response.json() as { seats: { runtime: string | null; freshAllowed: boolean; prerequisite?: string }[] };
     expect(body.seats[0]).toMatchObject({ runtime, freshAllowed: available });
     if (available) expect(body.seats[0]).not.toHaveProperty("prerequisite");
     else expect(body.seats[0]?.prerequisite).toBe(`${runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.`);
