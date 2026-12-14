@@ -16,7 +16,24 @@ function testFiles(dir: string): string[] {
     return entry.isFile() && /\.tsx?$/.test(entry.name) ? [file] : [];
   });
 }
+const CLAIM_MARKERS = [
+  "createDatabaseOwnershipClaim",
+  "claimDaemonDatabase",
+  "claimDatabaseWithoutWaiting",
+  "createLockPruner",
+  "createCooperativeLockPruner",
+  "sweepOwnershipLocks",
+  "sweepOwnershipLocksCooperatively",
+  "daemon-database-claim",
+] as const;
+// Lossless AST prefilter (workspaces-9bd48): any TS identifier or string literal decoding to one of CLAIM_MARKERS
+// must either contain the literal substring or use a backslash escape outside ordinary single-char control/quote escapes.
+const STRING_ESCAPE_RE = /\\[^'"\\bfnrtv]/;
+const mightContainOwnershipClaim = (source: string): boolean =>
+  CLAIM_MARKERS.some((marker) => source.includes(marker)) || STRING_ESCAPE_RE.test(source);
+
 function unsafeClaims(source: string): string[] {
+  if (!mightContainOwnershipClaim(source)) return [];
   const file = ts.createSourceFile("test.ts", source, ts.ScriptTarget.Latest, true);
   const findings: string[] = [];
   const visit = (node: ts.Node): void => {
@@ -74,5 +91,9 @@ describe("ipzz: private roots for in-process ownership claims", () => {
     expect(unsafeClaims('import { pruneUnheldOwnershipLocks } from "../src/daemon-database-claim.js";')).toContain("pruner singleton import");
     expect(unsafeClaims('const s = `createLockPruner(() => Database)`;')).toContain("child pruner root");
     expect(unsafeClaims('createLockPruner(() => Database, () => privateRoot); sweepOwnershipLocks([], prune);')).toEqual([]);
+    // Positive controls for the lossless prefilter: unicode, hex, and identity-escaped literals still parse.
+    expect(unsafeClaims("createDatabase" + String.fromCharCode(92) + "u004fwnershipClaim(() => Database);")).toContain("factory root");
+    expect(unsafeClaims('import { claimDatabaseOwnership } from "../src/daemon-' + String.fromCharCode(92) + 'x64atabase-claim.js";')).toContain("claim singleton import");
+    expect(unsafeClaims('import { claimDatabaseOwnership } from "../src/daemon-' + String.fromCharCode(92) + 'database-claim.js";')).toContain("claim singleton import");
   });
 });

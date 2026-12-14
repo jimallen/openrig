@@ -9,11 +9,14 @@ const groups = [
   { name: "startup orchestrator domain", path: "domain/startup-orchestrator.ts" },
 ];
 
+let cachedProgram: ts.Program | undefined;
 function programOfDaemon(): ts.Program {
+  if (cachedProgram) return cachedProgram;
   const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
   const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
-  return ts.createProgram(parsed.fileNames, parsed.options);
+  cachedProgram = ts.createProgram(parsed.fileNames, parsed.options);
+  return cachedProgram;
 }
 
 describe("workspaces-985z slice G2 connection migration", () => {

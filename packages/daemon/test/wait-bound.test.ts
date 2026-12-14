@@ -1,8 +1,9 @@
 // workspaces-o9o.174 part 3 (CoS ruling): a test wait's bound scales with the machine's measured load, bound x clamp(load1/cores, 1, 4).
 // An idle machine keeps today's bound; a real hang still fails within 4x; the timeout message prints the scale and both numbers.
 // Every row injects the load reading (and the clock where it matters), never the real load.
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, TestRunner } from "vitest";
-import { loadScale, MAX_LOAD_SCALE, WAIT_CEILING_MARGIN_MS, WAIT_CEILING_SCALE, waitBound, waitTimedOut, type LoadReading } from "./helpers/wait-timeout.js";
+import { effectiveRisingLoad, loadScale, MAX_LOAD_SCALE, WAIT_CEILING_MARGIN_MS, WAIT_CEILING_SCALE, waitBound, waitTimedOut, type LoadReading } from "./helpers/wait-timeout.js";
 
 const reading = (load1: number, cores = 20) => (): LoadReading => ({ load1, cores });
 
@@ -175,5 +176,57 @@ describe("workspaces-w8uy: the stall rule and the absolute ceiling", () => {
     bound.observe("a"); t = 30; bound.observe("b"); t = 60; bound.observe("c");
     expect(waitTimedOut("timed out waiting for the probe", bound, "c", { now: () => 160, read: reading(1) }).message)
       .toBe("timed out waiting for the probe after 160 ms (bound 100 ms x 1.00 = 100 ms; 1-minute load 1.00 on 20 cores at the start, 1.00 at the end); stall rule: 2 change(s) of the observed value, the last 100 ms before the end, absolute ceiling 1000 ms after the start; last: c");
+  });
+});
+
+// workspaces-9bd48: os.loadavg()[0] is a 60 s EWMA, so a sudden parallel-wave jump from a serial-stage trough lags behind
+// instantaneous contention for 20-40 s. Inverting the EWMA when load rises over >= 5 s recovers the true contention without
+// inflating idle/steady/falling load or exceeding MAX_LOAD_SCALE.
+describe("workspaces-9bd48: rising-load EWMA lag compensation and delivery-daemon boot progress", () => {
+  it.each([
+    ["9.7 -> 24.0 at 24 s (implied ~53.1)", 9.7, 24.0, 24_000, 53_075],
+    ["13.0 -> 26.0 at 26 s (implied ~50.0)", 13.0, 26.0, 26_000, 49_968],
+    ["17.0 -> 33.0 at 33 s (implied ~54.8)", 17.0, 33.0, 33_000, 54_821],
+  ] as const)("stretches a 20 s wait when load surges mid-wait: %s", (_label, startLoad, endLoad, atMs, expectedWindowMs) => {
+    let t = 0;
+    let load: number = startLoad;
+    const bound = waitBound(20_000, () => ({ load1: load, cores: 20 }), () => t);
+    t = atMs;
+    load = endLoad;
+    expect(bound.expired()).toBe(false);
+    t = expectedWindowMs - 1;
+    expect(bound.expired()).toBe(false);
+    t = expectedWindowMs;
+    expect(bound.expired()).toBe(true);
+  });
+
+  it("never inflates steady, falling, or sub-5s waits, and never exceeds MAX_LOAD_SCALE", () => {
+    // Steady or falling load over >= 5 s returns current unchanged
+    expect(effectiveRisingLoad({ load1: 20, cores: 20 }, { load1: 20, cores: 20 }, 24_000)).toEqual({ load1: 20, cores: 20 });
+    expect(effectiveRisingLoad({ load1: 40, cores: 20 }, { load1: 25, cores: 20 }, 24_000)).toEqual({ load1: 25, cores: 20 });
+    // Sub-5s waits ignore EWMA derivative noise
+    expect(effectiveRisingLoad({ load1: 10, cores: 20 }, { load1: 30, cores: 20 }, 4_999)).toEqual({ load1: 30, cores: 20 });
+    // Extreme surge still clamps strictly at MAX_LOAD_SCALE (4x)
+    let t = 0;
+    let load = 1;
+    const clamped = waitBound(20_000, () => ({ load1: load, cores: 20 }), () => t);
+    t = 20_000;
+    load = 60;
+    expect(clamped.expired()).toBe(false);
+    t = 20_000 * MAX_LOAD_SCALE - 1;
+    expect(clamped.expired()).toBe(false);
+    t = 20_000 * MAX_LOAD_SCALE;
+    expect(clamped.expired()).toBe(true);
+  });
+
+  it("delivery-daemon records starting progress before createDaemon so hopSaw observes boot progress", () => {
+    const source = readFileSync(new URL("./helpers/delivery-daemon.ts", import.meta.url), "utf8");
+    const code = source.split("\n").filter((line) => !/^\s*\/\//.test(line)).join("\n");
+    const startingIdx = code.indexOf('note("starting")');
+    const createIdx = code.indexOf("createDaemon(");
+    const bootedIdx = code.indexOf('note("booted")');
+    expect(startingIdx).toBeGreaterThan(0);
+    expect(startingIdx).toBeLessThan(createIdx);
+    expect(createIdx).toBeLessThan(bootedIdx);
   });
 });

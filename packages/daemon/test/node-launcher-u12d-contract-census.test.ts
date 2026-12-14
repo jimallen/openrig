@@ -76,8 +76,16 @@ function collectTsFiles(dir: string): string[] {
 }
 
 function scanIdentifiers(rel: string, src: string, forbidden: ReadonlySet<string>): string[] {
+  // Lossless AST prefilter (workspaces-9bd48): TS identifiers only escape via \u.
+  let mayMatch = src.includes("\\u");
+  if (!mayMatch) {
+    for (const name of forbidden) {
+      if (src.includes(name)) { mayMatch = true; break; }
+    }
+  }
+  if (!mayMatch) return [];
   const hits: string[] = [];
-  const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.Latest, true);
+  const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.Latest, false);
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && forbidden.has(node.text)) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
@@ -90,8 +98,9 @@ function scanIdentifiers(rel: string, src: string, forbidden: ReadonlySet<string
 }
 
 function scanNewExpression(rel: string, src: string, ctorName: string): string[] {
+  if (!src.includes(ctorName) && !src.includes("\\u")) return [];
   const hits: string[] = [];
-  const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.Latest, true);
+  const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.Latest, false);
   const visit = (node: ts.Node): void => {
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === ctorName) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;

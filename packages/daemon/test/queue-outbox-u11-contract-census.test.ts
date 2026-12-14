@@ -67,8 +67,15 @@ const BANNED_DOMAIN_IDENTIFIERS = new Set([
   "runInTransaction",
 ]);
 
+const BANNED_DOMAIN_IDENTIFIER_LIST = [...BANNED_DOMAIN_IDENTIFIERS];
+
 function scanBannedDomainSymbols(filePath: string, text: string): string[] {
-  const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true);
+  // Lossless AST prefilter (workspaces-9bd48): an identifier matching BANNED_DOMAIN_IDENTIFIERS or a `db: object`
+  // parameter must contain one of the literal stems or a \u identifier escape.
+  if (!BANNED_DOMAIN_IDENTIFIER_LIST.some((name) => text.includes(name)) && !text.includes("db") && !text.includes("\\u")) {
+    return [];
+  }
+  const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, false);
   const hits: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && BANNED_DOMAIN_IDENTIFIERS.has(node.text)) {
@@ -92,7 +99,8 @@ function scanBannedDomainSymbols(filePath: string, text: string): string[] {
 }
 
 function scanNewQueueRepositoryCalls(filePath: string, text: string): string[] {
-  const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true);
+  if (!text.includes("QueueRepository") && !text.includes("\\u")) return [];
+  const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, false);
   const hits: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "QueueRepository") {

@@ -6,11 +6,17 @@ import { describe, expect, it } from "vitest";
 const DAEMON_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CONNECTION_METHODS = new Set(["sharesConnectionWith", "isConnectionSharedBy"]);
 
+const programCache: Map<string, ts.Program> = new Map();
 function loadProgram(tsconfigName: "tsconfig.json" | "tsconfig.test.json"): ts.Program {
+  const existing = programCache.get(tsconfigName);
+  if (existing) return existing;
   const configPath = path.join(DAEMON_ROOT, tsconfigName);
   const config = ts.readConfigFile(configPath, (p) => ts.sys.readFile(p));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, DAEMON_ROOT);
-  return ts.createProgram(parsed.fileNames, parsed.options);
+  const oldProgram = tsconfigName === "tsconfig.test.json" ? programCache.get("tsconfig.json") : undefined;
+  const program = ts.createProgram(parsed.fileNames, parsed.options, undefined, oldProgram);
+  programCache.set(tsconfigName, program);
+  return program;
 }
 
 function declaredConnectionMethods(program: ts.Program, relFile: string, typeName: string): string[] {
@@ -75,6 +81,7 @@ describe("rig repository connection migration", () => {
     const hits: string[] = [];
     for (const sf of program.getSourceFiles()) {
       if (sf.isDeclarationFile || !sf.fileName.startsWith(DAEMON_ROOT)) continue;
+      if (!sf.text.includes("sharesConnectionWith") && !sf.text.includes("isConnectionSharedBy") && !sf.text.includes("\\u")) continue;
       const rel = path.relative(DAEMON_ROOT, sf.fileName).split("\\").join("/");
       const visit = (node: ts.Node): void => {
         if (ts.isPropertyAccessExpression(node) && CONNECTION_METHODS.has(node.name.text)) {

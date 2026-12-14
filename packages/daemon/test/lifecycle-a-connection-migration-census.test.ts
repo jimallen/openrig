@@ -8,13 +8,20 @@ const groups = [
   { name: "bootstrap orchestrator", paths: ["domain/bootstrap-orchestrator.ts"] },
 ];
 
+let cachedProgram: { program: ts.Program; checker: ts.TypeChecker } | undefined;
+function daemonProgram(): { program: ts.Program; checker: ts.TypeChecker } {
+  if (cachedProgram) return cachedProgram;
+  const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
+  const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
+  const program = ts.createProgram(parsed.fileNames, parsed.options);
+  cachedProgram = { program, checker: program.getTypeChecker() };
+  return cachedProgram;
+}
+
 describe("lifecycle A connection migration", () => {
   it.each(groups)("$name does not ask the domain rig repository for connection identity", ({ paths }) => {
-    const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
-    const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
-    const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
-    const program = ts.createProgram(parsed.fileNames, parsed.options);
-    const checker = program.getTypeChecker();
+    const { program, checker } = daemonProgram();
     const calls: string[] = [];
     for (const relativePath of paths) {
       const path = fileURLToPath(new URL(`../src/${relativePath}`, import.meta.url));
