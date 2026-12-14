@@ -123,6 +123,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     plan.sdlc.catalog.address = "installed.md"; save();
     const valid = inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache, nodeLifecycleFiles);
     if (typeof run.version !== "number" || typeof valid.proposedDigest !== "string" || typeof valid.operationKey !== "string") throw new Error("expected a valid revision");
+    const expectedVersion = run.version, expectedDigest = valid.proposedDigest, operationKey = valid.operationKey;
     expect(valid.expectedVersion).toBe(run.version);
     expect(valid.applyCommand).toBe(`rig workflow revise ${run.instanceId} --apply --expected-version ${String(run.version)} --expected-digest ${valid.proposedDigest} --operation-key ${valid.operationKey} --actor-session <you> --reason <decision>`);
     db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(raw, run.instanceId);
@@ -133,6 +134,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view).not.toHaveProperty("expectedVersion");
     expect(view).not.toHaveProperty("operationKey");
     expect(view).not.toHaveProperty("applyCommand");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), { instanceId: run.instanceId, expectedVersion, expectedDigest, operationKey, actorSession: "owner@rig", reason: "Preserve work" }, runtime.specCache, nodeLifecycleFiles)).toThrow("unreadable stored version");
     const app: Hono<{ Variables: { workflowRuntime: WorkflowRuntime } }> = new Hono(); app.use("*", async (c, next) => { c.set("workflowRuntime", runtime); await next(); }); app.route("/api/workflow", workflowRoutes());
     const response = await app.request("/api/workflow/" + run.instanceId + "/revision");
     expect(response.status).toBe(200);
