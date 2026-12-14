@@ -5,6 +5,7 @@ import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { FakeContextUsageRecords } from "./helpers/fake-context-usage-records.js";
+import { codexSeatHomePath } from "../src/domain/provider/ports.js";
 
 const sample = { context_window: { used_percentage: 67, remaining_percentage: 33, context_window_size: 200000 },
   session_id: "session-1", session_name: "owner@rig", sampled_at: timeTextOf("1970-01-02T00:00:00.000Z") };
@@ -33,6 +34,42 @@ describe("context usage through in-memory ports", () => {
     expect(store.readCodexTranscriptPath("thread-1", "fixture:home")).toBe("fixture:transcript");
     expect(readThread).toHaveBeenCalledExactlyOnceWith("thread-1", "fixture:home");
   });
+  // 43k2.59 (verify-qa gate-fix re-review F1, F2): which home a seat's Codex thread is read in. A fake source keyed by home: undefined is the
+  // shared home (the daemon's CODEX_HOME, else HOME/.codex); each named home is a seat's own (codexSeatHomePath).
+  describe("a seat's Codex thread record: its own home first, then the shared one, and no other seat's", () => {
+    const seat = sessionName("cx@r");
+    const ownHome = codexSeatHomePath(opts.stateDir, seat);
+    const otherHome = codexSeatHomePath(opts.stateDir, "other@r");
+    const homes = (records: Map<string | undefined, string>) => {
+      const calls: (string | undefined)[] = [];
+      const readCodexThread = (threadId: string, codexHome?: string) => {
+        calls.push(codexHome);
+        const rolloutPath = threadId === "thread-1" ? records.get(codexHome) : undefined;
+        return rolloutPath === undefined ? null : { rolloutPath };
+      };
+      return { store: new ContextUsageStore(new FakeContextUsageRecords(), opts, { ...sources, readCodexThread }), calls };
+    };
+
+    it("F1: when both homes hold the thread, the seat's own copy is the answer (the order is the requirement; copies can differ in staleness)", () => {
+      const { store } = homes(new Map([[ownHome, "/seat-home/rollout.jsonl"], [undefined, "/shared-home/rollout.jsonl"]]));
+      expect(store.readSeatCodexTranscriptPath("thread-1", seat)).toBe("/seat-home/rollout.jsonl");
+      expect(store.readCodexAndNormalize({ threadId: "thread-1", sessionName: seat }).transcriptPath).toBe("/seat-home/rollout.jsonl");
+    });
+
+    it("control: a thread only in the shared home is found there", () => {
+      const { store } = homes(new Map([[undefined, "/shared-home/rollout.jsonl"]]));
+      expect(store.readSeatCodexTranscriptPath("thread-1", seat)).toBe("/shared-home/rollout.jsonl");
+    });
+
+    it("F2: a thread recorded only in another seat's home is not found, and no home but this seat's own and the shared one is read", () => {
+      const { store, calls } = homes(new Map([[otherHome, "/other-seat/rollout.jsonl"]]));
+      expect(store.readSeatCodexTranscriptPath("thread-1", seat)).toBeNull();
+      expect(store.readCodexAndNormalize({ threadId: "thread-1", sessionName: seat }).transcriptPath).toBeNull();
+      expect(calls.length).toBeGreaterThan(0);  // control: the lookup did read
+      for (const home of calls) expect([ownHome, undefined], String(home)).toContain(home);
+    });
+  });
+
   it("normalizes a seat sidecar supplied by the source port", () => {
     const store = new ContextUsageStore(new FakeContextUsageRecords(), opts, sources);
     expect(store.readAndNormalize("owner@rig")).toMatchObject({ availability: "known", usedPercentage: 67, sessionName: "owner@rig", fresh: false });
