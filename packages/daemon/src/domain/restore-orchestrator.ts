@@ -50,7 +50,7 @@ import { newestUsableSnapshotCopy, noUsableCopyMessage, noUsableCopyRemedy, seat
 import { resolveSnapshotRestoreTopology } from "./restore/ports.js";
 import { launchPrecedence } from "./rig-edge-service.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
-import { classifySessionLiveness, isEmptyAgentShell, probePresence, type SessionPresence } from "./session-liveness.js";
+import { classifySessionLiveness, isEmptyAgentShell, probePresence, type SeatLivenessContext, type SessionLiveness, type SessionPresence } from "./session-liveness.js";
 import { observedResumeTokenToWrite } from "./resume-token-validation.js";
 import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./provider/ports.js";
 
@@ -881,7 +881,7 @@ export class RestoreOrchestrator {
    */
   private classifyRunningSessions(rigId: RigId, emptyShellNames: Set<string>): Promise<RunningSessionClassification> {
     // The probe is shared with restore-check's advice (classifySessionLiveness) so the two cannot drift.
-    return classifyRunningSessions(this.sessionRecords.sessionsOfRig(rigId), (sessionName) => classifySessionLiveness(this.tmuxAdapter, this.host, sessionName, undefined, this.seatLivenessContext(emptyShellNames)));
+    return classifyRunningSessions(this.sessionRecords.sessionsOfRig(rigId), (sessionName) => this.seatLiveness(sessionName, this.seatLivenessContext(emptyShellNames)));
   }
 
   /**
@@ -894,11 +894,16 @@ export class RestoreOrchestrator {
     const survivors: { sessionName: SessionName; nodeId: NodeId }[] = [];
     for (const session of this.sessionRecords.sessionsOfRig(rigId)) {
       if (session.status !== "running") continue;
-      if (await classifySessionLiveness(this.tmuxAdapter, this.host, session.sessionName, undefined, context) === "live") {
+      if (await this.seatLiveness(session.sessionName, context) === "live") {
         survivors.push({ sessionName: session.sessionName, nodeId: session.nodeId });
       }
     }
     return survivors;
+  }
+
+  /** The one liveness reading restore and crash-cart's survivor list share: the terminal, judged with the seat's context. */
+  private seatLiveness(sessionName: string, context: SeatLivenessContext): Promise<SessionLiveness> {
+    return classifySessionLiveness(this.tmuxAdapter, this.host, sessionName, undefined, context);
   }
 
   /** OF-259: what makes a present terminal "the seat running" here is the agent under it, so an empty agent shell reads dead. */
