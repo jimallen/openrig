@@ -48,12 +48,18 @@ export class ProcessTableTooLargeError extends Error {
  *  caller answered by a scan that started after it asked, and a cap on scans running at once. */
 export type ProcessTableFormat = "lineage" | "start-times" | "memory-watch" | "argv" | "foreground-groups";
 
+/** The two variables that say where a Codex process records its conversations. */
+export interface CodexProcessEnvironment { readonly HOME?: string; readonly CODEX_HOME?: string }
+
 export interface ProcessTable {
   /** The whole table in `format`. Rejects with ProcessTableUnavailableError (it could not be read) or ProcessTableTooLargeError (past the bound): never an empty table
    *  for a read that failed. */
   snapshot(format: ProcessTableFormat): Promise<string>;
   /** The HOME the process `pid` was started with, or undefined when it cannot be read (the process is gone, the host cannot say, the read timed out). */
   homeOf(pid: number): Promise<string | undefined>;
+  /** The HOME and CODEX_HOME the process `pid` was started with (each absent when unset), or undefined when the environment cannot be read
+   *  (workspaces-43k2.68: a Codex process records into its own CODEX_HOME; domain/codex-thread-id.ts codexHomeOfEnvironment says which). */
+  codexEnvironmentOf(pid: number): Promise<CodexProcessEnvironment | undefined>;
   /** The OS's own executable path for each of `pids` it can say (not argv[0]); a pid it cannot say is left out. Rejects with
    *  ProcessTableUnavailableError when the read itself failed (workspaces-hjy1: an osascript timeout under load), never an empty map for it. */
   executablePathsOf(pids: readonly number[]): Promise<Map<number, string>>;
@@ -64,6 +70,7 @@ export interface ProcessTable {
 export const UNAVAILABLE_PROCESS_TABLE: ProcessTable = {
   snapshot: () => Promise.reject(new ProcessTableUnavailableError("process-table", new Error("no process table was handed to this reader"))),
   homeOf: () => Promise.resolve(undefined),
+  codexEnvironmentOf: () => Promise.resolve(undefined),
   // workspaces-hjy1 N1: unavailable like its snapshot, as the port states: never an empty map for a read that could not be made.
   executablePathsOf: () => Promise.reject(new ProcessTableUnavailableError("process-table.executable_paths", new Error("no process table was handed to this reader"))),
 };

@@ -4,7 +4,7 @@ import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
 import type { SpecHostSelectorResolver } from "./rigspec-host-overlay.js";
-import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
+import { codexHomeOfEnvironment, UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/ports.js";
 import { validatePiEnvPassthroughMemberField, validatePiRetainedMemberFields } from "./rigspec-schema.js";
 import { decideApplySeatSpec, decideSetSeatEnvPassthrough } from "./seat/ports.js";
@@ -1112,7 +1112,7 @@ export class SeatLifecycleService {
         if (own === undefined && process.startedAt) {
           const io = { ...this.inPlaceRestart.defaultIo(this.host, this.resolveHomeDirByPid), ...this.inPlaceRestartIo };
           const facts = await io.readProcess(process.pid);
-          const home = facts?.env.CODEX_HOME ?? (facts?.env.HOME ? nodePath.join(facts.env.HOME, ".codex") : undefined);
+          const home = codexHomeOfEnvironment(facts?.env);
           own = home ? await io.readThreadId(process.pid, process.startedAt, home) : undefined;
         }
         if (own !== recorded) return { detail: mismatch };

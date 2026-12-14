@@ -759,6 +759,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       processTable: {
         snapshot: () => Promise.resolve(psRaw),
         homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([[9301, "/usr/bin/swift-build"]])),
       },
       memoryReader: { read: () => Promise.resolve(HEALTHY_MEM) },
@@ -849,6 +850,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
           ? Promise.reject(new ProcessTableUnavailableError("test", new Error("ps failed")))
           : Promise.resolve(psRaw),
         homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([
           [8001, "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftpm-testing-helper"],
           [8002, "/usr/bin/worker"],
@@ -1183,6 +1185,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
         processTable: {
           snapshot: () => Promise.resolve(psRaw),
           homeOf: () => Promise.resolve(undefined),
+          codexEnvironmentOf: () => Promise.resolve(undefined),
           executablePathsOf: () => Promise.resolve(new Map([
             [8001, "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftpm-testing-helper"],
             [130, "/usr/libexec/nobody_svc"],

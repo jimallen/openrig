@@ -648,6 +648,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     const brokenTable: ProcessTable = {
       snapshot: () => Promise.reject(new ProcessTableTooLargeError(["-Ao"], 256 * 1024 * 1024)),
       homeOf: () => Promise.resolve(undefined),
+      codexEnvironmentOf: () => Promise.resolve(undefined),
       executablePathsOf: () => Promise.resolve(new Map()),
     };
 
@@ -706,6 +707,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       processTable: {
         snapshot: () => snapshotGate,
         homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([[777, "/usr/bin/swiftpm-testing-helper"]])),
       },
       memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 95, freePct: 10 }) },
@@ -763,6 +765,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
             `901 1 501 2097152 swiftpm-testing ${started}`,
           ].join("\n")),
           homeOf: () => Promise.resolve(undefined),
+          codexEnvironmentOf: () => Promise.resolve(undefined),
           executablePathsOf: () => Promise.resolve(new Map([[901, "/usr/bin/swiftpm-testing-helper"]])),
         },
         memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 85, freePct: 50 }) },
@@ -826,6 +829,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       processTable: {
         snapshot: () => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`),
         homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),
       },
       memoryReader: { read: () => Promise.resolve(lowFreeMem) },
@@ -862,6 +866,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       processTable: {
         snapshot: () => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`),
         homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),
       },
       memoryReader: { read: () => Promise.resolve(highSwapMem) },
@@ -910,6 +915,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       processTable: {
         snapshot: () => Promise.reject(new ProcessTableUnavailableError("test", new Error("ps down"))),
         homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),
       },
       memoryReader: { read: () => Promise.resolve(HEALTHY_MEM) },
@@ -1115,6 +1121,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         processTable: {
           snapshot: () => Promise.resolve(rawPs),
           homeOf: () => Promise.resolve(undefined),
+          codexEnvironmentOf: () => Promise.resolve(undefined),
           executablePathsOf: () => Promise.resolve(new Map()),
         },
         memoryReader: { read: () => Promise.resolve(HEALTHY_MEM) },

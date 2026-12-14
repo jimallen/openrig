@@ -51,6 +51,8 @@ interface ResumeMetadataRefresherDeps {
   readCodexThreadIdByPid?: (pid: number, identity?: string) => Promise<string | undefined> | string | undefined;
   probeClaudeResume?: (sessionName: SessionName, resumeToken: string, cwd?: string | null) => Promise<"resumable" | "not_resumable" | "inconclusive">;
   resolveHomeDirByPid?: ResolveHomeDirByPid;
+  /** 43k2.68: the process's own Codex home (codexHomeResolverOf); its thread is read there. */
+  resolveCodexHomeByPid?: (pid: number) => Promise<string | undefined> | string | undefined;
   sleep?: (ms: number) => Promise<void>;
   homeDir?: string;
   codexHome?: string | undefined;
@@ -117,6 +119,7 @@ export class ResumeMetadataRefresher {
       host: deps.host,
       defaultHome: deps.homeDir ?? deps.host.homeDir(),
       codexHome: deps.codexHome,
+      ...(deps.resolveCodexHomeByPid ? { resolveCodexHomeByPid: deps.resolveCodexHomeByPid } : {}),
       resolveHomeDirByPid: this.resolveHomeDirByPid,
       ...(deps.codexThreadLogStore ? { logStore: deps.codexThreadLogStore } : {}),
     });

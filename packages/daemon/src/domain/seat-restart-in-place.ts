@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ResolveHomeDirByPid } from "./codex-thread-id.js";
+import { codexHomeOfEnvironment, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { UNAVAILABLE_PROCESS_TABLE } from "./process-table.js";
 import nodePath from "node:path";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
@@ -533,7 +533,7 @@ export class CodexInPlaceRestart {
     const startedAt = process.startedAt ?? null;
     const facts = await this.io.readProcess(process.pid);
     if (!facts) return { ok: false, code: "settings_unverified", message: "The running Codex's working directory and Codex home could not be read (from /proc on Linux; lsof and ps on macOS). Nothing was stopped." };
-    const codexHome = facts.env.CODEX_HOME ?? (facts.env.HOME ? nodePath.join(facts.env.HOME, ".codex") : null);
+    const codexHome = codexHomeOfEnvironment(facts.env) ?? null;
     if (!codexHome) return { ok: false, code: "settings_unverified", message: "The running Codex's home could not be determined (no CODEX_HOME or HOME). Nothing was stopped." };
 
     // The conversation the PROCESS is on: argv for a resumed Codex, its own native logs for a fresh one.
@@ -922,7 +922,7 @@ export class CodexInPlaceRestart {
         const found = await this.observeCodex(row.tmuxPane, null).catch(() => null);
         const observed = found === "unavailable" ? null : found;
         const facts = observed ? await this.io.readProcess(observed.process.pid) : null;
-        const peerHome = facts?.env.CODEX_HOME ?? (facts?.env.HOME ? nodePath.join(facts.env.HOME, ".codex") : null);
+        const peerHome = codexHomeOfEnvironment(facts?.env) ?? null;
         if (peerHome) home = peerHome === codexHome ? "same" : "different";
       }
       reports.push({ logicalId: row.logicalId, sessionName: row.tmuxSession, home,

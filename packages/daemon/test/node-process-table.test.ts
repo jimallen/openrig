@@ -70,6 +70,7 @@ describe("which snapshot each domain reader asks for", () => {
     const table: ProcessTable = {
       snapshot: (format) => { formats.push(format); return Promise.resolve("HEADER\n"); },
       homeOf: () => Promise.resolve(undefined),
+      codexEnvironmentOf: () => Promise.resolve(undefined),
       executablePathsOf: (pids) => { paths.push([...pids]); return Promise.resolve(new Map()); },
     };
     return { table, formats, paths };

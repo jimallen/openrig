@@ -1,5 +1,5 @@
 import type { HostEnvironment } from "./host-environment.js";
-import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
+import { UNAVAILABLE_PROCESS_TABLE, type CodexProcessEnvironment, type ProcessTable } from "./process-table.js";
 import nodePath from "node:path";
 
 export interface CodexDbFiles {
@@ -20,6 +20,16 @@ export type ResolveHomeDirByPid = (pid: number) => Promise<string | undefined> |
 
 /** The home resolver of a given table: what the composition root hands every consumer that reads a process's HOME. */
 export const homeResolverOf = (table: ProcessTable): ResolveHomeDirByPid => (pid) => table.homeOf(pid);
+
+/** workspaces-43k2.68: where a Codex process records its conversations: its own CODEX_HOME, else its HOME's .codex (Codex's own default).
+ *  The one rule for every read by process. */
+export function codexHomeOfEnvironment(env: CodexProcessEnvironment | undefined): string | undefined {
+  return env?.CODEX_HOME ?? (env?.HOME ? nodePath.join(env.HOME, ".codex") : undefined);
+}
+
+/** The Codex-home resolver of a given table: the process's own Codex home, from one environment read. */
+export const codexHomeResolverOf = (table: ProcessTable) => async (pid: number): Promise<string | undefined> =>
+  codexHomeOfEnvironment(await table.codexEnvironmentOf(pid));
 
 /** The honest default of a consumer that is handed no resolver: no home is known. */
 export const UNAVAILABLE_HOME_RESOLVER: ResolveHomeDirByPid = homeResolverOf(UNAVAILABLE_PROCESS_TABLE);
@@ -60,12 +70,16 @@ export class CodexThreadIdResolver {
       /** The host, for the account's home and the process's home the default-home search falls back to. */
       host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
       defaultHome?: string;
-      /** Explicit provider root; never search another home's logs on a miss. */
+      /** Explicit provider root (the daemon's own CODEX_HOME). On a miss, only the process's own Codex home is read (given
+       *  resolveCodexHomeByPid, 43k2.68); never any other home. */
       codexHome?: string | undefined;
       /** The native `threads.source` values that count as the process's conversation. Default `cli`, a Codex TUI's own threads.
        *  workspaces-kox5: a socket seat's app-server logs its remote TUI's thread under `vscode` (measured, Codex 0.166.0). */
       threadSources?: readonly string[];
       resolveHomeDirByPid?: ResolveHomeDirByPid;
+      /** workspaces-43k2.68: the process's own Codex home (codexHomeResolverOf). Given, it is what steps 2-3 probe, and a miss in the
+       *  daemon's codexHome is read once more there. */
+      resolveCodexHomeByPid?: (pid: number) => Promise<string | undefined> | string | undefined;
       logStore?: CodexThreadLogStore;
       readFromLogs?: (pid: number, homeDir: string) => string | undefined;
       /** Bounded cache size; oldest-inserted evicts first. Default 256. */
@@ -118,12 +132,15 @@ export class CodexThreadIdResolver {
       /** The host, for the account's home and the process's home the default-home search falls back to. */
       host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
       defaultHome?: string;
-      /** Explicit provider root; never search another home's logs on a miss. */
+      /** Explicit provider root (the daemon's own CODEX_HOME). On a miss, only the process's own Codex home is read (given
+       *  resolveCodexHomeByPid, 43k2.68); never any other home. */
       codexHome?: string | undefined;
       /** The native `threads.source` values that count as the process's conversation. Default `cli`, a Codex TUI's own threads.
        *  workspaces-kox5: a socket seat's app-server logs its remote TUI's thread under `vscode` (measured, Codex 0.166.0). */
       threadSources?: readonly string[];
       resolveHomeDirByPid?: ResolveHomeDirByPid;
+      /** workspaces-43k2.68: the process's own Codex home (codexHomeResolverOf). */
+      resolveCodexHomeByPid?: (pid: number) => Promise<string | undefined> | string | undefined;
       logStore?: CodexThreadLogStore;
       readFromLogs?: (pid: number, homeDir: string) => string | undefined;
       /** Bounded cache size; oldest-inserted evicts first. Default 256. */
@@ -173,22 +190,47 @@ export class CodexThreadIdResolver {
     // occupant's rows predate the current occupant's start and never match.
     const minTs = lstartToMinTs(identity);
     const sources = this.opts.threadSources ?? CLI_THREAD_SOURCES;
+    const logStore = this.opts.logStore;
+    const atCodexHome = (p: number, codexHome: string): string | undefined =>
+      logStore ? readCodexThreadIdFromLogs(p, "", logStore, undefined, minTs, codexHome, sources) : undefined;
+    // workspaces-43k2.68: a Codex process records into ITS OWN Codex home (codexHomeOfEnvironment). Given resolveCodexHomeByPid, a miss
+    // in the home this resolver tries first is read once more in the process's own home, from the same cached, coalesced probe the
+    // HOME path uses; never in any other home.
+    const ownHome = this.opts.resolveCodexHomeByPid;
     if (this.opts.codexHome) {
-      return this.opts.logStore
-        ? readCodexThreadIdFromLogs(pid, "", this.opts.logStore, undefined, minTs, this.opts.codexHome, sources)
-        : undefined;
+      const configured = atCodexHome(pid, this.opts.codexHome);
+      if (configured || !ownHome) return configured;
+      return this.probed(pid, identity, minTs, ownHome, this.opts.codexHome, atCodexHome);
     }
     const readFromLogs = this.opts.readFromLogs
-      ?? ((p: number, home: string) => this.opts.logStore
-        ? readCodexThreadIdFromLogs(p, home, this.opts.logStore, undefined, minTs, undefined, sources)
+      ?? ((p: number, home: string) => logStore
+        ? readCodexThreadIdFromLogs(p, home, logStore, undefined, minTs, undefined, sources)
         : undefined);
     const defaultHome = this.opts.defaultHome ?? safeUserHomeDir(this.opts.host) ?? this.opts.host.homeDir();
-    const now = this.opts.now ?? Date.now;
-    const ttl = this.opts.homeTtlMs ?? 60_000;
+
+    if (ownHome) {
+      // 1. Default Codex home: no subprocess. 2-3: the process's own Codex home.
+      const defaultCodexHome = nodePath.join(defaultHome, ".codex");
+      const fromDefault = atCodexHome(pid, defaultCodexHome);
+      if (fromDefault) return fromDefault;
+      return this.probed(pid, identity, minTs, ownHome, defaultCodexHome, atCodexHome);
+    }
 
     // 1. Default home: no subprocess.
     const fromDefault = readFromLogs(pid, defaultHome);
     if (fromDefault) return fromDefault;
+    return this.probed(pid, identity, minTs, this.opts.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER, defaultHome, readFromLogs);
+  }
+
+  /** Steps 2-3: the probed location of `pid` (a HOME, or a Codex home when resolveCodexHomeByPid is given; one kind per resolver), cached
+   *  and coalesced by (pid, identity); `tried` is the location already read, so a probe answering it reads nothing again. */
+  private async probed(
+    pid: number, identity: string | undefined, minTs: number | undefined,
+    probe: (pid: number) => Promise<string | undefined> | string | undefined, tried: string,
+    read: (pid: number, location: string) => string | undefined,
+  ): Promise<string | undefined> {
+    const now = this.opts.now ?? Date.now;
+    const ttl = this.opts.homeTtlMs ?? 60_000;
 
     // 2. FRESH cached home for this (pid, identity): no subprocess. A reused
     //    pid carries a new identity and structurally MISSES here (r1's
@@ -199,7 +241,7 @@ export class CodexThreadIdResolver {
     const cached = this.homeByKey.get(key);
     if (cached) {
       if (cached.settled || now() - cached.at <= ttl) {
-        return cached.home === defaultHome ? undefined : readFromLogs(pid, cached.home);
+        return cached.home === tried ? undefined : read(pid, cached.home);
       }
       this.homeByKey.delete(key);
     }
@@ -212,7 +254,6 @@ export class CodexThreadIdResolver {
     //    probe never clobbers the newer occupant's entry.
     const inFlight = this.inFlightByKey.get(key);
     const homePromise = inFlight ?? (() => {
-      const resolver = this.opts.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER;
       // Settledness is decided by the probe's START time (orch-lead 22:39Z):
       // only a probe started strictly AFTER the identity's lstart second
       // closed is guaranteed to observe the final occupant of this key. A
@@ -220,7 +261,7 @@ export class CodexThreadIdResolver {
       // retired occupant even if it completes later, so its entry keeps the
       // short TTL. Coalesced waiters inherit the ORIGINAL probe's verdict.
       const settled = minTs !== undefined && now() >= (minTs + 1) * 1000;
-      const p = Promise.resolve(resolver(pid)).then(
+      const p = Promise.resolve(probe(pid)).then(
         (home) => {
           this.inFlightByKey.delete(key);
           if (home) this.cacheHome(key, home, settled);
@@ -236,8 +277,8 @@ export class CodexThreadIdResolver {
       return p;
     })();
     const home = await homePromise;
-    if (!home || home === defaultHome) return undefined;
-    return readFromLogs(pid, home);
+    if (!home || home === tried) return undefined;
+    return read(pid, home);
   }
 
   private cacheHome(key: string, home: string, settled: boolean): void {

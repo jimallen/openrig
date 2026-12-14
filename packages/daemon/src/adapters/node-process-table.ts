@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { readNativeExecutablePaths } from "./node-process-executable.js";
 import { runAsyncSite } from "../domain/sync-site-wrap.js";
 import {
-  PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, type ProcessTable, type ProcessTableFormat,
+  PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, type CodexProcessEnvironment, type ProcessTable, type ProcessTableFormat,
 } from "../domain/process-table.js";
 import { ProcessTableScanGate } from "../domain/process-table-scan-gate.js";
 
@@ -69,8 +69,8 @@ export function readProcessTable(
   });
 }
 
-/** The HOME of process `pid`, read from `ps eww` (BSD and macOS `ps` print the process's environment there). */
-async function resolveHomeDirByPid(pid: number): Promise<string | undefined> {
+/** The environment of process `pid` as `ps eww` prints it (BSD, macOS and procps-ng 4.0.4 on Linux, measured 43k2.68), or undefined. */
+async function environmentLineOf(pid: number): Promise<string | undefined> {
   try {
     // BSD/macOS `ps` supports `eww` to expose the full process environment.
     // If OpenRig grows a Linux daemon target, this likely needs a /proc-based path.
@@ -79,14 +79,32 @@ async function resolveHomeDirByPid(pid: number): Promise<string | undefined> {
       const { stdout } = await execFileAsync("ps", ["eww", "-p", String(pid), "-o", "command="], { encoding: "utf-8", timeout: 5_000, killSignal: "SIGKILL" });
       return stdout;
     })).trim();
-    if (!output) return undefined;
-    // ps prints unquoted environment values; whitespace can belong to HOME.
-    // Stop at the next environment assignment rather than the first space.
-    const match = /(?:^|\s)HOME=(.*?)(?=\s[A-Za-z_][A-Za-z0-9_]*=|$)/.exec(output);
-    return match?.[1] || undefined;
+    return output || undefined;
   } catch {
     return undefined;
   }
+}
+
+/** One variable's value from a `ps eww` line. ps prints values unquoted and whitespace can belong to one, so a value ends at the next
+ *  assignment rather than at the first space. */
+function environmentValue(line: string, name: string): string | undefined {
+  const match = new RegExp(`(?:^|\\s)${name}=(.*?)(?=\\s[A-Za-z_][A-Za-z0-9_]*=|$)`).exec(line);
+  return match?.[1] || undefined;
+}
+
+/** The HOME of process `pid`, read from `ps eww`. */
+async function resolveHomeDirByPid(pid: number): Promise<string | undefined> {
+  const line = await environmentLineOf(pid);
+  return line === undefined ? undefined : environmentValue(line, "HOME");
+}
+
+/** The HOME and CODEX_HOME of process `pid`, from one `ps eww` read. */
+async function codexEnvironmentOf(pid: number): Promise<CodexProcessEnvironment | undefined> {
+  const line = await environmentLineOf(pid);
+  if (line === undefined) return undefined;
+  const home = environmentValue(line, "HOME");
+  const codexHome = environmentValue(line, "CODEX_HOME");
+  return { ...(home ? { HOME: home } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
 }
 
 const SNAPSHOT_COLUMNS: Record<"lineage" | "start-times" | "memory-watch", string> = {
@@ -115,6 +133,7 @@ export function createNodeProcessTable(): ProcessTable {
   return {
     snapshot: (format) => gate.read(format, () => scanOf(format)),
     homeOf: resolveHomeDirByPid,
+    codexEnvironmentOf,
     executablePathsOf: (pids) => readNativeExecutablePaths([...pids]),
   };
 }

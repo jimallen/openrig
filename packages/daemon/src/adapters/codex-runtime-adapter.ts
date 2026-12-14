@@ -161,6 +161,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   private sleep: (ms: number) => Promise<void>;
   private resolveHomeDirByPid: ResolveHomeDirByPid;
   private codexHome: string | undefined;
+  private readonly resolveCodexHomeByPid: ((pid: number) => Promise<string | undefined> | string | undefined) | undefined;
   /** workspaces-o9o.76: OPENRIG_HOME, where the record of the managed relay path is written. */
   private stateDir: string | undefined;
   private launchPath: string | undefined;
@@ -220,6 +221,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     pluginCopyClaims?: PluginCopyClaims;
     readThreadIdByPid?: (pid: number) => Promise<string | undefined> | string | undefined;
     resolveHomeDirByPid?: ResolveHomeDirByPid;
+    /** 43k2.68: the process's own Codex home (codexHomeResolverOf); a fresh launch's thread is read there first. */
+    resolveCodexHomeByPid?: (pid: number) => Promise<string | undefined> | string | undefined;
     sleep?: (ms: number) => Promise<void>;
     activityRelayPath?: string;
     reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => void;
@@ -265,6 +268,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.pluginCopyClaims = deps.pluginCopyClaims;
     this.readThreadIdByPid = deps.readThreadIdByPid ?? ((pid) => this.readThreadIdFromLogs(pid));
     this.resolveHomeDirByPid = deps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER;
+    this.resolveCodexHomeByPid = deps.resolveCodexHomeByPid;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.verifyProfilePreflight = deps.verifyProfilePreflight
       ?? ((profile, cwd) => defaultProfilePreflight(profile, this.codexHome ? { cwd, codexHome: this.codexHome, launchPath: this.launchPath } : undefined));
@@ -1359,6 +1363,10 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   }
 
   private async readThreadIdFromLogs(pid: number): Promise<string | undefined> {
+    // 43k2.68: a launched seat's codex records into its own CODEX_HOME (its seat home), which no candidate below names. Read there first.
+    const own = this.resolveCodexHomeByPid ? await this.resolveCodexHomeByPid(pid) : undefined;
+    const fromOwn = own ? readCodexThreadIdFromCandidateHomes(pid, [], { accountHomeDir: () => os.userInfo().homedir }, sqliteCodexThreadLogStore, (path) => this.fs.exists(path), own) : undefined;
+    if (fromOwn) return fromOwn;
     return readCodexThreadIdFromCandidateHomes(
       pid,
       this.codexHome ? [] : [await this.resolveHomeDirByPid(pid), this.fs.homedir, os.homedir()],
