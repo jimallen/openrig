@@ -58,7 +58,7 @@ export function createSqliteInPlaceRestartStore(
   };
 }
 
-/** workspaces-dsco: which reader answers readProcess. Linux (and any platform but macOS) keeps the /proc reader; macOS reads lsof and ps. */
+/** workspaces-dsco / workspaces-6a84: which reader answers readProcess. Linux (and any platform but macOS) keeps the /proc reader; macOS reads KERN_PROCARGS2, proc_pidinfo, lsof, and proc_pidpath. */
 export interface ProcessFactsPlatform {
   platform?: NodeJS.Platform;
   darwin?: DarwinProcessFactsIo;

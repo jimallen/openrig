@@ -81,6 +81,8 @@ interface WorldOptions {
   facts?: Partial<Record<number, ProcessFacts | null>>;
   /** workspaces-dsco: every process is read through this reader (the production darwin one, on fixture output). */
   readProcess?: InPlaceRestartIo["readProcess"];
+  /** workspaces-6a84: override CODEX_HOME emitted by the fake buildResumeCommand when testing spaced homes. */
+  relaunchCodexHome?: string;
   identityFails?: boolean;
   rollout?: string | null | undefined;
   /** Printed in the pane after the restart (the operator's /status). */
@@ -322,7 +324,7 @@ function world(options: WorldOptions = {}) {
           + `${running?.networkOverride ? " -c 'sandbox_workspace_write.network_access=true'" : ""} app-server --listen 'unix://${SOCK}'`;
         return { ok: true as const, core, command: `/bin/sh -c 'wrapper' openrig-codex-seat /usr/local/bin/codex`, socket: { tui, server, home: SEAT_HOME } };
       }
-      return { ok: true as const, core, command: `env CODEX_HOME='${HOME}' ${core}` };
+      return { ok: true as const, core, command: `env CODEX_HOME='${options.relaunchCodexHome ?? HOME}' ${core}` };
     }); },
     sendResumeCommand(_session: string, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
       launches.push({ command, resumeToken });
@@ -1612,24 +1614,58 @@ describe("kox5 F1 re-review: the socket-files adapter reads and clears the wrapp
   });
 });
 
-// workspaces-dsco: on macOS the restart reads a running Codex through lsof and ps (darwin-process-facts.ts). Here the production reader runs on
-// fixture output, behind the same port: before dsco, macOS read /proc and every Codex seat refused with settings_unverified.
-describe("workspaces-dsco: a macOS Codex seat restarts in place through lsof and ps", () => {
-  const COMMANDS: Record<number, string> = { 100: "-zsh", 200: `/usr/local/bin/codex -m gpt-5.5 -s workspace-write resume ${TOKEN}` };
-  const ENVIRONMENTS: Record<number, string> = { 100: "HOME=/Users/u SHELL=/bin/zsh", 200: `HOME=/Users/u CODEX_HOME=${HOME} OPENAI_API_KEY=sk-x` };
-  function darwin(environment: Partial<Record<number, string>> = {}): InPlaceRestartIo["readProcess"] {
-    const run: DarwinProcessFactsIo["run"] = (command, args) => {
-      const pid = Number(command === "lsof" ? args[2] : args.at(-1));
-      const env = environment[pid] ?? ENVIRONMENTS[pid];
-      const stdout = command === "lsof" ? `p${pid}\nfcwd\nn/work\n` : args.includes("-E") ? `${COMMANDS[pid]}${env ? ` ${env}` : ""}\n` : `${COMMANDS[pid]}\n`;
-      return Promise.resolve(COMMANDS[pid] === undefined ? { code: 1, stdout: "", stderr: "", error: null } : { code: 0, stdout, stderr: "", error: null });
+// workspaces-6a84 (replaces workspaces-dsco's ps -E parse): on macOS the restart reads a running Codex through KERN_PROCARGS2,
+// proc_pidinfo(PROC_PIDTBSDINFO), lsof, and proc_pidpath (darwin-process-facts.ts), behind the same readProcess port.
+describe("workspaces-6a84: a macOS Codex seat restarts in place through KERN_PROCARGS2 and lsof", () => {
+  function encodeArgs2(execPath: string, argv: readonly string[], env: readonly string[]): Buffer {
+    const header = Buffer.alloc(4);
+    header.writeInt32LE(argv.length, 0);
+    return Buffer.concat([
+      header,
+      Buffer.from(`${execPath}\0\0\0`, "utf8"),
+      ...argv.map((arg) => Buffer.from(`${arg}\0`, "utf8")),
+      ...env.map((entry) => Buffer.from(`${entry}\0`, "utf8")),
+      Buffer.from("\0\0\0\0executable_file=0x1\0", "utf8"),
+    ]);
+  }
+  const DEFAULT_PROCARGS2: Record<number, Buffer> = {
+    100: encodeArgs2("/bin/zsh", ["-zsh"], ["HOME=/Users/u", "SHELL=/bin/zsh"]),
+    200: encodeArgs2("/usr/local/bin/codex", ["/usr/local/bin/codex", "-m", "gpt-5.5", "-s", "workspace-write", "resume", TOKEN], [
+      "HOME=/Users/u",
+      `CODEX_HOME=${HOME}`,
+      "OPENAI_API_KEY=sk-x",
+    ]),
+  };
+  interface DarwinRestartFixture {
+    procArgs2?: Partial<Record<number, Buffer | null>>;
+    identities?: Partial<Record<number, readonly (string | null)[]>>;
+  }
+  function darwin(fixture: DarwinRestartFixture = {}): InPlaceRestartIo["readProcess"] {
+    const identityIndex: Map<number, number> = new Map();
+    const run: DarwinProcessFactsIo["run"] = (_command, args) => {
+      const pid = Number(args[2]);
+      return Promise.resolve(DEFAULT_PROCARGS2[pid] === undefined
+        ? { code: 1, stdout: "", stderr: "", error: null }
+        : { code: 0, stdout: `p${pid}\nfcwd\nn/work\n`, stderr: "", error: null });
     };
-    const restart = defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER,
-      { platform: "darwin", darwin: { run, executablePath: () => Promise.resolve("/usr/local/bin/codex") } });
+    const procArgs2: DarwinProcessFactsIo["procArgs2"] = (pid) => {
+      if (fixture.procArgs2 && pid in fixture.procArgs2) return Promise.resolve(fixture.procArgs2[pid] ?? null);
+      return Promise.resolve(DEFAULT_PROCARGS2[pid] ?? null);
+    };
+    const processIdentity: DarwinProcessFactsIo["processIdentity"] = (pid) => {
+      const seq = fixture.identities?.[pid] ?? [`${pid}:501:1797265180:100`, `${pid}:501:1797265180:100`];
+      const idx = identityIndex.get(pid) ?? 0;
+      identityIndex.set(pid, idx + 1);
+      return Promise.resolve(seq[Math.min(idx, seq.length - 1)] ?? null);
+    };
+    const restart = defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER, {
+      platform: "darwin",
+      darwin: { run, procArgs2, processIdentity, executablePath: () => Promise.resolve("/usr/local/bin/codex") },
+    });
     return (pid) => restart.readProcess(pid);
   }
 
-  it("plans the restart from the cwd lsof names and the Codex home ps -E shows", async () => {
+  it("plans the restart from the cwd lsof names and the Codex home KERN_PROCARGS2 shows", async () => {
     const w = world({ readProcess: darwin() });
     const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(plan, JSON.stringify(plan.ok ? { ok: true } : { code: plan.code, message: plan.message })).toMatchObject({
@@ -1639,17 +1675,62 @@ describe("workspaces-dsco: a macOS Codex seat restarts in place through lsof and
     expect(w.calls).toEqual([]);
   });
 
-  it.each<[string, Partial<Record<number, string>>]>([
-    ["CODEX_HOME holds a space", { 200: "HOME=/Users/u CODEX_HOME=/Users/u/Codex Seats/impl" }],
-    ["HOME holds a space and there is no CODEX_HOME", { 200: "HOME=/Users/Jim Allen SHELL=/bin/zsh" }],
-    ["ps shows no environment (another uid's Codex)", { 200: "" }],
-    ["the pane shell's environment is ambiguous", { 100: "HOME=/Users/u HOME=/Users/v" }],
-  ])("refuses with settings_unverified, stopping nothing, when %s", async (_what, environment) => {
-    const w = world({ readProcess: darwin(environment) });
+  it("reads CODEX_HOME and HOME containing spaces and NAME=-shaped words verbatim (resolving workspaces-dsco ps -E residuals)", async () => {
+    const spacedCodexHome = "/Users/Jim Allen/Codex Seats X=1/impl";
+    const spacedHome = "/Users/Jim Allen X=1";
+    const w = world({
+      readProcess: darwin({
+        procArgs2: {
+          100: encodeArgs2("/bin/zsh", ["-zsh"], [`HOME=${spacedHome}`, `CODEX_HOME=${spacedCodexHome}`]),
+          200: encodeArgs2("/usr/local/bin/codex", ["/usr/local/bin/codex", "-m", "gpt-5.5", "-s", "workspace-write", "resume", TOKEN], [
+            `HOME=${spacedHome}`,
+            "__CFBundleIdentifier=com.apple.Terminal",
+            `CODEX_HOME=${spacedCodexHome}`,
+            "OTHER=prefix CODEX_HOME=/fake OPENAI_API_KEY=bad",
+          ]),
+        },
+      }),
+      relaunchCodexHome: spacedCodexHome,
+    });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan, JSON.stringify(plan.ok ? { ok: true } : { code: plan.code, message: plan.message })).toMatchObject({
+      ok: true, planOnly: true, paneShape: "shell_backed", conversationId: TOKEN, codexHome: spacedCodexHome,
+      billingRoute: { state: "unknown", apiKeyEnvNames: [] },
+    });
+    expect(w.calls).toEqual([]);
+  });
+
+  it("derives codexHome from HOME holding spaces and NAME=-shaped words when CODEX_HOME is unset", async () => {
+    const spacedHome = "/Users/Jim Allen X=1";
+    const w = world({
+      readProcess: darwin({
+        procArgs2: {
+          100: encodeArgs2("/bin/zsh", ["-zsh"], [`HOME=${spacedHome}`]),
+          200: encodeArgs2("/usr/local/bin/codex", ["/usr/local/bin/codex", "-m", "gpt-5.5", "-s", "workspace-write", "resume", TOKEN], [
+            `HOME=${spacedHome}`,
+            "__CFBundleIdentifier=com.apple.Terminal",
+          ]),
+        },
+      }),
+      relaunchCodexHome: `${spacedHome}/.codex`,
+    });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan, JSON.stringify(plan.ok ? { ok: true } : { code: plan.code, message: plan.message })).toMatchObject({
+      ok: true, planOnly: true, paneShape: "shell_backed", conversationId: TOKEN, codexHome: `${spacedHome}/.codex`,
+      billingRoute: { state: "unknown", apiKeyEnvNames: [] },
+    });
+    expect(w.calls).toEqual([]);
+  });
+
+  it.each<[string, DarwinRestartFixture]>([
+    ["KERN_PROCARGS2 is unreadable (another uid's Codex)", { procArgs2: { 200: null } }],
+    ["KERN_PROCARGS2 is truncated", { procArgs2: { 200: Buffer.from([1, 0, 0, 0, 0x2f]) } }],
+    ["the pane shell's environment has a duplicate key", { procArgs2: { 100: encodeArgs2("/bin/zsh", ["-zsh"], ["HOME=/Users/u", "HOME=/Users/v"]) } }],
+    ["the Codex PID is reused mid-read (identity changes between before and after)", { identities: { 200: ["200:501:1797265180:100", "200:501:1797265181:200"] } }],
+  ])("refuses with settings_unverified, stopping nothing, when %s", async (_what, fixture) => {
+    const w = world({ readProcess: darwin(fixture) });
     const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(plan).toMatchObject({ ok: false, code: "settings_unverified" });
-    expect(JSON.stringify(plan)).not.toContain("/Users/u/Codex");
-    expect(JSON.stringify(plan)).not.toContain("/Users/Jim/.codex");
     expect(w.calls).toEqual([]);
   });
 });
