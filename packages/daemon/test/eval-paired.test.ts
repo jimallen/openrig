@@ -20,7 +20,9 @@ import { runPairedEvalCli } from "./helpers/eval-paired-cli.js";
 import { FakePairedArmDriver, fakePairedArmKey } from "./helpers/eval-paired-fake-driver.js";
 import { median, renderPairedMarkdownReport, type PairedEvalReport } from "./helpers/eval-paired-report.js";
 import {
+  buildPairedScratchAgentYaml,
   buildPairedScratchRigYaml,
+  DEFAULT_EDG_SKILL_REF,
   RigPairedArmDriver,
   runPairedAcceptanceCheck,
 } from "./helpers/eval-paired-rig-driver.js";
@@ -759,14 +761,14 @@ describe("workspaces-q0ygw.1.7.3 (U7c): deterministic acceptance check & RigPair
     }
   });
 
-  it("builds identical scratch-rig YAML except skills loadout, copies fixture repo cleanly, and cleans up temp dir", async () => {
+  it("builds identical v0.2 scratch-rig YAML and varies only agent.yaml skills loadout, copies fixture repo cleanly, and cleans up temp dir", async () => {
     const offYaml = buildPairedScratchRigYaml({
       rigName: "paired-c1-off",
       workspaceDir: "/tmp/ws",
       runtime: "codex",
       pinnedModel: "gpt-6.3-astra",
       includeEdgSkill: false,
-      edgSkillRef: "skills/openrig/rig-graph",
+      edgSkillRef: DEFAULT_EDG_SKILL_REF,
     });
     const onYaml = buildPairedScratchRigYaml({
       rigName: "paired-c1-off",
@@ -774,11 +776,16 @@ describe("workspaces-q0ygw.1.7.3 (U7c): deterministic acceptance check & RigPair
       runtime: "codex",
       pinnedModel: "gpt-6.3-astra",
       includeEdgSkill: true,
-      edgSkillRef: "skills/openrig/rig-graph",
+      edgSkillRef: DEFAULT_EDG_SKILL_REF,
     });
+    expect(offYaml).toBe(onYaml);
+    expect(offYaml).toContain('version: "0.2"');
     expect(offYaml).toContain('model: "gpt-6.3-astra"');
-    expect(offYaml).toContain("skills: []");
-    expect(onYaml).toContain('"skills/openrig/rig-graph"');
+
+    const offAgent = buildPairedScratchAgentYaml({ includeEdgSkill: false, edgSkillRef: DEFAULT_EDG_SKILL_REF });
+    const onAgent = buildPairedScratchAgentYaml({ includeEdgSkill: true, edgSkillRef: DEFAULT_EDG_SKILL_REF });
+    expect(offAgent).toContain("skills: []");
+    expect(onAgent).toContain('"skills/core/rig-graph"');
 
     const reposRoot = mkdtempSync(path.join(os.tmpdir(), "u7c-repos-"));
     try {
@@ -872,21 +879,9 @@ describe("workspaces-q0ygw.1.7.3 (U7c): deterministic acceptance check & RigPair
       expect(dirAliveDuringLedgerMeasure).toBe(true);
       expect(existsSync(lastWorkspace)).toBe(false);
 
-      // Unwired RigPairedArmDriver refuses loudly (never silent false green).
-      const unwired = new RigPairedArmDriver({ fixtureReposRoot: reposRoot });
-      await expect(
-        unwired.executeArm({
-          caseId: c.id,
-          prompt: c.prompt,
-          fixtureRepo: c.fixtureRepo,
-          runtime: "codex",
-          pinnedModel: "gpt-6.3-astra",
-          arm: { id: "edg_off", includeEdgSkill: false },
-          repetition: 1,
-          orderIndex: 0,
-          acceptance: c.acceptance,
-        }),
-      ).rejects.toThrow(/not wired yet/);
+      // Default RigPairedArmDriver is wired with the live private-instance arm runner (U7f).
+      const wiredDefault = new RigPairedArmDriver({ fixtureReposRoot: reposRoot });
+      expect(wiredDefault.isWired).toBe(true);
     } finally {
       rmSync(reposRoot, { recursive: true, force: true });
     }
@@ -1051,13 +1046,13 @@ describe("workspaces-q0ygw.1.7.3 (U7c): end-to-end run-evals.mjs --paired --prov
     expect(refused.exitCode).toBe(2);
     expect(refused.message).toContain("[BUDGET REFUSED]");
 
-    // CLI guard checks: unwired --provider rig refuses exit 2 (never silent 0); bad flags & bad JSON refuse exit 2.
-    const unwiredRig = await runPairedEvalCli(["--paired", "--provider", "rig", "--cases-dir", casesDir], {
+    // CLI guard checks: --provider rig without --models refuses on missing pinned model (not unwired); bad flags & bad JSON refuse exit 2.
+    const rigMissingModels = await runPairedEvalCli(["--paired", "--provider", "rig", "--cases-dir", casesDir], {
       defaultCasesDir: casesDir,
       defaultFixtureReposRoot: tmp,
     });
-    expect(unwiredRig.exitCode).toBe(2);
-    expect(unwiredRig.message).toContain("not wired yet");
+    expect(rigMissingModels.exitCode).toBe(2);
+    expect(rigMissingModels.message).toContain("missing pinned model");
 
     const missingFlagVal = await runPairedEvalCli(["--paired", "--provider", "fake", "--ceiling-claude"], {
       defaultCasesDir: casesDir,

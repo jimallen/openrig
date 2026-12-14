@@ -11,13 +11,26 @@
  */
 
 import { execFile, type ExecFileException } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { validateAgentSpecFromYaml, validateRigSpecFromYaml } from "../../src/domain/spec-validation-service.js";
 import type { TaskTokenSeatRef, TaskTokenWindow } from "./eval-ledger.js";
+import {
+  createLiveIsolatedRigArmRunner,
+  type LiveIsolatedRigArmDeps,
+  type PairedArmLedgerRegistry,
+} from "./eval-paired-live-arm.js";
 import type { PairedAcceptanceVerdict, PairedGraphFacts } from "./eval-paired-report.js";
 import type { PairedArmDriver, PairedArmExecutionRequest, PairedArmExecutionResult } from "./eval-paired-runner.js";
 import { isSafeRelativePath, type PairedAcceptanceSpec, type PairedEvalRuntime } from "./eval-paired-schema.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+/** Canonical shipped shared-skills root containing U6's `skills/core/rig-graph`. */
+export const DEFAULT_SHARED_SKILLS_ROOT = path.resolve(HERE, "../../specs/agents/shared");
+/** Canonical merged U6 EDG skill ref (`packages/daemon/specs/agents/shared/skills/core/rig-graph`). */
+export const DEFAULT_EDG_SKILL_REF = "skills/core/rig-graph";
 
 export interface ExecFileOutput {
   readonly exitCode: number | null;
@@ -177,29 +190,94 @@ export interface PairedScratchRigSpecInput {
 }
 
 /**
- * Renders the isolated scratch-rig YAML for one arm. `edg_off` and `edg_on` share the exact same
- * runtime, pinned `model:`, and workspace; the ONLY difference is whether `edgSkillRef` is listed.
+ * Renders the isolated `version: "0.2"` pods/members scratch-rig YAML for one arm, validated
+ * immediately against the real OpenRig spec validator (`validateRigSpecFromYaml`).
+ * `edg_off` and `edg_on` share the exact same runtime, pinned `model:`, and workspace `cwd:`;
+ * the ONLY difference between arms is whether the companion `agent.yaml` declares `edgSkillRef`.
  */
 export function buildPairedScratchRigYaml(input: PairedScratchRigSpecInput): string {
-  const skillBlock = input.includeEdgSkill
-    ? `    skills:\n      - ${JSON.stringify(input.edgSkillRef)}\n`
-    : `    skills: []\n`;
-  return [
+  const piLines = input.runtime === "pi"
+    ? [
+        `        pi:`,
+        `          link_operator_models: true`,
+      ]
+    : [];
+  const yaml = [
+    `version: "0.2"`,
     `name: ${JSON.stringify(input.rigName)}`,
-    `workspace: ${JSON.stringify(input.workspaceDir)}`,
-    `members:`,
-    `  - name: builder`,
-    `    runtime: ${JSON.stringify(input.runtime)}`,
-    `    model: ${JSON.stringify(input.pinnedModel)}`,
-    skillBlock.trimEnd(),
+    `permission_policy: builtin:yolo`,
+    `pods:`,
+    `  - id: eval`,
+    `    label: Eval`,
+    `    members:`,
+    `      - id: builder`,
+    `        agent_ref: "local:./agent"`,
+    `        profile: default`,
+    `        runtime: ${JSON.stringify(input.runtime)}`,
+    `        model: ${JSON.stringify(input.pinnedModel)}`,
+    `        cwd: ${JSON.stringify(input.workspaceDir)}`,
+    ...piLines,
     ``,
   ].join("\n");
+  const verdict = validateRigSpecFromYaml(yaml);
+  if (!verdict.valid) {
+    throw new Error(`buildPairedScratchRigYaml: invalid v0.2 rig spec: ${verdict.errors.join("; ")}`);
+  }
+  return yaml;
+}
+
+/**
+ * Renders the companion `agent.yaml` for one paired arm, validated immediately against
+ * `validateAgentSpecFromYaml`. `edg_off` declares zero skills; `edg_on` declares ONLY `edgSkillRef`.
+ */
+export function buildPairedScratchAgentYaml(input: {
+  readonly includeEdgSkill: boolean;
+  readonly edgSkillRef: string;
+}): string {
+  if (!isSafeRelativePath(input.edgSkillRef)) {
+    throw new Error(`buildPairedScratchAgentYaml: unsafe edgSkillRef "${input.edgSkillRef}"`);
+  }
+  const skillId = path.posix.basename(input.edgSkillRef);
+  const lines = [
+    `name: paired-builder`,
+    `version: "1.0"`,
+    `description: "Isolated paired-eval builder arm"`,
+    `profiles:`,
+    `  default:`,
+    `    uses:`,
+    input.includeEdgSkill
+      ? `      skills: [${JSON.stringify(skillId)}]`
+      : `      skills: []`,
+    `      guidance: []`,
+    `      subagents: []`,
+    `      plugins: []`,
+    `      runtime_resources: []`,
+    ...(input.includeEdgSkill
+      ? [
+          `resources:`,
+          `  skills:`,
+          `    - id: ${JSON.stringify(skillId)}`,
+          `      path: ${JSON.stringify(input.edgSkillRef)}`,
+        ]
+      : []),
+    ``,
+  ];
+  const yaml = lines.join("\n");
+  const verdict = validateAgentSpecFromYaml(yaml);
+  if (!verdict.valid) {
+    throw new Error(`buildPairedScratchAgentYaml: invalid agent spec: ${verdict.errors.join("; ")}`);
+  }
+  return yaml;
 }
 
 export interface LiveArmRunContext {
   readonly request: PairedArmExecutionRequest;
   readonly workspaceDir: string;
   readonly rigYaml: string;
+  /** Path to the materialized `rig.yaml` inside the arm's isolated temp spec directory. */
+  readonly rigSpecPath: string;
+  /** Companion `agent.yaml` materialized beside `rig.yaml` (varies ONLY `edgSkillRef` between arms). */
+  readonly agentYaml: string;
   readonly openrigHome: string;
 }
 
@@ -214,8 +292,14 @@ export interface LiveArmRunOutput {
 export interface RigPairedArmDriverDeps {
   /** Root directory containing paired fixture repos (resolved against `request.fixtureRepo`). */
   readonly fixtureReposRoot: string;
-  /** Canonical EDG skill ref injected ONLY on `edg_on` (e.g. `skills/openrig/rig-graph`). */
+  /** Canonical EDG skill ref injected ONLY on `edg_on` (default: `skills/core/rig-graph`). */
   readonly edgSkillRef?: string;
+  /** Root directory holding shipped shared skills (default: `packages/daemon/specs/agents/shared`). */
+  readonly sharedSkillsRoot?: string;
+  /** Per-run ledger registry populated by the default live arm runner before teardown. */
+  readonly ledgerLocator?: PairedArmLedgerRegistry;
+  /** Overrides for the default live private-instance arm runner (for fake-runtime wiring tests). */
+  readonly liveArmDeps?: LiveIsolatedRigArmDeps;
   /** Runs one isolated scratch rig arm inside `ctx.openrigHome` and stops the daemon before returning. */
   readonly runIsolatedRigArm?: (ctx: LiveArmRunContext) => Promise<LiveArmRunOutput>;
   readonly execFile?: ExecFileFn;
@@ -228,30 +312,29 @@ function sanitizeSegment(raw: string): string {
 
 export class RigPairedArmDriver implements PairedArmDriver {
   readonly name = "rig-paired";
+  readonly isWired = true;
   private readonly fixtureReposRoot: string;
   private readonly edgSkillRef: string;
-  private readonly runIsolatedRigArm: ((ctx: LiveArmRunContext) => Promise<LiveArmRunOutput>) | null;
+  private readonly sharedSkillsRoot: string;
+  private readonly runIsolatedRigArm: (ctx: LiveArmRunContext) => Promise<LiveArmRunOutput>;
   private readonly execFile: ExecFileFn | undefined;
 
   constructor(deps: RigPairedArmDriverDeps) {
     this.fixtureReposRoot = deps.fixtureReposRoot;
-    this.edgSkillRef = deps.edgSkillRef ?? "skills/openrig/rig-graph";
-    this.runIsolatedRigArm = deps.runIsolatedRigArm ?? null;
+    this.edgSkillRef = deps.edgSkillRef ?? DEFAULT_EDG_SKILL_REF;
+    if (!isSafeRelativePath(this.edgSkillRef)) {
+      throw new Error(`RigPairedArmDriver: unsafe edgSkillRef "${this.edgSkillRef}"`);
+    }
+    this.sharedSkillsRoot = deps.sharedSkillsRoot ?? DEFAULT_SHARED_SKILLS_ROOT;
+    this.runIsolatedRigArm = deps.runIsolatedRigArm
+      ?? createLiveIsolatedRigArmRunner({
+        ...(deps.ledgerLocator ? { ledgerLocator: deps.ledgerLocator } : {}),
+        ...(deps.liveArmDeps ?? {}),
+      });
     this.execFile = deps.execFile;
   }
 
-  get isWired(): boolean {
-    return this.runIsolatedRigArm !== null;
-  }
-
   async executeArm(request: PairedArmExecutionRequest): Promise<PairedArmExecutionResult> {
-    if (!this.runIsolatedRigArm) {
-      throw new Error(
-        "RigPairedArmDriver: live private-instance arm launcher is not wired yet (awaits U4 `rig graph` + U6 skill merge). "
-          + "Pass --provider fake for CI/end-to-end verification, or inject runIsolatedRigArm for live private-instance runs.",
-      );
-    }
-
     if (!isSafeRelativePath(request.fixtureRepo)) {
       throw new Error(`RigPairedArmDriver: unsafe fixtureRepo path "${request.fixtureRepo}"`);
     }
@@ -267,6 +350,9 @@ export class RigPairedArmDriver implements PairedArmDriver {
     const tempRoot = mkdtempSync(path.join(os.tmpdir(), `openrig-paired-${safeCaseId}-${request.arm.id}-`));
     const workspaceDir = path.join(tempRoot, "workspace");
     const openrigHome = path.join(tempRoot, "openrig-home");
+    const specDir = path.join(tempRoot, "spec");
+    const agentDir = path.join(specDir, "agent");
+    const rigSpecPath = path.join(specDir, "rig.yaml");
     let disposed = false;
     const dispose = (): void => {
       if (disposed) return;
@@ -276,6 +362,8 @@ export class RigPairedArmDriver implements PairedArmDriver {
 
     try {
       cpSync(sourceFixtureDir, workspaceDir, { recursive: true });
+      mkdirSync(agentDir, { recursive: true });
+
       const rigName = `paired-${safeCaseId}-${request.arm.id}-r${request.repetition}`.slice(0, 48);
       const rigYaml = buildPairedScratchRigYaml({
         rigName,
@@ -285,11 +373,29 @@ export class RigPairedArmDriver implements PairedArmDriver {
         includeEdgSkill: request.arm.includeEdgSkill,
         edgSkillRef: this.edgSkillRef,
       });
+      const agentYaml = buildPairedScratchAgentYaml({
+        includeEdgSkill: request.arm.includeEdgSkill,
+        edgSkillRef: this.edgSkillRef,
+      });
+      writeFileSync(rigSpecPath, rigYaml, "utf8");
+      writeFileSync(path.join(agentDir, "agent.yaml"), agentYaml, "utf8");
+
+      if (request.arm.includeEdgSkill) {
+        const sourceSkillDir = path.resolve(this.sharedSkillsRoot, this.edgSkillRef);
+        if (!existsSync(sourceSkillDir) || !isCanonicalPathWithin(this.sharedSkillsRoot, sourceSkillDir)) {
+          throw new Error(`RigPairedArmDriver: shipped EDG skill not found at ${sourceSkillDir}`);
+        }
+        const destSkillDir = path.join(agentDir, this.edgSkillRef);
+        mkdirSync(path.dirname(destSkillDir), { recursive: true });
+        cpSync(sourceSkillDir, destSkillDir, { recursive: true });
+      }
 
       const runOut = await this.runIsolatedRigArm({
         request,
         workspaceDir,
         rigYaml,
+        rigSpecPath,
+        agentYaml,
         openrigHome,
       });
 
