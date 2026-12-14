@@ -15,7 +15,7 @@ import { createSeatSelfReportReader } from "../src/adapters/runner-self-report.j
 import { createCodexHcSelfReportReader } from "../src/adapters/codex-hc-self-report.js";
 import type { HcView, HcViewTerminal } from "../src/adapters/hc-core-watch.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
-import { evidenceFromHookActivity } from "../src/routes/activity.js";
+import { evidenceFromHookActivity } from "../src/domain/hook-activity-evidence.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 

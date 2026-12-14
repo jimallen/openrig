@@ -60,7 +60,7 @@ function sidecarOf(busy: boolean, aliveAtMs: number, over: Partial<PiRunnerState
   return { ready: true, updatedAt: at, aliveAt: at, busy, ...over };
 }
 
-/** A hook as the ingest route translates it (routes/activity.ts evidenceFromHookActivity). */
+/** A hook as the ingest route translates it (domain/hook-activity-evidence.ts evidenceFromHookActivity). */
 function hook(runtime: string, seq: number, at: number, over: Partial<ActivityEvidence>): ActivityEvidence {
   return { seatNodeId: mintNodeId(SEAT), sessionName: NAME, rung: "lifecycle-hooks", sourceId: `${runtime}:hooks`, seq,
     observedAt: new Date(at).toISOString(), ...over };

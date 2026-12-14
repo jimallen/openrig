@@ -9,7 +9,7 @@ import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { arbitratedNeedsInputSignal } from "../src/domain/seat-status.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { evidenceFromHookActivity } from "../src/routes/activity.js";
+import { evidenceFromHookActivity } from "../src/domain/hook-activity-evidence.js";
 import { CLAUDE_ACTIVITY_RUNG_INVENTORY } from "../src/domain/activity-taxonomy.js";
 import type { ActivityEvidence, RungHealthEvent } from "../src/domain/activity-taxonomy.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

@@ -17,6 +17,8 @@ import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
 import { instantOf } from "./time-values.js";
+import type { AgentActivity } from "./agent-activity.js";
+import { evidenceFromHookActivity } from "./hook-activity-evidence.js";
 
 /** Default polling cadence: 1Hz. The default silence window is 3s, so
  *  1Hz polling gives at-most ~1s freshness lag on the cached observation. */
@@ -317,6 +319,8 @@ export class SeatActivityService {
   private readonly sessionToSeat: Map<string, NodeId> = new Map();
   private readonly healthListeners: ((event: RungHealthEvent) => void)[] = [];
   private readonly samplerSeqBySession: Map<string, number> = new Map();
+  /** workspaces-43k2.63 F426: the lifecycle-hooks rung's per-source seq, per seat and hook source (it was a route-module global). */
+  private readonly hookSeqBySource: Map<string, number> = new Map();
 
   /** An adapter (or an occupant swap) declares which rungs this seat's sources staff.
    *  The binding ties the durable seat nodeId to its current pane/session name so the
@@ -338,6 +342,16 @@ export class SeatActivityService {
     seat.runnerLiveness = null; // a (re)declared seat earns its liveness again from its own runner
     seat.livenessDegraded = false;
     this.arbitrate(seat);
+  }
+
+  /** The lifecycle-hooks rung's ingest (workspaces-43k2.63 F426): a recorded hook activity becomes evidence here, with
+   *  its per-source seq minted by the oracle for every recorded activity, unknown included. Unknown is noise and reports nothing. */
+  reportHookActivity(hook: { seatNodeId: NodeId; sessionName: SessionName; runtime: string | null; activity: AgentActivity }): void {
+    const key = `${hook.seatNodeId}:${hook.runtime ?? "unknown-runtime"}:hooks`;
+    const seq = (this.hookSeqBySource.get(key) ?? 0) + 1;
+    this.hookSeqBySource.set(key, seq);
+    const evidence = evidenceFromHookActivity({ ...hook, seq });
+    if (evidence) this.reportEvidence(evidence);
   }
 
   /** Adapters push rung evidence (hooks, self-report, chrome, sampling). Per-source

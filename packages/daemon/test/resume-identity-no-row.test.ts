@@ -20,7 +20,7 @@ const GEN = "33333333-3333-4333-8333-333333333333";
 const NO_ROW = "01NOSUCHSESSIONROW";
 const RUNTIMES = [
   { runtime: "claude-code", type: "claude_id", token: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e0d1",
-    claude: { source: "startup", currentGeneration: true } },
+    claude: { source: "startup", currentGeneration: true, resumeLaunchFirst: true } },
   { runtime: "codex", type: "codex_id", token: "own-thread-00d1", claude: undefined },
 ] as const;
 

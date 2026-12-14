@@ -62,7 +62,7 @@ function seat(opts: { armed?: boolean; launchWrite?: boolean; launchObserved?: t
   // By default the hook comes from the process OpenRig launched, whose command carried the marker.
   const hook = (token: string, source: string | null, currentGeneration = true, resumeLaunch: string | null = T1, launchedProcess = true) =>
     recordClaudeHookIdentity(registry.sessionRecords, node.id, session.id, "claude_id", token,
-      { source, currentGeneration, resumeLaunch, launchedProcess: launchedProcess ? launchedClaude : null });
+      { source, currentGeneration, resumeLaunch, resumeLaunchFirst: true, launchedProcess: launchedProcess ? launchedClaude : null });
   const rotation = () => claudeResumeRotation(db.prepare(
     `SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE id = ?`,
   ).get(session.id) as Parameters<typeof claudeResumeRotation>[0]);

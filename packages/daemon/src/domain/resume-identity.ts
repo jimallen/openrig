@@ -116,12 +116,21 @@ function forkClaimsHeldToken(facts: ResumeIdentityFacts): boolean {
   return facts.tokenHeldByAnotherRow ?? true;
 }
 
+/** workspaces-43k2.63 F433: which armed launch a Claude SessionStart may prove the rotation of, before its process lineage is read. Only the
+ *  launch's first SessionStart, from the seat's current generation, reporting source "resume" and naming the armed id as its marker,
+ *  qualifies. `readArmed` is read only when the hook's own facts qualify; the answer is the armed id, or null. */
+export function rotationCandidateLaunch(hook: Pick<ClaudeHookEvidence, "source" | "currentGeneration" | "resumeLaunch" | "resumeLaunchFirst">, readArmed: () => string | null): string | null {
+  if (!hook.currentGeneration || hook.source !== "resume" || !hook.resumeLaunch || !hook.resumeLaunchFirst) return null;
+  const armed = readArmed();
+  return armed && armed === hook.resumeLaunch.trim() ? armed : null;
+}
+
 /** What a Claude write settles beside the token: the launch it consumes (workspaces-o9o.72: an unknown launching process leaves the launch armed, so one unreadable process table cannot lose the
  *  rotation for good) and the rotation it proves (#1077: the hook came from the launched process, reported source "resume", and named the armed id as the marker). */
 export function planClaudeLaunch(armedLaunch: string | null, token: string, evidence: ClaudeHookEvidence): ResumeLaunchPlan {
   const launchedProcess: ClaudeLaunchedProcess | null | undefined = evidence.launchedProcess;
   const consumeLaunch = armedLaunch !== null && evidence.currentGeneration && !(evidence.launchedProcessUnknown && !launchedProcess);
-  const rotation = consumeLaunch && evidence.source === "resume" && evidence.resumeLaunch?.trim() === armedLaunch && launchedProcess && armedLaunch !== token.trim()
+  const rotation = consumeLaunch && rotationCandidateLaunch(evidence, () => armedLaunch) !== null && launchedProcess && armedLaunch !== token.trim()
     ? { from: armedLaunch, process: { pid: launchedProcess.pid, startedAt: launchedProcess.startedAt } }
     : null;
   return { consumeLaunch: Boolean(consumeLaunch), rotation };

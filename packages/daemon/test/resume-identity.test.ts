@@ -29,12 +29,12 @@ describe("hook policy: where the generation stands", () => {
     expect(decideResumeIdentity(facts(), report())).toEqual(WRITE);
   });
   it("current, Claude with evidence: the write carries the launch plan", () => {
-    const claude = { source: "resume", currentGeneration: true };
+    const claude = { source: "resume", currentGeneration: true, resumeLaunchFirst: true };
     expect(decideResumeIdentity(facts({ armedLaunch: "T1" }), report({ runtime: "claude-code", type: "claude_id", claude })))
       .toEqual({ action: "write", type: "claude_id", token: "tok", launch: { consumeLaunch: true, rotation: null } });
   });
   it("a runtime other than Claude never takes a launch plan, even when evidence rides along", () => {
-    expect(decideResumeIdentity(facts({ armedLaunch: "T1" }), report({ claude: { source: "resume", currentGeneration: true } }))).toEqual(WRITE);
+    expect(decideResumeIdentity(facts({ armedLaunch: "T1" }), report({ claude: { source: "resume", currentGeneration: true, resumeLaunchFirst: true } }))).toEqual(WRITE);
   });
   it("Claude WITHOUT evidence is the plain write (no launch plan)", () => {
     expect(decideResumeIdentity(facts({ armedLaunch: "T1" }), report({ runtime: "claude-code", type: "claude_id" })))
@@ -47,7 +47,7 @@ describe("hook policy: where the generation stands", () => {
     expect(decideResumeIdentity(facts(), report({ generation: "gen-old" }))).toEqual(NOTHING);
   });
   it("launching: the identity is HELD for that generation, written nowhere", () => {
-    const claude = { source: "startup", currentGeneration: false };
+    const claude = { source: "startup", currentGeneration: false, resumeLaunchFirst: true };
     expect(decideResumeIdentity(facts({ tenure: tenure(CURRENT, false), inFlight: "gen-new" }), report({ generation: "gen-new", claude })))
       .toEqual({ action: "hold", generation: "gen-new", identity: { runtime: "codex", type: "codex_id", token: "tok", claude } });
   });
@@ -122,7 +122,7 @@ describe("the fork-only rule, under either policy", () => {
 });
 
 describe("planClaudeLaunch: the launch a Claude write settles", () => {
-  const ev = (over: Partial<Parameters<typeof planClaudeLaunch>[2]> = {}): Parameters<typeof planClaudeLaunch>[2] => ({ source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: processStart("Sat Jan  1 12:00:00 2000") }, ...over });
+  const ev = (over: Partial<Parameters<typeof planClaudeLaunch>[2]> = {}): Parameters<typeof planClaudeLaunch>[2] => ({ source: "resume", currentGeneration: true, resumeLaunch: "T1", resumeLaunchFirst: true, launchedProcess: { pid: 7, startedAt: processStart("Sat Jan  1 12:00:00 2000") }, ...over });
   const none: ResumeLaunchPlan = { consumeLaunch: false, rotation: null };
   it("nothing armed: nothing consumed, no rotation", () => {
     expect(planClaudeLaunch(null, "T2", ev())).toEqual(none);
@@ -187,7 +187,7 @@ describe("attributeResumeIdentity: read the snapshot, decide, apply", () => {
   });
   it("the Claude launch plan is carried into the write", () => {
     const x = fixture(facts({ armedLaunch: "T1" }));
-    attributeResumeIdentity(x.records, x.launches, report({ runtime: "claude-code", type: "claude_id", token: "T2", claude: { source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: processStart("Sat Jan  1 12:00:00 2000") } } }));
+    attributeResumeIdentity(x.records, x.launches, report({ runtime: "claude-code", type: "claude_id", token: "T2", claude: { source: "resume", currentGeneration: true, resumeLaunch: "T1", resumeLaunchFirst: true, launchedProcess: { pid: 7, startedAt: processStart("Sat Jan  1 12:00:00 2000") } } }));
     expect(x.calls.writes).toEqual(['s1:claude_id:T2:{"consumeLaunch":true,"rotation":{"from":"T1","process":{"pid":7,"startedAt":"Sat Jan  1 12:00:00 2000"}}}']);
   });
 });

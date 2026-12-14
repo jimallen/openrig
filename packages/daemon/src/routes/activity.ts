@@ -2,10 +2,8 @@ import type { Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { RunnerIdentityRefusal } from "../domain/session-registry.js";
-import { admitSessionIdentity, attributeResumeIdentity, recordHookResumeIdentity } from "../domain/resume-identity.js";
+import { admitSessionIdentity, attributeResumeIdentity, recordHookResumeIdentity, rotationCandidateLaunch } from "../domain/resume-identity.js";
 import { verifyStartupProof } from "../domain/startup-proof.js";
-import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
-import type { AgentActivity } from "../domain/agent-activity.js";
 import * as parkedQuery from "../domain/parked-query.js";
 import { runtimeRungInventory } from "../domain/activity-taxonomy.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
@@ -23,48 +21,10 @@ import { instantOf } from "../domain/time-values.js";
 import type { Hono } from "hono";
 
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
-// (SeatActivityService) through this translation, so AgentActivityStore is reduced to a
+// (SeatActivityService) through reportHookActivity, so AgentActivityStore is reduced to a
 // raw-event consumer/recorder and arbitration happens in exactly one place. The store's
-// ALREADY-NORMALIZED state is the input (one event-name parser, no twin).
-
-/** Translate a recorded hook activity into oracle evidence. Returns null for states the
- *  oracle should not consume (unknown = noise, never evidence). needs_input becomes
- *  COUNT+reason on the hooks rung — never an activity value (the taxonomy's binding
- *  exclusion); the turn's working/idle stays whatever other evidence says. */
-export function evidenceFromHookActivity(input: {
-  seatNodeId: NodeId;
-  sessionName: SessionName;
-  runtime: string | null;
-  activity: AgentActivity;
-  seq: number;
-}): ActivityEvidence | null {
-  const base = {
-    seatNodeId: input.seatNodeId,
-    sessionName: input.sessionName,
-    rung: "lifecycle-hooks" as const,
-    sourceId: `${input.runtime ?? "unknown-runtime"}:hooks`,
-    seq: input.seq,
-    observedAt: input.activity.eventAt ?? input.activity.sampledAt,
-  };
-  switch (input.activity.state) {
-    case "running":
-      return { ...base, activity: "working", needsInput: { count: 0, reason: null } };
-    case "idle":
-      return { ...base, activity: "idle-at-prompt", needsInput: { count: 0, reason: null } };
-    case "needs_input":
-      return { ...base, needsInput: { count: 1, reason: input.activity.reason || "needs input" } };
-    default:
-      return null; // unknown = noise, never evidence
-  }
-}
-
-// Per-source monotonic seq for ingested hook evidence (the relay does not mint one).
-const hookEvidenceSeq: Map<string, number> = new Map();
-function nextHookSeq(key: string): number {
-  const next = (hookEvidenceSeq.get(key) ?? 0) + 1;
-  hookEvidenceSeq.set(key, next);
-  return next;
-}
+// ALREADY-NORMALIZED state is the input (one event-name parser, no twin). workspaces-43k2.63 F426: the
+// translation and the per-source seq live in the domain (domain/hook-activity-evidence.ts, the service).
 
 export const activityRoutes: Hono = createRouteApp();
 
@@ -355,17 +315,17 @@ activityRoutes.post("/hooks", async (c) => {
     } catch { /* an unreadable ledger is no evidence */ }
     const source = stringOrNull(body.source);
     const resumeLaunch = stringOrNull(body.resumeLaunch);
-    // Only for a hook that could name the armed launch: was it the launch's first SessionStart (the
-    // relay records that locally, so a first hook lost in delivery still counts), and was it sent
-    // by the process OpenRig launched?
+    // Only for a hook that could name the armed launch (workspaces-43k2.63 F433: the domain says which,
+    // rotationCandidateLaunch): was it the launch's first SessionStart (the relay records that locally,
+    // so a first hook lost in delivery still counts), and was it sent by the process OpenRig launched?
+    const claudeHook = { source, currentGeneration, resumeLaunch, resumeLaunchFirst: body.resumeLaunchFirst === true };
     let launchedProcess: ClaudeLaunchedProcess | null = null;
     // workspaces-o9o.72: an unreadable process table leaves the launching process unknown, not absent.
     let launchedProcessUnknown = false;
-    const armed = runtime === "claude-code" && currentGeneration && source === "resume" && resumeLaunch
-      && body.resumeLaunchFirst === true ? records.armedResumeLaunch(resolved.sessionId) : null;
+    const armed = runtime === "claude-code" ? rotationCandidateLaunch(claudeHook, () => records.armedResumeLaunch(resolved.sessionId)) : null;
     const hookPid = typeof body.hookPid === "number" && Number.isInteger(body.hookPid) && body.hookPid > 0 ? body.hookPid : null;
     const tmux = c.get("tmuxAdapter") as { getPanePid(target: string): Promise<number | null> } | undefined;
-    if (armed && armed === resumeLaunch?.trim() && hookPid && tmux) {
+    if (armed && hookPid && tmux) {
       const binding = records.bindingOf(resolved.nodeId);
       const target = binding?.tmuxPane ?? binding?.tmuxSession;
       if (target) {
@@ -378,7 +338,7 @@ activityRoutes.post("/hooks", async (c) => {
     // another row holds are refused there, for every runtime.
     const persistHook = (type: string, token: string): boolean => recordHookResumeIdentity(c.get("sessionRecords"), c.get("launchGenerations").ledger, {
       sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime, type, token, generation,
-      ...(runtime === "claude-code" ? { claude: { source, currentGeneration, resumeLaunch, launchedProcess, launchedProcessUnknown } } : {}),
+      ...(runtime === "claude-code" ? { claude: { ...claudeHook, launchedProcess, launchedProcessUnknown } } : {}),
     });
     const tokenPersisted = validation.ok
       && (persistHook(validation.resumeType, validation.token)
@@ -493,14 +453,7 @@ activityRoutes.post("/hooks", async (c) => {
         runtimeRungInventory(runtime),
       );
     }
-    const evidence = evidenceFromHookActivity({
-      seatNodeId: emitted.nodeId,
-      sessionName: emitted.sessionName,
-      runtime,
-      activity: result.activity,
-      seq: nextHookSeq(`${emitted.nodeId}:${runtime ?? "unknown-runtime"}:hooks`),
-    });
-    if (evidence) oracle.reportEvidence(evidence);
+    oracle.reportHookActivity({ seatNodeId: emitted.nodeId, sessionName: emitted.sessionName, runtime, activity: result.activity });
   }
 
   return c.json({ ok: true, activity: result.activity });

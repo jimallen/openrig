@@ -445,7 +445,7 @@ describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook writ
     const facts = w.records.resumeIdentityFacts({ seat: w.a, session: "a1", generation: null, type: "claude_id", token });
     return w.records.applyResumeIdentityWrite("a1", "claude_id", token, planClaudeLaunch(facts.armedLaunch, token, evidence));
   };
-  const EV = (over: Record<string, unknown> = {}) => ({ source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: processStart("Sat Jan  1 12:00:00 2000") }, ...over });
+  const EV = (over: Record<string, unknown> = {}) => ({ source: "resume", currentGeneration: true, resumeLaunch: "T1", resumeLaunchFirst: true, launchedProcess: { pid: 7, startedAt: processStart("Sat Jan  1 12:00:00 2000") }, ...over });
   const seedArmed = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "T1", resume_provenance: "scrape", resume_launch_token: "T1" }); };
   it("a hook after a resume launch rotates: the new id is written, the launch is consumed, the old token and process are kept", () => {
     const { port, rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV()));

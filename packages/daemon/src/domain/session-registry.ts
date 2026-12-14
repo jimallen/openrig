@@ -20,6 +20,8 @@ export interface ClaudeHookEvidence {
   source: string | null;
   currentGeneration: boolean;
   resumeLaunch?: string | null;
+  /** The relay's record that this was the launch's first SessionStart. Only that hook can prove a resume rotation (#1077; workspaces-43k2.63 F433). */
+  resumeLaunchFirst: boolean;
   launchedProcess?: ClaudeLaunchedProcess | null;
   /** The process table could not be read, so whether this hook came from the launched process is unknown (o9o.72). */
   launchedProcessUnknown?: boolean;
