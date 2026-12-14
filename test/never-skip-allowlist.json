@@ -336,6 +336,12 @@
   "when": "!HC || !gitHasOldBuild"
  },
  {
+  "file": "packages/daemon/test/darwin-process-facts.test.ts",
+  "kind": "runIf",
+  "task": "workspaces-6a84: live macOS KERN_PROCARGS2 reads on spawned child processes (darwin only)",
+  "when": "process.platform === \"darwin\""
+ },
+ {
   "file": "packages/daemon/test/delivery-review.real.test.ts",
   "kind": "skipIf",
   "task": "the combined reviews' findings, on a real daemon",
