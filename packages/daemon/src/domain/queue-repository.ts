@@ -7,7 +7,7 @@ import type { PersistedEvent } from "./rig-event-types.js";
 import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQueueTransitionScope } from "./queue-transition-log.js";
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
-import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, isUnconfirmedHcSend, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus, deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides, readWaitingView, type WaitingView, type WaitingActivityReader, renderQueueFallbackNudge, renderQueueHandoffNudge, USAGE_LIMIT_BLOCKER_TAG, type QueueWakes, type ParkWakeStatus, armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState, type FallbackActor } from "./queue/ports.js";
 import { isQueueWait } from "./watchdog-due.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
@@ -711,23 +711,6 @@ function destinationValidationError(
     teaching,
   );
 }
-
-/**
- * MF6: does a transport error/reason string denote a TIMEOUT (ambiguous — the
- * send may have landed) rather than a definite failure? Used to classify a wake
- * delivery as `indeterminate` vs `failed`.
- *
- * hc cutover: a send to a seat on herdr-core whose reply never came is the same
- * class. The core queues the text and a queued send outlives its client, so
- * `failed` would invite the ladder to retry a message that may be delivered
- * (twice) or is waiting for a person to stop typing. `delivery_outcome_unknown`
- * and `waiting_on_person` are the transport's reasons for that; they are matched
- * as whole words so no other reason text can pass for them.
- */
-export function isWakeTimeoutSignal(s: string | undefined): boolean {
-  return !!s && /timeout|timed\s*out|etimedout|\b(?:delivery_outcome_unknown|waiting_on_person)\b/i.test(s);
-}
-
 
 export interface QueueRepositoryOptions {
   validateRig?: (sessionRef: string) => boolean;
@@ -1731,12 +1714,12 @@ export class QueueRepository {
           ? { classified: "verified", nudgeResult: "verified", label }
           : { classified: "indeterminate", nudgeResult: "delivered-ack-pending", label };
       }
-      // MF6: a TIMEOUT is ambiguous — the send may have landed but the ack window
-      // expired — so it records `indeterminate` (never silently delivered, never a
-      // hard `failed`). A definite non-timeout failure (unreachable, unknown
-      // session) stays `failed`.
+      // MF6: a send the transport reports as not confirmed (`delivery_outcome_unknown`: the reply never came, or a prior
+      // delivery may have landed; `waiting_on_person`) may have landed, so it records `indeterminate` (never silently
+      // delivered, never a hard `failed`). 43k2.54: that is the transport's typed reason, never a word in its error text,
+      // which names the session: a seat called "timeout-…" whose paste failed outright stays `failed` and is retried.
       const detail = res.error ?? res.reason ?? "unknown";
-      if (isWakeTimeoutSignal(res.reason) || isWakeTimeoutSignal(res.error)) {
+      if (isUnconfirmedHcSend(res)) {
         // A send to an hc seat that may still land keeps its pending record on the row (labelForTmuxSend, path "hc"), so a
         // sweep can settle it; a tmux timeout has nothing to verify and stays a plain send_timeout.
         const unconfirmedHc = res.path === "hc" && (res.reason === "waiting_on_person" || res.reason === "delivery_outcome_unknown");
@@ -1751,10 +1734,8 @@ export class QueueRepository {
       return { classified: "failed", nudgeResult: `failed:${detail}`, label: res.path === "hc" ? labelForTmuxSend(res) : { path: "tmux", evidence: "send_failed", detail: res.reason ?? null } };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      // A thrown timeout is equally ambiguous (see above).
-      if (isWakeTimeoutSignal(msg)) {
-        return { classified: "indeterminate", nudgeResult: `indeterminate:${msg}`, label: { path: "tmux", evidence: "send_timeout", detail: "thrown" } };
-      }
+      // A throw carries no delivery answer (the transport reports a reply that never came as `delivery_outcome_unknown`,
+      // above), so it is a failed send whatever its message says (43k2.54).
       return { classified: "failed", nudgeResult: `failed:${msg}`, label: { path: "tmux", evidence: "send_failed", detail: "thrown" } };
     }
   }

@@ -3,10 +3,9 @@
 // vocabulary (so an unconfirmed outcome is retried and escalated like a tmux one); an agent sender is told in its pane
 // when its message ended unconfirmed or undelivered. Kept apart from startup so it is tested without a daemon.
 import { setOff, shellWord } from "./active-occupant.js";
-import type { OutboxEntry, OutboxOutcomeLabel } from "./outbox-handler.js";
+import { isUnconfirmedHcSend, type OutboxEntry, type OutboxOutcomeLabel } from "./outbox-handler.js";
 import type { NativeFallback, NativeSettlement } from "./claude-native-inbox.js";
 import { inertStartupText } from "./packet-text.js";
-import { isWakeTimeoutSignal } from "./queue-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { SeatDirectory } from "./seat-messaging/ports.js";
 import { storedInstantOf } from "./time-values.js";
@@ -52,9 +51,10 @@ export function nativeFallbackOutcome(res: { ok: boolean; verified?: boolean; ou
 } {
   const held = res.outcome === "retained";
   const why = res.reason ?? res.error ?? "fallback failed";
-  // ncomms-3b (G1's twin): a fallback that TIMED OUT may have landed, as in the wake drain (MF6): indeterminate, never
-  // failed, so a late native copy is blocked as a duplicate and the sender is told it is unconfirmed, not undelivered.
-  const timedOut = !res.ok && !held && (isWakeTimeoutSignal(res.reason) || isWakeTimeoutSignal(res.error));
+  // ncomms-3b (G1's twin): a fallback the transport reports as not confirmed may have landed, as in the wake drain (MF6):
+  // indeterminate, never failed, so a late native copy is blocked as a duplicate and the sender is told it is unconfirmed,
+  // not undelivered. 43k2.54: the transport's typed reason decides, never a word in its error text.
+  const timedOut = !held && isUnconfirmedHcSend(res);
   const state = held || (!res.ok && !timedOut) ? "failed" : timedOut ? "indeterminate" : res.verified ? "delivered" : "indeterminate";
   return {
     state,

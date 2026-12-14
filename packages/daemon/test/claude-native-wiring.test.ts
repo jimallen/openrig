@@ -732,10 +732,10 @@ describe("ncomms-3b: fallback outcomes that may have landed, and the gaps the re
 
   it("G1's twin: a fallback that TIMED OUT settles indeterminate / send_timeout (it may have landed), the qitem records indeterminate:, the sender is told UNCONFIRMED", async () => {
     const x = deps();
-    const o = nativeFallbackOutcome({ ok: false, reason: "verify timeout waiting for render ack" }, { path: "tmux", evidence: "send_failed" });
-    expect([o.state, o.label.evidence, o.nudgeResult, o.undelivered, o.unconfirmed]).toEqual(["indeterminate", "send_timeout", "indeterminate:verify timeout waiting for render ack", false, true]);
-    await recordNativeFallback(x.d, row({ auditPointer: "qitem-3" }), { ok: false, reason: "verify timeout waiting for render ack" }, o);
-    expect(x.recorded).toEqual([["qitem-3", "indeterminate:verify timeout waiting for render ack"]]);
+    const o = nativeFallbackOutcome({ ok: false, reason: "delivery_outcome_unknown" }, { path: "tmux", evidence: "send_failed" });
+    expect([o.state, o.label.evidence, o.nudgeResult, o.undelivered, o.unconfirmed]).toEqual(["indeterminate", "send_timeout", "indeterminate:delivery_outcome_unknown", false, true]);
+    await recordNativeFallback(x.d, row({ auditPointer: "qitem-3" }), { ok: false, reason: "delivery_outcome_unknown" }, o);
+    expect(x.recorded).toEqual([["qitem-3", "indeterminate:delivery_outcome_unknown"]]);
     expect(x.notices[0]![1]).toMatch(/UNCONFIRMED: the tmux fallback timed out/);
   });
 

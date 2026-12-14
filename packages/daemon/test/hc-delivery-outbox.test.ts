@@ -9,9 +9,9 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { isWakeTimeoutSignal, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { labelForTmuxSend, OUTBOX_ACK_EVIDENCE, OUTBOX_DELIVERY_PATHS } from "../src/domain/outbox-handler.js";
+import { isUnconfirmedHcSend, labelForTmuxSend, OUTBOX_ACK_EVIDENCE, OUTBOX_DELIVERY_PATHS } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { nativeFallbackOutcome } from "../src/domain/native-inbox-settlement.js";
 import { PostRestartNotifier, POST_RESTART_SENDER, type PostRestartSendResult } from "../src/domain/post-restart-notifier.js";
@@ -56,9 +56,11 @@ describe("the vocabulary", () => {
     for (const word of ["waiting_on_person", "outcome_unknown", "verified_after_wait"]) expect(OUTBOX_ACK_EVIDENCE).toContain(word);
   });
 
-  it("matches the transport's two reasons as unconfirmed, by whole word, and nothing near them", () => {
-    for (const s of ["delivery_outcome_unknown", "waiting_on_person", "Delivery to 'x' is not confirmed: delivery_outcome_unknown.", "verify timeout", "ETIMEDOUT"]) expect(isWakeTimeoutSignal(s)).toBe(true);
-    for (const s of ["send_failed", "session_missing", "not_waiting_on_personnel", "xdelivery_outcome_unknown", undefined, ""]) expect(isWakeTimeoutSignal(s)).toBe(false);
+  it("an unconfirmed send is the transport's two typed reasons, never a word in the error text (43k2.54)", () => {
+    for (const reason of ["delivery_outcome_unknown", "waiting_on_person"]) expect(isUnconfirmedHcSend({ ok: false, reason })).toBe(true);
+    for (const reason of ["send_failed", "session_missing", "not_waiting_on_personnel", "xdelivery_outcome_unknown", "wait_for_idle_timeout", undefined, ""]) {
+      expect(isUnconfirmedHcSend({ ok: false, ...(reason === undefined ? {} : { reason }), error: "Delivery to 'timeout-x' is not confirmed: delivery_outcome_unknown, ETIMEDOUT" })).toBe(false);
+    }
   });
 
   it("labels a settled hc send on the hc path as a tmux send is labelled", () => {
@@ -101,8 +103,8 @@ describe("a wake to an hc seat whose delivery is not confirmed", () => {
     expect(h.repo.getById(qitemId)?.lastNudgeResult).toMatch(/^failed:/);
   });
 
-  it("keeps a plain tmux timeout a tmux send_timeout with no record", async () => {
-    h.next.result = { ok: false, reason: "verify timeout waiting for render ack" };
+  it("keeps an unconfirmed send off the hc path a tmux send_timeout with no record", async () => {
+    h.next.result = { ok: false, reason: "delivery_outcome_unknown" };
     const { outboxId } = await h.handoff();
     expect(h.outbox.getById(outboxId)).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "tmux", ackEvidence: "send_timeout" });
   });

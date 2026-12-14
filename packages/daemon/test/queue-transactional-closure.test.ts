@@ -71,8 +71,8 @@ function makeMockTransport(): {
         case "notok":
           return Promise.resolve({ ok: false as const, error: outcome.error ?? "unreachable" });
         case "timeout":
-          // A timeout is AMBIGUOUS: the send may or may not have landed.
-          return Promise.resolve({ ok: false as const, reason: "verify timeout waiting for render ack" });
+          // AMBIGUOUS: the send may or may not have landed. The transport says so with its typed reason (43k2.54).
+          return Promise.resolve({ ok: false as const, reason: "delivery_outcome_unknown" });
         case "throw":
           return Promise.reject(new Error(outcome.error ?? "transport exploded"));
         case "throw-timeout":
@@ -432,16 +432,16 @@ describe("W1 MF6 — timeout classifies as indeterminate; retry policy is honest
     return result;
   }
 
-  it("a transport TIMEOUT (ok:false, timeout reason) records INDETERMINATE, not failed", async () => {
+  it("a send the transport reports as not confirmed (ok:false, delivery_outcome_unknown) records INDETERMINATE, not failed", async () => {
     h.outcome.mode = "timeout";
     const { created } = await doHandoff();
     expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("indeterminate");
   });
 
-  it("a THROWN timeout (ETIMEDOUT) also records INDETERMINATE", async () => {
+  it("a THROWN error is a failed send whatever its message says, ETIMEDOUT included (43k2.54: a throw carries no typed answer)", async () => {
     h.outcome.mode = "throw-timeout";
     const { created } = await doHandoff();
-    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("indeterminate");
+    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("failed");
   });
 
   it("a genuine hard failure (unreachable) still records FAILED", async () => {
