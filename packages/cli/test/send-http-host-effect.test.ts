@@ -331,7 +331,10 @@ describe("43k2.54 F1: an http host send the remote accepted without confirming (
     const out = await run(remote().deps, ["unknown-outcome", "hello", "--json"]);
     const env = envelope(out.stdout);
     expect(resultOf(env)).toMatchObject({ ok: false, data: { ok: false, reason: "delivery_outcome_unknown" } });
-    expect(env["error"]).toMatchObject({ fact: "delivery_outcome_unknown", consequence: expect.stringContaining("UNCONFIRMED") });
+    expect(env["error"]).toMatchObject({
+      fact: "delivery_outcome_unknown",
+      consequence: "Delivery UNCONFIRMED — the remote daemon may have received and delivered the message.",
+    });
     expect(out.exitCode).toBe(1);
   });
 });
