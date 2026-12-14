@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { earlyBundleConflict, needsEarlyBundleConflictCheck, refuseRunningPodBundleBeforeWrite } from "../src/domain/bundle/bundle-install-policy.js";
+import {
+  earlyBundleConflict,
+  needsEarlyBundleConflictCheck,
+  refuseLegacyBundleBeforeInstall,
+  refuseRunningPodBundleBeforeWrite,
+} from "../src/domain/bundle/bundle-install-policy.js";
 import type { BundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { rigId } from "../src/domain/rig-id.js";
 
@@ -29,5 +34,28 @@ describe("bundle install entry policies", () => {
   ] as const)("v2 pre-write policy=%s mode=%s refuses running=%s", (policy, mode, expected) => {
     expect(refuseRunningPodBundleBeforeWrite(policy, mode, context)).toBe(expected);
     expect(refuseRunningPodBundleBeforeWrite(policy, mode, { ...context, existing: [] })).toBe(false);
+  });
+
+  it.each([
+    ["bundle_install", "apply", "rig_name_running", "rig_name_exists"],
+    ["local_bootstrap", "apply", "rig_name_running", "rig_name_exists"],
+    ["bundle_install", "plan", null, null],
+    ["local_bootstrap", "plan", null, null],
+  ] as const)("v1 pre-install policy=%s mode=%s refuses running=%s stopped=%s", (policy, mode, expectedRunning, expectedStopped) => {
+    const stoppedContext: BundleInstallContext = {
+      ...context,
+      existing: [{ ...context.existing[0]!, state: "stopped" }],
+    };
+    const mixedContext: BundleInstallContext = {
+      ...context,
+      existing: [
+        { rigId: rigId("stopped-one"), name: "team", state: "stopped", source: null, version: null },
+        { rigId: rigId("running-one"), name: "team", state: "running", source: null, version: null },
+      ],
+    };
+    expect(refuseLegacyBundleBeforeInstall(policy, mode, context)).toBe(expectedRunning);
+    expect(refuseLegacyBundleBeforeInstall(policy, mode, stoppedContext)).toBe(expectedStopped);
+    expect(refuseLegacyBundleBeforeInstall(policy, mode, mixedContext)).toBe(expectedRunning);
+    expect(refuseLegacyBundleBeforeInstall(policy, mode, { ...context, existing: [] })).toBeNull();
   });
 });

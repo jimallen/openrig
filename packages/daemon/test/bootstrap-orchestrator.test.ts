@@ -1632,6 +1632,109 @@ exports:
     expect(fs.existsSync(madeByThisRun[0]!), `${madeByThisRun[0]} was left behind`).toBe(false);
   });
 
+  // workspaces-jo8mm: a colliding v1 local .rigbundle must refuse before external installs OR package installs run,
+  // and must still clean up its unpacked rigbundle-* temp folder.
+  it.each(["running", "stopped"] as const)(
+    "workspaces-jo8mm: v1 rig_bundle apply refuses colliding %s rig before external or package installs and cleans up temp dir",
+    async (existingState) => {
+      const { LegacyBundleAssembler: BundleAssembler } = await import("../src/domain/bundle/bundle-assembler.js");
+      const { computeIntegrity, writeIntegrity } = await import("../src/domain/bundle/bundle-integrity.js");
+      const { pack } = await import("./helpers/bundle-io.js");
+      const { LegacyBundleSourceResolver: BundleSourceResolver } = await import("../src/domain/bundle/bundle-source-resolver.js");
+
+      const pkgDir = path.join(tmpDir, `src-pkg-${existingState}`);
+      writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": "# Helper" });
+      const specPath = writeSpec(SPEC_WITH_PACKAGES_YAML);
+      const staging = path.join(tmpDir, `staging-${existingState}`);
+      const assembler = new BundleAssembler({
+        fsOps: {
+          readFile: (p: string) => fs.readFileSync(p, "utf-8"),
+          exists: (p: string) => fs.existsSync(p),
+          mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
+          writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+          copyDir: (s: string, d: string) => fs.cpSync(s, d, { recursive: true }),
+        },
+      });
+      assembler.assemble({
+        specPath, outputDir: staging, bundleName: "test-bundle", bundleVersion: "0.1.0",
+        packages: [{ name: "test-pkg", version: "1.0.0", sourcePath: pkgDir, originalSource: "./test-pkg", manifestHash: "h1" }],
+      });
+      const integrityFsOps = {
+        readFile: (p: string) => fs.readFileSync(p, "utf-8"),
+        readFileBuffer: (p: string) => fs.readFileSync(p),
+        writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+        exists: (p: string) => fs.existsSync(p),
+        walkFiles: (dir: string) => { const r: string[] = []; function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(path.join(d, e.name), pre ? `${pre}/${e.name}` : e.name); else r.push(pre ? `${pre}/${e.name}` : e.name); } } w(dir, ""); return r; },
+      };
+      writeIntegrity(staging, computeIntegrity(staging, integrityFsOps), integrityFsOps);
+      const bundlePath = path.join(tmpDir, `collide-${existingState}.rigbundle`);
+      await pack(staging, bundlePath);
+
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const existingRig = rigRepo.createRig("test-rig");
+      if (existingState === "running") {
+        const { SessionRegistry } = await import("../src/domain/session-registry.js");
+        const { SqliteSessionRecords } = await import("../src/adapters/sqlite-session-records.js");
+        const { forceSessionStatus } = await import("./helpers/force-session-status.js");
+        const node = rigRepo.addNode(existingRig.id, mintLogicalId("dev"), { runtime: "claude-code" });
+        const sessions = new SessionRegistry(new SqliteSessionRecords(db));
+        const session = sessions.registerSession(node.id, mintSessionName("dev@test-rig"));
+        forceSessionStatus(sessions, session.id, "running");
+      }
+
+      const bundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo });
+      const madeByThisRun: string[] = [];
+      const resolveBundle = bundleResolver.resolve.bind(bundleResolver);
+      bundleResolver.resolve = async (bundle: string) => { const resolved = await resolveBundle(bundle); madeByThisRun.push(resolved.tempDir); return resolved; };
+
+      const exec = createMockExec({ "hc --version": HC_VERSION_OUTPUT, "claude --version": "claude 1.0.0" });
+      const bootstrapRepo = new (await import("../src/domain/bootstrap-repository.js")).BootstrapRepository(new SqliteBootstrapRecords(db));
+      const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
+      const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
+      const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
+      const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+      const executeSpy = vi.spyOn(installExecutor, "execute");
+      const packageRepo = new (await import("../src/adapters/sqlite-package-repository.js")).SqlitePackageRepository(db);
+      const installRepo = new (await import("../src/adapters/sqlite-install-repository.js")).SqliteInstallRepository(db);
+      const installEngine = new (await import("../src/domain/install-engine.js")).InstallEngine(installRepo, realEngineFsOps());
+      const installVerifier = new (await import("../src/domain/install-verifier.js")).InstallVerifier(installRepo, packageRepo, { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) });
+      const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
+      const installPkgSpy = vi.spyOn(packageInstallService, "install");
+      const mockInstantiator = createMockInstantiator();
+      const instantiateSpy = vi.spyOn(mockInstantiator, "instantiate");
+
+      const { BootstrapOrchestrator: BO } = await import("../src/domain/bootstrap-orchestrator.js");
+      const orch = new BO({
+        specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo, bundleIo,
+        daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(),
+        preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
+        host: fixedHostEnvironment(), inventory: inventoryOver(db),
+        bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), ...bootstrapRunsOn(bootstrapRepo),
+        runtimeVerifier, probeRegistry, installPlanner, installExecutor, packageInstallService,
+        rigInstantiator: mockInstantiator, fsOps: realFsOps(), bundleSourceResolver: bundleResolver,
+      });
+
+      const targetRoot = path.join(tmpDir, `target-${existingState}`);
+      fs.mkdirSync(targetRoot, { recursive: true });
+      const result = await orch.bootstrap({
+        mode: "apply", sourceRef: bundlePath, sourceKind: "rig_bundle",
+        bundleInstallPolicy: "local_bootstrap", targetRoot, autoApprove: true,
+      });
+
+      expect(result.status).toBe("failed");
+      expect(executeSpy).not.toHaveBeenCalled();
+      expect(installPkgSpy).not.toHaveBeenCalled();
+      expect(instantiateSpy).not.toHaveBeenCalled();
+      expect(fs.readdirSync(targetRoot)).toEqual([]);
+      expect(madeByThisRun).toHaveLength(1);
+      expect(fs.existsSync(madeByThisRun[0]!)).toBe(false);
+      const importStage = result.stages.find((s) => s.stage === "import_rig" && s.status === "failed");
+      expect(importStage).toBeDefined();
+      expect((importStage!.detail as { code?: string }).code).toBe(existingState === "running" ? "rig_name_running" : "preflight_failed");
+      expect(result.bundleInstall?.existing).toHaveLength(1);
+    },
+  );
+
   // T26: rig_bundle with null resolver throws
   it("rig_bundle with null bundleSourceResolver throws", async () => {
     const specPath = writeSpec(SIMPLE_SPEC_YAML);
