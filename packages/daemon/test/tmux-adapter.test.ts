@@ -1636,3 +1636,33 @@ describe("TmuxAdapter pane-local options (in-place restart)", () => {
     ]);
   });
 });
+
+// workspaces-43k2.55: the tmux words the domain no longer speaks are answered here.
+describe("TmuxAdapter answers in the domain's words (43k2.55)", () => {
+  it("readsInCaptureBatch: a batch lists sessions by name, so pane, window, session ids and session:window targets read alone", () => {
+    const adapter = new TmuxAdapter(() => Promise.resolve(""));
+    for (const target of ["qa@rig", "qa-rig", "s%3", "s@2"]) expect(adapter.readsInCaptureBatch(target), target).toBe(true);
+    for (const target of ["%3", "@2", "$1", "qa@rig:1", "qa@rig:0.1"]) expect(adapter.readsInCaptureBatch(target), target).toBe(false);
+  });
+
+  it("readPaneHold reads remain-on-exit: on is held, anything else (unset included) is not, unreadable is undefined", async () => {
+    const value: Record<string, string> = { "%1": "on\n", "%2": "off\n", "%3": "" };
+    const adapter = new TmuxAdapter((cmd) => Promise.resolve(value[/-t '?(%\d)/.exec(cmd)?.[1] ?? ""] ?? ""));
+    expect(await adapter.readPaneHold("%1")).toEqual({ held: true, option: "remain-on-exit", setting: "on" });
+    expect(await adapter.readPaneHold("%2")).toEqual({ held: false, option: "remain-on-exit", setting: "off" });
+    expect(await adapter.readPaneHold("%3")).toEqual({ held: false, option: "remain-on-exit", setting: null });
+    const failing = new TmuxAdapter(() => Promise.reject(new Error("no server")));
+    expect(await failing.readPaneHold("%1")).toBeUndefined();
+  });
+
+  it("restorePaneHold puts remain-on-exit back: a setting is set, null unsets the pane's own value", async () => {
+    const calls: string[] = [];
+    const adapter = new TmuxAdapter((cmd) => { calls.push(cmd); return Promise.resolve(""); });
+    expect(await adapter.restorePaneHold("%1", "off")).toEqual({ ok: true });
+    expect(await adapter.restorePaneHold("%1", null)).toEqual({ ok: true });
+    expect(calls.map((cmd) => cmd.replace(/'/g, ""))).toEqual([
+      "tmux set-option -p -t %1 remain-on-exit off",
+      "tmux set-option -p -u -t %1 remain-on-exit",
+    ]);
+  });
+});

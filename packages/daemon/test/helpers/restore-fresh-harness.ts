@@ -168,6 +168,11 @@ export function createRestoreHarness(): RestoreHarness {
       options.get(name)!.set(key, value);
       return Promise.resolve({ ok: true as const });
     }),
+    clearSeatIdentity: vi.fn((name: string) => {
+      // The seat marks are the adapter's own option names; the harness only records that the session's marks were cleared.
+      options.get(name)?.clear();
+      return Promise.resolve();
+    }),
     readSessionOption: vi.fn((name: string, key: string) =>
       Promise.resolve(alive.has(name) ? { ok: true as const, value: options.get(name)?.get(key) || null } : { ok: false as const, error: `can't find session: ${name}` })),
   });

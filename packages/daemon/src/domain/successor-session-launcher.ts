@@ -12,14 +12,13 @@ import type { RuntimeHint } from "./discovery-types.js";
 import type { RuntimeAdapter, NodeBinding, ReadinessResult, ForkSource } from "./runtime-adapter.js";
 import { isAttentionRequiredReadinessCode } from "./runtime-adapter.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
-import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/ports.js";
 import type { CodexConfigWritePolicy } from "./provider/ports.js";
 import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
 import { launchFailureSuffix } from "./launch-failure-report.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
-import { terminatePaneInPlace, type PaneTerminationResult } from "./terminal/ports.js";
+import { terminatePaneInPlace, type FreshSeatTerminalDefaults, type PaneTerminationResult } from "./terminal/ports.js";
 import { handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { NodeId } from "./node-id.js";
@@ -162,7 +161,7 @@ export class SuccessorSessionLauncher {
        * NodeLauncher), so it gets the same mouse/status/clipboard defaults on
        * its just-created session. Omitted → option application is skipped.
        */
-      tmuxOptionDefaults?: TmuxOptionDefaultsApplier | undefined;
+      tmuxOptionDefaults?: FreshSeatTerminalDefaults | undefined;
       /** OF-183: whether this daemon may change the shared Codex config.toml a seat home links to. Absent = unrestricted. */
       codexConfigWritePolicy?: CodexConfigWritePolicy;
       /** workspaces-o9o.151: judges a codex seat's auth.json link and the shared login (required). */

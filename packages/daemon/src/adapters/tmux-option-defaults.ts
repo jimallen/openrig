@@ -1,8 +1,9 @@
-import type { SessionControl } from "./seat-terminal.js";
-import type { SessionName } from "./session-name.js";
+import type { TmuxAdapter } from "./tmux.js";
+import type { SessionName } from "../domain/session-name.js";
+import type { FreshSeatTerminalDefaults } from "../domain/terminal/fresh-seat-terminal-defaults.js";
 
 export interface TmuxOptionDefaultsDeps {
-  tmuxAdapter: Pick<SessionControl, "setSessionOption" | "setServerOption">;
+  tmuxAdapter: Pick<TmuxAdapter, "setSessionOption" | "setServerOption">;
   /** Whether this terminal supports the option defaults. */
   terminalOptions: { supported: boolean };
   /**
@@ -42,8 +43,8 @@ export interface TmuxOptionDefaultsDeps {
  * RESTART re-asserts (a fresh applier). Callers MUST only invoke this after
  * a successful `createSession` on a freshly-created session.
  */
-export class TmuxOptionDefaultsApplier {
-  private tmuxAdapter: Pick<SessionControl, "setSessionOption" | "setServerOption">;
+export class TmuxOptionDefaultsApplier implements FreshSeatTerminalDefaults {
+  private tmuxAdapter: Pick<TmuxAdapter, "setSessionOption" | "setServerOption">;
   private terminalOptions: { supported: boolean };
   private readTmuxOptionDefaults: () => { statusBar: boolean };
   private platform: NodeJS.Platform;

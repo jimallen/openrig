@@ -58,7 +58,7 @@ export interface ReconcileSessionOptions {
 }
 
 /** What reconciling a session asks of the terminal: the delivery guard, the pane it runs in and what that pane prints, and the session's options. */
-export type SessionReconcilerTerminal = SeatDelivery & PaneObservation & Pick<SessionLifecycle, "probeSession"> & Pick<SessionControl, "setSessionOption">;
+export type SessionReconcilerTerminal = SeatDelivery & PaneObservation & Pick<SessionLifecycle, "probeSession"> & Pick<SessionControl, "markSeatIdentity">;
 
 export interface SessionReconcilerNode {
   readonly id: NodeId;
@@ -186,21 +186,12 @@ export class SessionReconciler {
     return observeSolePane(this.tmuxAdapter, sessionName);
   }
 
-  /** Best-effort: set OpenRig-owned tmux metadata on an adopted session. */
+  /** Best-effort: mark an adopted session with its seat. */
   private async setRiggedMetadata(tmuxSession: string, meta: {
     nodeId: NodeId; sessionName: string; rigId: RigId; rigName: string; logicalId: LogicalId;
   }): Promise<void> {
     if (!this.tmuxAdapter) return;
-    const entries: [string, string][] = [
-      ["@rigged_node_id", meta.nodeId],
-      ["@rigged_session_name", meta.sessionName],
-      ["@rigged_rig_id", meta.rigId],
-      ["@rigged_rig_name", meta.rigName],
-      ["@rigged_logical_id", meta.logicalId],
-    ];
-    for (const [key, value] of entries) {
-      await this.tmuxAdapter.setSessionOption(mintSessionName(tmuxSession), key, value);
-    }
+    await this.tmuxAdapter.markSeatIdentity(mintSessionName(tmuxSession), meta);
   }
 
   /**

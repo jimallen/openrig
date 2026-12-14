@@ -40,7 +40,7 @@ import type { DaemonLifecycle } from "./domain/daemon-lifecycle.js";
 import type { BootEpoch } from "./domain/time-values.js";
 import type { EventBus } from "./domain/event-bus.js";
 import type { NodeLauncher } from "./domain/node-launcher.js";
-import type { TmuxOptionDefaultsApplier } from "./domain/tmux-option-defaults.js";
+import type { FreshSeatTerminalDefaults } from "./domain/terminal/fresh-seat-terminal-defaults.js";
 import type { TmuxAdapter } from "./adapters/tmux.js";
 import type { SnapshotCapture } from "./domain/snapshot-capture.js";
 import type { SnapshotRepository } from "./domain/snapshot-repository.js";
@@ -261,7 +261,7 @@ export interface AppDeps {
   tmuxAdapter: TmuxAdapter;
   /** OPR.0.4.6.02 S1 — the shared tmux option-defaults applier, exposed to
    *  the seat-handover route so a fresh successor gets launch-only defaults. */
-  tmuxOptionDefaults?: TmuxOptionDefaultsApplier;
+  tmuxOptionDefaults?: FreshSeatTerminalDefaults;
   /** OF-183 — whether this daemon may change the shared Codex config.toml; exposed to the seat-handover route. */
   codexConfigWritePolicy?: import("./domain/provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy;
   snapshotCapture: SnapshotCapture;

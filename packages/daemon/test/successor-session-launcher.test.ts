@@ -16,7 +16,7 @@ import type { DiscoveryRepository } from "../src/domain/discovery-repository.js"
 import { SuccessorSessionLauncher } from "../src/domain/successor-session-launcher.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
-import type { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
+import type { TmuxOptionDefaultsApplier } from "../src/adapters/tmux-option-defaults.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { hostCodexWithTrustedHook, secondDaemonPolicyFor, type HostCodexFixture } from "./helpers/codex-shared-config-fixture.js";
 import type { CodexConfigWritePolicy } from "../src/domain/provider/codex/codex-config-write-policy.js";

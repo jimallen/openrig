@@ -8,7 +8,7 @@ import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import {
   TmuxOptionDefaultsApplier,
   resolveCopyCommand,
-} from "../src/domain/tmux-option-defaults.js";
+} from "../src/adapters/tmux-option-defaults.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";

@@ -174,7 +174,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     const callOrder: string[] = [];
     const commits: SessionDetachCommit[] = [];
     const notified: PersistedEvent[] = [];
-    const clearedTmuxOptions: { session: string; key: string; value: string }[] = [];
+    const clearedSeatMarks: string[] = [];
 
     const memoryLog = makeInMemoryEventLog();
     const eventBus = new EventBus(memoryLog.log);
@@ -211,8 +211,8 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     });
 
     const tmuxAdapter = Object.assign(mockTmuxAdapter(), {
-      setSessionOption: (session: string, key: string, value: string): Promise<void> => {
-        clearedTmuxOptions.push({ session, key, value });
+      clearSeatIdentity: (session: string): Promise<void> => {
+        clearedSeatMarks.push(session);
         return opts.setOption?.() ?? Promise.resolve();
       },
       deliveryGuard: opts.guard,
@@ -230,7 +230,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
       host: fixedHostEnvironment(),
     });
 
-    return { service, callOrder, commits, notified, clearedTmuxOptions };
+    return { service, callOrder, commits, notified, clearedSeatMarks };
   }
 
   const baseClaimed: ClaimedSession = {
@@ -296,7 +296,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
       latest = "sess-newer";
     });
     await started;
-    const { service, commits, clearedTmuxOptions } = buildPureService({
+    const { service, commits, clearedSeatMarks } = buildPureService({
       claimed: baseClaimed,
       latestSessionId: "sess-1",
       latest: () => latest,
@@ -307,12 +307,12 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     await new Promise<void>((resolve) => setImmediate(resolve));
     unblock();
     await Promise.all([replacement, unclaim]);
-    expect(clearedTmuxOptions).toEqual([]);
+    expect(clearedSeatMarks).toEqual([]);
     expect(commits[0]?.clearBindingAndNodeClaim).toBe(false);
   });
 
-  it("bound session: clears @rigged_* tmux options, commits clearBindingAndNodeClaim=true, and notifies subscribers post-commit", async () => {
-    const { service, callOrder, commits, notified, clearedTmuxOptions } = buildPureService({
+  it("bound session: clears the seat marks, commits clearBindingAndNodeClaim=true, and notifies subscribers post-commit", async () => {
+    const { service, callOrder, commits, notified, clearedSeatMarks } = buildPureService({
       claimed: baseClaimed,
       latestSessionId: "sess-1",
       sharedLiveName: false,
@@ -327,13 +327,8 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
       sessionId: "sess-1",
       sessionName: baseClaimed.sessionName,
     });
-    expect(clearedTmuxOptions.map((o) => o.key)).toEqual([
-      "@rigged_node_id",
-      "@rigged_session_name",
-      "@rigged_rig_id",
-      "@rigged_rig_name",
-      "@rigged_logical_id",
-    ]);
+    // Which tmux options carry the marks is the adapter's (hc-adapter.test.ts pins TmuxAdapter.clearSeatIdentity).
+    expect(clearedSeatMarks).toEqual([baseClaimed.tmuxSession]);
     expect(commits).toEqual([
       {
         rigId: baseClaimed.rigId,
@@ -358,7 +353,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
   });
 
   it("unbound older row without shared live name: skips tmux clearing and commits releaseSessionClaim=true", async () => {
-    const { service, callOrder, commits, clearedTmuxOptions } = buildPureService({
+    const { service, callOrder, commits, clearedSeatMarks } = buildPureService({
       claimed: baseClaimed,
       latestSessionId: "sess-newer",
       sharedLiveName: false,
@@ -367,7 +362,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     const result = await service.unclaimSession("sess-1");
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.warnings).toBeUndefined();
-    expect(clearedTmuxOptions).toEqual([]);
+    expect(clearedSeatMarks).toEqual([]);
     expect(commits).toEqual([
       {
         rigId: baseClaimed.rigId,

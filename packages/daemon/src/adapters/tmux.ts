@@ -11,7 +11,7 @@ import type { ShellExec, ShellExecOptions } from "../domain/shell-exec.js";
 import { SEND_SCRIPT_PREFIX, SEND_SCRIPT_SUFFIX, isStagedSendScriptPath } from "../domain/staged-send-script.js";
 import {
   CAPTURE_BATCH, snapshotLacks,
-  type BlockedDeliveryPolicy, type PaneCapture, type PaneListRead, type PaneObservation, type PanePidRead, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
+  type BlockedDeliveryPolicy, type PaneCapture, type PaneHoldReading, type PaneListRead, type SeatIdentityMark, type PaneObservation, type PanePidRead, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
   type SessionWindowSnapshot, type TerminalClient, type TerminalPane, type TerminalResult, type TerminalSession, type TerminalWindow,
 } from "../domain/seat-terminal.js";
 import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
@@ -136,6 +136,8 @@ export interface TmuxCursorPosition {
 }
 
 const TMUX_FIELD_SEPARATOR = "|";
+/** The tmux user options that mark a session with its seat (markSeatIdentity), in the order they are written. */
+const SEAT_IDENTITY_OPTIONS = ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"] as const;
 /** How old a shared window snapshot a batched capture accepts as its listing (OF-176): one poll tick. */
 export const CAPTURE_LISTING_MAX_AGE_MS = 1000;
 const SESSION_FORMAT = [
@@ -1318,6 +1320,17 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     }
   }
 
+  /** A pane is held by `remain-on-exit`: held when the pane's own value is `on`. */
+  async readPaneHold(paneTarget: string): Promise<PaneHoldReading | undefined> {
+    const setting = await this.getPaneLocalOption(paneTarget, "remain-on-exit");
+    if (setting === undefined) return undefined;
+    return setting === "on" ? { held: true, option: "remain-on-exit", setting } : { held: false, option: "remain-on-exit", setting };
+  }
+
+  restorePaneHold(paneTarget: string, setting: string | null): Promise<TmuxResult> {
+    return this.restorePaneOption(paneTarget, "remain-on-exit", setting);
+  }
+
   /** Put back what getPaneLocalOption read: set the value, or unset the pane's own value when it had none. */
   async restorePaneOption(paneTarget: string, option: string, value: string | null): Promise<TmuxResult> {
     const exact = exactTarget(paneTarget, "pane");
@@ -1590,6 +1603,12 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   }
 
   /** Capture pane content (last N lines). Returns null if unavailable. */
+  /** The batch lists sessions by name, so a pane (`%n`), window (`@n`) or session id (`$n`) target, or a `session:window`
+   *  target, is not read by it. */
+  readsInCaptureBatch(target: string): boolean {
+    return !/^[%@$]\d+$/.test(target) && !target.includes(":");
+  }
+
   /**
    * Capture many sessions' panes with a few tmux calls instead of one per session (#308). A `list-sessions` runs next
    * to the first chained call and is read only when a chain fails: a target it lacks maps to null (as a failed
@@ -1771,6 +1790,26 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       return { ok: true };
     } catch (err) {
       return classifyWriteError(err);
+    }
+  }
+
+  /** The seat marks are tmux user options (`@rigged_*`), one per field, written in this order. */
+  async markSeatIdentity(sessionName: SessionName, seat: SeatIdentityMark): Promise<void> {
+    const values = [seat.nodeId, seat.sessionName, seat.rigId, seat.rigName, seat.logicalId];
+    for (const [index, key] of SEAT_IDENTITY_OPTIONS.entries()) {
+      const value = values[index] ?? "";
+      await this.setSessionOption(sessionName, key, value);
+    }
+  }
+
+  /** Each seat mark is set to the empty value, which hc reads as removing the label (hc-identity setSessionOption). */
+  async clearSeatIdentity(sessionName: SessionName): Promise<void> {
+    for (const key of SEAT_IDENTITY_OPTIONS) {
+      try {
+        await this.setSessionOption(sessionName, key, "");
+      } catch {
+        // best-effort only
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 // OF-144: `rig unclaim <session>` on an adopted row that is NOT its seat's latest one. Before the fix it cleared the seat's
-// binding, blanked the @rigged_* tmux options of the session that binding named, and released every discovery record the
+// binding, cleared the seat marks of the session that binding named, and released every discovery record the
 // node had claimed: all of which belong to the seat's CURRENT occupant, not to the older row named. The advice to run it
 // (rig down's warning, rig seat stop/clean/restart refusals, restore-check) points at exactly such rows.
 //
@@ -71,7 +71,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     expect(out).toMatchObject({ ok: true, sessionId: olderId, sessionName: ADOPTED });
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(olderId)).toEqual({ status: "detached" });
     expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(bindingBefore);
-    expect(vi.spyOn(h.tmux, "setSessionOption")).not.toHaveBeenCalled();
+    expect(vi.spyOn(h.tmux, "clearSeatIdentity")).not.toHaveBeenCalled();
     expect(record(adoptedRecord)).toEqual({ status: "active", claimed_node_id: null }); // free to adopt again
     expect(record(seatRecord)).toEqual({ status: "claimed", claimed_node_id: seat.nodeId });
     expect(await h.tmux.hasSession(ADOPTED), "unclaim never ends the person's session").toBe(true);
@@ -127,7 +127,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     expect(await lifecycle().unclaimSession(first.id)).toMatchObject({ ok: true, sessionId: first.id });
 
     expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(bindingBefore);
-    expect(vi.spyOn(h.tmux, "setSessionOption")).not.toHaveBeenCalled();
+    expect(vi.spyOn(h.tmux, "clearSeatIdentity")).not.toHaveBeenCalled();
   });
 
   it("control: the seat's LATEST adopted row is released as before: binding cleared, its session's options blanked, the node's records freed", async () => {
@@ -142,9 +142,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     expect(out).toMatchObject({ ok: true, sessionId: latest.id });
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(latest.id)).toEqual({ status: "detached" });
     expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toBeNull();
-    expect(vi.spyOn(h.tmux, "setSessionOption").mock.calls).toEqual(
-      ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"].map((key) => [seat.sessionName, key, ""]),
-    );
+    expect(vi.spyOn(h.tmux, "clearSeatIdentity").mock.calls).toEqual([[seat.sessionName]]);
     expect(record(seatRecord)).toEqual({ status: "active", claimed_node_id: null });
   });
 
@@ -162,12 +160,12 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     await h.tmux.createSession(seat.sessionName);
     const relaunchedBinding = h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId));
     expect(relaunchedBinding?.tmuxSession).toBe(seat.sessionName);
-    vi.spyOn(h.tmux, "setSessionOption").mockClear();
+    vi.spyOn(h.tmux, "clearSeatIdentity").mockClear();
 
     expect(await lifecycle().unclaimSession(olderId)).toMatchObject({ ok: true, sessionId: olderId });
 
     expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(relaunchedBinding);
-    expect(vi.spyOn(h.tmux, "setSessionOption")).not.toHaveBeenCalled();
+    expect(vi.spyOn(h.tmux, "clearSeatIdentity")).not.toHaveBeenCalled();
     expect(record(adoptedRecord)).toEqual({ status: "active", claimed_node_id: null });
   });
 });

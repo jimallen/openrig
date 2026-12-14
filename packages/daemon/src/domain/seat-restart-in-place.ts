@@ -49,7 +49,7 @@ import type { SessionName } from "./session-name.js";
 
 export type InPlaceRestartTmux = Pick<SeatTerminalSurface,
   | "getPanePid" | "getPaneCommand" | "listPanes" | "getSessionEnv" | "signalPid" | "setRemainOnExit"
-  | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "getPaneLocalOption" | "restorePaneOption"
+  | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "readPaneHold" | "restorePaneHold"
   | "capturePaneHistory"> & PaneListReads;
 
 /** The Codex runtime adapter's resume surface this operation reuses. */
@@ -203,7 +203,7 @@ export interface InPlaceRestartReport {
   peers: PeerReport[];
   oldProcess: { pid: number; startedAt: string | null };
   newProcess?: { pid: number; startedAt: string | null; sameExecutable: boolean | null };
-  paneHeld?: { option: "remain-on-exit"; value: "on"; previous: string | null; detail: string };
+  paneHeld?: { option: string; value: string; previous: string | null; detail: string };
   /** After a failed direct-native stop or respawn: the pane and the original process, as observed. */
   observedAfterStop?: { pane: "present" | "gone" | "unknown"; process: "running" | "exited" | "unknown"; detail: string };
   /** A restart of this seat that started under an earlier daemon run and never recorded a result. */
@@ -412,15 +412,15 @@ export class CodexInPlaceRestart {
     // there would be nothing to respawn into. The hold counts only once tmux reads it back as on.
     progress.stage = "pane hold";
     const set = await this.deps.tmux.setRemainOnExit(pane, true);
-    const readBack = await this.deps.tmux.getPaneLocalOption(pane, "remain-on-exit");
-    if (readBack !== "on") {
-      const undo = readBack !== priorRemainOnExit ? await this.deps.tmux.restorePaneOption(pane, "remain-on-exit", priorRemainOnExit) : { ok: true as const };
-      const why = !set.ok ? set.message : readBack === undefined ? "the setting could not be read back" : `it reads back as ${readBack ?? "unset"}`;
+    const readBack = await this.deps.tmux.readPaneHold(pane);
+    if (readBack === undefined || !readBack.held) {
+      const undo = readBack === undefined || readBack.setting !== priorRemainOnExit ? await this.deps.tmux.restorePaneHold(pane, priorRemainOnExit) : { ok: true as const };
+      const why = !set.ok ? set.message : readBack === undefined ? "the setting could not be read back" : `it reads back as ${readBack.setting ?? "unset"}`;
       return { ...report, outcome: "not_started", recoveryCommand,
         ...(undo.ok ? {} : { warnings: [...report.warnings, `remain-on-exit could not be put back to ${priorRemainOnExit ?? "unset"}: ${undo.message}`] }),
         message: `Nothing was stopped: the pane could not be held with remain-on-exit (${why}), so the original Codex was not signalled and is still running.` };
     }
-    const held = { option: "remain-on-exit" as const, value: "on" as const, previous: priorRemainOnExit,
+    const held = { option: readBack.option, value: readBack.setting, previous: priorRemainOnExit,
       detail: "Left on so the pane survives for recovery; restored only after a verified live replacement." };
     progress.paneHeld = held;
     progress.stage = "stop";
@@ -442,7 +442,7 @@ export class CodexInPlaceRestart {
     const verified = await this.verifyReplacement(target, report, oldExe);
     if (verified.outcome !== "restarted_account_unverified") return { ...verified, paneHeld: held };
     progress.stage = "restoring remain-on-exit";
-    const restored = await this.deps.tmux.restorePaneOption(pane, "remain-on-exit", priorRemainOnExit);
+    const restored = await this.deps.tmux.restorePaneHold(pane, priorRemainOnExit);
     if (!restored.ok) {
       return { ...verified, paneHeld: { ...held, detail: `The replacement is verified, but remain-on-exit could not be restored: ${restored.message}` } };
     }
@@ -644,9 +644,9 @@ export class CodexInPlaceRestart {
 
     let priorRemainOnExit: string | null = null;
     if (paneShape === "direct_native") {
-      const prior = await this.deps.tmux.getPaneLocalOption(pane, "remain-on-exit");
+      const prior = await this.deps.tmux.readPaneHold(pane);
       if (prior === undefined) return { ok: false, code: "tmux_probe_failed", message: "The pane's remain-on-exit setting could not be read, so it could not be put back; nothing was stopped." };
-      priorRemainOnExit = prior;
+      priorRemainOnExit = prior.setting;
     }
 
     const report: InPlaceRestartReport = {

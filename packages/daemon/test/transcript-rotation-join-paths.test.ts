@@ -30,6 +30,7 @@ describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", 
         batchSizes.push(targets.length);
         return Promise.resolve(new Map<string, PaneCapture>(targets.map((t) => [t, { text: "pane text\n", capturedAt: new Date() }])));
       },
+      readsInCaptureBatch: () => true,
     };
     try {
       const opts = { lines: 50, pollIntervalMs: 60_000 }; // one tick each: the first
@@ -58,6 +59,7 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
         batched.push(opts);
         return Promise.resolve(new Map<string, PaneCapture>(targets.map((t) => [t, { text: null, capturedAt: new Date(), missing: true }])));
       },
+      readsInCaptureBatch: () => true,
     };
     try {
       // A short cadence and no stop: stopping a rotation clears its unlisted mark (stopTranscriptRotation), so only the
@@ -75,6 +77,38 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
       expect(new Set(single.map((c) => c.name))).toEqual(new Set(["o9o28-x", "o9o28-y"]));
       for (const call of single) expect(call.opts, call.name).toEqual({ joinWrappedLines: true });
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// workspaces-43k2.55 (F423): which targets a batch can read is the host's answer (readsInCaptureBatch), not the domain's
+// reading of a target's grammar. The domain asks per target and reads alone every target the host says it cannot batch.
+describe("transcript rotation asks the host which targets a batch can read", () => {
+  afterEach(() => clearAllTranscriptRotationsForTest());
+
+  it("a target the host answers false for is read alone; the rest share the batch", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "43k2-55-batch-"));
+    const batched: string[][] = [];
+    const single: string[] = [];
+    const asked: string[] = [];
+    const host: TranscriptHost = {
+      capturePaneContent: (name) => { single.push(name); return Promise.resolve("pane text\n"); },
+      capturePanesContent: (targets) => {
+        batched.push([...targets]);
+        return Promise.resolve(new Map<string, PaneCapture>(targets.map((t) => [t, { text: "pane text\n", capturedAt: new Date() }])));
+      },
+      readsInCaptureBatch: (target) => { asked.push(target); return target !== "43k2-55-alone"; },
+    };
+    try {
+      const opts = { lines: 50, pollIntervalMs: 60_000 };
+      for (const name of ["43k2-55-a", "43k2-55-alone", "43k2-55-b"]) startTranscriptRotation(nodeTranscriptFiles(), host, name, path.join(dir, `${name}.log`), opts);
+      await waitFor(() => batched.length >= 1 && single.length >= 1);
+      expect(new Set(asked)).toEqual(new Set(["43k2-55-a", "43k2-55-alone", "43k2-55-b"]));
+      expect(single).toEqual(["43k2-55-alone"]);
+      expect(batched.map((t) => [...t].sort())).toEqual([["43k2-55-a", "43k2-55-b"]]);
+    } finally {
+      clearAllTranscriptRotationsForTest();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

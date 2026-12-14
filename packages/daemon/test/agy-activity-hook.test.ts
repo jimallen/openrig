@@ -857,6 +857,7 @@ describe("workspaces-lhmu: stale-hook pane activity fallback for agy in classify
       listPanes: () => Promise.resolve([]),
       listWindows: () => Promise.resolve([]),
       capturePanesContent: () => Promise.resolve(null),
+      readsInCaptureBatch: () => true,
       readPaneLastActivity: () => Promise.resolve(null),
       readAllSessionWindowActivity: () => Promise.resolve(null),
       readSessionWindowSnapshot: () => Promise.resolve(null),

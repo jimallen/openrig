@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { HcCapture, type ModeSource } from "../src/adapters/hc-capture.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import type { TerminalModes } from "../src/adapters/hc-viewer.js";
-import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type TranscriptHost } from "../src/domain/transcript-rotation.js";
+import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type TranscriptHost, type TranscriptReads } from "../src/domain/transcript-rotation.js";
 import { FakeHc } from "./helpers/hc-fake-client.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 
@@ -44,6 +44,7 @@ function seatHost(seats: Record<string, TerminalModes>) {
   const host: TranscriptHost = {
     capturePaneContent: (...a) => capture.capturePaneContent(...a),
     capturePanesContent: (...a) => capture.capturePanesContent(...a),
+    readsInCaptureBatch: () => true,
   };
   const readsOf = (seat: string) => hc.calls.filter((c) => c.method === "terminal.read" && c.params["terminal"] === hcTerminalName(seat)).map((c) => (typeof c.params["lines"] === "number" ? c.params["lines"] : -1));
   return { host, hc, probed, readsOf, setModes: (seat: string, modes: TerminalModes) => modeOf.set(hcTerminalName(seat), modes) };
@@ -97,7 +98,7 @@ describe("transcript rotation over HcCapture", () => {
 // TranscriptHost asks only for the methods the rotation uses, so a host that is not a TmuxAdapter fits. The activity listing is the
 // optional one: a host with only `readAllSessionWindowActivity` (no snapshot) is asked for it as a method, with its own `this`.
 describe("transcript rotation over a host with only an activity listing", () => {
-  class Listing implements TranscriptHost {
+  class Listing implements TranscriptReads {
     private readonly activity: () => number;
     asked = 0;
     reads = 0;

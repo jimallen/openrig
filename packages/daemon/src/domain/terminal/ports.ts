@@ -14,3 +14,4 @@ export type { PaneBindingObservation } from "./pane-binding-observation.js";
 export { terminatePaneInPlace } from "./pane-cutover.js";
 export type { PaneCutoverTiming, PaneTerminationResult } from "./pane-cutover.js";
 export { joinedPaneEvidence } from "./pane-evidence.js";
+export type { FreshSeatTerminalDefaults } from "./fresh-seat-terminal-defaults.js";

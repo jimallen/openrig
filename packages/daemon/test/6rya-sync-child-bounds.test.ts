@@ -17,7 +17,7 @@ import { prepareProjectRigWorkspaces, recreateProjectRigWorkspace, type ProjectR
 import { judgeLeases, readLeasesOnce } from "../src/domain/relaunch-checks.js";
 import { ChildProcessTimeoutError } from "../src/domain/child-process-timeout-error.js";
 import { SyncChildTimeoutError } from "../src/domain/sync-child-timeout-error.js";
-import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
+import { TmuxOptionDefaultsApplier } from "../src/adapters/tmux-option-defaults.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { WorkspaceRepository } from "../src/domain/workspace-repository.js";

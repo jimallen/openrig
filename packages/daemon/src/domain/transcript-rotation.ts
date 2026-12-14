@@ -27,8 +27,13 @@ import { type SeatTerminalSurface, CAPTURE_BATCH } from "./seat-terminal.js";
  * runtime's own files (Claude, Codex and Pi write their sessions), and a byte-complete record of what was shown is the attach stream
  * (HcViewer), which this rotation does not read.
  */
-export type TranscriptHost = Pick<SeatTerminalSurface, "capturePaneContent">
-  & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
+export type TranscriptHost = TranscriptReads
+  // A host that batches captures also says which targets its batch reads.
+  & (Pick<SeatTerminalSurface, "capturePanesContent" | "readsInCaptureBatch"> | { capturePanesContent?: undefined; readsInCaptureBatch?: undefined });
+
+/** What the rotation reads of a host that does not batch captures: one target at a time, and the activity listing if it has one. */
+export type TranscriptReads = Pick<SeatTerminalSurface, "capturePaneContent">
+  & Partial<Pick<SeatTerminalSurface, "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
 
 export interface TranscriptRotationOptions {
   /** Trailing line count to capture each tick. */
@@ -164,8 +169,8 @@ let pendingCaptures: Map<TranscriptHost, Map<number, CaptureRequest[]>> = new Ma
 /** Queue a capture until the microtasks queued now have run. Ticks that share one timer and one activity-hint promise
  *  reach this point in the same microtask round, so their captures share one batch; a later one gets its own. */
 function captureSoon(adapter: TranscriptHost, sessionName: string, lines: number, isCurrent: () => boolean): Promise<string | null> {
-  // The batch lists sessions by name, so pane, window and `session:window` targets read per target.
-  if (typeof adapter.capturePanesContent !== "function" || /^[%@$]\d+$/.test(sessionName) || sessionName.includes(":")) {
+  // A target the host's batch does not read is read per target.
+  if (adapter.capturePanesContent === undefined || !adapter.readsInCaptureBatch(sessionName)) {
     return Promise.resolve().then(() => adapter.capturePaneContent(sessionName, lines, JOINED));
   }
   if (unlistedSessions.has(sessionName)) {

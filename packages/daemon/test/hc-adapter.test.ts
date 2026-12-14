@@ -9,6 +9,9 @@ import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-seat.js";
 import type { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { nodeId } from "../src/domain/node-id.js";
+import { rigId } from "../src/domain/rig-id.js";
+import { logicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -34,7 +37,13 @@ class FakeClient extends HcClient {
 /** Wrappers that run a caller's function inside the delivery guard. They touch no tmux, so HcAdapter inherits them.
  *  sendMessage and sendKeystrokes are SeatDelivery's domain verbs (domain/seat-terminal.ts): thin delegates to this.sendText and this.sendKeys,
  *  which HcAdapter overrides, so inheriting them reaches the core and never tmux (the row below pins that). */
-const INHERITED_BY_DESIGN = ["humanInput", "operation", "sendMessage", "sendKeystrokes"];
+/*  markSeatIdentity / clearSeatIdentity (SessionControl, 43k2.55) delegate to this.setSessionOption, and readPaneHold /
+ *  restorePaneHold (PaneHoldReading) to this.getPaneLocalOption / this.restorePaneOption, all overridden here, so they
+ *  reach the core too (pinned below). readsInCaptureBatch is a pure answer about a target's shape: no I/O at all. */
+const INHERITED_BY_DESIGN = [
+  "humanInput", "operation", "sendMessage", "sendKeystrokes",
+  "markSeatIdentity", "clearSeatIdentity", "readPaneHold", "restorePaneHold", "readsInCaptureBatch",
+];
 
 describe("HcAdapter", () => {
   it("refuses a client-window retarget on hc without invoking tmux", async () => {
@@ -66,6 +75,37 @@ describe("HcAdapter", () => {
     expect(seen).toEqual(["text:qa@rig:hello", "keys:qa@rig:Enter"]);
     expect(Object.prototype.hasOwnProperty.call(HcAdapter.prototype, "sendText")).toBe(true); // positive control: the sender they reach is HcAdapter's own
     expect(Object.prototype.hasOwnProperty.call(HcAdapter.prototype, "sendKeys")).toBe(true);
+  });
+
+  it("the seat-identity and pane-hold verbs reach HcAdapter's own option methods, not tmux", async () => {
+    const adapter = new HcAdapter(new FakeClient());
+    const seen: string[] = [];
+    adapter.setSessionOption = (session, key, value) => { seen.push(`set:${session}:${key}=${value}`); return Promise.resolve({ ok: true }); };
+    adapter.getPaneLocalOption = (pane, option) => { seen.push(`get:${pane}:${option}`); return Promise.resolve("on"); };
+    adapter.restorePaneOption = (pane, option, value) => { seen.push(`restore:${pane}:${option}=${value}`); return Promise.resolve({ ok: true }); };
+    const session = mintSessionName("qa@rig");
+    await adapter.markSeatIdentity(session, { nodeId: nodeId("n1"), sessionName: "qa@rig", rigId: rigId("r1"), rigName: "rig", logicalId: logicalId("qa") });
+    await adapter.clearSeatIdentity(session);
+    expect(await adapter.readPaneHold("%1")).toMatchObject({ held: true, setting: "on" });
+    await adapter.restorePaneHold("%1", null);
+    expect(seen).toEqual([
+      "set:qa@rig:@rigged_node_id=n1", "set:qa@rig:@rigged_session_name=qa@rig", "set:qa@rig:@rigged_rig_id=r1",
+      "set:qa@rig:@rigged_rig_name=rig", "set:qa@rig:@rigged_logical_id=qa",
+      "set:qa@rig:@rigged_node_id=", "set:qa@rig:@rigged_session_name=", "set:qa@rig:@rigged_rig_id=",
+      "set:qa@rig:@rigged_rig_name=", "set:qa@rig:@rigged_logical_id=",
+      "get:%1:remain-on-exit", "restore:%1:remain-on-exit=null",
+    ]);
+    for (const name of ["setSessionOption", "getPaneLocalOption", "restorePaneOption"]) {
+      expect(Object.prototype.hasOwnProperty.call(HcAdapter.prototype, name)).toBe(true); // positive control: HcAdapter's own
+    }
+  });
+
+  it("clearSeatIdentity is best effort: a failing mark does not stop the rest, and nothing throws", async () => {
+    const adapter = new HcAdapter(new FakeClient());
+    const tried: string[] = [];
+    adapter.setSessionOption = (_session, key) => { tried.push(key); return Promise.reject(new Error("gone")); };
+    await expect(adapter.clearSeatIdentity(mintSessionName("qa@rig"))).resolves.toBeUndefined();
+    expect(tried).toEqual(["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"]);
   });
 
   it("reaches the core through each area", async () => {

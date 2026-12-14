@@ -15,9 +15,8 @@ import {
   startTranscriptRotation,
   getTranscriptRotationOptionsFromEnv,
 } from "./transcript-rotation.js";
-import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { paneBindingFields } from "./binding-pane.js";
-import { observeSolePane, paneObservationVerdict } from "./terminal/ports.js";
+import { observeSolePane, paneObservationVerdict, type FreshSeatTerminalDefaults } from "./terminal/ports.js";
 import { identityOfVerdict, seatId, type SeatId, type SeatIdentity, type SeatReader } from "./seat/ports.js";
 import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/ports.js";
 import type { CodexConfigWritePolicy } from "./provider/ports.js";
@@ -123,7 +122,7 @@ interface NodeLauncherDeps {
    * SuccessorSessionLauncher. When omitted (most unit tests), the launch path
    * skips option application entirely.
    */
-  tmuxOptionDefaults?: TmuxOptionDefaultsApplier | undefined;
+  tmuxOptionDefaults?: FreshSeatTerminalDefaults | undefined;
   /** OF-183: whether this daemon may change the shared Codex config.toml a seat home links to. Absent = unrestricted. */
   codexConfigWritePolicy?: CodexConfigWritePolicy | undefined;
   /** workspaces-o9o.151: judges a codex seat's auth.json link and the shared login (required: wired in startup.ts). */
@@ -152,7 +151,7 @@ export class NodeLauncher {
   private readonly codexSeatHomeFs: CodexSeatHomeFs | undefined;
   private readonly cwdFs: CwdFs | undefined;
   private readonly projectRigFiles: ProjectRigFiles | undefined;
-  private tmuxOptionDefaults: TmuxOptionDefaultsApplier | null;
+  private tmuxOptionDefaults: FreshSeatTerminalDefaults | null;
   private shimFiles: ShimFiles | undefined;
 
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;

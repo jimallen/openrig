@@ -20,7 +20,7 @@ import { SeatHandoverService } from "./helpers/seat-services.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
-import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
+import { TmuxOptionDefaultsApplier } from "../src/adapters/tmux-option-defaults.js";
 import { tmpdir } from "node:os";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

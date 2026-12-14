@@ -6,7 +6,7 @@
  *   SeatDelivery      hand a message or keystrokes to a seat's terminal, through the delivery guard
  *   PaneObservation   read what a seat's pane is running and showing
  *   SessionLifecycle  a seat's terminal session exists, is created, probed, respawned, ended
- *   SessionControl    tune and read a session's options, environment and viewing client
+ *   SessionControl    mark a session with its seat, hold its pane, and read its environment and viewing client
  *
  * A service takes the intersection of the ports it uses, never the whole adapter.
  */
@@ -14,6 +14,9 @@ import type { SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import type { MessageHandOff } from "./seat-messaging/ports.js";
 import type { ShellExecOptions } from "./shell-exec.js";
 import type { SessionName } from "./session-name.js";
+import type { LogicalId } from "./logical-id.js";
+import type { NodeId } from "./node-id.js";
+import type { RigId } from "./rig-id.js";
 
 /**
  * What a terminal failure established about the terminal server itself (workspaces-91qk). `not_running`: the server answered that none is
@@ -155,6 +158,8 @@ export interface PaneObservation {
   listWindows(sessionName: SessionName): Promise<TerminalWindow[]>;
   /** Many panes in one read; null when the terminal server could not be read. */
   capturePanesContent(targets: string[], lines?: number, now?: () => Date, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null>;
+  /** Whether `capturePanesContent` reads this target as part of its batch; a target it does not is read on its own. */
+  readsInCaptureBatch(target: string): boolean;
   /** Epoch seconds of a pane's last output; null when unknown. */
   readPaneLastActivity(paneId: string): Promise<number | null>;
   /** Every session's current-window activity (epoch seconds); null when the terminal server could not be read. */
@@ -194,17 +199,36 @@ export interface SessionLifecycle {
   signalPid(pid: number, signal: "TERM" | "KILL"): Promise<TerminalResult>;
 }
 
+/** A pane's own hold setting as the terminal reads it: `setting` is the terminal's value, opaque to the domain (null when
+ *  the pane sets none of its own), and `option` names the setting for a report. */
+export type PaneHoldReading =
+  | { readonly held: true; readonly option: string; readonly setting: string }
+  | { readonly held: false; readonly option: string; readonly setting: string | null };
+
+/** The seat a session holds, as markSeatIdentity writes it onto the session. */
+export interface SeatIdentityMark {
+  readonly nodeId: NodeId;
+  readonly sessionName: string;
+  readonly rigId: RigId;
+  readonly rigName: string;
+  readonly logicalId: LogicalId;
+}
+
 export interface SessionControl {
-  setSessionOption(sessionName: SessionName, key: string, value: string): Promise<TerminalResult>;
-  setServerOption(option: string, value: string): Promise<TerminalResult>;
+  /** Mark the session with the seat it holds, so the terminal itself names the seat. The marks are written one at a
+   *  time; one the terminal refuses is skipped without a report, and one that throws ends the marking with that throw. */
+  markSeatIdentity(sessionName: SessionName, seat: SeatIdentityMark): Promise<void>;
+  /** Remove the seat marks from a session the seat is leaving. Best effort: nothing is reported and nothing throws. */
+  clearSeatIdentity(sessionName: SessionName): Promise<void>;
   getSessionEnv(session: string, key: string): Promise<string | undefined>;
   /** Whether the session's environment names a variable; null when that could not be read. */
   hasSessionEnv(sessionName: SessionName, varName: string): Promise<boolean | null>;
   getDefaultShell(): Promise<string | null>;
-  /** A pane's own value of an option: undefined when the option is not set on the pane, null when it could not be read. */
-  getPaneLocalOption(paneTarget: string, option: string): Promise<string | null | undefined>;
-  /** Put a pane's own value of an option back (null: unset it). */
-  restorePaneOption(paneTarget: string, option: string, value: string | null): Promise<TerminalResult>;
+  /** Whether the pane is held (kept after its program ends) by its own setting, with that setting as read, to be put back
+   *  later with restorePaneHold. Undefined when it could not be read. */
+  readPaneHold(paneTarget: string): Promise<PaneHoldReading | undefined>;
+  /** Put the pane's own hold setting back to what readPaneHold read (a null setting: the pane sets none of its own). */
+  restorePaneHold(paneTarget: string, setting: string | null): Promise<TerminalResult>;
   listClients(): Promise<TerminalClient[]>;
   switchClientWindow(client: string, session: SessionName, window: number): Promise<TerminalResult>;
 }

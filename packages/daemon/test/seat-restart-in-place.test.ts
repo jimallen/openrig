@@ -22,6 +22,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { ProcessTableUnavailableError, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import type { HarnessLaunchResult, NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
+import type { PaneHoldReading } from "../src/domain/seat-terminal.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-in-place.js";
 import { accountLineNames, CodexInPlaceRestart, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
@@ -86,7 +87,7 @@ interface WorldOptions {
   screen?: string | undefined;
   /** Already in the pane before the restart. */
   screenBefore?: string;
-  throwAt?: "signalPid" | "sendResumeCommand" | "readProcessAfter" | "signalPaneProcess" | "respawnPane" | "verifyResumeInPane" | "restorePaneOption";
+  throwAt?: "signalPid" | "sendResumeCommand" | "readProcessAfter" | "signalPaneProcess" | "respawnPane" | "verifyResumeInPane" | "restorePaneHold";
   daemonStartedAt?: Date;
   /** The pane hold fails: the remain-on-exit write errors, or it doesn't read back as on. */
   holdFails?: "write" | "readback";
@@ -290,9 +291,10 @@ function world(options: WorldOptions = {}) {
       if (options.holdFails !== "readback") remainOnExit = on ? "on" : "off";
       return { ok: true };
     }),
-    getPaneLocalOption: () => Promise.resolve(options.remainOnExit === "unreadable" ? undefined : remainOnExit),
-    restorePaneOption: (_pane: string, _option: string, value: string | null): Promise<TmuxResult> => {
-      calls.push(`restore remain-on-exit ${value}`); maybeThrow("restorePaneOption"); remainOnExit = value; return Promise.resolve({ ok: true });
+    readPaneHold: (): Promise<PaneHoldReading | undefined> => Promise.resolve(options.remainOnExit === "unreadable" ? undefined
+      : remainOnExit === "on" ? { held: true, option: "remain-on-exit", setting: remainOnExit } : { held: false, option: "remain-on-exit", setting: remainOnExit }),
+    restorePaneHold: (_pane: string, value: string | null): Promise<TmuxResult> => {
+      calls.push(`restore remain-on-exit ${value}`); maybeThrow("restorePaneHold"); remainOnExit = value; return Promise.resolve({ ok: true });
     },
     respawnPane: (_pane: string, command?: string, respawnOptions?: { cwd?: string }): Promise<TmuxResult> => { calls.push(`respawn ${command}`); respawnCwds.push(respawnOptions?.cwd ?? "(none)"); maybeThrow("respawnPane"); options.onRespawn?.(); relaunch(); if (options.hc) livePane = "t2"; return Promise.resolve({ ok: true }); },
     capturePaneHistory: () => Promise.resolve().then(() => paneLines.join("\n")),
@@ -1198,7 +1200,7 @@ describe("#1196 round 1: every exit after started records a result; stale starts
     ["direct_native", "respawnPane", "respawn", true],
     ["direct_native", "verifyResumeInPane", "resume", true],
     ["direct_native", "readProcessAfter", "identity check", true],
-    ["direct_native", "restorePaneOption", "restoring remain-on-exit", true],
+    ["direct_native", "restorePaneHold", "restoring remain-on-exit", true],
   ] as const)("%s: a throw at %s finishes as native_unknown (stage %s), and the seat can be previewed again", async (shape, throwAt, stage, held) => {
     const w = world({ shape, throwAt, remainOnExit: null });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });

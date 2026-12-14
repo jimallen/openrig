@@ -145,7 +145,7 @@ import { writeFileNoFollow } from "./adapters/no-follow-write.js";
 import { rewriteGuardedFile } from "./adapters/guarded-rewrite.js";
 import { deployedAgentsReleaseRoot } from "./adapters/agents-release-root.js";
 import { nodeTranscriptFiles } from "./adapters/node-transcript-files.js";
-import { TmuxOptionDefaultsApplier } from "./domain/tmux-option-defaults.js";
+import { TmuxOptionDefaultsApplier } from "./adapters/tmux-option-defaults.js";
 import { registeredPaneOf } from "./domain/binding-pane.js";
 import { sweepHcUnsettled } from "./domain/terminal/hc-unsettled-sweep.js";
 import { MessagePump } from "./domain/seat-messaging/message-pump.js";

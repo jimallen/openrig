@@ -7,7 +7,7 @@ import { classifyDeliveredRoleEvidence, deliverStartupWithRoleEvidence, partitio
 import { adapterStartupContent, type ResolvedStartupFile, type StartupDeliveryResult } from "./runtime-adapter.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import { instantOf } from "./time-values.js";
-import { observeSolePane } from "./terminal/ports.js";
+import { observeSolePane, type FreshSeatTerminalDefaults } from "./terminal/ports.js";
 import { decideFailedHandoverBinding, decideHandoverCommit, handoverResultOf, type HandoverSeat, type HandoverSourceOutcome, type SeatHandoverFacts, type SeatHandoverTransitions, type SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
@@ -23,7 +23,6 @@ import type { EventBus } from "./event-bus.js";
 import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SuccessorTerminal } from "./successor-session-launcher.js";
-import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import type { SeatStatusService, SeatStatus, SeatStatusResult } from "./seat-status-service.js";
 import { type SeatHandoverPlanner, parseHandoverSource, SEAT_HANDOVER_SOURCE_CAPABILITIES, type SeatHandoverPlan, type SeatHandoverSource, type SeatHandoverSourceMode } from "./seat-handover-planner.js";
 import { resolveRebuildArtifacts } from "./session-source-rebuild-resolver.js";
@@ -218,7 +217,7 @@ interface SeatHandoverServiceDeps {
    * the successor launcher so a FRESH handover successor gets the same
    * mouse/status/clipboard defaults as a NodeLauncher-launched seat.
    */
-  tmuxOptionDefaults?: TmuxOptionDefaultsApplier | undefined;
+  tmuxOptionDefaults?: FreshSeatTerminalDefaults | undefined;
   /** OF-183: forwarded to the successor launcher. */
   codexConfigWritePolicy?: import("./provider/ports.js").CodexConfigWritePolicy | undefined;
   /** workspaces-o9o.10: forwarded to the successor launcher for the no-model warning. */

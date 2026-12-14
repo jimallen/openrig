@@ -249,7 +249,7 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
     // OPR.0.4.6.02 S1 — the shared tmux option-defaults applier, so a FRESH
     // handover successor gets the same mouse/status/clipboard defaults as a
     // launched seat (orch C1 scope ruling).
-    tmuxOptionDefaults: (c.get("tmuxOptionDefaults") as import("../domain/tmux-option-defaults.js").TmuxOptionDefaultsApplier | undefined) ?? undefined,
+    tmuxOptionDefaults: (c.get("tmuxOptionDefaults") as import("../domain/terminal/fresh-seat-terminal-defaults.js").FreshSeatTerminalDefaults | undefined) ?? undefined,
     // OF-183 — whether this daemon may change the shared Codex config.toml (a handover successor's seat home links to it).
     codexConfigWritePolicy: (c.get("codexConfigWritePolicy") as import("../domain/provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy | undefined) ?? undefined,
     // workspaces-o9o.10: the successor warns, as a fresh launch does, when a Claude seat's own home sets no model.

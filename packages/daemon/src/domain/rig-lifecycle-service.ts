@@ -228,22 +228,9 @@ export class RigLifecycleService {
     // A discovery record is keyed by tmux name, so another live row with the same name keeps it claimed.
     const sharedLiveName = !bound && this.sessionRecords.hasOtherLiveSessionNamed(session.nodeId, session.sessionId, session.sessionName);
 
-    // Best-effort: clear OpenRig-owned tmux metadata from the adopted session.
+    // Best-effort: remove the seat marks from the adopted session.
     if (bound && this.tmuxAdapter && session.tmuxSession) {
-      const keys = [
-        "@rigged_node_id",
-        "@rigged_session_name",
-        "@rigged_rig_id",
-        "@rigged_rig_name",
-        "@rigged_logical_id",
-      ];
-      for (const key of keys) {
-        try {
-          await this.tmuxAdapter.setSessionOption(session.tmuxSession, key, "");
-        } catch {
-          // best-effort only
-        }
-      }
+      await this.tmuxAdapter.clearSeatIdentity(session.tmuxSession);
     }
 
     const persisted = this.storage.commitSessionDetach({

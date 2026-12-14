@@ -213,6 +213,7 @@ function fakeTerminal(
     listPanes: () => Promise.resolve([]),
     listWindows: () => Promise.resolve([]),
     capturePanesContent: () => Promise.resolve(null),
+    readsInCaptureBatch: () => true,
     readPaneLastActivity: () => Promise.resolve(null),
     readAllSessionWindowActivity: () => Promise.resolve(null),
     readSessionWindowSnapshot: () => Promise.resolve(null),

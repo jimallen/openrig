@@ -42,10 +42,12 @@ source: **0** hits
 
 **Axis 2 — tmux metadata keys are `@rigged_*`, and are correct as-is.** The
 tmux metadata keys are a separate thing from MCP tool names and were not
-renamed. `SessionReconciler.setRiggedMetadata` in
-`packages/daemon/src/domain/session-reconciler.ts` writes exactly **5**
-keys (`grep -c '@rigged_' packages/daemon/src/domain/session-reconciler.ts`),
-only when the reconciler has a tmux adapter; `rig whoami` no longer reads them
+renamed. Since workspaces-43k2.55 the domain names none of them: the
+reconciler asks its terminal to `markSeatIdentity` (and `rig unclaim` to
+`clearSeatIdentity`), and the tmux adapter owns the key list,
+`SEAT_IDENTITY_OPTIONS` in `packages/daemon/src/adapters/tmux.ts`: exactly **5**
+keys (`grep '^const SEAT_IDENTITY_OPTIONS' packages/daemon/src/adapters/tmux.ts | grep -o '@rigged_[a-z_]*' | wc -l`),
+written only when the reconciler has a terminal adapter; `rig whoami` no longer reads them
 (it falls back to the hc terminal's `openrig.seat` label):
 `@rigged_node_id`, `@rigged_session_name`, `@rigged_rig_id`,
 `@rigged_rig_name`, `@rigged_logical_id`. Do not blanket-sed `rigged` → `rig`.

@@ -26,7 +26,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { shimDir, type ShimFiles } from "../src/domain/git-worktree-shim.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
-import type { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
+import type { TmuxOptionDefaultsApplier } from "../src/adapters/tmux-option-defaults.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
