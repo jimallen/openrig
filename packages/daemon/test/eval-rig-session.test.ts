@@ -434,6 +434,13 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
     await expect(session.captureSince("p")).rejects.toThrow(/generation changed mid-observation/);
   });
 
+  it("reports an unbound generation when capture is requested before sending", async () => {
+    const state = { generationId: "g1", content: "gen-1 record\n" };
+    const { exec } = scriptedExec((args) => args[0] === "whoami" ? WHOAMI : undefined);
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord: genReader(state) }).spawn();
+    await expect(session.captureSince("p")).rejects.toThrow("bound 'null', now 'g1'");
+  });
+
   it("SESSION-LIFETIME generation binding (r2 round-7 HIGH-1): a re-prime BETWEEN cases refuses before the second send, never re-binds", async () => {
     const state = { generationId: "g1", content: "gen-1 record\n" };
     let n = 0;
