@@ -306,6 +306,19 @@ describe("rig add: the culture file must be a readable regular file, checked bef
 });
 
 describe("rig add: the add fragment carries remote_control", () => {
+  function remoteControlName(cmd: string): string {
+    const match = /'--remote-control=([^']+)'/.exec(cmd);
+    if (match === null) throw new Error(`missing remote-control argument: ${cmd}`);
+    const [, name] = match;
+    if (name === undefined) throw new Error(`missing remote-control session: ${cmd}`);
+    return name;
+  }
+
+  it("rejects a launch command without a remote-control argument", () => {
+    expect(() => remoteControlName("claude --remote-control")).toThrow("missing remote-control argument: claude --remote-control");
+    expect(remoteControlName("claude '--remote-control=seat@rig'")).toBe("seat@rig");
+  });
+
   it("`remote_control: true` in the fragment persists on the new node and the real launch command carries --remote-control <session name>", async () => {
     const f = await runningRig();
     const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member({ remote_control: true }), f.rigRoot, { admit: admitAnyTask });
@@ -315,10 +328,7 @@ describe("rig add: the add fragment carries remote_control", () => {
     const cmd = sent.find((t) => t.includes("--remote-control"));
     expect(cmd, `commands sent: ${sent.join(" | ")}`).toBeDefined();
     if (cmd === undefined) throw new Error("missing remote-control launch command");
-    const match = /'--remote-control=([^']+)'/.exec(cmd);
-    if (match === null) throw new Error(`missing remote-control argument: ${cmd}`);
-    const [, name] = match;
-    if (name === undefined) throw new Error(`missing remote-control session: ${cmd}`);
+    const name = remoteControlName(cmd);
     expect(cmd).toContain(`--name=${name}`);
     // The sibling seat added by the spec (no remote_control) launched without it.
     expect(sent.filter((t) => t.includes("--remote-control"))).toHaveLength(1);
