@@ -4,6 +4,8 @@ import type { QueueItems } from "../domain/queue-items.js";
 import type { SessionNameLookup } from "../domain/session-name-lookup.js";
 import type { WorkflowInstances } from "../domain/workflow/workflow-instances.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import { dbRigLookup } from "./sqlite-rig-ref-lookup.js";
+import { seatRefRigs } from "../domain/rig-ref.js";
 
 export class SqliteOperatingPostureRecords implements OperatingPostureRecords {
   private readonly db: Database.Database;
@@ -24,8 +26,7 @@ export class SqliteOperatingPostureRecords implements OperatingPostureRecords {
   }
 
   findRigIdsByIdOrName(value: string): string[] {
-    const rows = this.db.prepare("SELECT id FROM rigs WHERE id = ? OR name = ?").all(value, value) as { id: string }[];
-    return rows.map((row) => row.id);
+    return seatRefRigs(dbRigLookup(this.db), value).map((rig) => rig.id);
   }
 
   getNodeCwd(nodeId: string): string | null {

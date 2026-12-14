@@ -93,6 +93,20 @@ it("defaults a resolved new rig to human-led; explicit public transitions retain
   expect(t.send).not.toHaveBeenCalled();
 });
 
+it("posture resolves a rig id before a colliding rig name", async () => {
+  const t = await setup();
+  t.rigs.createRig(t.rig.id);
+  const byId = await t.app.request("/api/rig-mode/effective?rig=" + encodeURIComponent(t.rig.id));
+  expect(await byId.json()).toMatchObject({ operatingPosture: { posture: "human-led", context: { rigId: t.rig.id } } });
+});
+
+it("posture excludes an archived rig id", async () => {
+  const t = await setup();
+  t.db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run("2026-01-01", t.rig.id);
+  const archived = await t.app.request("/api/rig-mode/effective?rig=" + encodeURIComponent(t.rig.id));
+  expect(await archived.json()).toMatchObject({ operatingPosture: { posture: "unknown" } });
+});
+
 it("joins project, mission, authored workstream and qitem; the most specific explicit choice wins without leaking across projects", async () => {
   const t = await setup();
   for (const [scope, qualifier] of [["project", "alpha"], ["mission", "beta/release"]] as const) expect((await t.put("delegated", scope, qualifier)).status).toBe(200);
