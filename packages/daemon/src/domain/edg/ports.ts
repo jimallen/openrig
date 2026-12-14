@@ -72,3 +72,8 @@ export { EDG_LIMITS, EDG_SPEC_VERSION, GRAPH_ID_PATTERN, STEP_ID_PATTERN } from 
 export { validateGraph, type EdgRefusal, type EdgRefusalCode, type GraphValidation } from "./edg-validator.js";
 export { evaluateGuard, lastBytes, type GuardView } from "./edg-guards.js";
 export { canonicalHash, canonicalJson } from "./edg-hash.js";
+export { EdgRunner, type EdgRunnerPorts, type RunnerRefusal, type RunnerResult } from "./edg-runner.js";
+export { fromDocument as runFromDocument, toDocument as runToDocument, type GraphRun, type HaltReason, type RunStatus, type StepRecord, type StepState } from "./edg-run.js";
+export { decideNext, type Decision } from "./edg-scheduler.js";
+export { receiptPacket, resumeStepOf } from "./edg-receipt-cap.js";
+export { certificateFor, type SubstitutionCertificate } from "./edg-certificate.js";

@@ -1,0 +1,201 @@
+// workspaces-q0ygw.1.2 (EDG U2): the runner's use cases on in-memory fakes. The RFC 4.2 example end to end: happy path, failing test ->
+// guard miss with the resume command, resume from the failing step; ambiguity, timeout, wall budget, refused cwd; resume refusals.
+import { describe, expect, it } from "vitest";
+import { EdgRunner, runFromDocument, type GraphId, type RunnerResult, type StepId } from "../src/domain/edg/ports.js";
+import { FakeExecutor, FakeSelector, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock, type Scripted } from "./helpers/edg-fakes.js";
+
+function example(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    version: 1, label: "verify-and-handoff-q123",
+    nodes: [
+      { id: "build", kind: "exec", argv: ["npm", "run", "build"] },
+      { id: "lint", kind: "exec", depends_on: ["build"], parallel_safe: true, argv: ["npm", "run", "lint"] },
+      { id: "test", kind: "exec", depends_on: ["build"], parallel_safe: true, argv: ["npx", "vitest", "run", "x.test.ts"] },
+      { id: "handoff", kind: "exec", depends_on: ["lint", "test"], guard: { op: "all_deps_exit_code", eq: 0 }, argv: ["rig", "queue", "handoff", "q1"] },
+    ],
+    ...extra,
+  };
+}
+
+function harness(script: Record<string, Scripted> = {}, selector?: FakeSelector) {
+  const clock = new SteppingClock();
+  const executor = new FakeExecutor(script, clock);
+  const store = new MemoryStore();
+  const runner = new EdgRunner({ executor, store, workingDirectory: new FakeWorkingDirectory(), clock, ids: new SequenceIds(), ...(selector ? { selector } : {}) });
+  return { clock, executor, store, runner };
+}
+
+function finished(result: RunnerResult): Extract<RunnerResult, { kind: "finished" }> {
+  if (result.kind !== "finished") throw new Error(`expected a finished run: ${JSON.stringify(result)}`);
+  return result;
+}
+const id = (text: string): StepId => text as StepId;
+const failingTest: Record<string, Scripted> = { "npx vitest run x.test.ts": { outcome: { kind: "exited", code: 1 }, stderr: "AssertionError: expected 2 to be 3", stdout: "1 failed" } };
+
+describe("EdgRunner on fakes", () => {
+  it("happy path: every step runs once, in dependency order, lint and test as one batch; 3 certificates (every step after the first receipt)", async () => {
+    const h = harness();
+    const r = finished(await h.runner.run(example()));
+    expect(r.run.status).toBe("complete");
+    expect(h.executor.ran()).toEqual(["npm run build", "npm run lint", "npx vitest run x.test.ts", "rig queue handoff q1"]);
+    expect(r.run.certificates.map((c) => c.stepId)).toEqual(["lint", "test", "handoff"]);
+    expect(r.run.certificates.every((c) => c.selectorKind === "deterministic" && c.selectorTokens === 0 && c.bypassedBoundary === "in_seat_turn")).toBe(true);
+    expect(r.graphId).toBe("g1");
+    expect(r.packet).toContain("graph g1 attempt 1: complete");
+    expect(r.packet).not.toContain("resume:");
+  });
+
+  it("a failing test: handoff is a guard miss, the attempt halts, and the packet names the exact resume command and the failure", async () => {
+    const h = harness(failingTest);
+    const r = finished(await h.runner.run(example()));
+    expect(r.run.status).toBe("halted");
+    expect(r.run.halt).toEqual({ kind: "guard_miss", step: "handoff" });
+    expect(h.executor.ran()).not.toContain("rig queue handoff q1");
+    expect(r.packet).toContain("resume: rig graph resume g1 --from test");
+    expect(r.packet).toContain("handoff: skipped (guard miss)");
+    expect(r.packet).toContain("test: exit 1");
+    expect(r.packet).toContain("AssertionError: expected 2 to be 3");
+    expect(r.packet).toContain("spill test: /spill/g1/test.1.out /spill/g1/test.1.err");
+  });
+
+  it("resume --from test reruns test and handoff only, keeps build and lint's receipts, and completes", async () => {
+    const h = harness(failingTest);
+    finished(await h.runner.run(example()));
+    const fixed = harness();  // the same store, a fixed program: rebuild the runner over the first harness's store
+    const runner = new EdgRunner({ executor: fixed.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), clock: fixed.clock, ids: new SequenceIds() });
+    const r = finished(await runner.resume("g1" as GraphId, id("test")));
+    expect(fixed.executor.ran()).toEqual(["npx vitest run x.test.ts", "rig queue handoff q1"]);
+    expect(r.run.status).toBe("complete");
+    expect(r.run.attempt).toBe(2);
+    const build = r.run.steps.find((s) => s.stepId === "build");
+    expect(build?.receipt?.attempt).toBe(1);  // kept from attempt 1
+    expect(r.run.certificates.filter((c) => c.attempt === 2).map((c) => c.stepId)).toEqual(["handoff"]);  // test is the attempt's first dispatch
+  });
+
+  it("resume from the root of a completed graph runs every step again, grandchildren included", async () => {
+    const h = harness();
+    finished(await h.runner.run(example()));
+    const again = harness();
+    const runner = new EdgRunner({ executor: again.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), clock: again.clock, ids: new SequenceIds() });
+    const r = finished(await runner.resume("g1" as GraphId, id("build")));
+    expect(again.executor.ran()).toEqual(["npm run build", "npm run lint", "npx vitest run x.test.ts", "rig queue handoff q1"]);
+    expect(r.run.steps.every((s) => s.receipt?.attempt === 2)).toBe(true);
+  });
+
+  it("two eligible steps that are not all parallel_safe halt as ambiguous under fail_closed, and nothing after them runs", async () => {
+    const graph = example();
+    const nodes = graph["nodes"] as Record<string, unknown>[];
+    nodes[1] = { ...nodes[1], parallel_safe: false };
+    const h = harness();
+    const r = finished(await h.runner.run(graph));
+    expect(r.run.halt).toMatchObject({ kind: "ambiguous", eligible: ["lint", "test"] });
+    expect(h.executor.ran()).toEqual(["npm run build"]);
+  });
+
+  it("conflict_policy jev: the selector's choice runs (certificate says jev, tokens unmeasured); an abstention or no selector halts", async () => {
+    const graph = example({ conflict_policy: "jev" });
+    const nodes = graph["nodes"] as Record<string, unknown>[];
+    nodes[1] = { ...nodes[1], parallel_safe: false };
+    const chooser = new FakeSelector((eligible) => ({ kind: "chose", step: eligible[1] ?? id("none") }));
+    const h = harness({}, chooser);
+    const r = finished(await h.runner.run(graph));
+    expect(chooser.asked[0]).toEqual(["lint", "test"]);
+    const testCert = r.run.certificates.find((c) => c.stepId === "test");
+    expect(testCert).toMatchObject({ selectorKind: "jev", selectorTokens: "unmeasured" });
+    expect(r.run.status).toBe("complete");
+
+    const abstains = harness({}, new FakeSelector(() => ({ kind: "abstained", reason: "unsure" })));
+    expect(finished(await abstains.runner.run(graph)).run.halt).toMatchObject({ kind: "ambiguous", detail: "the selector abstained: unsure" });
+    const none = harness();
+    expect(finished(await none.runner.run(graph)).run.halt).toMatchObject({ kind: "ambiguous" });
+    const liar = harness({}, new FakeSelector(() => ({ kind: "chose", step: id("handoff") })));
+    expect(finished(await liar.runner.run(graph)).run.halt).toMatchObject({ kind: "ambiguous", detail: "the selector named a step that is not eligible" });
+  });
+
+  it("a timed-out step halts the attempt; its dependents never run", async () => {
+    const h = harness({ "npm run build": { outcome: { kind: "timed_out" } } });
+    const r = finished(await h.runner.run(example()));
+    expect(r.run.halt).toEqual({ kind: "timed_out", step: "build" });
+    expect(h.executor.ran()).toEqual(["npm run build"]);
+    expect(r.packet).toContain("resume: rig graph resume g1 --from build");
+  });
+
+  it("a step's timeout is cut to the wall budget left, and a spent budget halts before dispatch", async () => {
+    // Each clock read moves 1 s. Reads: attempt start t0; a's budget check t1 (4 s left, its own 4 s timeout stands); a's start and end
+    // t2, t3; b's budget check t4: 1 s left, so b gets 1 s, not its own 4 s. (The validator already caps a timeout at max_wall_ms, so only
+    // elapsed time can show the cut.)
+    const h = harness();
+    finished(await h.runner.run({ version: 1, limits: { max_wall_ms: 5_000 }, nodes: [
+      { id: "a", kind: "exec", argv: ["a"], timeout_ms: 4_000 },
+      { id: "b", kind: "exec", depends_on: ["a"], argv: ["b"], timeout_ms: 4_000 },
+    ] }));
+    expect(h.executor.calls.map((c) => c.timeoutMs)).toEqual([4_000, 1_000]);
+    const graph = example({ limits: { max_wall_ms: 5_000 } });
+    const slow = harness();
+    slow.clock.stepMs = 3_000;  // every clock read moves 3 s: the budget is spent before the second batch
+    const r = finished(await slow.runner.run(graph));
+    expect(r.run.halt).toEqual({ kind: "wall_budget" });
+  });
+
+  it("a refused cwd halts before anything in its batch runs", async () => {
+    const h = harness();
+    const r = finished(await h.runner.run({ version: 1, nodes: [{ id: "a", kind: "exec", argv: ["true"], cwd: "escape" }] }));
+    expect(r.run.halt).toMatchObject({ kind: "cwd_refused", step: "a" });
+    expect(h.executor.calls).toEqual([]);
+  });
+
+  it("the step's environment rule and argv reach the executor unchanged", async () => {
+    const h = harness();
+    finished(await h.runner.run({ version: 1, nodes: [
+      { id: "a", kind: "exec", argv: ["sh", "-c", "echo $X; rm *"], env_allowlist: ["PATH", "X"], cwd: "pkg" },
+      { id: "b", kind: "exec", depends_on: ["a"], argv: ["true"] },
+    ] }));
+    expect(h.executor.calls[0]).toMatchObject({ argv: ["sh", "-c", "echo $X; rm *"], env: { kind: "allowlist", names: ["PATH", "X"] }, cwd: "/work/pkg" });
+    expect(h.executor.calls[1]).toMatchObject({ env: { kind: "inherit" }, cwd: "/work" });
+  });
+
+  it("an invalid graph is refused with its invariants and no run is stored", async () => {
+    const h = harness();
+    const r = await h.runner.run({ version: 1, nodes: [{ id: "a", kind: "exec", argv: [] }] });
+    expect(r).toMatchObject({ kind: "refused", code: "invalid_graph" });
+    expect(h.store.docs.size).toBe(0);
+  });
+
+  it("refuses a second run under the same graph_id, a locked graph, an unknown graph or step, and a changed spec", async () => {
+    const h = harness(failingTest);
+    finished(await h.runner.run(example({ graph_id: "fixed" })));
+    expect(await h.runner.run(example({ graph_id: "fixed" }))).toMatchObject({ kind: "refused", code: "exists" });
+    h.store.lock("fixed" as GraphId);
+    expect(await h.runner.resume("fixed" as GraphId, id("test"))).toMatchObject({ kind: "refused", code: "locked" });
+    h.store.unlock("fixed" as GraphId);
+    expect(await h.runner.resume("nope" as GraphId, id("test"))).toMatchObject({ kind: "refused", code: "unknown_graph" });
+    expect(await h.runner.resume("fixed" as GraphId, id("ghost"))).toMatchObject({ kind: "refused", code: "unknown_step" });
+    const spec = JSON.parse(h.store.read("fixed" as GraphId, "spec") ?? "{}") as Record<string, unknown>;
+    h.store.write("fixed" as GraphId, "spec", JSON.stringify({ ...spec, label: "edited" }));
+    expect(await h.runner.resume("fixed" as GraphId, id("test"))).toMatchObject({ kind: "refused", code: "spec_changed" });
+    expect(h.store.locks.size).toBe(0);  // every path unlocked
+  });
+
+  it("the stored run reads back whole; a damaged document is refused, never half-read", async () => {
+    const h = harness(failingTest);
+    const r = finished(await h.runner.run(example()));
+    const text = h.store.read("g1" as GraphId, "run") ?? "";
+    expect(runFromDocument(text)).toEqual(r.run);
+    expect(runFromDocument("{}")).toBeNull();
+    expect(runFromDocument(text.replace('"attempt": 1', '"attempt": 0'))).toBeNull();
+    expect(runFromDocument(text.replace('"state": "ran"', '"state": "done"'))).toBeNull();
+    h.store.write("g1" as GraphId, "run", "{");
+    expect(await h.runner.resume("g1" as GraphId, id("test"))).toMatchObject({ kind: "refused", code: "unreadable_run" });
+    expect(h.runner.inspect("g1" as GraphId)).toMatchObject({ kind: "refused", code: "unreadable_run" });
+  });
+
+  it("inspect returns the stored run and its packet without running anything", async () => {
+    const h = harness(failingTest);
+    const r = finished(await h.runner.run(example()));
+    const calls = h.executor.calls.length;
+    const seen = finished(h.runner.inspect("g1" as GraphId));
+    expect(seen.run).toEqual(r.run);
+    expect(seen.packet).toBe(r.packet);
+    expect(h.executor.calls.length).toBe(calls);
+  });
+});
