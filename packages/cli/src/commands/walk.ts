@@ -155,7 +155,7 @@ initial record is explicitly reported as unverified delivery.`)
         const deps = getDeps();
         const paceMs = parsePaceMs(opts.pace);
         if (paceMs === null) {
-          console.error(`Invalid --pace '${opts.pace}': use an explicit unit suffix, e.g. 10s or 500ms.`);
+          console.error(`Invalid --pace '${opts.pace ?? ""}': use an explicit unit suffix, e.g. 10s or 500ms.`);
           process.exitCode = 1;
           return;
         }
@@ -214,23 +214,35 @@ initial record is explicitly reported as unverified delivery.`)
         // The effect source is the seat's current-generation record (the append-only conversation
         // JSONL): a consumed piece appears as a complete user-role message.
         // Same explicit-unit duration grammar as --pace (10s / 500ms); defaults 20s / 1.5s.
-        const consumeTimeoutMs = opts.consumeTimeout !== undefined ? parsePaceMs(opts.consumeTimeout) : 20_000;
-        const consumePollMs = opts.consumePoll !== undefined ? parsePaceMs(opts.consumePoll) : 1_500;
-        const turnTimeoutMs = opts.turnTimeout !== undefined ? parsePaceMs(opts.turnTimeout) : 300_000;
-        if (consumeTimeoutMs === null) {
-          console.error(`Invalid --consume-timeout '${opts.consumeTimeout}': use an explicit unit suffix, e.g. 20s or 500ms.`);
-          process.exitCode = 1;
-          return;
+        let consumeTimeoutMs = 20_000;
+        if (opts.consumeTimeout !== undefined) {
+          const parsed = parsePaceMs(opts.consumeTimeout);
+          if (parsed === null) {
+            console.error(`Invalid --consume-timeout '${opts.consumeTimeout}': use an explicit unit suffix, e.g. 20s or 500ms.`);
+            process.exitCode = 1;
+            return;
+          }
+          consumeTimeoutMs = parsed;
         }
-        if (consumePollMs === null) {
-          console.error(`Invalid --consume-poll '${opts.consumePoll}': use an explicit unit suffix, e.g. 1500ms or 2s.`);
-          process.exitCode = 1;
-          return;
+        let consumePollMs = 1_500;
+        if (opts.consumePoll !== undefined) {
+          const parsed = parsePaceMs(opts.consumePoll);
+          if (parsed === null) {
+            console.error(`Invalid --consume-poll '${opts.consumePoll}': use an explicit unit suffix, e.g. 1500ms or 2s.`);
+            process.exitCode = 1;
+            return;
+          }
+          consumePollMs = parsed;
         }
-        if (turnTimeoutMs === null) {
-          console.error(`Invalid --turn-timeout '${opts.turnTimeout}': use an explicit unit suffix, e.g. 300s or 500ms.`);
-          process.exitCode = 1;
-          return;
+        let turnTimeoutMs = 300_000;
+        if (opts.turnTimeout !== undefined) {
+          const parsed = parsePaceMs(opts.turnTimeout);
+          if (parsed === null) {
+            console.error(`Invalid --turn-timeout '${opts.turnTimeout}': use an explicit unit suffix, e.g. 300s or 500ms.`);
+            process.exitCode = 1;
+            return;
+          }
+          turnTimeoutMs = parsed;
         }
         const normalize = (s: string) => s.replace(/\s+/g, "");
         const recordPath = `/api/sessions/${encodeURIComponent(seat)}/generation-record`;

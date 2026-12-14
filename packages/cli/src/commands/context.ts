@@ -101,12 +101,16 @@ function selectedIds(ids: string[], none: string): string {
 
 function printWorkInstallSelectors(result: WorkInstallPlan, topologySkills: string[]): void {
   const world = result.systemWorld;
-  const identity = world.id ? ` ${world.id}@${world.version}` : "";
+  const identity = world.id ? ` ${world.id}${world.version ? `@${world.version}` : ""}` : "";
   const path = world.manifestPath ? ` ${world.manifestPath}` : "";
   console.log(`system  ${world.state} [${world.source}]${identity}${path}`);
-  const profiles = (selection: { profiles?: Record<string, string | undefined> }) => selection.profiles
-    ? ` (${Object.entries(selection.profiles).map(([runtime, profile]) => `${runtime}=${profile}`).join(", ")})`
-    : "";
+  const profiles = (selection: { profiles?: Record<string, string | undefined> }) => {
+    if (!selection.profiles) return "";
+    const pairs = Object.entries(selection.profiles).flatMap(([runtime, profile]) =>
+      profile !== undefined ? [`${runtime}=${profile}`] : [],
+    );
+    return pairs.length > 0 ? ` (${pairs.join(", ")})` : "";
+  };
   for (const selection of world.context) console.log(`context system ${selection.ref}${profiles(selection)}`);
   for (const selection of result.worlds ?? []) console.log(`context world ${selection.ref}${profiles(selection)}`);
   if ((result.worlds ?? []).length > 0) console.log("worlds  read each with: rig context get <ref>");
@@ -483,7 +487,7 @@ Examples:
         const prepared = await prepareDaemonAutoStart(deps.lifecycleDeps, depsOverride?.preflightExec, depsOverride?.checkPort);
         if (!prepared.preflight.ready) {
           throw new Error(prepared.preflight.checks.filter((check) => !check.ok)
-            .map((check) => `${check.name}: ${check.error}${check.fix ? ` Fix: ${check.fix}` : ""}`).join("\n"));
+            .map((check) => `${check.name}: ${check.error ?? "unknown error"}${check.fix ? ` Fix: ${check.fix}` : ""}`).join("\n"));
         }
         await startDaemon(prepared.options, deps.lifecycleDeps);
         status = await getDaemonStatus(deps.lifecycleDeps);
@@ -544,7 +548,7 @@ Examples:
           console.log(`\n== ${level.altitude} — absent (${level.path})`);
           continue;
         }
-        const origin = level.source === "legacy" ? ` [LEGACY: ${level.resolvedPath}]` : "";
+        const origin = level.source === "legacy" && level.resolvedPath ? ` [LEGACY: ${level.resolvedPath}]` : "";
         console.log(`\n== ${level.altitude} — ${level.path}${origin}`);
         console.log(level.content?.trimEnd() ?? "");
       }
@@ -576,7 +580,7 @@ Examples:
           throw new Error(res.data.message ?? res.data.error ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         console.log(
-          `Composed ${String(res.data.files?.length ?? opts.from.length)} file(s) -> ${res.data.ref} ` +
+          `Composed ${String(res.data.files?.length ?? opts.from.length)} file(s) -> ${res.data.ref ?? opts.out} ` +
           `(${String(res.data.bytes ?? 0)} bytes, ~${String(res.data.estimatedTokens ?? 0)} tokens).`,
         );
       } catch (err) {
@@ -1173,7 +1177,7 @@ Examples:
           console.log(JSON.stringify(res.data, null, 2));
           return;
         }
-        console.log(`Removed context pack '${res.data.ref}'.${typeof res.data.count === "number" ? ` Library now has ${String(res.data.count)} context pack(s).` : ""}`);
+        console.log(`Removed context pack '${res.data.ref ?? "unknown"}'.${typeof res.data.count === "number" ? ` Library now has ${String(res.data.count)} context pack(s).` : ""}`);
       } catch (err) {
         handleContextError(err, opts.json);
       }

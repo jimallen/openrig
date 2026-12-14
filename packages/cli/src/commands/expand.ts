@@ -97,8 +97,8 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
 
       // Human-readable output
       console.log(`Expanded rig ${rigId}`);
-      console.log(`  Pod: ${data.podNamespace}`);
-      console.log(`  Status: ${data.status}`);
+      console.log(`  Pod: ${data.podNamespace ?? "unknown"}`);
+      console.log(`  Status: ${data.status ?? "unknown"}`);
       console.log("");
 
       if (data.nodes && data.nodes.length > 0) {

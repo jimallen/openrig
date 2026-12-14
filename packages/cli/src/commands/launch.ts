@@ -219,7 +219,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         } else if (result.ok) {
           console.log(JSON.stringify(result.data, null, 2));
         } else {
-          console.error(`Error on host ${opts.host}: ${result.error}`);
+          console.error(`Error on host ${opts.host}: ${result.error ?? "unknown error"}`);
           printRefusalHint(result.data);
           if (reread) console.error(`Re-read with ${setOff(reread)} before any retry, and do not redo the work.`);
           process.exitCode = 1;

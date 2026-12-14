@@ -374,7 +374,7 @@ function printHuman(plan: CompactPlanResult): void {
     console.log("Candidates with caveats:");
     for (const candidate of plan.candidates) {
       const estimate = candidate.estimatedUsedTokens == null ? "unknown tokens" : `${String(candidate.estimatedUsedTokens)} estimated tokens`;
-      console.log(`  - ${candidate.session}: ${estimate}; threshold=${candidate.thresholdReason}; reasons=${candidate.reasons.join(", ")}; missing=${candidate.missingEvidence.join(", ")}`);
+      console.log(`  - ${candidate.session ?? candidate.logicalId}: ${estimate}; threshold=${candidate.thresholdReason}; reasons=${candidate.reasons.join(", ")}; missing=${candidate.missingEvidence.join(", ")}`);
       console.log(`    Notify: ${candidate.notificationPacket.text}`);
     }
   }

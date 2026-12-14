@@ -72,9 +72,9 @@ export function removeCommand(depsOverride?: StatusDeps): Command {
         return;
       }
 
-      const logicalId = res.data["logicalId"] as string | undefined;
-      const removedRigId = res.data["rigId"] as string | undefined;
-      const sessionsKilled = res.data["sessionsKilled"] as number | undefined;
+      const logicalId = typeof res.data["logicalId"] === "string" ? res.data["logicalId"] : "unknown";
+      const removedRigId = typeof res.data["rigId"] === "string" ? res.data["rigId"] : "unknown";
+      const sessionsKilled = typeof res.data["sessionsKilled"] === "number" ? String(res.data["sessionsKilled"]) : "0";
       console.log(`Removed node ${logicalId} from rig ${removedRigId} (${sessionsKilled} session killed)`);
       const pendingMessageIds = Array.isArray(res.data["pendingMessageIds"]) ? res.data["pendingMessageIds"] as string[] : [];
       if (pendingMessageIds.length > 0) {

@@ -676,11 +676,12 @@ function buildSliceMoveCommand(): Command {
         const destAbs = path.join(targetSlicesDir, newName);
         const sourceMission = findMission(missionsRoot, slice.missionName);
         // Cross-mission dependencies cannot remain sibling edges. Name affected dependents at the move.
-        const dependencyWarnings = slice.id === null ? [] : listSlices(sourceMission, "all")
+        const movedSliceId = slice.id;
+        const dependencyWarnings = movedSliceId === null ? [] : listSlices(sourceMission, "all")
           .filter((sibling) => sibling.absPath !== slice.absPath
             && Array.isArray(sibling.frontmatter["depends_on"])
-            && sibling.frontmatter["depends_on"].includes(slice.id))
-          .map((sibling) => `${sibling.id ?? sibling.name} still has depends_on ${slice.id}; the moved slice is no longer a sibling. Review depends_on in ${sibling.readmePath ?? sibling.absPath}.`);
+            && sibling.frontmatter["depends_on"].includes(movedSliceId))
+          .map((sibling) => `${sibling.id ?? sibling.name} still has depends_on ${movedSliceId}; the moved slice is no longer a sibling. Review depends_on in ${sibling.readmePath ?? sibling.absPath}.`);
         const edits = [
           planMissionMembershipRemove(sourceMission.absPath, sliceManifestRef(sourceMission.absPath, slice.absPath)),
           planMissionMembershipAdd(target.absPath, `slices/${newName}/slice.yaml`, nextMissionMembershipOrder(target.absPath)),
@@ -887,7 +888,8 @@ function buildMissionCreateCommand(): Command {
         const title = opts.title ?? titleFromSlug(name.replace(/^release-/, ""));
         const intent = opts.intent ?? title;
         const dependsOn = Array.isArray(opts.dependsOn) ? [...new Set(opts.dependsOn)] : [];
-        const project = id.split(".")[0];
+        const dotIdx = id.indexOf(".");
+        const project = dotIdx === -1 ? id : id.slice(0, dotIdx);
         for (const dependency of dependsOn) {
           if (dependency === id) {
             throw new ScopeCliError({
@@ -896,7 +898,9 @@ function buildMissionCreateCommand(): Command {
               action: "Use a different sibling mission ID, or omit --depends-on.",
             });
           }
-          if (!isMissionDotId(dependency) || dependency.split(".")[0] !== project) {
+          const depDot = dependency.indexOf(".");
+          const depProject = depDot === -1 ? dependency : dependency.slice(0, depDot);
+          if (!isMissionDotId(dependency) || depProject !== project) {
             throw new ScopeCliError({
               fact: `Dependency "${dependency}" is not a sibling mission dot-ID in project ${project}.`,
               consequence: "Mission not created.",
@@ -962,8 +966,8 @@ function buildMissionCreateCommand(): Command {
           `  template: ${templateKind}`,
           `  path: ${absPath}`,
         ];
-        if (notesPath) {
-          humanLines.push(`  notes: ${notesPath} (template: ${notesRendered?.resolvedFrom})`);
+        if (notesPath && notesRendered) {
+          humanLines.push(`  notes: ${notesPath} (template: ${notesRendered.resolvedFrom})`);
         }
         if (capabilityDeltaPath) humanLines.push(`  capability delta: ${capabilityDeltaPath}`);
         if (notesRendered?.resolvedFrom === "legacy-env") {

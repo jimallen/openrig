@@ -176,7 +176,7 @@ function registerPermissionCommands(cmd: Command): void {
           for (const c of custom) {
             console.log("invalid" in c
               ? `  ${c.site.padEnd(28)} ${formatRef(c.ref)} — INVALID: ${c.invalid}`
-              : `  ${c.site.padEnd(28)} ${c.ref} → ${c.resolvedTarget} (surface=${c.surface ?? "?"}, launch_posture=${c.launchPosture}, content_resolved=${String(c.contentResolved)})`);
+              : `  ${c.site.padEnd(28)} ${c.ref} → ${c.resolvedTarget ?? "unresolved"} (surface=${c.surface ?? "?"}, launch_posture=${c.launchPosture}, content_resolved=${String(c.contentResolved)})`);
           }
         }
         if (specError) console.error(specError);

@@ -102,7 +102,9 @@ Examples:
         return;
       }
 
-      console.log(`Env: ${res.data["kind"] as string | undefined} (${res.data["projectName"] as string | undefined})`);
+      const kind = typeof res.data["kind"] === "string" ? res.data["kind"] : "unknown";
+      const projectName = typeof res.data["projectName"] === "string" ? res.data["projectName"] : "unknown";
+      console.log(`Env: ${kind} (${projectName})`);
       const services = receipt["services"] as { name: string; status: string; health?: string | null }[];
       if (services) {
         for (const svc of services) {

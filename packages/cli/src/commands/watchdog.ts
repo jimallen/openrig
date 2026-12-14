@@ -178,13 +178,18 @@ export function watchdogCommand(depsOverride?: WatchdogDeps): Command {
           return;
         }
       } else {
+        if (thresholdBytes === undefined) {
+          console.error("Context threshold requires --threshold-bytes or --threshold-mb when --spec is omitted");
+          process.exitCode = 1;
+          return;
+        }
         specYaml = [
           "policy: context-usage-threshold",
           "target:",
           `  session: ${JSON.stringify(opts.targetSession)}`,
           ...(opts.message ? [`message: ${JSON.stringify(opts.message)}`] : []),
           "context:",
-          `  threshold_bytes: ${thresholdBytes}`,
+          `  threshold_bytes: ${String(thresholdBytes)}`,
           ...(watchedFilePath ? [`  watched_file: ${JSON.stringify(watchedFilePath)}`] : []),
           ...(opts.requiresJob ? [`  requires: ${JSON.stringify(opts.requiresJob)}`] : []),
           "",

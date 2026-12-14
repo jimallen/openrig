@@ -269,7 +269,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         // bound, with the same parseInt and range as the daemon.port config key,
         // so every --port value that starts a daemon today still does.
         if (Number.isNaN(effectivePort) || effectivePort < 0 || effectivePort > 65535) {
-          throw new Error(`Invalid --port: must be an integer in [0, 65535], got "${opts.port}"`);
+          throw new Error(`Invalid --port: must be an integer in [0, 65535], got "${opts.port ?? String(effectivePort)}"`);
         }
         // Distinguish user-explicit from default-fallback so the daemon
         // takes its default bind (since workspaces-06u5: this host's
@@ -302,7 +302,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         }
         if (!preflightResult.ready) {
           for (const check of preflightResult.checks.filter((c) => !c.ok)) {
-            console.error(`✗ ${check.name}: ${check.error}`);
+            console.error(`✗ ${check.name}: ${check.error ?? "unknown error"}`);
             if (check.reason) console.error(`  Why: ${check.reason}`);
             if (check.fix) console.error(`  Fix: ${check.fix}`);
           }
@@ -357,7 +357,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           const baseUrl = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${String(state.port)}`;
           const result = await waitForKernelReady(baseUrl, timeoutMs);
           if (result.ok) {
-            console.log(`Kernel ${result.kernelState}; variant=${result.variant ?? "(none)"}`);
+            console.log(`Kernel ${result.kernelState ?? "unknown"}; variant=${result.variant ?? "(none)"}`);
           } else {
             // Honest 3-part error per banked discipline.
             console.error(
@@ -470,7 +470,8 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
               : status.reason === "event-loop-starved"
                 ? "event-loop starved"
                 : "healthz failed";
-            console.log(`Daemon running on port ${status.port}${pidSuffix} — process present but UNHEALTHY: ${cause}`);
+            const portLabel = status.port !== undefined ? ` on port ${String(status.port)}` : "";
+            console.log(`Daemon running${portLabel}${pidSuffix} — process present but UNHEALTHY: ${cause}`);
             if (status.schema) {
               console.log(`  schema: ${status.schema.version ?? "none"} (${String(status.schema.appliedCount)} applied)`);
             }
@@ -485,7 +486,8 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
               ? "  Recovery: report this to the operator, with what you saw above; a seat does not restart the daemon."
               : "  Recovery: restart the daemon only (`rig daemon stop && rig daemon start`, from a shell outside any seat) — this preserves the seats' hc terminals.");
           } else {
-            console.log(`Daemon running on port ${status.port}${pidSuffix}`);
+            const portLabel = status.port !== undefined ? ` on port ${String(status.port)}` : "";
+            console.log(`Daemon running${portLabel}${pidSuffix}`);
             if (status.schema) {
               console.log(`  schema: ${status.schema.version ?? "none"} (${String(status.schema.appliedCount)} applied)`);
             }

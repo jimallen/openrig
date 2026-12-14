@@ -455,10 +455,11 @@ async function buildHcCoreCheck(deps: DoctorDeps): Promise<DoctorCheck> {
       : instance.kind === "unreadable" ? notThisInstanceCore(instance, "")
       : outcome.coreId !== undefined ? notThisInstanceCore(instance, outcome.coreId)
       : null;
+    const hcVersion = core.version ?? "unknown";
     if (!notMine && instance?.kind === "id" && outcome.kind === "hello" && outcome.coreId === undefined) {
       return {
         name: "hc_core", status: "fail",
-        message: `hc core ${core.version} does not report its id, but this instance's state dir names core ${instance.id}; the daemon refuses it and does not start.`,
+        message: `hc core ${hcVersion} does not report its id, but this instance's state dir names core ${instance.id}; the daemon refuses it and does not start.`,
         reason: `This instance's core.json (${instance.file}) names core ${instance.id}. An hc that sends its id keeps sending it, so a core at this socket that sends none is taken for another core (core_changed).`,
         fix: "Have the operator stop the core that is there, or run the daemon with the HOME that core was started with; then rerun 'rig doctor'. A seat does neither: it reports this to the operator.",
       };
@@ -472,8 +473,8 @@ async function buildHcCoreCheck(deps: DoctorDeps): Promise<DoctorCheck> {
       };
     }
     return core.warning
-      ? { name: "hc_core", status: "warn", message: `hc core ${core.version} (untested), protocol generation ${String(HC_GENERATION)}.`, reason: core.warning }
-      : { name: "hc_core", status: "pass", message: `hc core ${core.version}, protocol generation ${String(HC_GENERATION)}.` };
+      ? { name: "hc_core", status: "warn", message: `hc core ${hcVersion} (untested), protocol generation ${String(HC_GENERATION)}.`, reason: core.warning }
+      : { name: "hc_core", status: "pass", message: `hc core ${hcVersion}, protocol generation ${String(HC_GENERATION)}.` };
   }
   if (core.code === "no_core") {
     return { name: "hc_core", status: "pass", message: "No hc core running; one starts with the first seat.", reason: core.detail ?? undefined };
@@ -602,7 +603,7 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
   return {
     name,
     status: "warn",
-    message: `Rig '${rigName}': ${result.message}`,
+    message: `Rig '${rigName}': ${result.message ?? "topology differs from spec"}`,
     reason: "A bundle export copies the SPEC verbatim, so this rig would export smaller than it runs.",
     fix: "Reconcile the spec with the running topology, then re-run this check to verify the write-back.",
   };

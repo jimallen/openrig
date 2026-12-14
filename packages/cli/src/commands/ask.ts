@@ -133,9 +133,10 @@ Exit codes:
       const target = opts.wake;
       // execFile throws on a NaN, infinite or fractional timeout, and Node timers run a
       // delay above 2^31-1 ms after 1ms, so validate the milliseconds before any call.
-      const timeoutMs = opts.wakeTimeout ? Math.round(Math.max(1, Number(opts.wakeTimeout)) * 1000) : undefined;
-      if (timeoutMs !== undefined && !(timeoutMs <= MAX_WAKE_TIMEOUT_MS)) {
-        console.error(`--wake-timeout must be a number of seconds from 1 to ${String(Math.floor(MAX_WAKE_TIMEOUT_MS / 1000))}; got '${opts.wakeTimeout}'`);
+      const wakeTimeoutRaw = opts.wakeTimeout;
+      const timeoutMs = wakeTimeoutRaw ? Math.round(Math.max(1, Number(wakeTimeoutRaw)) * 1000) : undefined;
+      if (wakeTimeoutRaw && timeoutMs !== undefined && !(timeoutMs <= MAX_WAKE_TIMEOUT_MS)) {
+        console.error(`--wake-timeout must be a number of seconds from 1 to ${String(Math.floor(MAX_WAKE_TIMEOUT_MS / 1000))}; got '${wakeTimeoutRaw}'`);
         process.exitCode = 1;
         return;
       }

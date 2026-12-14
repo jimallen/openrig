@@ -324,7 +324,7 @@ export function composeAttentionRollup(instances: RenderInstance[]): AttentionRo
       classes.push("stuck");
       const ev = inst.deadline?.evidence;
       reasons.push(
-        `${inst.deadline?.state}${ev?.stepId ? ` at step ${ev.stepId}` : ""}${ev?.ownerSession ? ` (owner ${ev.ownerSession})` : ""}${typeof ev?.overdueBySeconds === "number" ? `, overdue ${humanSeconds(ev.overdueBySeconds)}` : ""}`,
+        `${inst.deadline?.state ?? "stuck"}${ev?.stepId ? ` at step ${ev.stepId}` : ""}${ev?.ownerSession ? ` (owner ${ev.ownerSession})` : ""}${typeof ev?.overdueBySeconds === "number" ? `, overdue ${humanSeconds(ev.overdueBySeconds)}` : ""}`,
       );
     }
     if (inst.status === "waiting") {
@@ -421,7 +421,7 @@ export function renderInstanceShow(
   }
   if (instance.lifecycleBinding?.graphSource) {
     const source = instance.lifecycleBinding.graphSource;
-    lines.push(`  boundary: ${source.mode} · ${source.profileSource ?? source.missionSource ?? "legacy"}`);
+    lines.push(`  boundary: ${source.mode ?? "unknown"} · ${source.profileSource ?? source.missionSource ?? "legacy"}`);
     if (source.profileSource && source.missionSource) lines.push(`  mission override: ${source.missionSource}`);
   }
   for (const step of instance.boundaryObligations ?? []) {
@@ -456,7 +456,7 @@ export function renderInstanceShow(
       lines.push(`  exception obligation: ${q.qitemId} · ▲ DAMAGED: saved ${damaged.join(", ")} not readable JSON. Its owner and state are UNKNOWN, not absent; nothing will act on it until it is repaired or removed.`);
       continue;
     }
-    lines.push(`  exception obligation: ${q.qitemId} · owner=${q.ownerSession} · state=${q.state}`);
+    lines.push(`  exception obligation: ${q.qitemId} · owner=${q.ownerSession ?? "unknown"} · state=${q.state ?? "unknown"}`);
     lines.push(`    evidence: ${q.evidenceRef ?? "UNVERIFIED"} · inspect: ${q.inspectCommand}`);
   }
   if (instance.reconciliation) lines.push(...renderGraphRevision(instance.reconciliation, false));

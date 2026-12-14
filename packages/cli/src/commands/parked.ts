@@ -36,7 +36,8 @@ function verdictWord(parked: boolean | "indeterminate"): string {
 
 function renderSeat(d: SeatDiagnosis): void {
   console.log(`${d.sessionName}: ${verdictWord(d.parked)} — ${d.reason}`);
-  console.log(`  activity: ${d.activity.value}${d.activity.needsInput.count > 0 ? ` (needs-input x${String(d.activity.needsInput.count)}: ${d.activity.needsInput.reason})` : ""} [decided by ${d.activity.decidedBy ?? "nothing — unknown"}; confidence ${d.confidence.activity}]`);
+  const needsInputReason = d.activity.needsInput.reason ? `: ${d.activity.needsInput.reason}` : "";
+  console.log(`  activity: ${d.activity.value}${d.activity.needsInput.count > 0 ? ` (needs-input x${String(d.activity.needsInput.count)}${needsInputReason})` : ""} [decided by ${d.activity.decidedBy ?? "nothing — unknown"}; confidence ${d.confidence.activity}]`);
   console.log(`  obligations: ${String(d.obligations.openCount)} open, ${String(d.obligations.heldCount)} held [${d.obligations.scope}; ${d.obligations.complete ? "complete" : `MAY BE TRUNCATED at ${String(d.obligations.limit)}`}]`);
   for (const item of d.obligations.items.slice(0, 10)) {
     console.log(`    - ${item.state} ${item.qitemId}${item.summary ? ` — ${item.summary}` : ""}`);
@@ -95,7 +96,7 @@ export function parkedCommand(): Command {
       }
       if (!data.ok) {
         if (opts.json && responseStatus === 403) console.log(JSON.stringify(data));
-        else { console.error(`refused: ${data.error}`); printRefusalHint(data); }
+        else { console.error(`refused: ${data.error ?? "unknown error"}`); printRefusalHint(data); }
         process.exitCode = 1;
         return;
       }
