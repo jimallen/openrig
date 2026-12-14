@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
 import { pluginsRoutes } from "../src/routes/plugins.js";
+import { FILE_READ_TRUNCATION_BYTES } from "../src/domain/files/file-read.js";
 
 interface TestEnv {
   root: string;
@@ -265,6 +266,30 @@ describe("GET /api/plugins/:id/files/read (slice 28)", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string };
     expect(body.error).toBe("path_escape");
+  });
+
+  // workspaces-43k2.61 F411 (second site, exec-cos ruling A): a plugin file is read by the owned file-read rule
+  // (domain/files/file-read.ts), the same bytes /files returns: a cut never splits a character, and binary bytes are reported.
+  it("cuts a file over the cap on a character boundary, never decoding half a character", async () => {
+    const euro = String.fromCodePoint(0x20ac); // three UTF-8 bytes
+    makePluginWithFolders(env.openrigPluginsDir, "openrig-core", { readme: "a".repeat(FILE_READ_TRUNCATION_BYTES - 1) + euro });
+    const res = await createApp(env.service).request("/api/plugins/openrig-core/files/read?path=README.md");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { content: string; truncated: boolean; truncatedAtBytes: number | null; totalBytes: number };
+    expect(body.truncated).toBe(true);
+    expect(body.content.includes(String.fromCodePoint(0xfffd))).toBe(false);
+    expect(body.content).toHaveLength(FILE_READ_TRUNCATION_BYTES - 1);
+    expect(body.truncatedAtBytes).toBe(FILE_READ_TRUNCATION_BYTES - 1);
+    expect(body.totalBytes).toBe(FILE_READ_TRUNCATION_BYTES + 2);
+  });
+
+  it("reports a file with a NUL byte as binary, and a text file as not", async () => {
+    const pluginDir = makePluginWithFolders(env.openrigPluginsDir, "openrig-core", { readme: "# docs" });
+    writeFileSync(join(pluginDir, "blob.dat"), Buffer.from([0x61, 0x00, 0x62]));
+    const blob = (await (await createApp(env.service).request("/api/plugins/openrig-core/files/read?path=blob.dat")).json()) as { binary?: boolean };
+    const text = (await (await createApp(env.service).request("/api/plugins/openrig-core/files/read?path=README.md")).json()) as { binary?: boolean };
+    expect(blob.binary).toBe(true);
+    expect(text.binary).toBe(false);
   });
 });
 

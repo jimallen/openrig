@@ -196,6 +196,12 @@ export interface HealthRecord {
   indeterminateReason: string | null;
 }
 
+/** A health record is material (worth a person's attention) when it is above info severity and, if it carries a ceremony, that
+ *  ceremony has been confirmed or cleared: a suspected ceremony still awaiting diagnosis is not (workspaces-43k2.61 F413). */
+export function isMaterialHealthRecord(record: { severity: HealthSeverity; ceremony?: Pick<PassiveCeremony, "stage"> | undefined }): boolean {
+  return record.severity !== "info" && (!record.ceremony || record.ceremony.stage === "confirmed" || record.ceremony.stage === "cleared");
+}
+
 export function adaptQueueTransitionEvidence(
   transition: Pick<QueueTransition, "transitionId" | "qitemId" | "ts" | "state" | "actorSession" | "identityProvenance">,
   sourceOrder: number,

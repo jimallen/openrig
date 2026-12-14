@@ -121,8 +121,7 @@ import { SqliteMigrationBackupAdapter } from "./adapters/sqlite-migration-backup
 import { ALL_MIGRATIONS } from "./db/all-migrations.js";
 import { composeRigRepository } from "./adapters/compose-rig-repository.js";
 import { SessionRegistry } from "./domain/session-registry.js";
-import { isHumanSeatSessionRef, parseSessionName, sessionName, type SessionName } from "./domain/session-name.js";
-import { resolveExternal } from "./domain/gateway/external-admission.js";
+import { sessionName, type SessionName } from "./domain/session-name.js";
 import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { EventBus } from "./domain/event-bus.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "./adapters/sqlite-lifecycle-a-composition.js";
@@ -269,6 +268,7 @@ import { ProcessCensus, censusListerOf } from "./domain/process-census.js";
 import { TranscriptStore } from "./domain/transcript-store.js";
 import { resumeRunningTranscriptCaptures } from "./domain/transcript-capture.js";
 import { findUnmatchedDestination } from "./domain/seat-destination.js";
+import { admitQueueDestination } from "./domain/queue/ports.js";
 import { enumerateSeatNameCandidates } from "./domain/seat-name-resolution.js";
 import { SqliteLocalSeatDirectory } from "./adapters/sqlite-local-seat-directory.js";
 import { composeSessionTransport } from "./adapters/sqlite-session-transport-composition.js";
@@ -640,31 +640,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   } catch (error) {
     console.error("[slow-operation] setDegradedHandler registration failed", error);
   }
-  // PL-004 Phase A revision (R1): topology-backed validateRig.
-  // Reject `<member>@<unknown-rig>` shapes against the rig registry.
-  // Bare ids without `@` are also rejected
-  // (no canonical rig binding).
-  // OPR.0.4.6.MH1 FR-8: this gate is the ARCHETYPE consumer of the shared
-  // parse contract — human-seat classification BEFORE parse, then the
-  // greedy first-@ rig (so "member@rig@x" looks up rig "rig@x", misses,
-  // and rejects with the same unknown_destination_rig as ever — BR-1).
-  const topologyValidateRig = (sessionRef: string): boolean => {
-    const parsed = parseSessionName(sessionRef);
-    // M1 A4b — @external entity-admission (checked BEFORE the human-CLASS bare-admit,
-    // which A2 also makes true for <local>@external): a queue row destinationed to
-    // <local>@external is admitted ONLY if the human is REGISTERED (or it is a literal
-    // scheme address); an unregistered entity is REFUSED (the 4b site carries the
-    // entity-level teaching via externalAdmissionTeaching). Admission is the gateway's
-    // job, never the classifier's (arch 8cd30094).
-    if (parsed.kind === "external") {
-      const reg = loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles);
-      const entities = reg.ok ? reg.entities.map((e) => ({ entityId: e.entityId, address: e.address })) : [];
-      return resolveExternal(parsed.local, entities).kind !== "unregistered";
-    }
-    if (isHumanSeatSessionRef(sessionRef)) return true;
-    if (parsed.kind !== "canonical") return false;
-    return rigRepo.findRigsByName(parsed.rig).length > 0;
-  };
+  // PL-004 Phase A revision (R1): queue destination admission is the queue's rule (domain/queue/queue-destination-admission.ts,
+  // workspaces-43k2.61 F414); the root wires only its ports: the human registry and the rig registry's names.
+  const topologyValidateRig = (sessionRef: string): boolean => admitQueueDestination(sessionRef, {
+    loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
+    rigNamed: (name) => rigRepo.findRigsByName(name).length > 0,
+  });
   // Seat absence in positively known local topology is advice, never admission authority. Keep every typed destination intact,
   // including adopted aliases. The decision is the domain's (domain/seat-destination.ts); this only wires its port.
   const topologyDestinationAdvisory = (sessionRef: string) => findUnmatchedDestination(sessionRef, new SqliteLocalSeatDirectory(db, rigRepo));

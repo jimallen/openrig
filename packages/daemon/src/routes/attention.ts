@@ -7,6 +7,7 @@ import type { AttentionRead, AttentionItem } from "../attention-surface.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
 import { isHumanAttention } from "../domain/queue-repository.js";
 import type { HealthSourceCoverage } from "../domain/health/health-detectors.js";
+import { isMaterialHealthRecord } from "../domain/health/health-projection.js";
 import { insideProject, projectMission, type ProjectRead } from "../domain/workspace/project-read.js";
 import { listProjectsFromContext } from "./project-read-http.js";
 import { readMissionReadiness } from "../domain/proof/judgments.js";
@@ -167,7 +168,7 @@ export function attentionRoutes(): Hono {
       if (!service) throw new Error("Health projection unavailable");
       // Canonical episodes supply status and observation time, including retained
       // clears. No liveness stream, inferred transition or new retention store.
-      const records = service.records().filter(r => r.severity !== "info" && (!r.ceremony || r.ceremony.stage === "confirmed" || r.ceremony.stage === "cleared"));
+      const records = service.records().filter(isMaterialHealthRecord);
       const coverage = service.coverage();
       const unavailableSource = coverage.some(s => s.status === "unavailable");
       // A "notice" row (assessed, nothing missing) is neither unavailable nor partial: it never reaches this list.

@@ -288,6 +288,13 @@ export interface JudgeInput {
   subject?: Judgment["subject"]; expectedEvidence?: Evidence[]; reason: string; expectedRevision: string;
   expectedPrevious: string | null; operationId?: string; replace?: boolean;
 }
+
+/** A proof scope is a slice when its directory sits in a `slices` folder; any other resolved scope is a mission (workspaces-43k2.61
+ *  F406: the one owner of the predicate; the proof read route and recordJudgment both ask it). */
+export function isSliceScope(scopeDir: string): boolean {
+  return path.basename(path.dirname(scopeDir)) === "slices";
+}
+
 /**
  * Records a verifiable proof judgment for a slice item into the judgments ledger.
  *
@@ -302,7 +309,7 @@ export interface JudgeInput {
  *  manifest would be an ANCESTOR, i.e. another project (CWE-22). */
 export function recordJudgment(missionsRoot: string, input: JudgeInput, actor: string, provenance: string, projectRoot: string | undefined, io: ProofWriteFs): { judgment: Judgment; readiness: ScopeReadiness; replayed: boolean } {
   const dir = resolveProofScope(missionsRoot, input.scope, io), root = projectRoot ? contained(projectRoot, dir, io) && path.resolve(projectRoot) : workspaceOf(dir, io);
-  if (path.basename(path.dirname(dir)) !== "slices") throw new JudgmentError("slice_required", "Item judgments belong to a slice; higher outcome judgments remain workflow decisions");
+  if (!isSliceScope(dir)) throw new JudgmentError("slice_required", "Item judgments belong to a slice; higher outcome judgments remain workflow decisions");
   if (!io.isDirectory(dir)) throw new JudgmentError("scope_missing", "Select a slice directory");
   const current = readSliceReadiness(dir, io, defaultPolicyRead, projectRoot);
   if (!current.policy) throw new JudgmentError("policy_required", "Author proofPolicy.judges at the slice, mission or project before judging");

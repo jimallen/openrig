@@ -55,8 +55,7 @@ import {
   type ProtectedPathsInput,
 } from "../domain/files/path-safety.js";
 import { isFileIo, type FileIo } from "../domain/files/files-ports.js";
-import { sha256Hex } from "../domain/files/file-write-service.js";
-import { FILE_READ_TRUNCATION_BYTES } from "./files.js";
+import { readAllowedFile } from "../domain/files/file-read.js";
 import { isVendor } from "../domain/runtime.js";
 
 type ContextGetter = (key: string) => unknown;
@@ -201,10 +200,10 @@ export function pluginsRoutes(): Hono {
   });
 
   // Slice 28 — GET /:id/files/read?path=<rel>
-  // Reads a file inside the plugin's source folder. Same truncation cap
-  // semantics as /api/files/read (FILE_READ_TRUNCATION_BYTES; hash over
-  // full content for honest edit-conflict semantics — but plugin folders
-  // are read-only at v0 so the hash is informational only).
+  // Reads a file inside the plugin's source folder through the owned read rule
+  // that /api/files/read uses (hash over full content for honest edit-conflict
+  // semantics — but plugin folders are read-only at v0 so the hash is
+  // informational only).
   router.get("/:id/files/read", (c) => {
     const service = getService(c);
     if (!service) return c.json({ error: "plugin_discovery_unavailable" }, 503);
@@ -215,24 +214,22 @@ export function pluginsRoutes(): Hono {
     if (!relativePath) return c.json({ error: "path_required" }, 400);
     try {
       const allowlist = pluginRootAllowlist(detail.entry.path);
-      const resolved = new PathSafety(allowlist, fileIoOf(c).reader, protectedPathsOf(c)).resolveFile("plugin", relativePath);
-      const stat = fs.statSync(resolved);
-      const fullContent = fs.readFileSync(resolved);
-      const truncated = stat.size > FILE_READ_TRUNCATION_BYTES;
-      const returnedContent = truncated
-        ? fullContent.subarray(0, FILE_READ_TRUNCATION_BYTES)
-        : fullContent;
+      // The owned read rule (domain/files/file-read.ts), the same bytes /files returns: the cut never splits a character, and
+      // binary bytes are reported (workspaces-43k2.61 F411, second site).
+      const reader = fileIoOf(c).reader;
+      const read = readAllowedFile(new PathSafety(allowlist, reader, protectedPathsOf(c)), reader, "plugin", relativePath);
       return c.json({
         pluginId: id,
         path: relativePath,
-        absolutePath: resolved,
-        content: returnedContent.toString("utf-8"),
-        mtime: stat.mtime.toISOString(),
-        contentHash: sha256Hex(fullContent),
-        size: stat.size,
-        truncated,
-        truncatedAtBytes: truncated ? FILE_READ_TRUNCATION_BYTES : null,
-        totalBytes: stat.size,
+        absolutePath: read.absolutePath,
+        content: read.content,
+        binary: read.binary,
+        mtime: read.mtime,
+        contentHash: read.contentHash,
+        size: read.size,
+        truncated: read.truncated,
+        truncatedAtBytes: read.truncatedAtBytes,
+        totalBytes: read.totalBytes,
       });
     } catch (err) {
       if (err instanceof FilePathSafetyError) return pathSafetyErrorResponse(c, err);

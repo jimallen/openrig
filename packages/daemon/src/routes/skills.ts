@@ -31,8 +31,7 @@ import {
   type ProtectedPathsInput,
 } from "../domain/files/path-safety.js";
 import { isFileIo, type FileIo } from "../domain/files/files-ports.js";
-import { sha256Hex } from "../domain/files/file-write-service.js";
-import { FILE_READ_TRUNCATION_BYTES } from "./files.js";
+import { readAllowedFile } from "../domain/files/file-read.js";
 
 type ContextGetter = (key: string) => unknown;
 
@@ -142,24 +141,22 @@ export function skillsRoutes(): Hono {
     if (!relativePath) return c.json({ error: "path_required" }, 400);
     try {
       const allowlist = skillRootAllowlist(skill.absolutePath);
-      const resolved = new PathSafety(allowlist, fileIoOf(c).reader, protectedPathsOf(c)).resolveFile("skill", relativePath);
-      const stat = fs.statSync(resolved);
-      const fullContent = fs.readFileSync(resolved);
-      const truncated = stat.size > FILE_READ_TRUNCATION_BYTES;
-      const returnedContent = truncated
-        ? fullContent.subarray(0, FILE_READ_TRUNCATION_BYTES)
-        : fullContent;
+      // The owned read rule (domain/files/file-read.ts), the same bytes /files returns: the cut never splits a character, and
+      // binary bytes are reported (workspaces-43k2.61 F411).
+      const reader = fileIoOf(c).reader;
+      const read = readAllowedFile(new PathSafety(allowlist, reader, protectedPathsOf(c)), reader, "skill", relativePath);
       return c.json({
         skillId: id,
         path: relativePath,
-        absolutePath: resolved,
-        content: returnedContent.toString("utf-8"),
-        mtime: stat.mtime.toISOString(),
-        contentHash: sha256Hex(fullContent),
-        size: stat.size,
-        truncated,
-        truncatedAtBytes: truncated ? FILE_READ_TRUNCATION_BYTES : null,
-        totalBytes: stat.size,
+        absolutePath: read.absolutePath,
+        content: read.content,
+        binary: read.binary,
+        mtime: read.mtime,
+        contentHash: read.contentHash,
+        size: read.size,
+        truncated: read.truncated,
+        truncatedAtBytes: read.truncatedAtBytes,
+        totalBytes: read.totalBytes,
       });
     } catch (err) {
       if (err instanceof FilePathSafetyError) return pathSafetyErrorResponse(c, err);

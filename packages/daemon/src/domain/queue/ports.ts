@@ -24,3 +24,5 @@ export { LADDER_ATTEMPT_PREFIX, LADDER_EXHAUSTED_PREFIX, LADDER_RUNG_PREFIX } fr
 export { armQueueWait, backOffQueueWait, evaluateQueueWait, refreshQueueWaits, retargetQueueWait } from "./queue-wait-backoff.js";
 export { USAGE_LIMIT_BLOCKER_TAG } from "./queue-wake-repository.js";
 export type { ParkWakeStatus, QueueWakes } from "./queue-wake-repository.js";
+export { admitQueueDestination } from "./queue-destination-admission.js";
+export type { QueueDestinationAdmissionPorts } from "./queue-destination-admission.js";

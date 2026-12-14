@@ -23,9 +23,9 @@ import type { Hono, Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { RigModeStore } from "../domain/rig-mode/rig-mode-store.js";
 import { decideScopeQualifier, type ScopeQualifierDecision } from "../domain/rig-mode/ports.js";
+import { bindingLookupTarget, bindingWriteTarget, effectiveBinding, type BindingTarget } from "../domain/rig-mode/binding-target.js";
 import {
   OPERATOR_CONTEXT_SCOPES,
-  SCOPE_SPECIFICITY,
   effectiveOperatorContextModeView,
   operatorContextModeBindingView,
 } from "../domain/rig-mode/rig-mode-types.js";
@@ -44,6 +44,13 @@ function scopeQualifierRefusal(decision: Extract<ScopeQualifierDecision, { ok: f
     case "qualifier_required":
       return { error: decision.code, hint: `Scope ${decision.scope} requires a qualifier (rig/project/qitem ID or project/mission[/slice-id]).` };
   }
+}
+
+/** Maps the rig-mode context's binding-target refusal (domain/rig-mode/binding-target.ts) to its HTTP answer. */
+function bindingTargetRefusal(c: Context, target: Extract<BindingTarget, { ok: false }>): Response {
+  return target.code === "operating_posture_unavailable"
+    ? c.json({ error: target.code }, 503)
+    : c.json({ error: target.code, hint: target.hint }, 400);
 }
 
 function getStore(c: Context): RigModeStore | null {
@@ -88,9 +95,7 @@ export function rigModeRoutes(): Hono {
     let resolved;
     try {
       // Keep pre-existing ergonomic bindings addressed by raw names readable.
-      const raw = store.resolveEffective(input);
-      const canonical = store.resolveEffective(operatingPosture.context ?? input);
-      resolved = !raw || (canonical && SCOPE_SPECIFICITY[canonical.resolvedScope] > SCOPE_SPECIFICITY[raw.resolvedScope]) ? canonical : raw;
+      resolved = effectiveBinding(store.resolveEffective(input), store.resolveEffective(operatingPosture.context ?? input));
     }
     catch { return c.json({ effective: null, posture: "unknown_posture", operatingPosture }); }
     // Q6 — null = unknown_posture; do NOT silently default. Surface to caller.
@@ -111,14 +116,10 @@ export function rigModeRoutes(): Hono {
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
     const parsed = decideScopeQualifier(c.req.param("scope"), c.req.param("qualifier"));
     if (!parsed.ok) return c.json(scopeQualifierRefusal(parsed), 400);
-    let binding = store.getBinding(parsed.scope, parsed.qualifier);
-    if (!binding) {
-      const service = c.get("operatingPosture");
-      if (service) {
-        try { binding = store.getBinding(parsed.scope, service.target(parsed.scope, parsed.qualifier)); }
-        catch (error) { return c.json({ error: "scope_unresolved", hint: String(error) }, 400); }
-      }
-    }
+    const literal = store.getBinding(parsed.scope, parsed.qualifier);
+    const target = bindingLookupTarget(parsed.scope, parsed.qualifier, Boolean(literal), c.get("operatingPosture") ?? undefined);
+    if (!target.ok) return bindingTargetRefusal(c, target);
+    const binding = literal ?? store.getBinding(parsed.scope, target.qualifier);
     if (!binding) return c.json({ error: "not_found" }, 404);
     return c.json({ binding: operatorContextModeBindingView(binding) });
   });
@@ -143,14 +144,9 @@ export function rigModeRoutes(): Hono {
         hint: "PUT body must be { mode: <supported mode>, record: <10-field OperatorContextModeRecord> }.",
       }, 400);
     }
-    let qualifier = parsed.qualifier;
-    if (mode === "human-led" || mode === "delegated") {
-      const service = c.get("operatingPosture");
-      if (!service) return c.json({ error: "operating_posture_unavailable" }, 503);
-      try { qualifier = service.target(parsed.scope, qualifier); }
-      catch (error) { return c.json({ error: "scope_unresolved", hint: String(error) }, 400); }
-    }
-    const result = store.setBinding(parsed.scope, qualifier, mode, record);
+    const target = bindingWriteTarget(mode, parsed.scope, parsed.qualifier, c.get("operatingPosture") ?? undefined);
+    if (!target.ok) return bindingTargetRefusal(c, target);
+    const result = store.setBinding(parsed.scope, target.qualifier, mode, record);
     if (!result.ok) {
       return c.json({ error: "validation_failed", errors: result.errors }, 400);
     }
@@ -163,15 +159,9 @@ export function rigModeRoutes(): Hono {
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
     const parsed = decideScopeQualifier(c.req.param("scope"), c.req.param("qualifier"));
     if (!parsed.ok) return c.json(scopeQualifierRefusal(parsed), 400);
-    let qualifier = parsed.qualifier;
-    if (!store.getBinding(parsed.scope, qualifier)) {
-      const service = c.get("operatingPosture");
-      if (service) {
-        try { qualifier = service.target(parsed.scope, qualifier); }
-        catch (error) { return c.json({ error: "scope_unresolved", hint: String(error) }, 400); }
-      }
-    }
-    const removed = store.deleteBinding(parsed.scope, qualifier);
+    const target = bindingLookupTarget(parsed.scope, parsed.qualifier, Boolean(store.getBinding(parsed.scope, parsed.qualifier)), c.get("operatingPosture") ?? undefined);
+    if (!target.ok) return bindingTargetRefusal(c, target);
+    const removed = store.deleteBinding(parsed.scope, target.qualifier);
     return c.json({ removed });
   });
 

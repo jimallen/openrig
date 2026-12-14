@@ -1,10 +1,9 @@
 import { Hono, type Context } from "hono";
 import { proofSourceObservation } from "../domain/proof/source-watch.js";
 import { selectProofTarget } from "../domain/proof/ports.js";
-import * as path from "node:path";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { EventBus } from "../domain/event-bus.js";
-import { JudgmentError, evidenceAt, readSliceReadiness, readMissionReadiness, readProjectReadiness, recordJudgment, resolveProofScope, resolveProjectRoot, type JudgeInput } from "../domain/proof/judgments.js";
+import { JudgmentError, evidenceAt, isSliceScope, readSliceReadiness, readMissionReadiness, readProjectReadiness, recordJudgment, resolveProofScope, resolveProjectRoot, type JudgeInput } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { projectByIdFromContext } from "./project-read-http.js";
@@ -68,7 +67,7 @@ export function proofRoutes(): Hono {
     const bound = project?.root;
     if (!scope) return c.json({ ...readProjectReadiness(root, nodeProofFs, undefined, bound), ...common });
     const dir = resolveProofScope(root, scope, nodeProofFs);
-    if (path.basename(path.dirname(dir)) !== "slices") return c.json({ ...readMissionReadiness(dir, nodeProofFs, undefined, bound), ...common });
+    if (!isSliceScope(dir)) return c.json({ ...readMissionReadiness(dir, nodeProofFs, undefined, bound), ...common });
     const refs = c.req.queries("evidence") ?? [];
     // A catalog project prepares against its own root; an unqualified read uses the owning project root (#394).
     let preparedRoot = evidenceRoot;

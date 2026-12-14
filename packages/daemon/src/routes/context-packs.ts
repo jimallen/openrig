@@ -25,6 +25,7 @@ import { parseManifest } from "../domain/context-packs/manifest-parser.js";
 import { composeNamedProfile, composeProfile, ProfileComposeError, type ComposeInput } from "../domain/context-packs/profile-composer.js";
 import { isSeatRecapAddress, makeProfileReadFile, sourceKindForAddress, SourceResolutionError, type ProfileSourceRoots, type SourceReadRecord } from "../domain/context-packs/profile-source-resolver.js";
 import { AddressResolutionError, parseAddress, resolveAddress } from "../domain/markdown-address.js";
+import { resolveLibraryAddress } from "../domain/context-packs/library-address.js";
 import { composeDefaultWorkContext, decideLegacyWorkspace, decideMissionWalk, decideSeatContext, decideWorkContextRequest, interpretProjectInstall, selectContextProfile, type WorkPieceMeta } from "../domain/context-packs/ports.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { isVendor } from "../domain/runtime.js";
@@ -264,37 +265,18 @@ export function contextPacksRoutes(): Hono {
       return c.json({ error: "invalid_address", message: (err as Error).message }, 400);
     }
 
-    // Longest-prefix pack match: pack refs and file paths share '/', so the
-    // library index decides the split — never a guess. BORROWED INVARIANT,
-    // named here because this loop's correctness rests on it (r1 4c rec): the
-    // scanner does NOT recurse into a pack directory, so no pack ref can be a
-    // segment-boundary prefix of another and this loop matches AT MOST ONE
-    // pack. If sub-pack indexing is ever added, this split becomes ambiguous —
-    // the no-nested-packs pin in context-pack-address-route.test.ts goes red
-    // there so the change cannot land silently.
-    const entries = lib.list();
-    const segments = parsed.ref.split("/");
-    let entry: ContextPackEntry | undefined;
-    let filePath = "";
-    for (let cut = segments.length - 1; cut >= 1; cut--) {
-      const candidateRef = segments.slice(0, cut).join("/");
-      const found = entries.find((e) => e.relativePath === candidateRef);
-      if (found) {
-        entry = found;
-        filePath = segments.slice(cut).join("/");
-        break;
-      }
-    }
-    if (!entry) {
+    // The pack/file split is the library's rule (domain/context-packs/library-address.ts); this maps its outcome.
+    const split = resolveLibraryAddress(lib.list(), parsed.ref);
+    if (split.kind === "pack_not_found") {
       return c.json({ error: "pack_not_found", message: `no library pack matches any prefix of '${parsed.ref}' — run 'rig context list' for the available refs` }, 404);
     }
-    if (filePath.length === 0) {
-      return c.json({ error: "missing_file_path", message: `'${parsed.ref}' names pack '${entry.relativePath}' but no file within it — the addressable unit is the file: <pack-ref>/<file>[#...]` }, 400);
+    if (split.kind === "missing_file_path") {
+      return c.json({ error: "missing_file_path", message: `'${parsed.ref}' names pack '${split.entry.relativePath}' but no file within it — the addressable unit is the file: <pack-ref>/<file>[#...]` }, 400);
     }
-    const declared = entry.files.find((f) => f.path === filePath);
-    if (!declared) {
-      return c.json({ error: "file_not_in_pack", message: `pack '${entry.relativePath}' declares no file '${filePath}' — declared: ${entry.files.map((f) => f.path).join(", ")}` }, 404);
+    if (split.kind === "file_not_in_pack") {
+      return c.json({ error: "file_not_in_pack", message: `pack '${split.entry.relativePath}' declares no file '${split.filePath}' — declared: ${split.entry.files.map((f) => f.path).join(", ")}` }, 404);
     }
+    const { entry, filePath } = split;
     let fileText: string;
     try {
       fileText = lib.readPackFileText(lib.resolveFileWithinPack(entry, filePath));

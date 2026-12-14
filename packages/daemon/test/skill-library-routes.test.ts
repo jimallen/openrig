@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { SkillLibraryDiscoveryService } from "../src/domain/skill/skill-library-discovery.js";
 import { nodeSkillLibraryFiles } from "../src/adapters/node-skill-library-files.js";
 import { skillsRoutes } from "../src/routes/skills.js";
+import { FILE_READ_TRUNCATION_BYTES } from "../src/domain/files/file-read.js";
 
 interface TestEnv {
   root: string;
@@ -311,5 +312,31 @@ describe("GET /api/skills/:id/files/read (slice 28)", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string };
     expect(body.error).toBe("path_escape");
+  });
+
+  // workspaces-43k2.61 F411: a skill file is read by the owned file-read rule (domain/files/file-read.ts), the same bytes /files
+  // returns: a cut never splits a character, and binary bytes are reported, not decoded as text.
+  it("cuts a file over the cap on a character boundary, never decoding half a character", async () => {
+    const euro = String.fromCodePoint(0x20ac); // three UTF-8 bytes
+    makeSkill(env.sharedSkillsDir, "core/openrig-user", [{ name: "SKILL.md", content: "# body" }, { name: "big.md", content: "a".repeat(FILE_READ_TRUNCATION_BYTES - 1) + euro }]);
+    const id = "openrig-managed:core/openrig-user";
+    const res = await createApp(env.service).request(`/api/skills/${encodeURIComponent(id)}/files/read?path=big.md`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { content: string; truncated: boolean; truncatedAtBytes: number | null; totalBytes: number };
+    expect(body.truncated).toBe(true);
+    expect(body.content.includes(String.fromCodePoint(0xfffd))).toBe(false);
+    expect(body.content).toHaveLength(FILE_READ_TRUNCATION_BYTES - 1);
+    expect(body.truncatedAtBytes).toBe(FILE_READ_TRUNCATION_BYTES - 1);
+    expect(body.totalBytes).toBe(FILE_READ_TRUNCATION_BYTES + 2);
+  });
+
+  it("reports a file with a NUL byte as binary, and a text file as not", async () => {
+    makeSkill(env.sharedSkillsDir, "core/openrig-user", [{ name: "SKILL.md", content: "# body" }]);
+    writeFileSync(join(env.sharedSkillsDir, "core/openrig-user/blob.dat"), Buffer.from([0x61, 0x00, 0x62]));
+    const id = "openrig-managed:core/openrig-user";
+    const blob = (await (await createApp(env.service).request(`/api/skills/${encodeURIComponent(id)}/files/read?path=blob.dat`)).json()) as { binary?: boolean };
+    const text = (await (await createApp(env.service).request(`/api/skills/${encodeURIComponent(id)}/files/read?path=SKILL.md`)).json()) as { binary?: boolean };
+    expect(blob.binary).toBe(true);
+    expect(text.binary).toBe(false);
   });
 });
