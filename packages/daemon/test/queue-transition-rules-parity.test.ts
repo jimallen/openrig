@@ -8,7 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { qitemId } from "../src/domain/qitem-id.js";
-import { BOOKKEEPING_ACTORS, isMeaningfulStep, isReturnToPending, type TransitionStep } from "../src/domain/queue/queue-waiting.js";
+import { BOOKKEEPING_ACTORS, CLAIM_ADOPTED_NOTE_PREFIX, CLAIM_TRANSITION_NOTE, isClaimStep, isMeaningfulStep, isReturnToPending, type TransitionStep } from "../src/domain/queue/queue-waiting.js";
 
 const STATES = ["pending", "blocked", "in-progress"];
 const ACTORS = ["owner@rig", BOOKKEEPING_ACTORS[2]!];
@@ -68,5 +68,28 @@ describe("workspaces-m0u9: the adapter's transition queries answer the domain's 
     const transitions = sqliteQueuePorts(db).transitions;
     const mismatches = expected.filter((e) => (transitions.lastReturnToPendingOf(qitemId(e.id))?.text ?? null) !== e.returned);
     expect(mismatches).toEqual([]);
+  });
+
+  it("isClaimTransition matches the domain isClaimStep predicate across claim, adopted-claim, and progress notes", () => {
+    const transitions = sqliteQueuePorts(db).transitions;
+    const insert = db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, ?, ?, ?)");
+    const id = qitemId("qitem-claim-parity");
+    const steps: { state: string; previousState: string | null; note: string | null }[] = [
+      { state: "pending", previousState: null, note: "created" },
+      { state: "in-progress", previousState: "pending", note: CLAIM_TRANSITION_NOTE },
+      { state: "in-progress", previousState: "in-progress", note: CLAIM_TRANSITION_NOTE },
+      { state: "in-progress", previousState: "in-progress", note: "working on review" },
+      { state: "blocked", previousState: "in-progress", note: "waiting" },
+      { state: "in-progress", previousState: "blocked", note: `${CLAIM_ADOPTED_NOTE_PREFIX}prior-seat` },
+      { state: "in-progress", previousState: "in-progress", note: `${CLAIM_ADOPTED_NOTE_PREFIX}prior-seat` },
+    ];
+    for (let i = 0; i < steps.length; i += 1) {
+      const s = steps[i]!;
+      const ts = `2026-11-27T00:0${String(i)}:00.000Z`;
+      const rowId = Number(insert.run(id, ts, s.state, "owner@rig", s.note).lastInsertRowid);
+      expect(transitions.isClaimTransition(id, rowId), `step ${String(i)} (${s.state}, ${String(s.note)})`)
+        .toBe(isClaimStep({ actorSession: "owner@rig", state: s.state, previousState: s.previousState, transitionNote: s.note }));
+    }
+    expect(transitions.isClaimTransition(id, 999_999)).toBe(false);
   });
 });

@@ -8,7 +8,7 @@ import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQ
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, isUnconfirmedHcSend, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
-import { derivePickup, type PickupReceipt, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus, deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides, readWaitingView, type WaitingView, type WaitingActivityReader, renderQueueFallbackNudge, renderQueueHandoffNudge, USAGE_LIMIT_BLOCKER_TAG, type QueueWakes, type ParkWakeStatus, armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState, type FallbackActor } from "./queue/ports.js";
+import { CLAIM_ADOPTED_NOTE_PREFIX, CLAIM_TRANSITION_NOTE, derivePickup, type PickupReceipt, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus, deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides, readWaitingView, type WaitingView, type WaitingActivityReader, renderQueueFallbackNudge, renderQueueHandoffNudge, USAGE_LIMIT_BLOCKER_TAG, type QueueWakes, type ParkWakeStatus, armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState, type FallbackActor } from "./queue/ports.js";
 import { isQueueWait } from "./watchdog-due.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import type { NodeId } from "./node-id.js";
@@ -2658,7 +2658,7 @@ export class QueueRepository {
         qitemId: input.qitemId,
         state: "in-progress",
         actorSession: input.destinationSession,
-        transitionNote: adoption.adopted ? `claimed; adopted-from-node:${adoption.priorLabel}` : "claimed",
+        transitionNote: adoption.adopted ? `${CLAIM_ADOPTED_NOTE_PREFIX}${adoption.priorLabel}` : CLAIM_TRANSITION_NOTE,
         // Preserve the former gate as an audit pointer without marking a closure
         // or changing the note execution-view uses to exclude claim activity.
         closureTarget: qitem.state === "blocked" ? qitem.blockedOn ?? undefined : undefined,
@@ -3650,10 +3650,10 @@ export class QueueRepository {
   }
 
 
-  getById(qitemId: QitemId): QueueItem | null {
+  getById(qitemId: QitemId, now?: Date): QueueItem | null {
     const row = this.items.itemById(qitemId);
     if (!row) return null;
-    const item = this.rowToItem(row);
+    const item = this.rowToItem(row, true, "refuse", undefined, now);
     // OPR.0.5.6.14 — the row FACE answers "did it reach them" in one read for
     // gateway-routed rows; null for pane-bound (absence-governed, no key lies).
     const ledger = this.deliveryOutcomeFor(item.qitemId);
@@ -4294,7 +4294,7 @@ export class QueueRepository {
     return rows.map((row) => this.rowToItem(row, includeWaiting, damage, classify));
   }
 
-  private rowToItem(row: QueueListRecord, includeWaiting = true, damage: "refuse" | "mark" = "refuse", classify?: DestinationClassifier): QueueItem {
+  private rowToItem(row: QueueListRecord, includeWaiting = true, damage: "refuse" | "mark" = "refuse", classify?: DestinationClassifier, now?: Date): QueueItem {
     const columns = new RowColumnReader("queue_items", row.qitemId);
     const tags = columns.strings("tags", row.tags);
     const chainOfRecord = columns.strings("chain_of_record", (row.projection === "full" ? row.chainOfRecord : null));
@@ -4304,16 +4304,19 @@ export class QueueRepository {
     // S04 — derive the pickup receipt at the ONE shared projection point (list/show/overdue
     // all flow through here), so the park-vs-strand question is answered by the row face.
     const meaningful = this.transitionLog.lastMeaningfulOf(row.qitemId);
+    const meaningfulIsClaim = meaningful !== null && this.transitionLog.isClaimTransition(row.qitemId, meaningful.id);
     const waiting = includeWaiting ? this.waitingView(row.qitemId, classify) : null;
     const activity = this.ownerActivity(row.destinationSession);
     const pickup = derivePickup({
       state: row.state,
       lastMeaningfulAt: meaningful?.at.text,
+      lastMeaningfulIsClaim: meaningfulIsClaim,
       activity: activity?.activity,
       needsInput: activity?.needsInput.count,
-      claimedAt: row.claimedAt?.at ?? null,
-      lastHeartbeat: row.lastHeartbeat?.at ?? null,
+      claimedAt: row.claimedAt?.text ?? null,
+      lastHeartbeat: row.lastHeartbeat?.text ?? null,
       postClaimMotionCount: 0, // this reader supplies the current meaningful timestamp
+      ...(now ? { now } : {}),
     }, this.settings);
     const handoffAdvisory = this.handoffAdvisory(row);
     return {
