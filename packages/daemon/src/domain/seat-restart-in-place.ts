@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { codexHomeOfEnvironment, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { UNAVAILABLE_PROCESS_TABLE } from "./process-table.js";
-import nodePath from "node:path";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { EventBus } from "./event-bus.js";
 import type { SessionRecords } from "./session-records.js";
@@ -605,7 +604,7 @@ export class CodexInPlaceRestart {
     }
     const relaunchHome = relaunch.socket ? relaunch.socket.home : envAssignment(relaunch.command, "CODEX_HOME")
       ?? (paneShape === "shell_backed"
-        ? shellFacts!.env.CODEX_HOME ?? (shellFacts!.env.HOME ? nodePath.join(shellFacts!.env.HOME, ".codex") : null)
+        ? codexHomeOfEnvironment(shellFacts!.env) ?? null
         : (await this.deps.tmux.getSessionEnv(sessionName, "CODEX_HOME")) ?? null);
 
     // A socket seat: the running TUI against the relaunch's TUI, and the running server against the relaunch's server.
