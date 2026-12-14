@@ -4,6 +4,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { interactionWaitRefusal, type SessionTransport, type TargetSpec } from "../domain/session-transport.js";
 import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError } from "../domain/outbox-handler.js";
+import { admitCallerOutboxId, admitReplaceKeySender } from "../domain/seat-messaging/message-admission.js";
 import { mintMessageId } from "../domain/seat-messaging/ports.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, restampLocalSpoofedEnvelope, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
@@ -63,7 +64,7 @@ export function refusedUrgent(urgent: unknown): { ok: false; reason: "invalid_ur
 export function refusedMessageId(id: unknown): string | null {
   if (id === undefined) return null;
   if (typeof id !== "string" || !CALLER_MESSAGE_ID.test(id)) return "deliveryId must be 1-128 characters of letters, digits, '.', '_', ':' or '-', starting with a letter or digit. No text was sent.";
-  if (DAEMON_OUTBOX_ID_PREFIXES.some((prefix) => id.startsWith(prefix))) return `deliveryId may not start with a daemon-reserved prefix (${DAEMON_OUTBOX_ID_PREFIXES.join(", ")}). No text was sent.`;
+  if (admitCallerOutboxId(id)) return `deliveryId may not start with a daemon-reserved prefix (${DAEMON_OUTBOX_ID_PREFIXES.join(", ")}). No text was sent.`;
   return null;
 }
 
@@ -180,7 +181,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     // already-nullable audit actor records null (projected "unknown"), and the response carries
     // the sign-it notice below.
     const derivedActor = transportSenderSession(c) ?? null;
-    if (keyRead.key !== undefined && !derivedActor) return c.json(REPLACE_KEY_NEEDS_SENDER, 400);
+    if (admitReplaceKeySender({ hasKey: keyRead.key !== undefined, sender: derivedActor })) return c.json(REPLACE_KEY_NEEDS_SENDER, 400);
 
     // Check for ambiguity first
     const transport = requireSessionTransport(c);

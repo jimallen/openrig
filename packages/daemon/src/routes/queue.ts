@@ -18,6 +18,7 @@ import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
 import { InboxHandlerError } from "../domain/inbox-handler.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, publicOutboxEntry, type OutboxCustody } from "../domain/outbox-handler.js";
+import { admitCallerOutboxId, admitSteeredWake } from "../domain/seat-messaging/message-admission.js";
 import { messageBodiesForReader } from "../domain/message-body-access.js";
 import { aggregateAttention } from "../domain/feed/attention-aggregator.js";
 import type { AttentionItem } from "../domain/feed/attention-aggregator.js";
@@ -213,8 +214,9 @@ export function queueRoutes(): Hono {
    *  retry refuses what the forward's receiver refused. */
   /** workspaces-mn5k: `steer` is the sender's own word, a boolean, and it needs the wake it steers. */
   function steerRefusal(c: { json: (body: unknown, status?: number) => Response }, body: { steer?: unknown; nudge?: unknown }): Response | null {
-    if (body.steer !== undefined && typeof body.steer !== "boolean") return c.json({ error: "steer must be true or false", code: "invalid_steer" }, 400);
-    if (body.steer === true && body.nudge === false) return c.json({ error: "steer needs a wake, and nudge: false sends none", code: "invalid_steer" }, 400);
+    const refusal = admitSteeredWake(body);
+    if (refusal === "invalid_steer_type") return c.json({ error: "steer must be true or false", code: "invalid_steer" }, 400);
+    if (refusal === "steer_without_wake") return c.json({ error: "steer needs a wake, and nudge: false sends none", code: "invalid_steer" }, 400);
     return null;
   }
 
@@ -1362,7 +1364,7 @@ export function queueRoutes(): Hono {
     if (!body.destinationSession) return c.json({ error: "destinationSession is required" }, 400);
     if (!body.body) return c.json({ error: "body is required" }, 400);
     if (body.tags != null && !Array.isArray(body.tags)) return c.json({ error: "tags must be an array of strings" }, 400);
-    if (typeof body.outboxId === "string" && DAEMON_OUTBOX_ID_PREFIXES.some((prefix) => body.outboxId!.startsWith(prefix))) {
+    if (typeof body.outboxId === "string" && admitCallerOutboxId(body.outboxId)) {
       return c.json({ error: `outboxId may not start with a daemon-reserved prefix (${DAEMON_OUTBOX_ID_PREFIXES.join(", ")})` }, 400);
     }
 

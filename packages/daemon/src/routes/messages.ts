@@ -4,6 +4,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { targetNode } from "../domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX } from "../domain/outbox-handler.js";
+import { admitCallerOutboxId, admitRemoteEnvelope, farSendFallback } from "../domain/seat-messaging/message-admission.js";
 import { crossHostMessageId, farSeatName, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
 import { mintMessageId } from "../domain/seat-messaging/ports.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
@@ -29,8 +30,6 @@ function localOsUser(transport: SessionTransport): string | null {
 
 /** How long `send-far` waits for the far accept before it says `accepted`. Over the pump's tick, so a far daemon that answers is `held` at once. */
 const FAR_WAIT_MS = 8_000;
-const ORIGIN_HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const ORIGIN_SENDER = /^[^@\s]+@[^@\s]+@([^@\s]+)$/;
 /** The executable namespaces. A sender's own minted `seat-msg-` id is what this route carries, and it is hashed into the row id. */
 const REMOTE_REFUSED_PREFIXES = DAEMON_OUTBOX_ID_PREFIXES.filter((prefix) => prefix !== SEAT_MESSAGE_ID_PREFIX);
 
@@ -55,15 +54,14 @@ interface AcceptBody {
 function refusedAccept(body: AcceptBody): string | null {
   const id = body.id;
   if (typeof id !== "string" || requireSeatMessageId(id)) return "id must be a message id";
-  if (REMOTE_REFUSED_PREFIXES.some((prefix) => id.startsWith(prefix))) return `id may not start with ${REMOTE_REFUSED_PREFIXES.join(" or ")}`;
+  if (admitCallerOutboxId(id, "remote")) return `id may not start with ${REMOTE_REFUSED_PREFIXES.join(" or ")}`;
   if (typeof body.seat !== "string" || !body.seat) return "seat is required";
   if (typeof body.body !== "string" || !body.body) return "body is required";
-  if (body.class !== "content" && body.class !== "nudge") return "class must be content or nudge: lifecycle text and commands stay on their own daemon";
+  const originRefusal = admitRemoteEnvelope({ messageClass: body.class, originHost: body.origin?.host, originSender: body.origin?.sender });
+  if (originRefusal === "invalid_class") return "class must be content or nudge: lifecycle text and commands stay on their own daemon";
   if (body.urgency !== undefined && body.urgency !== "urgent" && body.urgency !== "routine") return "urgency must be urgent or routine";
-  const host = body.origin?.host;
-  const sender = body.origin?.sender;
-  if (typeof host !== "string" || !ORIGIN_HOST.test(host)) return "origin.host is required";
-  if (typeof sender !== "string" || (sender !== "unknown" && ORIGIN_SENDER.exec(sender)?.[1] !== host)) return "origin.sender must be `unknown` or a seat of origin.host";
+  if (originRefusal === "invalid_origin_host") return "origin.host is required";
+  if (originRefusal === "invalid_origin_sender") return "origin.sender must be `unknown` or a seat of origin.host";
   if (!isPumpableText(body.body)) return "this text cannot be carried by the pump";
   return null;
 }
@@ -191,8 +189,9 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
     if (keyHere) return c.json(keyHere, 400);
     const legacy = (reason: string, unbound = false) => c.json({ outcome: "far_legacy", reason, ...(unbound ? { binding: "far_unbound" } : {}) });
     const far = opts?.far;
-    if (!handOff || !far || !far.selfHost) return legacy("this daemon's message pump is off");
-    if (!isPumpableText(text) || Buffer.byteLength(text) > MESSAGE_MAX_BYTES) return legacy("this text cannot be carried by the pump");
+    const farFallback = farSendFallback({ pumpAvailable: !!(handOff && far?.selfHost), textPumpable: isPumpableText(text) && Buffer.byteLength(text) <= MESSAGE_MAX_BYTES });
+    if (farFallback === "pump_off" || !handOff || !far?.selfHost) return legacy("this daemon's message pump is off");
+    if (farFallback === "text_unpumpable") return legacy("this text cannot be carried by the pump");
     const sender = transportSenderSession(c);
     const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
     const attributedSender = sender ?? formatNonSeatSender({
