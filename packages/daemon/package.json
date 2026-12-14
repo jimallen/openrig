@@ -19,6 +19,7 @@
     "./declared-configuration": { "types": "./dist/declared-configuration-surface.d.ts", "import": "./dist/declared-configuration-surface.js" },
     "./stream-classifier": { "types": "./dist/stream-classifier-surface.d.ts", "import": "./dist/stream-classifier-surface.js" },
     "./attention": { "types": "./dist/attention-surface.d.ts", "import": "./dist/attention-surface.js" },
+    "./edg": { "types": "./dist/edg-surface.d.ts", "import": "./dist/edg-surface.js" },
     "./project-catalog": { "types": "./dist/project-catalog-surface.d.ts", "import": "./dist/project-catalog-surface.js" },
     "./daemon-path-env": {
       "types": "./dist/daemon-path-env.d.ts",
