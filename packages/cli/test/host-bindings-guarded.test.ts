@@ -52,7 +52,7 @@ describe("host-bindings.json is read and rewritten as OpenRig's own file (worksp
     writeFileSync(victim, "keep me\n", { mode: 0o600 });
     const path = join(d, "host-bindings.json");
     // The temp name a writer that derives it from the path and the pid would pick.
-    symlinkSync(victim, `${path}.tmp-${process.pid}`);
+    symlinkSync(victim, `${path}.tmp-${String(process.pid)}`);
     const out = recordHostObservation({ alias: "mm2-host", observedHostId: "host-84c37990", now: fixedNow, path });
     expect(out.outcome).toBe("bound");
     expect(readFileSync(victim, "utf-8")).toBe("keep me\n");

@@ -118,7 +118,7 @@ describe("workflow-follow (WF3 FR-1)", () => {
     try {
       const port = (server.address() as { port: number }).port;
       const h = makeHarness({ traceResponses: [{ status: 200, data: { ...ACTIVE_SNAPSHOT.data, instance: { ...ACTIVE_SNAPSHOT.data.instance, status: "completed" } } }], streams: [] });
-      Object.defineProperty(h.client, "baseUrl", { value: `http://127.0.0.1:${port}` });
+      Object.defineProperty(h.client, "baseUrl", { value: `http://127.0.0.1:${String(port)}` });
       h.io.fetchImpl = fetch;
       expect(await followInstance(h.client, "WF1", { json: false, io: h.io })).toBe(0);
       expect(reached).toBe(true);

@@ -428,7 +428,7 @@ describe("rig status", () => {
       program.addCommand(statusCommand(deps));
       await captureLogs(() => program.parseAsync(["node", "rig", "status"]));
 
-      expect(usedUrls[0]).toBe(`http://127.0.0.1:${port}`);
+      expect(usedUrls[0]).toBe(`http://127.0.0.1:${String(port)}`);
       expect(usedUrls[0]).not.toBe("http://127.0.0.1:7433");
     });
   });

@@ -287,7 +287,7 @@ describe("rig package", () => {
   beforeAll(async () => {
     srv = createMockDaemon();
     port = await srv.listen();
-    allowFetchTarget(`http://127.0.0.1:${port}`);
+    allowFetchTarget(`http://127.0.0.1:${String(port)}`);
   });
   afterAll(async () => { await srv.close(); });
 

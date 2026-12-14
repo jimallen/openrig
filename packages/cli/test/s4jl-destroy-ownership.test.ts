@@ -60,7 +60,7 @@ function startDaemonLike(dbPath: string, waitMs: number, marker?: string, forceC
 try { const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)}); const { default: Database } = await import("better-sqlite3"); claim = createDatabaseOwnershipClaim(() => Database, () => ${JSON.stringify(ownershipRoot)}); } catch {}
 const { writeFileSync } = await import("node:fs");
 ${marker ? `writeFileSync(${JSON.stringify(marker)}, "");` : ""}
-const heldClaim = claim ? claim(${JSON.stringify(dbPath)}, { waitMs: ${waitMs} }) : null;
+const heldClaim = claim ? claim(${JSON.stringify(dbPath)}, { waitMs: ${String(waitMs)} }) : null;
 const kind = heldClaim ? heldClaim.kind : "no-lock";
 let openedDb = null;
 if (kind === "owned" || kind === "no-lock") {

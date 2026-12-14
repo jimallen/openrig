@@ -754,7 +754,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       ["0x1D11", 0],
     ] as const) {
       store.set("daemon.port", raw);
-      expect(store.get("daemon.port"), `${raw} must keep resolving to ${expected}`).toBe(expected);
+      expect(store.get("daemon.port"), `${raw} must keep resolving to ${String(expected)}`).toBe(expected);
     }
   });
 

@@ -178,7 +178,7 @@ function findMissingJsonGuardCalls(files: readonly string[]): string[] {
             && prop.name.text === "json");
         if (!hasJsonProp) {
           const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-          missing.push(`${file}:${line + 1}`);
+          missing.push(`${file}:${String(line + 1)}`);
         }
       }
       ts.forEachChild(node, visit);

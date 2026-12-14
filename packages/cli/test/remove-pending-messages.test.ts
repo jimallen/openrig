@@ -70,7 +70,7 @@ describe("OF-209 rig remove reports the seat messages still waiting", () => {
         openForAppend: vi.fn(() => 3),
         isProcessAlive: vi.fn(() => true),
       },
-      clientFactory: () => new DaemonClient(`http://127.0.0.1:${port}`),
+      clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(port)}`),
     };
   }
 

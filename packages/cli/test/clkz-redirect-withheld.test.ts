@@ -21,7 +21,7 @@ async function redirectedTo(refusal: { error: string }, status = 403): Promise<{
   await new Promise<void>((resolve, reject) => target.once("error", reject).listen(0, "127.0.0.1", resolve));
   const targetAddress = target.address();
   if (!targetAddress || typeof targetAddress === "string") throw new Error("Expected TCP listener");
-  const targetUrl = `http://127.0.0.1:${targetAddress.port}`;
+  const targetUrl = `http://127.0.0.1:${String(targetAddress.port)}`;
   const origin = http.createServer((_req, res) => { res.writeHead(307, { location: `${targetUrl}/write` }); res.end(); });
   await new Promise<void>((resolve, reject) => origin.once("error", reject).listen(0, "127.0.0.1", resolve));
   try {
@@ -29,7 +29,7 @@ async function redirectedTo(refusal: { error: string }, status = 403): Promise<{
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-clkz-redirect-seat-credential");
     allowFetchTarget(targetUrl);
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { connectionOwnership: { ownedByCurrentUser: () => true }, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
+    const client = new DaemonClient(`http://127.0.0.1:${String(address.port)}`, { connectionOwnership: { ownedByCurrentUser: () => true }, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
     const response = await client.post<Record<string, unknown>>("/write", {});
     return { data: response.data, targetCredential };
   } finally {

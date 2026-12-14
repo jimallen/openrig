@@ -28,7 +28,7 @@ it.each(failures.flatMap((failure) => ["status", "logs", "down"].map((operation)
       readFile: (path: string) => path === STATE_FILE ? JSON.stringify({ pid: 123, port: address.port, db: "fixture" }) : null,
       exists: (path: string) => path === STATE_FILE, isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }),
     }),
-    clientFactory: () => new DaemonClient(`http://127.0.0.1:${address.port}`),
+    clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(address.port)}`),
   };
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const previousExit = process.exitCode;

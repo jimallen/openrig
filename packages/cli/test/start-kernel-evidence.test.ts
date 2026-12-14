@@ -25,7 +25,7 @@ async function run(kernelState?: string, httpStatus = 200, summaryStatus = 200, 
   });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); }); servers.push(server);
   const port = (server.address() as { port: number }).port;
-  const url = `http://127.0.0.1:${port}`; allowFetchTarget(url);
+  const url = `http://127.0.0.1:${String(port)}`; allowFetchTarget(url);
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("must not spawn"); }, fetch: async (target) => fetch(target),
     kill: () => { throw new Error("must not signal"); }, exists: (file) => file === STATE_FILE,
@@ -93,7 +93,7 @@ describe("rig start kernel wait evidence", () => {
 it.each([401, 503])("does not report successful empty restore discovery after HTTP %s", async (status) => {
   const result = await run("ready", 200, status);
   expect(result.exitCode).toBe(1);
-  expect(result.errors).toContain(`HTTP ${status}`);
+  expect(result.errors).toContain(`HTTP ${String(status)}`);
   expect(result.received).toContain("/api/rigs/summary");
   expect(result.received).not.toContain("/api/rigs/restorable-rig/up");
   expect(result.received.filter((path) => path.endsWith("/up"))).toEqual([]);

@@ -416,7 +416,7 @@ describe("workspaces-ob79.10 slice 2 review fixes (F1-F4 and sweep)", () => {
       expect(postCount).toBe(1);
       expect(daemon.requests).not.toContain("POST /redirected-grow");
       expect(daemon.requests).not.toContain("GET /redirected-grow");
-      expectHumanRefusal(result, `grow multi-member HTTP ${status}`);
+      expectHumanRefusal(result, `grow multi-member HTTP ${String(status)}`);
       const hintMatches = result.stderr.match(/what to do:/g) ?? [];
       expect(hintMatches).toHaveLength(1);
     } finally {

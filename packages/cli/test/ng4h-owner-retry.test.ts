@@ -59,7 +59,7 @@ describe("workspaces-ng4h: CLI DaemonClient owner-check recovery and bounded ref
             });
           }
           if (calls === 3) return "";
-          return `p194\nu501\nf15\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`;
+          return `p194\nu501\nf15\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastClientPort)}\n`;
         },
       });
       const ownership = {
@@ -69,7 +69,7 @@ describe("workspaces-ng4h: CLI DaemonClient owner-check recovery and bounded ref
         },
         lastInspection: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => inner.lastInspection?.(conn),
       };
-      const client = new DaemonClient(`http://localhost.:${listener.port}`, {
+      const client = new DaemonClient(`http://localhost.:${String(listener.port)}`, {
         homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: listener.port },
         connectionOwnership: ownership,
       });
@@ -99,7 +99,7 @@ describe("workspaces-ng4h: CLI DaemonClient owner-check recovery and bounded ref
       });
       // Explicit short timeout (600ms) must cap the verification budget below timeoutMs so
       // ERR_CREDENTIAL_OWNER_UNVERIFIED fires cleanly instead of FetchTimeoutError/DaemonTimeoutError.
-      const client = new DaemonClient(`http://localhost.:${listener.port}`, {
+      const client = new DaemonClient(`http://localhost.:${String(listener.port)}`, {
         homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: listener.port },
         connectionOwnership: ownership,
         timeoutMs: 600,
@@ -146,7 +146,7 @@ describe("workspaces-ng4h: CLI DaemonClient owner-check recovery and bounded ref
         readTable: () => "",
         inspectDarwin: (peer) => {
           calls++;
-          return `p200\nu9999\nf15\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`;
+          return `p200\nu9999\nf15\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastClientPort)}\n`;
         },
       });
       const ownership = {
@@ -156,7 +156,7 @@ describe("workspaces-ng4h: CLI DaemonClient owner-check recovery and bounded ref
         },
         lastInspection: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => inner.lastInspection?.(conn),
       };
-      const client = new DaemonClient(`http://localhost.:${listener.port}`, {
+      const client = new DaemonClient(`http://localhost.:${String(listener.port)}`, {
         homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: listener.port },
         connectionOwnership: ownership,
       });

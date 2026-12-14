@@ -58,7 +58,7 @@ async function withServer(handler: (request: IncomingMessage, response: ServerRe
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
   return {
-    url: `http://127.0.0.1:${address.port}`,
+    url: `http://127.0.0.1:${String(address.port)}`,
     port: address.port,
     close: async () => {
       server.closeAllConnections();
@@ -260,7 +260,7 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, guidedRedire
     vi.resetModules();
     const { addHostEntry } = await import("../src/host-registry.js");
     const { hostCommand } = await import("../src/commands/host.js");
-    expect(addHostEntry({ id: "peer", transport: "http", url: `http://127.0.0.1:${port}` }).ok).toBe(true);
+    expect(addHostEntry({ id: "peer", transport: "http", url: `http://127.0.0.1:${String(port)}` }).ok).toBe(true);
     const lines: string[] = [];
     const logSpy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { lines.push(args.map(String).join(" ")); });
     try {
@@ -397,7 +397,7 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
           JSON.stringify({ pid: process.pid, host: "127.0.0.1", port, db: dbPath, startedAt: "2026-12-06T00:00:00.000Z" }),
           { mode: 0o600 },
         );
-        return `${process.pid}\n`;
+        return `${String(process.pid)}\n`;
       }
       return "";
     };

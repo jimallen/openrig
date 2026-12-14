@@ -50,7 +50,7 @@ async function droppingDaemon(): Promise<{ url: string; received: { method?: str
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("the fixture daemon did not bind TCP");
-  return { url: `http://127.0.0.1:${address.port}`, received };
+  return { url: `http://127.0.0.1:${String(address.port)}`, received };
 }
 
 /** A port nothing listens on: the connection is refused, so nothing was sent. */
@@ -62,7 +62,7 @@ async function closedPort(): Promise<string> {
   if (!address || typeof address === "string") throw new Error("no port");
   server.close();
   await once(server, "close");
-  return `http://127.0.0.1:${address.port}`;
+  return `http://127.0.0.1:${String(address.port)}`;
 }
 
 async function caught(run: () => Promise<unknown>): Promise<DaemonConnectionError> {

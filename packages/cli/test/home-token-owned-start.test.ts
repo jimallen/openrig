@@ -28,11 +28,11 @@ it("workspaces-8m9u: the owned-start probe hands the reported listener to the ch
   const port = (srv.address() as AddressInfo).port;
   try {
     const { realDeps } = await import("../src/commands/daemon.js");
-    const res = await realDeps().fetchOwnedStartup!(`http://127.0.0.1:${port}/healthz`);
+    const res = await realDeps().fetchOwnedStartup!(`http://127.0.0.1:${String(port)}/healthz`);
     expect(res.ok).toBe(true);
     expect(seen).toEqual([undefined]);
     expect(constructed).toHaveLength(1);
-    expect(constructed[0]!.baseUrl).toBe(`http://127.0.0.1:${port}`);
+    expect(constructed[0]!.baseUrl).toBe(`http://127.0.0.1:${String(port)}`);
     expect(constructed[0]!.homeAddresses).toMatchObject({ recordedHost: "127.0.0.1", port });
   } finally { srv.closeAllConnections(); await new Promise<void>((resolve) => srv.close(() => resolve())); }
 });

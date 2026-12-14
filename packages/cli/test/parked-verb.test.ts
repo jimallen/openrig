@@ -17,7 +17,7 @@ function stubParkedDaemon(payload: unknown, status = 200): Promise<{ server: Ser
       res.end(JSON.stringify(payload));
     });
     server.listen(0, "127.0.0.1", () => {
-      resolve({ server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, urls });
+      resolve({ server, url: `http://127.0.0.1:${String((server.address() as { port: number }).port)}`, urls });
     });
   });
 }

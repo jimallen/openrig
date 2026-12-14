@@ -37,7 +37,7 @@ it.each(Object.keys(libraries) as (keyof typeof libraries)[])("%s inventory reje
       const cmd = library.command(deps);
       await cmd.parseAsync([library.verb, ...output], { from: "user" });
       expect(process.exitCode).toBe(1);
-      expect(error.mock.calls.flat().join(" ")).toContain(`HTTP ${code}`);
+      expect(error.mock.calls.flat().join(" ")).toContain(`HTTP ${String(code)}`);
       expect(log).not.toHaveBeenCalled();
     }
   }

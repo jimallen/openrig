@@ -31,7 +31,7 @@ async function fixture() {
   await new Promise<void>((resolve) => server.on("listening", resolve));
   const port = (server.address() as { port: number }).port;
   close = () => new Promise<void>((resolve, reject) => { server.close((err) => { db.close(); if (err) reject(err); else resolve(); }); });
-  const client = new DaemonClient(`http://127.0.0.1:${port}`);
+  const client = new DaemonClient(`http://127.0.0.1:${String(port)}`);
   const deps = { clientFactory: () => client, lifecycleDeps: asLifecycleDeps({
     exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: 123, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
@@ -86,7 +86,7 @@ async function remoteFixture(status: 200 | 401 | 403 | 404 | 429 | 500) {
   const command = new Command().addCommand(psCommand({
     clientFactory: (url) => new DaemonClient(url),
     lifecycleDeps: asLifecycleDeps({ exists: () => false, readFile: () => null }),
-    hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "fixture-host", transport: "http", url: `http://127.0.0.1:${port}` }] } }),
+    hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "fixture-host", transport: "http", url: `http://127.0.0.1:${String(port)}` }] } }),
   }));
   return { command, authorization: () => authorization };
 }
@@ -114,7 +114,7 @@ it.each([401, 403, 429, 500] as const)("preserves remote resource HTTP %s JSON c
     expect(JSON.parse(String(log.mock.calls[0]![0]))).toEqual({
       ok: false, cross_host: { host: "fixture-host" },
       failedStep: status === 401 || status === 403 ? "permission-gate" : "remote-command-failed",
-      error: `HTTP ${status}`,
+      error: `HTTP ${String(status)}`,
     });
   } finally { process.exitCode = previousExitCode; vi.unstubAllEnvs(); }
 });

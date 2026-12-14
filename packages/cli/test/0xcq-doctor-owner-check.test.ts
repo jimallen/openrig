@@ -36,7 +36,7 @@ async function startDaemon(): Promise<{ base: string; requests: string[] }> {
   });
   servers.push(server);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-  const base = `http://127.0.0.1:${portOf(server)}`;
+  const base = `http://127.0.0.1:${String(portOf(server))}`;
   allowFetchTarget(base);  // the suite's fetch guard (P37) refuses unregistered origins
   return { base, requests };
 }
@@ -157,7 +157,7 @@ describe("workspaces-0xcq review: doctor checks exactly where rig send checks", 
     server.on("connection", () => { connections++; });
     servers.push(server);
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-    const base = `http://127.0.0.1:${portOf(server)}`;
+    const base = `http://127.0.0.1:${String(portOf(server))}`;
     const requests: string[] = []; server.on("request", (req) => { requests.push(String(req.url)); });
     expect(await doctorOwnerVerdict(base, { addresses: NO_RECORDED_DAEMON })).toBeNull();
     expect(connections).toBe(1);
@@ -272,10 +272,10 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
       res.end(JSON.stringify({ rows: [{ name: "seat_shell", status: "pass", message: "login shell starts" }] }));
     });
     const connections: object[] = [];
-    server.on("connection", (socket) => { connections.push(socket); order.push(`connect ${connections.length}`); });
+    server.on("connection", (socket) => { connections.push(socket); order.push(`connect ${String(connections.length)}`); });
     servers.push(server);
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-    const base = `http://127.0.0.1:${portOf(server)}`;
+    const base = `http://127.0.0.1:${String(portOf(server))}`;
     allowFetchTarget(base);
     const saved = process.env["OPENRIG_URL"];
     process.env["OPENRIG_URL"] = base;
@@ -296,7 +296,7 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
     }
     const empty = connections.filter((c) => (requestsOn.get(c) ?? 0) === 0);
     expect(empty, order.join(" | ")).toHaveLength(1);
-    const probeAt = order.indexOf(`connect ${connections.indexOf(empty[0]!) + 1}`);
+    const probeAt = order.indexOf(`connect ${String(connections.indexOf(empty[0]!) + 1)}`);
     const hostAt = order.indexOf("POST /api/doctor/host");
     expect(hostAt, order.join(" | ")).toBeGreaterThan(probeAt);
   }, 60_000);

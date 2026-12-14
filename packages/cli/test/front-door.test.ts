@@ -113,7 +113,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
     // probeFrontDoor classification + openMissionControl launch decision run over the actual undici
     // rejection shape. No fabricated error at the seam under test.
     const port = await refusedPort();
-    const realClient = new DaemonClient(`http://127.0.0.1:${port}`, { timeoutMs: 1500 });
+    const realClient = new DaemonClient(`http://127.0.0.1:${String(port)}`, { timeoutMs: 1500 });
     const deps = io({ probeDaemon: () => probeFrontDoor({ client: realClient, env: {} }) });
     const handled = await runFrontDoor(["node", "rig"], deps);
     expect(handled).toBe(true);
@@ -409,7 +409,7 @@ describe("PUBLIC bin ownership (guard finding 1 — the wrapper is the real fron
     // ("daemon not running") — stronger ownership proof than the old degrade message (it reaches the
     // actual feature). Commander's usage bypass would mean the front door did NOT own the invocation.
     // Isolated OPENRIG_HOME so the launched TUI never reads the live rig (fully contained + read-only).
-    const name = `frontdoor-pin-${process.pid}`;
+    const name = `frontdoor-pin-${String(process.pid)}`;
     const home = mkdtempSync(join(tmpdir(), "fd-hc-home-"));
     // A private core of this test's own (helpers/hc-scratch.ts) gives it both a bounded IPC path and useful failure evidence.
     const core = startHcScratch();

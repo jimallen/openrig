@@ -40,7 +40,7 @@ describe("fetch guard — allowlist by shape, fail-closed, three-sided", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/ping`); // NOT registered — permitted by shape
+      const res = await fetch(`http://127.0.0.1:${String(port)}/ping`); // NOT registered — permitted by shape
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true });
     } finally {
@@ -62,7 +62,7 @@ describe("fetch guard — allowlist by shape, fail-closed, three-sided", () => {
     const server = http.createServer((_req, res) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end('{"fixture":true}'); });
     const port = await listenOnLowPort(server);
     try {
-      const origin = `http://127.0.0.1:${port}`;
+      const origin = `http://127.0.0.1:${String(port)}`;
       await expect(fetch(`${origin}/x`), "control: unregistered, the low port is refused").rejects.toThrow(/FETCH GUARD/);
       allowFetchTarget(origin);
       const res = await fetch(`${origin}/x`); // registered → the real fetch, answered by this fixture

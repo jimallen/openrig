@@ -345,7 +345,7 @@ describe("Ps CLI", () => {
         lifecycleDeps: mockLifecycleDeps({
           exists: vi.fn(() => false),
           fetch: vi.fn((url: string) => {
-            expect(url).toBe(`http://127.0.0.1:${port}/healthz`);
+            expect(url).toBe(`http://127.0.0.1:${String(port)}/healthz`);
             return Promise.resolve({ ok: true });
           }),
         }),
@@ -743,7 +743,7 @@ describe("Ps CLI", () => {
 
     it("ps --json --limit emits envelope shape with truncated/totalRigs/hint", async () => {
       psData = Array.from({ length: 10 }, (_, i) => ({
-        rigId: `rig-${i}`, name: `r${i}`, rigName: `r${i}`,
+        rigId: `rig-${String(i)}`, name: `r${String(i)}`, rigName: `r${String(i)}`,
         nodeCount: 1, runningCount: 1, status: "running" as const, lifecycleState: "running" as const,
         uptime: "1m", latestSnapshot: null,
       }));
@@ -992,7 +992,7 @@ describe("Ps CLI", () => {
 
     it("ps --full disables human truncation; all 60 rigs printed", async () => {
       psData = Array.from({ length: 60 }, (_, i) => ({
-        rigId: `rig-${i}`, name: `r${i}`, rigName: `r${i}`,
+        rigId: `rig-${String(i)}`, name: `r${String(i)}`, rigName: `r${String(i)}`,
         nodeCount: 1, runningCount: 1, status: "running" as const, lifecycleState: "running" as const,
         uptime: "1m", latestSnapshot: null,
       }));
@@ -1007,7 +1007,7 @@ describe("Ps CLI", () => {
 
     it("ps --json default unbounded for large rigs: emits all 60 entries (back-compat)", async () => {
       psData = Array.from({ length: 60 }, (_, i) => ({
-        rigId: `rig-${i}`, name: `r${i}`, rigName: `r${i}`,
+        rigId: `rig-${String(i)}`, name: `r${String(i)}`, rigName: `r${String(i)}`,
         nodeCount: 1, runningCount: 1, status: "running" as const, lifecycleState: "running" as const,
         uptime: "1m", latestSnapshot: null,
       }));
@@ -1025,8 +1025,8 @@ describe("Ps CLI", () => {
         { rigId: "rig-1", name: "test", rigName: "test", nodeCount: 2, runningCount: 1, status: "partial", lifecycleState: "degraded", uptime: "1m", latestSnapshot: null },
       ];
       nodesData["rig-1"] = Array.from({ length: 5 }, (_, i) => ({
-        rigId: "rig-1", rigName: "test", logicalId: `dev.n${i}`, podId: "pod-1", podNamespace: "dev",
-        canonicalSessionName: `n${i}@test`, nodeKind: "agent", runtime: "claude-code",
+        rigId: "rig-1", rigName: "test", logicalId: `dev.n${String(i)}`, podId: "pod-1", podNamespace: "dev",
+        canonicalSessionName: `n${String(i)}@test`, nodeKind: "agent", runtime: "claude-code",
         sessionStatus: "running", startupStatus: "ready", restoreOutcome: "n-a", lifecycleState: "running",
         tmuxAttachCommand: null, resumeCommand: null, latestError: null,
       }));
@@ -1043,8 +1043,8 @@ describe("Ps CLI", () => {
         { rigId: "rig-1", name: "test", rigName: "test", nodeCount: 5, runningCount: 5, status: "running", lifecycleState: "running", uptime: "1m", latestSnapshot: null },
       ];
       nodesData["rig-1"] = Array.from({ length: 5 }, (_, i) => ({
-        rigId: "rig-1", rigName: "test", logicalId: `dev.n${i}`, podId: "pod-1", podNamespace: "dev",
-        canonicalSessionName: `n${i}@test`, nodeKind: "agent", runtime: "claude-code",
+        rigId: "rig-1", rigName: "test", logicalId: `dev.n${String(i)}`, podId: "pod-1", podNamespace: "dev",
+        canonicalSessionName: `n${String(i)}@test`, nodeKind: "agent", runtime: "claude-code",
         sessionStatus: "running", startupStatus: "ready", restoreOutcome: "n-a", lifecycleState: "running",
         tmuxAttachCommand: null, resumeCommand: null, latestError: null,
       }));

@@ -27,6 +27,6 @@ vi.mock("../src/seat-process-environments.js", async (importActual) => {
 afterAll(() => {
   const scans = (globalThis as ScanCounter)[LIVE_SCAN] ?? [];
   if (scans.length > 0) {
-    throw new Error(`workspaces-o9o.185: ${scans.length} live /proc seat-process scan(s) in this file; the first:\n${scans[0]}`);
+    throw new Error(`workspaces-o9o.185: ${String(scans.length)} live /proc seat-process scan(s) in this file; the first:\n${scans[0]}`);
   }
 });

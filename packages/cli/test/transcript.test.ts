@@ -63,7 +63,7 @@ describe("Transcript CLI", () => {
         res.end(JSON.stringify({ session: "dev-impl@my-rig", lines: 10, content: "line1\nline2\nline3\n" }));
       } else if (url.startsWith("/api/transcripts/dev-impl@thick-rig/tail")) {
         res.writeHead(200, { "Content-Type": "application/json" });
-        const many = Array.from({ length: 12 }, (_, i) => `content line ${i}`).join("\n");
+        const many = Array.from({ length: 12 }, (_, i) => `content line ${String(i)}`).join("\n");
         res.end(JSON.stringify({ session: "dev-impl@thick-rig", lines: 12, content: many }));
       } else if (url.startsWith("/api/transcripts/dev-impl@paragraph-rig/tail")) {
         res.writeHead(200, { "Content-Type": "application/json" });

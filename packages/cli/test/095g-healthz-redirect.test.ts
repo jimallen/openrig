@@ -76,7 +76,7 @@ async function withLoopbackServer(
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const addr = server.address();
   if (!addr || typeof addr === "string") throw new Error("Expected loopback TCP listener");
-  baseUrl = `http://127.0.0.1:${addr.port}`;
+  baseUrl = `http://127.0.0.1:${String(addr.port)}`;
   return {
     port: addr.port,
     url: baseUrl,
@@ -194,7 +194,7 @@ describe("workspaces-095g F2: rig crash-cart refuses guided /healthz redirects",
 
     try {
       const { stdout, stderr, exit } = await runBuiltCli(home, ["crash-cart", "--json"], {
-        OPENRIG_URL: `http://127.0.0.1:${deadPort}`,
+        OPENRIG_URL: `http://127.0.0.1:${String(deadPort)}`,
       });
       expect(exit).toBe(1);
       expect(srv.requests.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz"]);

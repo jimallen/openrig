@@ -326,7 +326,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
     expect(posts).toEqual(["/api/bundles/inspect", "/api/bundles/install"]);
     expect(out.exitCode).toBe(1);
     expect(out.stdout).not.toContain("Status:");
-    expect(out.stderr).toContain(`HTTP ${status}`);
+    expect(out.stderr).toContain(`HTTP ${String(status)}`);
     expect(out.stderr).toContain("outside_tailnet");
     expect(countOccurrences(out.stderr, `what to do: ${GUIDED_HINT}`)).toBe(1);
   });
@@ -363,7 +363,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
       if (json) {
         expect(JSON.parse(out.stdout) as unknown).toMatchObject({ ok: false, error: expectedError });
       } else {
-        expect(out.stderr).toContain(`HTTP ${status}`);
+        expect(out.stderr).toContain(`HTTP ${String(status)}`);
         expect(out.stderr).toContain(expectedError);
       }
     },
@@ -402,7 +402,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
       if (json) {
         expect(JSON.parse(out.stdout) as unknown).toMatchObject({ ok: false, error: expectedError });
       } else {
-        expect(out.stderr).toContain(`HTTP ${status}`);
+        expect(out.stderr).toContain(`HTTP ${String(status)}`);
         expect(out.stderr).not.toContain("HTTP 500");
         expect(out.stderr).toContain(expectedError);
       }
@@ -438,7 +438,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
     const out = await captureCli(() => prog.parseAsync(["node", "rig", "down", "my-rig", "--host", "remote-h"]).then(() => {}));
     expect(posts).toEqual([]);
     expect(out.exitCode).toBe(1);
-    expect(out.stderr).toContain(`HTTP ${status}`);
+    expect(out.stderr).toContain(`HTTP ${String(status)}`);
     expect(out.stderr).toContain(expectedError);
     expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
   });

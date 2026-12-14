@@ -528,7 +528,7 @@ describe("rig snapshot + restore", () => {
     program.addCommand(snapshotCommand(deps));
     await captureLogs(() => program.parseAsync(["node", "rig", "snapshot", "rig-1"]));
 
-    expect(usedUrls[0]).toBe(`http://127.0.0.1:${port}`);
+    expect(usedUrls[0]).toBe(`http://127.0.0.1:${String(port)}`);
   });
 
   // Test 11: createProgram: both snapshot AND restore mounted

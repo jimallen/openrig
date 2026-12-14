@@ -111,7 +111,7 @@ describe("rig broadcast against a daemon that takes longer than 5 s", () => {
       const program = new Command();
       program.addCommand(broadcastCommand({
         lifecycleDeps: asLifecycleDeps({}),
-        clientFactory: () => new DaemonClient(`http://127.0.0.1:${port}`),
+        clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(port)}`),
       }));
       const started = Date.now();
       await program.parseAsync(["broadcast", "--rig", "r", "--json", "hello"], { from: "user" });

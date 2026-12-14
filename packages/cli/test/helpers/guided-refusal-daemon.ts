@@ -25,7 +25,7 @@ export async function guidedRefusalDaemon(options: { responses?: Record<string, 
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
-  const url = `http://127.0.0.1:${address.port}`;
+  const url = `http://127.0.0.1:${String(address.port)}`;
 
   async function run(args: string[], entry?: string, opts?: { json?: boolean; env?: Record<string, string> | undefined }) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>

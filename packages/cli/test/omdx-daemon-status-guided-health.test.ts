@@ -35,7 +35,7 @@ async function startHealthzStub(
   if (!addr || typeof addr === "string") throw new Error("Expected a private loopback TCP port");
   return {
     port: addr.port,
-    url: `http://127.0.0.1:${addr.port}`,
+    url: `http://127.0.0.1:${String(addr.port)}`,
     home,
     requests,
     close: async () => {
@@ -126,7 +126,7 @@ describe("workspaces-omdx: rig daemon status reports guided /healthz answers via
       expect(stub.requests).toEqual(["GET /healthz"]);
       expect(out.exitCode).toBe(1);
       expect(out.stdout).toEqual([]);
-      expect(out.stderr[0]).toContain(`port ${stub.port}`);
+      expect(out.stderr[0]).toContain(`port ${String(stub.port)}`);
       expect(out.stderr[0]).toContain("outside_tailnet");
       expect(out.stderr.filter((line) => line === HINT)).toEqual([HINT]);
       expect(out.stderr.join("\n")).not.toContain("Recovery: restart the daemon");
@@ -262,7 +262,7 @@ describe("workspaces-omdx: rig daemon status reports guided /healthz answers via
       const human = await runInProcessStatus(stub, false);
       expect(human.exitCode).toBeUndefined();
       expect(human.stderr).toEqual([]);
-      expect(human.stdout).toEqual([`Daemon running on port ${stub.port}`]);
+      expect(human.stdout).toEqual([`Daemon running on port ${String(stub.port)}`]);
 
       const json = await runInProcessStatus(stub, true);
       expect(json.exitCode).toBeUndefined();

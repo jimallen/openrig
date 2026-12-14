@@ -32,7 +32,7 @@ it.each(cases.flatMap((entry) => [false, true].map((json) => ({ ...entry, json }
         exists: (path: string) => path === STATE_FILE, isProcessAlive: () => true,
         fetch: () => Promise.resolve({ ok: true }),
       }),
-      clientFactory: () => new DaemonClient(`http://127.0.0.1:${address.port}`),
+      clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(address.port)}`),
     };
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -92,7 +92,7 @@ describe("startup attention guidance", () => {
   });
   it.each([409, 500])("preserves string fallback and exit for HTTP %i", async (status) => {
     const r = await render({ error: "agent_ref resolution failed", stages: [] }, status);
-    expect(r.err).toContain(`Up failed: agent_ref resolution failed (HTTP ${status})`);
+    expect(r.err).toContain(`Up failed: agent_ref resolution failed (HTTP ${String(status)})`);
     expect(r.err).toContain("local: agent_ref paths resolve relative");
     expect(r.exit).toBe(status === 409 ? 1 : 2);
   });

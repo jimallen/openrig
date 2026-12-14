@@ -125,7 +125,7 @@ describe("workspaces-1tob census, carried by workspaces-06u5: no cli/tui code na
     const hits = files.flatMap((file) => fs.readFileSync(path.join(root, file), "utf8").split("\n")
       .map((text, i) => ({ file, line: i + 1, text: text.trim() })).filter((h) => HELPERS.test(h.text)));
     const code = hits.filter((h) => !isComment(h.text));
-    process.stdout.write(`06u5 census: ${files.length} cli+tui src files, ${hits.length} lines name a home-token helper: comment ${hits.length - code.length}, code ${code.length}\n`);
+    process.stdout.write(`06u5 census: ${String(files.length)} cli+tui src files, ${String(hits.length)} lines name a home-token helper: comment ${String(hits.length - code.length)}, code ${String(code.length)}\n`);
     expect(files.length).toBeGreaterThan(100);
     expect(files).toContain("packages/cli/src/client.ts");
     // Instrument controls: the classifier sees a call (each helper name) and does not count a comment.
@@ -136,6 +136,6 @@ describe("workspaces-1tob census, carried by workspaces-06u5: no cli/tui code na
     expect(isComment("// resolveTerminalToken() was deleted")).toBe(true);
     const transcript = fs.readFileSync(path.join(root, "packages/cli/src/commands/transcript.ts"), "utf8");
     expect(transcript).not.toMatch(/\b(?:resolveTerminalToken|readCredentialFile|readFileSync)\s*\(/);
-    expect(code.map((c) => `${c.file}:${c.line}: ${c.text}`)).toEqual([]);
+    expect(code.map((c) => `${c.file}:${String(c.line)}: ${c.text}`)).toEqual([]);
   });
 });

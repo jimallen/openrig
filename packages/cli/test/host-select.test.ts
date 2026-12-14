@@ -42,7 +42,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = (server.address() as { port: number }).port;
-    process.env["OPENRIG_URL"] = `http://127.0.0.1:${port}`;
+    process.env["OPENRIG_URL"] = `http://127.0.0.1:${String(port)}`;
   });
 
   afterEach(() => {

@@ -43,7 +43,7 @@ it("does not hold workflow follow on a stalled 403 body", async () => {
   const address = server.address(); if (!address || typeof address === "string") throw new Error("missing fixture address");
   const started = performance.now();
   try {
-    const code = await followInstance(new DaemonClient(`http://127.0.0.1:${address.port}`), "fixture", {
+    const code = await followInstance(new DaemonClient(`http://127.0.0.1:${String(address.port)}`), "fixture", {
       json: true, streamConnectTimeoutMs: 100,
       io: { out: () => {}, err: () => {}, sleep: () => Promise.resolve(), fetchImpl: fetch },
     });

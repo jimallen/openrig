@@ -312,7 +312,7 @@ describe("rig spec", () => {
   });
 
   it("rig spec audit reports missing culture and startup context without blocking", async () => {
-    const clientFactory = vi.fn(() => new DaemonClient(`http://127.0.0.1:${port}`));
+    const clientFactory = vi.fn(() => new DaemonClient(`http://127.0.0.1:${String(port)}`));
     const deps: RigDeps = {
       lifecycleDeps: mockLifecycleDeps(),
       clientFactory,

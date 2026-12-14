@@ -21,7 +21,7 @@ function runningDeps(port: number): StatusDeps {
 }
 
 // A 21-row pane full of output, captured with 5 history lines: 26 lines, as measured on tmux.
-const TALL = Array.from({ length: 26 }, (_, i) => `row${i + 1}`).join("\n") + "\n";
+const TALL = Array.from({ length: 26 }, (_, i) => `row${String(i + 1)}`).join("\n") + "\n";
 // A short shell pane: 7 lines of output, then the 14 empty rows below the prompt.
 const SHORT = ["$ for i in 1 2 3 4 5", "line1", "line2", "line3", "line4", "line5", "$"].join("\n") + "\n" + "\n".repeat(14);
 // A busy Claude seat: the activity indicator sits above the input box, a few rows from the bottom.

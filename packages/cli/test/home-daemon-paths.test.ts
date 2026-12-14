@@ -425,7 +425,7 @@ describe("o9o.181 (verify-sec, third review): destroy's stop step never reaches 
     const lc = lifecycle(fetch);
     // The real lifecycle stop, given the planned endpoint when there is one (the call shape the real wiring uses).
     const stop = vi.fn(async (endpoint?: { host: string; port: number }) => {
-      await lifecycleStopDaemon(lc, endpoint ? { endpoint: `http://${endpoint.host}:${endpoint.port}` } : {});
+      await lifecycleStopDaemon(lc, endpoint ? { endpoint: `http://${endpoint.host}:${String(endpoint.port)}` } : {});
     });
     await destroyWith(stop);
     expect(stop).not.toHaveBeenCalled();

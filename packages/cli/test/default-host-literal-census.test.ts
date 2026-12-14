@@ -24,7 +24,7 @@ export function defaultHostFallbacksIn(file: string, source: string): string[] {
   const visit = (n: ts.Node): void => {
     if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
       const right = ts.isParenthesizedExpression(n.right) ? n.right.expression : n.right;
-      if (ts.isStringLiteralLike(right) && right.text === LITERAL) hits.push(`${file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`);
+      if (ts.isStringLiteralLike(right) && right.text === LITERAL) hits.push(`${file}:${String(sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1)}`);
     }
     ts.forEachChild(n, visit);
   };

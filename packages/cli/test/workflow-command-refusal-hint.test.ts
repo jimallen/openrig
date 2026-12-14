@@ -24,7 +24,7 @@ describe("workflow command stream refusal guidance", () => {
           fetch: () => Promise.resolve({ ok: true }), isProcessAlive: () => true,
         }),
         clientFactory: () => asDaemonClient({
-          baseUrl: `http://127.0.0.1:${address.port}`,
+          baseUrl: `http://127.0.0.1:${String(address.port)}`,
           get: (path: string) => { requests.push(path); return Promise.resolve({ status: 200, data: { instance: { instanceId: "fixture", status: "completed" }, trail: [] } }); },
           post: (path: string) => { requests.push(path); return Promise.resolve({ status: 200, data: { instance: { instanceId: "fixture" } } }); },
         }),

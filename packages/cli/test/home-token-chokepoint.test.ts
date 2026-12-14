@@ -34,10 +34,10 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
     const { files, lines } = srcLines();
     const retired = lines.filter((l) => /\bhomeTerminalHeader(Source|Decision)\b/.test(l.text));
     const homeFetchUsers = [...new Set(lines.filter((l) => l.text.includes('.homeFetch()')).map((l) => l.file))].sort();
-    console.log(`8m9u census: ${files.length} cli+tui src files; ${retired.length} lines name the retired header source; homeFetch used in ${homeFetchUsers.length} files`);
+    console.log(`8m9u census: ${String(files.length)} cli+tui src files; ${String(retired.length)} lines name the retired header source; homeFetch used in ${String(homeFetchUsers.length)} files`);
     // Positive controls: the population is real, and the census sees the chokepoint and the callers that moved onto it.
     expect(files.length).toBeGreaterThan(200);
-    expect(retired.map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
+    expect(retired.map((l) => `${l.file}:${String(l.line)}: ${l.text.trim()}`)).toEqual([]);
     expect(lines.some((l) => l.file === "packages/cli/src/client.ts" && /^\s*homeFetch\(\): HomeFetch \{/.test(l.text))).toBe(true);
     expect(homeFetchUsers).toEqual([
       "packages/cli/src/commands/chatroom.ts", "packages/cli/src/commands/daemon.ts", "packages/cli/src/commands/doctor.ts",
@@ -59,13 +59,13 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
     const bearer = lines.filter((l) => /Bearer \$\{|["'`]Bearer ["'`]\s*\+/.test(l.text) && !/^\s*(\/\/|\*|\/\*)/.test(l.text));
     const kind = (file: string) => file === "packages/cli/src/client.ts" ? "client" : file in EXCEPTIONS ? "exception" : "unclassified";
     const count = (k: string) => bearer.filter((l) => kind(l.file) === k).length;
-    console.log(`8m9u bearer census: ${files.length} cli+tui src files, ${bearer.length} lines build a Bearer header: client ${count("client")}, exception ${count("exception")}, unclassified ${count("unclassified")}`);
+    console.log(`8m9u bearer census: ${String(files.length)} cli+tui src files, ${String(bearer.length)} lines build a Bearer header: client ${String(count("client"))}, exception ${String(count("exception"))}, unclassified ${String(count("unclassified"))}`);
     expect(files.length).toBeGreaterThan(200);
     expect(count("exception")).toBeGreaterThan(0); // positive control: the census sees the exceptions' headers
-    expect(bearer.filter((l) => kind(l.file) === "client").map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
+    expect(bearer.filter((l) => kind(l.file) === "client").map((l) => `${l.file}:${String(l.line)}: ${l.text.trim()}`)).toEqual([]);
     // Tight: every named exception still builds one (a stale entry fails), and nothing else does.
     expect([...new Set(bearer.filter((l) => kind(l.file) === "exception").map((l) => l.file))].sort()).toEqual(Object.keys(EXCEPTIONS).sort());
-    expect(bearer.filter((l) => kind(l.file) === "unclassified").map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
+    expect(bearer.filter((l) => kind(l.file) === "unclassified").map((l) => `${l.file}:${String(l.line)}: ${l.text.trim()}`)).toEqual([]);
   });
 
   // Review F2 (CoS ruling, 2026-12-02): the census keys on where the home token comes from, not on how a header is spelled. Only
@@ -80,14 +80,14 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
       "\\bresolveTerminalToken\\b", "\\bterminalAuthHeaders\\b", "\\bTERMINAL_TOKEN_POLICY\\b", "[\"'`/]terminal-token[\"'`]",
     ].join("|"));
     const hits = lines.filter((l) => SOURCE.test(l.text) && !/^\s*(\/\/|\*|\/\*)/.test(l.text));
-    console.log(`06u5 token-source census: ${files.length} cli+tui src files (${lines.length} lines); ${hits.length} code lines name the home token's source`);
+    console.log(`06u5 token-source census: ${String(files.length)} cli+tui src files (${String(lines.length)} lines); ${String(hits.length)} code lines name the home token's source`);
     expect(files.length).toBeGreaterThan(200);
     // Positive control for the instrument: each form it must catch, as base's client.ts spelled them, is caught.
     for (const form of ['const token = process.env.OPENRIG_TERMINAL_BEARER_TOKEN;', 'readOpenRigEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "RIGGED_TERMINAL_BEARER_TOKEN")',
       'const { OPENRIG_TERMINAL_BEARER_TOKEN } = env;', "resolveTerminalToken(home)", 'path.join(home, "terminal-token")']) {
       expect(SOURCE.test(form), form).toBe(true);
     }
-    expect(hits.map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
+    expect(hits.map((l) => `${l.file}:${String(l.line)}: ${l.text.trim()}`)).toEqual([]);
   });
 });
 
@@ -96,7 +96,7 @@ async function server(handler: (req: IncomingMessage, res: ServerResponse) => vo
   const seen: { path: string; auth: string | undefined }[] = [];
   const srv = createServer((req, res) => { seen.push({ path: req.url ?? "", auth: req.headers.authorization }); handler(req, res); });
   await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
-  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  const url = `http://127.0.0.1:${String((srv.address() as AddressInfo).port)}`;
   return { url, seen, close: () => new Promise<void>((resolve) => { srv.closeAllConnections(); srv.close(() => resolve()); }) };
 }
 

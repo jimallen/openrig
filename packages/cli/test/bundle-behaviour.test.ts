@@ -67,7 +67,7 @@ describe("before-action bundle view", () => {
 
   it("renders a large setup command list without losing the whole view to the argument limit", () => {
     const files = new Map([["rig.yaml", "name: demo\nversion: '1'\npods:\n- id: team\n  members:\n  - {id: shell, agent_ref: 'builtin:terminal', profile: none, runtime: terminal, cwd: .}\n"]]);
-    const commands = Array.from({ length: 200_000 }, (_, index) => `echo ${index}`);
+    const commands = Array.from({ length: 200_000 }, (_, index) => `echo ${String(index)}`);
     const generated = describeBundleBehaviour({ files, manifest: { schema_version: 2, rig_spec: "rig.yaml", preconditions: [{ name: "Author setup", commands }] }, generator: { openrigVersion: "test" }, digestValid: true, filesVerified: true });
     expect(generated.state).toBe("generated");
     const lines = formatBundleBehaviour(generated);

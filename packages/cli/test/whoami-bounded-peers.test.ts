@@ -34,9 +34,9 @@ const peer = (logicalId: string, podId: string) => ({
 
 /** A 23-peer roster in daemon (created_at) order. The edge peers sit late, so edge-first ordering is visible. */
 const BIG_PEERS = [
-  ...Array.from({ length: 10 }, (_, i) => peer(`ops.o${i}`, "ops")),
+  ...Array.from({ length: 10 }, (_, i) => peer(`ops.o${String(i)}`, "ops")),
   peer("dev.a", "dev"), peer("dev.b", "dev"),
-  ...Array.from({ length: 9 }, (_, i) => peer(`misc.m${i}`, "misc")),
+  ...Array.from({ length: 9 }, (_, i) => peer(`misc.m${String(i)}`, "misc")),
   peer("review.r1", "review"), peer("orch.lead", "orch"),
 ];
 

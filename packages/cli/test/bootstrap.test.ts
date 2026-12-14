@@ -196,7 +196,7 @@ describe("Bootstrap CLI", () => {
 
   it("keeps the YAML plan's default timeout budget", async () => {
     const deps = runningDeps(port);
-    const client = deps.clientFactory(`http://127.0.0.1:${port}`);
+    const client = deps.clientFactory(`http://127.0.0.1:${String(port)}`);
     const post = vi.spyOn(client, "post");
     const prog = new Command().addCommand(bootstrapCommand({ ...deps, clientFactory: () => client }));
     await captureLogs(() => prog.parseAsync(["node", "rig", "bootstrap", "rig.yaml", "--plan", "--json"]).then(() => {}));

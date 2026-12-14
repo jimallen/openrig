@@ -29,7 +29,7 @@ describe("the Codex seat registry is OpenRig's own secret file (workspaces-o9o.1
   it("a set never writes through a link planted at the temp name: the planted target is untouched and the row lands", () => {
     const victim = path.join(home, "victim.txt");
     fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
-    fs.symlinkSync(victim, `${paths.registryPath}.${process.pid}.tmp`);
+    fs.symlinkSync(victim, `${paths.registryPath}.${String(process.pid)}.tmp`);
     expect(authSeatSet(paths, { seat: "dev1@rig", rig: "rig", runtime: "codex", cwd: "/x", authProfile: "work" }, NOW)).toMatchObject({ ok: true });
     expect(fs.readFileSync(victim, "utf-8")).toBe("keep me\n");
     expect(authSeatsList(paths).map((r) => [r.seat, r.authProfile])).toEqual([["dev1@rig", "work"]]);

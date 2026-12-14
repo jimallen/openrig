@@ -95,7 +95,7 @@ describe("child-bound startup", () => {
     Object.assign(f.deps, { fetchListenerHealth: anonymous });
     const state = await startDaemon(opts, f.deps);
     expect(state.pid).toBe(f.child.pid);
-    expect(anonymous).toHaveBeenCalledWith(`http://${remote}:${opts.port}/healthz`);
+    expect(anonymous).toHaveBeenCalledWith(`http://${remote}:${String(opts.port)}/healthz`);
   });
   it("never falls back to the home-token fetch if the listener probe is absent", async () => {
     vi.useFakeTimers();

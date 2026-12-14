@@ -60,7 +60,7 @@ describe("#174 remove/shrink human output names a kept session", () => {
         openForAppend: vi.fn(() => 3),
         isProcessAlive: vi.fn(() => true),
       },
-      clientFactory: () => new DaemonClient(`http://127.0.0.1:${port}`),
+      clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(port)}`),
     };
   }
 

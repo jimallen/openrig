@@ -1884,7 +1884,7 @@ describe("rig queue CLI", () => {
       expect(printed.bodyTruncated).toBe(true);
       const cut = errors.filter((e) => e.includes("bounded preview"));
       expect(cut).toHaveLength(1);
-      expect(cut[0]).toContain(`complete body is ${PREVIEW_MAX_CODEPOINTS + 1} bytes; full record`);
+      expect(cut[0]).toContain(`complete body is ${String(PREVIEW_MAX_CODEPOINTS + 1)} bytes; full record`);
       expect(cut[0]).toContain("rig queue show 'qitem-1' --full --json");
     });
 

@@ -186,7 +186,7 @@ describe("Up CLI", () => {
     refuseUp = true;
     const prog = new Command();
     prog.exitOverride();
-    const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${port}` }] } }) };
+    const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${String(port)}` }] } }) };
     prog.addCommand(upCommand(deps));
     try {
       const { logs, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
@@ -199,7 +199,7 @@ describe("Up CLI", () => {
     refuseUp = true;
     const prog = new Command();
     prog.exitOverride();
-    const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${port}` }] } }) };
+    const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${String(port)}` }] } }) };
     prog.addCommand(upCommand(deps));
     try {
       const { stdout, stderr, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));

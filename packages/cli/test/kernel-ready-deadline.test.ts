@@ -13,7 +13,7 @@ describe("waitForKernelReady deadline bounds", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
       const port = (server.address() as { port: number }).port;
-      const response = await realDeps().fetch(`http://127.0.0.1:${port}/healthz`);
+      const response = await realDeps().fetch(`http://127.0.0.1:${String(port)}/healthz`);
       expect(await response.json?.()).toMatchObject({ pid: 42 });
     } finally { server.close(); vi.unstubAllEnvs(); }
   });
@@ -27,7 +27,7 @@ describe("waitForKernelReady deadline bounds", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
       const port = (server.address() as { port: number }).port;
-      expect((await waitForKernelReady(`http://127.0.0.1:${port}`, 3000, 20)).ok).toBe(true);
+      expect((await waitForKernelReady(`http://127.0.0.1:${String(port)}`, 3000, 20)).ok).toBe(true);
     } finally {
       server.close();
       vi.unstubAllEnvs();
@@ -48,7 +48,7 @@ describe("waitForKernelReady deadline bounds", () => {
       await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
       try {
         const port = (server.address() as { port: number }).port;
-        const result = await waitForKernelReady(`http://127.0.0.1:${port}`, 700, 10);
+        const result = await waitForKernelReady(`http://127.0.0.1:${String(port)}`, 700, 10);
         expect(result.refusalBody).toEqual(refusal);
         expect(result.ok).toBe(false);
         expect(requests).toBe(after503 ? 2 : 1);
@@ -71,7 +71,7 @@ describe("waitForKernelReady deadline bounds", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
       const port = (server.address() as { port: number }).port;
-      const result = await waitForKernelReady(`http://127.0.0.1:${port}`, 220, 10);
+      const result = await waitForKernelReady(`http://127.0.0.1:${String(port)}`, 220, 10);
       expect(result.refusalBody).toEqual(refusal);
       expect(result.ok).toBe(false);
       expect(requests).toBe(1);
@@ -88,7 +88,7 @@ describe("waitForKernelReady deadline bounds", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
       const port = (server.address() as { port: number }).port;
-      const result = await waitForKernelReady(`http://127.0.0.1:${port}`, 300, 10);
+      const result = await waitForKernelReady(`http://127.0.0.1:${String(port)}`, 300, 10);
       expect(requests).toBeGreaterThan(1);
       expect(result.kernelState).toBe(state);
       expect(result.ok).toBe(state === "ready");
@@ -107,7 +107,7 @@ describe("waitForKernelReady deadline bounds", () => {
 
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
-    const baseUrl = `http://127.0.0.1:${port}`;
+    const baseUrl = `http://127.0.0.1:${String(port)}`;
 
     const start = Date.now();
     const result = await waitForKernelReady(baseUrl, 150, 20);
@@ -131,7 +131,7 @@ describe("waitForKernelReady deadline bounds", () => {
 
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
-    const baseUrl = `http://127.0.0.1:${port}`;
+    const baseUrl = `http://127.0.0.1:${String(port)}`;
 
     const start = Date.now();
     const result = await waitForKernelReady(baseUrl, 150, 20);
@@ -151,7 +151,7 @@ describe("waitForKernelReady deadline bounds", () => {
 
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
-    const baseUrl = `http://127.0.0.1:${port}`;
+    const baseUrl = `http://127.0.0.1:${String(port)}`;
 
     const result = await waitForKernelReady(baseUrl, 500, 20);
     server.close();

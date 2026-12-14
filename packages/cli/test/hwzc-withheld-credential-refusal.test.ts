@@ -106,7 +106,7 @@ async function startWithheldServer(): Promise<string> {
   servers.push(server);
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-  const url = `http://127.0.0.1:${address.port}`;
+  const url = `http://127.0.0.1:${String(address.port)}`;
   allowFetchTarget(url);
   return url;
 }

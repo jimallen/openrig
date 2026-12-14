@@ -135,7 +135,7 @@ describe("Requirements CLI", () => {
 
   it("keeps a remote bundle path unchanged and sends its source kind", async () => {
     planBodies.length = 0;
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
     try {
       await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "requirements", "./team.rigbundle"]); });
       expect(planBodies).toHaveLength(1);

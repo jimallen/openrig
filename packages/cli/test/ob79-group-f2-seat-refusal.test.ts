@@ -110,7 +110,7 @@ describe("ob79.2 F2: rig seat & rig handover --json guided refusal contract", ()
             const result = row.stdin !== undefined
               ? await runWithStdin(daemon, row.args, row.stdin)
               : await daemon.run(row.args);
-            const label = `${row.name} HTTP ${status}`;
+            const label = `${row.name} HTTP ${String(status)}`;
             expect(daemon.requests.at(-1), label).toBe(row.target);
             expect(result.exit, label).toBe(row.refusalExitCode ?? (status >= 500 ? 2 : 1));
             expect(JSON.parse(result.stdout), label).toMatchObject({ ok: false, ...GUIDED_REFUSAL });

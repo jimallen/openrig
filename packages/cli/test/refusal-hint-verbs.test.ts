@@ -1216,7 +1216,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       if (row.classification === "hint lost") {
         const surface = Object.hasOwn(row, "follow_up_surface");
         const resolved = Object.hasOwn(row, "resolution");
-        expect(Number(surface) + Number(resolved), `${row.file}:${row.line}:${row.site}`).toBe(1);
+        expect(Number(surface) + Number(resolved), `${row.file}:${String(row.line)}:${row.site}`).toBe(1);
         if (surface) expect(row.follow_up_surface).toEqual(expect.any(String));
         if (resolved) expect(row.resolution).toEqual(expect.any(String));
         expect(surface ? row.follow_up_surface : row.resolution).not.toBe("");
@@ -1235,7 +1235,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)
-      .map((row) => `${row.file}:${row.line}:${row.site}`).sort();
+      .map((row) => `${row.file}:${String(row.line)}:${row.site}`).sort();
     const seat = "packages/cli/src/commands/seat.ts";
     const rig = "packages/cli/src/commands/rig.ts";
     expect(resolved).toEqual([
@@ -1752,9 +1752,9 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
   }
   function baselineDrift(sites: Map<string, number>, baseline: Record<string, number>): string[] {
     const added = [...sites].filter(([key, count]) => count > (baseline[key] ?? 0))
-      .map(([key, count]) => `${key}: ${baseline[key] ?? 0} -> ${count}`);
+      .map(([key, count]) => `${key}: ${String(baseline[key] ?? 0)} -> ${String(count)}`);
     const lowered = Object.entries(baseline).filter(([key, count]) => (sites.get(key) ?? 0) < count)
-      .map(([key, count]) => `${key}: ${count} -> ${sites.get(key) ?? 0} (lower baseline)`);
+      .map(([key, count]) => `${key}: ${String(count)} -> ${String(sites.get(key) ?? 0)} (lower baseline)`);
     return [...added, ...lowered];
   }
   it("rejects new callers and requires a lowered baseline when sites disappear", () => {
@@ -1773,7 +1773,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const file = "packages/tui/src/daemon-client.ts";
     const names = ["openFleetEvents", "get", "post", "configBrowser", "readFile", "providerStatus", "usageAcrossHosts", "usageCost", "startupRequest", "transport"];
     const actual = names.map((name) => [name, sites.get(`${file}:${name}:fetch#stored`) ?? 0]);
-    console.log(`owfo stored TUI fetch census: ${actual.reduce((sum, [, count]) => sum + Number(count), 0)} / ${names.length} invocation sites`);
+    console.log(`owfo stored TUI fetch census: ${String(actual.reduce((sum, [, count]) => sum + Number(count), 0))} / ${String(names.length)} invocation sites`);
     expect(actual).toEqual(names.map((name) => [name, 1]));
   });
   it("counts a stored daemon callback with an absolute daemon URL", () => {
@@ -1784,7 +1784,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(source.split(original)).toHaveLength(2);
     const text = source.replace(original, 'this.fetchImpl("http://127.0.0.1:7433/api/startup",');
     const found = daemonCalls(root, undefined, { file, text }).sites.get(`${file}:startupRequest:fetch#stored`) ?? 0;
-    console.log(`owfo absolute daemon URL census: ${found} / 1 invocation`);
+    console.log(`owfo absolute daemon URL census: ${String(found)} / 1 invocation`);
     expect(found).toBe(1);
   });
   it("counts stored daemon callbacks in fields, variables and closures, but not unrelated fetches", () => {
@@ -1796,7 +1796,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const boundary = ["variableRoute", "routeHelper", "bridge", "inferred", "boundDaemon", "moduleDaemon", "tuiModuleDaemon"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
     boundary.push(sites.get("packages/cli/test/fixtures/refusal-hint-stored-fetch-helper.ts:wrap:fetch#stored") ?? 0);
     const unrelated = ["unrelated", "factory", "unrelatedApi", "externalTemplate"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
-    console.log(`owfo synthetic callback census: ${counts.reduce((sum, [, count]) => sum + Number(count), 0)} / ${expected.length} direct; ${boundary.reduce((sum, count) => sum + count, 0)} / ${boundary.length} route and boundary; ${unrelated.reduce((sum, count) => sum + count, 0)} / ${unrelated.length} unrelated or factory`);
+    console.log(`owfo synthetic callback census: ${String(counts.reduce((sum, [, count]) => sum + Number(count), 0))} / ${String(expected.length)} direct; ${String(boundary.reduce((sum, count) => sum + count, 0))} / ${String(boundary.length)} route and boundary; ${String(unrelated.reduce((sum, count) => sum + count, 0))} / ${String(unrelated.length)} unrelated or factory`);
     expect(counts).toEqual(expected.map((name) => [name, 1]));
     expect(boundary).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
     expect(unrelated).toEqual([0, 0, 0, 0]);
@@ -1866,7 +1866,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const excluded = mustExclude.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
     const countedTotal = counted.reduce((sum, [, c]) => sum + Number(c), 0);
     const excludedTotal = excluded.filter(([, c]) => c === 0).length;
-    console.log(`cw6k origin-provenance census: ${countedTotal} / ${mustCount.length} fail-closed counted; ${excludedTotal} / ${mustExclude.length} allowlisted/non-api excluded`);
+    console.log(`cw6k origin-provenance census: ${String(countedTotal)} / ${String(mustCount.length)} fail-closed counted; ${String(excludedTotal)} / ${String(mustExclude.length)} allowlisted/non-api excluded`);
     expect(counted).toEqual(mustCount.map((name) => [name, 1]));
     expect(excluded).toEqual(mustExclude.map((name) => [name, 0]));
   });
@@ -1890,7 +1890,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       "cw6kProcessEnvRiggedUrl",
     ];
     const actual = producers.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
-    console.log(`cw6k configured-host producer census: ${actual.reduce((sum, [, c]) => sum + Number(c), 0)} / ${producers.length} producers`);
+    console.log(`cw6k configured-host producer census: ${String(actual.reduce((sum, [, c]) => sum + Number(c), 0))} / ${String(producers.length)} producers`);
     expect(actual).toEqual(producers.map((name) => [name, 1]));
     expect(sites.get(`${fixture}:cw6kSshHostEntryExcluded:fetch#stored`) ?? 0).toBe(0);
     expect(sites.get(`${fixture}:externalTemplate:fetch#stored`) ?? 0).toBe(0);
@@ -1903,7 +1903,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const fixture = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
     const sites = daemonCalls(root, fixture).sites;
     const count = sites.get(`${fixture}:reviewDestructured:fetch#stored`) ?? 0;
-    console.log(`owfo destructured injected callback census: ${count} / 1 site`);
+    console.log(`owfo destructured injected callback census: ${String(count)} / 1 site`);
     expect(count).toBe(1);
     expect(sites.get(`${fixture}:reviewRenamed:fetch#stored`)).toBe(1);
     expect(sites.get(`${fixture}:unrelatedDestructured:fetch#stored`) ?? 0).toBe(0);
@@ -1912,7 +1912,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
   it("counts the doctor host-readiness injected callback invocation", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const count = daemonCalls(root).sites.get("packages/cli/src/host-readiness.ts:fetchDaemonHostRows:fetch#stored") ?? 0;
-    console.log(`owfo host-readiness callback census: ${count} / 1 site`);
+    console.log(`owfo host-readiness callback census: ${String(count)} / 1 site`);
     expect(count).toBe(1);
   });
   it("counts an injected fetch saved from a tuple binding", () => {
@@ -1920,7 +1920,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
     const text = fs.readFileSync(path.join(root, file), "utf8") + `\nexport function reviewTuple([injected]: [typeof fetch]) { const saved = injected; return saved("/api/tuple-probe"); }\n`;
     const count = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewTuple:fetch#stored`) ?? 0;
-    console.log(`owfo tuple callback census: ${count} / 1`);
+    console.log(`owfo tuple callback census: ${String(count)} / 1`);
     expect(count).toBe(1);
   });
   it("excludes an allowlisted external URL reached through an injected home callback and fails closed when unallowlisted", () => {
@@ -1929,7 +1929,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const text = fs.readFileSync(path.join(root, file), "utf8") + `\nfunction reviewExternal(fn: typeof fetch) { return fn("https://example.invalid/api/external"); }\nexport function reviewCaller(client: DaemonClient) { return reviewExternal(client.homeFetch()); }\n`;
     const allowlisted = daemonCalls(root, file, { file, text }, { knownNonDaemonOrigins: new Set(["https://example.invalid"]) }).sites.get(`${file}:reviewExternal:fetch#stored`) ?? 0;
     const unallowlisted = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewExternal:fetch#stored`) ?? 0;
-    console.log(`owfo injected external callback census: ${allowlisted} / 1 allowlisted; ${unallowlisted} / 1 unallowlisted`);
+    console.log(`owfo injected external callback census: ${String(allowlisted)} / 1 allowlisted; ${String(unallowlisted)} / 1 unallowlisted`);
     expect(allowlisted).toBe(0);
     expect(unallowlisted).toBe(1);
   });
@@ -1938,7 +1938,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
     const text = fs.readFileSync(path.join(root, file), "utf8") + `\nexport function reviewArray(injected: typeof fetch) { const [saved] = [injected]; return saved("/api/array-probe"); }\n`;
     const count = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewArray:fetch#stored`) ?? 0;
-    console.log(`owfo array callback census: ${count} / 1`);
+    console.log(`owfo array callback census: ${String(count)} / 1`);
     expect(count).toBe(1);
   });
   it("counts a callback destructured from an injected fetch array", () => {
@@ -1946,7 +1946,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
     const text = fs.readFileSync(path.join(root, file), "utf8") + `\nexport function reviewArrayParameter(injected: (typeof fetch)[]) { const [saved] = injected; return saved("/api/array-parameter"); }\n`;
     const count = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewArrayParameter:fetch#stored`) ?? 0;
-    console.log(`owfo injected fetch array census: ${count} / 1`);
+    console.log(`owfo injected fetch array census: ${String(count)} / 1`);
     expect(count).toBe(1);
   });
   it("excludes a templated allowlisted external base while counting unallowlisted and paired daemon bases", () => {
@@ -1990,8 +1990,8 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const added = baselineDrift(calls.sites, existingUnclassifiedSites);
     const baselineCount = Object.values(existingUnclassifiedSites).reduce((sum, count) => sum + count, 0);
     const lossFiles = reached.filter((f) => Object.values(HINT_LOSS).includes(f)).length;
-    console.log(`yvkm census: ${files.length} CLI/TUI source files, ${reached.length} reached; ${reached.length - adopted.length} exempt`);
-    console.log(`existing call sites not yet classified: ${baselineCount}; verified losses (partial): ${lossFiles} files`);
+    console.log(`yvkm census: ${String(files.length)} CLI/TUI source files, ${String(reached.length)} reached; ${String(reached.length - adopted.length)} exempt`);
+    console.log(`existing call sites not yet classified: ${String(baselineCount)}; verified losses (partial): ${String(lossFiles)} files`);
     for (const [site, file] of Object.entries(HINT_LOSS)) if (reached.includes(file)) console.log(`verified loss (partial): ${site}`);
     expect(files.length).toBeGreaterThan(100);
     expect(reached.length).toBeGreaterThan(Object.keys(EXEMPT).length);
@@ -2000,7 +2000,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(unprinted).toEqual([]);
     expect(added).toEqual([]);
     expect(Object.keys(HINT_LOSS).filter((key) => !calls.sites.has(key))).toEqual([]);
-    expect(printed).toHaveBeenCalledWith(`yvkm census: ${files.length} CLI/TUI source files, ${reached.length} reached; ${reached.length - adopted.length} exempt`);
-    expect(printed).toHaveBeenCalledWith(`existing call sites not yet classified: ${baselineCount}; verified losses (partial): ${lossFiles} files`);
+    expect(printed).toHaveBeenCalledWith(`yvkm census: ${String(files.length)} CLI/TUI source files, ${String(reached.length)} reached; ${String(reached.length - adopted.length)} exempt`);
+    expect(printed).toHaveBeenCalledWith(`existing call sites not yet classified: ${String(baselineCount)}; verified losses (partial): ${String(lossFiles)} files`);
   });
 });

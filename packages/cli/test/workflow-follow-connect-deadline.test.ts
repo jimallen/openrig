@@ -44,7 +44,7 @@ it.each(["initial-stall", "retry-stall", "healthy-idle"] as const)(
     const err: string[] = [];
     const started = performance.now();
     try {
-      const exit = await followInstance(new DaemonClient(`http://127.0.0.1:${address.port}`), "instance", {
+      const exit = await followInstance(new DaemonClient(`http://127.0.0.1:${String(address.port)}`), "instance", {
         json: true, maxReconnects: 1, pollIntervalMs: 1, streamConnectTimeoutMs: 100,
         io: { out: (line) => out.push(line), err: (line) => err.push(line), sleep: async () => {}, fetchImpl: fetch },
       });

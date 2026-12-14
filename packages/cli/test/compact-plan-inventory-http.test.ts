@@ -104,7 +104,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
         await compactPlanCommand(deps).parseAsync(output, { from: "user" });
         expect.soft(process.exitCode).toBe(route === "/api/ps" ? 2 : 1);
         if (route === "/api/ps") {
-          expect.soft(error.mock.calls.flat().join(" ")).toContain(`HTTP ${code}`);
+          expect.soft(error.mock.calls.flat().join(" ")).toContain(`HTTP ${String(code)}`);
           expect.soft(log).not.toHaveBeenCalled();
         } else if (output.length) {
           const plan = JSON.parse(String(log.mock.calls[0]?.[0] ?? "{}")) as { incompleteRigs?: unknown; candidates?: { session?: string }[] };
@@ -112,7 +112,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
           expect.soft(plan.candidates?.[0]?.session).toBe("orch-lead@alpha");
         } else {
           expect.soft(log.mock.calls.flat().join(" ")).toContain("orch-lead@alpha");
-          expect.soft(error.mock.calls.flat().join(" ")).toContain(`beta (HTTP ${code})`);
+          expect.soft(error.mock.calls.flat().join(" ")).toContain(`beta (HTTP ${String(code)})`);
         }
         expect(requests.every((request) => request.method === "GET")).toBe(true);
       }

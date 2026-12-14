@@ -28,15 +28,15 @@ describe("terminal open request budget", () => {
       await slow();
       const id = ++seq;
       let space = spaces.find(s => s.id === spaceId);
-      if (!space) { space = { id: `sp${id}`, name: spaceName, tabs: [] }; spaces.push(space); }
-      space.tabs.push({ id: `tb${id}`, name: "t", terminals: [{ terminal: `t${id}`, pane: `pn${id}` }] });
-      return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
+      if (!space) { space = { id: `sp${String(id)}`, name: spaceName, tabs: [] }; spaces.push(space); }
+      space.tabs.push({ id: `tb${String(id)}`, name: "t", terminals: [{ terminal: `t${String(id)}`, pane: `pn${String(id)}` }] });
+      return { space: space.id, tab: `tb${String(id)}`, terminal: `t${String(id)}` };
     };
     const appPort: AppPort = {
       layout: () => Promise.resolve({ spaces: structuredClone(spaces) }),
       openSpace: async (spec) => addTab("openSpace", undefined, spec.name),
       openTab: async (spec) => addTab("openTab", spec.space, ""),
-      splitPane: async () => { commands.push("splitPane"); await slow(); return { pane: `pn${++seq}` }; },
+      splitPane: async () => { commands.push("splitPane"); await slow(); return { pane: `pn${String(++seq)}` }; },
       selectTab: async () => { commands.push("selectTab"); await slow(); },
       renameSpace: () => Promise.reject(new Error("not used")),
       renameTab: () => Promise.reject(new Error("not used")),
@@ -44,7 +44,7 @@ describe("terminal open request budget", () => {
     };
     const provider = new HerdrAppProvider(appPort);
     const view = composeView("rig:owned-rig", Array.from({ length: 17 }, (_, index) => ({
-      seat: `agent-${index}@owned-rig`, label: `Agent ${index}`, tmuxSession: `owned-${index}`,
+      seat: `agent-${String(index)}@owned-rig`, label: `Agent ${String(index)}`, tmuxSession: `owned-${String(index)}`,
       host: null, alive: true, readOnly: false,
     })), { resolveHost: () => null, panesPerPage: HERDR_APP_PANES_PER_PAGE });
     const app = new Hono();

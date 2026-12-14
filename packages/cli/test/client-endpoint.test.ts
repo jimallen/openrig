@@ -184,7 +184,7 @@ describe("default client endpoint selection", () => {
       await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
       servers.push(server);
       const actualPort = (server.address() as { port: number }).port;
-      allowFetchTarget(`http://127.0.0.1:${actualPort}`);
+      allowFetchTarget(`http://127.0.0.1:${String(actualPort)}`);
       return actualPort;
     };
     const a = await start("A", Number(process.env["F1_SERVER_A_PORT"] ?? 0));
@@ -206,7 +206,7 @@ describe("default client endpoint selection", () => {
       expect(process.exitCode ?? 0).toBe(0);
     }
     process.stdout.write(`F1 routing receipt ${JSON.stringify({ endpoints: { A: a, B: b }, selected, received })}\n`);
-    expect(selected).toEqual([`http://127.0.0.1:${a}`, `http://127.0.0.1:${b}`]);
+    expect(selected).toEqual([`http://127.0.0.1:${String(a)}`, `http://127.0.0.1:${String(b)}`]);
     expect(received.map(r => [r.server, r.method, r.url])).toEqual(["A", "B"].flatMap(name => [
       [name, "GET", "/api/proof?scope=fixture"], [name, "GET", "/api/proof?scope=fixture"],
       [name, "POST", "/api/proof/judge"], [name, "GET", "/api/activity/parked?seat=author%40fixture"],
@@ -228,10 +228,10 @@ describe("default client endpoint selection", () => {
     const count = received.length;
     const results = await Promise.allSettled([staleClient.get("/api/proof"), staleClient.post("/api/proof/judge", { fixture: "stale" })]);
     process.stdout.write(`F1 stale routing receipt ${JSON.stringify({ selected: staleClient.baseUrl, stoppedPort: a, otherPort: b, results: results.map(r => r.status === "rejected" ? { status: r.status, error: String(r.reason) } : r), extraRequests: received.slice(count) })}\n`);
-    expect(staleClient.baseUrl).toBe(`http://127.0.0.1:${a}`);
+    expect(staleClient.baseUrl).toBe(`http://127.0.0.1:${String(a)}`);
     for (const result of results) {
       expect(result.status).toBe("rejected");
-      if (result.status === "rejected") expect(String(result.reason)).toContain(`Cannot connect to the OpenRig daemon at http://127.0.0.1:${a}`);
+      if (result.status === "rejected") expect(String(result.reason)).toContain(`Cannot connect to the OpenRig daemon at http://127.0.0.1:${String(a)}`);
     }
     expect(received).toHaveLength(count); // no read or judgment reaches B
   });

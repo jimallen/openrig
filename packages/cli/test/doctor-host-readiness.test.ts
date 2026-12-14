@@ -225,7 +225,7 @@ describe("the inotify row", () => {
     const facts = localFacts({
       readFile: (p) => {
         opened.push(p);
-        if (p === "/proc/sys/fs/inotify/max_user_watches") return `${maxWatches}\n`;
+        if (p === "/proc/sys/fs/inotify/max_user_watches") return `${String(maxWatches)}\n`;
         if (p === "/proc/sys/fs/inotify/max_user_instances") return "128\n";
         if (/^\/proc\/\d+\/fdinfo\/\d+$/.test(p)) return `pos:\t0\n${"inotify wd:1 ino:2 sdev:3\n".repeat(watchesPerFd)}`;
         return null;

@@ -38,7 +38,7 @@ it("can prove an owned peer when a seat PATH cannot resolve lsof but the macOS s
   Object.defineProperty(process, "platform", { ...realPlatform, value: "darwin" });
   vi.stubEnv("PATH", "/seat-without-lsof");
   spawn.mockImplementation((command: string) => command === "/usr/sbin/lsof"
-    ? { status: 0, stdout: output.replaceAll("u1000", `u${process.getuid!()}`), stderr: "" }
+    ? { status: 0, stdout: output.replaceAll("u1000", `u${String(process.getuid!())}`), stderr: "" }
     : { status: null, stdout: "", stderr: "", error: Object.assign(new Error("missing"), { code: "ENOENT" }) });
   const { localConnectionOwnership } = await import("../src/adapters/connection-ownership.js");
   expect(localConnectionOwnership.ownedByCurrentUser(tuple)).toBe(true);
@@ -49,7 +49,7 @@ it("never falls back to a PATH executable when the macOS system lsof is missing"
   Object.defineProperty(process, "platform", { ...realPlatform, value: "darwin" });
   spawn.mockImplementation((command: string) => command === "/usr/sbin/lsof"
     ? { status: null, stdout: "", stderr: "", error: Object.assign(new Error("missing"), { code: "ENOENT" }) }
-    : { status: 0, stdout: output.replaceAll("u1000", `u${process.getuid!()}`), stderr: "" });
+    : { status: 0, stdout: output.replaceAll("u1000", `u${String(process.getuid!())}`), stderr: "" });
   const { localConnectionOwnership } = await import("../src/adapters/connection-ownership.js");
   expect(localConnectionOwnership.ownedByCurrentUser(tuple)).toBe(false);
   expect(spawn.mock.calls.map((call: unknown[]) => call[0])).toEqual(["/usr/sbin/lsof"]);

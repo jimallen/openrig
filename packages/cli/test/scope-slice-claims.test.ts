@@ -103,7 +103,7 @@ describe("public slice creation ordinal claims", () => {
     const original = fs.readFileSync(path.join(mission, "README.md"), "utf8");
     const results: Result[] = [];
     for (let batch = 0; batch < 4; batch++) {
-      results.push(...await Promise.all(Array.from({ length: 8 }, (_, index) => create(`readme-${batch}-${index}`))));
+      results.push(...await Promise.all(Array.from({ length: 8 }, (_, index) => create(`readme-${String(batch)}-${String(index)}`))));
     }
     const ids = successful(results).map((slice) => slice.id);
     expect(new Set(ids).size).toBe(32);
@@ -126,7 +126,7 @@ describe("public slice creation ordinal claims", () => {
     fs.writeFileSync(path.join(unrelated, "PROOF.md"), "# unrelated authored proof\n");
     const results: Result[] = [];
     for (let batch = 0; batch < 20; batch++) {
-      results.push(...await Promise.all(Array.from({ length: 8 }, (_, index) => create(`manifest-${batch}-${index}`))));
+      results.push(...await Promise.all(Array.from({ length: 8 }, (_, index) => create(`manifest-${String(batch)}-${String(index)}`))));
       const slices = successful(results);
       const refs = [ref, ...slices.map((slice) => `slices/${slice.name}/slice.yaml`)];
       for (const slice of slices) {
@@ -415,7 +415,7 @@ describe("public slice creation ordinal claims", () => {
     const ids: string[] = [];
     const refs = [ref];
     for (let index = 0; index < 4; index++) {
-      const slice = successful([await create(`serial-${index}`)])[0]!;
+      const slice = successful([await create(`serial-${String(index)}`)])[0]!;
       ids.push(slice.id);
       refs.push(`slices/${slice.name}/slice.yaml`);
       const members = parseMissionYaml(fs.readFileSync(manifest, "utf8")).composition.slices;

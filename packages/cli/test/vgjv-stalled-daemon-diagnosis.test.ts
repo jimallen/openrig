@@ -103,7 +103,7 @@ async function startServer(
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("expected TCP listener");
   state.port = address.port;
-  state.url = `http://127.0.0.1:${address.port}`;
+  state.url = `http://127.0.0.1:${String(address.port)}`;
   return state;
 }
 

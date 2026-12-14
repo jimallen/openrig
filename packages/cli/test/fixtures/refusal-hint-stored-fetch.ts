@@ -274,7 +274,7 @@ export function cw6kResolveHomeDaemonConfigured(injected: typeof fetch) {
   const saved = injected;
   const home = resolveHomeDaemon();
   if (home.kind === "configured") {
-    const base = `http://${home.host}:${home.port}`;
+    const base = `http://${home.host}:${String(home.port)}`;
     return saved(`${base}/api/home-configured`);
   }
   return Promise.resolve(new Response());

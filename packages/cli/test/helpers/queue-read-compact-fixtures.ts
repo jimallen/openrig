@@ -56,5 +56,5 @@ export const LOG: Row[] = [
   transition(1, "pending", "created"),
   transition(2, "in-progress", "claimed"),
   transition(3, "blocked", "parked: waiting on CI run 42"),
-  ...Array.from({ length: 9 }, (_, i) => transition(4 + i, "blocked", `progress note ${i + 1}`)),
+  ...Array.from({ length: 9 }, (_, i) => transition(4 + i, "blocked", `progress note ${String(i + 1)}`)),
 ];

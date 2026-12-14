@@ -48,13 +48,13 @@ function stubQueueDaemon(total: number): Promise<{ server: Server; url: string }
       if (!u.pathname.endsWith("/api/queue/list")) { res.writeHead(404); res.end("{}"); return; }
       const limit = Number.parseInt(u.searchParams.get("limit") ?? "100", 10);
       const n = Math.min(limit, total);
-      const rows = Array.from({ length: n }, (_, i) => ({ qitemId: `qitem-load-${i}`, state: "pending", summary: `row ${i}` }));
+      const rows = Array.from({ length: n }, (_, i) => ({ qitemId: `qitem-load-${String(i)}`, state: "pending", summary: `row ${String(i)}` }));
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(rows));
     });
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address() as { port: number };
-      resolve({ server, url: `http://127.0.0.1:${addr.port}` });
+      resolve({ server, url: `http://127.0.0.1:${String(addr.port)}` });
     });
   });
 }
@@ -138,7 +138,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const previousUrl = process.env["OPENRIG_URL"];
-    process.env["OPENRIG_URL"] = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    process.env["OPENRIG_URL"] = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
     const cases = [
       { status: 503, body: { error: "human_registry_unavailable", message: "fixture projection unavailable" }, detail: /HTTP 503.*human_registry_unavailable/ },
       { status: 200, body: { ok: true }, detail: /HTTP 200.*malformed/i },
@@ -311,7 +311,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const previousUrl = process.env["OPENRIG_URL"];
-    process.env["OPENRIG_URL"] = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    process.env["OPENRIG_URL"] = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
     const fragment = join(humansDir(home), "mike.yaml");
     const before = readFileSync(fragment, "utf8");
     try {
@@ -322,7 +322,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       expect(readFileSync(fragment, "utf8")).toBe(before);
       const rows = await daemonQueueRows("mike@external");
       expect(rows.ok).toBe(false);
-      if (!rows.ok) expect(rows.error).toContain(`HTTP ${status}`);
+      if (!rows.ok) expect(rows.error).toContain(`HTTP ${String(status)}`);
       expect(errSpy.mock.calls.map((call) => String(call[0])).join("\n")).toContain("queue could not be checked");
     } finally {
       if (previousUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = previousUrl;

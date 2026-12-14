@@ -19,7 +19,7 @@ it("host list reports a live IPv6 endpoint reachable through its native TCP prob
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     mkdirSync(home, { recursive: true });
     writeFileSync(join(home, "hosts.yaml"), JSON.stringify({ hosts: [
-      { id: "ipv6-edge", transport: "http", url: `http://[::1]:${address.port}` },
+      { id: "ipv6-edge", transport: "http", url: `http://[::1]:${String(address.port)}` },
     ] }));
     const program = new Command();
     program.addCommand(hostCommand());

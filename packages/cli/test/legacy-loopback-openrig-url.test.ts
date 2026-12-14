@@ -29,7 +29,7 @@ import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 const TAILNET = "100.64.0.7";
 const PORT = 28433;
-const OWN = `http://${TAILNET}:${PORT}`;
+const OWN = `http://${TAILNET}:${String(PORT)}`;
 const TAILNET_ONLY = /the daemon listens only on the tailnet/;
 let scratch = "";
 
@@ -56,18 +56,18 @@ afterEach(() => {
 describe("06u5 F2: the resolver", () => {
   it.each(["http://127.0.0.1", "http://localhost", "http://[::1]", "http://LOCALHOST"])(
     "%s on the home's port means this home's own daemon, at its tailnet endpoint", (host) => {
-      vi.stubEnv("OPENRIG_URL", `${host}:${PORT}`);
+      vi.stubEnv("OPENRIG_URL", `${host}:${String(PORT)}`);
       expect(resolveHomeDaemon({ recordedUrl: undefined })).toEqual({ kind: "explicit", url: OWN });
     });
 
   it("a trailing slash is the same address", () => {
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${PORT}/`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(PORT)}/`);
     expect(resolveHomeDaemon({ recordedUrl: undefined })).toEqual({ kind: "explicit", url: OWN });
   });
 
   it("the home's recorded endpoint (daemon.json) is the one dialled when there is one", () => {
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${PORT}`);
-    expect(resolveHomeDaemon({ recordedUrl: `http://100.64.0.9:${PORT}` })).toEqual({ kind: "explicit", url: `http://100.64.0.9:${PORT}` });
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(PORT)}`);
+    expect(resolveHomeDaemon({ recordedUrl: `http://100.64.0.9:${String(PORT)}` })).toEqual({ kind: "explicit", url: `http://100.64.0.9:${String(PORT)}` });
   });
 
   it("a loopback address on another port is refused, naming the cause", () => {
@@ -82,7 +82,7 @@ describe("06u5 F2: the resolver", () => {
   });
 
   it("every 127.0.0.0/8 address is loopback: the home's port means this home's daemon, another port gets the named refusal", () => {
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.2:${PORT}`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.2:${String(PORT)}`);
     expect(resolveHomeDaemon({ recordedUrl: undefined })).toEqual({ kind: "explicit", url: OWN });
     vi.stubEnv("OPENRIG_URL", "http://127.255.3.4:28999");
     const home = resolveHomeDaemon({ recordedUrl: undefined });
@@ -95,7 +95,7 @@ describe("06u5 F2: the resolver", () => {
 
   it("with no tailnet address on this host, a loopback address is refused with that reason (D6)", () => {
     hostInterfaces.list = [{ address: "127.0.0.1", internal: true, family: "IPv4" }];
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${PORT}`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(PORT)}`);
     const home = resolveHomeDaemon({ recordedUrl: undefined });
     expect(home.kind).toBe("none");
     if (home.kind === "none") expect(home.reason).toMatch(/tailnet address/);
@@ -115,7 +115,7 @@ describe("06u5 F2: the resolver", () => {
 
 describe("06u5 F2: rig commands", () => {
   it("the client dials the tailnet endpoint for a pre-upgrade seat's address", async () => {
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${PORT}`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(PORT)}`);
     const seen: string[] = [];
     const fetchImpl: typeof fetch = (input) => {
       seen.push(input instanceof Request ? input.url : String(input));
@@ -142,7 +142,7 @@ describe("06u5 F2: rig commands", () => {
   });
 
   it("daemon status probes the tailnet endpoint for a pre-upgrade seat's address", async () => {
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${PORT}`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(PORT)}`);
     const probed: string[] = [];
     const deps = asLifecycleDeps({
       fetch: (url: string) => { probed.push(url); return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "ok" }) }); },
@@ -194,7 +194,7 @@ describe("06u5 N1: startup-proof's address from OPENRIG_PORT alone", () => {
   });
 
   it("controls: OPENRIG_HOST is taken as given, and a test home keeps its loopback test listener", () => {
-    expect(resolveStartupProofEndpoint({ env: seatEnv({ OPENRIG_HOST: "100.64.0.42" }) })).toEqual({ baseUrl: `http://100.64.0.42:${PORT}` });
-    expect(resolveStartupProofEndpoint({ env: seatEnv({ OPENRIG_TEST_LISTENER: "loopback" }) })).toEqual({ baseUrl: `http://127.0.0.1:${PORT}` });
+    expect(resolveStartupProofEndpoint({ env: seatEnv({ OPENRIG_HOST: "100.64.0.42" }) })).toEqual({ baseUrl: `http://100.64.0.42:${String(PORT)}` });
+    expect(resolveStartupProofEndpoint({ env: seatEnv({ OPENRIG_TEST_LISTENER: "loopback" }) })).toEqual({ baseUrl: `http://127.0.0.1:${String(PORT)}` });
   });
 });

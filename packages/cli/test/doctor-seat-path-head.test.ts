@@ -90,7 +90,7 @@ describe.runIf(process.platform === "linux")("o9o.106: the Linux reader takes ea
   afterEach(() => { child?.kill("SIGKILL"); child = undefined; });
 
   it("finds a process carrying OPENRIG_SESSION_NAME, with its PATH in order", async () => {
-    const session = `o9o106-fixture-${process.pid}@test`;
+    const session = `o9o106-fixture-${String(process.pid)}@test`;
     child = spawn("/bin/sleep", ["30"], { env: { OPENRIG_SESSION_NAME: session, OPENRIG_HOME: "/tmp/o9o106-home", PATH: [...HEAD, "/usr/bin"].join(":") }, stdio: "ignore" });
     await new Promise((r) => setTimeout(r, 200));
     const { readSeatProcesses } = await import("../src/seat-process-environments.js");

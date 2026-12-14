@@ -188,7 +188,7 @@ async function withLoopbackServer(handler: (req: IncomingMessage, res: ServerRes
   if (!address || typeof address === "string") throw new Error("Expected loopback server");
   return {
     port: address.port,
-    url: `http://127.0.0.1:${address.port}`,
+    url: `http://127.0.0.1:${String(address.port)}`,
     requests,
     close: async () => {
       server.closeAllConnections();

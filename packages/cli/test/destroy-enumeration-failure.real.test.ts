@@ -18,7 +18,7 @@ const nameOf = (seat: string) => `s-${createHash("sha256").update(seat).digest("
 describe.skipIf(!HC)("rig destroy --all with an unreadable database, against a private hc core", () => {
   const root = mkHcTestRoot("dnum-");
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `e${process.pid}`,
+    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `e${String(process.pid)}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-djh: reaps this core (serve, hold, terminal programs) if the worker dies before afterAll stops it.

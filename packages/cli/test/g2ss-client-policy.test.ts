@@ -13,7 +13,7 @@ async function withServer(handler: (request: IncomingMessage, response: ServerRe
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
   return {
-    url: `http://127.0.0.1:${address.port}`,
+    url: `http://127.0.0.1:${String(address.port)}`,
     port: address.port,
     close: async () => {
       server.closeAllConnections();

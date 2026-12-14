@@ -813,7 +813,7 @@ describe("z3 worktree sweep: parsing helpers", () => {
 describe("z3 worktree sweep: the macOS lsof in-use probe (injected runner)", () => {
   const DARWIN = "darwin" as const;
   // lsof -d cwd -Fn prints, per process: p<pid>, f<fd> (always "fcwd" here), n<path>.
-  const lsofOut = (...cwds: string[]): string => cwds.map((c, i) => `p${100 + i}\nfcwd\nn${c}\n`).join("");
+  const lsofOut = (...cwds: string[]): string => cwds.map((c, i) => `p${String(100 + i)}\nfcwd\nn${c}\n`).join("");
   const probeWith = (run: LsofRun) => (): Promise<CwdProbeResult> => defaultCwdProbe({ platform: DARWIN, lsof: () => Promise.resolve(run) });
   const exit = (code: unknown, message: string) => ({ code, message });
 

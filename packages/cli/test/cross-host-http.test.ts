@@ -439,7 +439,7 @@ describe("send --host (http branch)", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
-      const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+      const url = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
       // This client is real, so this host's daemon is named too: this server, which has no send-far route. Unnamed, a real daemon on the default port would be asked.
       vi.stubEnv("OPENRIG_URL", url);
       const deps = httpDeps(mockClient(() => ({ status: 200, data: {} })), {
@@ -608,7 +608,7 @@ describe("capture --host (http branch)", () => {
   });
 
   it("http host: an explicit --lines N cuts the remote capture to its last N lines, in text and JSON", async () => {
-    const pane = Array.from({ length: 26 }, (_, i) => `row${i + 1}`).join("\n") + "\n";
+    const pane = Array.from({ length: 26 }, (_, i) => `row${String(i + 1)}`).join("\n") + "\n";
     const h = mockClient(() => ({ status: 200, data: { ok: true, sessionName: "dev-impl@my-rig", content: pane, lines: 5 } }));
     await captureCommand(httpDeps(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "--lines", "5"], { from: "user" });
     expect(h.calls[0]!.body).toEqual({ lines: 5, session: "dev-impl@my-rig" });
@@ -708,7 +708,7 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
     await transcriptCommand(httpDeps(h)).parseAsync(["--host", "anon-b", "dev-impl@my-rig", "--tail", "5"], { from: "user" });
     expect(h.calls).toHaveLength(1);
     expect(h.calls[0]!.options?.headers?.["Authorization"]).toBeUndefined();
-    expect(captured.stderrLines.join("\n")).toContain(`HTTP ${status}`);
+    expect(captured.stderrLines.join("\n")).toContain(`HTTP ${String(status)}`);
     expect(process.exitCode).toBe(1);
   });
 });
