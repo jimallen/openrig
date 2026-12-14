@@ -1344,7 +1344,7 @@ describe("Up CLI", () => {
         res.end(JSON.stringify({ status: "planned", runId: "r", stages: [], errors: [] }));
       } else {
         res.writeHead(500, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: `unexpected request: ${req.method} ${url}` }));
+        res.end(JSON.stringify({ error: `unexpected request: ${req.method ?? ""} ${url}` }));
       }
           });
     });
@@ -1388,7 +1388,7 @@ describe("Up CLI", () => {
         res.end(JSON.stringify({ status: "planned", runId: "r", stages: [], errors: [] }));
       } else {
         res.writeHead(500, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: `unexpected request: ${req.method} ${url}` }));
+        res.end(JSON.stringify({ error: `unexpected request: ${req.method ?? ""} ${url}` }));
       }
           });
     });
@@ -1423,7 +1423,7 @@ describe("Up CLI", () => {
         res.end(JSON.stringify({ status: "restored", rigId: "r1", rigName: "alpha", rigResult: "restored", nodes: [], warnings: [] }));
       } else {
         res.writeHead(500, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: `unexpected request: ${req.method} ${req.url}` }));
+        res.end(JSON.stringify({ error: `unexpected request: ${req.method ?? ""} ${req.url ?? ""}` }));
       }
           });
     });

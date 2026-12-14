@@ -40,7 +40,8 @@ async function startProbeDaemon(responses: Record<string, Answer>) {
       seatCredential: req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()],
     });
     const key = `${method} ${url}`;
-    const pathOnlyKey = `${method} ${url.split("?")[0]}`;
+    const qIdx = url.indexOf("?");
+    const pathOnlyKey = `${method} ${qIdx === -1 ? url : url.slice(0, qIdx)}`;
     const chosen = responses[key] ?? responses[pathOnlyKey] ?? { status: 200, body: { ok: true } };
     res.writeHead(chosen.status, { "content-type": "application/json", ...chosen.headers });
     res.end(JSON.stringify(chosen.body));
@@ -220,7 +221,10 @@ describe("workspaces-ob79.12: guided /healthz redirect with real Location is a r
         try {
           if (row.useDaemonJson) await daemon.writeLocalDaemonState();
           const result = await daemon.run(row.args, { json, useDaemonJson: row.useDaemonJson });
-          const seen = daemon.requests.map((r) => `${r.method} ${r.url.split("?")[0]}`);
+          const seen = daemon.requests.map((r) => {
+            const qIdx = r.url.indexOf("?");
+            return `${r.method} ${qIdx === -1 ? r.url : r.url.slice(0, qIdx)}`;
+          });
           expect(seen[0]).toBe("GET /healthz");
           expect(seen[1]).toBe("GET /healthz-target");
           expect(seen).toContain(row.expectedApiRequest);

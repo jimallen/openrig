@@ -80,7 +80,7 @@ setInterval(() => {}, 1 << 30);`;
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
   const outcome: Promise<{ kind: string; at: number }> = new Promise((resolve, reject) => {
     child.stdout.once("data", (chunk) => resolve(JSON.parse(String(chunk).trim()) as { kind: string; at: number }));
-    child.once("exit", (code) => reject(new Error(`daemon-like child exited (${code}) before answering: ${stderr}`)));
+    child.once("exit", (code) => reject(new Error(`daemon-like child exited (${code !== null ? String(code) : "null"}) before answering: ${stderr}`)));
   });
   return { child, outcome };
 }
@@ -167,8 +167,10 @@ describe("workspaces-s4jl: destroy leaves a database another process owns or hol
     expect(result.stateRecreated).toBe(false);
     expect(result.backupPaths).toEqual([]);
     expect(d.killHcSeat).not.toHaveBeenCalled();
+    const holderPid = holder.child.pid;
+    if (holderPid === undefined) throw new Error("expected holder child pid");
     expect(result.databaseRefused).toBe(
-      `The database ${l.dbPath} was left in place because another OpenRig process (pid ${holder.child.pid}) owns it: it holds the ownership lock ${l.dbPath}.owner. `
+      `The database ${l.dbPath} was left in place because another OpenRig process (pid ${String(holderPid)}) owns it: it holds the ownership lock ${l.dbPath}.owner. `
       + "Nothing was moved or removed. Stop the daemon that uses this database, then repeat.",
     );
     expect(result.warnings).toContain(result.databaseRefused);
@@ -190,8 +192,10 @@ describe("workspaces-s4jl: destroy leaves a database another process owns or hol
     const result = await executeDestroy(plan("all", backup, l, d), d);
     expect(existsSync(l.dbPath)).toBe(true);
     expect(d.killHcSeat).not.toHaveBeenCalled();
+    const oldPid = old.pid;
+    if (oldPid === undefined) throw new Error("expected old daemon pid");
     expect(result.databaseRefused).toBe(
-      `The database ${l.dbPath} was left in place because it is open in process ${old.pid} (a daemon from before the ownership lock, or another program). `
+      `The database ${l.dbPath} was left in place because it is open in process ${String(oldPid)} (a daemon from before the ownership lock, or another program). `
       + "Nothing was moved or removed. Stop that process, then repeat.",
     );
     expect(testClaim(l.dbPath).kind).toBe("owned");

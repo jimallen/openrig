@@ -7,7 +7,7 @@ it.each(["eof", "sigterm"])("finishes rig mcp serve after native %s", async (mod
   const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { stdio: ["pipe", "pipe", "pipe"] });
   let err = ""; let ready = false; let timedOut = false;
   let timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, 10_000);
-  child.stderr.on("data", (chunk) => {
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
     err += chunk;
     if (!ready && err.includes("module-ready")) {
       ready = true; clearTimeout(timer);
@@ -17,7 +17,7 @@ it.each(["eof", "sigterm"])("finishes rig mcp serve after native %s", async (mod
     }
   });
   let stdout = ""; let signaled = false;
-  child.stdout.on("data", (chunk) => {
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
     stdout += chunk;
     if (mode === "sigterm" && !signaled && stdout.includes('"id":1')) { signaled = true; child.kill("SIGTERM"); }
   });

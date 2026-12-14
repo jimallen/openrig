@@ -228,7 +228,7 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
         res.end(JSON.stringify(body));
       };
       if (url.pathname === "/healthz") return json(200, { status: "ok" });
-      requests.push(`${req.method} ${url.pathname}${url.search}`);
+      requests.push(`${req.method ?? ""} ${url.pathname}${url.search}`);
       if (req.method === "GET" && url.pathname === "/api/agent-images/library") return json(200, [copy("/u"), copy("/w")]);
       if (req.method === "POST" && url.pathname === "/api/agent-images/prune") return json(200, { dryRun: false, forced: true, deleted: [], protected: [],
         errors: [{ imageId: SHARED, error: "image_ambiguous", message: `agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.`, details: { roots: ["/u", "/w"] } }] });

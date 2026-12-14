@@ -301,7 +301,9 @@ describe("supported occupant wake entry",()=>{
   });
   it.each(["pool", "classifier@fixture", "unavailable@fixture", null])("F1 destination %s uses the supported bound wake",async(destination)=>{
     const f=fixture();
-    f.input.set("taxonomy",f.input.get("taxonomy")+'  destination:\n    question: "Which destination?"\n    values: { pool: "Retain in the pool" }\n');
+    const baseTaxonomy = f.input.get("taxonomy");
+    if (baseTaxonomy === undefined) throw new Error("expected taxonomy fixture");
+    f.input.set("taxonomy", `${baseTaxonomy}${'  destination:\n    question: "Which destination?"\n    values: { pool: "Retain in the pool" }\n'}`);
     const prepared=await f.decisions({classificationType:"chosen",classificationDestination:destination});
     const result=await f.command("wake",["--decisions","decisions"]);
     if(destination==="unavailable@fixture") {

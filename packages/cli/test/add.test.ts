@@ -119,7 +119,8 @@ describe("rig add", () => {
       } else if (req.method === "POST" && req.url?.includes("/members")) {
         capturedUrl = req.url;
         let body = "";
-        req.on("data", (chunk) => { body += chunk; });
+        req.setEncoding("utf8");
+        req.on("data", (chunk: string) => { body += chunk; });
         req.on("end", () => {
           const parsed = JSON.parse(body) as { member?: { id?: string }; [key: string]: unknown };
           capturedBody = parsed;

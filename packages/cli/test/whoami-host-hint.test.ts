@@ -48,7 +48,7 @@ function daemon(nodeId: string, sessionName: string) {
     asked.push(url.pathname + url.search);
     const match = url.pathname === "/api/whoami" && (url.searchParams.get("nodeId") === nodeId || url.searchParams.get("sessionName") === sessionName);
     res.writeHead(match ? 200 : 404, { "Content-Type": "application/json" });
-    res.end(JSON.stringify(match ? identity(nodeId, sessionName) : { error: `Session not found: ${url.searchParams.get("sessionName") ?? url.searchParams.get("nodeId")}` }));
+    res.end(JSON.stringify(match ? identity(nodeId, sessionName) : { error: `Session not found: ${url.searchParams.get("sessionName") ?? url.searchParams.get("nodeId") ?? "unknown"}` }));
   });
   return { server, asked, port: 0 };
 }
@@ -64,7 +64,7 @@ function shellWords(line: string): string[] {
       const end = line.indexOf("'", i + 1);
       if (end < 0) throw new Error(`unterminated quote in: ${line}`);
       word += line.slice(i + 1, end); i = end; inWord = true;
-    } else if (c === "\\" && i + 1 < line.length) { word += line[++i]; inWord = true; }
+    } else if (c === "\\" && i + 1 < line.length) { word += line.charAt(++i); inWord = true; }
     else if (/\s/.test(c)) { if (inWord) { words.push(word); word = ""; inWord = false; } }
     else { word += c; inWord = true; }
   }

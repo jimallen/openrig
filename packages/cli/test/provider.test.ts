@@ -86,8 +86,12 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       void (async () => {
-        let body = "";
-        for await (const chunk of req) body += chunk;
+        const chunks: Uint8Array[] = [];
+        for await (const chunk of req) {
+          if (chunk instanceof Uint8Array) chunks.push(chunk);
+          else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
+        }
+        const body = Buffer.concat(chunks).toString("utf8");
         seen.push({ url: req.url ?? "", method: req.method ?? "", body });
         const send = (code: number, obj: unknown) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
         const path = (req.url ?? "").split("?")[0];

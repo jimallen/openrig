@@ -336,7 +336,7 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
         req.on("data", (chunk: Buffer) => chunks.push(chunk));
         req.on("end", () => {
           const raw = Buffer.concat(chunks).toString("utf8");
-          requests.push(`${req.method} ${req.url}`);
+          requests.push(`${req.method ?? ""} ${req.url ?? ""}`);
           if (req.url === "/healthz") {
             res.writeHead(200, { "content-type": "application/json" });
             res.end(JSON.stringify({ ok: true }));

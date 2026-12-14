@@ -302,7 +302,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
       expect(reach.status).toBe("fail");
       expect(reach.detail).toBe(`daemon reachable but refused this host (HTTP ${String(status)})`);
       expect(reach.fix).toContain("reach it over the tailnet");
-      expect(`${reach.detail} ${reach.fix}`).not.toMatch(/bearer|token|hosts\.yaml|Authorization/i);
+      expect(`${reach.detail} ${reach.fix ?? ""}`).not.toMatch(/bearer|token|hosts\.yaml|Authorization/i);
     } finally { vi.unstubAllEnvs(); }
   });
 

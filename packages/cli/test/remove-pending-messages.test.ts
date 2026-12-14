@@ -45,7 +45,7 @@ describe("OF-209 rig remove reports the seat messages still waiting", () => {
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
-      const body = RESPONSES[`${req.method} ${req.url}`];
+      const body = RESPONSES[`${req.method ?? ""} ${req.url ?? ""}`];
       res.writeHead(body ? 200 : 404, { "Content-Type": "application/json" });
       res.end(JSON.stringify(body ?? { error: "not found" }));
     });

@@ -254,8 +254,8 @@ describe("runDoctorChecks", () => {
         const check = await core(answering(), { thisInstanceCore: () => ({ kind: "id", id: ID, file: FILE }) });
         expect(check).toMatchObject({ status: "fail" });
         expect(check?.message).toContain("does not report its id");
-        expect(`${check?.message} ${check?.reason}`).toContain(FILE);
-        expect(`${check?.message} ${check?.reason}`).toContain(ID);
+        expect(`${check?.message ?? ""} ${check?.reason ?? ""}`).toContain(FILE);
+        expect(`${check?.message ?? ""} ${check?.reason ?? ""}`).toContain(ID);
       });
 
       it("fails on an unreadable core.json even when the core reports no id", async () => {

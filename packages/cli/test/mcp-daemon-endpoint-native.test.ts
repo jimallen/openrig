@@ -70,7 +70,7 @@ try {
   let err = "";
   let signaled = false;
   const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
-  child.stderr.on("data", (chunk) => {
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
     err += chunk;
     if (!signaled && (err.includes("probe-ok:") || err.includes("probe-error:"))) {
       signaled = true;

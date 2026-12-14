@@ -13,7 +13,7 @@ it.skipIf(process.platform === "win32")("rejects an owned FIFO without waiting f
   const source = new URL("../src/commands/project-jev.ts", import.meta.url).href;
   const script = `import { readBounded } from ${JSON.stringify(source)}; try { readBounded(process.argv[1]); process.exitCode=2; } catch(e) { console.log(e.message); }`;
   const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script, file], { stdio: ["ignore", "pipe", "pipe"] });
-  let out = ""; child.stdout.on("data", (chunk) => { out += chunk; });
+  let out = ""; child.stdout.setEncoding("utf8").on("data", (chunk: string) => { out += chunk; });
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, 10_000);
   const code = await new Promise<number | null>((resolve, reject) => { child.once("close", resolve); child.once("error", reject); });

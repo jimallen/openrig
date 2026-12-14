@@ -53,7 +53,7 @@ describe("rig seat cancel-message", () => {
 
   it("requires a reason: nothing is posted without one", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as typeof process.exit);
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code !== undefined ? String(code) : "0"}`); }) as typeof process.exit);
     await expect(run(["seat", "cancel-message", "dev@my-rig", "seat-msg-1"], { status: 200, data: {} })).rejects.toThrow(/exit 1/);
     expect(calls).toEqual([]);
     exit.mockRestore();
@@ -77,7 +77,7 @@ describe("workspaces-ulss: rig seat cancel-redeliveries", () => {
 
   it("requires a reason: nothing is posted without one", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as typeof process.exit);
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code !== undefined ? String(code) : "0"}`); }) as typeof process.exit);
     await expect(run(["seat", "cancel-redeliveries", "dev@my-rig"], { status: 200, data: {} })).rejects.toThrow(/exit 1/);
     expect(calls).toEqual([]);
     exit.mockRestore();
@@ -88,7 +88,7 @@ describe("workspaces-ulss: rig seat cancel-redeliveries", () => {
 describe("rig seat read-message", () => {
   it("is gone: a long message reaches its seat through the gate hook, so there is nothing to read", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as typeof process.exit);
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code !== undefined ? String(code) : "0"}`); }) as typeof process.exit);
     await expect(run(["seat", "read-message", "dev@my-rig", "m1"], { status: 200, data: {} })).rejects.toThrow(/exit 1/);
     expect(calls).toEqual([]);
     exit.mockRestore();

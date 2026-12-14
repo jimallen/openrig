@@ -152,7 +152,7 @@ describe("public slice creation ordinal claims", () => {
       const present = new Set(members.map((member) => member.ref));
       const omitted = slices.filter((slice) => !present.has(`slices/${slice.name}/slice.yaml`)).map((slice) => ({
         ref: `slices/${slice.name}/slice.yaml`,
-        claim: JSON.parse(fs.readFileSync(path.join(mission, "slices", `.nn-${slice.name.split("-")[0]}`), "utf8")) as unknown,
+        claim: JSON.parse(fs.readFileSync(path.join(mission, "slices", `.nn-${slice.name.includes("-") ? slice.name.slice(0, slice.name.indexOf("-")) : slice.name}`), "utf8")) as unknown,
       }));
       if (omitted.length) console.info("Accepted stale-write membership observations:", JSON.stringify({ batch, omitted }));
     }

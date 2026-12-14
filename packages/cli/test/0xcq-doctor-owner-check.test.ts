@@ -30,7 +30,7 @@ afterEach(async () => { resetFetchAllowlist(); await closeAll(); });
 async function startDaemon(): Promise<{ base: string; requests: string[] }> {
   const requests: string[] = [];
   const server = http.createServer((req, res) => {
-    requests.push(`${req.method} ${req.url}`);
+    requests.push(`${req.method ?? ""} ${req.url ?? ""}`);
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ rows: [{ name: "seat_shell", status: "pass", message: "login shell starts" }] }));
   });
@@ -266,7 +266,7 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
     const requestsOn: Map<object, number> = new Map(); const order: string[] = [];
     const server = http.createServer((req, res) => {
       requestsOn.set(req.socket, (requestsOn.get(req.socket) ?? 0) + 1);
-      order.push(`${req.method} ${req.url}`);
+      order.push(`${req.method ?? ""} ${req.url ?? ""}`);
       if (req.url === "/healthz") { res.statusCode = 503; res.end("{}"); return; }
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ rows: [{ name: "seat_shell", status: "pass", message: "login shell starts" }] }));

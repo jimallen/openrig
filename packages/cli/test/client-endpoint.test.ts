@@ -173,8 +173,12 @@ describe("default client endpoint selection", () => {
     const received: { server: string; method: string; url: string; body: unknown; sender?: string | undefined }[] = [];
     const start = async (name: string, port: number) => {
       const server = http.createServer((req, res) => { void (async () => {
-        let text = "";
-        for await (const chunk of req) text += chunk;
+        const chunks: Uint8Array[] = [];
+        for await (const chunk of req) {
+          if (chunk instanceof Uint8Array) chunks.push(chunk);
+          else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
+        }
+        const text = Buffer.concat(chunks).toString("utf8");
         received.push({ server: name, method: req.method!, url: req.url!, body: text ? JSON.parse(text) : null, sender: req.headers["x-openrig-session"] as string | undefined });
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(req.url?.startsWith("/api/proof?")

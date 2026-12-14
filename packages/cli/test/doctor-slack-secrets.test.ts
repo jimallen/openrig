@@ -57,7 +57,7 @@ describe("rig doctor reports a refused Slack secrets file (o9o.151)", () => {
     fs.chmodSync(f, 0o644);
     const row = (await doctorJson(deps(f))).checks.find((c) => c.name === "slack_secrets");
     expect(row?.status).toBe("warn");
-    expect(`${row?.message} ${row?.fix}`).toContain(f);
+    expect(`${row?.message ?? ""} ${row?.fix ?? ""}`).toContain(f);
     expect(row?.fix).toContain("chmod 600");
     expect(JSON.stringify(row)).not.toContain("not-a-real-value");
   });

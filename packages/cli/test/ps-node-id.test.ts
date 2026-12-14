@@ -71,7 +71,7 @@ const node = (logicalId: string, nodeId: string | undefined) => ({
   logicalId,
   podId: "pod-1",
   podNamespace: logicalId.split(".")[0],
-  canonicalSessionName: `${logicalId.split(".")[1]}@demo`,
+  canonicalSessionName: `${logicalId.includes(".") ? logicalId.slice(logicalId.indexOf(".") + 1) : logicalId}@demo`,
   hostSelfId: "host-1",
   nodeKind: "agent",
   runtime: "claude-code",
