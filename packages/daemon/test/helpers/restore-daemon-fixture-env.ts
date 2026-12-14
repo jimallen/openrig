@@ -78,6 +78,7 @@ export function restoreDaemonFixtureEnvironment(saved: ReadonlyMap<string, strin
       case "OPENRIG_SKILLS_ROOT": delete process.env["OPENRIG_SKILLS_ROOT"]; break;
       case "OPENRIG_TRANSCRIPTS_PATH": delete process.env["OPENRIG_TRANSCRIPTS_PATH"]; break;
       case "OPENRIG_URL": delete process.env["OPENRIG_URL"]; break;
+      case "OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME": delete process.env["OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME"]; break;
       case "OPENRIG_WORKSPACE_ROOT": delete process.env["OPENRIG_WORKSPACE_ROOT"]; break;
       case "PATH": delete process.env["PATH"]; break;
       case "RIGGED_HOME": delete process.env["RIGGED_HOME"]; break;
