@@ -73,23 +73,17 @@ function buildAdoptDeps(deps: ReturnType<typeof getDeps>): AdoptRigDeps | undefi
   const { rigRepo, sessionRegistry, sessionRecords, tmuxAdapter, sessionReconciler, restoreOrchestrator, runtimeAdapters } = deps;
   if (!sessionRegistry || !sessionRecords || !tmuxAdapter || !sessionReconciler) return undefined;
   return {
-    // The same classification restore's 409 guard runs: DB-running sessions × tmux
-    // reality. A tmux error is NOT live (fail-closed both ways: an unprobeable pane
-    // never adopts here, and restore's own unknown-blocks guard still refuses).
+    // Which seats survived is the restore orchestrator's decision (the same liveness
+    // classification its 409 guard runs, so an empty agent shell restored after a reboot
+    // is not adopted: 43k2.56). The route only maps each node to its logical id.
     probeLiveSessions: async (rigId) => {
       const rig = rigRepo.getRig(rigId);
       if (!rig) return [];
       const logicalByNodeId = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
       const live: { sessionName: SessionName; logicalId: LogicalId }[] = [];
-      for (const session of sessionRecords.sessionsOfRig(rigId)) {
-        if (session.status !== "running") continue;
-        const logicalId = logicalByNodeId.get(session.nodeId);
-        if (!logicalId) continue;
-        try {
-          if (await tmuxAdapter.hasSession(session.sessionName)) {
-            live.push({ sessionName: session.sessionName, logicalId });
-          }
-        } catch { /* fail-closed: unprobeable ≠ live */ }
+      for (const survivor of await restoreOrchestrator.survivingSeatSessions(rigId)) {
+        const logicalId = logicalByNodeId.get(survivor.nodeId);
+        if (logicalId) live.push({ sessionName: survivor.sessionName, logicalId });
       }
       return live;
     },

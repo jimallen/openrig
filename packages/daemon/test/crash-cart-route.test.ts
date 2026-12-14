@@ -300,6 +300,8 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
         },
       },
       restoreOrchestrator: {
+        // The orchestrator decides which seats survived (43k2.56); dev.planner's pane is the one that did.
+        survivingSeatSessions: () => Promise.resolve([{ sessionName: "dev-planner@kernel", nodeId: "n1" }]),
         restore: () => { restoreCalled = true; return Promise.resolve({ ok: false, code: "rig_not_stopped" }); },
         launchNodeSubset: (_rigId: string, ids: string[]) => {
           subsetTargets.push(ids);

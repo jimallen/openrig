@@ -884,6 +884,23 @@ export class RestoreOrchestrator {
     return classifyRunningSessions(this.sessionRecords.sessionsOfRig(rigId), (sessionName) => classifySessionLiveness(this.tmuxAdapter, this.host, sessionName, undefined, this.seatLivenessContext(emptyShellNames)));
   }
 
+  /**
+   * The rig's seats that survived, by the same classification restore refuses on: each DB-running session whose terminal
+   * reads `live`. An empty agent shell the host restored after a reboot reads `dead` (OF-259), and a terminal that cannot be
+   * read is not a survivor (fail-closed: crash-cart never adopts what it cannot see). Unlike restore's gate, it reads every row.
+   */
+  async survivingSeatSessions(rigId: RigId): Promise<{ sessionName: SessionName; nodeId: NodeId }[]> {
+    const context = this.seatLivenessContext();
+    const survivors: { sessionName: SessionName; nodeId: NodeId }[] = [];
+    for (const session of this.sessionRecords.sessionsOfRig(rigId)) {
+      if (session.status !== "running") continue;
+      if (await classifySessionLiveness(this.tmuxAdapter, this.host, session.sessionName, undefined, context) === "live") {
+        survivors.push({ sessionName: session.sessionName, nodeId: session.nodeId });
+      }
+    }
+    return survivors;
+  }
+
   /** OF-259: what makes a present terminal "the seat running" here is the agent under it, so an empty agent shell reads dead. */
   private seatLivenessContext(emptyShellNames?: Set<string>): { runtimeOfSession: (sessionName: string) => string | null; listProcesses?: NativeProcessLister; onEmptyShell?: (sessionName: string) => void } {
     return { runtimeOfSession: (sessionName: string) => this.sessionRecords.runtimeOfSessionName(sessionName), ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), ...(emptyShellNames ? { onEmptyShell: (name: string) => { emptyShellNames.add(name); } } : {}) };

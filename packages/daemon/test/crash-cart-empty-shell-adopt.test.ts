@@ -47,7 +47,7 @@ import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
-type ProcessRow = { pid: number; ppid: number; command: string };
+interface ProcessRow { pid: number; ppid: number; command: string }
 const SEAT = "dev-w@shellrig";
 // The process shapes measured on a private hc 0.1.18 core (restore-orchestrator.test.ts, OF-259): the terminal's pid is 1234.
 const BASH: ProcessRow = { pid: 1234, ppid: 1, command: "-bash" };
@@ -66,7 +66,7 @@ describe("crash-cart fleet restore after a reboot: an empty agent shell is not a
   afterEach(() => { db.close(); });
 
   /** A terminal host whose seat terminal is present until it is ended, answering with `paneCommand` over `rows`. */
-  function seatHost(paneCommand: string, rows: ProcessRow[]) {
+  function seatHost(paneCommand: string, rows: ProcessRow[], unreadable = false) {
     let ended = false;
     const killSession = vi.fn((): Promise<TmuxResult> => { ended = true; return Promise.resolve({ ok: true }); });
     const tmux = mockShellCommand(stubOf<TmuxAdapter>({
@@ -82,13 +82,13 @@ describe("crash-cart fleet restore after a reboot: an empty agent shell is not a
       listSessions: () => Promise.resolve([]),
       listWindows: () => Promise.resolve([]),
       listPanes: () => Promise.resolve([{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }]),
-      hasSession: (name: string) => Promise.resolve(name === SEAT && !ended),
-      probeSession: (name: string): Promise<SessionProbe> => Promise.resolve({ state: name === SEAT && !ended ? "present" : "absent" }),
+      hasSession: (name: string) => unreadable ? Promise.reject(new Error("terminal host did not answer (injected)")) : Promise.resolve(name === SEAT && !ended),
+      probeSession: (name: string): Promise<SessionProbe> => unreadable ? Promise.reject(new Error("terminal host did not answer (injected)")) : Promise.resolve({ state: name === SEAT && !ended ? "present" : "absent" }),
     }));
     return { tmux, killSession, listProcesses: () => Promise.resolve(rows) };
   }
 
-  async function runFleet(runtime: string, paneCommand: string, rows: ProcessRow[]) {
+  async function runFleet(runtime: string, paneCommand: string, rows: ProcessRow[], unreadable = false) {
     const composedRigRepo = composeRigRepository(db);
     const rigRepo = composedRigRepo.repository;
     const sessionRecords = sessionRegistry.sessionRecords;
@@ -102,7 +102,7 @@ describe("crash-cart fleet restore after a reboot: an empty agent shell is not a
     forceSessionStatus(sessionRegistry, session.id, "running");
     snapshotCapture.captureSnapshot(rig.id, "manual");
 
-    const host = seatHost(paneCommand, rows);
+    const host = seatHost(paneCommand, rows, unreadable);
     const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: host.tmux, host: launchHostOf(host.tmux), db });
     const restoreOrchestrator = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
@@ -158,6 +158,12 @@ describe("crash-cart fleet restore after a reboot: an empty agent shell is not a
   it("control: a terminal-runtime seat IS a shell, so its bare shell is the seat surviving and is adopted", async () => {
     const run = await runFleet("terminal", "bash", [BASH]);
     expect(run.adopted).toEqual([SEAT]);
+    expect(run.killSession).not.toHaveBeenCalled();
+  });
+
+  it("a terminal the host cannot read is never adopted, and nothing is ended (fail-closed)", async () => {
+    const run = await runFleet("claude-code", "claude", [BASH], true);
+    expect(run.adopted).toEqual([]);
     expect(run.killSession).not.toHaveBeenCalled();
   });
 });
