@@ -399,6 +399,20 @@ describe("SessionTransport.send to an hc seat", () => {
     expect(sleeps).toContain(200);
   });
 
+  // workspaces-43k2.69 (characterization, base 474721069): the submit of a guarded send (a beforeWrite callback, no prompt override)
+  // was the one Enter on the delivery path no test pinned (a mutant of that key survived all 102 importers). A tmux seat gets the
+  // paste and then exactly one Enter, each carrying the caller's callback.
+  it("a guarded send to a tmux seat pastes, then submits one Enter, each carrying the caller's beforeWrite", async () => {
+    bindAs("tmux");
+    const { tmux, calls } = mockTmux();
+    const beforeWrite = vi.fn();
+    const result = await transport(tmux).send(SEAT, "hello", { beforeWrite });
+    expect(result.ok).toBe(true);
+    expect(calls.sendText.mock.calls).toEqual([[SEAT, "hello", beforeWrite]]);
+    expect(calls.sendKeys.mock.calls).toEqual([[SEAT, ["Enter"], beforeWrite]]);
+    expect(beforeWrite).toHaveBeenCalled();
+  });
+
   describe("an audited prompt answer", () => {
     it("sends exactly one Enter to the named seat for a bare carriage return", async () => {
       bindAs("hc");
