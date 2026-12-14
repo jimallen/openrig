@@ -84,8 +84,11 @@ function listCommandTree(repoRoot: string, ref: string): TreeEntry[] {
   try {
     out = git(repoRoot, ["ls-tree", ref, `${COMMANDS_DIR}/`]);
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const newline = rawMsg.indexOf("\n");
+    const firstLine = newline === -1 ? rawMsg : rawMsg.slice(0, newline);
     throw new SurfaceParserError({
-      fact: `Could not list ${COMMANDS_DIR}/ at ref "${ref}": ${String((err as Error).message).split("\n")[0]}`,
+      fact: `Could not list ${COMMANDS_DIR}/ at ref "${ref}": ${firstLine}`,
       consequence: "The CLI surface for that ref could not be read, so no release-surface diff was produced.",
       action: `Verify the ref exists (git rev-parse "${ref}") and that ${COMMANDS_DIR}/ is present at that ref.`,
     });

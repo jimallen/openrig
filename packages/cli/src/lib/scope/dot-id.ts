@@ -131,9 +131,9 @@ export function inferMissionDotId(
   escapeBandOrdinal: number | null,
   projectPrefix: string = DEFAULT_PROJECT_PREFIX,
 ): string {
-  const releaseMatch = RELEASE_NAME_RE.exec(missionFolderName);
-  if (releaseMatch) {
-    return `${projectPrefix}.${releaseMatch[1]}`;
+  const releaseVersion = RELEASE_NAME_RE.exec(missionFolderName)?.[1];
+  if (releaseVersion !== undefined) {
+    return `${projectPrefix}.${releaseVersion}`;
   }
   if (escapeBandOrdinal === null) {
     throw new ScopeCliError({

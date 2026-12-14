@@ -114,9 +114,9 @@ export interface GetDaemonStatusOptions {
   cleanupStaleState?: boolean | undefined;
 }
 
-/** Build the daemon HTTP URL from status: its persisted host (see DEFAULT_HOST for a state file that names none). */
+/** Build the daemon HTTP URL from status: its persisted host and port (see DEFAULT_HOST / DEFAULT_PORT when omitted). */
 export function getDaemonUrl(status: DaemonStatus): string {
-  return `http://${formatDaemonHostForUrl(status.host ?? DEFAULT_HOST)}:${status.port}`;
+  return `http://${formatDaemonHostForUrl(status.host ?? DEFAULT_HOST)}:${String(status.port ?? DEFAULT_PORT)}`;
 }
 
 /**
@@ -895,7 +895,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     const guidance = /\bEADDRINUSE\b/.test(startupLog)
       ? ` ${occupiedPortGuidance(port)}`
       : notOurs !== null ? ` ${notOurs} See ${LOG_FILE} for details.` : ` See ${LOG_FILE} for details.`;
-    childFailure = new Error(`Daemon child ${String(child.pid ?? "unknown")} exited before startup completed (code ${code}, signal ${signal ?? "none"}).${guidance}`);
+    childFailure = new Error(`Daemon child ${String(child.pid ?? "unknown")} exited before startup completed (code ${code !== null ? String(code) : "none"}, signal ${signal ?? "none"}).${guidance}`);
     rejectExit(childFailure);
     resolveExit();
   };
@@ -904,17 +904,18 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   if (opts.superviseChild === undefined) child.unref();
   const pid = child.pid;
   const hasExited = (): boolean => child.exitCode != null || child.signalCode != null;
-  const assertChild = (): void => {
+  const assertChild = (): number => {
     if (childFailure) throw childFailure;
-    if (!Number.isSafeInteger(pid) || pid! <= 0) throw new Error("Daemon spawn returned no valid child PID");
-    if (hasExited()) throw new Error(`Daemon child ${pid} exited before startup completed`);
+    if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) throw new Error("Daemon spawn returned no valid child PID");
+    if (hasExited()) throw new Error(`Daemon child ${String(pid)} exited before startup completed`);
+    return pid;
   };
   const healthzUrl = `http://${formatDaemonHostForUrl(probeHost)}:${String(port)}/healthz`;
   const now = deps.startupNow ?? (() => performance.now());
   const deadline = now() + STARTUP_CEILING_MS;
   interface StartHealth { pid?: unknown; bind?: { mode: DaemonBindMode; hosts: string[]; tailscaleDetected: boolean } }
   const readOwnedHealth = async (url: string): Promise<StartHealth | null> => {
-    assertChild();
+    const livePid = assertChild();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
@@ -927,9 +928,9 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
           if (!res.ok) return null;
           let body: StartHealth | null;
           try { body = res.json ? await res.json() as StartHealth : null; }
-          catch { throw new StartupIdentityError(`Daemon startup identity unavailable at ${displayHostUrl(url)}: expected child PID ${pid}; invalid health response`); }
-          if (body?.pid !== pid) {
-            throw new StartupIdentityError(`Daemon startup identity mismatch at ${displayHostUrl(url)}: expected child PID ${pid}, observed ${String(typeof body?.pid === "number" ? body.pid : "unknown")}; state not published`);
+          catch { throw new StartupIdentityError(`Daemon startup identity unavailable at ${displayHostUrl(url)}: expected child PID ${String(livePid)}; invalid health response`); }
+          if (body?.pid !== livePid) {
+            throw new StartupIdentityError(`Daemon startup identity mismatch at ${displayHostUrl(url)}: expected child PID ${String(livePid)}, observed ${String(typeof body?.pid === "number" ? body.pid : "unknown")}; state not published`);
           }
           assertChild();
           return body;
@@ -942,8 +943,8 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
 
   try {
     opts.superviseChild?.(child);
-    assertChild();
-    lock.recordChild(pid!);
+    const livePid = assertChild();
+    lock.recordChild(livePid);
     let healthy = false;
     let lastProbe = "health endpoint not responding";
     // A reported listener that refuses (or answers unhealthy) while this child lives is a listener still binding, not a bad bind:
@@ -958,7 +959,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
           if (!bind || !["explicit", "default", "test"].includes(bind.mode) || !Array.isArray(bind.hosts)
             || bind.hosts.length === 0 || !bind.hosts.every((host) => typeof host === "string" && host.length > 0)
             || typeof bind.tailscaleDetected !== "boolean") {
-            throw new StartupIdentityError(`Daemon startup listener identity unavailable for child PID ${pid}; state not published`);
+            throw new StartupIdentityError(`Daemon startup listener identity unavailable for child PID ${String(livePid)}; state not published`);
           }
           const hasLoopback = bind.hosts.some(isLoopbackAddress);
           const gate = await verifyRequiredListeners({ bind, port, probe: async (url) => {
@@ -993,14 +994,14 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       if (remaining > 0) await Promise.race([(deps.sleep ?? defaultSleep)(Math.min(HEALTHZ_DELAY_MS, remaining)), failed]);
     }
     if (!healthy && lastMissing !== null) {
-      throw new StartupIdentityError(`Daemon child ${pid} FAILED the listener adoption gate within ${String(STARTUP_CEILING_MS / 1000)} s: ${lastMissing}`);
+      throw new StartupIdentityError(`Daemon child ${String(livePid)} FAILED the listener adoption gate within ${String(STARTUP_CEILING_MS / 1000)} s: ${lastMissing}`);
     }
     if (!healthy) {
       throw new Error(`${summarizeDaemonStartFailure(healthzUrl, deps.readFile(resolveLifecycleFile(deps, "daemon.log")))}. Last probe: ${redactHostUrlInText(lastProbe, healthzUrl)}`);
     }
     assertChild();
-    if (!deps.isProcessAlive(pid!)) throw new Error(`Daemon child ${pid} liveness could not be confirmed; state not published`);
-    const state: DaemonState = { pid: pid!, port, host: probeHost, db, startedAt: new Date().toISOString(),
+    if (!deps.isProcessAlive(livePid)) throw new Error(`Daemon child ${String(livePid)} liveness could not be confirmed; state not published`);
+    const state: DaemonState = { pid: livePid, port, host: probeHost, db, startedAt: new Date().toISOString(),
       ...(launchCwd !== null ? { launchCwd } : {}),
       ...(path.isAbsolute(daemonEnv["OPENRIG_DB"] ?? "") ? { resolvedDb: daemonEnv["OPENRIG_DB"] } : {}),
       ...(path.isAbsolute(transcriptsRoot) ? { transcriptsRoot } : {}) };
@@ -1009,7 +1010,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       assertChild();
       // A synchronous writer can outlast the process while exit events remain
       // undelivered. Recheck physical evidence on the other side of publication.
-      if (!deps.isProcessAlive(pid!)) throw new Error(`Daemon child ${pid} liveness could not be confirmed at state publication; startup not accepted`);
+      if (!deps.isProcessAlive(livePid)) throw new Error(`Daemon child ${String(livePid)} liveness could not be confirmed at state publication; startup not accepted`);
     } catch (error) {
       removeMatchingState(deps, STATE_FILE, state);
       throw error;
@@ -1020,15 +1021,15 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     // the reservation so a retry cannot run another pre-bind initialization.
     // A failed ps is not exit evidence. This is our unreaped child: signal only
     // that PID, then release exclusion only after its own exit is observed.
-    if (Number.isSafeInteger(pid) && pid! > 0 && !hasExited()) {
-      try { deps.kill(pid!, "SIGTERM"); } catch { /* confirm exit below */ }
+    if (typeof pid === "number" && Number.isSafeInteger(pid) && pid > 0 && !hasExited()) {
+      try { deps.kill(pid, "SIGTERM"); } catch { /* confirm exit below */ }
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const gone = await Promise.race([
           exited.then(() => true),
           new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), DAEMON_STOP_WAIT_MS); }),
         ]);
-        if (!gone) throw new StartupChildPendingError(`${error instanceof Error ? error.message : String(error)}. Child PID ${pid} exit is unconfirmed; startup reservation retained. Inspect daemon-start.lock and daemon.log before recovery.`);
+        if (!gone) throw new StartupChildPendingError(`${error instanceof Error ? error.message : String(error)}. Child PID ${String(pid)} exit is unconfirmed; startup reservation retained. Inspect daemon-start.lock and daemon.log before recovery.`);
       } finally { if (timer) clearTimeout(timer); }
     }
     throw error;

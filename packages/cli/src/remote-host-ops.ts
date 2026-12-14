@@ -106,7 +106,7 @@ export async function resolveRemoteRigId(
   deps: RemoteHostDeps,
 ): Promise<{ ok: true; rigId: string } | { ok: false; error: string; refusalBody?: unknown }> {
   const psResult = await runRemoteHttpOp(hostId, "GET", "/api/ps?includeArchived=true", undefined, deps, {});
-  if (!psResult.ok) return { ok: false, error: `cannot resolve rig on host ${hostId}: ${psResult.error}`, ...(refusalHintLine(psResult.data) !== null ? { refusalBody: psResult.data } : {}) };
+  if (!psResult.ok) return { ok: false, error: `cannot resolve rig on host ${hostId}: ${psResult.error ?? "unknown error"}`, ...(refusalHintLine(psResult.data) !== null ? { refusalBody: psResult.data } : {}) };
   if (!Array.isArray(psResult.data)) {
     return {
       ok: false,

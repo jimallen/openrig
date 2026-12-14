@@ -210,7 +210,7 @@ export function renderGcReport(report: GcRunReport): string {
   let removable = 0;
   let kept = 0;
   for (const repo of report.repos) {
-    lines.push("", `${repo.repo}${repo.into ? `  (merged = ancestor of, or patch-equivalent on, ${repo.into} @ ${repo.intoSha?.slice(0, 8)})` : ""}`);
+    lines.push("", `${repo.repo}${repo.into ? `  (merged = ancestor of, or patch-equivalent on, ${repo.into}${repo.intoSha ? ` @ ${repo.intoSha.slice(0, 8)}` : ""})` : ""}`);
     if (repo.error) {
       lines.push(`  SKIPPED: ${repo.error}`);
       continue;

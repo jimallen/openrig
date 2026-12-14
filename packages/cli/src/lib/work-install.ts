@@ -83,7 +83,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function readYaml(path: string): { value: Record<string, unknown> | null; error?: string } {
+function readYaml(path: string): { value: Record<string, unknown>; error?: undefined } | { value: null; error: string } {
   try {
     const value = parseYaml(readFileSync(path, "utf-8")) as unknown;
     return isRecord(value) ? { value } : { value: null, error: `${path} must contain a YAML object` };

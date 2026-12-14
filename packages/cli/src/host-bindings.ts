@@ -202,5 +202,5 @@ function observe(file: HostBindingsFile, alias: string, observedHostId: string, 
 /** One line naming both ids, shared by every loud surface (ls flag detail, doctor row, resolution
  *  warning) so the operator reads the same story everywhere. */
 export function describeBindingConflict(alias: string, binding: HostBinding): string {
-  return `host '${alias}': observed self-id '${binding.conflict?.hostId}' contradicts the learned binding '${binding.hostId}' — a host's self-id is minted once, so this is a re-key or a mis-registration. If the re-key is legitimate, delete the '${alias}' entry in ${defaultHostBindingsPath()} to re-learn (TOFU).`;
+  return `host '${alias}': observed self-id '${binding.conflict?.hostId ?? "unknown"}' contradicts the learned binding '${binding.hostId}' — a host's self-id is minted once, so this is a re-key or a mis-registration. If the re-key is legitimate, delete the '${alias}' entry in ${defaultHostBindingsPath()} to re-learn (TOFU).`;
 }
