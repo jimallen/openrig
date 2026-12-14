@@ -260,7 +260,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     console.log("ACCOUNTS");
     for (const a of accounts) {
       const managed = a.profileRef ? `profile=${a.profileRef}` : "unmanaged";
-      console.log(`  ${a.label} (${a.provider})  auth=${a.authState}  ${managed}`);
+      console.log(`  ${a.label ?? "unknown"} (${a.provider ?? "unknown"})  auth=${a.authState ?? "unknown"}  ${managed}`);
     }
 
     const seen: Set<string> = new Set();
@@ -270,10 +270,12 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         if (an.kind === "same_account_on_n_seats") {
           const seats = an.seats ?? [];
           const key = `sa:${seats.join(",")}`;
-          if (!seen.has(key)) { seen.add(key); flags.push(`  ! same account on ${an.count} seats: ${seats.join(", ")}`); }
+          const countText = an.count !== undefined ? String(an.count) : "?";
+          if (!seen.has(key)) { seen.add(key); flags.push(`  ! same account on ${countText} seats: ${seats.join(", ")}`); }
         } else if (an.kind === "seat_with_no_account") {
-          const key = `sw:${an.seat}`;
-          if (!seen.has(key)) { seen.add(key); flags.push(`  ! seat with no bound account: ${an.seat}`); }
+          const seat = an.seat ?? "unknown";
+          const key = `sw:${seat}`;
+          if (!seen.has(key)) { seen.add(key); flags.push(`  ! seat with no bound account: ${seat}`); }
         }
       }
     }
@@ -296,11 +298,11 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     if (hostUsage.length) {
       console.log("HOST USAGE");
       for (const r of hostUsage) {
-        const state = r.state;
+        const state = r.state ?? "unknown";
         const label = state === "explicit_unknown" ? "unknown" : state;
         const wins = (r.windows ?? [])
-          .map((w) => `${w.window} ${String(w.usedPercent ?? "?")}%`).join(", ");
-        let line = `  ${r.provider}  ${label}`;
+          .map((w) => `${w.window ?? "unknown"} ${String(w.usedPercent ?? "?")}%`).join(", ");
+        let line = `  ${r.provider ?? "unknown"}  ${label}`;
         if (state === "limited" && r.resetsAt) line += `  until ${r.resetsAt}`;
         if (state === "explicit_unknown" && r.unknownReason) line += `  (${r.unknownReason})`;
         if (wins) line += `  [${wins}]`;
@@ -308,7 +310,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         for (const an of r.anomalies ?? []) {
           if (an.kind === "conflicting_seat_windows") {
             const seats = an.seats ?? [];
-            console.log(`    ! conflict (${an.window}): ${seats.join(" vs ")} — ${an.evidence}  [invariant falsified for this host]`);
+            console.log(`    ! conflict (${an.window ?? "unknown"}): ${seats.join(" vs ")} — ${an.evidence ?? "no evidence"}  [invariant falsified for this host]`);
           }
         }
       }
@@ -336,20 +338,20 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     for (const r of rows) {
       const c: SeatAccountConfigured = r.configured ?? {};
       const configured = c.source === "registry"
-        ? `configured: profile ${c.profileRef} (registry, recorded ${c.recordedAt}${c.profileSaved === false ? "; profile not saved on this host" : c.profileSaved === null ? "; whether the profile is saved: unknown" : ""})`
+        ? `configured: profile ${c.profileRef ?? "unknown"} (registry, recorded ${c.recordedAt ?? "unknown"}${c.profileSaved === false ? "; profile not saved on this host" : c.profileSaved === null ? "; whether the profile is saved: unknown" : ""})`
         : c.source === "default_login"
           ? `configured: default login${c.home ? ` (${c.home})` : ""}`
           : c.source === "seat_home"
-            ? `configured: own Claude home (${c.home})`
-            : `configured: unknown (${c.reason})`;
+            ? `configured: own Claude home${c.home ? ` (${c.home})` : ""}`
+            : `configured: unknown${c.reason ? ` (${c.reason})` : ""}`;
       const allowance = r.allowance ?? {};
-      console.log(`  ${r.seatSession}  ${r.runtime}  ${configured} · allowance not linked`);
+      console.log(`  ${r.seatSession ?? "unknown"}  ${r.runtime ?? "unknown"}  ${configured} · allowance not linked`);
       if ((c.source === "default_login" || c.source === "seat_home") && c.homeNote) console.log(`    ${c.homeNote}`);
       if (c.source === "seat_home") {
         const login = c.login;
         if (!login) console.log(`    login: not read yet; read it with ${setOff("rig provider status --refresh --provider claude")}`);
-        else if (login.outcome === "ok") console.log(`    login at ${login.at}: ${login.loggedIn === true ? `logged in${login.email ? ` as ${login.email}` : ""}${login.subscriptionType ? ` (${login.subscriptionType})` : ""}` : "not logged in"}`);
-        else console.log(`    login at ${login.at}: unknown, ${failureText(login)}`);
+        else if (login.outcome === "ok") console.log(`    login at ${login.at ?? "unknown"}: ${login.loggedIn === true ? `logged in${login.email ? ` as ${login.email}` : ""}${login.subscriptionType ? ` (${login.subscriptionType})` : ""}` : "not logged in"}`);
+        else console.log(`    login at ${login.at ?? "unknown"}: unknown, ${failureText(login)}`);
       }
       for (const note of r.registryNotes ?? []) console.log(`    ${note}`);
       const observed = r.observed;
@@ -365,7 +367,8 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
   function windowName(w: UsageWindowRow): string {
     const mins = w.durationMins;
     const label = mins === 300 ? "5h" : mins === 10080 ? "weekly" : typeof mins === "number" ? `${String(mins)} min` : null;
-    return label ? `${label} (${w.window})` : String(w.window);
+    const win = w.window ?? "unknown";
+    return label ? `${label} (${win})` : win;
   }
 
   function identityLabel(id: UsageIdentity): string {
@@ -381,38 +384,42 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     console.log("USAGE (read on request: rig provider status --refresh)");
     for (const r of rows) renderUsageRow(r);
     const saved = rows.find((r) => r.savedProfiles)?.savedProfiles;
-    if (saved) console.log(`  ${saved.note}: ${(saved.names ?? []).join(", ")}`);
+    if (saved) console.log(`  ${saved.note ?? "saved profiles"}: ${(saved.names ?? []).join(", ")}`);
   }
 
   function renderUsageRow(r: UsageRow, pad = "  "): void {
     const id = r.identity ?? null;
+    const provider = r.provider ?? "unknown";
     if (!id) {
-      console.log(`${pad}${r.provider}  unavailable: ${r.unavailableReason ?? "no reading"}`);
+      console.log(`${pad}${provider}  unavailable: ${r.unavailableReason ?? "no reading"}`);
       return;
     }
     // Identity first; for Codex the email is a label.
-    const labels = [identityLabel(id), `bucket ${id.limitId}`, id.email ?? "email not reported", id.planType, id.subscriptionType, `seats ${String(r.seats ?? "unknown")}`]
+    const labels = [identityLabel(id), `bucket ${id.limitId ?? "unknown"}`, id.email ?? "email not reported", id.planType, id.subscriptionType, `seats ${String(r.seats ?? "unknown")}`]
       .filter((x) => x !== null && x !== undefined);
     // Not from the latest read: say only that. A later read proves no other account (an unresolved read
     // may be this same login), so the label names the read, not an account.
     const earlier = r.latestFromSource ? ""
       : id.source === "unresolved" ? "  [from an earlier read; possibly this same login]"
         : "  [from an earlier read; the latest read didn't match this row]";
-    console.log(`${pad}${r.provider}  ${labels.join(" · ")}${earlier}`);
+    console.log(`${pad}${provider}  ${labels.join(" · ")}${earlier}`);
     if (r.identityNote) console.log(`${pad}  ${r.identityNote}`);
     const unresolved = r.unresolved;
     if (unresolved) {
       const dropped = Number(unresolved.droppedReads ?? 0);
-      console.log(`${pad}  not matched to, merged with or replacing any other row; kept from the ${unresolved.keptReads} most recent unresolved reads${dropped > 0 ? ` (${String(dropped)} older dropped)` : ""}`);
+      const kept = unresolved.keptReads !== undefined ? String(unresolved.keptReads) : "?";
+      console.log(`${pad}  not matched to, merged with or replacing any other row; kept from the ${kept} most recent unresolved reads${dropped > 0 ? ` (${String(dropped)} older dropped)` : ""}`);
     }
     for (const w of r.windows ?? []) {
-      const left = w.remainingPercent === null ? "?% left" : `${w.remainingPercent}% left`;
-      const level = w.levelReason ? `${w.level} (${w.levelReason})` : String(w.level);
-      const fresh = w.freshnessReason ? `${w.freshness}: ${w.freshnessReason}` : String(w.freshness);
+      const left = w.remainingPercent === null || w.remainingPercent === undefined ? "?% left" : `${String(w.remainingPercent)}% left`;
+      const levelVal = w.level ?? "unknown";
+      const level = w.levelReason ? `${levelVal} (${w.levelReason})` : levelVal;
+      const freshVal = w.freshness ?? "unknown";
+      const fresh = w.freshnessReason ? `${freshVal}: ${w.freshnessReason}` : freshVal;
       const seat = w.seatSession ? ` by seat ${w.seatSession}` : "";
-      console.log(`${pad}  ${windowName(w)}  ${left}  ${level}  resets ${w.resetsAt ?? "unknown"}  observed ${w.observedAt}${seat} (${fresh})`);
+      console.log(`${pad}  ${windowName(w)}  ${left}  ${level}  resets ${w.resetsAt ?? "unknown"}  observed ${w.observedAt ?? "unknown"}${seat} (${fresh})`);
       for (const d of w.disagreeingSeats ?? []) {
-        console.log(`${pad}    seat ${d.seatSession} reports ${String(Math.max(0, 100 - Number(d.usedPercent)))}% left  resets ${d.resetsAt ?? "unknown"}  observed ${d.observedAt}`);
+        console.log(`${pad}    seat ${d.seatSession ?? "unknown"} reports ${String(Math.max(0, 100 - Number(d.usedPercent)))}% left  resets ${d.resetsAt ?? "unknown"}  observed ${d.observedAt ?? "unknown"}`);
       }
     }
     if ((r.windows ?? []).length === 0 && r.unavailableReason) console.log(`${pad}  ${r.unavailableReason}`);
@@ -421,10 +428,10 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     if (last?.outcome === "failed") {
       // Claude's refresh reads identity only; its windows keep coming from the seats' samples.
       console.log(r.provider === "claude"
-        ? `${pad}  identity refresh failed at ${last.at}: ${failureText(last)}; the identity shown is from the last refresh that worked, if any`
-        : `${pad}  refresh failed at ${last.at}: ${failureText(last)}; last reading kept, marked old`);
+        ? `${pad}  identity refresh failed at ${last.at ?? "unknown"}: ${failureText(last)}; the identity shown is from the last refresh that worked, if any`
+        : `${pad}  refresh failed at ${last.at ?? "unknown"}: ${failureText(last)}; last reading kept, marked old`);
     }
-    console.log(`${pad}  current availability: ${r.currentAvailability}`);
+    console.log(`${pad}  current availability: ${r.currentAvailability ?? "unknown"}`);
   }
 
   // Slice 01 — usage across registered hosts, as the daemon serves it: each host's status and whether it serves usage
@@ -434,39 +441,42 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     console.log("USAGE ACROSS HOSTS (what each host already holds; read them now: rig provider status --all-hosts --refresh)");
     console.log("HOSTS");
     for (const h of v.hosts ?? []) {
-      const transport = h.status === "ok" ? "answered" : `${h.status}${h.error ? ` (${h.error})` : ""}`;
-      const usage = h.usage === "served" ? "usage windows served" : `usage ${h.usage}${h.usageReason ? `: ${h.usageReason}` : ""}`;
-      console.log(`  ${h.hostId}  ${transport} · ${usage}${h.readAt ? ` · read ${h.readAt}` : ""}`);
+      const transport = h.status === "ok" ? "answered" : `${h.status ?? "unknown"}${h.error ? ` (${h.error})` : ""}`;
+      const usage = h.usage === "served" ? "usage windows served" : `usage ${h.usage ?? "unknown"}${h.usageReason ? `: ${h.usageReason}` : ""}`;
+      console.log(`  ${h.hostId ?? "unknown"}  ${transport} · ${usage}${h.readAt ? ` · read ${h.readAt}` : ""}`);
       const last = h.lastRefresh ?? {};
       for (const leg of Object.values(last)) {
+        const legProvider = leg.provider ?? "unknown";
+        const legAt = leg.at ?? "unknown";
         console.log(leg.outcome === "failed"
-          ? `    refresh from here (${leg.provider}) failed at ${leg.at}: ${failureText(leg)}; this host's earlier observations are kept`
-          : `    refresh from here (${leg.provider}) answered at ${leg.at}`);
+          ? `    refresh from here (${legProvider}) failed at ${legAt}: ${failureText(leg)}; this host's earlier observations are kept`
+          : `    refresh from here (${legProvider}) answered at ${legAt}`);
       }
     }
-    for (const s of v.skipped ?? []) console.log(`  ${s.hostId}  skipped: ${s.reason}`);
+    for (const s of v.skipped ?? []) console.log(`  ${s.hostId ?? "unknown"}  skipped: ${s.reason ?? "no reason given"}`);
     const registry = v.registry ?? {};
-    if (registry.state !== "read") console.log(`  host registry ${registry.state}${registry.note ? `: ${registry.note}` : ""}`);
+    if (registry.state !== "read") console.log(`  host registry ${registry.state ?? "unknown"}${registry.note ? `: ${registry.note}` : ""}`);
     console.log("ALLOWANCES (one entry per allowance; each host's observation kept as that host served it, never summed)");
     for (const g of v.items ?? []) {
       const obs = g.observations ?? [];
-      const hosts = [...new Set(obs.map((o) => String(o.hostId)))];
+      const hosts = [...new Set(obs.map((o) => o.hostId ?? "unknown"))];
+      const [singleHost] = hosts;
       const first = obs[0]?.row ?? {};
       const id = first.identity ?? null;
       const linkage = g.linkage === "same" ? `the same allowance on ${String(hosts.length)} hosts: ${hosts.join(", ")}`
         : g.linkage === "conflict" ? `the same allowance on ${String(hosts.length)} hosts, disagreeing: ${hosts.join(", ")}`
-          : g.linkage === "single" ? `observed on ${hosts[0]}`
+          : g.linkage === "single" ? `observed on ${singleHost ?? "unknown"}`
             : `linkage unknown; observed on ${hosts.join(", ")}`;
-      const identity = id ? `${identityLabel(id)} · bucket ${id.limitId}` : "not read yet";
-      console.log(`  ${g.provider}  ${identity}  [${linkage}]`);
+      const identity = id ? `${identityLabel(id)} · bucket ${id.limitId ?? "unknown"}` : "not read yet";
+      console.log(`  ${g.provider ?? "unknown"}  ${identity}  [${linkage}]`);
       for (const note of g.notes ?? []) console.log(`    ! ${note}`);
       for (const o of obs) {
-        console.log(`    on ${o.hostId} (read ${o.readAt}):`);
+        console.log(`    on ${o.hostId ?? "unknown"} (read ${o.readAt ?? "unknown"}):`);
         renderUsageRow(o.row ?? {}, "      ");
       }
     }
     for (const s of v.seatAccounts ?? []) {
-      renderSeatAccounts(s.seats ?? [], ` on ${s.hostId}`);
+      renderSeatAccounts(s.seats ?? [], ` on ${s.hostId ?? "unknown"}`);
     }
   }
 
@@ -501,7 +511,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
       if (handleHttpError(answer, "refresh usage across hosts", Boolean(opts.json))) return;
       for (const leg of answer.data.refresh ?? []) {
         if (leg.outcome !== "failed") continue;
-        const line = `refresh ${leg.provider} on ${leg.hostId} failed: ${failureText(leg)}`;
+        const line = `refresh ${leg.provider ?? "unknown"} on ${leg.hostId ?? "unknown"} failed: ${failureText(leg)}`;
         if (opts.provider === undefined && leg.provider === "claude" && CLAUDE_NOT_APPLICABLE.has(String(leg.reason))) {
           console.error(`note: ${line}; exit unaffected (name --provider claude to require it)`);
         } else {
@@ -597,7 +607,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
           if (!notApplicable(a)) continue;
           const refresh = a.answer.status === 200 ? a.answer.data?.refresh : undefined;
           console.error(refresh
-            ? `note: Claude usage not read on this host: ${refresh.reason} (${refresh.detail}); exit unaffected (name --provider claude to require it)`
+            ? `note: Claude usage not read on this host: ${failureText(refresh)}; exit unaffected (name --provider claude to require it)`
             : "note: this daemon has no Claude usage refresh; exit unaffected");
         }
         // A counted provider's refusal or error is printed, and the status is still read and printed for the
