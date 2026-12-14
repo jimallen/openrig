@@ -461,7 +461,7 @@ describe("RigSpec schema (pod-aware)", () => {
     rig.edges = [{ kind: "can_observe", from: "dev.impl", to: "dev.qa" }];
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
-    expect(result.errors[0]).toMatch(/cross-pod edge must reference different pods/);
+    expect(result.errors[0]).toContain('cross-pod edge must reference different pods (both reference "dev"); use pod-local edges instead');
   });
 
   // -- NS-T03: Terminal sentinel validation --

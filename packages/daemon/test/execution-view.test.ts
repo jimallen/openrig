@@ -36,6 +36,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import type { AncestryAnswer, WorkspaceRepository } from "../src/domain/workspace-repository.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
+import * as proofJudgments from "../src/domain/proof/judgments.js";
 import { type ViewProjector, ViewProjectorError } from "../src/domain/view-projector.js";
 import { Hono } from "hono";
 import { setContextValue } from "./helpers/context.js";
@@ -283,6 +284,27 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(result.rowCount).toBe(1);
     return must(result.rows[0]);
   }
+
+  it.each([[null, "unknown", "INDETERMINATE"], [true, "true", true], [false, "false", false]] as const)(
+    "words proof eligibility %s without changing its sequencing decision",
+    async (eligible, rendered, expectedNext) => {
+      db.prepare("UPDATE queue_items SET state = 'done'").run();
+      const readiness: proofJudgments.ScopeReadiness = {
+        configured: true, revision: "scope-revision", state: "not-ready", history: [], items: [], issues: [], policy: null,
+        attention: { scope: "31-alpha", revision: "scope-revision" },
+      };
+      const spy = vi.spyOn(proofJudgments, "readMissionReadiness").mockReturnValue({
+        revision: "mission-revision", state: "not-ready", issues: [], historicalStatus: null,
+        slices: [{ scope: "31-alpha", id: "OPR.9.9.31", readiness, dependsOn: [], eligible }],
+      });
+      try {
+        const doc = await show();
+        const slice = (doc["q2_sequencing"] as Record<string, unknown>[]).find((row) => row["dir"] === "31-alpha");
+        expect(slice?.["next_up_basis"]).toBe(`Attributed proof readiness mission-revision; dependency eligibility ${rendered}`);
+        expect(slice?.["next_up"]).toBe(expectedNext);
+      } finally { spy.mockRestore(); }
+    },
+  );
 
   it("keeps raw database and filesystem imports out of execution-view", () => {
     const source = fs.readFileSync(new URL("../src/domain/execution-view.ts", import.meta.url), "utf8");
@@ -622,6 +644,19 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(s33["depends_on"]).toBe("INDETERMINATE");
     expect(s33["next_up"]).toBe("INDETERMINATE");
     expect(String(s33["next_up_basis"])).toContain("EC-1");
+  });
+
+  it("reports a dependency whose ID has no release prefix as unresolvable", async () => {
+    git(laneWorktree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-q", "-m", "unfolded candidate");
+    const unfolded = git(laneWorktree, "rev-parse", "HEAD");
+    db.prepare("UPDATE queue_items SET state = 'done', claimed_at = NULL, tags = ? WHERE qitem_id = 'qitem-lane-31'")
+      .run(JSON.stringify([`mission:${MISSION}`, "slice:OPR.9.9.31", `candidate:${unfolded}`]));
+    const sliceYaml = path.join(missionsRoot, MISSION, "slices", "31-alpha", "slice.yaml");
+    fs.writeFileSync(sliceYaml, fs.readFileSync(sliceYaml, "utf8").replace("depends_on: []", "depends_on: [unknown-dependency]"));
+    const q2 = (await show())["q2_sequencing"] as Record<string, unknown>[];
+    const slice = q2.find(item => item["slice_id"] === "OPR.9.9.31")!;
+    expect(slice["next_up"]).toBe("INDETERMINATE");
+    expect(slice["next_up_basis"]).toBe("dep unknown-dependency unresolvable on this missions root");
   });
 
   it("ladder honesty: folded derives from git at read time, adopted floors INDETERMINATE on a dev daemon, and no 'done' boolean exists", async () => {
@@ -1042,7 +1077,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       expect(String(sources["arrangement"]!["basis"])).toMatch(/arrangement\.source\.integration_ref must be a valid Git ref name/);
       const invalidSlice = (invalidDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
       expect((invalidSlice["folded"] as Record<string, unknown>)["value"]).toBe("INDETERMINATE");
-      expect(String((invalidSlice["folded"] as Record<string, unknown>)["basis"])).toContain(badRef);
+      expect((invalidSlice["folded"] as Record<string, unknown>)["basis"]).toBe(`declared integration_ref unusable (${badRef})`);
       const q2Invalid = (invalidDoc["q2_sequencing"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
       expect(q2Invalid["next_up"]).toBe("INDETERMINATE");
       expect(String(q2Invalid["next_up_basis"])).toContain(badRef);

@@ -52,7 +52,7 @@ export class WebhookNotificationAdapter implements NotificationAdapter {
       warn(`[openrig] Notifications disabled: ${this.validationError}`);
       this.target = opts.endpointUrl;
     } else {
-      const parsed = new URL(validation.parsedUrl!.toString());
+      const parsed = new URL(validation.parsedUrl.toString());
       if (parsed.username || parsed.password) {
         const user = safeDecodeURIComponent(parsed.username);
         const pass = safeDecodeURIComponent(parsed.password);
@@ -96,9 +96,9 @@ export class WebhookNotificationAdapter implements NotificationAdapter {
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        return { ok: false, error: `webhook POST ${res.status}` };
+        return { ok: false, error: `webhook POST ${String(res.status)}` };
       }
-      return { ok: true, ack: `webhook ${res.status}` };
+      return { ok: true, ack: `webhook ${String(res.status)}` };
     } catch (err) {
       return {
         ok: false,

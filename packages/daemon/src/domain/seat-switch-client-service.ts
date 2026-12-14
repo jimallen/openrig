@@ -176,7 +176,7 @@ export class SeatSwitchClientService {
         return {
           ok: false,
           code: "window_not_found",
-          message: `Window ${req.toWindow} does not exist in session "${session}".`,
+          message: `Window ${String(req.toWindow)} does not exist in session "${session}".`,
           guidance: `Available windows: ${available}.`,
         };
       }

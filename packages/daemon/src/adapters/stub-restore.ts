@@ -111,7 +111,7 @@ export function fireRestore(opts: FireRestoreOpts): RestoreResult {
   throwIfChildTimedOut(result.error, "restore-bridge", boundMs);
   if (result.status !== 0) {
     throw new StubRestoreError(
-      `restore bridge exited ${result.status}: ${(result.stderr || result.stdout || "unknown error").trim()}`,
+      `restore bridge exited ${result.status === null ? "unknown" : String(result.status)}: ${(result.stderr || result.stdout || "unknown error").trim()}`,
     );
   }
 

@@ -13,7 +13,21 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { wrapPaneEnvelope, appendDeliveredSegment, DELIVERED_LATENCY_FLAG_MS } from "../src/lib/pane-envelope.js";
+import { wrapPaneEnvelope, appendDeliveredSegment, DELIVERED_LATENCY_FLAG_MS, renderToLine, type EnvelopeScope } from "../src/lib/pane-envelope.js";
+
+it("requires both rig and seat count for a broadcast scope", () => {
+  const rejectsMissingRig: { kind: "rig-broadcast"; seats: number } extends EnvelopeScope ? false : true = true;
+  const rejectsMissingSeats: { kind: "rig-broadcast"; rig: string } extends EnvelopeScope ? false : true = true;
+  expect([rejectsMissingRig, rejectsMissingSeats]).toEqual([true, true]);
+});
+
+it("renders each valid scope's To line byte-for-byte", () => {
+  expect(renderToLine("a@r")).toBe("To: a@r");
+  expect(renderToLine("a@r", { kind: "dm" })).toBe("To: a@r");
+  expect(renderToLine("a@r", { kind: "multi", recipients: ["a@r", "b@r"] })).toBe("To: a@r, b@r");
+  expect(renderToLine("a@r", { kind: "rig-broadcast", rig: "r", seats: 2 })).toBe("To: broadcast to r (2 seats)");
+  expect(renderToLine("a@r", { kind: "topology" })).toBe("To: broadcast to topology");
+});
 
 describe("wrapPaneEnvelope — slice 23 envelope renderer (daemon-side)", () => {
   it("renders From / To / body / reply hint with both session names", () => {

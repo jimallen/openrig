@@ -28,7 +28,7 @@ export function describeModelErrorLoop(loop: PublishedModelErrorLoop, nowMs: num
   const error = loop.lastError.length > 60 ? `${loop.lastError.slice(0, 59)}…` : loop.lastError;
   const lastMs = Date.parse(loop.lastAt);
   const lastAge = Number.isFinite(lastMs) ? ` ${formatHeldAge(nowMs - lastMs)} ago` : "";
-  const line = `looping on model errors: ${loop.total} failed request${loop.total === 1 ? "" : "s"} since ${clock(loop.since)}${age}, last "${error}"${lastAge}`
+  const line = `looping on model errors: ${String(loop.total)} failed request${loop.total === 1 ? "" : "s"} since ${clock(loop.since)}${age}, last "${error}"${lastAge}`
     + (loop.gaveUpAt ? `; the runtime gave up at ${clock(loop.gaveUpAt)}` : "")
     + (loop.reason === PROVIDER_REJECTED_REASON ? `; ${providerRejectedText(sessionName === undefined ? "<seat>" : shellWord(sessionName))}` : "");
   return { ...loop, line };

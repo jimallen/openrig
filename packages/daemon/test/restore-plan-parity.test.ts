@@ -120,6 +120,13 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     { name: "P6 resume_if_possible with no token: listed starts fresh", listed: true, prepare: (s) => DROP_TOKEN(s.nodeId), expected: "launched", action: "fresh-primed" },
     // Absent-history gate.
     { name: "P7 no occupant at capture, an earlier occupant left a token: unlisted", listed: false, afterSnapshot: ABSENT_OCCUPANT, expected: "awaiting-decision", says: "earlier occupant left" },
+    { name: "P7 malformed saved resume source still stops and names no source value", listed: false, afterSnapshot: (snapshotId, seat) => editSnapshot(snapshotId, (data) => {
+      data.activeOccupantsByNode = Object.fromEntries(data.nodes.map((node) => [node.id, { kind: "absent" }]));
+      data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node) => [node.id, null]));
+      const session = data.sessions.find((item) => item.nodeId === seat.nodeId);
+      if (!session) throw new Error("fixture has no saved session");
+      session["resumeType"] = { unexpected: "not a source" };
+    }), expected: "awaiting-decision", says: "a resume token with an unreadable source" },
     { name: "P8 no occupant at capture, an earlier occupant left a token: listed starts fresh", listed: true, afterSnapshot: ABSENT_OCCUPANT, expected: "launched", action: "fresh-primed" },
     // Removed seat: restore reports it failed; the plan used to list live nodes only and omit it.
     { name: "P9 seat removed since the snapshot: unlisted", listed: false, prepare: (s) => policyFresh(s.nodeId), afterSnapshot: REMOVE_SEAT, expected: "failed", says: "removed after this snapshot" },

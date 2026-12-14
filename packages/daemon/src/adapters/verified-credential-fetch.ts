@@ -80,11 +80,11 @@ export interface OwnershipRetryTiming {
 /** The refusal's account of the attempts and the listener, for its message (workspaces-0xcq). */
 function attemptsDetail(timing: OwnershipRetryTiming | undefined): string {
   if (!timing) return "";
-  const counts = timing.reasonCounts ? Object.entries(timing.reasonCounts).map(([reason, n]) => `${reason} ${n}`).join(", ") : "";
+  const counts = timing.reasonCounts ? Object.entries(timing.reasonCounts).map(([reason, n]) => `${reason} ${String(n)}`).join(", ") : "";
   const listener = timing.listener === undefined ? ""
     : timing.listener.kind === "unavailable" ? `; listening socket owner unavailable (${timing.listener.reason})`
     : timing.listener.listeners.length === 0 ? "; no listening socket found on that port"
-    : `; listening socket: ${timing.listener.listeners.map((l) => `${l.address}:${l.port} uid ${l.uid}${l.pid === undefined ? "" : ` pid ${l.pid}`}`).join(", ")}`;
+    : `; listening socket: ${timing.listener.listeners.map((l) => `${l.address}:${String(l.port)} uid ${String(l.uid)}${l.pid === undefined ? "" : ` pid ${String(l.pid)}`}`).join(", ")}`;
   return `${counts ? `; attempts by reason: ${counts}` : ""}${listener}`;
 }
 
@@ -121,14 +121,14 @@ export class PeerUidUnverifiedError extends Error {
     timing?: OwnershipRetryTiming,
   ) {
     const tried = timing
-      ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)`
+      ? `; tried ${String(timing.attempts)} attempt${timing.attempts === 1 ? "" : "s"} over ${String(timing.elapsedMs)}ms (budget ${String(timing.budgetMs)}ms)`
       : "";
     const detail = `${reason}${source ? `; source: ${source}` : ""}${tried}${attemptsDetail(timing)}`;
     const redirect = afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : "";
     // workspaces-0xcq: a bounded run that ended because the daemon's end of the connection never appeared, or because the socket
     // inspection kept timing out, says so. Every other refusal keeps its wording.
     const message = reason === "no-matching-socket" && timing
-      ? `The daemon at ${origin} did not accept this connection within ${Math.round(timing.elapsedMs / 100) / 10} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}`
+      ? `The daemon at ${origin} did not accept this connection within ${String(Math.round(timing.elapsedMs / 100) / 10)} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}`
       : reason === "inspection-timeout" && timing
         ? `The socket inspection timed out, so it could not be verified that the daemon at ${origin} runs as this user (${detail}); the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`
         : `Could not verify that the daemon at ${origin} runs as this user (${detail}), so the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`;
@@ -506,7 +506,7 @@ export function verifyDaemonOwner(
     // An address that drops packets must not hold the caller past the connect bound (review F2: 136 s without it).
     let connectTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
       close();
-      reject(new TypeError("fetch failed", { cause: Object.assign(new Error(`connect timed out after ${connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS}ms`), { code: "UND_ERR_CONNECT_TIMEOUT" }) }));
+      reject(new TypeError("fetch failed", { cause: Object.assign(new Error(`connect timed out after ${String(connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS)}ms`), { code: "UND_ERR_CONNECT_TIMEOUT" }) }));
     }, connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS);
     connectTimer.unref?.();
     const close = (): void => {

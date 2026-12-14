@@ -498,6 +498,30 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
     });
   });
 
+  it.each([false, true])("names receipt backup failure without inventing a missing error detail: %s", async (missingDetail) => {
+    const attemptedIds: Set<string> = new Set();
+    const attemptedStore = {
+      load: () => attemptedIds,
+      mark: (key: string) => {
+        if (key.includes("::transport-failure-receipt::")) {
+          const error = new Error("backup unavailable");
+          if (missingDetail) Object.assign(error, { message: undefined });
+          throw error;
+        }
+        attemptedIds.add(key);
+      },
+    };
+    const { deliver, posts, logs } = deliverHarness({
+      postStatus: 500, attemptedStore, onTransportFailed: () => { throw new Error("ledger unavailable"); },
+    });
+    const result = await deliver(DECISION("q-tf-missing-detail"));
+    expect(result).toMatchObject({ ok: false, class: "receipt-failed" });
+    expect(posts).toHaveLength(1);
+    const suffix = missingDetail ? "; details unavailable" : ": backup unavailable";
+    expect(logs).toContain(`transport-failed receipt backup FAILED for q-tf-missing-detail${suffix} — authoritative row write still attempted`);
+    expect(logs).toContain(`transport-failed receipt write FAILED for q-tf-missing-detail: ledger unavailable — NOT retained; backup failed first${suffix}`);
+  });
+
   it("THE 8f291c37 SHAPE DIES BY REPAIR: a receipt write that throws after a successful post is retained cleanly, then repaired on the next tick with exactly one post", async () => {
     let receiptCalls = 0;
     let throwOnce = true;

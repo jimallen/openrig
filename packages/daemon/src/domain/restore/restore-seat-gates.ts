@@ -9,7 +9,7 @@ import type { SeatStartupRecords } from "../seat-startup-records.js";
 // Restore (restoreNodeUnisolated) acts on this decision; restore-check asks the same function what restore WOULD do,
 // so a check cannot be greener than the restore it predicts: they run one code path over the same inputs
 // (the same pattern as fresh-seat-restore-decision.ts, which owns the gate after these).
-import { absentSeatResumeHistory, absentSeatResumeHistoryError, activeOccupantAmbiguityError, freshSeatLaunchCommand, resolveActiveSnapshotSession, setOff, shellWord, type ActiveOccupantResolution, type OccupantCandidateRow, type SnapshotOccupantData } from "../active-occupant.js";
+import { absentSeatResumeHistory, absentSeatResumeHistoryError, activeOccupantAmbiguityError, freshSeatLaunchCommand, resolveActiveSnapshotSession, resumeTokenDescription, setOff, shellWord, type ActiveOccupantResolution, type OccupantCandidateRow, type SnapshotOccupantData } from "../active-occupant.js";
 import { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibility.js";
 import type { ContinuityStates } from "../continuity-states.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
@@ -93,7 +93,7 @@ export function decideSeatPreLaunchGate(input: SeatPreLaunchInput): SeatPreLaunc
   const noFresh = live.runtime !== null && RUNTIMES_WITHOUT_FRESH_START.has(live.runtime) ? live.runtime : null;
   if (priorWithToken) {
     const error = noFresh
-      ? `Original session not resumed: the seat had no running occupant when this snapshot was taken, but an earlier occupant left a '${priorWithToken.resumeType}' resume token. No session was started. The recorded token has not been verified. ${noFreshStartRemedy(noFresh, logicalId, input.rigName)}`
+      ? `Original session not resumed: the seat had no running occupant when this snapshot was taken, but an earlier occupant left ${resumeTokenDescription(priorWithToken.resumeType)}. No session was started. The recorded token has not been verified. ${noFreshStartRemedy(noFresh, logicalId, input.rigName)}`
       : absentSeatResumeHistoryError(logicalId, priorWithToken.resumeType, input.rigName, input.startupFrom);
     return { kind: "stop", gate: "absent_history", status: "awaiting-decision", error, priorResumeType: priorWithToken.resumeType };
   }

@@ -150,7 +150,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         // The episode starts at a validated moment: the port's Instant, never the stored text (SQLite's UTC spelling has no zone, so Date.parse reads it in the host's).
         const episodeStartedAt = resumed ? segmentFirst.ts : first.ts;
         if (!episodeStartedAt) throw new Error("health_passive_episode_start_unavailable");
-        const episodeKey = resumed ? `${lineageId}:${segmentFirst.transitionId}` : lineageId;
+        const episodeKey = resumed ? `${lineageId}:${String(segmentFirst.transitionId)}` : lineageId;
         const measuredEnd = boundaries.find((b) => b.transitionId === segment.at(-1)!.transitionId)?.endedAt ?? now;
         const scopeKey = healthHash({ scope, workspace });
         if (!contexts.has(scopeKey)) contexts.set(scopeKey, scope.type === "mission" || scope.type === "slice"
@@ -181,7 +181,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         observations.push({ kind: "coordination-lineage", scope, episodeKey, episodeStartedAt,
           lastObservedAt: latest, lineageId, coordinationTransitions: segment.length,
           productStateChanges: null, boundedAuthority: false, reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0, ceremony,
-          sourceDescription: `Passively read ${rows.length} declared handoff members. Normal evidence paths and workflow closure receipts are starting points, not proof counts or acceptance judgments. This source performs no writes or agent calls.`,
+          sourceDescription: `Passively read ${String(rows.length)} declared handoff members. Normal evidence paths and workflow closure receipts are starting points, not proof counts or acceptance judgments. This source performs no writes or agent calls.`,
           source: boundHealthEvidence(segment.map(adaptQueueTransitionEvidence), { source: "mixed", startedAt: start > episodeStartedAt ? start : episodeStartedAt, endedAt: measuredEnd, limit: 10000, retentionSeconds: p.observationWindowSeconds },
             deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: latest, maxAgeSeconds: p.freshnessSeconds, available: true })) });
       }

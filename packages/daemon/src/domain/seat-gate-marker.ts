@@ -47,7 +47,7 @@ export function trailingMarkers(prompt: string): SeatMarker[] {
  *  the seat's spool. activity-relay.cjs reads the same line. A hook that crashed let that prompt run with no body, so such a prompt in a
  *  transcript is no proof of arrival, and only the hook's own record is. */
 export function spooledNote(part: { index: number; total: number } | null, marker: SeatMarker, resent = false): string {
-  return `OpenRig: long message${part === null ? "" : `, part ${part.index} of ${part.total}`}${resent ? RESENT_LABEL : ""}. Its text comes with this prompt as additional context. If you do not see it, OpenRig sends it again. (${spooledTag(marker)})`;
+  return `OpenRig: long message${part === null ? "" : `, part ${String(part.index)} of ${String(part.total)}`}${resent ? RESENT_LABEL : ""}. Its text comes with this prompt as additional context. If you do not see it, OpenRig sends it again. (${spooledTag(marker)})`;
 }
 
 /** Binds the note to its marker's (id, nonce). A sender never knows its message's nonce, so no body can end in a note that reads as gate syntax. */

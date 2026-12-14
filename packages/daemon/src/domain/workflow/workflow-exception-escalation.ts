@@ -131,7 +131,7 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
       `workflow: ${input.workflowName} v${input.workflowVersion}\n` +
       `instance: ${e.instanceId}\n` +
       `step: ${e.stepId ?? "(unbound)"} — packet ${e.packetId} held by ${e.ownerSession} (${e.packetState})\n` +
-      `deadline: ${e.overdueBySeconds}s past the ${e.anchor} anchor (${e.anchorAt}); packet age ${e.ageSeconds}s\n` +
+      `deadline: ${String(e.overdueBySeconds)}s past the ${e.anchor} anchor (${e.anchorAt}); packet age ${String(e.ageSeconds)}s\n` +
       `reason: ${exception.reason}\n` +
       `evidence: ${evidenceRef}\n` +
       `resolve: inspect the current owner and deadline; packet age alone does not establish idle. This item clears when the instance leaves the exception state.`;

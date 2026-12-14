@@ -152,7 +152,9 @@ export async function resolveIdentityVerifiedClaudeRecord(
   if (panePid !== identity.evidence.observedPid) {
     return {
       ok: false,
-      reason: `registered pane pid changed since identity verification (${identity.evidence.observedPid} -> ${panePid})`,
+      reason: typeof identity.evidence.observedPid === "number" && typeof panePid === "number"
+        ? `registered pane pid changed since identity verification (${String(identity.evidence.observedPid)} -> ${String(panePid)})`
+        : "registered pane pid changed since identity verification; pid details unavailable",
     };
   }
 

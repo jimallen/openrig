@@ -227,9 +227,13 @@ export class SeatGateStore {
     let unsettled = 0;
     const consumed: Map<string, number> = new Map();
     for (const intent of [...this.intents]) {
-      const shas = intent.sessionFile === null ? [] : read(intent.sessionFile, intent.sessionOffset);
+      if (intent.sessionFile === null) {
+        this.clear(intent, "restart_not_in_session");
+        continue;
+      }
+      const shas = read(intent.sessionFile, intent.sessionOffset);
       if (shas === null) { unsettled += 1; continue; }
-      const key = `${intent.sessionFile}\0${intent.sessionOffset}\0${intent.textSha}`;
+      const key = `${intent.sessionFile}\0${String(intent.sessionOffset)}\0${intent.textSha}`;
       const prior = shas.filter((sha) => sha === intent.textSha).length - (consumed.get(key) ?? 0);
       if (prior > 0) {
         consumed.set(key, (consumed.get(key) ?? 0) + 1);

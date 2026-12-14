@@ -143,6 +143,7 @@ describe("readNativeEffort: what the native session recorded since this process 
     ]);
     const observed = readNativeEffort("codex", rejected, LSTART, readNodeTranscriptTail);
     expect(observed).toMatchObject({ state: "observed", value: "turbo", outcome: "rejected" });
+    expect(observed).toMatchObject({ detail: "The service rejected the request: Invalid response.create payload: Invalid value: 'turbo'. Supported values are: 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'." });
     expect((observed as { detail: string }).detail).toContain("Invalid value: 'turbo'");
   });
 

@@ -35,7 +35,7 @@ export function daemonEndpoint(input: DaemonEndpointInput): DaemonEndpoint {
   }
   const host = tailnetAddressAmong(input.interfaces);
   if (host === null) return { kind: "none", reason: NO_TAILNET_ADDRESS_REASON };
-  return { kind: "tailnet", host, port: input.port, url: `http://${formatDaemonHostForUrl(host)}:${input.port}` };
+  return { kind: "tailnet", host, port: input.port, url: `http://${formatDaemonHostForUrl(host)}:${String(input.port)}` };
 }
 
 /**
@@ -52,7 +52,7 @@ export function endpointOfBindPlan(result: BindPlanResult, port: number): Daemon
   if (!result.ok) return { kind: "none", reason: result.reason };
   const host = result.plan.hosts[0];
   if (host === undefined) return { kind: "none", reason: NO_TAILNET_ADDRESS_REASON };
-  return { kind: result.plan.mode === "test" ? "test" : "tailnet", host, port, url: `http://${formatDaemonHostForUrl(host)}:${port}` };
+  return { kind: result.plan.mode === "test" ? "test" : "tailnet", host, port, url: `http://${formatDaemonHostForUrl(host)}:${String(port)}` };
 }
 
 /**

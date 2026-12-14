@@ -92,7 +92,7 @@ export class WorkflowValidator {
     const seenStepIds: Set<string> = new Set();
     const allowedExitsInvariant = spec.invariants?.allowed_exits;
     spec.steps.forEach((step, idx) => {
-      const fieldBase = `workflow.steps[${idx}]`;
+      const fieldBase = `workflow.steps[${String(idx)}]`;
       if (!step.id) {
         issues.push({
           code: "step_id_missing",
@@ -181,7 +181,7 @@ export class WorkflowValidator {
     // dead edge the author almost certainly misspelled).
     spec.steps.forEach((step, idx) => {
       for (const role of step.next_hop?.suggested_roles ?? []) {
-        const fieldBase = `workflow.steps[${idx}].next_hop.suggested_roles`;
+        const fieldBase = `workflow.steps[${String(idx)}].next_hop.suggested_roles`;
         if (!declaredRoles.has(role)) {
           issues.push({
             code: "next_hop_role_not_declared",
@@ -209,7 +209,7 @@ export class WorkflowValidator {
           issues.push({
             code: "branch_target_not_found",
             message: `step "${step.id}" branches exit "${exitKey}" to step "${targetId}" which does not exist. Fix the step id or remove the branch — the edge can never route.`,
-            field: `workflow.steps[${idx}].next_hop.on.${exitKey}`,
+            field: `workflow.steps[${String(idx)}].next_hop.on.${exitKey}`,
             severity: "error",
           });
         }
@@ -231,7 +231,7 @@ export class WorkflowValidator {
       issues.push({
         code: "step_cannot_finish",
         message: `step "${step.id}" allows exits ${JSON.stringify(exits)}, but none of them can finish it: done is not allowed${exits.includes("handoff") ? ", and handoff has no next step to route to" : ""}. Add "done" to allowed_exits, or give the step a next step.`,
-        field: `workflow.steps[${idx}].allowed_exits`,
+        field: `workflow.steps[${String(idx)}].allowed_exits`,
         severity: "error",
       });
     });
@@ -348,7 +348,7 @@ export class WorkflowValidator {
             issues.push({
               code: "host_not_registered",
               message: `step "${step.id}" pins host "${step.host}" which is not in the hosts registry (~/.openrig/hosts.yaml). Registered ids: ${probe.registeredIds.length > 0 ? `[${probe.registeredIds.join(", ")}]` : "(none)"}. Register the host with rig host add, use "local", or remove the pin.`,
-              field: `workflow.steps[${idx}].host`,
+              field: `workflow.steps[${String(idx)}].host`,
               severity: "error",
             });
           }
@@ -365,7 +365,7 @@ export class WorkflowValidator {
     spec.steps.forEach((step, idx) => {
       const gate = step.gate;
       if (!gate) return;
-      const fieldBase = `workflow.steps[${idx}].gate`;
+      const fieldBase = `workflow.steps[${String(idx)}].gate`;
       if (isHumanSeatSession(gate.target)) {
         if (!gate.summary || !gate.evidence_ref) {
           issues.push({

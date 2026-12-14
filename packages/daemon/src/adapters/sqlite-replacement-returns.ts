@@ -67,7 +67,7 @@ export class SqliteReplacementReturns implements ReplacementReturns {
       FROM replacement_return_members m JOIN outbox_entries o ON o.outbox_id = m.message_id
       WHERE m.cohort_key = ? AND m.sender = ? AND m.seal = ? ORDER BY o.rowid`).all(cohort.cohort_key, cohort.sender, cohort.seal) as { id: string; verdict: "absent" | "unknown"; body: string; seat: string }[];
     const grouped = ReplacementReturn.groupMembers(members);
-    const qitemId = `qitem-returned-cohort-${createHash("sha256").update(`${cohort.cohort_key}\0${cohort.sender}\0${cohort.seal}`).digest("hex")}`;
+    const qitemId = `qitem-returned-cohort-${createHash("sha256").update(`${cohort.cohort_key}\0${cohort.sender}\0${String(cohort.seal)}`).digest("hex")}`;
     const created = createAtSeal({ qitemId, sender: cohort.sender, ...grouped });
     const returnId = created === "created" ? qitemId : null;
     this.db.prepare(`UPDATE outbox_entries SET ack_detail = ? WHERE outbox_id IN

@@ -335,7 +335,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       unassignedCount: unassigned.length, unassignedBytes }, size)) {
       // The way out for a row that cannot be read: retire it by id (retire() accepts it; the daemon cannot say which seat it was for).
       const named = unassigned.length > 0
-        ? ` ${unassigned.length} held message${unassigned.length === 1 ? "" : "s"} with an unreadable binding (${namedRows(unassigned.map((row) => row.outbox_id))}) count${unassigned.length === 1 ? "s" : ""} toward every seat's quota until retired or removed: rig seat retire-held-message <any seat> <id> --reason <text>.`
+        ? ` ${String(unassigned.length)} held message${unassigned.length === 1 ? "" : "s"} with an unreadable binding (${namedRows(unassigned.map((row) => row.outbox_id))}) count${unassigned.length === 1 ? "s" : ""} toward every seat's quota until retired or removed: rig seat retire-held-message <any seat> <id> --reason <text>.`
         : "";
       throw new OutboxHandlerError("retained_quota_full", `Held-message quota is full. Retire a specific held message to release active quota; no input was written.${named}`);
     }
@@ -487,7 +487,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   nextAttemptId(outboxId: string): string {
     const n = (this.db.prepare(`SELECT count(*) AS n FROM outbox_entries WHERE outbox_id = ? OR substr(outbox_id, 1, ?) = ?`)
       .get(outboxId, outboxId.length + 2, `${outboxId}.r`) as { n: number }).n;
-    return `${outboxId}.r${n}`;
+    return `${outboxId}.r${String(n)}`;
   }
 
   /** Nothing was written: a row this send created is removed (the tmux path records its own); an adopted row returns
@@ -1196,7 +1196,7 @@ export class MessageStore implements SeatMessages {
     if (stored.key !== null && stored.key !== key) throw new OutboxHandlerError("delivery_identity_conflict", `Message ${id} was accepted with another replace key.`);
     this.db.prepare("UPDATE outbox_entries SET replace_key = ? WHERE outbox_id = ? AND replace_key IS NULL").run(key, id);
     const scope = { id, sender, seat, key };
-    const evidenceColumns = RECORDED_DEPARTURES.map((marker, i) => `(${DEPARTURE_EVIDENCE[marker]}) AS e${i}`).join(", ");
+    const evidenceColumns = RECORDED_DEPARTURES.map((marker, i) => `(${DEPARTURE_EVIDENCE[marker]}) AS e${String(i)}`).join(", ");
     const rows: SupersessionRow[] = this.db.prepare(`SELECT outbox_id, message_state, message_pause_reason IS NOT NULL AS paused, attempts, ${evidenceColumns}
       FROM outbox_entries WHERE ${IN_KEY_SCOPE} AND ${OPEN} ORDER BY rowid`).all(scope) as Record<string, string | number>[];
     const candidates: SupersessionCandidate[] = rows.map((row) => ({
@@ -1204,7 +1204,7 @@ export class MessageStore implements SeatMessages {
       state: row.message_state === "attempting" ? "attempting" : "accepted",
       paused: row.paused === 1,
       attempts: Number(row.attempts),
-      evidence: RECORDED_DEPARTURES.filter((_, i) => row[`e${i}`] === 1),
+      evidence: RECORDED_DEPARTURES.filter((_, i) => row[`e${String(i)}`] === 1),
     }));
     const decision = decideSupersession(key, candidates);
     const atIso = new Date().toISOString();

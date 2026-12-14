@@ -486,7 +486,7 @@ export class RunnerCore {
       // Non-JSON noise on pi stdout: mirrored so nothing hides, but a long one (on 2026-11-14 a multi-KB encrypted-reasoning blob) is cut to its
       // length and its two ends, so it cannot push the lines around it, an error among them, off the pane.
       this.io.mirrorLine(line.length <= MAX_UNPARSED_LINE ? line
-        : `[${this.runtime}-runner] unparsed output, ${line.length} chars: ${line.slice(0, UNPARSED_END_SHOWN)} … ${line.slice(-UNPARSED_END_SHOWN)}`);
+        : `[${this.runtime}-runner] unparsed output, ${String(line.length)} chars: ${line.slice(0, UNPARSED_END_SHOWN)} … ${line.slice(-UNPARSED_END_SHOWN)}`);
       return;
     }
 
@@ -540,7 +540,7 @@ export class RunnerCore {
     }
     let id: { id?: string } = {};
     if (intent) {
-      const rpcId = `pi-runner-gate-${++this.gateSendCount}`;
+      const rpcId = `pi-runner-gate-${String(++this.gateSendCount)}`;
       this.gateSends.set(rpcId, intent);
       id = { id: rpcId };
     }
@@ -588,7 +588,7 @@ export class RunnerCore {
     if (!gate || this.gateSettled) return;
     try {
       const unsettled = gate.reconcile();
-      if (unsettled > 0) this.io.mirrorLine(`[${this.runtime}-runner] ERROR the seat gate could not read the session file for ${unsettled} message(s); they stay in flight until a restart can`);
+      if (unsettled > 0) this.io.mirrorLine(`[${this.runtime}-runner] ERROR the seat gate could not read the session file for ${String(unsettled)} message(s); they stay in flight until a restart can`);
     } catch { this.gateWriteFailed(); }
     this.gateSettled = true;
     const waiting = this.gateWaiting;
@@ -601,7 +601,7 @@ export class RunnerCore {
     this.ready = false;
     this.pasteLeftover = false;
     this.pasteOpen = false; // the `exited` record is the last word; an open paste cannot outlive the runner's answer
-    this.io.mirrorLine(`[${this.runtime}-runner] EXITED ${this.runtime} exited (code ${code ?? "unknown"})`);
+    this.io.mirrorLine(`[${this.runtime}-runner] EXITED ${this.runtime} exited (code ${String(code ?? "unknown")})`);
     this.writeSidecar({ exited: { code, at: this.io.now() } });
     void this.io.postActivity(this.activityPayload("Stop", `${this.runtime}_exited`));
   }
@@ -862,14 +862,14 @@ export class RunnerCore {
       if (result === false) return;
       if (typeof result === "object" && "refused" in result) {
         for (const fact of chunk) this.postedUsageEntryIds.add(fact.entryId);
-        this.io.mirrorLine(`[pi-runner] usage facts refused: code=${result.refused} count=${chunk.length}; not retried`);
+        this.io.mirrorLine(`[pi-runner] usage facts refused: code=${result.refused} count=${String(chunk.length)}; not retried`);
         continue;
       }
       for (const fact of chunk) if (fact.origin !== "unknown") this.postedUsageEntryIds.add(fact.entryId);
       // OF-90: facts the daemon stored nothing for (it refused their shape) are settled as posted above and would
       // otherwise vanish silently, so say how many.
-      if (typeof result === "object" && "charged" in result && (result.rejected ?? 0) > 0) {
-        this.io.mirrorLine(`[pi-runner] usage facts rejected by the daemon: code=usage_fact_rejected count=${result.rejected}`);
+      if (typeof result === "object" && "charged" in result && result.rejected != null && result.rejected > 0) {
+        this.io.mirrorLine(`[pi-runner] usage facts rejected by the daemon: code=usage_fact_rejected count=${String(result.rejected)}`);
       }
       // K4: the charge is looked up only for facts the daemon has stored, never for one it already has.
       if (this.opts.openRouterCharge && this.sessionId && this.io.enqueueChargeLookups) {
@@ -1183,7 +1183,7 @@ export function parseRunnerArgs(argv: string[]): RunnerArgs {
       case "--openrouter-charge": args.openRouterCharge = true; break;
       case "--env-pass": {
         const names = next().split(",").filter((name) => name.length > 0);
-        if (names.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`--env-pass names at most ${PI_ENV_PASSTHROUGH_MAX} variables`);
+        if (names.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`--env-pass names at most ${String(PI_ENV_PASSTHROUGH_MAX)} variables`);
         for (const name of names) {
           const refusal = piEnvPassthroughRefusal(name);
           if (refusal) throw new Error(`--env-pass: ${name} ${refusal}`);
@@ -1405,7 +1405,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const credentialEvidence = (): PiCredentialEvidence => piCredentialEvidence({
     agentDir: paths.agentDir, cwd: args.cwd, env: childEnv, now: () => Date.now(), readFile: readMetadata,
     statId: (file) => {
-      try { const st = fs.statSync(file); return `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}`; }
+      try { const st = fs.statSync(file); return `${String(st.dev)}:${String(st.ino)}:${String(st.size)}:${String(st.mtimeMs)}`; }
       catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "absent"; throw error; }
     },
     listDir: (dir) => {

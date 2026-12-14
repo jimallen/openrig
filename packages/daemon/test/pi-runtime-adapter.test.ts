@@ -580,6 +580,13 @@ describe("PiRuntimeAdapter.checkReady / readSessionFile", () => {
     const result = await adapter.checkReady(binding);
     expect(result.ready).toBe(false);
     expect(result.code).toBe("runner_exited");
+    expect(result.reason).toBe("pi-runner exited (code 2)");
+  });
+
+  it.each<{ code: unknown; rendered: string }>([{ code: null, rendered: "unknown" }, { code: undefined, rendered: "unknown" }, { code: "1", rendered: "unknown" }, { code: false, rendered: "unknown" }, { code: [1], rendered: "unknown" }, { code: { invalid: true }, rendered: "unknown" }])("keeps a null or malformed runner exit code unambiguous", async ({ code, rendered }) => {
+    const fs = memFs({ [piSeatPaths(STATE_ROOT, SESSION).runnerStatePath]: JSON.stringify({ ready: false, updatedAt: "t", exited: { code } }) });
+    const result = await adapterWith(fs, mockTmux()).checkReady(binding);
+    expect(result).toMatchObject({ ready: false, code: "runner_exited", reason: `pi-runner exited (code ${rendered})` });
   });
 
   it("exposes the sidecar as the resume-token capture store (piRunnerStateStore shape)", () => {
@@ -604,6 +611,16 @@ describe("PiResumeAdapter", () => {
       pollMs: 1, maxWaitMs: 5, sleep: async () => {},
     });
   }
+
+  it.each<{ code: unknown; rendered: string }>([{ code: 1, rendered: "1" }, { code: null, rendered: "unknown" }, { code: undefined, rendered: "unknown" }, { code: "1", rendered: "unknown" }, { code: false, rendered: "unknown" }, { code: [1], rendered: "unknown" }, { code: { invalid: true }, rendered: "unknown" }])("reports a runner exit during resume without rendering malformed codes", async ({ code, rendered }) => {
+    const fs = memFs({ [SESSION_FILE]: "jsonl" });
+    const sendShellCommand = vi.fn((_t: string, text: string) => {
+      fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: false, launchId: launchIdFrom(text), updatedAt: "t", exited: { code } });
+      return Promise.resolve({ ok: true as const });
+    });
+    const result = await resumeAdapter(fs, mockTmux({ sendShellCommand })).resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
+    expect(result).toMatchObject({ ok: false, code: "resume_failed", message: `Pi resume failed: the runner exited (code ${rendered})` });
+  });
 
   it("canResume: pi_session_file + token only", () => {
     const a = resumeAdapter(memFs(), mockTmux());

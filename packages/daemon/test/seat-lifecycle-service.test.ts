@@ -913,7 +913,20 @@ describe("SeatLifecycleService", () => {
       if (result.ok) throw new Error("expected refusal");
       expect(result.message).toContain(older.sessionName);
       expect(result.message).toContain("boom");
+      expect(result.message).toBe(`tmux kill-session for older session "${older.sessionName}" failed: boom. "${older.sessionName}" is still running; run rig seat stop again to end it.`);
       expect(result.message).not.toContain("WAS stopped");
+      expect(row(older.session.id)).toMatchObject({ status: "running" });
+    });
+
+    it("reports an older-session kill failure whose adapter omitted its reason", async () => {
+      const { older } = olderLiveSeat({ status: "exited", alive: false });
+      tmux.adapter.killSession = () => Promise.resolve(stubOf<TmuxResult>({ ok: false }));
+
+      const result = await service.stopSeat({ seatRef: "dev.impl", reason: "x" });
+
+      expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+      if (result.ok) throw new Error("expected refusal");
+      expect(result.message).toBe(`tmux kill-session for older session "${older.sessionName}" failed without a reported reason. "${older.sessionName}" is still running; run rig seat stop again to end it.`);
       expect(row(older.session.id)).toMatchObject({ status: "running" });
     });
 

@@ -298,7 +298,7 @@ describe("registerBundleProject", () => {
     const result = register();
 
     expect(result.status).toBe("conflict");
-    expect(result.detail).toMatch(/already registered .* as project 'oss', but its project.yaml says 'openrig'/);
+    expect(result.detail).toBe(`${path.join(projectsRoot, "openrig")} is already registered in ${catalogPath} as project 'oss', but its project.yaml says 'openrig'; nothing was changed. Make the two ids agree, then install the bundle again`);
     expect(fs.readFileSync(catalogPath, "utf-8")).toBe(catalog);
   });
 
@@ -320,7 +320,7 @@ describe("registerBundleProject", () => {
     const result = register();
 
     expect(result.status).toBe("conflict");
-    expect(result.detail).toMatch(/already registered .* different root/);
+    expect(result.detail).toBe(`project id 'openrig' is already registered in ${catalogPath} with a different root (../code/openrig-fork); nothing was changed. Rename one of the two ids in ${catalogPath}, then install the bundle again`);
     expect(fs.readFileSync(catalogPath, "utf-8")).toBe(catalog);
   });
 
@@ -332,8 +332,24 @@ describe("registerBundleProject", () => {
     const result = register();
 
     expect(result.status).toBe("conflict");
-    expect(result.detail).toMatch(/already associated with project 'myapp'/);
+    expect(result.detail).toBe(`rig 'openrig-dev' is already associated with project 'myapp' in ${catalogPath}; nothing was changed. Remove 'openrig-dev' from that entry's rigs to associate it with 'openrig'`);
     expect(fs.readFileSync(catalogPath, "utf-8")).toBe(catalog);
+  });
+
+  it.each([
+    ["same root without id", "  - root: projects/openrig\n", "(missing catalog id)"],
+    ["same id without root", "  - id: openrig\n", "(missing catalog root)"],
+    ["other rig owner without id", "  - root: ../code/other\n    rigs: [openrig-dev]\n", "(missing catalog id)"],
+  ])("reports %s without writing the catalog or project", (_name, entry, label) => {
+    fs.mkdirSync(workspace, { recursive: true });
+    const catalog = `schema: openrig.workspace/v0alpha1\nprojects:\n${entry}`;
+    fs.writeFileSync(catalogPath, catalog);
+    const result = register();
+    expect(result.status).toBe("conflict");
+    expect(result.detail).toContain(label);
+    expect(result.detail).not.toContain("undefined");
+    expect(fs.readFileSync(catalogPath, "utf-8")).toBe(catalog);
+    expect(fs.existsSync(path.join(projectsRoot, "openrig"))).toBe(false);
   });
 
   it("with no catalog, writes one that keeps the workspace's own default project beside the bundle's", () => {

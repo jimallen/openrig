@@ -137,7 +137,7 @@ export class SqliteMigrationBackupAdapter implements PreMigrationBackupPort {
     }
     const stagingPath = path.join(
       path.dirname(destPath),
-      `.${path.basename(destPath)}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`,
+      `.${path.basename(destPath)}.tmp-${String(process.pid)}-${randomBytes(6).toString("hex")}`,
     );
     if (lstatOrNull(stagingPath) !== null) {
       throw new Error(`Refused pre-migration backup: staging path ${stagingPath} already exists`);

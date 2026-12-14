@@ -32,7 +32,7 @@ export const nodeShimFiles: ShimFiles = {
   },
 
   async writeAtomically(folder: string, file: string, body: string, mode: number): Promise<void> {
-    const tmp = path.join(folder, `.${path.basename(file)}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`);
+    const tmp = path.join(folder, `.${path.basename(file)}.tmp-${String(process.pid)}-${randomBytes(6).toString("hex")}`);
     const fh = await fs.open(tmp, "wx", mode);
     try {
       try {

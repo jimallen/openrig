@@ -237,7 +237,7 @@ export class CodexThreadIdResolver {
     //    remedy); identity-less callers get their own TTL-bounded slot. A
     //    cached DEFAULT means the subprocess already answered "default" once
     //    — step 1 covered it.
-    const key = `${pid}|${identity ?? ""}`;
+    const key = `${String(pid)}|${identity ?? ""}`;
     const cached = this.homeByKey.get(key);
     if (cached) {
       if (cached.settled || now() - cached.at <= ttl) {
@@ -357,7 +357,7 @@ function readCodexThreadIdFromLogs(
 export function lstartToMinTs(identity: string | undefined): number | undefined {
   if (!identity) return undefined;
   const m = /^\w{3}\s+(\w{3})\s+(\d+)\s+(\d{2}:\d{2}:\d{2})\s+(\d{4})$/.exec(identity);
-  if (!m) return undefined;
+  if (!m || m[1] === undefined || m[2] === undefined || m[3] === undefined || m[4] === undefined) return undefined;
   const parsed = Date.parse(`${m[1]} ${m[2]}, ${m[4]} ${m[3]}`);
   if (Number.isNaN(parsed)) return undefined;
   return Math.floor(parsed / 1000);

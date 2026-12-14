@@ -36,6 +36,15 @@ const READY_AT = "2020-01-02T03:04:05.000Z";
 const CODEX_ID = "019a0000-aaaa-7bbb-8ccc-0123456789ab";
 const NO_IDENTITY = "Prior occupant has no usable native resume identity";
 
+it("reports an undefined recorded occupant relation as malformed", () => {
+  const relations: Record<string, string | null> = {};
+  Object.defineProperty(relations, "n", { value: undefined, enumerable: true });
+  expect(resolveActiveOccupantRow([], relations, mintNodeId("n"))).toEqual({
+    kind: "ambiguous", candidateIds: [],
+    detail: "the snapshot's activeSessionIdByNode entry is undefined",
+  });
+});
+
 describe("a launch that failed before ready does not hide its predecessor's resume identity (OF-30)", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;

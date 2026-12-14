@@ -103,10 +103,7 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
       timeoutMs: 25,
     });
     expect(res.ok).toBe(false);
-    expect(res.error).toContain("[remote-daemon-unreachable]");
-    expect(res.error).toContain("timed out after 25ms");
-    expect(res.error).toContain("response headers arrived (HTTP 500)");
-    expect(res.error).toContain("vps-b");
+    expect(res.error).toBe("[remote-daemon-unreachable] POST http://vps-b:7433/api/up timed out after 25ms for host vps-b: response headers arrived (HTTP 500) but the error body never completed");
   });
 
   it("G-R2B1-1: a COMPLETE error body within the deadline still yields the classified failure with the remote text verbatim (no regression)", async () => {
@@ -128,9 +125,7 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
       fetchImpl: (() => Promise.reject(new Error("ECONNREFUSED"))),
     });
     expect(res.ok).toBe(false);
-    expect(res.error).toContain("[remote-daemon-unreachable]");
-    expect(res.error).toContain("vps-b");
-    expect(res.error).toContain("ECONNREFUSED");
+    expect(res.error).toBe("[remote-daemon-unreachable] POST http://vps-b:7433/api/up failed for host vps-b: ECONNREFUSED");
   });
 
   it("keeps synthetic URL userinfo out of remote-up errors", async () => {

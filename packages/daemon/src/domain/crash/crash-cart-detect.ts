@@ -55,7 +55,7 @@ function healthzUrl(deps: ClassifyDaemonDeps, state: DaemonStateFile | undefined
   }
   const host = state?.host ?? DEFAULT_HOST;
   const port = state?.port ?? DEFAULT_PORT;
-  return `http://${formatDaemonHostForUrl(host)}:${port}/healthz`;
+  return `http://${formatDaemonHostForUrl(host)}:${String(port)}/healthz`;
 }
 
 /**

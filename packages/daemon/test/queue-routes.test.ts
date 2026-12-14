@@ -273,6 +273,24 @@ describe("queue routes", () => {
     expect(queueRepo.list({ limit: 100 })).toHaveLength(2);
   });
 
+  it.each([
+    { state: null, message: "state must be a string; valid: pending, in-progress, done, blocked, failed, denied, canceled, handed-off" },
+    { state: { unexpected: true }, message: "state must be a string; valid: pending, in-progress, done, blocked, failed, denied, canceled, handed-off" },
+    { state: "bogus", message: "state=bogus not valid; valid: pending, in-progress, done, blocked, failed, denied, canceled, handed-off" },
+    { state: 42, message: "state=42 not valid; valid: pending, in-progress, done, blocked, failed, denied, canceled, handed-off" },
+    { state: false, message: "state=false not valid; valid: pending, in-progress, done, blocked, failed, denied, canceled, handed-off" },
+  ])("rejects malformed queue state without a write: $state", async ({ state, message }) => {
+    const row = await queueRepo.create({ sourceSession: "a@r", destinationSession: "b@r", body: "x", nudge: false });
+    const before = queueRepo.listTransitions(row.qitemId).length;
+    const res = await app.request(`/api/queue/${row.qitemId}/update`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "b@r" }, body: JSON.stringify({ state }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "invalid_state", message });
+    expect(queueRepo.getById(row.qitemId)?.state).toBe("pending");
+    expect(queueRepo.listTransitions(row.qitemId)).toHaveLength(before);
+  });
+
   it("keeps legacy custody note appends and explicit reopen/repair available", async () => {
     const source = await queueRepo.create({ sourceSession: "a@r", destinationSession: "b@r", body: "legacy", nudge: false });
     queueRepo.update({ qitemId: source.qitemId, actorSession: "b@r",
@@ -287,6 +305,23 @@ describe("queue routes", () => {
       chainOfRecord: [source.qitemId], nudge: false });
     expect((await post({ state: "done", closureReason: "handed_off_to", closureTarget: successor.qitemId })).status).toBe(200);
     expect(queueRepo.getById(source.qitemId)).toMatchObject({ state: "done", closureTarget: successor.qitemId });
+  });
+
+  it.each([
+    [0, "wakeAfterSeconds must be a positive integer (got 0)"],
+    [{ detail: "not a duration" }, "wakeAfterSeconds must be a positive integer"],
+  ])("rejects an invalid wake duration without changing the queue item (%s)", async (wakeAfterSeconds, message) => {
+    const row = await queueRepo.create({ sourceSession: "a@r", destinationSession: "b@r", body: "x", nudge: false });
+    const before = queueRepo.listTransitions(row.qitemId).length;
+    const res = await app.request(`/api/queue/${row.qitemId}/update`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-OpenRig-Session": "b@r" },
+      body: JSON.stringify({ state: "blocked", blockedOn: "external:cooldown", wakeAfterSeconds }),
+    });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ error: "wake_after_invalid", message });
+    expect(queueRepo.getById(row.qitemId)?.state).toBe("pending");
+    expect(queueRepo.listTransitions(row.qitemId)).toHaveLength(before);
   });
 
   it("S03: update route passes wakeAfterSeconds through and atomically records the timer", async () => {

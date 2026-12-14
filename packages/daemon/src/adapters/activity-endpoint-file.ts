@@ -24,7 +24,7 @@ function createSecretFile(path: string, data: string): void {
 
 /** Replace `path` with a plain 0600 file holding `data`: a fresh temp file beside it, then rename over the name. */
 function replaceSecretFile(path: string, data: string): void {
-  const tmp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  const tmp = `${path}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;
   createSecretFile(tmp, data);
   try {
     fs.renameSync(tmp, path);

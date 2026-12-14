@@ -112,19 +112,21 @@ export class InstallPlanner {
         assertInsideTarget(targetRoot, targetPath, `Skill '${skill.name}/${file}'`);
 
         const exists = this.fs.exists(targetPath);
+        const exportName = `${skill.name}/${file}`;
+        const sourcePath = path.join(sourceDir, file);
         const entry: InstallPlanEntry = {
           exportType: "skill",
-          exportName: `${skill.name}/${file}`,
+          exportName,
           classification: "safe_projection",
           targetPath,
-          sourcePath: path.join(sourceDir, file),
+          sourcePath,
           scope: "project_shared",
           deferred: false,
         };
 
         // F2.1: Source file existence check
-        if (!this.fs.exists(entry.sourcePath!)) {
-          throw new Error(`Source file not found: ${entry.sourcePath}`);
+        if (!this.fs.exists(sourcePath)) {
+          throw new Error(`Source file not found: ${sourcePath}`);
         }
 
         if (exists) {

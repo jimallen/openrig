@@ -112,7 +112,7 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
   const validated: HostEntry[] = [];
   for (let i = 0; i < hosts.length; i++) {
     const raw: unknown = hosts[i];
-    const prefix = `host registry at ${sourcePath}: hosts[${i}]`;
+    const prefix = `host registry at ${sourcePath}: hosts[${String(i)}]`;
     if (raw === null || typeof raw !== "object") {
       return { ok: false, error: `${prefix}: must be an object with id/transport/target` };
     }
@@ -229,7 +229,7 @@ export function resolveHost(registry: HostRegistry, id: string): HostResolution 
   if (match) return { ok: true, host: publicHostEntry(match) };
   const knownIds = registry.hosts.map((h) => h.id).slice(0, 10);
   const idsHint = knownIds.length > 0
-    ? ` Known host ids: ${knownIds.join(", ")}${registry.hosts.length > knownIds.length ? ` (+${registry.hosts.length - knownIds.length} more)` : ""}.`
+    ? ` Known host ids: ${knownIds.join(", ")}${registry.hosts.length > knownIds.length ? ` (+${String(registry.hosts.length - knownIds.length)} more)` : ""}.`
     : " (registry is empty)";
   return {
     ok: false,

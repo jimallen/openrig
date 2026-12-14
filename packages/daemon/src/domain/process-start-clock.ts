@@ -98,13 +98,14 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function formatPsLstart(epochMs: number): string {
   const d = new Date(Math.floor(epochMs / 1000) * 1000);
   const two = (n: number) => String(n).padStart(2, "0");
-  return `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${String(d.getDate()).padStart(2, " ")} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${d.getFullYear()}`;
+  return `${DAYS[d.getDay()] ?? "(unknown)"} ${MONTHS[d.getMonth()] ?? "(unknown)"} ${String(d.getDate()).padStart(2, " ")} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${String(d.getFullYear())}`;
 }
 
 /** Epoch ms of a `ps` lstart string (C locale, local time), or NaN. */
 export function parsePsLstartMs(lstart: string): number {
   const m = /^\w{3}\s+(\w{3})\s+(\d+)\s+(\d{2}:\d{2}:\d{2})\s+(\d{4})$/.exec(lstart.trim());
-  return m ? Date.parse(`${m[1]} ${m[2]}, ${m[4]} ${m[3]}`) : Number.NaN;
+  if (!m || m[1] === undefined || m[2] === undefined || m[3] === undefined || m[4] === undefined) return Number.NaN;
+  return Date.parse(`${m[1]} ${m[2]}, ${m[4]} ${m[3]}`);
 }
 
 /**

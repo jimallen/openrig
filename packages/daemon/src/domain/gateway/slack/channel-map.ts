@@ -32,7 +32,7 @@ function isSeatMatch(match: string): boolean {
 export function unsupportedChannelMapFields(cfg: ChannelMapConfig): string[] {
   if (!Array.isArray(cfg.channelMap)) return [];
   return cfg.channelMap.flatMap((entry, index) => entry && typeof entry === "object" && !Array.isArray(entry)
-    ? Object.keys(entry).filter((key) => !ENTRY_KEYS.has(key)).map((key) => `channelMap[${index}].${key}`)
+    ? Object.keys(entry).filter((key) => !ENTRY_KEYS.has(key)).map((key) => `channelMap[${String(index)}].${key}`)
     : []);
 }
 
@@ -46,7 +46,7 @@ export function validateChannelMap(cfg: ChannelMapConfig, opts: { allowUnknownFi
   if (!Array.isArray(map)) throw new Error("channelMap must be an array of { match, channel } entries");
   const seen: Set<string> = new Set();
   for (const [index, entry] of map.entries()) {
-    const where = `channelMap[${index}]`;
+    const where = `channelMap[${String(index)}]`;
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`${where} must be an object { match, channel }`);
     const unknown = Object.keys(entry).filter((key) => !ENTRY_KEYS.has(key));
     if (unknown.length && !opts.allowUnknownFields) {

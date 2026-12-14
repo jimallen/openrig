@@ -139,7 +139,7 @@ async function moveAsideUnique(seatFs: CodexSeatHomeFs, dest: string, symlink: b
   const linkTarget = symlink ? await seatFs.readlink(dest).catch(() => null) : null;
   if (symlink && linkTarget === null) return null;
   for (let n = 0; ; n++) {
-    const target = `${dest}.refused-openrig-identity-${stamp}-${n}`;
+    const target = `${dest}.refused-openrig-identity-${String(stamp)}-${String(n)}`;
     const claim = linkTarget !== null ? await seatFs.claimSymlink(linkTarget, target) : await seatFs.claimHardLink(dest, target);
     if (claim.kind === "taken") continue;
     if (claim.kind === "missing") return null;
@@ -231,7 +231,7 @@ function currentHookHashes(content: string): Map<string, string> {
       g.hooks.forEach((handler, hi) => {
         if (!handler || typeof handler !== "object") return;
         const hash = computeCodexHandlerHash(label, { matcher: g.matcher, handler: handler as Record<string, unknown> });
-        if (hash) out.set(`${label}:${gi}:${hi}`, hash);
+        if (hash) out.set(`${label}:${String(gi)}:${String(hi)}`, hash);
       });
     });
   }

@@ -287,11 +287,11 @@ export function composeDefaultWorkContext(request: {
   const projectAtoms: ContextPackAtom[] = [
     workAtom(`${prefix}-project-spec`, `project:${install.intent}`, maxOrder + 1, "depth"),
     ...install.context.map((address, index) => workAtom(
-      `${prefix}-project-context-${index + 1}`,
+      `${prefix}-project-context-${String(index + 1)}`,
       `project:${address}`,
       maxOrder + index + 2,
       "depth",
-      index === 0 ? `${prefix}-project-spec` : `${prefix}-project-context-${index}`,
+      index === 0 ? `${prefix}-project-spec` : `${prefix}-project-context-${String(index)}`,
     )),
   ];
   const finalProjectAtom = projectAtoms.at(-1)!;

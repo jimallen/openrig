@@ -14,19 +14,18 @@ export type TranscriptTailReader = (filePath: string, maxBytes: number) => strin
 
 /** What a seat's managed launch sends: its explicit choice, else the authored/default resolution in
  *  nodes.effort, else no flag at all (the runtime's own default). */
-export interface EffortResolution {
-  choice: string | null;
-  authored: string | null;
-  effective: string | null;
-  source: "seat_choice" | "authored" | "runtime_default";
-}
+export type EffortResolution =
+  | { choice: string; authored: string | null; effective: string; source: "seat_choice" }
+  | { choice: null; authored: string; effective: string; source: "authored" }
+  | { choice: null; authored: null; effective: null; source: "runtime_default" };
 
 /** The one resolver every managed continuation (fresh, successor, in-place restart) reads. */
 export function resolveSeatEffort(node: { effort?: string | null; effortChoice?: string | null }): EffortResolution {
   const choice = node.effortChoice?.trim() || null;
   const authored = node.effort?.trim() || null;
-  const effective = choice ?? authored;
-  return { choice, authored, effective, source: choice ? "seat_choice" : authored ? "authored" : "runtime_default" };
+  if (choice) return { choice, authored, effective: choice, source: "seat_choice" };
+  if (authored) return { choice: null, authored, effective: authored, source: "authored" };
+  return { choice: null, authored: null, effective: null, source: "runtime_default" };
 }
 
 /**
@@ -143,7 +142,7 @@ export function emittedEffortFromArgv(runtime: NativeRuntime, argv: string[]): {
  *   a model fallback isn't shown, so it stays unproven as the applied level.
  */
 export type NativeEffortObservation =
-  | { state: "observed"; value: string; at: string; source: string; outcome: "accepted" | "rejected" | "failed" | "interrupted" | "pending" | "recorded"; detail?: string }
+  | { state: "observed"; value: string; at: string; source: string; outcome: "accepted" | "rejected" | "failed" | "interrupted" | "pending" | "recorded"; detail: string }
   | { state: "not_verified"; detail: string };
 
 const TAIL_BYTES = 4_000_000;
@@ -205,7 +204,7 @@ export function readNativeEffort(
 
 /** How the Codex turn that sent the level ended: its task_complete or turn_aborted event, matched by turn id. */
 function codexTurnOutcome(after: string[], turnId: unknown, level: string, parse: (line: string) => Record<string, unknown> | null):
-  { outcome: "accepted" | "rejected" | "failed" | "interrupted" | "pending"; detail?: string } {
+  { outcome: "accepted" | "rejected" | "failed" | "interrupted" | "pending"; detail: string } {
   for (const line of after) {
     if (!line.includes("task_complete") && !line.includes("turn_aborted")) continue;
     const payload = parse(line.trim())?.["payload"] as Record<string, unknown> | undefined;

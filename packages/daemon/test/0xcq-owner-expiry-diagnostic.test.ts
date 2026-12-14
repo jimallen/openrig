@@ -120,6 +120,12 @@ describe("workspaces-0xcq: the listener lookup (diagnostic only)", () => {
     ]);
   });
 
+  it("reads an IPv6 listener and rejects a malformed endpoint", () => {
+    const row = "0: 00000000000000000000000001000000:1D09 00000000000000000000000000000000:0000 0A 0 0 0 501 0 11111";
+    expect(procListening([`${PROC_TCP6}\n${row}`], "LE")).toEqual([{ address: "::1", port: 7433, uid: 501 }]);
+    expect(() => procListening([`${PROC_TCP6}\n${row.replace("01000000:1D09", "invalid:1D09")}`], "LE")).toThrow("Invalid proc socket endpoint");
+  });
+
   it("reads lsof's LISTEN output with pid and uid, including a wildcard and an IPv6 listener", () => {
     expect(lsofListening(LSOF_LISTEN)).toEqual([
       { address: "100.112.134.84", port: 7433, uid: 501, pid: 75987 },

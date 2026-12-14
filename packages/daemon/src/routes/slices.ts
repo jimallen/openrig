@@ -265,7 +265,7 @@ function fileAssetResponse(absPath: string, contentType: string, rangeHeader?: s
       return new Response(null, {
         status: 416,
         headers: {
-          "Content-Range": `bytes */${size}`,
+          "Content-Range": `bytes */${String(size)}`,
           "Accept-Ranges": "bytes",
         },
       });
@@ -281,7 +281,7 @@ function fileAssetResponse(absPath: string, contentType: string, rangeHeader?: s
         status: 206,
         headers: {
           "Content-Type": contentType,
-          "Content-Range": `bytes ${start}-${boundedEnd}/${size}`,
+          "Content-Range": `bytes ${String(start)}-${String(boundedEnd)}/${String(size)}`,
           "Content-Length": String(length),
           "Accept-Ranges": "bytes",
           "Cache-Control": cacheControl,

@@ -69,7 +69,7 @@ export function buildAttentionResponse(result: {
   const visibleAttachHints = sessionAttachHints.slice(0, 3).join(" ; ");
   const remainingAttachHintCount = Math.max(0, sessionAttachHints.length - 3);
   const attachHintText = visibleAttachHints
-    ? `${visibleAttachHints}${remainingAttachHintCount > 0 ? ` ; plus ${remainingAttachHintCount} more listed in attentionNodes` : ""}`
+    ? `${visibleAttachHints}${remainingAttachHintCount > 0 ? ` ; plus ${String(remainingAttachHintCount)} more listed in attentionNodes` : ""}`
     : "see `rig ps`";
   const rigIdDisplay = result.rigId ?? "(rigId unavailable)";
   return {

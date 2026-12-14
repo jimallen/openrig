@@ -87,7 +87,7 @@ export function needsPostRestartPrompt(node: RestoreNodeResult): boolean {
 }
 
 export function postRestartDeliveryId(restoreSeq: number, nodeId: NodeId): string {
-  return `post-restart-${restoreSeq}-${nodeId}`;
+  return `post-restart-${String(restoreSeq)}-${nodeId}`;
 }
 
 /** `restartedAt` is when the seat's session started, not when the prompt is handled. */
@@ -198,6 +198,7 @@ export class PostRestartNotifier {
           return { nodeId, sessionName, outcome: "replaced", attempts, detail: `session started ${session.startedAt}` };
         }
         if (session) {
+          const attemptSessionName = session.name;
           text = postRestartText({ rigName, restartedAt: session.startedAt });
           attempts++;
           last = await this.deps.send(session.name, text, { deliveryId, actorSession: POST_RESTART_SENDER, auditPointer: deliveryId, waitForIdleMs: this.waitForIdleMs, keepRowOpenOnRefusal: true, freezeBody: true, occupantGeneration: this.deps.occupantGenerationOf?.(session.name) ?? null });
@@ -218,13 +219,13 @@ export class PostRestartNotifier {
             this.deps.outbox.record({ outboxId: deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: session.name, body: text,
               auditPointer: deliveryId, identityProvenance: "transport:v1", messageClass: "content" }, targetNode.node(nodeId));
             this.deps.outbox.markIndeterminate(deliveryId, labelForTmuxSend(last));
-            this.deps.log?.(`[post-restart] ${sessionName}: ${last.reason}; not retried (it may still arrive)`);
+            this.deps.log?.(`[post-restart] ${attemptSessionName}: ${last.reason}; not retried (it may still arrive)`);
             return { nodeId, sessionName, outcome: "unconfirmed", attempts, ...(last.reason === undefined ? {} : { detail: last.reason }) };
           }
           // One line per distinct reason, not one per attempt: a busy seat is retried for up to the whole window.
           const why = last.reason ?? last.error ?? "unknown";
           if (why !== lastLogged) {
-            this.deps.log?.(`[post-restart] ${sessionName}: attempt ${attempts} not delivered (${why}); retrying every ${this.retryEveryMs} ms until the window closes`);
+            this.deps.log?.(`[post-restart] ${attemptSessionName}: attempt ${String(attempts)} not delivered (${why}); retrying every ${String(this.retryEveryMs)} ms until the window closes`);
             lastLogged = why;
           }
         }

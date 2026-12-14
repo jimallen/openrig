@@ -50,7 +50,7 @@ export function modelLoopStartBody(seat: string, sessionName: string, loop: Publ
   if (loop.reason === PROVIDER_REJECTED_REASON) {
     // A refusal of the request is not a cut: a smaller step sends the same history and fails the same way, so the advice is the relaunch.
     return [
-      `${seat} is looping on model errors: ${loop.total} failed model request${loop.total === 1 ? "" : "s"} since ${loop.since} (${MODEL_ERROR_LOOP_RULE_TEXT}), the latest at ${loop.lastAt}: "${loop.lastError}".`,
+      `${seat} is looping on model errors: ${String(loop.total)} failed model request${loop.total === 1 ? "" : "s"} since ${loop.since} (${MODEL_ERROR_LOOP_RULE_TEXT}), the latest at ${loop.lastAt}: "${loop.lastError}".`,
       `Its last turn ended on that error${loop.gaveUpAt ? ` at ${loop.gaveUpAt}` : ""} and the seat is idle with its task undone.`,
       `Why: ${providerRejectedText(shellWord(sessionName))}.`,
       `Look first: ${setOff(`rig capture ${shellWord(sessionName)}`)}   (${setOff("rig ps --nodes")} shows the seat in ATTN with this reason; ${setOff("rig health")} names it too).`,
@@ -58,7 +58,7 @@ export function modelLoopStartBody(seat: string, sessionName: string, loop: Publ
     ].join("\n");
   }
   return [
-    `${seat} is looping on model errors: ${loop.total} failed model requests since ${loop.since} (${MODEL_ERROR_LOOP_RULE_TEXT}), the latest at ${loop.lastAt}: "${loop.lastError}".`,
+    `${seat} is looping on model errors: ${String(loop.total)} failed model requests since ${loop.since} (${MODEL_ERROR_LOOP_RULE_TEXT}), the latest at ${loop.lastAt}: "${loop.lastError}".`,
     loop.gaveUpAt ? `Its runtime gave up at ${loop.gaveUpAt}: the turn ended on the error and the seat is idle with its task undone.` : "It reads busy while its runtime retries, and steps may succeed between the failures.",
     "The cut is between the runtime and the model provider, not in OpenRig. A relaunch loses the seat's context and starts the same request again, so try the cheaper things first.",
     `Look: ${setOff(`rig capture ${shellWord(sessionName)}`)}   (${setOff("rig ps --nodes")} shows the seat in ATTN with this reason; ${setOff("rig health")} names it too).`,

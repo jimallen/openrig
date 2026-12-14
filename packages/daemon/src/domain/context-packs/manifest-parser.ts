@@ -125,7 +125,7 @@ export function parseManifest(rawYaml: string, sourcePath: string): ContextPackM
     if (!f || typeof f !== "object" || Array.isArray(f)) {
       throw new ContextPackError(
         "manifest_invalid",
-        `manifest at ${sourcePath} has malformed entry at files[${i}] (must be an object with 'path' + 'role')`,
+        `manifest at ${sourcePath} has malformed entry at files[${String(i)}] (must be an object with 'path' + 'role')`,
         { sourcePath, index: i },
       );
     }
@@ -134,14 +134,14 @@ export function parseManifest(rawYaml: string, sourcePath: string): ContextPackM
     if (typeof path !== "string" || path.length === 0) {
       throw new ContextPackError(
         "manifest_invalid",
-        `manifest at ${sourcePath} files[${i}] missing 'path' (string)`,
+        `manifest at ${sourcePath} files[${String(i)}] missing 'path' (string)`,
         { sourcePath, index: i },
       );
     }
     if (path.split(/[\\/]/).includes("..") || path.startsWith("/")) {
       throw new ContextPackError(
         "manifest_invalid",
-        `manifest at ${sourcePath} files[${i}].path '${path}' must be a relative path inside the pack (no '..' segments, no leading '/')`,
+        `manifest at ${sourcePath} files[${String(i)}].path '${path}' must be a relative path inside the pack (no '..' segments, no leading '/')`,
         { sourcePath, index: i, path },
       );
     }
@@ -149,14 +149,14 @@ export function parseManifest(rawYaml: string, sourcePath: string): ContextPackM
     if (typeof role !== "string" || role.length === 0) {
       throw new ContextPackError(
         "manifest_invalid",
-        `manifest at ${sourcePath} files[${i}] missing 'role' (string)`,
+        `manifest at ${sourcePath} files[${String(i)}] missing 'role' (string)`,
         { sourcePath, index: i, path },
       );
     }
     if (!ALLOWED_FILE_SUFFIXES.some((s) => path.endsWith(s))) {
       throw new ContextPackError(
         "manifest_invalid",
-        `manifest at ${sourcePath} files[${i}].path '${path}' has an unsupported suffix; allowed: ${ALLOWED_FILE_SUFFIXES.join(", ")}`,
+        `manifest at ${sourcePath} files[${String(i)}].path '${path}' has an unsupported suffix; allowed: ${ALLOWED_FILE_SUFFIXES.join(", ")}`,
         { sourcePath, index: i, path },
       );
     }
@@ -205,7 +205,7 @@ const NEAR_MISS_ATOM_KEYS: Record<string, string> = {
 };
 
 function atomError(sourcePath: string, index: number, detail: string): ContextPackError {
-  return new ContextPackError("manifest_invalid", `manifest at ${sourcePath} atoms[${index}]: ${detail}`, { sourcePath, index });
+  return new ContextPackError("manifest_invalid", `manifest at ${sourcePath} atoms[${String(index)}]: ${detail}`, { sourcePath, index });
 }
 
 function enumField<T extends string>(
@@ -426,7 +426,7 @@ const ALLOWED_PROFILE_KEYS = new Set(["id", "situations", "runtimes", "phases"])
 const ALLOWED_PROFILE_PHASE_KEYS = new Set(["id", "atoms", "context"]);
 
 function profileError(sourcePath: string, index: number, detail: string): ContextPackError {
-  return new ContextPackError("manifest_invalid", `manifest at ${sourcePath} profiles[${index}]: ${detail}`, { sourcePath, index });
+  return new ContextPackError("manifest_invalid", `manifest at ${sourcePath} profiles[${String(index)}]: ${detail}`, { sourcePath, index });
 }
 
 function profileEnumField<T extends string>(
@@ -494,17 +494,17 @@ function parseProfiles(raw: unknown, atoms: ContextPackAtom[], sourcePath: strin
     for (let j = 0; j < phasesRaw.length; j++) {
       const phaseRaw: unknown = phasesRaw[j];
       if (!phaseRaw || typeof phaseRaw !== "object" || Array.isArray(phaseRaw)) {
-        throw profileError(sourcePath, i, `phases[${j}] must be an object`);
+        throw profileError(sourcePath, i, `phases[${String(j)}] must be an object`);
       }
       const phase = phaseRaw as Record<string, unknown>;
       for (const key of Object.keys(phase)) {
         if (!ALLOWED_PROFILE_PHASE_KEYS.has(key)) {
-          throw profileError(sourcePath, i, `phases[${j}] has unknown field '${key}' (allowed: ${[...ALLOWED_PROFILE_PHASE_KEYS].join(", ")})`);
+          throw profileError(sourcePath, i, `phases[${String(j)}] has unknown field '${key}' (allowed: ${[...ALLOWED_PROFILE_PHASE_KEYS].join(", ")})`);
         }
       }
       const phaseId = phase["id"];
       if (typeof phaseId !== "string" || !PROFILE_ID.test(phaseId)) {
-        throw profileError(sourcePath, i, `phases[${j}].id must be a stable slug (got: ${JSON.stringify(phaseId)})`);
+        throw profileError(sourcePath, i, `phases[${String(j)}].id must be a stable slug (got: ${JSON.stringify(phaseId)})`);
       }
       if (seenPhaseIds.has(phaseId)) throw profileError(sourcePath, i, `duplicate phase id '${phaseId}'`);
       seenPhaseIds.add(phaseId);
@@ -512,12 +512,12 @@ function parseProfiles(raw: unknown, atoms: ContextPackAtom[], sourcePath: strin
       const hasAtoms = phase["atoms"] !== undefined;
       const hasContext = phase["context"] !== undefined;
       if (hasAtoms === hasContext) {
-        throw profileError(sourcePath, i, `phases[${j}] '${phaseId}' must declare exactly one of atoms or context`);
+        throw profileError(sourcePath, i, `phases[${String(j)}] '${phaseId}' must declare exactly one of atoms or context`);
       }
       if (hasAtoms) {
         const atomIds = phase["atoms"];
         if (!Array.isArray(atomIds) || atomIds.length === 0 || atomIds.some((value) => typeof value !== "string")) {
-          throw profileError(sourcePath, i, `phases[${j}].atoms must be a non-empty array of atom ids`);
+          throw profileError(sourcePath, i, `phases[${String(j)}].atoms must be a non-empty array of atom ids`);
         }
         for (const atomId of atomIds as string[]) {
           const atom = atomsById.get(atomId);
@@ -544,7 +544,7 @@ function parseProfiles(raw: unknown, atoms: ContextPackAtom[], sourcePath: strin
       } else {
         const contextRaw = phase["context"];
         if (!Array.isArray(contextRaw) || contextRaw.length === 0) {
-          throw profileError(sourcePath, i, `phases[${j}].context must be a non-empty array of ${CONTEXT_PROFILE_SOURCES.join(" | ")}`);
+          throw profileError(sourcePath, i, `phases[${String(j)}].context must be a non-empty array of ${CONTEXT_PROFILE_SOURCES.join(" | ")}`);
         }
         const context = contextRaw.map((value) => profileEnumField(value, CONTEXT_PROFILE_SOURCES, "context", sourcePath, i));
         for (const source of context) {

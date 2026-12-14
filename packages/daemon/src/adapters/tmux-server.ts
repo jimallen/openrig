@@ -35,7 +35,7 @@ export function tmuxServerArgs(env: NodeJS.ProcessEnv, uid: number | undefined =
   const tmpdir = env["TMUX_TMPDIR"]?.trim() ?? "";
   const customTmpdir = tmpdir !== "" && realpath(tmpdir) !== realpath("/tmp");
   if (!customTmpdir && uid !== undefined) {
-    const standardDirs = [path.join("/tmp", `tmux-${uid}`), path.join(realpath("/tmp"), `tmux-${uid}`)];
+    const standardDirs = [path.join("/tmp", `tmux-${String(uid)}`), path.join(realpath("/tmp"), `tmux-${String(uid)}`)];
     const socketDirs = [path.dirname(socket), realpath(path.dirname(socket))];
     if (socketDirs.some((dir) => standardDirs.includes(dir))) {
       const name = path.basename(socket);

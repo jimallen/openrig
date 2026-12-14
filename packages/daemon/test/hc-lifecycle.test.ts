@@ -333,6 +333,14 @@ describe("HcLifecycle.signalPid", () => {
     await expect(new HcLifecycle(new FakeClient(() => null), { kill }).signalPid(pid, "KILL")).resolves.toMatchObject({ ok: false, code: "invalid_pid" });
     expect(sent).toEqual([]);
   });
+  it("refuses a malformed pid without rendering it or signalling", async () => {
+    const { sent, kill } = killer();
+    const lifecycle = new HcLifecycle(new FakeClient(() => null), { kill });
+    await expect(Reflect.apply(lifecycle.signalPid.bind(lifecycle), lifecycle, [{ detail: "not a pid" }, "TERM"]))
+      .resolves.toEqual({ ok: false, code: "invalid_pid", message: "Refusing to signal: pid is not a number." });
+    expect(await lifecycle.signalPid(0, "TERM")).toEqual({ ok: false, code: "invalid_pid", message: "Refusing to signal pid 0." });
+    expect(sent).toEqual([]);
+  });
   it("names a process that is not there", async () => {
     const kill = () => { throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" }); };
     await expect(new HcLifecycle(new FakeClient(() => null), { kill }).signalPid(4242, "TERM")).resolves.toMatchObject({ ok: false, code: "process_not_found" });
@@ -369,6 +377,16 @@ describe("HcLifecycle.signalPaneProcess", () => {
     const client = new FakeClient((method) => (method === "terminal.get" ? term({ pid: badPid, keep: true }) : term({ keep: false })));
     const lifecycle = new HcLifecycle(client, { kill: (pid, signal) => { sent.push([pid, signal]); } });
     await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "invalid_pid" });
+    expect(client.calls).toEqual([["terminal.get", { terminal: hcTerminalName("qa@rig") }]]);
+    expect(sent).toEqual([]);
+  });
+  it("refuses a malformed core pid before clearing keep or signalling", async () => {
+    const sent: [number, string][] = [];
+    const terminal = term({ keep: true });
+    Reflect.set(terminal, "pid", { detail: "not a pid" });
+    const client = new FakeClient(() => terminal);
+    const lifecycle = new HcLifecycle(client, { kill: (pid, signal) => { sent.push([pid, signal]); } });
+    await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toEqual({ ok: false, code: "invalid_pid", message: "Refusing to signal: pid is not a number." });
     expect(client.calls).toEqual([["terminal.get", { terminal: hcTerminalName("qa@rig") }]]);
     expect(sent).toEqual([]);
   });

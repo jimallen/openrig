@@ -121,7 +121,7 @@ it("keeps a stored omp seat visible as unsupported, refuses launchNode with unsu
       // Launcher refuses stored omp with unsupported_runtime and creates 0 sessions (kills M3)
       const launchRes = await daemon.deps.nodeLauncher.launchNode(rigId("rig-omp"), logicalId("dev.omp"));
       expect(launchRes.ok).toBe(false);
-      if (!launchRes.ok) expect(launchRes.code).toBe("unsupported_runtime");
+      if (!launchRes.ok) expect(launchRes).toMatchObject({ code: "unsupported_runtime", message: "Unsupported runtime 'omp' for dev.omp." });
       expect(daemon.db.prepare("SELECT COUNT(*) AS count FROM sessions WHERE node_id = 'node-omp'").get()).toEqual({ count: 0 });
 
       // Restore refuses stored omp as attention_required with 0 sessions created (kills M4)
@@ -134,7 +134,7 @@ it("keeps a stored omp seat visible as unsupported, refuses launchNode with unsu
       if (outcome.ok) {
         const ompNode = outcome.result.nodes.find((n) => n.logicalId === "dev.omp");
         expect(ompNode?.status).toBe("attention_required");
-        expect(ompNode?.error).toMatch(/unsupported runtime 'omp'/i);
+        expect(ompNode?.error).toBe("Unsupported runtime 'omp' for dev.omp.");
       }
       expect(daemon.db.prepare("SELECT COUNT(*) AS count FROM sessions WHERE node_id = 'node-omp'").get()).toEqual({ count: 0 });
     } finally {

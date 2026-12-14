@@ -176,7 +176,7 @@ export function attentionRoutes(): Hono {
       result.sources.push({ source: "health", state: unavailableSource ? "unavailable" : records.length > 200 || partial.length ? "partial" : "available",
         detail: ["Material canonical episodes (including retained clears), at most 200. Source retention bounds apply; absence is not proof of recovery.",
           ...partial.map(s => s.status === "unavailable" ? `${s.source}: unavailable — ${s.reason}`
-            : `${s.source}: partial — evaluated ${s.evaluated} of ${s.total} ${s.unit}; ${s.omitted} omitted (limit ${s.limit}, ${s.order}).`)].join(" ") });
+            : `${s.source}: partial — evaluated ${String(s.evaluated)} of ${String(s.total)} ${s.unit}; ${String(s.omitted)} omitted (limit ${String(s.limit)}, ${s.order}).`)].join(" ") });
       // workspaces-9cx: the scope names its rig and seat from their records. The seat names for every rig the shown scopes name
       // come from ONE inventory build (verify-sec: one build per rig cost 201 builds for 200 rigs); a rig's name is a point read.
       const shown = records.slice(0, 200);

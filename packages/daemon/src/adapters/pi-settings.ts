@@ -126,7 +126,7 @@ function inspectPiSkillsSettingsFile(
     return refuse(`${file} is a symlink (to ${target}); OpenRig never writes through a symlink, so pi.skills cannot be reconciled. Replace the link with this seat's own regular settings.json, or remove pi.skills from the spec.`);
   }
   if (!st.isFile()) return refuse(`${file} is not a regular file; OpenRig will not write pi.skills over it.`);
-  if (st.size > PI_SETTINGS_JSON_MAX_BYTES) return refuse(`${file} is larger than ${PI_SETTINGS_JSON_MAX_BYTES} bytes; not rewriting it.`);
+  if (st.size > PI_SETTINGS_JSON_MAX_BYTES) return refuse(`${file} is larger than ${String(PI_SETTINGS_JSON_MAX_BYTES)} bytes; not rewriting it.`);
   const read = io.readSettingsFile(file);
   if (!read.ok) return refuse(`not writing pi.skills: ${read.message}`);
   const text = read.content;
@@ -165,7 +165,7 @@ function reconcilePiSkillsSettingsFile(
   }
 
   const nextDoc: Record<string, unknown> = { ...doc, skills: [...wanted] };
-  const suffix = (tempSuffix ?? (() => `${process.pid}.${Math.random().toString(36).slice(2, 10)}`))();
+  const suffix = (tempSuffix ?? (() => `${String(process.pid)}.${Math.random().toString(36).slice(2, 10)}`))();
   const tmp = nodePath.join(targetDir, `.settings.json.${suffix}.tmp`);
   try {
     io.createExclusive(tmp, `${JSON.stringify(nextDoc, null, 2)}\n`);

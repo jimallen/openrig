@@ -10,11 +10,11 @@ import { formatHeldAge, type HeldMessages, type SeatMessageUrgency } from "./sea
 export function describeQueuedForSend(held: HeldMessages, nowMs: number, busy: boolean, urgency: SeatMessageUrgency = "routine"): string {
   const oldestMs = Date.parse(held.oldestAt);
   const tail = `${busy ? " (seat busy)" : ""} for this seat${Number.isFinite(oldestMs) ? `, oldest ${formatHeldAge(Math.max(0, nowMs - oldestMs))}` : ""}`;
-  if (urgency === "routine") return `${held.count} queued${tail}`;
+  if (urgency === "routine") return `${String(held.count)} queued${tail}`;
   // workspaces-m5ju: `held.count` includes the urgent message itself, and "7 queued" after `rig send --urgent` read as "waiting behind 7".
   // An urgent message goes ahead of every routine message not yet tried (the pump's delivery order), so the reply says that and counts the others.
   const others = Math.max(0, held.count - 1);
-  return `urgent: it goes ahead of the routine messages not yet tried; ${others} other${others === 1 ? "" : "s"} queued${tail}`;
+  return `urgent: it goes ahead of the routine messages not yet tried; ${String(others)} other${others === 1 ? "" : "s"} queued${tail}`;
 }
 
 /** The command a sender is pointed at to see the rows behind a "queued" count. `word` quotes the seat name for a shell. */

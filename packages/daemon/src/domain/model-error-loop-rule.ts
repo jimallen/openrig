@@ -28,7 +28,7 @@ export function providerRejectedText(seat: string): string {
     + `a fresh relaunch clears it: rig seat launch ${seat} --fresh --stop --reason "provider rejects the conversation history"`;
 }
 /** The rules in words, for the notice to the Chief of Staff. */
-export const MODEL_ERROR_LOOP_RULE_TEXT: string = `flagged at ${MODEL_ERROR_LOOP_THRESHOLD} within ${MODEL_ERROR_LOOP_WINDOW_MS / 60_000} minutes, at ${MODEL_ERROR_FAILED_TURNS_THRESHOLD} turns in a row that end on a model error, or at one turn that ends on the provider rejecting the request (a 4xx)`;
+export const MODEL_ERROR_LOOP_RULE_TEXT: string = `flagged at ${String(MODEL_ERROR_LOOP_THRESHOLD)} within ${String(MODEL_ERROR_LOOP_WINDOW_MS / 60_000)} minutes, at ${String(MODEL_ERROR_FAILED_TURNS_THRESHOLD)} turns in a row that end on a model error, or at one turn that ends on the provider rejecting the request (a 4xx)`;
 
 // ── Normalized Pi-ai assistant stopReason classification (domain decider) ────
 // Pi-ai (1.4.0 / 1.5.0 types.d.ts) normalizes provider stop reasons to:

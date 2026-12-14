@@ -326,9 +326,9 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     const match = PS_MEMORY_WATCH_ROW_RE.exec(trimmed);
     if (!match) {
       if (PS_TRAILING_ARGV_ROW_RE.test(trimmed)) {
-        return { ok: false, reason: `malformed_row_at_line_${i + 1}` };
+        return { ok: false, reason: `malformed_row_at_line_${String(i + 1)}` };
       }
-      recordSkipped(`malformed_row_at_line_${i + 1}`);
+      recordSkipped(`malformed_row_at_line_${String(i + 1)}`);
       continue;
     }
     const pid = Number(match[1]);
@@ -341,7 +341,7 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     // F1 (workspaces-x7u4): if lazy ucomm swallowed an earlier lstart + argv up to a trailing date token,
     // fail the ENTIRE snapshot closed so argv secrets can never be logged.
     if (PS_LSTART_FRAGMENT_RE.test(ucomm)) {
-      return { ok: false, reason: `malformed_row_at_line_${i + 1}` };
+      return { ok: false, reason: `malformed_row_at_line_${String(i + 1)}` };
     }
     if (
       !Number.isSafeInteger(pid) || pid <= 0
@@ -351,7 +351,7 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
       || ucomm.length === 0
       || Number.isNaN(parsePsLstartMs(startedAt))
     ) {
-      recordSkipped(`invalid_fields_at_line_${i + 1}`);
+      recordSkipped(`invalid_fields_at_line_${String(i + 1)}`);
       continue;
     }
     rows.push({
@@ -791,7 +791,7 @@ export function planHostMemoryAlerts(input: PlanHostMemoryAlertsInput): PlanHost
         kind: "swap_high",
         recipients: routing.recipients,
         routingNote: routing.routingNote,
-        summary: `host-memory-watch (${input.host}): swap ${input.memory.swapUsedPct.toFixed(1)}% (> ${SWAP_ALERT_THRESHOLD_PCT}%)`,
+        summary: `host-memory-watch (${input.host}): swap ${input.memory.swapUsedPct.toFixed(1)}% (> ${String(SWAP_ALERT_THRESHOLD_PCT)}%)`,
         body: renderPressureAlertBody(input, "swap_high", routing.routingNote),
       });
       nextSwapState = { active: true, lastAlertAtMs: input.nowMs, lastReportedPct: input.memory.swapUsedPct };
@@ -817,7 +817,7 @@ export function planHostMemoryAlerts(input: PlanHostMemoryAlertsInput): PlanHost
         kind: "free_low",
         recipients: routing.recipients,
         routingNote: routing.routingNote,
-        summary: `host-memory-watch (${input.host}): free memory ${input.memory.freePct.toFixed(1)}% (< ${FREE_MEMORY_ALERT_THRESHOLD_PCT}%)`,
+        summary: `host-memory-watch (${input.host}): free memory ${input.memory.freePct.toFixed(1)}% (< ${String(FREE_MEMORY_ALERT_THRESHOLD_PCT)}%)`,
         body: renderPressureAlertBody(input, "free_low", routing.routingNote),
       });
       nextFreeState = { active: true, lastAlertAtMs: input.nowMs, lastReportedPct: input.memory.freePct };
@@ -885,8 +885,8 @@ function renderPressureAlertBody(
 ): string {
   const mem = input.memory;
   const header = kind === "swap_high"
-    ? `Host swap exceeded ${SWAP_ALERT_THRESHOLD_PCT}% on ${escapeSweepField(input.host)} (${input.trigger} sweep).`
-    : `Host free memory dropped below ${FREE_MEMORY_ALERT_THRESHOLD_PCT}% on ${escapeSweepField(input.host)} (${input.trigger} sweep).`;
+    ? `Host swap exceeded ${String(SWAP_ALERT_THRESHOLD_PCT)}% on ${escapeSweepField(input.host)} (${input.trigger} sweep).`
+    : `Host free memory dropped below ${String(FREE_MEMORY_ALERT_THRESHOLD_PCT)}% on ${escapeSweepField(input.host)} (${input.trigger} sweep).`;
   const lines: string[] = [header];
   if (mem.ok) {
     lines.push(
@@ -905,27 +905,27 @@ function renderPressureAlertBody(
           ? `rig:${proc.owner.rigName} (${proc.owner.basis})`
           : "unowned";
       lines.push(
-        `  pid=${proc.pid} ppid=${proc.ppid} comm=${escapeSweepField(proc.ucomm)} `
+        `  pid=${String(proc.pid)} ppid=${String(proc.ppid)} comm=${escapeSweepField(proc.ucomm)} `
         + `rss=${formatGiB(proc.rssBytes)} held=${formatGiB(proc.memoryHeldBytes)}(${proc.memoryHeldMetric}) `
         + `owner=${escapeSweepField(ownerLabel)}`,
       );
     }
   }
   if (input.orphans.length > 0) {
-    lines.push(`Orphans observed (ppid=1, report-only in U1): ${input.orphans.length}`);
+    lines.push(`Orphans observed (ppid=1, report-only in U1): ${String(input.orphans.length)}`);
     for (const orph of input.orphans.slice(0, 5)) {
       lines.push(
-        `  pid=${orph.pid} exe=${escapeSweepField(orph.matchedExecutable)} `
-        + `age=${orph.ageMs !== null ? `${Math.floor(orph.ageMs / 60_000)}m` : "unknown"} `
+        `  pid=${String(orph.pid)} exe=${escapeSweepField(orph.matchedExecutable)} `
+        + `age=${orph.ageMs !== null ? `${String(Math.floor(orph.ageMs / 60_000))}m` : "unknown"} `
         + `rss=${formatGiB(orph.rssBytes)} held=${formatGiB(orph.memoryHeldBytes)}(${orph.memoryHeldMetric})`,
       );
     }
   }
   if (input.runawayHelpers.length > 0) {
-    lines.push(`Runaway helpers >16 GiB observed (report-only in U1): ${input.runawayHelpers.length}`);
+    lines.push(`Runaway helpers >16 GiB observed (report-only in U1): ${String(input.runawayHelpers.length)}`);
     for (const helper of input.runawayHelpers.slice(0, 5)) {
       lines.push(
-        `  pid=${helper.pid} exe=${escapeSweepField(helper.matchedExecutable)} `
+        `  pid=${String(helper.pid)} exe=${escapeSweepField(helper.matchedExecutable)} `
         + `rss=${formatGiB(helper.rssBytes)} held=${formatGiB(helper.memoryHeldBytes)}(${helper.memoryHeldMetric})`,
       );
     }

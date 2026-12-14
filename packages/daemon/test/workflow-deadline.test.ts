@@ -451,7 +451,7 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
     const closed = queueRepo.getById(packetId)!;
     expect(closed.state).toBe("done");
     expect(closed.closureReason).toBe("denied");
-    expect(String(closed.closureTarget)).toContain("max_hops_exceeded");
+    expect(String(closed.closureTarget)).toContain("max_hops_exceeded: hop 4 would exceed loop_guards.max_hops=3");
 
     // Trail records the guard evidence.
     const trail = runtime.trailLog.listForInstance(inst.instance.instanceId);

@@ -7,9 +7,9 @@ import { rigMemberExists, roleResolutionContext, tryResolveRoleByCapability } fr
 import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 
 /** The configuration owner, not a generated cached spec or every source mirror. */
-export function exceptionConfigurationSource(sourcePath: string, graph?: LifecycleGraphSource): string {
+export function exceptionConfigurationSource(sourcePath: string, graph?: LifecycleGraphSource): string | null {
   if (graph?.mode === "project-profile" || graph?.mode === "mission-extend")
-    return `${graph.profileSource}.workflow.exception_routing`;
+    return typeof graph.profileSource === "string" ? `${graph.profileSource}.workflow.exception_routing` : null;
   if (graph?.mode === "legacy-slices") return `${sourcePath}#lifecycle.workflow.exception_routing`;
   return `${graph?.missionSource ?? `${sourcePath}#workflow`}.exception_routing`;
 }
@@ -28,7 +28,7 @@ export interface ExceptionReadiness {
 /** Read the same lazy resolver as detection. Failed reads stay unavailable;
  * inspection never writes, routes work, or imposes an admission gate. */
 export function inspectExceptionReadiness(input: {
-  rigDirectory: WorkflowRigDirectory; inventory: SeatInventory; spec: WorkflowSpec; source: string; boundRig?: string | null | undefined;
+  rigDirectory: WorkflowRigDirectory; inventory: SeatInventory; spec: WorkflowSpec; source: string | null; boundRig?: string | null | undefined;
   hostDefault: () => ExceptionRouteInput["hostDialDefault"];
   humanFallbackSeat?: ExceptionRouteInput["humanFallbackSeat"];
   instanceId?: string | undefined;
@@ -36,7 +36,7 @@ export function inspectExceptionReadiness(input: {
   const { spec } = input;
   const role = spec.exception_routing?.orchestrator_role ?? null;
   const selected: ExceptionReadiness["selection"]["state"] = role === null ? "missing" : Object.hasOwn(spec.roles, role) ? "selected" : "undeclared";
-  const selection = { state: selected, role, source: input.source + ".orchestrator_role", entryRole: spec.entry?.role ?? null };
+  const selection = { state: selected, role, source: input.source === null ? "Exception routing source unavailable" : input.source + ".orchestrator_role", entryRole: spec.entry?.role ?? null };
   const ctx = roleResolutionContext(input.rigDirectory, input.inventory, input.boundRig ?? spec.target?.rig);
   const routes: ExceptionReadiness["routes"] = [];
   // These are the two admitted exception classes. Human gates already carry
@@ -79,9 +79,11 @@ export function inspectExceptionReadiness(input: {
         message: error instanceof Error ? error.message : String(error) });
     }
   }
-  const correction = routes.every(route => route.position === "human_only")
+  const correction = input.source === null
+    ? "The saved exception routing source is unavailable; inspect the lifecycle binding before correcting the policy."
+    : routes.every(route => route.position === "human_only")
     ? `The selected policy routes directly to a registered human; no orchestrator selection is required. Inspect ${input.source}.`
-    : selected === "missing"
+    : role === null
     ? `A defined entry/ordinary role does not select exception ownership. Select the intended declared role at ${selection.source}.`
     : selected === "undeclared" ? `Declare the intended role, or correct ${selection.source}; ${role} is not declared.`
       : `Inspect the selected routing contract at ${input.source}.`;

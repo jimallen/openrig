@@ -352,8 +352,8 @@ export function queueRoutes(): Hono {
       case "timeout":
         return fail(
           res.phase === "body"
-            ? `remote queue write timed out: response headers arrived (HTTP ${res.status}) but the body never completed`
-            : `remote queue write timed out after ${QUEUE_FORWARD_TIMEOUT_MS}ms`,
+            ? `remote queue write timed out: response headers arrived (HTTP ${String(res.status)}) but the body never completed`
+            : `remote queue write timed out after ${String(QUEUE_FORWARD_TIMEOUT_MS)}ms`,
           "unreachable",
           res.status,
         );
@@ -363,7 +363,7 @@ export function queueRoutes(): Hono {
         // The origin refused (its own validation/auth/conflict) — its
         // structured error rides through; NO fake success.
         return fail(
-          res.detail || `HTTP ${res.status}`,
+          res.detail || `HTTP ${String(res.status)}`,
           res.status === 401 || res.status === 403 ? "auth-failed" : "remote-error",
           res.status,
         );

@@ -74,7 +74,7 @@ function writeAtomically(path: string, value: StubRunnerState | StubRunnerAlive)
   nodeFs.mkdirSync(nodePath.dirname(path), { recursive: true });
   // Atomic replace: write a temp sibling then rename, so a poller never reads a
   // half-written sidecar (a torn read would misreport readiness).
-  const tmp = `${path}.${process.pid}.tmp`;
+  const tmp = `${path}.${String(process.pid)}.tmp`;
   nodeFs.writeFileSync(tmp, JSON.stringify(value), "utf-8");
   nodeFs.renameSync(tmp, path);
 }
@@ -166,7 +166,7 @@ export function executeStubScript(script: StubScript, io: StubRunnerIO, identity
       // so chunked multi-part pane output IS the assertable "paced" observable (orch ruling
       // 2026-08-06). Real temporal pacing would return only as a future grammar extension.
       for (let i = 1; i <= SLOW_OUTPUT_CHUNKS; i++) {
-        io.mirrorLine(`[stub] slow_output chunk ${i}/${SLOW_OUTPUT_CHUNKS}`);
+        io.mirrorLine(`[stub] slow_output chunk ${String(i)}/${String(SLOW_OUTPUT_CHUNKS)}`);
       }
       continue;
     }

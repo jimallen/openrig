@@ -97,7 +97,7 @@ export class AskService {
         rig: null,
         evidence: { backend: "rg", excerpts: [] },
         insufficient: true,
-        guidance: `Rig '${rigName}' is ambiguous — ${rigs.length} rigs share that name. Remove duplicates or use a unique name.`,
+        guidance: `Rig '${rigName}' is ambiguous — ${String(rigs.length)} rigs share that name. Remove duplicates or use a unique name.`,
       };
     }
 
@@ -153,12 +153,12 @@ export class AskService {
         };
       }
       const seatResult = await this.deps.historyQuery.searchSeat(rigName, context.seat, question);
-      const excerpts = seatResult.hits.map((h) => `[gen ${h.generation}] ${h.text}`);
+      const excerpts = seatResult.hits.map((h) => `[gen ${String(h.generation)}] ${h.text}`);
       let guidance: string | undefined;
       if (seatResult.degraded) {
         guidance = seatResult.degraded.message;
       } else if (seatResult.insufficient) {
-        guidance = `No matching evidence in seat '${context.seat}' across ${seatResult.generations} generation(s). Try different search terms.`;
+        guidance = `No matching evidence in seat '${context.seat}' across ${String(seatResult.generations)} generation(s). Try different search terms.`;
       }
       if (seatResult.advisory) {
         guidance = guidance ? `${seatResult.advisory}\n${guidance}` : seatResult.advisory;
@@ -289,6 +289,6 @@ export class AskService {
     podNamespace: string | null,
     reachable: boolean,
   ): string {
-    return `${logicalId}  session=${sessionName ?? "unbound"}  runtime=${runtime}  pod=${podNamespace ?? "—"}  reachable=${reachable}`;
+    return `${logicalId}  session=${sessionName ?? "unbound"}  runtime=${runtime}  pod=${podNamespace ?? "—"}  reachable=${String(reachable)}`;
   }
 }

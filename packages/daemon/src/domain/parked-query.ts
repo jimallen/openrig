@@ -131,7 +131,7 @@ export function diagnoseSeatParked(
 ): SeatParkedDiagnosis {
   const arbitrated = deps.getSeatState(seat.seatNodeId);
   const state = arbitrated ? operatorFacingActivity(arbitrated, deps.getStructuralActivity(seat.sessionName)) : null;
-  const scope = `destination=${seat.sessionName} state=pending,in-progress,blocked limit=${PARKED_OBLIGATION_LIMIT}`;
+  const scope = `destination=${seat.sessionName} state=pending,in-progress,blocked limit=${String(PARKED_OBLIGATION_LIMIT)}`;
   const read = deps.listOpenObligations(seat.sessionName, PARKED_OBLIGATION_LIMIT);
   const ownedRows = read.rows.filter((row) => {
     if (!row.destinationTarget) return true;
@@ -187,7 +187,7 @@ export function diagnoseSeatParked(
       seatNodeId: seat.seatNodeId,
       sessionName: seat.sessionName,
       parked: "indeterminate",
-      reason: `activity is unknown for ${seat.sessionName} — the oracle cannot support a parked verdict (obligation face read anyway: ${open.length} open, ${held.length} held)`,
+      reason: `activity is unknown for ${seat.sessionName} — the oracle cannot support a parked verdict (obligation face read anyway: ${String(open.length)} open, ${String(held.length)} held)`,
       activity,
       obligations,
       confidence,
@@ -199,11 +199,11 @@ export function diagnoseSeatParked(
   const unconsumed = unhealthyHeld.filter((row) => row.wake?.unconsumed);
   const reason = parked
     ? state.needsInput.count > 0
-      ? `needs-input (${state.needsInput.reason ?? "unanswered block"}) with ${open.length} open obligation(s) and ${unhealthyHeld.length} unhealthy HELD row(s) — ${unconsumed.length > 0 ? `${unconsumed.length} wake(s) fired but remain unconsumed. ` : ""}${HELD_REMEDY}`
-      : `idle-at-prompt with ${open.length} open obligation(s) and ${unhealthyHeld.length} unhealthy HELD row(s) — ${unconsumed.length > 0 ? `${unconsumed.length} wake(s) fired but remain unconsumed. ` : ""}${HELD_REMEDY}`
+      ? `needs-input (${state.needsInput.reason ?? "unanswered block"}) with ${String(open.length)} open obligation(s) and ${String(unhealthyHeld.length)} unhealthy HELD row(s) — ${unconsumed.length > 0 ? `${String(unconsumed.length)} wake(s) fired but remain unconsumed. ` : ""}${HELD_REMEDY}`
+      : `idle-at-prompt with ${String(open.length)} open obligation(s) and ${String(unhealthyHeld.length)} unhealthy HELD row(s) — ${unconsumed.length > 0 ? `${String(unconsumed.length)} wake(s) fired but remain unconsumed. ` : ""}${HELD_REMEDY}`
     : stopped
       ? held.length > 0
-        ? `stopped with ${held.length} HELD row(s), all healthy with a live wake — not parked`
+        ? `stopped with ${String(held.length)} HELD row(s), all healthy with a live wake — not parked`
         : "stopped but the board is clean"
       : `working — not parked`;
 
@@ -228,7 +228,7 @@ export function diagnoseRigParked(
   if (parkedSeats.length > 0) {
     return {
       parked: true,
-      reason: `${parkedSeats.length} seat(s) parked: ${parkedSeats.map((d) => d.sessionName).join(", ")}`,
+      reason: `${String(parkedSeats.length)} seat(s) parked: ${parkedSeats.map((d) => d.sessionName).join(", ")}`,
       seats: diagnoses,
     };
   }
@@ -236,7 +236,7 @@ export function diagnoseRigParked(
     // An unreadable seat can hide a park — the rig verdict must not claim all-clear.
     return {
       parked: "indeterminate",
-      reason: `no seat is provably parked, but ${indeterminate.length} seat(s) are indeterminate (${indeterminate.map((d) => d.seatNodeId).join(", ")}) — not an all-clear`,
+      reason: `no seat is provably parked, but ${String(indeterminate.length)} seat(s) are indeterminate (${indeterminate.map((d) => d.seatNodeId).join(", ")}) — not an all-clear`,
       seats: diagnoses,
     };
   }

@@ -18,7 +18,7 @@ export interface HeldMessages {
 
 export function formatHeldAge(ms: number): string {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
-  return minutes < 120 ? `${minutes}m` : `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m`;
+  return minutes < 120 ? `${String(minutes)}m` : `${String(Math.floor(minutes / 60))}h${String(minutes % 60).padStart(2, "0")}m`;
 }
 
 /** The held reading for a seat's open rows, or null when there is nothing worth saying (none, or only a delivery in flight). */
@@ -28,5 +28,5 @@ export function describeHeld(open: { open: number; oldestAcceptedAt: Instant | n
   if (!Number.isFinite(acceptedMs)) return null;
   const ageMs = Math.max(0, nowMs - acceptedMs);
   if (ageMs < HELD_NOTICE_AFTER_MS) return null;
-  return { count: open.open, oldestAt: new Date(acceptedMs).toISOString(), line: `${open.open} held, oldest ${formatHeldAge(ageMs)}` };
+  return { count: open.open, oldestAt: new Date(acceptedMs).toISOString(), line: `${String(open.open)} held, oldest ${formatHeldAge(ageMs)}` };
 }

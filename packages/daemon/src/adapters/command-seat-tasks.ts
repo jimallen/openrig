@@ -16,6 +16,10 @@ import { stopGroup } from "./node-codex-app-server.js";
 import type { SeatTasksCommandSetting } from "../domain/seat-tasks/seat-tasks-command.js";
 export { parseSeatTasksCommand, type SeatTasksCommandSetting } from "../domain/seat-tasks/seat-tasks-command.js";
 
+export function commandExitFailureReason(code: unknown): string {
+  return typeof code === "number" ? `the command exited ${String(code)}` : "the command exited with status unknown";
+}
+
 export const SEAT_TASKS_TIMEOUT_MS = 10_000;
 export const SEAT_TASKS_MAX_OUTPUT_BYTES: number = 64 * 1024;
 const STOP_GRACE_MS = 1_000;
@@ -99,10 +103,10 @@ function runBounded(argv: readonly string[], extra: readonly string[], options: 
         child.stderr?.destroy();
       }).then(answer, answer);
     };
-    const timer = setTimeout(() => finish({ ok: false, reason: `the command gave no answer within ${timeoutMs} ms` }, true), timeoutMs);
+    const timer = setTimeout(() => finish({ ok: false, reason: `the command gave no answer within ${String(timeoutMs)} ms` }, true), timeoutMs);
     child.stdout?.on("data", (chunk: Buffer) => {
       bytes += chunk.length;
-      if (bytes > cap) { finish({ ok: false, reason: `the command wrote more than ${cap} bytes` }, true); return; }
+      if (bytes > cap) { finish({ ok: false, reason: `the command wrote more than ${String(cap)} bytes` }, true); return; }
       chunks.push(chunk);
     });
     child.stderr?.on("data", () => undefined);
@@ -110,7 +114,7 @@ function runBounded(argv: readonly string[], extra: readonly string[], options: 
     // `close`: the process exited AND its pipes ended. A descendant that keeps a pipe open holds this back until the timeout ends the group.
     child.once("close", (code, signal) => {
       if (signal !== null) finish({ ok: false, reason: `the command ended on ${signal}` }, true);
-      else if (code !== 0) finish({ ok: false, reason: `the command exited ${code}` }, true);
+      else if (code !== 0) finish({ ok: false, reason: commandExitFailureReason(code) }, true);
       else finish({ ok: true, stdout: Buffer.concat(chunks).toString("utf8") }, true);
     });
   });

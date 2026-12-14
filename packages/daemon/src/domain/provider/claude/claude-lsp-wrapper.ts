@@ -197,13 +197,13 @@ export function collectEnabledClaudePlugins(
     } catch (err) {
       return {
         ok: false,
-        error: `invalid JSON in Claude settings layer #${i + 1}: ${err instanceof Error ? err.message : String(err)}`,
+        error: `invalid JSON in Claude settings layer #${String(i + 1)}: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
     if (!isPlainObject(parsed)) {
       return {
         ok: false,
-        error: `Claude settings layer #${i + 1} must be a JSON object`,
+        error: `Claude settings layer #${String(i + 1)} must be a JSON object`,
       };
     }
     const enabledPlugins = parsed["enabledPlugins"];

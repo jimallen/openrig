@@ -176,7 +176,7 @@ export function filesRoutes(): Hono {
         if (!m || Number.isNaN(start) || start < 0 || start >= size || end < start) {
           return new Response(null, {
             status: 416,
-            headers: { "Content-Range": `bytes */${size}`, "Accept-Ranges": "bytes" },
+            headers: { "Content-Range": `bytes */${String(size)}`, "Accept-Ranges": "bytes" },
           });
         }
         const boundedEnd = Math.min(end, size - 1);
@@ -189,7 +189,7 @@ export function filesRoutes(): Hono {
             status: 206,
             headers: {
               "Content-Type": contentType,
-              "Content-Range": `bytes ${start}-${boundedEnd}/${size}`,
+              "Content-Range": `bytes ${String(start)}-${String(boundedEnd)}/${String(size)}`,
               "Content-Length": String(length),
               "Accept-Ranges": "bytes",
               "Cache-Control": "public, max-age=300",

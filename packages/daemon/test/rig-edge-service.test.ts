@@ -136,10 +136,10 @@ describe("rig edge add / list", () => {
     expect(auditEvents()).toHaveLength(0);
   });
 
-  it.each([["ghost.seat", "queue.worker"], ["advisor.lead", "ghost.seat"]])("refuses an endpoint that is not a seat of the rig (%s -> %s)", (from, to) => {
+  it.each([["ghost.seat", "queue.worker", "ghost.seat"], ["advisor.lead", "ghost.seat", "ghost.seat"], ["ghost.from", "ghost.to", "ghost.from"]])("refuses an endpoint that is not a seat of the rig (%s -> %s)", (from, to, missing) => {
     const r = add(from, to, "delegates_to");
     expect(!r.ok && r.code).toBe("node_not_found");
-    expect(!r.ok && r.message).toContain("ghost.seat");
+    expect(!r.ok && r.message).toBe(`'${missing}' is not a seat of rig 'kernel'. Seats: advisor.lead, operator.agent, queue.worker.`);
     expect(edgeCount()).toBe(0);
   });
 

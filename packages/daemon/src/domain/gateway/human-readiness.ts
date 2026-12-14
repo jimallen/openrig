@@ -88,7 +88,7 @@ export async function resolveHumanDeliveryReadiness(
     if (missing.length) return result("not-ready", `connector is not a member of ${missing.join("; ")}`, "rig slack verify --json");
     if (unavailable.length) return result("indeterminate", `channel membership verification unavailable: ${unavailable.join("; ")}`, "rig slack verify --json");
     return result("ready", channels.length > 1
-      ? `required scopes and channel membership verified (${channels.length} channels)`
+      ? `required scopes and channel membership verified (${String(channels.length)} channels)`
       : "required scopes and channel membership verified", null);
   } catch (error) {
     return result("indeterminate", `connector readiness could not be verified: ${(error as Error).message}`, "rig slack verify --json");

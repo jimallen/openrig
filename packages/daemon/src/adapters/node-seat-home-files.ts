@@ -19,7 +19,7 @@ function lstatKind(p: string): SeatHomePathKind {
 function writeAtomic(targetPath: string, content: string): void {
   const dir = nodePath.dirname(targetPath);
   fs.mkdirSync(dir, { recursive: true });
-  const tmp = nodePath.join(dir, `.${nodePath.basename(targetPath)}.tmp.${process.pid}.${randomBytes(4).toString("hex")}`);
+  const tmp = nodePath.join(dir, `.${nodePath.basename(targetPath)}.tmp.${String(process.pid)}.${randomBytes(4).toString("hex")}`);
   try {
     fs.writeFileSync(tmp, content, { encoding: "utf8", flag: "wx" });
     fs.renameSync(tmp, targetPath);

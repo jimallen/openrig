@@ -863,7 +863,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
     }
     if (coerced < 1 || coerced > 100) {
       throw new Error(
-        `Invalid value for policies.claude_compaction.threshold_percent: must be in [1, 100], got ${coerced}`,
+        `Invalid value for policies.claude_compaction.threshold_percent: must be in [1, 100], got ${String(coerced)}`,
       );
     }
   },
@@ -913,7 +913,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   },
   "retention.usage_samples_days": (raw, coerced) => {
     if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < MIN_USAGE_SAMPLES_RETENTION_DAYS) {
-      throw new Error(`Invalid value for retention.usage_samples_days: must be an integer >= ${MIN_USAGE_SAMPLES_RETENTION_DAYS} (D6 context high-water lookback is 7 days), got "${raw}"`);
+      throw new Error(`Invalid value for retention.usage_samples_days: must be an integer >= ${String(MIN_USAGE_SAMPLES_RETENTION_DAYS)} (D6 context high-water lookback is 7 days), got "${raw}"`);
     }
   },
   "retention.watchdog_keep_per_job": (raw, coerced) => {
@@ -1088,7 +1088,7 @@ export class SettingsStore implements SettingsReader {
       return { [warningKey]: warning, [criticalKey]: critical };
     }
     this.diagnostics.warn(
-      `[openrig-settings] context-pressure policy rejected: warning (${warning.value}) must be less than critical (${critical.value}); falling back to 95/99 defaults`,
+      `[openrig-settings] context-pressure policy rejected: warning (${String(warning.value)}) must be less than critical (${String(critical.value)}); falling back to 95/99 defaults`,
     );
     return {
       [warningKey]: { value: 95, source: "default", defaultValue: 95 },
@@ -1284,7 +1284,7 @@ export class SettingsStore implements SettingsReader {
           ?? getDefaultValue("health.context_pressure.critical_percent", wr, this.home),
       );
       if (warning >= critical) {
-        throw new Error(`Invalid context-pressure policy: warning (${warning}) must be less than critical (${critical})`);
+        throw new Error(`Invalid context-pressure policy: warning (${String(warning)}) must be less than critical (${String(critical)})`);
       }
     }
     this.writeConfig(JSON.stringify(fc, null, 2) + "\n");
@@ -1378,7 +1378,7 @@ export class SettingsStore implements SettingsReader {
             ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot, this.home),
         );
         if (warning >= critical) {
-          throw new Error(`Invalid context-pressure policy: warning (${warning}) must be less than critical (${critical})`);
+          throw new Error(`Invalid context-pressure policy: warning (${String(warning)}) must be less than critical (${String(critical)})`);
         }
       }
     }

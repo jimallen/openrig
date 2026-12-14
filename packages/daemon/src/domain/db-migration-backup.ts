@@ -177,7 +177,7 @@ export function sweepStalePreMigrationStagingFiles(
     }
   }
   if (removed.length > 0) {
-    log?.(`pre-migration backup swept stale staging: removed=${removed.length}`);
+    log?.(`pre-migration backup swept stale staging: removed=${String(removed.length)}`);
   }
   return removed;
 }
@@ -295,7 +295,7 @@ export function runPreMigrationBackup(
   port.ensurePrivateBackupDir(plan.backupDir);
   const { bytes } = port.vacuumIntoAndVerify(plan.backupPath);
   log?.(
-    `pre-migration backup created: ${plan.backupPath} (bytes=${bytes}, integrity=ok, pending=${plan.pendingNames.length}, first=${plan.firstPending})`,
+    `pre-migration backup created: ${plan.backupPath} (bytes=${String(bytes)}, integrity=ok, pending=${String(plan.pendingNames.length)}, first=${plan.firstPending})`,
   );
 
   const existing = port.listManagedBackups(plan.backupDir);
@@ -313,7 +313,7 @@ export function runPreMigrationBackup(
     }
   }
   if (pruned.length > 0) {
-    log?.(`pre-migration backup pruned: removed=${pruned.length} kept=${kept.length} (limit=${plan.keep})`);
+    log?.(`pre-migration backup pruned: removed=${String(pruned.length)} kept=${String(kept.length)} (limit=${String(plan.keep)})`);
   }
 
   return {

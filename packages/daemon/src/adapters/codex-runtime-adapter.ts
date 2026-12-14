@@ -864,7 +864,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const panes = await this.tmux.listPanes(binding.tmuxSession).catch(() => []);
     const activePane = panes.find((pane) => pane.active);
     if (activePane && activePane.width > 0 && activePane.width < MIN_CODEX_READY_COLUMNS) {
-      return { ready: false, code: "terminal_too_narrow", reason: `terminal too narrow (${activePane.width} columns): close or resize the viewer and retry` };
+      const width: unknown = activePane.width;
+      const description = typeof width === "number" ? `${String(width)} columns` : "width unavailable";
+      return { ready: false, code: "terminal_too_narrow", reason: `terminal too narrow (${description}): close or resize the viewer and retry` };
     }
 
     const paneCommand = await this.tmux.getPaneCommand(binding.tmuxSession);

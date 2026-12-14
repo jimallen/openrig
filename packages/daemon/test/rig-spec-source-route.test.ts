@@ -35,6 +35,16 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { setContextValue } from "./helpers/context.js";
 import { readResultOf } from "../src/adapters/node-file-io.js";
+import { specSourceFieldDrift } from "../src/domain/rig-spec-source-service.js";
+
+describe("spec-source drift wording", () => {
+  it.each(["runtime", "agent_ref", "profile"] as const)("describes both absent sides and populated %s values", (field) => {
+    expect(specSourceFieldDrift(field, null, "seat-value")).toBe(`${field} not declared (seat: seat-value)`);
+    expect(specSourceFieldDrift(field, "spec-value", null)).toBe(`${field} spec-value (seat: not set)`);
+    expect(specSourceFieldDrift(field, "spec-value", "seat-value")).toBe(`${field} spec-value (seat: seat-value)`);
+    expect(specSourceFieldDrift(field, null, undefined)).toBeNull();
+  });
+});
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -616,6 +626,18 @@ edges:
   });
 
   describe("warnings: seats a fresh launch from this spec would refuse", () => {
+    it("names absent stored values without putting a placeholder in the value slot", async () => {
+      db.prepare("UPDATE nodes SET runtime = NULL, agent_ref = NULL, profile = NULL WHERE rig_id = ? AND logical_id = ?").run(rigId, "dev.impl");
+      const before = seatState();
+      const spec = write("a/rig.yaml", GOOD);
+      const response = await set({ path: spec, operator: "jim@ops" });
+      expect(response.status).toBe(200);
+      const body = await response.json() as { warnings: string[] };
+      expect(body.warnings).toEqual(["dev.impl: the spec declares runtime claude-code (seat: not set), agent_ref local:agents/impl (seat: not set), profile default (seat: not set); a fresh launch of this seat from the spec would be refused."]);
+      expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(spec);
+      expect(seatState()).toBe(before);
+    });
+
     it("a seat whose agent_ref differs is named; the spec is still recorded", async () => {
       const a = write("a/rig.yaml", GOOD.replace('"local:agents/qa"', '"local:agents/qa-v2"'));
       const body = await (await set({ path: a, operator: "jim@ops" })).json() as { ok: boolean; warnings: string[] };

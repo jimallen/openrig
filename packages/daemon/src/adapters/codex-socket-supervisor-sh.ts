@@ -17,7 +17,7 @@ function renderSupervisorSh(input: WrapperInput, plan: CodexSocketSupervisorPlan
   const terminalEnd: Record<CodexSocketSupervisorPlan["terminalEnd"], string> = { stop_server: "stop_server" };
   const serverDeath: Record<CodexSocketSupervisorPlan["serverDeath"], string> = { terminate_group: "kill -TERM 0" };
   const noPaste = (status: number, cause: CodexSocketRestartCause, why: string, tail = "") =>
-    `{ current=; { IFS= read -r current < "$attempt_file"; } 2>/dev/null || current=; if [ -n "$attempt" ] && [ "$current" = "$attempt" ]; then printf '%s %s\\n' "$attempt" ${cause} >"$cause" 2>/dev/null; fi; echo ${q(`openrig: ${why}; this restart does not fall back to paste${tail}`)} >&2; exit ${status}; }`;
+    `{ current=; { IFS= read -r current < "$attempt_file"; } 2>/dev/null || current=; if [ -n "$attempt" ] && [ "$current" = "$attempt" ]; then printf '%s %s\\n' "$attempt" ${cause} >"$cause" 2>/dev/null; fi; echo ${q(`openrig: ${why}; this restart does not fall back to paste${tail}`)} >&2; exit ${String(status)}; }`;
   return [
     `CODEX_HOME=${q(input.seatHome)}; export CODEX_HOME`,
     ...(input.fallbackArgs === null ? [
@@ -39,21 +39,21 @@ function renderSupervisorSh(input: WrapperInput, plan: CodexSocketSupervisorPlan
     "watch=",
     "stop_server() {",
     `  ${stopSignal[plan.shutdown.signal]} 2>/dev/null; i=0`,
-    `  while kill -0 "$srv" 2>/dev/null && [ "$i" -lt ${plan.shutdown.graceChecks} ]; do sleep ${plan.shutdown.intervalMs / 1000}; i=$((i + 1)); done`,
+    `  while kill -0 "$srv" 2>/dev/null && [ "$i" -lt ${String(plan.shutdown.graceChecks)} ]; do sleep ${String(plan.shutdown.intervalMs / 1000)}; i=$((i + 1)); done`,
     `  kill -${plan.shutdown.finalSignal} "$srv" 2>/dev/null; ${plan.shutdown.reap ? 'wait "$srv" 2>/dev/null; ' : ""}rm -f -- "$sock"`,
     "}",
     `stop_seat() { [ -n "$watch" ] && kill "$watch" 2>/dev/null; ${terminalEnd[plan.terminalEnd]}; exit "$1"; }`,
     "trap 'stop_seat 129' HUP; trap 'stop_seat 130' INT; trap 'stop_seat 143' TERM",
     "n=0",
     'while [ ! -S "$sock" ]; do',
-    `  if ! kill -0 "$srv" 2>/dev/null || [ "$n" -ge ${plan.startup.maxChecks} ]; then`,
+    `  if ! kill -0 "$srv" 2>/dev/null || [ "$n" -ge ${String(plan.startup.maxChecks)} ]; then`,
     "    stop_server",
     ...(input.fallbackArgs === null
       ? [`    ${noPaste(plan.restart.serverFailureStatus, "app_server_failed", "this seat's Codex app-server did not start", ` (see ${input.log})`)}`]
       : [`    echo "openrig: this seat's Codex app-server did not start; launching without it (see $log)" >&2`,
         `    exec "$@"${input.fallbackArgs}`]),
     "  fi",
-    `  n=$((n + 1)); sleep ${plan.startup.intervalMs / 1000}`,
+    `  n=$((n + 1)); sleep ${String(plan.startup.intervalMs / 1000)}`,
     "done",
     `( while kill -0 "$srv" 2>/dev/null; do sleep 1; done; ${serverDeath[plan.serverDeath]} ) </dev/null >/dev/null 2>&1 &`,
     "watch=$!",

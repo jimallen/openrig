@@ -492,7 +492,7 @@ export class RigTeardownOrchestrator {
     if (identity) {
       // File identity covers symlinks, hard links, and case aliases on a
       // case-insensitive volume without assuming all volumes behave alike.
-      if (identity.ino !== 0) return `file:${identity.dev}:${identity.ino}`;
+      if (identity.ino !== 0) return `file:${String(identity.dev)}:${String(identity.ino)}`;
       return `path:${this.platform === "win32" ? identity.realPath.toLowerCase() : identity.realPath}`;
     }
     // Cleanup is a no-op for a missing file; keep a stable path key for it.

@@ -252,7 +252,7 @@ function scanForCredentials(
       if (line.includes(literal)) {
         return {
           ok: false,
-          reason: `credential_path_disallowed: line ${lineNo} of ${filePath} matches a deny-list literal credential path (content redacted)`,
+          reason: `credential_path_disallowed: line ${String(lineNo)} of ${filePath} matches a deny-list literal credential path (content redacted)`,
         };
       }
     }
@@ -261,7 +261,7 @@ function scanForCredentials(
     if (!isAllowlistedTranscript && CRED_PATH_RE.test(line)) {
       return {
         ok: false,
-        reason: `credential_path_disallowed: line ${lineNo} of ${filePath} matches credential path pattern (content redacted)`,
+        reason: `credential_path_disallowed: line ${String(lineNo)} of ${filePath} matches credential path pattern (content redacted)`,
       };
     }
 
@@ -269,7 +269,7 @@ function scanForCredentials(
     if (CRED_STRING_RE.test(line)) {
       return {
         ok: false,
-        reason: `credential_content_disallowed: line ${lineNo} of ${filePath} matches credential content pattern (content redacted)`,
+        reason: `credential_content_disallowed: line ${String(lineNo)} of ${filePath} matches credential content pattern (content redacted)`,
       };
     }
   }

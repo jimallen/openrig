@@ -7,6 +7,7 @@ import { HC_GENERATION, HcClient, coreRuntimeLocationRefusal, type CoreAccount, 
 import { OPERATOR_SECRET_ENV_NAMES } from "./hc-seat.js";
 import { judgeHcVersion, type HcVersionJudgement } from "./hc-version.js";
 import { HERDR_CORE_TERMINAL_ENV_KEYS } from "../domain/parent-session-env.js";
+import { hcGenerationMismatch } from "../domain/terminal/hc-protocol.js";
 
 /** The core sends `heartbeat` this often when nothing else is sent (measured: first beat 15.0 s after the last event). */
 export const HC_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -40,7 +41,7 @@ export interface HcCorePin {
  *  say that an accepted version is not the tested one; a refusal throws. Generation and core id are judged exactly as before. */
 export function verifyHello(hello: HcHello, pin: HcCorePin = {}): Exclude<HcVersionJudgement, { verdict: "refused" }> {
   if (hello.generation !== HC_GENERATION) {
-    throw new HcCoreRefusedError(`core speaks generation ${hello.generation}, this build ${HC_GENERATION}`, "unsupported_generation");
+    throw new HcCoreRefusedError(hcGenerationMismatch(hello.generation), "unsupported_generation");
   }
   let judged: HcVersionJudgement;
   if (pin.versions) {
@@ -209,7 +210,7 @@ const failureStderr = (err: unknown): string => {
 const failureReason = (err: unknown): string => {
   const said = failureStderr(err).trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("; ");
   const e = err as { code?: unknown; killed?: unknown };
-  const code = typeof e.code === "number" || typeof e.code === "string" ? ` (exit ${e.code})` : "";
+  const code = typeof e.code === "number" || typeof e.code === "string" ? ` (exit ${String(e.code)})` : "";
   return said || (e.killed === true ? "systemd-run timed out" : `systemd-run failed${code}`);
 };
 
@@ -437,7 +438,7 @@ function openStream(socketPath: string, params: Record<string, unknown>, helloTi
     };
     const armTimer = (what: string) => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => settleFail(new HcUnavailableError(`${what}: no reply in ${helloTimeoutMs} ms`)), helloTimeoutMs);
+      timer = setTimeout(() => settleFail(new HcUnavailableError(`${what}: no reply in ${String(helloTimeoutMs)} ms`)), helloTimeoutMs);
     };
     const send = (id: number, method: string, body: Record<string, unknown>) => socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: body })}\n`);
 
@@ -716,9 +717,9 @@ export class HcCoreWatch {
         if (!ended && generation === this.generation) this.heard = (this.options.now ?? Date.now)();
         if (watchdog) clearTimeout(watchdog);
         watchdog = setTimeout(() => {
-          this.notify({ kind: "stream_dead", why: `no heartbeat or event in ${heartbeatMs} ms` });
+          this.notify({ kind: "stream_dead", why: `no heartbeat or event in ${String(heartbeatMs)} ms` });
           live?.close();
-          end(`no heartbeat or event in ${heartbeatMs} ms`);
+          end(`no heartbeat or event in ${String(heartbeatMs)} ms`);
         }, heartbeatMs);
       },
       onClose: (why) => end(why),

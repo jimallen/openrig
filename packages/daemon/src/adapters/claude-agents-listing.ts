@@ -50,7 +50,7 @@ export function parseClaudeAgentsJson(stdout: string, home: string): ClaudeSessi
   }
   // The anti-corruption point: an id is text the CLI printed, and it ends up in a notice a person reads. A row whose id is not plain could be the one that
   // holds the seat, so it is not dropped; the whole listing is unknown, and the reason counts the rows without repeating what they said.
-  if (notPlain > 0) return { status: "unknown", reason: `${notPlain} background row${notPlain === 1 ? "" : "s"} of the listing ${notPlain === 1 ? "has" : "have"} an id or session id outside the plain charset (not repeated here)` };
+  if (notPlain > 0) return { status: "unknown", reason: `${String(notPlain)} background row${notPlain === 1 ? "" : "s"} of the listing ${notPlain === 1 ? "has" : "have"} an id or session id outside the plain charset (not repeated here)` };
   return { status: "ok", sessions };
 }
 
@@ -80,7 +80,10 @@ export function claudeAgentsListing(options: ClaudeAgentsListingOptions): Claude
         });
         return parseClaudeAgentsJson(stdout, home);
       } catch (err) {
-        return { status: "unknown", reason: `claude agents --json failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}` };
+        const message = err instanceof Error ? err.message : String(err);
+        const newline = message.indexOf("\n");
+        const detail = err instanceof Error && newline !== -1 ? message.slice(0, newline) : message;
+        return { status: "unknown", reason: `claude agents --json failed: ${detail}` };
       }
     },
   };

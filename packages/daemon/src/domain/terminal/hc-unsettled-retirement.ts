@@ -66,7 +66,7 @@ export function decideHcRetirement(
   if (!Number.isFinite(row.dispatchedAtMs) || nowMs - row.dispatchedAtMs <= HC_UNSETTLED_ESCALATE_AFTER_MS) {
     return {
       kind: "refused", code: "not_escalated",
-      message: `outbox ${row.outboxId} has not waited past ${Math.floor(HC_UNSETTLED_ESCALATE_AFTER_MS / 60_000)} min; the sweep may still settle it. Nothing was changed.`,
+      message: `outbox ${row.outboxId} has not waited past ${String(Math.floor(HC_UNSETTLED_ESCALATE_AFTER_MS / 60_000))} min; the sweep may still settle it. Nothing was changed.`,
     };
   }
   return { kind: "retire" };

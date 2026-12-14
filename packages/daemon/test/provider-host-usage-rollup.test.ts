@@ -111,10 +111,17 @@ describe("S-A host-level usage rollup (pure)", () => {
     expect(a.kind).toBe("conflicting_seat_windows");
     expect(a.window).toBe("five_hour");
     expect(a.seats.sort()).toEqual(["a@r", "b@r"]);
-    expect(a.evidence).toContain(RESETS);
-    expect(a.evidence).toContain(otherReset);
+    expect(a.evidence).toBe(`seats report divergent five_hour reset schedules on one host: a@r resets_at=${RESETS} vs b@r resets_at=${otherReset}`);
     // the conflicting facts stay VISIBLE (no merged/averaged number is fabricated)
     expect(r.windows).toHaveLength(2);
+  });
+
+  it("omits rows without a reset from conflicting reset evidence", () => {
+    const missing = claudeRow("missing@r", 40);
+    delete missing.resetsAt;
+    const otherReset = "2026-08-05T06:30:00.000Z";
+    const rows = rollupHostUsage({ signals: [claudeRow("a@r", 30), missing, claudeRow("b@r", 90, { resetsAt: otherReset })], codexProfilesPresent: false, now: NOW });
+    expect(rowFor(rows, "claude").anomalies[0]!.evidence).toBe(`seats report divergent five_hour reset schedules on one host: a@r resets_at=${RESETS} vs b@r resets_at=${otherReset}`);
   });
 
   it("(ii) tolerance: resets_at sampling skew INSIDE the epsilon does not conflict", () => {

@@ -655,7 +655,7 @@ export class CodexInPlaceRestart {
       childProcesses: descendants(rows, process.pid, chain).map((row) => ({ pid: row.pid, name: executableBase(row) })),
       settings: { effective, saved: target.saved, effort,
         note: applyChoice
-          ? `The restart keeps the settings the running Codex uses (effective), except effort: it sends the seat's saved effort choice ${effort.relaunch} in place of ${effort.running ?? "no flag"}. Other saved choices are shown, not applied.`
+          ? `The restart keeps the settings the running Codex uses (effective), except effort: ${effort.relaunch === null ? "it sends no effort flag" : `it sends the seat's saved effort choice ${effort.relaunch}`} in place of ${effort.running ?? "no flag"}. Other saved choices are shown, not applied.`
           : "The restart keeps the settings the running Codex uses (effective), effort included. Saved choices for the next managed launch are shown, not applied." },
       codexHome,
       billingRoute: { state: "unknown", apiKeyEnvNames: facts.apiKeyEnvNames,
@@ -1135,12 +1135,12 @@ export function shellWords(command: string): string[] {
       i += 1;
       while (i < command.length && command[i] !== '"') {
         if (command[i] === "\\" && i + 1 < command.length) i += 1;
-        current += command[i];
+        current += command.charAt(i);
         i += 1;
       }
       has = true;
     } else if (char === "\\" && i + 1 < command.length) {
-      current += command[i + 1];
+      current += command.charAt(i + 1);
       i += 1;
       has = true;
     } else if (/\s/.test(char)) {

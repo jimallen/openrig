@@ -43,7 +43,7 @@ export class NtfyNotificationAdapter implements NotificationAdapter {
       warn(`[openrig] Notifications disabled: ${this.validationError}`);
       this.target = opts.topicUrl;
     } else {
-      const parsed = new URL(validation.parsedUrl!.toString());
+      const parsed = new URL(validation.parsedUrl.toString());
       if (parsed.username || parsed.password) {
         const user = safeDecodeURIComponent(parsed.username);
         const pass = safeDecodeURIComponent(parsed.password);
@@ -80,9 +80,9 @@ export class NtfyNotificationAdapter implements NotificationAdapter {
         body: payload.body,
       });
       if (!res.ok) {
-        return { ok: false, error: `ntfy POST ${res.status}` };
+        return { ok: false, error: `ntfy POST ${String(res.status)}` };
       }
-      return { ok: true, ack: `ntfy ${res.status}` };
+      return { ok: true, ack: `ntfy ${String(res.status)}` };
     } catch (err) {
       return {
         ok: false,

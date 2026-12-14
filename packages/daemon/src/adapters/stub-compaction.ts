@@ -88,7 +88,7 @@ export function fireCompaction(opts: FireCompactionOpts): CompactionResult {
   throwIfChildTimedOut(result.error, "precompact-hook", boundMs);
   if (result.status !== 0) {
     throw new StubCompactionError(
-      `precompact hook exited ${result.status}: ${(result.stderr || result.stdout || "unknown error").trim()}`,
+      `precompact hook exited ${result.status === null ? "unknown" : String(result.status)}: ${(result.stderr || result.stdout || "unknown error").trim()}`,
     );
   }
 

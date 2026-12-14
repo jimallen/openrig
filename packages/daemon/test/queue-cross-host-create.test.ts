@@ -11,7 +11,7 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 //     identity matches (FR-5/Q-a), and a same-id/different-identity create is a
 //     structured qitem_id_reuse conflict, never a silent overwrite.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -261,6 +261,26 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     const res = await post(app, { ...BASE, hostId: "vps-b" });
     expect(res.status).toBe(502);
     expect((await res.json()) as { failureClass: string }).toMatchObject({ failureClass: "unreachable" });
+    expect(rowCount(db)).toBe(0);
+  });
+
+  it("reports the exact body-timeout and empty HTTP-refusal diagnostics", async () => {
+    let started: (() => void) | undefined;
+    const fetchStarted: Promise<void> = new Promise((resolve) => { started = resolve; });
+    const stalled = makeApp({ db, bus, fetchImpl: () => { started?.(); return Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 503 })); } });
+    vi.useFakeTimers();
+    try {
+      const pending = post(stalled, { ...BASE, hostId: "vps-b" });
+      await fetchStarted;
+      await vi.advanceTimersByTimeAsync(10_000);
+      const res = await pending;
+      expect(res.status).toBe(502);
+      expect(await res.json()).toMatchObject({ failureClass: "unreachable", remoteStatus: 503, detail: "remote queue write timed out: response headers arrived (HTTP 503) but the body never completed" });
+    } finally { vi.useRealTimers(); }
+    const refused = makeApp({ db, bus, fetchImpl: () => Promise.resolve(new Response(null, { status: 503 })) });
+    const res = await post(refused, { ...BASE, hostId: "vps-b" });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ failureClass: "remote-error", remoteStatus: 503, detail: "HTTP 503" });
     expect(rowCount(db)).toBe(0);
   });
 

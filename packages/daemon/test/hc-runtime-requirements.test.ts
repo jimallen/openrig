@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -71,6 +71,8 @@ describe("probeCodexVersion", () => {
   it("reads a failed or silent run as unknown, with one line of the cause", async () => {
     const failed = await probeCodexVersion(() => Promise.reject(new Error("spawn codex ENOENT\nsecond line")));
     expect(failed).toEqual({ kind: "unknown", detail: "codex --version failed: spawn codex ENOENT" });
+    expect(await probeCodexVersion(vi.fn<() => Promise<string>>().mockRejectedValue("first\nsecond"))).toEqual({ kind: "unknown", detail: "codex --version failed: first" });
+    expect(await probeCodexVersion(() => Promise.reject(new Error("")))).toEqual({ kind: "unknown", detail: "codex --version failed: " });
     expect((await probeCodexVersion(() => Promise.resolve(""))).kind).toBe("unknown");
   });
 });

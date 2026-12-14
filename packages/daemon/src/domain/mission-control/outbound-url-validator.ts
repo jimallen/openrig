@@ -1,8 +1,7 @@
-export interface OutboundUrlValidationResult {
-  valid: boolean;
-  reason?: string;
-  parsedUrl?: URL;
-}
+/** An admitted URL is parsed; a refusal always names its reason. */
+export type OutboundUrlValidationResult =
+  | { valid: true; parsedUrl: URL; reason?: never }
+  | { valid: false; reason: string; parsedUrl?: never };
 
 /**
  * Validates notification target URLs (webhook and ntfy endpoints).

@@ -452,7 +452,7 @@ function evaluateObservation(observation: HealthDetectorObservation, policy: Hea
 function evaluateSeatLost(observation: Extract<HealthDetectorObservation, { kind: "seat-lost" }>): HealthRecord[] {
   const seat = `${observation.logicalId}@${observation.rigName}`;
   const open = observation.waiting?.open ?? 0;
-  const waiting = open > 0 ? `${open} message(s) waiting` : null;
+  const waiting = open > 0 ? `${String(open)} message(s) waiting` : null;
   return [record(observation, {
     detector: "seat.lost",
     category: "process",
@@ -475,7 +475,7 @@ function evaluateSeatLost(observation: Extract<HealthDetectorObservation, { kind
 function evaluateSeatModelErrorLoop(observation: Extract<HealthDetectorObservation, { kind: "seat-model-error-loop" }>): HealthRecord[] {
   const seat = `${observation.logicalId}@${observation.rigName}`;
   const gaveUp = observation.gaveUpAt ? ` The runtime gave up at ${observation.gaveUpAt}: the turn ended on the error and the seat is idle with its task undone.` : "";
-  const threshold = `${MODEL_ERROR_LOOP_THRESHOLD} failed model requests within ${MODEL_ERROR_LOOP_WINDOW_MS / 60_000} minutes, whatever succeeded in between, ${MODEL_ERROR_FAILED_TURNS_THRESHOLD} turns in a row that end on a model error, however far apart, or one turn that ends on a non-retryable provider 4xx; kept when the runtime gives up; cleared when a turn completes with no model error`;
+  const threshold = `${String(MODEL_ERROR_LOOP_THRESHOLD)} failed model requests within ${String(MODEL_ERROR_LOOP_WINDOW_MS / 60_000)} minutes, whatever succeeded in between, ${String(MODEL_ERROR_FAILED_TURNS_THRESHOLD)} turns in a row that end on a model error, however far apart, or one turn that ends on a non-retryable provider 4xx; kept when the runtime gives up; cleared when a turn completes with no model error`;
   if (observation.providerRejected) {
     // A refusal of the request, not a cut: the next prompt sends the same history, so the relaunch is the remedy, not the last resort.
     const why = providerRejectedText(shellWord(observation.sessionName));
@@ -483,9 +483,9 @@ function evaluateSeatModelErrorLoop(observation: Extract<HealthDetectorObservati
       detector: "seat.model-error-loop",
       category: "process",
       severity: "warning",
-      summary: `Seat ${seat} (${observation.runtime}) is looping on model errors: ${observation.failedRequests} failed model requests since ${observation.episodeStartedAt}; last error: ${observation.lastError}. Why: ${why}.`,
+      summary: `Seat ${seat} (${observation.runtime}) is looping on model errors: ${String(observation.failedRequests)} failed model requests since ${observation.episodeStartedAt}; last error: ${observation.lastError}. Why: ${why}.`,
       threshold,
-      explanation: `${seat} (session ${observation.sessionName}) has had ${observation.failedRequests} failed model requests since ${observation.episodeStartedAt} (latest ${observation.lastObservedAt}), ${MODEL_ERROR_LOOP_RULE_TEXT}. `
+      explanation: `${seat} (session ${observation.sessionName}) has had ${String(observation.failedRequests)} failed model requests since ${observation.episodeStartedAt} (latest ${observation.lastObservedAt}), ${MODEL_ERROR_LOOP_RULE_TEXT}. `
         + `The latest error was: ${observation.lastError}.${gaveUp} Why: ${why}. The relaunch loses the seat's context; re-send its task after it.`,
       suggestedInspection: `Look at the seat's pane and its latest errors (run this):\n  rig capture ${shellWord(observation.sessionName)}\n`
         + `Then relaunch it fresh with the command above (a person decides; nothing here does it).`,
@@ -495,9 +495,9 @@ function evaluateSeatModelErrorLoop(observation: Extract<HealthDetectorObservati
     detector: "seat.model-error-loop",
     category: "process",
     severity: "warning",
-    summary: `Seat ${seat} (${observation.runtime}) is looping on model errors: ${observation.failedRequests} failed model requests since ${observation.episodeStartedAt}; last error: ${observation.lastError}.${observation.gaveUpAt ? ` The runtime gave up at ${observation.gaveUpAt}.` : ""}`,
+    summary: `Seat ${seat} (${observation.runtime}) is looping on model errors: ${String(observation.failedRequests)} failed model requests since ${observation.episodeStartedAt}; last error: ${observation.lastError}.${observation.gaveUpAt ? ` The runtime gave up at ${observation.gaveUpAt}.` : ""}`,
     threshold,
-    explanation: `${seat} (session ${observation.sessionName}) has had ${observation.failedRequests} failed model requests since ${observation.episodeStartedAt} (latest ${observation.lastObservedAt}), ${MODEL_ERROR_LOOP_RULE_TEXT}. `
+    explanation: `${seat} (session ${observation.sessionName}) has had ${String(observation.failedRequests)} failed model requests since ${observation.episodeStartedAt} (latest ${observation.lastObservedAt}), ${MODEL_ERROR_LOOP_RULE_TEXT}. `
       + `The latest error was: ${observation.lastError}. It still reads busy while its runtime retries, and steps may succeed between the failures. The cut is between the runtime and the model provider, not in OpenRig.${gaveUp} `
       + `A fresh relaunch loses the seat's context and starts the same request again, so it is not the first remedy.`,
     suggestedInspection: `Look at the seat's pane and its latest errors (run this):\n  rig capture ${shellWord(observation.sessionName)}\n`
@@ -543,10 +543,10 @@ function evaluateCoordination(
       summary: ratio === null
         ? `Ceremony proportionality is indeterminate for ${observation.lineageId}.`
         : `Coordination activity is disproportionate for ${observation.lineageId}.`,
-      threshold: `coordinationTransitions >= ${policy.thresholds.ceremonyTransitions} AND coordinationTransitions / max(productStateChanges, 1) >= ${policy.thresholds.ceremonyRatio} AND boundedAuthority = false`,
-      explanation: ratio === null
-        ? `${observation.coordinationTransitions} coordination transitions in one lineage; product-outcome census unavailable, so no ratio is computed.`
-        : `${observation.coordinationTransitions} coordination transitions for ${observation.productStateChanges} product-state change${observation.productStateChanges === 1 ? "" : "s"} in one lineage (${ratio.toFixed(1)}:1).`,
+      threshold: `coordinationTransitions >= ${String(policy.thresholds.ceremonyTransitions)} AND coordinationTransitions / max(productStateChanges, 1) >= ${String(policy.thresholds.ceremonyRatio)} AND boundedAuthority = false`,
+      explanation: ratio === null || observation.productStateChanges === null
+        ? `${String(observation.coordinationTransitions)} coordination transitions in one lineage; product-outcome census unavailable, so no ratio is computed.`
+        : `${String(observation.coordinationTransitions)} coordination transitions for ${String(observation.productStateChanges)} product-state change${observation.productStateChanges === 1 ? "" : "s"} in one lineage (${ratio.toFixed(1)}:1).`,
       suggestedInspection: `Inspect queue transitions and product checkpoints for ${observation.lineageId}.`,
     }));
   }
@@ -558,8 +558,8 @@ function evaluateCoordination(
       category: "process",
       severity: "warning",
       summary: `Review repeatedly returned the unchanged ${observation.lineageId} lineage.`,
-      threshold: `reviewReturns >= ${policy.thresholds.reviewReturns} AND candidateChanges = 0 AND newRiskClasses = 0`,
-      explanation: `${observation.reviewReturns} review returns occurred with no candidate change and no newly recorded risk class.`,
+      threshold: `reviewReturns >= ${String(policy.thresholds.reviewReturns)} AND candidateChanges = 0 AND newRiskClasses = 0`,
+      explanation: `${String(observation.reviewReturns)} review returns occurred with no candidate change and no newly recorded risk class.`,
       suggestedInspection: `Inspect the review return sequence for ${observation.lineageId}.`,
     }));
   }
@@ -575,15 +575,15 @@ function evaluatePassiveCeremony(o: Extract<HealthDetectorObservation, { kind: "
   const ratio = known ? o.coordinationTransitions / Math.max(result.outcomes.length, 1) : null;
   const cleared = current && complete && (result?.conclusion === "false-positive" || (known && (result.boundedAuthority || ratio! < policy.thresholds.ceremonyRatio)));
   c.stage = cleared ? "cleared" : known ? "confirmed" : !current || c.assessment || c.missingFacts.length ? "indeterminate" : "needs-diagnosis";
-  const count = `${o.coordinationTransitions} coordination transitions in the declared ${o.lineageId} handoff family`;
+  const count = `${String(o.coordinationTransitions)} coordination transitions in the declared ${o.lineageId} handoff family`;
   const explanation = ratio === null ? `${count}; no ratio is computed. Product progress and the selected SDLC boundary require agent judgment.`
-    : `${count} for ${result!.outcomes.length} attributed meaningful product outcomes (${ratio.toFixed(1)}:1). Bounded authority: ${String(result!.boundedAuthority)}.`;
+    : `${count} for ${String(result!.outcomes.length)} attributed meaningful product outcomes (${ratio.toFixed(1)}:1). Bounded authority: ${String(result!.boundedAuthority)}.`;
   return record({ ...o, ceremony: c, conditionCleared: cleared }, {
     detector: "process.ceremony-amplification", category: "process", severity: c.stage === "confirmed" ? "warning" : "info",
     status: c.stage === "confirmed" ? "active" : cleared ? "cleared" : "indeterminate", confidence: "medium",
     summary: `${c.stage === "needs-diagnosis" ? "Needs diagnosis: suspected ceremony amplification" : c.stage === "confirmed" ? "Confirmed ceremony signal from attributed progress" : cleared ? "Ceremony suspicion cleared by agent assessment" : "Ceremony assessment is indeterminate"} for ${o.lineageId}.`,
-    threshold: `Candidate: coordinationTransitions >= ${policy.thresholds.ceremonyTransitions}; confirmation requires attributed outcomes, ratio >= ${policy.thresholds.ceremonyRatio}, and boundedAuthority = false. Counts alone never confirm.`,
-    explanation: `${explanation}${c.assessment ? ` Assessed by ${c.assessment.actor} at ${c.assessment.at}, transition ${c.assessment.transitionId}. Boundary: ${result!.boundary}.` : ""} Missing facts: ${[...c.missingFacts, ...result?.missingFacts ?? [], ...(!current ? [`source freshness is ${o.source.freshness.state}`] : [])].join("; ") || (result ? "none declared by assessor" : "semantic outcome/boundary assessment pending")}.`,
+    threshold: `Candidate: coordinationTransitions >= ${String(policy.thresholds.ceremonyTransitions)}; confirmation requires attributed outcomes, ratio >= ${String(policy.thresholds.ceremonyRatio)}, and boundedAuthority = false. Counts alone never confirm.`,
+    explanation: `${explanation}${c.assessment ? ` Assessed by ${c.assessment.actor} at ${c.assessment.at}, transition ${String(c.assessment.transitionId)}. Boundary: ${result!.boundary}.` : ""} Missing facts: ${[...c.missingFacts, ...result?.missingFacts ?? [], ...(!current ? [`source freshness is ${o.source.freshness.state}`] : [])].join("; ") || (result ? "none declared by assessor" : "semantic outcome/boundary assessment pending")}.`,
     suggestedInspection: `Read the normal scope/proof/workflow evidence and current authority; extend beyond this packet. Record a progress assessment with the existing diagnosis disposition for ${o.lineageId}.`,
   });
 }
@@ -599,8 +599,8 @@ function evaluateWake(
     category: "process",
     severity: "warning",
     summary: `Repeated wakes duplicated an existing next action for ${observation.lineageId}.`,
-    threshold: `wakeCount - rescueWakeCount >= ${policy.thresholds.redundantWakes} AND existingNextAction = true`,
-    explanation: `${observation.wakeCount} wakes minus ${observation.rescueWakeCount} liveness rescues left ${redundant} redundant wakes while a next action was already recorded.`,
+    threshold: `wakeCount - rescueWakeCount >= ${String(policy.thresholds.redundantWakes)} AND existingNextAction = true`,
+    explanation: `${String(observation.wakeCount)} wakes minus ${String(observation.rescueWakeCount)} liveness rescues left ${String(redundant)} redundant wakes while a next action was already recorded.`,
     suggestedInspection: `Inspect watchdog and queue wake receipts for ${observation.lineageId}.`,
   })];
 }
@@ -609,17 +609,16 @@ function evaluateDirective(
   observation: Extract<HealthDetectorObservation, { kind: "directive" }>,
 ): HealthRecord[] {
   if (!observation.conflictSourceAddress) return [];
-  const phaseConflict = observation.declaredPhase !== null
-    && observation.currentPhase !== null
-    && observation.declaredPhase !== observation.currentPhase;
-  const rigorConflict = observation.declaredRigor !== null
-    && observation.currentRigor !== null
-    && observation.declaredRigor !== observation.currentRigor;
-  if (!phaseConflict && !rigorConflict) return [];
-  const conflicts = [
-    phaseConflict ? `phase ${observation.declaredPhase} != ${observation.currentPhase}` : null,
-    rigorConflict ? `rigor ${observation.declaredRigor} != ${observation.currentRigor}` : null,
-  ].filter((item): item is string => item !== null);
+  const conflicts: string[] = [];
+  if (observation.declaredPhase !== null && observation.currentPhase !== null
+    && observation.declaredPhase !== observation.currentPhase) {
+    conflicts.push(`phase ${observation.declaredPhase} != ${observation.currentPhase}`);
+  }
+  if (observation.declaredRigor !== null && observation.currentRigor !== null
+    && observation.declaredRigor !== observation.currentRigor) {
+    conflicts.push(`rigor ${observation.declaredRigor} != ${observation.currentRigor}`);
+  }
+  if (conflicts.length === 0) return [];
   return [record(observation, {
     detector: "governance.stale-directive",
     category: "governance",
@@ -658,40 +657,41 @@ function evaluateContext(
 ): HealthRecord[] {
   const samples = observation.source.evidence
     .filter((item): item is Extract<HealthEvidenceReference, { type: "context-usage" }> => item.type === "context-usage")
-    .filter((item) => item.available && item.usedPercentage !== null && item.observedAt !== null)
-    .sort((a, b) => a.sourceOrder - b.sourceOrder || a.observedAt!.localeCompare(b.observedAt!, "en-US"));
+    .filter((item): item is typeof item & { usedPercentage: number; observedAt: string } =>
+      item.available && item.usedPercentage != null && item.observedAt != null)
+    .sort((a, b) => a.sourceOrder - b.sourceOrder || a.observedAt.localeCompare(b.observedAt, "en-US"));
   if (samples.length === 0) return [];
   const warningPercent = observation.warningPercent ?? CONTEXT_PRESSURE_PERCENT;
   const criticalPercent = observation.criticalPercent ?? CONTEXT_CRITICAL_PERCENT;
   const latest = samples.at(-1)!;
-  const active = latest.usedPercentage! >= warningPercent;
+  const active = latest.usedPercentage >= warningPercent;
   let pressureIndex = active ? samples.length - 1 : samples.length - 2;
-  while (pressureIndex >= 0 && samples[pressureIndex]!.usedPercentage! < warningPercent) {
+  while (pressureIndex >= 0 && samples[pressureIndex]!.usedPercentage < warningPercent) {
     pressureIndex -= 1;
   }
   if (pressureIndex < 0) return [];
-  while (pressureIndex > 0 && samples[pressureIndex - 1]!.usedPercentage! >= warningPercent) {
+  while (pressureIndex > 0 && samples[pressureIndex - 1]!.usedPercentage >= warningPercent) {
     pressureIndex -= 1;
   }
   const firstPressure = samples[pressureIndex]!;
   const status: HealthStatus = active ? "active" : "cleared";
-  const severity: HealthSeverity = Math.max(...samples.slice(pressureIndex).map((sample) => sample.usedPercentage!)) >= criticalPercent
+  const severity: HealthSeverity = Math.max(...samples.slice(pressureIndex).map((sample) => sample.usedPercentage)) >= criticalPercent
     ? "critical"
     : "warning";
   return [record({
     ...observation,
-    episodeStartedAt: firstPressure.observedAt!,
-    lastObservedAt: latest.observedAt!,
+    episodeStartedAt: firstPressure.observedAt,
+    lastObservedAt: latest.observedAt,
   }, {
     detector: "context.pressure",
     category: "context",
     severity,
     status,
     summary: active
-      ? `Seat context utilization reached ${latest.usedPercentage}%.`
-      : `Seat context pressure cleared naturally at ${latest.usedPercentage}%.`,
-    threshold: `fresh context utilization >= ${warningPercent}% (critical at >= ${criticalPercent}%)`,
-    explanation: `The latest ${observation.sourceName ?? "unknown"} sample reports ${latest.usedPercentage}% utilization; source freshness is ${observation.source.freshness.state}; continuity is ${observation.continuity ?? "unavailable"}.`,
+      ? `Seat context utilization reached ${String(latest.usedPercentage)}%.`
+      : `Seat context pressure cleared naturally at ${String(latest.usedPercentage)}%.`,
+    threshold: `fresh context utilization >= ${String(warningPercent)}% (critical at >= ${String(criticalPercent)}%)`,
+    explanation: `The latest ${observation.sourceName ?? "unknown"} sample reports ${String(latest.usedPercentage)}% utilization; source freshness is ${observation.source.freshness.state}; continuity is ${observation.continuity ?? "unavailable"}.`,
     suggestedInspection: "Inspect the seat's context source, recency, and continuity state.",
   })];
 }

@@ -417,6 +417,14 @@ describe("a server name another Codex config layer defines is refused (security 
 });
 
 describe("codexConfigLayerFiles / codexConfigServerNames read names only", () => {
+  it("reports only the first line when either MCP layer cannot be read", async () => {
+    const { codexConfigServerNames } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
+    const { piMcpJsonServerNames } = await import("../src/domain/seat/seat-mcp-render.js");
+    const io = { ...NODE_PATH_JUDGE_IO, exists: () => true, readBytes: () => { throw new Error("first line\nsecond line"); } };
+    const expected = { ok: false, error: "/fixture cannot be read to rule out a same-named server (first line)" };
+    expect(codexConfigServerNames(["/fixture"], io)).toEqual(expected);
+    expect(piMcpJsonServerNames(["/fixture"], io)).toEqual(expected);
+  });
   // NOT in the account's home: the layer walk climbs every ancestor of the seat cwd, and from the real home
   // it would read the operator's own ~/.codex/config.toml. Nothing here needs the trust rule's acceptance.
   const layers = realpathSync(mkdtempSync(join(tmpdir(), "mcp-layers-")));

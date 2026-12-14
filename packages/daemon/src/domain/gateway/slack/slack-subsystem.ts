@@ -154,7 +154,7 @@ export function makeInboundFilePort(opts: {
       mkdirp(opts.mediaDir);
       for (let i = 0; i < files.length; i++) {
         const meta = (files[i] ?? {}) as { id?: string; name?: string; mimetype?: string; url_private?: string };
-        const name = String(meta.name ?? meta.id ?? `file-${i + 1}`);
+        const name = String(meta.name ?? meta.id ?? `file-${String(i + 1)}`);
         const url = meta.url_private;
         // R1 F1: ANCHORED host check — URL-parsed hostname, exact `slack.com`
         // or a dot-suffix subdomain. A substring/regex match admits lookalike
@@ -169,9 +169,9 @@ export function makeInboundFilePort(opts: {
           failed.push({ name, error: dl.error });
           continue;
         }
-        const safeBase = path.basename(name).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || `file-${i + 1}`;
+        const safeBase = path.basename(name).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || `file-${String(i + 1)}`;
         const identity = createHash("sha256").update(JSON.stringify([eventChannel ?? "-", eventTs, meta.id ?? null])).digest("hex").slice(0, 20);
-        const localPath = path.join(opts.mediaDir, `${eventTs.replace(/[^0-9.]/g, "")}-${identity}-${i + 1}-${safeBase}`);
+        const localPath = path.join(opts.mediaDir, `${eventTs.replace(/[^0-9.]/g, "")}-${identity}-${String(i + 1)}-${safeBase}`);
         if (!path.resolve(localPath).startsWith(path.resolve(opts.mediaDir) + path.sep)) {
           failed.push({ name, error: "unsafe path refused" });
           continue;
@@ -748,7 +748,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
           if (!target || runCtl.signal.aborted) return false;
           const r = await postChatMessage(bot, { channel: target, thread_ts: threadTs, text }, opts.transport, undefined,
             (ms) => abortableSleep(ms, runCtl.signal));
-          if (!r.ok) log(`answer acknowledgement not posted thread=${threadTs}: ${r.error}`);
+          if (!r.ok) log(`answer acknowledgement not posted thread=${threadTs}${typeof r.error === "string" ? `: ${r.error}` : "; failure details unavailable"}`);
           return r.ok;
         },
       } : {}),

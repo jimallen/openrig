@@ -261,7 +261,7 @@ export interface WorktreeRemovalFactsReader {
   read(worktreePath: string): Promise<WorktreeRemovalFacts>;
 }
 
-const firstFive = (items: readonly string[]): string => `${items.slice(0, 5).join(", ")}${items.length > 5 ? ` (+${items.length - 5} more)` : ""}`;
+const firstFive = (items: readonly string[]): string => `${items.slice(0, 5).join(", ")}${items.length > 5 ? ` (+${String(items.length - 5)} more)` : ""}`;
 
 /** The judgement: every KEEP reason that holds, in z3's order. An empty list means the tree may be removed. */
 export function removalKeepReasons(facts: WorktreeRemovalFacts, policy: RemovalPolicy): KeepReason[] {
@@ -282,7 +282,7 @@ export function removalKeepReasons(facts: WorktreeRemovalFacts, policy: RemovalP
   }
 
   if (t.status.error !== null) keep("status-unreadable", t.status.error);
-  if (t.status.changedPaths > 0) keep("uncommitted-changes", `${t.status.changedPaths} changed or untracked path(s)`);
+  if (t.status.changedPaths > 0) keep("uncommitted-changes", `${String(t.status.changedPaths)} changed or untracked path(s)`);
 
   if (t.ignored.error !== null) keep("ignored-files-unreadable", t.ignored.error);
   const hasPackageJson = new Set(t.ignored.packageJsonDirs);
@@ -310,7 +310,7 @@ export function removalKeepReasons(facts: WorktreeRemovalFacts, policy: RemovalP
     const act = t.gitDir.value.activity;
     if (act.ms === null) keep("age-unreadable", act.error ?? "unknown");
     else if (policy.olderThanMs > 0 && policy.nowMs - act.ms < policy.olderThanMs) {
-      keep("too-recent", `last git activity ${Math.round((policy.nowMs - act.ms) / 60_000)} minute(s) ago`);
+      keep("too-recent", `last git activity ${String(Math.round((policy.nowMs - act.ms) / 60_000))} minute(s) ago`);
     }
   }
 

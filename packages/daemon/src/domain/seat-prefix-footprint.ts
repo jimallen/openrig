@@ -86,15 +86,15 @@ export function estimateSeatPrefixFootprint(input: SeatPrefixFootprintInput): Se
       mcpNote = "deferred by Claude Code tool search (~0 eager prefix; unmeasured)";
     } else if (input.allowlistedMcpToolCount > 0 && input.staticMcpFragmentCount === 0) {
       mcpEstimatedTokens = input.allowlistedMcpToolCount * MCP_TOOL_SCHEMA_HEURISTIC_TOKENS;
-      mcpNote = `heuristic estimate (${input.allowlistedMcpToolCount} allowlisted tool(s) x ${MCP_TOOL_SCHEMA_HEURISTIC_TOKENS}; unmeasured)`;
+      mcpNote = `heuristic estimate (${String(input.allowlistedMcpToolCount)} allowlisted tool(s) x ${String(MCP_TOOL_SCHEMA_HEURISTIC_TOKENS)}; unmeasured)`;
     } else if (input.allowlistedMcpToolCount > 0 && input.staticMcpFragmentCount > 0) {
       mcpEstimatedTokens = null;
       mcpUnbounded = true;
-      mcpNote = `unbounded (${input.allowlistedMcpToolCount} allowlisted tool(s) + ${input.staticMcpFragmentCount} unbounded static fragment(s); tool count unknown without server probe)`;
+      mcpNote = `unbounded (${String(input.allowlistedMcpToolCount)} allowlisted tool(s) + ${String(input.staticMcpFragmentCount)} unbounded static fragment(s); tool count unknown without server probe)`;
     } else {
       mcpEstimatedTokens = null;
       mcpUnbounded = true;
-      mcpNote = `unbounded static fragment(s) (${input.staticMcpFragmentCount}; tool count unknown without server probe)`;
+      mcpNote = `unbounded static fragment(s) (${String(input.staticMcpFragmentCount)}; tool count unknown without server probe)`;
     }
   }
 
@@ -127,7 +127,7 @@ export function auditSeatPrefixFootprints(
       advisories.push({
         kind: "prefix_budget_exceeded",
         logicalId: f.logicalId,
-        message: `${f.logicalId} (${f.runtime}): estimated boot prefix ~${f.totalEstimatedTokens} tokens exceeds soft budget of ${budget} tokens (culture=${f.cultureTokens}, startup=${f.guidanceAndStartupTokens}, skills=${f.skillsMetadataTokens}, mcp=${f.mcpEstimatedTokens === null ? "unbounded" : f.mcpEstimatedTokens}).`,
+        message: `${f.logicalId} (${f.runtime}): estimated boot prefix ~${String(f.totalEstimatedTokens)} tokens exceeds soft budget of ${String(budget)} tokens (culture=${String(f.cultureTokens)}, startup=${String(f.guidanceAndStartupTokens)}, skills=${String(f.skillsMetadataTokens)}, mcp=${String(f.mcpEstimatedTokens === null ? "unbounded" : f.mcpEstimatedTokens)}).`,
         typicalFix: "Trim always-loaded culture/startup guidance, move detail into on-demand skills, or raise --budget if intentional.",
       });
     }

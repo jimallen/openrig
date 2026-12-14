@@ -24,8 +24,7 @@ export interface Topology {
   seats: string[];
 }
 
-export interface ConformanceResult {
-  conforms: boolean;
+interface ConformanceDetails {
   spec: { pods: number; seats: number };
   live: { pods: number; seats: number };
   /** Running but undeclared — what a bundle export would silently DROP. */
@@ -34,15 +33,19 @@ export interface ConformanceResult {
   /** Declared but not running — what a re-instantiation would try to bring up. */
   podsMissingFromLive: string[];
   seatsMissingFromLive: string[];
-  /**
-   * A single actionable line naming the REAL delta, or null when the topologies agree.
-   *
-   * Null-on-conformance is the contract, not an implementation detail. A check that warns every
-   * time trains its reader to skim, and the one export that matters then reads like the ninety-six
-   * before it. Callers may print this whenever it is non-null and print nothing when it is not.
-   */
-  message: string | null;
 }
+
+/**
+ * A single actionable line naming the REAL delta, or null when the topologies agree.
+ *
+ * Null-on-conformance is the contract, not an implementation detail. A check that warns every
+ * time trains its reader to skim, and the one export that matters then reads like the ninety-six
+ * before it. Callers may print this whenever it is non-null and print nothing when it is not.
+ */
+export type ConformanceResult = ConformanceDetails & (
+  | { conforms: true; message: null }
+  | { conforms: false; message: string }
+);
 
 /** Sorted, de-duplicated, blank-free — so ordering never manufactures a delta. */
 function normalize(values: readonly string[]): string[] {
@@ -71,28 +74,25 @@ export function compareSpecToLive(spec: Topology, live: Topology): ConformanceRe
     podsMissingFromLive.length === 0 &&
     seatsMissingFromLive.length === 0;
 
-  const result: ConformanceResult = {
-    conforms,
+  const details: ConformanceDetails = {
     spec: { pods: specPods.length, seats: specSeats.length },
     live: { pods: livePods.length, seats: liveSeats.length },
     podsMissingFromSpec,
     seatsMissingFromSpec,
     podsMissingFromLive,
     seatsMissingFromLive,
-    message: null,
   };
-  if (conforms) return result;
+  if (conforms) return { conforms: true, ...details, message: null };
 
   // Name the actual delta. A generic "topology may differ" is the caution a reader learns to skip.
   const parts = [
-    `spec declares ${result.spec.pods} pods/${result.spec.seats} seats; live rig has ${result.live.pods}/${result.live.seats}`,
+    `spec declares ${String(details.spec.pods)} pods/${String(details.spec.seats)} seats; live rig has ${String(details.live.pods)}/${String(details.live.seats)}`,
   ];
   if (podsMissingFromSpec.length) parts.push(`pods running but ABSENT FROM THE SPEC: ${podsMissingFromSpec.join(", ")}`);
   if (seatsMissingFromSpec.length) parts.push(`seats absent from the spec: ${seatsMissingFromSpec.join(", ")}`);
   if (podsMissingFromLive.length) parts.push(`pods declared but NOT RUNNING: ${podsMissingFromLive.join(", ")}`);
   if (seatsMissingFromLive.length) parts.push(`seats declared but not running: ${seatsMissingFromLive.join(", ")}`);
-  result.message = parts.join("; ");
-  return result;
+  return { conforms: false, ...details, message: parts.join("; ") };
 }
 
 /** Pods and seats as the SPEC declares them. */
@@ -166,5 +166,5 @@ export function topologyFromLiveNodeIds(logicalIds: readonly (string | null | un
 /** The one-line export banner. Null when there is nothing to say. */
 export function bundleExportWarning(result: ConformanceResult): string | null {
   if (result.message === null) return null;
-  return `WARNING: this bundle describes the SPEC, not the live rig — ${result.message}. The bundle will instantiate ${result.spec.pods} pods/${result.spec.seats} seats.`;
+  return `WARNING: this bundle describes the SPEC, not the live rig — ${result.message}. The bundle will instantiate ${String(result.spec.pods)} pods/${String(result.spec.seats)} seats.`;
 }

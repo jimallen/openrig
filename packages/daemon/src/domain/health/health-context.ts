@@ -13,7 +13,10 @@ import { readRegisteredHumanReadiness, type HumanReadinessQuery, type HumanRegis
 
 /** Local evidence files only. Unsupported addresses retain unavailable truth.
  * Reuse the file surface's realpath resolver; callers choose whether to embed bytes. */
-export function readHealthArtifact(files: HealthEvidenceFiles, workspace: string, path: string, maxBytes = 1048576, embed = false): AuthorityReference {
+export function readHealthArtifact(files: HealthEvidenceFiles, workspace: string, path: string, maxBytes = 1048576, embed = false): AuthorityReference & (
+  | { state: "available"; sha256: string }
+  | { state: "unavailable" }
+) {
   try {
     const root = files.realPath(workspace);
     const safety = new PathSafety([{ name: "workspace", canonicalPath: root }], files.resolution, files.protectedPaths);
@@ -86,7 +89,8 @@ export function healthSelectedContext(files: HealthEvidenceFiles, workspace: str
         add(doc.install?.context, path + "#install.context", root);
         if (doc.lifecycle?.profiles !== undefined) {
           const profileName = doc.lifecycle.profile;
-          const profile = typeof profileName === "string" ? doc.lifecycle.profiles[profileName] : undefined;
+          if (typeof profileName !== "string") throw Error("Selected lifecycle profile unavailable");
+          const profile = doc.lifecycle.profiles[profileName];
           if (!profile) throw Error("Selected lifecycle profile unavailable");
           add(profile.workflow?.context_refs, path + "#lifecycle.profiles." + profileName + ".workflow.context_refs", root);
         }

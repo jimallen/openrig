@@ -408,7 +408,7 @@ export function startTranscriptRotation(
 
       // A transcript is the seat's conversation: private to its owner whatever the umask (workspaces-o9o.36).
       files.makeFolder(path.dirname(outputPath), 0o700);
-      const tmpPath = `${outputPath}.tmp.${process.pid}`;
+      const tmpPath = `${outputPath}.tmp.${String(process.pid)}`;
       files.write(tmpPath, payload, 0o600);
       files.rename(tmpPath, outputPath);
       // Persistence succeeded — only NOW is the tick healthy, so record liveness.

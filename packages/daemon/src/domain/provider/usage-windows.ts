@@ -72,7 +72,7 @@ export function usageFreshness(observedAt: string, now: string, failedAfter: { a
   if (superseded) return { freshness: "stale", freshnessReason: "a later read exists" };
   if (failedAfter) return { freshness: "stale", freshnessReason: `refresh failed at ${failedAfter.at}; this reading is older` };
   if (nowMs - observedMs > USAGE_FRESH_FOR_MS) {
-    return { freshness: "stale", freshnessReason: `observed ${Math.round((nowMs - observedMs) / 60_000)} min ago (fresh for 15 min)` };
+    return { freshness: "stale", freshnessReason: `observed ${String(Math.round((nowMs - observedMs) / 60_000))} min ago (fresh for 15 min)` };
   }
   return { freshness: "fresh" };
 }
@@ -83,12 +83,12 @@ export function usageLevel(window: UsageReadWindow, limitEvidence: string | null
   if (window.usedPercent === null) return { level: "unknown", levelReason: "no usage reported for this window" };
   const resetMs = window.resetsAt === null ? NaN : Date.parse(window.resetsAt);
   const nowMs = Date.parse(now);
-  if (Number.isFinite(resetMs) && Number.isFinite(nowMs) && nowMs >= resetMs) {
+  if (window.resetsAt !== null && Number.isFinite(resetMs) && Number.isFinite(nowMs) && nowMs >= resetMs) {
     return { level: "unknown", levelReason: `reset passed at ${window.resetsAt}; a new reading is needed` };
   }
   if (window.usedPercent >= 100) return { level: "exhausted", levelReason: "at the limit" };
   if (limitEvidence !== null) return { level: "exhausted", levelReason: `provider limit evidence: ${limitEvidence}` };
-  if (window.usedPercent >= NEARING_THRESHOLD_PERCENT) return { level: "nearing", levelReason: `${NEARING_THRESHOLD_PERCENT}% or more used` };
+  if (window.usedPercent >= NEARING_THRESHOLD_PERCENT) return { level: "nearing", levelReason: `${String(NEARING_THRESHOLD_PERCENT)}% or more used` };
   return { level: "ok" };
 }
 
@@ -177,7 +177,7 @@ export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity
         lastRefresh: this.lastRefresh,
         currentAvailability: "unknown",
         unavailableReason: failure
-          ? `refresh failed at ${failure.at}: ${failure.reason}; no earlier reading since the daemon started at ${this.startedAt}`
+          ? `refresh failed at ${failure.at}: ${failure.reason ?? "(unavailable)"}; no earlier reading since the daemon started at ${this.startedAt}`
           : `no reading since the daemon started at ${this.startedAt}; refresh with rig provider status --refresh`,
       }];
     }

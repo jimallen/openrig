@@ -98,7 +98,7 @@ export function parsePsProcessTable(stdout: string): { ok: true; nodes: Map<numb
   if (lines.length === 0) return { ok: false, reason: "ps process table is empty" };
   for (const [i, line] of lines.entries()) {
     const m = /^\s*(\d+)\s+(\d+)\s+(0|-?[1-9]\d*)\s+(\S+)(?:\s+(.*?))?\s*$/.exec(line);
-    if (!m) return { ok: false, reason: `ps process table line ${i + 1} is malformed` };
+    if (!m) return { ok: false, reason: `ps process table line ${String(i + 1)} is malformed` };
     const pid = Number(m[1]);
     const ppid = Number(m[2]);
     const uid = Number(m[3]);
@@ -106,9 +106,9 @@ export function parsePsProcessTable(stdout: string): { ok: true; nodes: Map<numb
     const rawComm = (m[5] ?? "").trim();
     const command = rawComm ? posixBasename(rawComm) : "";
     if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(ppid) || ppid < 0 || !Number.isSafeInteger(uid)) {
-      return { ok: false, reason: `ps process table line ${i + 1} has invalid fields` };
+      return { ok: false, reason: `ps process table line ${String(i + 1)} has invalid fields` };
     }
-    if (nodes.has(pid)) return { ok: false, reason: `ps process table line ${i + 1}: pid ${pid} listed twice` };
+    if (nodes.has(pid)) return { ok: false, reason: `ps process table line ${String(i + 1)}: pid ${String(pid)} listed twice` };
     nodes.set(pid, { pid, ppid, uid, state, command });
   }
   return { ok: true, nodes };
@@ -145,15 +145,15 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
     return { kind: "unclassified", reason: `the cwd read failed with ${input.cause.detail}, which is neither a permission denial nor a missing cwd` };
   }
   if (input.openrigRootPids.has(input.pid)) {
-    return { kind: "unclassified", reason: `pid ${input.pid} is in OpenRig seat/daemon root registry` };
+    return { kind: "unclassified", reason: `pid ${String(input.pid)} is in OpenRig seat/daemon root registry` };
   }
   if (input.cause.kind === "no_cwd_reported") {
     const target = input.readNode(input.pid);
     if (input.snapshotProvesUidPresent === true && target === null) {
-      return { kind: "exited_process", reason: `pid ${input.pid} is no longer present in ps snapshot` };
+      return { kind: "exited_process", reason: `pid ${String(input.pid)} is no longer present in ps snapshot` };
     }
-    if (target && target.pid === input.pid && target.uid === input.currentUid && isZombieProcessState(target.state)) {
-      return { kind: "exited_zombie_process", reason: `pid ${input.pid} (${target.command || "<empty>"}) is an exited zombie (state ${target.state}) with no cwd` };
+    if (target && target.pid === input.pid && target.uid === input.currentUid && typeof target.state === "string" && isZombieProcessState(target.state)) {
+      return { kind: "exited_zombie_process", reason: `pid ${String(input.pid)} (${target.command || "<empty>"}) is an exited zombie (state ${target.state}) with no cwd` };
     }
     if (
       input.ownProbePids?.has(input.pid)
@@ -162,7 +162,7 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
       && target.uid === input.currentUid
       && OWN_PROBE_COMMANDS.has(target.command)
     ) {
-      return { kind: "own_probe_process", reason: `pid ${input.pid} (${target.command}) is an active OpenRig sweep probe child` };
+      return { kind: "own_probe_process", reason: `pid ${String(input.pid)} (${target.command}) is an active OpenRig sweep probe child` };
     }
   }
   const visited: Set<number> = new Set();
@@ -171,32 +171,32 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
 
   for (let depth = 0; depth < MAX_ANCESTRY_DEPTH; depth++) {
     if (visited.has(curPid)) {
-      return { kind: "unclassified", reason: `cyclic process ancestry at pid ${curPid}` };
+      return { kind: "unclassified", reason: `cyclic process ancestry at pid ${String(curPid)}` };
     }
     visited.add(curPid);
 
     if (input.openrigRootPids.has(curPid)) {
-      return { kind: "unclassified", reason: `pid ${curPid} is in OpenRig seat/daemon root registry` };
+      return { kind: "unclassified", reason: `pid ${String(curPid)} is in OpenRig seat/daemon root registry` };
     }
 
     const node = input.readNode(curPid);
     if (!node || node.pid !== curPid) {
-      return { kind: "unclassified", reason: `ancestry unreadable at pid ${curPid}` };
+      return { kind: "unclassified", reason: `ancestry unreadable at pid ${String(curPid)}` };
     }
     if (leafCommand === null) leafCommand = node.command;
 
     if (node.uid === input.currentUid && !KNOWN_NON_SEAT_SYSTEM_COMMANDS.has(node.command)) {
-      return { kind: "unclassified", reason: `same-uid ancestor ${node.pid} (${node.command}) is not a known non-seat system daemon` };
+      return { kind: "unclassified", reason: `same-uid ancestor ${String(node.pid)} (${node.command}) is not a known non-seat system daemon` };
     }
 
     if (node.pid === 1) {
-      return { kind: "unrelated_system_process", reason: `pid ${input.pid} (${leafCommand}) has unbroken non-OpenRig system-daemon ancestry to pid 1` };
+      return { kind: "unrelated_system_process", reason: `pid ${String(input.pid)} (${leafCommand}) has unbroken non-OpenRig system-daemon ancestry to pid 1` };
     }
     if (node.ppid <= 0) {
-      return { kind: "unclassified", reason: `ancestry ended at pid ${node.pid} without reaching pid 1` };
+      return { kind: "unclassified", reason: `ancestry ended at pid ${String(node.pid)} without reaching pid 1` };
     }
     curPid = node.ppid;
   }
 
-  return { kind: "unclassified", reason: `ancestry exceeded depth ${MAX_ANCESTRY_DEPTH}` };
+  return { kind: "unclassified", reason: `ancestry exceeded depth ${String(MAX_ANCESTRY_DEPTH)}` };
 }

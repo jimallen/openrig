@@ -100,7 +100,7 @@ function project(q: RepoQueueItem, transition: QueueTransition, entities: readon
     summary: q.summary ?? null,
     body: q.body ?? null,
     evidenceRef: q.evidenceRef ?? null,
-    notificationKey: `${q.qitemId}:${transition.transitionId}`,
+    notificationKey: `${q.qitemId}:${String(transition.transitionId)}`,
     ownerNotificationKind: transition.ownerNotificationKind,
     ownerNotificationLevel: transition.ownerNotificationLevel,
   };
@@ -124,9 +124,9 @@ export async function seedBacklogAsHistory(opts: {
   const seeded = opts.seen.seed(toSeed, "seeded-at-enable");
   const retained = (opts.buffer?.pending() ?? []).filter((d) => d.op === "post_message").length;
   const retainedNote = retained > 0
-    ? ` ${retained} earlier undelivered post(s) wait in the replay buffer: an alert whose row has since closed is dropped; the rest post (open rows' alerts, decision-resolved notices, digests).`
+    ? ` ${String(retained)} earlier undelivered post(s) wait in the replay buffer: an alert whose row has since closed is dropped; the rest post (open rows' alerts, decision-resolved notices, digests).`
     : "";
-  const onlineStatus = `slack outbound ENABLED at enable-time: ${seeded} pre-existing alert(s) seeded as history (not reposted); only alerts created after this point will deliver.${retainedNote}`;
+  const onlineStatus = `slack outbound ENABLED at enable-time: ${String(seeded)} pre-existing alert(s) seeded as history (not reposted); only alerts created after this point will deliver.${retainedNote}`;
   opts.log?.(onlineStatus);
   return { seeded, onlineStatus };
 }
@@ -168,7 +168,7 @@ export function makeQueuePorts(
         const projected = ids.flatMap((qitemId) => {
           const transition = queueRepo.transitionLog.latestOwnerNotificationForQitem(qitemId);
           if (!transition) return [];
-          const notificationKey = `${qitemId}:${transition.transitionId}`;
+          const notificationKey = `${qitemId}:${String(transition.transitionId)}`;
           if (queueRepo.transitionLog.hasOwnerNotificationReceipt(qitemId, notificationKey)) return [];
           const row = queueRepo.getById(qitemId);
           if (!row) return [];

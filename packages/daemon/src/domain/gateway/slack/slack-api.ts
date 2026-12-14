@@ -26,15 +26,14 @@ export interface SlackTransport {
 }
 const DEFAULT_TIMEOUT_MS = 15000;
 
-export interface HttpResult {
-  ok: boolean; // transport+status ok (2xx)
-  status: number;
-  error?: string;
-}
+/** A transport or status failure always carries the reason recorded by its producer. */
+export type HttpResult =
+  | { ok: true; status: number; error?: undefined }
+  | { ok: false; status: number; error: string };
 
 async function withTimeout<T>(timeoutMs: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(new Error(`timeout after ${timeoutMs}ms`)), timeoutMs);
+  const timer = setTimeout(() => ctrl.abort(new Error(`timeout after ${String(timeoutMs)}ms`)), timeoutMs);
   try {
     return await run(ctrl.signal);
   } finally {
@@ -61,7 +60,7 @@ export async function postWebhook(
     return await withTimeout(timeoutMs, async (signal) => {
       const res = await transport.webhook(url, payload, signal);
       if (!res.ok) {
-        return { ok: false, status: res.status, error: `slack ${res.status}: ${res.errorBody.slice(0, 160)}` };
+        return { ok: false, status: res.status, error: `slack ${String(res.status)}: ${res.errorBody.slice(0, 160)}` };
       }
       return { ok: true, status: res.status };
     });
@@ -143,9 +142,9 @@ export async function downloadPrivateFile(
   try {
     return await withTimeout(timeoutMs, async (signal) => {
       const res = await transport.privateFile(url, token, maxBytes, signal);
-      if (res.kind === "http") return { ok: false as const, error: `http ${res.status}` };
+      if (res.kind === "http") return { ok: false as const, error: `http ${String(res.status)}` };
       if (res.kind === "html") return { ok: false as const, error: "auth failure (Slack served an HTML page instead of the file)" };
-      if (res.kind === "too_large") return { ok: false as const, error: `exceeds size bound (${res.length} > ${maxBytes})` };
+      if (res.kind === "too_large") return { ok: false as const, error: `exceeds size bound (${String(res.length)} > ${String(maxBytes)})` };
       return { ok: true as const, bytes: res.bytes };
     });
   } catch (e) {
@@ -228,7 +227,7 @@ export async function uploadBytesExternal(
   try {
     return await withTimeout(timeoutMs, async (signal) => {
       const res = await transport.upload(uploadUrl, bytes, signal);
-      if (!res.ok) return { ok: false, status: res.status, error: `upload ${res.status}` };
+      if (!res.ok) return { ok: false, status: res.status, error: `upload ${String(res.status)}` };
       return { ok: true, status: res.status };
     });
   } catch (e) {
@@ -261,10 +260,15 @@ export async function fetchRecentMessageTexts(
   limit = 100,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   reconcileMarker?: string,
-): Promise<{ ok: boolean; texts: string[]; messages: { text: string; ts: string }[]; error?: string | undefined; incomplete?: string }> {
+): Promise<
+  | { ok: true; texts: string[]; messages: { text: string; ts: string }[]; error?: undefined; incomplete?: string }
+  | { ok: false; texts: string[]; messages: { text: string; ts: string }[]; error: string }
+> {
   const method = threadTs ? "conversations.replies" : "conversations.history";
   const messages: { text: string; ts: string }[] = [];
-  const result = (ok: boolean, error?: string) => ({ ok, texts: messages.map((m) => m.text), messages, error });
+  function result(ok: true): { ok: true; texts: string[]; messages: { text: string; ts: string }[]; error: undefined };
+  function result(ok: false, error: string): { ok: false; texts: string[]; messages: { text: string; ts: string }[]; error: string };
+  function result(ok: boolean, error?: string) { return { ok, texts: messages.map((m) => m.text), messages, error }; }
   const deadline = performance.now() + timeoutMs;
   const cursors: Set<string> = new Set();
   let cursor: string | undefined;

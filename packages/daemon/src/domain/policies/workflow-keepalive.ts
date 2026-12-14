@@ -281,7 +281,7 @@ function buildStuckNudgeMessage(input: {
 }): string {
   const e = input.evidence;
   return [
-    `Workflow deadline: ${e.instanceId}, packet ${e.packetId}, owner ${e.ownerSession}; ${Math.floor(e.overdueBySeconds / 60)}m overdue (${e.anchor} at ${e.anchorAt}).`,
+    `Workflow deadline: ${e.instanceId}, packet ${e.packetId}, owner ${e.ownerSession}; ${String(Math.floor(e.overdueBySeconds / 60))}m overdue (${e.anchor} at ${e.anchorAt}).`,
     `Packet age does not establish idle. Inspect: ${setOff(`rig workflow show ${shellWord(e.instanceId)}`)}. Full packet: ${setOff(`rig queue show ${shellWord(e.packetId)} --full`)}.`,
   ].join("\n");
 }

@@ -13,7 +13,9 @@ export class SqliteAttentionBoard implements ComposedAttentionBoard {
   }
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
   activeRigIds(): string[] {
-    return (this.db.prepare(`SELECT id FROM rigs WHERE ${archiveWhereClause("archived_at")}`).all() as { id: string }[]).map((row) => row.id);
+    const active = archiveWhereClause("archived_at");
+    if (active === null) throw new Error("Active rig filter is unavailable");
+    return (this.db.prepare(`SELECT id FROM rigs WHERE ${active}`).all() as { id: string }[]).map((row) => row.id);
   }
   recentBoundWorkflowIds(): string[] {
     return (this.db.prepare("SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL ORDER BY created_at DESC LIMIT 201").all() as { instance_id: string }[]).map((row) => row.instance_id);

@@ -89,6 +89,8 @@ describe("#899 reactions on an ask", () => {
     expect(row.summary).toBe("Founder via Slack: reacted :white_check_mark: to qitem-ask-1");
     expect(row.body).toContain("founder@humans reacted :white_check_mark: to your ask qitem-ask-1");
     expect(row.body).toContain("doesn't answer or close the ask");
+    expect(row.body).toContain("Source: slack channel=C1 user=U1 message_ts=400.0 event_ts=401.0");
+    expect(h.logs).toContain("reaction :white_check_mark: on qitem-ask-1 -> asker@rig");
     // The seat decides what the reaction means; nothing resolves the ask for it.
     expect(h.resolved).toEqual([]);
   });
@@ -142,6 +144,8 @@ describe("#899 reactions on an ask", () => {
   it("survive a failed route lookup: dead-lettered, then landed once by the retry", async () => {
     const h = harness({ failLookups: 1 });
     expect(await deliver(h, reaction())).toEqual({ status: "dead-lettered", reason: "route_failed" });
+    expect(h.logs).toContain("reaction route lookup failed for ts=400.0: database is locked");
+    expect(h.logs).toContain("dead-lettered reaction on ts=400.0 (attempt 1)");
     expect(h.rows).toEqual([]);
     expect(h.deadLetter.readAll()).toHaveLength(1);
     expect(await h.router.retryDeadLetters()).toEqual({ retried: 1, landed: 1 });
@@ -149,9 +153,54 @@ describe("#899 reactions on an ask", () => {
     expect(h.rows[0]).toMatchObject({ destination: "asker@rig" });
   });
 
+  it("names a missing message timestamp when a malformed reaction is ignored or dead-lettered", async () => {
+    const ignored = harness();
+    expect(await ignored.router.routeReaction({ type: "reaction_added" })).toMatchObject({ status: "ignored", reason: "not-an-ask" });
+    expect(ignored.logs).toContain("reaction ignored: ts=(unavailable) is not an ask's message");
+    expect(ignored.rows).toEqual([]);
+
+    const fs = memFs();
+    const logs: string[] = [];
+    const deadLetter: DeadLetterStore<SlackEvent> = new DeadLetterStore("/dead-missing", fs, clock);
+    const failing = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
+      queue: { createQitem: () => { throw new Error("must not create a row"); } },
+      seen: new SeenStore("/seen-missing", fs, clock), deadLetter, destination: "operator-agent@kernel",
+      resolveSender: () => ({ admitted: true, source: "founder@humans" }),
+      resolveRoute: () => { throw new Error("route unavailable"); },
+      log: (message: string) => { logs.push(message); },
+    }));
+    expect(await failing.routeReaction({ type: "reaction_added" })).toMatchObject({ status: "dead-lettered", reason: "route_failed" });
+    expect(logs).toContain("reaction route lookup failed for ts=(unavailable): route unavailable");
+    expect(logs).toContain("dead-lettered reaction on ts=(unavailable) (attempt 1)");
+    expect(deadLetter.readAll()).toHaveLength(1);
+  });
+
   it("from an unregistered person are refused", async () => {
     const h = harness({ admitted: false });
     expect(await deliver(h, reaction())).toEqual({ status: "refused", reason: "unregistered" });
+    expect(h.rows).toEqual([]);
+  });
+
+  it("names absent senders in message, reaction and click refusals", async () => {
+    const h = harness({ admitted: false });
+    expect(await h.router.route({ type: "message", ts: "100.1", text: "hello" })).toMatchObject({ disposition: "refused", reason: "unregistered" });
+    expect(await h.router.routeReaction({ type: "reaction_added" })).toMatchObject({ status: "refused", reason: "unregistered" });
+    expect(await h.router.routeAction({ type: "block_actions", actions: [{ block_id: "or-q:choice", action_id: "or-opt:yes" }] }))
+      .toMatchObject({ status: "refused", reason: "unregistered" });
+    expect(h.logs).toContain("inbound REFUSED — unregistered sender (unavailable) (ts=100.1): not registered");
+    expect(h.logs).toContain("reaction REFUSED — unregistered sender (unavailable): not registered");
+    expect(h.logs).toContain("click REFUSED — unregistered sender (unavailable): not registered");
+    expect(h.rows).toEqual([]);
+  });
+
+  it("preserves known sender text in message, reaction and click refusals", async () => {
+    const h = harness({ admitted: false });
+    await h.router.route({ type: "message", user: "U1", ts: "100.2", text: "hello" });
+    await h.router.routeReaction(reaction());
+    await h.router.routeAction({ type: "block_actions", user: { id: "U1" }, actions: [{ block_id: "or-q:choice", action_id: "or-opt:yes" }] });
+    expect(h.logs).toContain("inbound REFUSED — unregistered sender U1 (ts=100.2): not registered");
+    expect(h.logs).toContain("reaction REFUSED — unregistered sender U1: not registered");
+    expect(h.logs).toContain("click REFUSED — unregistered sender U1: not registered");
     expect(h.rows).toEqual([]);
   });
 

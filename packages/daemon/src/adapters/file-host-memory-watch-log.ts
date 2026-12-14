@@ -82,7 +82,7 @@ function tightenExistingRegularFile(filePath: string): void {
 
 function tightenExistingBackups(logPath: string, maxBackups: number): void {
   for (let i = 1; i <= maxBackups; i += 1) {
-    tightenExistingRegularFile(`${logPath}.${i}`);
+    tightenExistingRegularFile(`${logPath}.${String(i)}`);
   }
 }
 
@@ -141,8 +141,8 @@ export function fileHostMemoryWatchLog(openrigHome: string, opts: RotatingJsonlL
 function rotateLogFiles(logPath: string, maxBackups: number): void {
   if (maxBackups <= 0) return;
   for (let i = maxBackups - 1; i >= 1; i -= 1) {
-    const src = `${logPath}.${i}`;
-    const dst = `${logPath}.${i + 1}`;
+    const src = `${logPath}.${String(i)}`;
+    const dst = `${logPath}.${String(i + 1)}`;
     if (existsSync(src)) renameSync(src, dst);
   }
   if (existsSync(logPath)) {
@@ -216,7 +216,7 @@ export function fileHostMemoryAlertLedger(openrigHome: string): HostMemoryAlertL
     },
     write(state: HostMemoryAlertState): void {
       ensureOwnerOnlyDir(dir);
-      const temp = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+      const temp = `${target}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;
       const fd = openSync(
         temp,
         constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,

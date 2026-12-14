@@ -9,12 +9,13 @@ import type { RigEventLog } from "./rig-event-log.js";
 
 export type SeatHandoverSourceMode = "fresh" | "rebuild" | "fork" | "discovered";
 
-export interface SeatHandoverSource {
-  mode: SeatHandoverSourceMode;
-  ref: string | null;
+export type SeatHandoverSource = {
   raw: string;
   defaulted: boolean;
-}
+} & (
+  | { mode: "fresh" | "rebuild"; ref: null }
+  | { mode: "fork" | "discovered"; ref: string }
+);
 
 export interface SeatHandoverStep {
   id: string;

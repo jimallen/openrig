@@ -8,7 +8,7 @@ export const MAX_RECAP_ARCHIVE_ATTEMPTS = 1000;
 /** No archive name was available within the publication's collision limit. */
 export class RecapArchiveCollisionError extends Error {
   constructor(seatDir: string) {
-    super(`Could not archive the current recap in ${seatDir}: ${MAX_RECAP_ARCHIVE_ATTEMPTS} archive names collided.`);
+    super(`Could not archive the current recap in ${seatDir}: ${String(MAX_RECAP_ARCHIVE_ATTEMPTS)} archive names collided.`);
     this.name = "RecapArchiveCollisionError";
   }
 }

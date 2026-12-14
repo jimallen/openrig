@@ -202,6 +202,8 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
   });
 
   it("lookup failure says unavailable, with the reason, and keeps the estimate; ordinary work continues", async () => {
+    const missingStatus: GenerationReply = { status: 404, body: null };
+    Reflect.set(missingStatus, "status", null);
     const cases: [string, (id: string, n: number) => GenerationReply, string][] = [
       ["never found", () => ({ status: 404, body: null }), `not available after ${OPENROUTER_CHARGE_MAX_ATTEMPTS} lookups (last: HTTP 404)`],
       ["refused", () => ({ status: 401, body: null }), "the generating key can't read this generation (HTTP 401)"],
@@ -209,6 +211,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
       ["not JSON", () => ({ status: 200, body: null }), "malformed reply"],
       ["another generation", () => generation("gen-other", 0.5), "the reply names a different generation"],
       ["network down", () => ({ error: "network" }), `not available after ${OPENROUTER_CHARGE_MAX_ATTEMPTS} lookups (last: network)`],
+      ["missing status", () => missingStatus, `not available after ${OPENROUTER_CHARGE_MAX_ATTEMPTS} lookups (last: HTTP status not reported)`],
     ];
     for (const [, replies, reason] of cases) {
       const p = pipeline({ replies });

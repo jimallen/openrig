@@ -129,7 +129,7 @@ export function judgeSeatShell(outcome: SeatShellOutcome): HostReadinessRow {
     return {
       name,
       status: "fail",
-      message: `A login shell started the way a seat's is (${outcome.shell || "unknown shell"}) did not run a typed command within ${Math.round(outcome.waitedMs / 1000)} s. Something in the login profile waits for input before the prompt, and a seat's launch typed into it would be swallowed.`,
+      message: `A login shell started the way a seat's is (${outcome.shell || "unknown shell"}) did not run a typed command within ${String(Math.round(outcome.waitedMs / 1000))} s. Something in the login profile waits for input before the prompt, and a seat's launch typed into it would be swallowed.`,
       reason: outcome.paneTail ? `The probe terminal showed (secrets redacted):\n${outcome.paneTail}` : "The probe terminal showed nothing.",
       fix: SEAT_SHELL_FIX,
     };
@@ -252,12 +252,12 @@ export function judgeSpecRoots(trust: SpecRootsTrust, io: PathJudgeIo): HostRead
     return {
       name,
       status: "fail",
-      message: `${problems.length} of the ${roots.length} spec folders is not protected, so a launch refuses a spec source under it (startup_source_untrusted).`,
+      message: `${String(problems.length)} of the ${String(roots.length)} spec folders is not protected, so a launch refuses a spec source under it (startup_source_untrusted).`,
       reason: problems.join("\n"),
       fix: [...rules].map((rule) => SPEC_FOLDER_FIX[rule]).join(" ") + " Then run `rig doctor` again.",
     };
   }
-  return { name, status: "pass", message: `${present} of the ${roots.length} spec folders exist, and none is writable by group or others.` };
+  return { name, status: "pass", message: `${String(present)} of the ${String(roots.length)} spec folders exist, and none is writable by group or others.` };
 }
 
 /**
@@ -433,7 +433,7 @@ export class HostReadinessService {
     const outcome = await this.probeSeatShell();
     if (outcome.kind === "ran") return outcome.facts.path;
     throw new Error(outcome.kind === "did_not_run"
-      ? `a login shell started the way a seat's is did not run a typed command within ${Math.round(outcome.waitedMs / 1000)} s (see rig doctor)`
+      ? `a login shell started the way a seat's is did not run a typed command within ${String(Math.round(outcome.waitedMs / 1000))} s (see rig doctor)`
       : outcome.reason);
   }
 

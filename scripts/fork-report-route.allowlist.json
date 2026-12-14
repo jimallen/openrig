@@ -861,7 +861,7 @@
  },
  {
   "file": "packages/daemon/src/domain/policies/edge-artifact-required.ts",
-  "sentence": "`Artifact edge repair needed: ${label} has ${missing.length} upstream artifact(s) with no matching downstream artifact.\\n${list}${suffix}\\n\\n` +",
+  "sentence": "`Artifact edge repair needed: ${label} has ${String(missing.length)} upstream artifact(s) with no matching downstream artifact.\\n${list}${suffix}\\n\\n` +",
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
  },
  {

@@ -524,7 +524,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const atShell = SHELL_COMMANDS.has(paneCommand);
     const state = this.readRunnerState(binding.tmuxSession);
     if (state?.exited) {
-      return { ready: false, reason: `${this.runtime}-runner exited (code ${state.exited.code ?? "unknown"})`, code: "runner_exited" };
+      const code: unknown = state.exited.code;
+      return { ready: false, reason: `${this.runtime}-runner exited (code ${typeof code === "number" ? String(code) : "unknown"})`, code: "runner_exited" };
     }
     if (state?.ready) {
       // OF-129: the same alive window as sendReadiness. A ready sidecar whose alive tick stopped was
@@ -532,7 +533,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       // READY line is still in scrollback, so neither makes the seat ready. A sidecar with no `aliveAt` is an older runner
       // and is believed as before (piSidecarAlive).
       if (!piSidecarAlive(state, this.now().getTime())) {
-        return { ready: false, reason: `${this.runtime}-runner sidecar has had no alive tick for over ${PI_SIDECAR_ALIVE_WINDOW_MS / 1000} s (the runner is gone or hung)`, code: "runner_stale" };
+        return { ready: false, reason: `${this.runtime}-runner sidecar has had no alive tick for over ${String(PI_SIDECAR_ALIVE_WINDOW_MS / 1000)} s (the runner is gone or hung)`, code: "runner_stale" };
       }
       if (atShell) {
         return { ready: false, reason: `${this.runtime}-runner sidecar says ready but the pane is back at a shell (runner process gone)`, code: "runner_exited" };

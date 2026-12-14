@@ -406,7 +406,7 @@ export class SqliteSessionRecords implements SessionRecords {
     const { kind = "adopt", reservedGeneration, origin = "claimed", launchedClaudeHome, launchedCodeMode } = opts;
     if (!validateClaimedSessionName(sessionName)) {
       throw new Error(
-        `Invalid claimed session name "${sessionName.slice(0, 40).replace(/[^\x20-\x7e]/g, "?")}${sessionName.length > 40 ? "..." : ""}": allowed characters are a-z, A-Z, 0-9, -, _, ., @, at most ${MAX_CLAIMED_SESSION_NAME_LENGTH} of them`,
+        `Invalid claimed session name "${sessionName.slice(0, 40).replace(/[^\x20-\x7e]/g, "?")}${sessionName.length > 40 ? "..." : ""}": allowed characters are a-z, A-Z, 0-9, -, _, ., @, at most ${String(MAX_CLAIMED_SESSION_NAME_LENGTH)} of them`,
       );
     }
     const id = ulid();

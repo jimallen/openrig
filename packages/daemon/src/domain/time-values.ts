@@ -70,7 +70,7 @@ export function sqliteUtcOf(instant: Instant): string {
 export function mintBootEpoch(text: string, where?: string): BootEpoch {
   if (typeof text !== "string" || text.trim() === "") throw new InvalidTimeValueError("boot-epoch", text, "blank", where);
   if (text !== text.trim()) throw new InvalidTimeValueError("boot-epoch", text, "surrounded by whitespace", where);
-  if (new TextEncoder().encode(text).length > MAX_BOOT_EPOCH_BYTES) throw new InvalidTimeValueError("boot-epoch", text, `longer than ${MAX_BOOT_EPOCH_BYTES} bytes`, where);
+  if (new TextEncoder().encode(text).length > MAX_BOOT_EPOCH_BYTES) throw new InvalidTimeValueError("boot-epoch", text, `longer than ${String(MAX_BOOT_EPOCH_BYTES)} bytes`, where);
   return text as BootEpoch;
 }
 
@@ -78,7 +78,7 @@ export function mintBootEpoch(text: string, where?: string): BootEpoch {
 export function mintEvidenceEpoch(text: string, where?: string): EvidenceEpoch {
   if (typeof text !== "string" || text.trim() === "") throw new InvalidTimeValueError("evidence-epoch", text, "blank", where);
   if (text !== text.trim()) throw new InvalidTimeValueError("evidence-epoch", text, "surrounded by whitespace", where);
-  if (new TextEncoder().encode(text).length > MAX_EVIDENCE_EPOCH_BYTES) throw new InvalidTimeValueError("evidence-epoch", text, `longer than ${MAX_EVIDENCE_EPOCH_BYTES} bytes`, where);
+  if (new TextEncoder().encode(text).length > MAX_EVIDENCE_EPOCH_BYTES) throw new InvalidTimeValueError("evidence-epoch", text, `longer than ${String(MAX_EVIDENCE_EPOCH_BYTES)} bytes`, where);
   return text as EvidenceEpoch;
 }
 

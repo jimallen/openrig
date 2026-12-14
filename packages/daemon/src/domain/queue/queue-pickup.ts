@@ -176,8 +176,8 @@ export function derivePickup(facts: PickupFacts, settings: SettingsReader = DEFA
     anchorMs: window.anchorMs,
     ageMinutes: minutes,
     evidence: facts.lastMeaningfulAt === undefined
-      ? `claimed ${minutes} min ago (since claim at ${facts.claimedAt}; threshold ${window.effectiveThresholdMinutes} min), zero substantive transitions since`
-      : `no meaningful queue change for ${minutes} min (since ${window.anchorKind} at ${window.anchorText}; threshold ${window.effectiveThresholdMinutes} min); owner activity ${facts.activity ?? "unknown"} (queue age does not prove idle)`,
+      ? `claimed ${String(minutes)} min ago (since claim at ${facts.claimedAt}; threshold ${String(window.effectiveThresholdMinutes)} min), zero substantive transitions since`
+      : `no meaningful queue change for ${String(minutes)} min (since ${window.anchorKind} at ${window.anchorText}; threshold ${String(window.effectiveThresholdMinutes)} min); owner activity ${facts.activity ?? "unknown"} (queue age does not prove idle)`,
   };
 }
 

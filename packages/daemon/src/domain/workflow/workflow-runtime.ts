@@ -300,7 +300,7 @@ export class WorkflowRuntime {
       exceptionConfigurationSource(compiled.sources.find(s => s.kind === "mission")!.path, compiled.graphSource)) } : {}) };
   }
 
-  private readExceptionReadiness(spec: WorkflowSpec, source: string, boundRig?: string | null, instanceId?: string) {
+  private readExceptionReadiness(spec: WorkflowSpec, source: string | null, boundRig?: string | null, instanceId?: string) {
     return inspectExceptionReadiness({ rigDirectory: this.rigDirectory, inventory: this.inventory, spec, source, boundRig, instanceId,
       hostDefault: () => this.exceptionDial?.hostDefault() ?? null, humanFallbackSeat: this.exceptionDial?.humanFallbackSeat });
   }
@@ -536,7 +536,7 @@ export class WorkflowRuntime {
     if (!validation.ok) {
       throw new WorkflowProjectorError(
         "spec_invalid",
-        `cannot instantiate: spec ${specRow.name}@${specRow.version} has ${validation.issues.filter((i) => i.severity === "error").length} validation error(s); run validate to inspect`,
+        `cannot instantiate: spec ${specRow.name}@${specRow.version} has ${String(validation.issues.filter((i) => i.severity === "error").length)} validation error(s); run validate to inspect`,
         { specPath: input.specPath, issues: validation.issues },
       );
     }
@@ -1262,7 +1262,7 @@ export class WorkflowRuntime {
               `workflow: ${instance.workflowName} v${instance.workflowVersion}\n` +
               `instance: ${instance.instanceId}\n` +
               `step: ${step.id} (role ${step.actor_role}) — re-driven from the recorded failure; completed steps are NOT re-run\n` +
-              `resumed by: ${input.actorSession} (redrive #${nextResumeCount})\n` +
+              `resumed by: ${input.actorSession} (redrive #${String(nextResumeCount)})\n` +
               (input.decision ? `decision: ${input.decision}\n` : "") +
               `history: rig workflow trace ${instance.instanceId}`,
             instanceId: instance.instanceId,
@@ -1378,7 +1378,7 @@ export class WorkflowRuntime {
     }
     const unresolved = all.filter((occurrence) => occurrence.status === "unresolved");
     if (!input.occurrenceId && unresolved.length !== 1) {
-      throw new WorkflowProjectorError("failure_occurrence_required", `instance ${input.instanceId} has ${unresolved.length} unresolved failure occurrences; --occurrence is required`, { instanceId: input.instanceId, candidates: unresolved });
+      throw new WorkflowProjectorError("failure_occurrence_required", `instance ${input.instanceId} has ${String(unresolved.length)} unresolved failure occurrences; --occurrence is required`, { instanceId: input.instanceId, candidates: unresolved });
     }
     const occurrence = input.occurrenceId ? selected : unresolved[0];
     if (!occurrence || occurrence.status !== "unresolved") {
@@ -1538,7 +1538,7 @@ export class WorkflowRuntime {
           });
           throw new WorkflowProjectorError(
             "frontier_packet_required",
-            `instance ${instance.instanceId} has ${instance.currentFrontier.length} live packets; --packet is required`,
+            `instance ${instance.instanceId} has ${String(instance.currentFrontier.length)} live packets; --packet is required`,
             { instanceId: instance.instanceId, candidates },
           );
         }
@@ -1585,14 +1585,15 @@ export class WorkflowRuntime {
       // workspaces-h5yos.5: a packet parked on a human-class session re-parks on the same human, so the successor carries what
       // the human needs (the h5yos.3 rule). A packet parked before h5yos.3 may carry neither; its own summary wins, else the
       // actor's reason names what is asked; with neither the re-route refuses here, before any write.
-      const parkedOnHuman = oldPacket.state === "blocked" && typeof oldPacket.blockedOn === "string" && isHumanSeatSessionRef(oldPacket.blockedOn);
-      const humanPark = parkedOnHuman
+      const humanBlocker = oldPacket.state === "blocked" && typeof oldPacket.blockedOn === "string" && isHumanSeatSessionRef(oldPacket.blockedOn)
+        ? oldPacket.blockedOn : null;
+      const humanPark = humanBlocker !== null
         ? humanParkFields([oldPacket.summary, input.reason], oldPacket.evidenceRef, instance.instanceId)
         : null;
-      if (parkedOnHuman && !humanPark) {
+      if (humanBlocker !== null && !humanPark) {
         throw new WorkflowProjectorError(
           "reroute_park_summary_required",
-          `packet ${oldPacketId} is parked on ${oldPacket.blockedOn}, a human, and has no summary of what is asked of them: pass --reason naming it`,
+          `packet ${oldPacketId} is parked on ${humanBlocker}, a human, and has no summary of what is asked of them: pass --reason naming it`,
           { instanceId: instance.instanceId, packetId: oldPacketId, blockedOn: oldPacket.blockedOn, missingFields: ["summary"] },
         );
       }

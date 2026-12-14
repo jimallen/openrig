@@ -267,7 +267,7 @@ function buildIdleGateMessage(input: {
     "Claim + act on it, or hand it off if it is not yours. This is a WAKE ONLY — the gate has NOT been claimed or acted on for you.",
   ];
   if (input.pendingCount > 1) {
-    lines.push("", `(${input.pendingCount} pending gate qitems total for this seat.)`);
+    lines.push("", `(${String(input.pendingCount)} pending gate qitems total for this seat.)`);
   }
   return lines.join("\n");
 }

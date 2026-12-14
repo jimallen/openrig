@@ -534,7 +534,7 @@ export class SeatActivityService {
       if (entry.agreements >= RUNG_PROMOTION_AGREEMENT_COUNT && spanMs >= RUNG_PROMOTION_MIN_WINDOW_MS) {
         seat.trust.set(evidence.rung, "authoritative");
         this.emitRungHealth(seat, evidence.rung, evidence.sourceId, "trial", "authoritative",
-          `promoted: ${entry.agreements} agreeing observations over ${Math.round(spanMs / 60000)}min (threshold ${RUNG_PROMOTION_AGREEMENT_COUNT} over ${Math.round(RUNG_PROMOTION_MIN_WINDOW_MS / 60000)}min)`);
+          `promoted: ${String(entry.agreements)} agreeing observations over ${String(Math.round(spanMs / 60000))}min (threshold ${String(RUNG_PROMOTION_AGREEMENT_COUNT)} over ${String(Math.round(RUNG_PROMOTION_MIN_WINDOW_MS / 60000))}min)`);
         seat.promotion.delete(evidence.rung);
         return;
       }
@@ -598,8 +598,8 @@ export class SeatActivityService {
       seat.livenessDegraded = true;
       const reason = liveness.exited
         ? "runner recorded its exit: its last hook state is no longer held"
-        : `runner liveness stale: last alive stamp ${Math.round((nowMs - Date.parse(liveness.observedAt)) / 1000)}s ago, `
-          + `believed for ${Math.round(liveness.staleAfterMs / 1000)}s: its last hook state is no longer held`;
+        : `runner liveness stale: last alive stamp ${String(Math.round((nowMs - Date.parse(liveness.observedAt)) / 1000))}s ago, `
+          + `believed for ${String(Math.round(liveness.staleAfterMs / 1000))}s: its last hook state is no longer held`;
       this.emitRungHealth(seat, "lifecycle-hooks", liveness.sourceId, "authoritative", "identity-only", reason);
     } else if (alive && seat.livenessDegraded && trust === "identity-only") {
       seat.trust.set("lifecycle-hooks", "authoritative");
@@ -634,7 +634,7 @@ export class SeatActivityService {
       seat.trust.set("lifecycle-hooks", "identity-only");
       seat.contradictionSinceMs = null;
       this.emitRungHealth(seat, "lifecycle-hooks", hook.sourceId, "authoritative", "identity-only",
-        `cross-rung contradiction: hook claims working while window-sampling sees idle-at-prompt beyond ${CROSS_RUNG_CONTRADICTION_WINDOW_MS / 1000}s — degraded to identity-only (a silently-dropping source can never stay authoritative)`);
+        `cross-rung contradiction: hook claims working while window-sampling sees idle-at-prompt beyond ${String(CROSS_RUNG_CONTRADICTION_WINDOW_MS / 1000)}s — degraded to identity-only (a silently-dropping source can never stay authoritative)`);
     }
   }
 

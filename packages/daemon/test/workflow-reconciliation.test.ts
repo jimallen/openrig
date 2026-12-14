@@ -257,6 +257,19 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(unchanged()).toEqual(before);
   });
 
+  it("reports an unavailable saved exception source without inventing a configuration path", async () => {
+    const run = await progressed();
+    const before = runtime.exceptionReadiness(run.instanceId)!;
+    expect(before.selection.source).toBe(realpathSync(join(root, "project.yaml")) + "#lifecycle.profiles.release.workflow.exception_routing.orchestrator_role");
+    db.prepare("UPDATE workflow_instances SET lifecycle_binding_json = json_set(lifecycle_binding_json, '$.graphSource.profileSource', null) WHERE instance_id = ?").run(run.instanceId);
+    const saved = db.serialize();
+    const after = runtime.exceptionReadiness(run.instanceId)!;
+    expect(after.selection.source).toBe("Exception routing source unavailable");
+    expect(after.nextAction).toContain("The saved exception routing source is unavailable; inspect the lifecycle binding before correcting the policy.");
+    expect(after.routes).toEqual(before.routes);
+    expect(db.serialize()).toEqual(saved);
+  });
+
   it("points to the mission owning selection when it explicitly overrides the project graph", () => {
     plan.lifecycle.mode = "override";
     plan.lifecycle.workflow = structuredClone(project.lifecycle.profiles.release.workflow);

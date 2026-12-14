@@ -1,13 +1,13 @@
 // workspaces-gy8r PR-A threat line: "in scope the daemon running the configured seat_tasks command with shell interpretation, unbounded time or
-// output, or reading a failure/timeout/garbage as 'unrepresented'". Every row runs a real process (a small node script written to a temp folder),
-// because each failure is about what a real child does: exits, hangs, floods, leaves a descendant, or is handed shell syntax.
+// output, or reading a failure/timeout/garbage as 'unrepresented'". The process cases run a small node script in a temp folder;
+// the exit-reason helper is also exercised with malformed statuses that a normal child does not emit.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { logicalId } from "../src/domain/logical-id.js";
-import { commandSeatTasks, readAnswer } from "../src/adapters/command-seat-tasks.js";
+import { commandExitFailureReason, commandSeatTasks, readAnswer } from "../src/adapters/command-seat-tasks.js";
 import { parseSeatTasksCommand } from "../src/domain/seat-tasks/seat-tasks-command.js";
 import type { TaskSeat } from "../src/domain/seat-tasks/seat-tasks.js";
 
@@ -54,6 +54,10 @@ describe("commandSeatTasks (workspaces-gy8r)", () => {
   it("is UNKNOWN on a signal", async () => {
     const p = script("signal.js", `process.stdout.write("[]"); process.kill(process.pid, "SIGTERM");`);
     expect(await source([p]).tasksRepresenting(SEAT)).toEqual({ kind: "unknown", reason: "the command ended on SIGTERM" });
+  });
+
+  it.each([null, {}])("uses an unknown-status reason for malformed exit status %s", (status) => {
+    expect(commandExitFailureReason(status)).toBe("the command exited with status unknown");
   });
 
   it("is UNKNOWN when the program cannot start", async () => {

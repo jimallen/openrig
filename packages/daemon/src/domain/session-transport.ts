@@ -1848,7 +1848,7 @@ export class SessionTransport {
     // send unbracketed key input; sendUnguarded refuses again at the bracketed delivery if it did not.
     if (!opts?.dangerouslyInteract && containsPasteTerminator(text)) return pasteTerminatorRefusal(sessionName);
     if (Buffer.byteLength(text) > MESSAGE_MAX_BYTES) {
-      return { ok: false, sessionName, sent: false, reason: "message_too_large", error: `A message is limited to ${MESSAGE_MAX_BYTES} bytes, the most a held message may be: it is stored and retried until it arrives. Nothing was sent.` };
+      return { ok: false, sessionName, sent: false, reason: "message_too_large", error: `A message is limited to ${String(MESSAGE_MAX_BYTES)} bytes, the most a held message may be: it is stored and retried until it arrives. Nothing was sent.` };
     }
     if (opts?.replaceKey !== undefined) {
       const refused = this.replaceKeyRefusal(sessionName, text, opts);
@@ -2557,7 +2557,7 @@ export class SessionTransport {
     // delivery applies its distinct uncertainty policy at the input boundary below.
     const unverifiedShell = runtime && runtime !== "terminal" && runtime !== "claude-code"
       ? await this.unverifiedShellForeground(sessionName, runtime, sessionMeta.pane, sessionMeta.resumeToken) : null;
-    if (unverifiedShell) {
+    if (runtime && unverifiedShell) {
       return observe({
         ok: false,
         sessionName,
@@ -2775,11 +2775,11 @@ export class SessionTransport {
               : recheck.state === "unknown"
                 ? {
                     reason: "target_activity_unknown",
-                    error: `Target activity could not be determined (${recheck.reason}) when the ${waitForIdleMs}ms wait ended. No text was sent.`,
+                    error: `Target activity could not be determined (${recheck.reason}) when the ${String(waitForIdleMs)}ms wait ended. No text was sent.`,
                   }
                 : {
                     reason: "wait_for_idle_timeout",
-                    error: `Target was still busy (${recheck.reason}) when the ${waitForIdleMs}ms wait ended. No text was sent.`,
+                    error: `Target was still busy (${recheck.reason}) when the ${String(waitForIdleMs)}ms wait ended. No text was sent.`,
                   };
           return {
             ok: false,
@@ -3142,7 +3142,7 @@ export class SessionTransport {
     let last: AgentActivity | null = null;
     const labelMs = input.timeoutLabelMs ?? input.timeoutMs;
     const expire = () => {
-      const count = `${attempts} observation${attempts === 1 ? "" : "s"}`;
+      const count = `${String(attempts)} observation${attempts === 1 ? "" : "s"}`;
       const activity: AgentActivity = last ?? {
         state: "unknown", reason: "no_observation_in_time", evidenceSource: "pane_heuristic",
         sampledAt: instantOf(this.now()), evidence: null,
@@ -3152,14 +3152,14 @@ export class SessionTransport {
           ok: false as const,
           reason: "target_activity_unknown",
           error: last
-            ? `Target activity could not be determined (${activity.reason}) when the ${labelMs}ms wait ended (${count}). No text was sent.`
-            : `Target activity could not be determined: no observation completed within the ${labelMs}ms wait. No text was sent.`,
+            ? `Target activity could not be determined (${activity.reason}) when the ${String(labelMs)}ms wait ended (${count}). No text was sent.`
+            : `Target activity could not be determined: no observation completed within the ${String(labelMs)}ms wait. No text was sent.`,
           activity, waitedMs: input.timeoutMs, attempts,
         }
         : {
           ok: false as const,
           reason: "wait_for_idle_timeout",
-          error: `Target was still busy (${activity.reason}) when the ${labelMs}ms wait ended (${count}). No text was sent.`,
+          error: `Target was still busy (${activity.reason}) when the ${String(labelMs)}ms wait ended (${count}). No text was sent.`,
           activity, waitedMs: input.timeoutMs, attempts,
         };
     };
@@ -3514,7 +3514,7 @@ export class SessionTransport {
       return withEnv(`no activity hook is stored for this seat — which link failed is not identified: the relay may never have posted (it needs OPENRIG_RUNTIME and the relay URL in the agent process), Codex hook-trust may be uncleared, or ingest may have refused posts (a 4xx refusal, or 503 unconfigured)`);
     }
     const ageMs = latest.eventAt ? this.now().getTime() - Date.parse(latest.eventAt) : NaN;
-    const ageText = Number.isFinite(ageMs) ? `${Math.round(ageMs / 1000)}s ago` : "at an unknown time";
+    const ageText = Number.isFinite(ageMs) ? `${String(Math.round(ageMs / 1000))}s ago` : "at an unknown time";
     const recent = Number.isFinite(ageMs) && ageMs <= store.freshnessMs;
     // W2a-1 — a GENERATION verdict is stale:true even for a RECENT hook; collapsing a recent one to
     // "seat quiet" mislabels per-path missing carry / dead-tenure as a DARK seat. Age is checked FIRST
@@ -3527,7 +3527,7 @@ export class SessionTransport {
           generation_mismatch: "it belongs to a PRIOR occupant generation (a dead tenure)",
           generation_resolver_error: "the occupant-generation resolver errored",
         };
-        return withEnv(`producer link STALE — the last activity hook arrived ${ageText}, beyond the ${Math.round(store.freshnessMs / 1000)}s store window, and ${verdict[latest.reason] ?? `its generation verdict is ${latest.reason}`}; no recent hook from this live occupant`);
+        return withEnv(`producer link STALE — the last activity hook arrived ${ageText}, beyond the ${String(Math.round(store.freshnessMs / 1000))}s store window, and ${verdict[latest.reason] ?? `its generation verdict is ${latest.reason}`}; no recent hook from this live occupant`);
       }
       // A recent hook not verified as the LIVE occupant's says nothing about this occupant's own
       // producer prerequisites, so none of these is "producer link OK" and each keeps the env note.

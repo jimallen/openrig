@@ -74,8 +74,8 @@ const nodeExec: HerdrAppExec = (file, args, timeoutMs) => new Promise((resolve) 
 
 /** Why a run gave no answer, in words, or null when it answered. */
 function noAnswer(out: Awaited<ReturnType<HerdrAppExec>>, timeoutMs: number): string | null {
-  if (out.timedOut) return `did not answer within ${timeoutMs} ms`;
-  if (out.overflow) return `answered more than ${OUTPUT_MAX_BYTES} bytes`;
+  if (out.timedOut) return `did not answer within ${String(timeoutMs)} ms`;
+  if (out.overflow) return `answered more than ${String(OUTPUT_MAX_BYTES)} bytes`;
   return null;
 }
 
@@ -134,8 +134,9 @@ export function createHerdrAppCli(binary = "herdr-app", exec: HerdrAppExec = nod
       if (out.missing) throw new HerdrAppUnavailableError("herdr-app is not installed", FIX_NOT_INSTALLED);
       // workspaces-rang review N2: a timeout or an overflow is named as such, not as "no window". A hang stays "unavailable" (as before, so the placer's
       // no-app handling is unchanged); an overflow is an unreadable answer, like any other.
-      if (out.timedOut) throw new HerdrAppUnavailableError(`herdr-app ls ${noAnswer(out, timeoutMs)}`, FIX_NOT_RUNNING);
-      if (out.overflow) throw new HerdrAppCommandError(`herdr-app ls ${noAnswer(out, timeoutMs)}`);
+      const noAnswerReason = noAnswer(out, timeoutMs);
+      if (out.timedOut && noAnswerReason !== null) throw new HerdrAppUnavailableError(`herdr-app ls ${noAnswerReason}`, FIX_NOT_RUNNING);
+      if (out.overflow && noAnswerReason !== null) throw new HerdrAppCommandError(`herdr-app ls ${noAnswerReason}`);
       if (out.code !== 0) throw new HerdrAppUnavailableError("the Herdr app is not running (herdr-app ls found no window)", FIX_NOT_RUNNING);
       let parsed: unknown;
       try { parsed = JSON.parse(out.stdout); } catch { throw new HerdrAppCommandError("herdr-app ls answered something unreadable"); }

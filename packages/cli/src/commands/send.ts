@@ -44,12 +44,9 @@ const URGENCY_UNCONFIRMED = "urgency unconfirmed: the far daemon may have queued
  */
 /** Send/broadcast header envelope metadata (ruling 03c35295) — the BYTE-IDENTICAL twin of the daemon's
  *  pane-envelope EnvelopeMeta. Envelope = machine truth; rendered header = projection. */
-export interface EnvelopeScope {
-  kind: "dm" | "multi" | "rig-broadcast" | "topology";
-  recipients?: string[];
-  rig?: string;
-  seats?: number;
-}
+export type EnvelopeScope =
+  | { kind: "rig-broadcast"; rig: string; seats: number; recipients?: string[] }
+  | { kind: "dm" | "multi" | "topology"; recipients?: string[]; rig?: string; seats?: number };
 export interface EnvelopeMeta {
   /** ISO-8601, stamped ONCE at transport send-time; render READS it, never re-derives. */
   stampISO?: string;
@@ -63,7 +60,7 @@ export interface EnvelopeMeta {
 export function renderToLine(recipient: string, scope?: EnvelopeScope): string {
   if (!scope || scope.kind === "dm") return `To: ${recipient}`;
   if (scope.kind === "multi") return `To: ${(scope.recipients ?? [recipient]).join(", ")}`;
-  if (scope.kind === "rig-broadcast") return `To: broadcast to ${scope.rig ?? "unknown"} (${scope.seats !== undefined ? String(scope.seats) : "?"} seats)`;
+  if (scope.kind === "rig-broadcast") return `To: broadcast to ${scope.rig} (${String(scope.seats)} seats)`;
   return "To: broadcast to topology";
 }
 

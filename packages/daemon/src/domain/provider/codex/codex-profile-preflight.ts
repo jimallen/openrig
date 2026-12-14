@@ -4,12 +4,10 @@
 // Shared by rigspec-preflight (pre-launch per Codex node) and
 // codex-runtime-adapter (pre-restore/launch for stored Codex nodes).
 
-export interface CodexProfileProbeResult {
-  ok: boolean;
-  profile: string;
-  error?: string;
-  migrationHint?: string;
-}
+/** A refused profile always carries the reason that launch will report. */
+export type CodexProfileProbeResult =
+  | { ok: true; profile: string; error?: never; migrationHint?: never }
+  | { ok: false; profile: string; error: string; migrationHint?: string };
 
 const PROFILE_PROBE_TIMEOUT_MS = 10_000;
 
@@ -24,7 +22,7 @@ export async function verifyCodexProfileLoads(
     await Promise.race([
       exec(cmd),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error(`Codex profile probe timed out after ${timeoutMs}ms`)), timeoutMs),
+        setTimeout(() => reject(new Error(`Codex profile probe timed out after ${String(timeoutMs)}ms`)), timeoutMs),
       ),
     ]);
     return { ok: true, profile };

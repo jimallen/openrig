@@ -152,10 +152,10 @@ function getDeps(c: { get: (key: string) => unknown }) {
 }
 
 /** The refusal an operator can act on: what disagrees, and the way through. */
-function bundleExportRefusal(result: ConformanceResult): string {
+function bundleExportRefusal(result: Extract<ConformanceResult, { conforms: false }>): string {
   return [
     `Refusing to bundle: this spec does not describe the rig it names — ${result.message}.`,
-    `The bundle would instantiate ${result.spec.pods} pods/${result.spec.seats} seats, which is not`,
+    `The bundle would instantiate ${String(result.spec.pods)} pods/${String(result.spec.seats)} seats, which is not`,
     `the topology on record for this rig.`,
     `Update the spec to match, or pass --allow-drift to bundle it as-is (the divergence is then`,
     `stamped into the bundle's provenance so the artifact carries its own caveat).`,

@@ -95,7 +95,7 @@ export class SeatLeaseStore {
     const dir = this.seatDir(seat);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const file = nodePath.join(dir, `${lease.holder}.json`);
-    const temp = `${file}.${process.pid}.tmp`;
+    const temp = `${file}.${String(process.pid)}.tmp`;
     writeFileSync(temp, `${JSON.stringify(record)}\n`, { mode: 0o600 });
     renameSync(temp, file);
     return { ok: true, lease: record };

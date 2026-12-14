@@ -254,7 +254,7 @@ function resolveRow(
   if (missionMatches.length !== 1) {
     return {
       ok: false,
-      reason: `mission ${mission} resolves to ${missionMatches.length} directories`,
+      reason: `mission ${mission} resolves to ${String(missionMatches.length)} directories`,
     };
   }
   const missionMatch = missionMatches[0]!;
@@ -262,7 +262,7 @@ function resolveRow(
   const slicesRoot = path.join(missionsRoot, missionMatch.dir, "slices");
   const sliceMatches = resolveWorkNodeDirs(slicesRoot, slice, files);
   if (sliceMatches.length !== 1) {
-    return { ok: false, reason: `slice ${slice} resolves to ${sliceMatches.length} directories` };
+    return { ok: false, reason: `slice ${slice} resolves to ${String(sliceMatches.length)} directories` };
   }
   const sliceMatch = sliceMatches[0]!;
 
@@ -305,13 +305,13 @@ export function deriveCurrentWork(
     // explanation of an order-independence refusal would still be leaking array position.
     if (missions.length > 1) {
       conflicts.push(
-        `${rowLabel(r.qitemId)} carries ${missions.length} distinct mission tags (${[...missions].sort().join(", ")})`,
+        `${rowLabel(r.qitemId)} carries ${String(missions.length)} distinct mission tags (${[...missions].sort().join(", ")})`,
       );
       continue;
     }
     if (slices.length > 1) {
       conflicts.push(
-        `${rowLabel(r.qitemId)} carries ${slices.length} distinct slice tags (${[...slices].sort().join(", ")})`,
+        `${rowLabel(r.qitemId)} carries ${String(slices.length)} distinct slice tags (${[...slices].sort().join(", ")})`,
       );
       continue;
     }
@@ -355,7 +355,7 @@ export function deriveCurrentWork(
     return refuse(`typed work did not resolve: ${failures.join("; ")}`);
   }
   if (byPath.size > 1) {
-    return refuse(`${byPath.size} distinct typed work nodes — refusing to guess`);
+    return refuse(`${String(byPath.size)} distinct typed work nodes — refusing to guess`);
   }
 
   const only = [...byPath.values()][0];
@@ -476,7 +476,7 @@ function resolveTagged(
   const missions = resolveWorkNodeDirs(missionsRoot, mission, files);
   if (missions.length !== 1) {
     return { workNodePath: null, intent: null,
-      unresolved: `mission ${mission} resolves to ${missions.length} directories on this host` };
+      unresolved: `mission ${mission} resolves to ${String(missions.length)} directories on this host` };
   }
   const missionPath = path.join(missionsRoot, missions[0]!.dir);
   if (!slice) return { workNodePath: missionPath, intent: readIntent(missionPath, files), unresolved: null };
@@ -485,7 +485,7 @@ function resolveTagged(
   if (slices.length !== 1) {
     // The mission is the slice's own parent, not a substitute: its intent is still the work's.
     return { workNodePath: missionPath, intent: readIntent(missionPath, files),
-      unresolved: `slice ${slice} resolves to ${slices.length} directories under ${missions[0]!.dir}` };
+      unresolved: `slice ${slice} resolves to ${String(slices.length)} directories under ${missions[0]!.dir}` };
   }
   const slicePath = path.join(slicesRoot, slices[0]!.dir);
   return { workNodePath: slicePath, intent: readIntent(slicePath, files), unresolved: null };

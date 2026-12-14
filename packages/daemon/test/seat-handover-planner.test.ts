@@ -129,6 +129,18 @@ describe("SeatHandoverPlanner", () => {
     });
   });
 
+  it.each([
+    ["fork:abc123", "fork source abc123", "native fork of the resolved source conversation (the successor carries the incumbent context from its first byte; commit persists the NEW post-fork token)"],
+    ["discovered:disc-123", "already-created discovered successor disc-123", "operator-prepared successor; nothing is delivered"],
+  ])("describes %s with its parsed reference", (source, description, carrier) => {
+    seedSeat();
+    const result = planner.plan({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source, dryRun: true });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.message);
+    const step = result.plan.phases.flatMap((phase) => phase.steps).find((candidate) => candidate.id === "create-successor");
+    expect(step?.description).toBe(`Would create a successor using ${description} while leaving the current seat binding unchanged. Context carrier: ${carrier}.`);
+  });
+
   it.each([undefined, null, "", "  ", "default", " default "])("deferred source %s defaults to rebuild", (source) => {
     expect(parseHandoverSource(source, "deferred")).toMatchObject({ ok: true, source: { mode: "rebuild", raw: "rebuild" } });
     expect(parseHandoverSource(source)).toMatchObject({ ok: true, source: { mode: "fresh" } });

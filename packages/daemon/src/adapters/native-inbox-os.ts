@@ -191,7 +191,7 @@ export async function resolveClaudeExecPath(pid: number): Promise<string | null>
   let path: string | null;
   if (process.platform === "linux") {
     try {
-      path = linuxExecFromProcLink(readlinkSync(`/proc/${pid}/exe`));
+      path = linuxExecFromProcLink(readlinkSync(`/proc/${String(pid)}/exe`));
     } catch { path = null; }
   } else {
     try {

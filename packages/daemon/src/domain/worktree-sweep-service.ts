@@ -297,7 +297,7 @@ export class WorktreeSweepService {
 export function describeTriggers(triggers: readonly string[]): string {
   const counts: Map<string, number> = new Map();
   for (const t of triggers) counts.set(t, (counts.get(t) ?? 0) + 1);
-  return [...counts].map(([t, n]) => (n > 1 ? `${t} ×${n}` : t)).join(", ") || "a request";
+  return [...counts].map(([t, n]) => (n > 1 ? `${t} ×${String(n)}` : t)).join(", ") || "a request";
 }
 
 function message(err: unknown): string {

@@ -8,7 +8,7 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // contract on the forwarded path (arch ruling 4 addition riding R15-3:
 // origin's audit row is THE record); only the one verb allowlist gates.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { Hono } from "hono";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
@@ -187,6 +187,25 @@ describe("POST /action — FR-4 remote forwarding", () => {
     expect(res.status).toBe(502);
     expect(await res.json()).toMatchObject({ error: "remote_action_failed", failureClass: "unreachable", detail: "ECONNREFUSED" });
     expect(localActs).toEqual([]);
+  });
+
+  it("reports the exact body-timeout and empty HTTP-refusal diagnostics", async () => {
+    let started: (() => void) | undefined;
+    const fetchStarted: Promise<void> = new Promise((resolve) => { started = resolve; });
+    const stalled = makeApp({ fetchImpl: () => { started?.(); return Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 503 })); } });
+    vi.useFakeTimers();
+    try {
+      const pending = post(stalled.app, { ...BASE_BODY, hostId: "vps-b" });
+      await fetchStarted;
+      await vi.advanceTimersByTimeAsync(10_000);
+      const res = await pending;
+      expect(res.status).toBe(502);
+      expect(await res.json()).toMatchObject({ failureClass: "unreachable", remoteStatus: 503, detail: "remote action timed out: response headers arrived (HTTP 503) but the body never completed" });
+    } finally { vi.useRealTimers(); }
+    const refused = makeApp({ fetchImpl: () => Promise.resolve(new Response(null, { status: 503 })) });
+    const res = await post(refused.app, { ...BASE_BODY, hostId: "vps-b" });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ failureClass: "remote-error", remoteStatus: 503, detail: "HTTP 503" });
   });
 
   it("SSH-declared and unknown hosts fail structurally BEFORE any wire attempt", async () => {

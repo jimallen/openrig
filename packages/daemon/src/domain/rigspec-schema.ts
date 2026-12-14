@@ -114,7 +114,7 @@ function validateQuestionPolicy(value: unknown): string[] {
   const errors = Object.keys(obj).filter((k) => !QUESTION_POLICY_KEYS.has(k)).map((k) => `question_policy: unknown key "${k}"`);
   const minutes = obj["auto_answer_after"];
   if (minutes !== undefined && (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_AUTO_ANSWER_MINUTES)) {
-    errors.push(`question_policy.auto_answer_after: must be a whole number of minutes from 0 (off) to ${MAX_AUTO_ANSWER_MINUTES}`);
+    errors.push(`question_policy.auto_answer_after: must be a whole number of minutes from 0 (off) to ${String(MAX_AUTO_ANSWER_MINUTES)}`);
   }
   return errors;
 }
@@ -131,7 +131,7 @@ function kernelAskInModalErrors(pods: unknown): string[] {
     if (!Array.isArray(members)) return;
     members.forEach((member, mi) => {
       if (member && typeof member === "object" && (member as Record<string, unknown>)["ask_in_modal"] === true) {
-        errors.push(`pods[${pi}].members[${mi}].ask_in_modal: not allowed in the kernel rig (kernel seats never ask the human in a modal)`);
+        errors.push(`pods[${String(pi)}].members[${String(mi)}].ask_in_modal: not allowed in the kernel rig (kernel seats never ask the human in a modal)`);
       }
     });
   });
@@ -241,14 +241,14 @@ export const RigSpecSchema = {
         for (let i = 0; i < (obj["docs"] as unknown[]).length; i++) {
           const entry = (obj["docs"] as unknown[])[i];
           if (!entry || typeof entry !== "object") {
-            errors.push(`docs[${i}]: must be an object with a path field`);
+            errors.push(`docs[${String(i)}]: must be an object with a path field`);
             continue;
           }
           const doc = entry as Record<string, unknown>;
           if (!doc["path"] || typeof doc["path"] !== "string") {
-            errors.push(`docs[${i}].path: required non-empty string`);
+            errors.push(`docs[${String(i)}].path: required non-empty string`);
           } else {
-            const pathErr = validateSafePath(doc["path"], `docs[${i}].path`);
+            const pathErr = validateSafePath(doc["path"], `docs[${String(i)}].path`);
             if (pathErr) errors.push(pathErr);
           }
         }
@@ -429,7 +429,7 @@ function validateWorkspaceBlock(raw: unknown, prefix: string): string[] {
   } else {
     for (let i = 0; i < rawRepos.length; i++) {
       const repo: unknown = rawRepos[i];
-      const repoPrefix = `${prefix}.repos[${i}]`;
+      const repoPrefix = `${prefix}.repos[${String(i)}]`;
       if (typeof repo !== "object" || repo === null || Array.isArray(repo)) {
         errors.push(`${repoPrefix}: must be an object with name, path, kind`);
         continue;
@@ -508,7 +508,7 @@ function normalizeWorkspaceBlock(raw: unknown): WorkspaceSpec | undefined {
 
 function validatePod(pod: Record<string, unknown>, index: number, podIds: Set<string>, advisories: string[]): string[] {
   const errors: string[] = [];
-  const prefix = `pods[${index}]`;
+  const prefix = `pods[${String(index)}]`;
   if (!isMapping(pod)) return [`${prefix}: must be an object`];
   errors.push(...rejectUnknownTopologyKeys(pod, POD_KEYS, prefix));
 
@@ -578,7 +578,7 @@ export function validatePiEnvPassthroughMemberField(member: Record<string, unkno
     } else if (!Array.isArray(names) || names.length === 0) {
       errors.push(`${prefix}.env_passthrough: must be a non-empty list of environment variable names`);
     } else if (names.length > PI_ENV_PASSTHROUGH_MAX) {
-      errors.push(`${prefix}.env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names`);
+      errors.push(`${prefix}.env_passthrough: at most ${String(PI_ENV_PASSTHROUGH_MAX)} names`);
     } else {
       const seen: Set<string> = new Set();
       for (const name of names) {
@@ -640,7 +640,7 @@ export function validatePiRetainedMemberFields(member: Record<string, unknown>, 
 }
 
 function validateMember(member: Record<string, unknown>, index: number, podPrefix: string, memberIds: Set<string>, advisories: string[]): string[] {
-  return validateMemberAtPrefix(member, `${podPrefix}.members[${index}]`, memberIds, advisories);
+  return validateMemberAtPrefix(member, `${podPrefix}.members[${String(index)}]`, memberIds, advisories);
 }
 
 function validateHostsBlock(
@@ -1093,7 +1093,7 @@ function validateRebuildSessionSource(ss: Record<string, unknown>, prefix: strin
   for (let i = 0; i < value.length; i++) {
     const p: unknown = value[i];
     if (typeof p !== "string" || p.trim() === "") {
-      errors.push(`${prefix}.ref.value[${i}]: each entry must be a non-empty string (file path)`);
+      errors.push(`${prefix}.ref.value[${String(i)}]: each entry must be a non-empty string (file path)`);
     }
   }
   return errors;
@@ -1101,7 +1101,7 @@ function validateRebuildSessionSource(ss: Record<string, unknown>, prefix: strin
 
 function validatePodLocalEdge(edge: Record<string, unknown>, index: number, podPrefix: string, memberIds: Set<string>): string[] {
   const errors: string[] = [];
-  const prefix = `${podPrefix}.edges[${index}]`;
+  const prefix = `${podPrefix}.edges[${String(index)}]`;
   if (!isMapping(edge)) return [`${prefix}: must be an object`];
   errors.push(...rejectUnknownTopologyKeys(edge, EDGE_KEYS, prefix));
   const from = edge["from"] as string;
@@ -1131,7 +1131,7 @@ function validatePodLocalEdge(edge: Record<string, unknown>, index: number, podP
 
 function validateCrossPodEdge(edge: Record<string, unknown>, index: number, allQualifiedIds: Set<string>): string[] {
   const errors: string[] = [];
-  const prefix = `edges[${index}]`;
+  const prefix = `edges[${String(index)}]`;
   if (!isMapping(edge)) return [`${prefix}: must be an object`];
   errors.push(...rejectUnknownTopologyKeys(edge, EDGE_KEYS, prefix));
   const from = edge["from"] as string;
@@ -1158,8 +1158,8 @@ function validateCrossPodEdge(edge: Record<string, unknown>, index: number, allQ
 
   // Same-pod check: cross-pod edges must reference different pods
   if (typeof from === "string" && typeof to === "string" && from.includes(".") && to.includes(".")) {
-    const fromPod = from.split(".")[0];
-    const toPod = to.split(".")[0];
+    const fromPod = from.slice(0, from.indexOf("."));
+    const toPod = to.slice(0, to.indexOf("."));
     if (fromPod === toPod) {
       errors.push(`${prefix}: cross-pod edge must reference different pods (both reference "${fromPod}"); use pod-local edges instead`);
     }
@@ -1206,7 +1206,7 @@ function validateServicesBlock(raw: unknown, prefix: string): string[] {
       errors.push(`${prefix}.profiles: must be an array`);
     } else {
       obj["profiles"].forEach((p, index) => {
-        if (typeof p !== "string" || !p) errors.push(`${prefix}.profiles[${index}]: must be a non-empty string`);
+        if (typeof p !== "string" || !p) errors.push(`${prefix}.profiles[${String(index)}]: must be a non-empty string`);
       });
     }
   }
@@ -1238,7 +1238,7 @@ function validateServicesBlock(raw: unknown, prefix: string): string[] {
 
 function validateWaitTarget(raw: Record<string, unknown>, index: number, prefix: string): string[] {
   const errors: string[] = [];
-  const targetPrefix = `${prefix}.wait_for[${index}]`;
+  const targetPrefix = `${prefix}.wait_for[${String(index)}]`;
   const hasService = typeof raw["service"] === "string" && raw["service"];
   const hasUrl = typeof raw["url"] === "string" && raw["url"];
   const hasTcp = typeof raw["tcp"] === "string" && raw["tcp"];
@@ -1277,10 +1277,10 @@ function validateSurfaces(raw: unknown, prefix: string): string[] {
       for (let i = 0; i < (obj["urls"] as unknown[]).length; i++) {
         const url = (obj["urls"] as Record<string, unknown>[])[i]!;
         if (!url["name"] || typeof url["name"] !== "string") {
-          errors.push(`${prefix}.surfaces.urls[${i}].name: required non-empty string`);
+          errors.push(`${prefix}.surfaces.urls[${String(i)}].name: required non-empty string`);
         }
         if (!url["url"] || typeof url["url"] !== "string") {
-          errors.push(`${prefix}.surfaces.urls[${i}].url: required non-empty string`);
+          errors.push(`${prefix}.surfaces.urls[${String(i)}].url: required non-empty string`);
         }
       }
     }
@@ -1293,10 +1293,10 @@ function validateSurfaces(raw: unknown, prefix: string): string[] {
       for (let i = 0; i < (obj["commands"] as unknown[]).length; i++) {
         const command = (obj["commands"] as Record<string, unknown>[])[i]!;
         if (!command["name"] || typeof command["name"] !== "string") {
-          errors.push(`${prefix}.surfaces.commands[${i}].name: required non-empty string`);
+          errors.push(`${prefix}.surfaces.commands[${String(i)}].name: required non-empty string`);
         }
         if (!command["command"] || typeof command["command"] !== "string") {
-          errors.push(`${prefix}.surfaces.commands[${i}].command: required non-empty string`);
+          errors.push(`${prefix}.surfaces.commands[${String(i)}].command: required non-empty string`);
         }
       }
     }
@@ -1313,13 +1313,13 @@ function validateCheckpointHooks(raw: unknown, prefix: string): string[] {
   for (let i = 0; i < raw.length; i++) {
     const hook = raw[i] as Record<string, unknown>;
     if (!hook["id"] || typeof hook["id"] !== "string") {
-      errors.push(`${prefix}.checkpoints[${i}].id: required non-empty string`);
+      errors.push(`${prefix}.checkpoints[${String(i)}].id: required non-empty string`);
     }
     if (!hook["export"] || typeof hook["export"] !== "string") {
-      errors.push(`${prefix}.checkpoints[${i}].export: required non-empty string`);
+      errors.push(`${prefix}.checkpoints[${String(i)}].export: required non-empty string`);
     }
     if (hook["import"] !== undefined && typeof hook["import"] !== "string") {
-      errors.push(`${prefix}.checkpoints[${i}].import: must be a string`);
+      errors.push(`${prefix}.checkpoints[${String(i)}].import: must be a string`);
     }
   }
 

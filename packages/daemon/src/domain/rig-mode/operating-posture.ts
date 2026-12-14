@@ -182,8 +182,15 @@ export class OperatingPostureService {
         const signals = this.inferenceSignals(ctx, destination), warnings: string[] = [];
         const inferred = inferCatalogProject(this.reader, catalogPath, error, signals, warnings);
         selected = inferred;
-        ctx.sources.push(catalogPath + "#selected-by=" + inferred.selectedBy
-          + (inferred.selectedBy === "rig" ? ":" + signals.rigName : inferred.selectedBy === "cwd" ? ":" + signals.cwd : ""));
+        let selectionSignal = "";
+        if (inferred.selectedBy === "rig") {
+          if (signals.rigName === null) throw new Error("Rig-selected project has no rig signal", { cause: error });
+          selectionSignal = `:${signals.rigName}`;
+        } else if (inferred.selectedBy === "cwd") {
+          if (signals.cwd === null) throw new Error("Directory-selected project has no directory signal", { cause: error });
+          selectionSignal = `:${signals.cwd}`;
+        }
+        ctx.sources.push(`${catalogPath}#selected-by=${inferred.selectedBy}${selectionSignal}`);
         if (warnings.length) ctx.warnings = warnings;
       }
       if (selected) {

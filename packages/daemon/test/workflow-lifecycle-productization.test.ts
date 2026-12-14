@@ -413,7 +413,7 @@ describe("S06 lifecycle productization", () => {
       status: "unresolved",
       targetedAction: "resume",
     }]);
-    expect(failed.failures[0]!.failureReason).toContain("max_hops_exceeded");
+    expect(failed.failures[0]!.failureReason).toContain("max_hops_exceeded: hop 2 would exceed loop_guards.max_hops=1");
     expect(db.prepare(`SELECT * FROM queue_items WHERE qitem_id = ?`).get(right.packetId)).toEqual(rightRowBefore);
     expect(runtime.instanceStore.getFrontierBinding(created.instance.instanceId, right.packetId)).toEqual(rightBindingBefore);
     const guardTrail = runtime.trailLog.listForInstance(created.instance.instanceId)

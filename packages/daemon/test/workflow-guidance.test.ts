@@ -59,6 +59,29 @@ describe("selected workflow guidance",()=>{
     const f=fixture();f.write(f.mission,{sdlc});const g=readWorkflowGuidance({...f.input,full:true});
     expect(g.state).toBe("unknown");expect(g.unknowns.length).toBeGreaterThan(0);expect(g.teaching).toEqual([]);
   });
+  it("names an unavailable selection and catalog source instead of presenting null as a source",()=>{
+    const f=fixture();f.write(f.project,{sdlc:{}});f.write(f.mission,{});
+    const g=readWorkflowGuidance(f.input);
+    expect(g.state).toBe("unknown");
+    expect(g.unknowns).toContain("Error: Explicit SDLC selection has no components list; no default gates selected.");
+    expect(g.lines.join("\n")).toContain("Selected SDLC advice from unknown; catalog from unknown:");
+  });
+  it("shows the actual teaching path and hash when the catalog is available",()=>{
+    const f=fixture(), g=readWorkflowGuidance({...f.input,full:true});
+    const sha=createHash("sha256").update(readFileSync(f.catalog)).digest("hex");
+    expect(g.lines.join("\n")).toContain(`Referenced teaching: ${f.catalog} sha256=${sha}. Current authored advice`);
+  });
+  it("names an unavailable catalog and hash when no catalog was supplied",()=>{
+    const f=fixture();f.write(f.project,{sdlc:{components:f.selected.components}});f.write(f.mission,{});
+    const g=readWorkflowGuidance({...f.input,full:true});
+    expect(g.state).toBe("unknown");
+    expect(g.lines.join("\n")).toContain("Referenced teaching: unavailable sha256=unavailable. Current authored advice");
+  });
+  it("keeps the catalog path and names an unavailable hash when the file cannot be read",()=>{
+    const f=fixture();rmSync(f.catalog);const g=readWorkflowGuidance({...f.input,full:true});
+    expect(g.state).toBe("unknown");
+    expect(g.lines.join("\n")).toContain(`Referenced teaching: ${f.catalog} sha256=unavailable. Current authored advice`);
+  });
   it("names missing and ambiguous addressed teaching but accepts arbitrary prose metadata",()=>{
     const f=fixture();f.write(f.mission,{sdlc:{components:[{id:"absent",schema:"unconsumed-label"}]}});
     expect(readWorkflowGuidance(f.input).unknowns.join()).toContain("absent missing or ambiguous");

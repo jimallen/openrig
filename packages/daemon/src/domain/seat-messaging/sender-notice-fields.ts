@@ -47,15 +47,15 @@ export function replacementReturnFields(item: { readonly seat: string; readonly 
   const shown = item.messageIds.slice(0, MAX_LISTED_RETURNED_IDS);
   const more = item.messageIds.length - shown.length;
   return {
-    summary: `Returned after target replacement: ${item.messageIds.length} message(s) to ${oneLine(item.seat)} (their text is in this item)`,
-    evidenceRef: `seat-messaging messages ${shown.join(", ")}${more > 0 ? ` (+${more} more, listed in the body)` : ""}`,
+    summary: `Returned after target replacement: ${String(item.messageIds.length)} message(s) to ${oneLine(item.seat)} (their text is in this item)`,
+    evidenceRef: `seat-messaging messages ${shown.join(", ")}${more > 0 ? ` (+${String(more)} more, listed in the body)` : ""}`,
   };
 }
 
 /** A sender's messages wait behind a paused head message. */
 export function blockedSeatFields(note: { readonly seat: string; readonly open: number; readonly why: string; readonly headId: string }): SenderNoticeFields {
   return {
-    summary: `${oneLine(note.seat)}: ${note.open} message(s) blocked (${oneLine(note.why)})`,
+    summary: `${oneLine(note.seat)}: ${String(note.open)} message(s) blocked (${oneLine(note.why)})`,
     evidenceRef: `seat-messaging head ${note.headId} on ${note.seat}`,
   };
 }

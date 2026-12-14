@@ -41,14 +41,17 @@ export function deriveRestoreAttemptReceipt(
   attemptId: number,
 ): RestoreAttemptReceiptOutcome {
   const startedRow = events.restoreStartedEvent(attemptId);
-  if (!startedRow) return { ok: false, code: "attempt_not_found", message: `Restore attempt ${attemptId} not found` };
+  if (!startedRow) return { ok: false, code: "attempt_not_found", message: `Restore attempt ${String(attemptId)} not found` };
   if (startedRow.rigId !== rigId) {
-    return { ok: false, code: "attempt_wrong_rig", message: `Restore attempt ${attemptId} belongs to rig ${startedRow.rigId}, not ${rigId}` };
+    const message = startedRow.rigId === null
+      ? `Restore attempt ${String(attemptId)} has no recorded rig; expected rig ${rigId}`
+      : `Restore attempt ${String(attemptId)} belongs to rig ${startedRow.rigId}, not ${rigId}`;
+    return { ok: false, code: "attempt_wrong_rig", message };
   }
   const nextSeq = events.nextRestoreStartedSeq(rigId, attemptId);
   const completedRow = events.firstRestoreCompletedBetween(rigId, attemptId, nextSeq);
   if (!completedRow) {
-    return { ok: false, code: "attempt_incomplete", message: `Restore attempt ${attemptId} has no terminal completion event` };
+    return { ok: false, code: "attempt_incomplete", message: `Restore attempt ${String(attemptId)} has no terminal completion event` };
   }
 
   try {
@@ -70,7 +73,7 @@ export function deriveRestoreAttemptReceipt(
     const reconciliationRows = events.restoreReconciliationsOfAttempt(rigId, attemptId);
     const damagedInWindow = events.damagedRestoreReconciliationSeqs(rigId, attemptId, nextSeq).map((seq) => ({ seq }));
     if (damagedInWindow.length > 0) {
-      return { ok: false, code: "attempt_corrupt", message: `Restore attempt ${attemptId} could not be decoded: saved events row ${damagedInWindow.map((row) => row.seq).join(", ")} (restore.outcome_reconciled written during this attempt) is not readable JSON, so which seats were reconciled is unknown. Repair or remove the event row.` };
+      return { ok: false, code: "attempt_corrupt", message: `Restore attempt ${String(attemptId)} could not be decoded: saved events row ${damagedInWindow.map((row) => row.seq).join(", ")} (restore.outcome_reconciled written during this attempt) is not readable JSON, so which seats were reconciled is unknown. Repair or remove the event row.` };
     }
     const reconciliations = reconciliationRows.flatMap((row) => {
       const event = JSON.parse(row.payload) as { nodeId: NodeId; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: unknown };
@@ -104,6 +107,6 @@ export function deriveRestoreAttemptReceipt(
       currentIntendedSetVerdict: rollupRestoreRigResult(currentNodes),
     };
   } catch (error) {
-    return { ok: false, code: "attempt_corrupt", message: `Restore attempt ${attemptId} could not be decoded: ${(error as Error).message}` };
+    return { ok: false, code: "attempt_corrupt", message: `Restore attempt ${String(attemptId)} could not be decoded: ${(error as Error).message}` };
   }
 }

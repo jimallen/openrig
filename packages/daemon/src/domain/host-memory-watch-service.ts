@@ -577,17 +577,17 @@ function formatSummaryLine(report: HostMemoryWatchReport): string {
     ? `swap=${report.memory.swapUsedPct.toFixed(1)}%(${formatGiB(report.memory.swapUsedBytes)}/${formatGiB(report.memory.swapTotalBytes)}) free=${report.memory.freePct.toFixed(1)}%`
       + (report.memory.memoryPressureLevel ? ` pressure=${report.memory.memoryPressureLevel}` : "")
     : `memory=UNAVAILABLE(${report.memory.reason})`;
-  const skippedPart = report.processTable.ok && (report.processTable.skippedRows ?? 0) > 0
-    ? ` skipped=${report.processTable.skippedRows}`
+  const skippedPart = report.processTable.ok && report.processTable.skippedRows != null && report.processTable.skippedRows > 0
+    ? ` skipped=${String(report.processTable.skippedRows)}`
       + (report.processTable.killsSuspendedReason ? ` kills_suspended=${report.processTable.killsSuspendedReason}` : "")
     : "";
   const procPart = report.processTable.ok
-    ? `procs=${report.processTable.totalRows}${skippedPart} orphans=${report.orphans.length} runaway16g=${report.runawayHelpers.length}`
+    ? `procs=${String(report.processTable.totalRows)}${skippedPart} orphans=${String(report.orphans.length)} runaway16g=${String(report.runawayHelpers.length)}`
     : `procs=UNAVAILABLE(${report.processTable.reason})`;
   const killCount = report.kills?.length ?? 0;
   const refusalCount = report.killRefusals?.length ?? 0;
   const killPart = killCount > 0 || refusalCount > 0
-    ? ` kills=${killCount} refusals=${refusalCount}`
+    ? ` kills=${String(killCount)} refusals=${String(refusalCount)}`
     : "";
   const alertPart = report.alertsSent.length > 0
     ? ` alerts=${report.alertsSent.map((a) => `${a.kind}->${a.recipients.join(",")}`).join(";")}`

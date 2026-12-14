@@ -60,7 +60,7 @@ export function workSource(reader: ProjectReader, root: string, dir: string, val
     catch (err) {
       if (!(err instanceof YAMLParseError)) throw err;
       const at = err.linePos?.[0];
-      throw new ProjectReadError("source_invalid", `Invalid frontmatter: ${source} (${err.code}${at ? `, line ${at.line}, column ${at.col}` : ""}). Read the source to correct it.`);
+      throw new ProjectReadError("source_invalid", `Invalid frontmatter: ${source} (${err.code}${at ? `, line ${String(at.line)}, column ${String(at.col)}` : ""}). Read the source to correct it.`);
     }
     if (value !== null && (typeof value !== "object" || Array.isArray(value))) throw new ProjectReadError("source_invalid", `Invalid frontmatter: ${source}`);
   }

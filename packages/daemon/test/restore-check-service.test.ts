@@ -780,6 +780,8 @@ describe("RestoreCheckService", () => {
       expect(check?.status).toBe("yellow");
       expect(check?.evidence).toContain("relative/path.txt");
       expect(check?.evidence).toContain("${OPENRIG_HOME}/../escape.txt");
+      expect(check?.evidence).toContain("plain relative evidence paths are rejected; use absolute or ${OPENRIG_HOME}/...");
+      expect(check?.evidence).toContain("path traversal or empty OPENRIG_HOME-relative path rejected");
       expect(result.hostInfra.status).toBe("declared");
       expect(result.readiness.status).toBe("ready_with_caveats");
     } finally {

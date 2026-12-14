@@ -1030,7 +1030,7 @@ export class QueueRepository {
     admittedTarget: TargetNode;
   }): string | null {
     return this.recordWakeIntent({
-      outboxId: `${WAKE_INTENT_PREFIX}fallback-${input.fallbackTransitionId}`,
+      outboxId: `${WAKE_INTENT_PREFIX}fallback-${String(input.fallbackTransitionId)}`,
       auditPointer: input.qitemId,
       fromSession: "system:queue-fallback",
       toSession: input.fallbackDestination,
@@ -1132,7 +1132,7 @@ export class QueueRepository {
     resumeTransitionId: number;
   }): string | null {
     return this.recordWakeIntent({
-      outboxId: `${WAKE_INTENT_PREFIX}blocker-${input.resumeTransitionId}`,
+      outboxId: `${WAKE_INTENT_PREFIX}blocker-${String(input.resumeTransitionId)}`,
       auditPointer: input.qitemId,
       fromSession: input.fromSession,
       toSession: input.destinationSession,
@@ -1196,8 +1196,8 @@ export class QueueRepository {
   /** Why a wake row no longer stands for anything, or null while its item waits on it. Reads only. */
   private whyWakeNotWanted(wakeId: string, auditPointer: string | null): string | null {
     const state = auditPointer ? this.items.wakeItemStateOf(mintQitemId(auditPointer)) : undefined;
-    if (state !== "pending") return `queue item ${auditPointer ?? "(none)"} is ${state ?? "gone"}`;
-    const qitemId = mintQitemId(auditPointer ?? "");
+    if (!auditPointer || state !== "pending") return `queue item ${auditPointer ?? "(none)"} is ${state ?? "gone"}`;
+    const qitemId = mintQitemId(auditPointer);
     const resumePrefix = `${WAKE_INTENT_PREFIX}blocker-`;
     if (wakeId.startsWith(resumePrefix)) {
       const expected = Number(wakeId.slice(resumePrefix.length));
@@ -2893,7 +2893,7 @@ export class QueueRepository {
     if (!isQueueState(input.state)) {
       throw new QueueRepositoryError(
         "invalid_state",
-        `state=${input.state} not valid; valid: ${QUEUE_STATES.join(", ")}`
+        invalidQueueStateMessage(input.state)
       );
     }
     if ((input.wakeWatchdogId != null || input.wakeAfterSeconds != null) && input.state !== "blocked") {
@@ -2911,7 +2911,9 @@ export class QueueRepository {
     if (input.wakeAfterSeconds != null && (!Number.isInteger(input.wakeAfterSeconds) || input.wakeAfterSeconds <= 0)) {
       throw new QueueRepositoryError(
         "wake_after_invalid",
-        `wakeAfterSeconds must be a positive integer (got ${input.wakeAfterSeconds})`,
+        typeof input.wakeAfterSeconds === "number"
+          ? `wakeAfterSeconds must be a positive integer (got ${String(input.wakeAfterSeconds)})`
+          : "wakeAfterSeconds must be a positive integer",
       );
     }
     if (input.wakeMessage != null && input.wakeAfterSeconds == null) {
@@ -3216,7 +3218,7 @@ export class QueueRepository {
       qitemId: input.qitemId,
       state: input.state,
       actorSession: input.actorSession,
-      transitionNote: withAdoptNote(isReopen ? `reopen acknowledged: ${input.transitionNote}` : input.transitionNote),
+      transitionNote: withAdoptNote(isReopen && typeof input.transitionNote === "string" ? `reopen acknowledged: ${input.transitionNote}` : input.transitionNote),
       closureReason: validation.closureReason ?? undefined,
       closureTarget: validation.closureTarget ?? undefined,
       identityProvenance: input.identityProvenance ?? null, // P21 §4 era-stamp
@@ -3976,7 +3978,7 @@ export class QueueRepository {
         ? resolveRegisteredHumanAddress(item.blockedOn, registry.entities)
         : resolveRegisteredHumanAddress(item.destinationSession, registry.entities);
     return humanAddress
-      ? { notificationKey: `${item.qitemId}:${transition.transitionId}`, startedAt: transition.tsText }
+      ? { notificationKey: `${item.qitemId}:${String(transition.transitionId)}`, startedAt: transition.tsText }
       : "inactive";
   }
 
@@ -4004,7 +4006,7 @@ export class QueueRepository {
     if (rerouted) return false;
     // The ledger's episode exists only when the destination resolves to a registered human (aliases included).
     const ledger = this.deliveryLedger(qitemId, owner);
-    return ledger !== null && ledger.outcome === "posted" && ledger.episode?.notificationKey === `${qitemId}:${owner.transitionId}`;
+    return ledger !== null && ledger.outcome === "posted" && ledger.episode?.notificationKey === `${qitemId}:${String(owner.transitionId)}`;
   }
 
   private deliveryLedger(qitemId: QitemId, knownOwner?: QueueTransition): { outcome: "posted" | "transport-failed" | "never-posted"; detail: string; episode: { notificationKey: string; startedAt: string } | null } | null {
@@ -4370,6 +4372,14 @@ export class QueueRepository {
       targetRepo: row.targetRepo ?? null,
     };
   }
+}
+
+function invalidQueueStateMessage(value: unknown): string {
+  const valid = QUEUE_STATES.join(", ");
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return `state=${String(value)} not valid; valid: ${valid}`;
+  }
+  return `state must be a string; valid: ${valid}`;
 }
 
 function isQueueState(value: unknown): value is QueueState {

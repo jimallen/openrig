@@ -30,7 +30,7 @@ export async function observeSolePane(
     return {
       ok: false,
       code: "pane_ambiguous",
-      detail: `tmux session '${sessionName}' has ${panes.length} panes; the seat pane is ambiguous`,
+      detail: `tmux session '${sessionName}' has ${String(panes.length)} panes; the seat pane is ambiguous`,
     };
   } catch (error) {
     return {

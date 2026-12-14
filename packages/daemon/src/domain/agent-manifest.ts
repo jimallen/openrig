@@ -72,15 +72,15 @@ import { isPluginType, PLUGIN_TYPES } from "./runtime.js";
 // -- Import validation --
 
 function validateImportRef(ref: string, index: number): string | null {
-  if (!ref || typeof ref !== "string") return `imports[${index}].ref: must be a non-empty string`;
+  if (!ref || typeof ref !== "string") return `imports[${String(index)}].ref: must be a non-empty string`;
   const parsed = parseAgentRef(ref);
-  return parsed.ok ? null : `imports[${index}].ref: ${parsed.reason}`;
+  return parsed.ok ? null : `imports[${String(index)}].ref: ${parsed.reason}`;
 }
 
 function validateImportVersion(version: unknown, index: number): string | null {
   if (version === undefined || version === null) return null;
-  if (typeof version !== "string") return `imports[${index}].version: must be a string`;
-  if (/[~^>=<|]/.test(version)) return `imports[${index}].version: version ranges are not supported; use exact version (got "${version}")`;
+  if (typeof version !== "string") return `imports[${String(index)}].version: must be a string`;
+  if (/[~^>=<|]/.test(version)) return `imports[${String(index)}].version: version ranges are not supported; use exact version (got "${version}")`;
   return null;
 }
 
@@ -138,13 +138,13 @@ function validateResourcePaths(resources: { id: string; path: string }[], catego
   for (let i = 0; i < resources.length; i++) {
     const r = resources[i]!;
     if (!r.id || typeof r.id !== "string") {
-      errors.push(`resources.${category}[${i}].id: must be a non-empty string`);
+      errors.push(`resources.${category}[${String(i)}].id: must be a non-empty string`);
     } else if (ids.has(r.id)) {
       errors.push(`resources.${category}: duplicate id "${r.id}"`);
     } else {
       ids.add(r.id);
     }
-    const pathErr = validateSafePath(r.path, `resources.${category}[${i}].path`);
+    const pathErr = validateSafePath(r.path, `resources.${category}[${String(i)}].path`);
     if (pathErr) errors.push(pathErr);
   }
   return errors;
@@ -310,10 +310,10 @@ export function validateAgentSpec(raw: unknown): ValidationResult {
           if (category === "runtime_resources") {
             for (let i = 0; i < entries.length; i++) {
               if (!entries[i]!["runtime"] || typeof entries[i]!["runtime"] !== "string") {
-                errors.push(`resources.runtime_resources[${i}].runtime: required non-empty string`);
+                errors.push(`resources.runtime_resources[${String(i)}].runtime: required non-empty string`);
               }
               if (!entries[i]!["type"] || typeof entries[i]!["type"] !== "string") {
-                errors.push(`resources.runtime_resources[${i}].type: required non-empty string`);
+                errors.push(`resources.runtime_resources[${String(i)}].type: required non-empty string`);
               }
             }
           }
@@ -541,7 +541,7 @@ function validatePluginResources(entries: Record<string, unknown>[]): string[] {
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]!;
     if (!entry["id"] || typeof entry["id"] !== "string") {
-      errors.push(`resources.plugins[${i}].id: must be a non-empty string`);
+      errors.push(`resources.plugins[${String(i)}].id: must be a non-empty string`);
     } else if (ids.has(entry["id"])) {
       errors.push(`resources.plugins: duplicate id "${entry["id"]}"`);
     } else {
@@ -550,13 +550,13 @@ function validatePluginResources(entries: Record<string, unknown>[]): string[] {
 
     const source = entry["source"];
     if (!source || typeof source !== "object" || Array.isArray(source)) {
-      errors.push(`resources.plugins[${i}].source: must be an object with kind + source-specific fields`);
+      errors.push(`resources.plugins[${String(i)}].source: must be an object with kind + source-specific fields`);
       continue;
     }
     const sourceObj = source as Record<string, unknown>;
     const kind = sourceObj["kind"];
     if (kind !== "local") {
-      errors.push(`resources.plugins[${i}].source.kind: only "local" is supported in v0 (got "${String(kind)}")`);
+      errors.push(`resources.plugins[${String(i)}].source.kind: only "local" is supported in v0 (got "${String(kind)}")`);
       continue;
     }
     // Plugin paths may be absolute (e.g. ~/.openrig/plugins/<id> for vendored
@@ -564,12 +564,12 @@ function validatePluginResources(entries: Record<string, unknown>[]): string[] {
      // in-spec resources; plugin sources are explicit operator-managed paths.
     const pluginPath = sourceObj["path"];
     if (!pluginPath || typeof pluginPath !== "string") {
-      errors.push(`resources.plugins[${i}].source.path: must be a non-empty string`);
+      errors.push(`resources.plugins[${String(i)}].source.path: must be a non-empty string`);
     }
 
     const pluginType = entry["plugin_type"] ?? entry["pluginType"];
     if (pluginType !== undefined && !isPluginType(pluginType)) {
-      errors.push(`resources.plugins[${i}].plugin_type: must be ${PLUGIN_TYPES.map((type) => `"${type}"`).join(" | ")} (got "${formatScalarOrJson(pluginType)}")`);
+      errors.push(`resources.plugins[${String(i)}].plugin_type: must be ${PLUGIN_TYPES.map((type) => `"${type}"`).join(" | ")} (got "${formatScalarOrJson(pluginType)}")`);
     }
   }
   return errors;

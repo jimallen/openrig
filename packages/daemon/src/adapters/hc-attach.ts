@@ -161,7 +161,7 @@ class Wire {
     }
     const hello = parseHcHello(reply);
     if (hello.generation !== HC_GENERATION) {
-      throw new HcError(`core speaks generation ${hello.generation}, this build ${HC_GENERATION}`, "unsupported_generation", -32000);
+      throw new HcError(`core speaks generation ${String(hello.generation)}, this build ${String(HC_GENERATION)}`, "unsupported_generation", -32000);
     }
     checkHcHello(socketPath, hello);
     if (!hello.framed) throw new HcError("the core did not switch to framed mode", "needs_framed", -32000);
@@ -227,7 +227,7 @@ class Wire {
     return new Promise<unknown>((resolve, reject) => {
       const id = this.nextId++;
       const fail = (reason: string): void => { reject(new HcOutcomeUnknownError(`${method}: ${reason}`, method)); };
-      const timer = setTimeout(() => { this.reply = null; fail(`no reply in ${timeoutMs} ms`); }, timeoutMs);
+      const timer = setTimeout(() => { this.reply = null; fail(`no reply in ${String(timeoutMs)} ms`); }, timeoutMs);
       this.reply = {
         id, method, fail,
         resolve: (reply) => {

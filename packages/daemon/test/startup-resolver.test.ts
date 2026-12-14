@@ -12,6 +12,21 @@ function makeBlock(paths: string[]): StartupBlock {
 }
 
 describe("Startup resolver", () => {
+  it("reports malformed applies_on values without coercing objects or undefined", () => {
+    const values = ["bogus", 7, true, 9n, null, {}, undefined];
+    const errors = validateStartupBlock({
+      files: [{ path: "skill.md", applies_on: values }],
+      actions: [{ type: "send_text", value: "hello", idempotent: true, applies_on: values }],
+    }, "startup");
+    for (const kind of ["files", "actions"]) {
+      for (const value of ["bogus", "7", "true", "9", "null"]) {
+        expect(errors).toContain(`startup.${kind}[0].applies_on: invalid value "${value}"; must be one of fresh_start, restore`);
+      }
+      expect(errors.filter((error) => error === `startup.${kind}[0].applies_on: invalid value "unsupported value"; must be one of fresh_start, restore`)).toHaveLength(2);
+    }
+    expect(errors).toHaveLength(14);
+  });
+
   const proof = (value: string, applies_on = ["fresh_start", "restore"]) =>
     normalizeStartupBlock({ actions: [{ type: "startup_proof", value, applies_on, idempotent: true }] });
 

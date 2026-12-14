@@ -200,11 +200,11 @@ export function unionFleet(
     rollup,
     needsYou: {
       items: rows,
-      provenance: `fleet union of each host's own composed set · counted once per identity+host · ${composingCount}/${statuses.length} hosts composing${rollup.unreachableCount > 0 ? " (a failed host's items are ABSENT, not zero)" : ""}`,
+      provenance: `fleet union of each host's own composed set · counted once per identity+host · ${String(composingCount)}/${String(statuses.length)} hosts composing${rollup.unreachableCount > 0 ? " (a failed host's items are ABSENT, not zero)" : ""}`,
     },
     hosts,
     settled,
-    settledProvenance: settled.length === 0 ? `0 settled handoffs across ${composingCount} composing hosts` : `today's closed handoffs across ${composingCount} composing hosts`,
+    settledProvenance: settled.length === 0 ? `0 settled handoffs across ${String(composingCount)} composing hosts` : `today's closed handoffs across ${String(composingCount)} composing hosts`,
     ...(registryError !== undefined ? { registryError } : {}),
     composedAt,
   };

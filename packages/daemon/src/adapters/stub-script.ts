@@ -96,7 +96,7 @@ export function parseStubScript(raw: string): StubScript {
   if (!isPlainObject(parsed)) throw new StubScriptError("stub script must be an object { steps: [...] }");
   const steps = parsed.steps;
   if (!Array.isArray(steps)) throw new StubScriptError("stub script requires a steps array");
-  const parsedSteps = steps.map((step, i) => parseStep(step, `steps[${i}]`));
+  const parsedSteps = steps.map((step, i) => parseStep(step, `steps[${String(i)}]`));
   const readiness = parsed.readiness ?? "ready";
   if (typeof readiness !== "string" || !(STUB_READINESS as readonly string[]).includes(readiness)) {
     throw new StubScriptError(`readiness: unknown readiness ${JSON.stringify(parsed.readiness)} — expected one of: ${STUB_READINESS.join(", ")}`);
@@ -111,7 +111,7 @@ export function parseStubScript(raw: string): StubScript {
   if (readiness !== "ready") {
     const emitAt = parsedSteps.findIndex((step) => step.kind === "emit");
     if (emitAt >= 0) {
-      throw new StubScriptError(`steps[${emitAt}]: an emit needs a ready seat, and this seat's readiness is "${readiness}"; only say steps run`);
+      throw new StubScriptError(`steps[${String(emitAt)}]: an emit needs a ready seat, and this seat's readiness is "${readiness}"; only say steps run`);
     }
   }
   if (readiness === "ready") return { steps: parsedSteps };

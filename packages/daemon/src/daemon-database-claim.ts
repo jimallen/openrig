@@ -36,7 +36,7 @@ export function claimDaemonDatabase(dbPath: string, claim: ClaimDatabaseOwnershi
     return ownership.identity;
   }
   const why = ownership.kind === "owned_elsewhere"
-    ? `another OpenRig process holds its ownership lock ${ownership.lockPath} (waited ${waitMs / 1000} s)`
+    ? `another OpenRig process holds its ownership lock ${ownership.lockPath} (waited ${String(waitMs / 1000)} s)`
     : `its ownership lock ${ownership.lockPath} could not be checked: ${ownership.reason}`;
   throw new Error(`${DAEMON_NOT_STARTED_DATABASE}${dbPath} is not this daemon's to open, because ${why}. `
     + "Stop the daemon that uses this database, or point OPENRIG_DB at another file, then start again.");
@@ -62,8 +62,8 @@ export function sweepOwnershipLocks(held: readonly DatabaseIdentity[], prune: Pr
 function logLockPruneReport(report: LockPruneReport, log: (line: string) => void): void {
   const reasons: Map<string, number> = new Map();
   for (const { reason } of report.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
-  const left = [...reasons].sort(([a], [b]) => a.localeCompare(b)).map(([reason, count]) => `${count} ${reason}`).join(", ");
-  log(`[db-owner] lock sweep: removed ${report.removed.length}, held by another process ${report.held.length}, left ${report.skipped.length}${left ? ` (${left})` : ""}`);
+  const left = [...reasons].sort(([a], [b]) => a.localeCompare(b)).map(([reason, count]) => `${String(count)} ${reason}`).join(", ");
+  log(`[db-owner] lock sweep: removed ${String(report.removed.length)}, held by another process ${String(report.held.length)}, left ${String(report.skipped.length)}${left ? ` (${left})` : ""}`);
 }
 
 /** The startup sweep yields between batches; no lock is held across an event-loop turn. */

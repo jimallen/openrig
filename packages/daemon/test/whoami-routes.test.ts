@@ -150,8 +150,10 @@ describe("whoami routes", () => {
 
     expect(res.status).toBe(404);
     const body = await jsonOf<WhoamiResponse>(res);
-    expect(body.error).toContain("not found");
-    expect(body.error).toContain("rig ps");
+    expect(body.error).toBe("Session or node 'nonexistent-session' not found in any managed rig. Check available sessions with: rig ps --nodes");
+    const emptyNode = await app.request("/api/whoami?nodeId=&sessionName=nonexistent-session");
+    expect(emptyNode.status).toBe(404);
+    expect((await jsonOf<WhoamiResponse>(emptyNode)).error).toBe("Session or node '' not found in any managed rig. Check available sessions with: rig ps --nodes");
   });
 
   it("GET /api/whoami?sessionName=ambiguous returns 409", async () => {

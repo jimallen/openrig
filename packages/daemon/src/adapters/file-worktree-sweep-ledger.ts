@@ -28,7 +28,7 @@ export function fileWorktreeSweepLedger(openrigHome: string): SweepLedger {
     record(rigId, fingerprint) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const target = path.join(dir, ledgerFileName(rigId));
-      const temp = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+      const temp = `${target}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;
       const fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
       let renamed = false;
       try {

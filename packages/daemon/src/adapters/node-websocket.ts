@@ -104,5 +104,5 @@ async function answerOnSocket(fetch: AppFetch, request: IncomingMessage, socket:
     body = await response.text();
   } catch { /* status 500, empty body */ }
   if (socket.destroyed) return;
-  socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status] ?? ""}\r\nConnection: close\r\nContent-Type: ${type}\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  socket.end(`HTTP/1.1 ${String(status)} ${http.STATUS_CODES[status] ?? ""}\r\nConnection: close\r\nContent-Type: ${type}\r\nContent-Length: ${String(Buffer.byteLength(body))}\r\n\r\n${body}`);
 }

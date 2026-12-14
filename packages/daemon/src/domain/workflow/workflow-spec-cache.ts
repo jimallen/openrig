@@ -325,8 +325,8 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
       ) {
         throw new WorkflowSpecError(
           "spec_field_invalid",
-          `workflow spec at ${sourcePath}: workflow.steps[${idx}].re_present_after_seconds must be a positive integer (got ${JSON.stringify(s["re_present_after_seconds"])}). It is the one-shot delay before an intentionally waiting packet is shown to its owner again.`,
-          { sourcePath, path: `workflow.steps[${idx}].re_present_after_seconds` },
+          `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].re_present_after_seconds must be a positive integer (got ${JSON.stringify(s["re_present_after_seconds"])}). It is the one-shot delay before an intentionally waiting packet is shown to its owner again.`,
+          { sourcePath, path: `workflow.steps[${String(idx)}].re_present_after_seconds` },
         );
       }
       if (s["re_present_max_seconds"] !== undefined && (
@@ -345,8 +345,8 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
       if (s["gates"] !== undefined) {
         throw new WorkflowSpecError(
           "spec_gates_removed",
-          `workflow spec at ${sourcePath}: workflow.steps[${idx}].gates is removed in 0.4.6. The string list could not carry a target/summary/evidence without becoming a magic-string mini-grammar, and it was never enforced. Declare the structured step-level gate instead:\n  gate:\n    target: <human seat session or declared role name>\n    summary: <plain-language ask>          # required for a human target\n    evidence_ref: <durable artifact path>  # required for a human target`,
-          { sourcePath, path: `workflow.steps[${idx}].gates` },
+          `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].gates is removed in 0.4.6. The string list could not carry a target/summary/evidence without becoming a magic-string mini-grammar, and it was never enforced. Declare the structured step-level gate instead:\n  gate:\n    target: <human seat session or declared role name>\n    summary: <plain-language ask>          # required for a human target\n    evidence_ref: <durable artifact path>  # required for a human target`,
+          { sourcePath, path: `workflow.steps[${String(idx)}].gates` },
         );
       }
       // OPR.0.4.6.WF2 FR-4: `next_hop.mode: prefer` is REMOVED — it
@@ -357,18 +357,18 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
       if (nh && typeof nh === "object" && !Array.isArray(nh) && nh["mode"] === "prefer") {
         throw new WorkflowSpecError(
           "spec_prefer_mode_removed",
-          `workflow spec at ${sourcePath}: workflow.steps[${idx}].next_hop.mode "prefer" is removed in 0.4.6. It never had distinct behavior — routing treated it identically to omitting mode. Delete the mode line (same routing), or use "require" (route ONLY via suggested_roles; no declaration-order fallback) / "forbid" (terminal step).`,
-          { sourcePath, path: `workflow.steps[${idx}].next_hop.mode` },
+          `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].next_hop.mode "prefer" is removed in 0.4.6. It never had distinct behavior — routing treated it identically to omitting mode. Delete the mode line (same routing), or use "require" (route ONLY via suggested_roles; no declaration-order fallback) / "forbid" (terminal step).`,
+          { sourcePath, path: `workflow.steps[${String(idx)}].next_hop.mode` },
         );
       }
     }
-    rejectUnknownKeys(step, WORKFLOW_STEP_KEYS, `workflow.steps[${idx}]`, sourcePath);
+    rejectUnknownKeys(step, WORKFLOW_STEP_KEYS, `workflow.steps[${String(idx)}]`, sourcePath);
     if (step && typeof step === "object" && !Array.isArray(step)) {
       const s = step as Record<string, unknown>;
       rejectUnknownKeys(
         s["next_hop"],
         WORKFLOW_NEXT_HOP_KEYS,
-        `workflow.steps[${idx}].next_hop`,
+        `workflow.steps[${String(idx)}].next_hop`,
         sourcePath,
       );
       // OPR.0.4.6.WF2 FR-1: branch-key shape at the raw seam — keys of
@@ -381,23 +381,23 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
         if (!on || typeof on !== "object" || Array.isArray(on)) {
           throw new WorkflowSpecError(
             "spec_field_invalid",
-            `workflow spec at ${sourcePath}: workflow.steps[${idx}].next_hop.on must be a mapping of recorded exit → step id (got ${JSON.stringify(on)}).`,
-            { sourcePath, path: `workflow.steps[${idx}].next_hop.on` },
+            `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].next_hop.on must be a mapping of recorded exit → step id (got ${JSON.stringify(on)}).`,
+            { sourcePath, path: `workflow.steps[${String(idx)}].next_hop.on` },
           );
         }
         for (const [exitKey, target] of Object.entries(on as Record<string, unknown>)) {
           if (!(WORKFLOW_EXIT_KINDS as readonly string[]).includes(exitKey)) {
             throw new WorkflowSpecError(
               "spec_branch_key_invalid",
-              `workflow spec at ${sourcePath}: workflow.steps[${idx}].next_hop.on key "${exitKey}" is not a recorded exit. Branch keys are the closed exit enum ONLY: [${WORKFLOW_EXIT_KINDS.join(", ")}] — branching on anything else (free text, identity, evidence JSON) is deliberately unsupported (branch purity).`,
-              { sourcePath, path: `workflow.steps[${idx}].next_hop.on.${exitKey}`, allowed: [...WORKFLOW_EXIT_KINDS] },
+              `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].next_hop.on key "${exitKey}" is not a recorded exit. Branch keys are the closed exit enum ONLY: [${WORKFLOW_EXIT_KINDS.join(", ")}] — branching on anything else (free text, identity, evidence JSON) is deliberately unsupported (branch purity).`,
+              { sourcePath, path: `workflow.steps[${String(idx)}].next_hop.on.${exitKey}`, allowed: [...WORKFLOW_EXIT_KINDS] },
             );
           }
           if (typeof target !== "string" || target.length === 0) {
             throw new WorkflowSpecError(
               "spec_field_invalid",
-              `workflow spec at ${sourcePath}: workflow.steps[${idx}].next_hop.on.${exitKey} must be a step id string (got ${JSON.stringify(target)}).`,
-              { sourcePath, path: `workflow.steps[${idx}].next_hop.on.${exitKey}` },
+              `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].next_hop.on.${exitKey} must be a step id string (got ${JSON.stringify(target)}).`,
+              { sourcePath, path: `workflow.steps[${String(idx)}].next_hop.on.${exitKey}` },
             );
           }
         }
@@ -412,8 +412,8 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
         ) {
           throw new WorkflowSpecError(
             "spec_harness_invalid",
-            `workflow spec at ${sourcePath}: workflow.steps[${idx}].harness must be one of the AGENT harnesses [${WORKFLOW_AGENT_HARNESSES.join(", ")}] (got ${JSON.stringify(s["harness"])}).${s["harness"] === "terminal" ? " A terminal node is not an agent harness — a workflow step cannot be pinned to it." : ""} Pi Agent joins the value space in 0.4.7 when its adapter lands.`,
-            { sourcePath, path: `workflow.steps[${idx}].harness`, allowed: [...WORKFLOW_AGENT_HARNESSES] },
+            `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].harness must be one of the AGENT harnesses [${WORKFLOW_AGENT_HARNESSES.join(", ")}] (got ${JSON.stringify(s["harness"])}).${s["harness"] === "terminal" ? " A terminal node is not an agent harness — a workflow step cannot be pinned to it." : ""} Pi Agent joins the value space in 0.4.7 when its adapter lands.`,
+            { sourcePath, path: `workflow.steps[${String(idx)}].harness`, allowed: [...WORKFLOW_AGENT_HARNESSES] },
           );
         }
       }
@@ -423,8 +423,8 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
       if (s["host"] !== undefined && (typeof s["host"] !== "string" || s["host"].length === 0)) {
         throw new WorkflowSpecError(
           "spec_field_invalid",
-          `workflow spec at ${sourcePath}: workflow.steps[${idx}].host must be "local" or a registered host id string (got ${JSON.stringify(s["host"])}).`,
-          { sourcePath, path: `workflow.steps[${idx}].host` },
+          `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].host must be "local" or a registered host id string (got ${JSON.stringify(s["host"])}).`,
+          { sourcePath, path: `workflow.steps[${String(idx)}].host` },
         );
       }
       // OPR.0.4.6.WF2 FR-5: gate object shape — closed keyset, singular,
@@ -434,25 +434,25 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
         if (!s["gate"] || typeof s["gate"] !== "object" || Array.isArray(s["gate"])) {
           throw new WorkflowSpecError(
             "spec_field_invalid",
-            `workflow spec at ${sourcePath}: workflow.steps[${idx}].gate must be a mapping with a target (and summary/evidence_ref for human targets). The legacy gates: [...] string list is removed.`,
-            { sourcePath, path: `workflow.steps[${idx}].gate` },
+            `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].gate must be a mapping with a target (and summary/evidence_ref for human targets). The legacy gates: [...] string list is removed.`,
+            { sourcePath, path: `workflow.steps[${String(idx)}].gate` },
           );
         }
-        rejectUnknownKeys(s["gate"], WORKFLOW_GATE_KEYS, `workflow.steps[${idx}].gate`, sourcePath);
+        rejectUnknownKeys(s["gate"], WORKFLOW_GATE_KEYS, `workflow.steps[${String(idx)}].gate`, sourcePath);
         const g = s["gate"] as Record<string, unknown>;
         if (typeof g["target"] !== "string" || g["target"].length === 0) {
           throw new WorkflowSpecError(
             "spec_field_missing",
-            `workflow spec at ${sourcePath}: workflow.steps[${idx}].gate.target is required — a human seat session or a declared role name.`,
-            { sourcePath, field: `workflow.steps[${idx}].gate.target` },
+            `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].gate.target is required — a human seat session or a declared role name.`,
+            { sourcePath, field: `workflow.steps[${String(idx)}].gate.target` },
           );
         }
         for (const optional of ["summary", "evidence_ref"] as const) {
           if (g[optional] !== undefined && (typeof g[optional] !== "string" || g[optional].length === 0)) {
             throw new WorkflowSpecError(
               "spec_field_invalid",
-              `workflow spec at ${sourcePath}: workflow.steps[${idx}].gate.${optional} must be a non-empty string when present (got ${JSON.stringify(g[optional])}).`,
-              { sourcePath, path: `workflow.steps[${idx}].gate.${optional}` },
+              `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].gate.${optional} must be a non-empty string when present (got ${JSON.stringify(g[optional])}).`,
+              { sourcePath, path: `workflow.steps[${String(idx)}].gate.${optional}` },
             );
           }
         }
@@ -461,15 +461,15 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
         if (!Array.isArray(s["depends_on"]) || s["depends_on"].some((value) => typeof value !== "string" || value.length === 0)) {
           throw new WorkflowSpecError(
             "spec_field_invalid",
-            `workflow spec at ${sourcePath}: workflow.steps[${idx}].depends_on must be a list of non-empty step ids.`,
-            { sourcePath, path: `workflow.steps[${idx}].depends_on`, value: s["depends_on"] },
+            `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].depends_on must be a list of non-empty step ids.`,
+            { sourcePath, path: `workflow.steps[${String(idx)}].depends_on`, value: s["depends_on"] },
           );
         }
         if (new Set(s["depends_on"]).size !== s["depends_on"].length) {
           throw new WorkflowSpecError(
             "spec_field_invalid",
-            `workflow spec at ${sourcePath}: workflow.steps[${idx}].depends_on contains a duplicate prerequisite.`,
-            { sourcePath, path: `workflow.steps[${idx}].depends_on`, value: s["depends_on"] },
+            `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].depends_on contains a duplicate prerequisite.`,
+            { sourcePath, path: `workflow.steps[${String(idx)}].depends_on`, value: s["depends_on"] },
           );
         }
       }
@@ -477,20 +477,20 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
         if (!s["acceptance"] || typeof s["acceptance"] !== "object" || Array.isArray(s["acceptance"])) {
           throw new WorkflowSpecError(
             "spec_field_invalid",
-            `workflow spec at ${sourcePath}: workflow.steps[${idx}].acceptance must be a mapping with candidate, verdicts, and evidence_ref.`,
-            { sourcePath, path: `workflow.steps[${idx}].acceptance` },
+            `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].acceptance must be a mapping with candidate, verdicts, and evidence_ref.`,
+            { sourcePath, path: `workflow.steps[${String(idx)}].acceptance` },
           );
         }
-        rejectUnknownKeys(s["acceptance"], WORKFLOW_ACCEPTANCE_KEYS, `workflow.steps[${idx}].acceptance`, sourcePath);
+        rejectUnknownKeys(s["acceptance"], WORKFLOW_ACCEPTANCE_KEYS, `workflow.steps[${String(idx)}].acceptance`, sourcePath);
         const acceptance = s["acceptance"] as Record<string, unknown>;
         if (typeof acceptance["candidate"] !== "string" || acceptance["candidate"].length === 0) {
-          throw new WorkflowSpecError("spec_field_missing", `workflow spec at ${sourcePath}: workflow.steps[${idx}].acceptance.candidate is required.`, { sourcePath, field: `workflow.steps[${idx}].acceptance.candidate` });
+          throw new WorkflowSpecError("spec_field_missing", `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].acceptance.candidate is required.`, { sourcePath, field: `workflow.steps[${String(idx)}].acceptance.candidate` });
         }
         if (!Array.isArray(acceptance["verdicts"]) || acceptance["verdicts"].length === 0 || acceptance["verdicts"].some((value) => typeof value !== "string" || value.length === 0)) {
-          throw new WorkflowSpecError("spec_field_invalid", `workflow spec at ${sourcePath}: workflow.steps[${idx}].acceptance.verdicts must be a non-empty list of verdict strings.`, { sourcePath, field: `workflow.steps[${idx}].acceptance.verdicts` });
+          throw new WorkflowSpecError("spec_field_invalid", `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].acceptance.verdicts must be a non-empty list of verdict strings.`, { sourcePath, field: `workflow.steps[${String(idx)}].acceptance.verdicts` });
         }
         if (typeof acceptance["evidence_ref"] !== "string" || acceptance["evidence_ref"].length === 0) {
-          throw new WorkflowSpecError("spec_field_missing", `workflow spec at ${sourcePath}: workflow.steps[${idx}].acceptance.evidence_ref is required.`, { sourcePath, field: `workflow.steps[${idx}].acceptance.evidence_ref` });
+          throw new WorkflowSpecError("spec_field_missing", `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].acceptance.evidence_ref is required.`, { sourcePath, field: `workflow.steps[${String(idx)}].acceptance.evidence_ref` });
         }
       }
     }

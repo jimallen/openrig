@@ -371,7 +371,7 @@ export class SimulatorLifecycle {
         return { udids, unreadable: `${dir}: ${listed.message}` };
       }
       const names = listed.value;
-      if (names.length > MAX_CLAIM_ENTRIES) return { udids, unreadable: `${dir}: more than ${MAX_CLAIM_ENTRIES} entries` };
+      if (names.length > MAX_CLAIM_ENTRIES) return { udids, unreadable: `${dir}: more than ${String(MAX_CLAIM_ENTRIES)} entries` };
       for (const name of names) {
         if (UDID_RE.test(name)) { udids.add(name.toUpperCase()); continue; }
         const path = joinPath(dir, name);

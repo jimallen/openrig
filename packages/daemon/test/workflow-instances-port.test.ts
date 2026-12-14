@@ -281,6 +281,9 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
     expect(thrown).toBeInstanceOf(WorkflowInstanceError);
     expect((thrown as WorkflowInstanceError).code).toBe("instance_version_conflict");
     expect((thrown as WorkflowInstanceError).details).toEqual({ instanceId: "inst-1", expectedVersion: 2, actualVersion: 4 });
+    expect((thrown as WorkflowInstanceError).message).toContain("expected version 2, actual 4");
+    fake.conflictNext = true;
+    expect(() => store.updateFrontier("inst-1", [], "active")).toThrow("expected version (unavailable), actual 4");
   });
 
   it("names the missing-schema refusals and the already-resolved failure", () => {

@@ -588,11 +588,11 @@ function summarizeKillOutcomes(kill: KillExecutionRecord): KillOutcomeSummary {
     }
   }
 
-  const parts: string[] = [`signaled=${signaledPids.size}`];
+  const parts: string[] = [`signaled=${String(signaledPids.size)}`];
   for (const resultKind of OUTCOME_DISPLAY_ORDER) {
     if (resultKind === "signaled") continue;
     const count = counts.get(resultKind) ?? 0;
-    if (count > 0) parts.push(`${resultKind}=${count}`);
+    if (count > 0) parts.push(`${resultKind}=${String(count)}`);
   }
   const countsText = parts.join(", ");
 
@@ -637,23 +637,23 @@ export function planHostMemoryKillAlerts(input: {
     const ruleLabel = kill.rules.join("+");
     const metricLabel = kill.rule === "helper_gt_16gb"
       ? `fired_by=${kill.firedMetric} held=${formatGiB(kill.memoryHeldBytes)} rss=${formatGiB(kill.rssBytes)}`
-      : `age=${kill.ageMs !== null ? `${Math.floor(kill.ageMs / 60_000)}m` : "unknown"} rss=${formatGiB(kill.rssBytes)} held=${formatGiB(kill.memoryHeldBytes)}(${kill.firedMetric})`;
+      : `age=${kill.ageMs !== null ? `${String(Math.floor(kill.ageMs / 60_000))}m` : "unknown"} rss=${formatGiB(kill.rssBytes)} held=${formatGiB(kill.memoryHeldBytes)}(${kill.firedMetric})`;
     const outcomeSummary = summarizeKillOutcomes(kill);
     const outcomeLines = kill.outcomes.map((o) =>
-      `  pid=${o.pid} ${o.signal} -> ${o.result}${o.detail ? ` (${escapeSweepField(o.detail)})` : ""}`,
+      `  pid=${String(o.pid)} ${o.signal} -> ${o.result}${o.detail ? ` (${escapeSweepField(o.detail)})` : ""}`,
     );
     const safeExe = escapeSweepField(kill.targetExecutable);
     const safeHost = escapeSweepField(input.host);
     const summaryAction = outcomeSummary.verdict === "killed"
-      ? `killed ${kill.targetExecutable} pid=${kill.rootPid}`
+      ? `killed ${kill.targetExecutable} pid=${String(kill.rootPid)}`
       : outcomeSummary.verdict === "partly_killed"
-        ? `partly killed ${kill.targetExecutable} pid=${kill.rootPid}`
-        : `nothing signaled for ${kill.targetExecutable} pid=${kill.rootPid}`;
+        ? `partly killed ${kill.targetExecutable} pid=${String(kill.rootPid)}`
+        : `nothing signaled for ${kill.targetExecutable} pid=${String(kill.rootPid)}`;
     const bodyHeadline = outcomeSummary.verdict === "killed"
-      ? `Host memory watch killed pid=${kill.rootPid} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`
+      ? `Host memory watch killed pid=${String(kill.rootPid)} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`
       : outcomeSummary.verdict === "partly_killed"
-        ? `Host memory watch partly killed pid=${kill.rootPid} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`
-        : `Host memory watch signaled 0 processes for pid=${kill.rootPid} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`;
+        ? `Host memory watch partly killed pid=${String(kill.rootPid)} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`
+        : `Host memory watch signaled 0 processes for pid=${String(kill.rootPid)} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`;
     alerts.push({
       kind: outcomeSummary.alertKind,
       recipients: routing.recipients,
@@ -688,17 +688,17 @@ export function planHostMemoryKillAlerts(input: {
     let headline: string;
     let reasonLine: string;
     if (refusal.reason === "never_kill_in_subtree") {
-      summary = `host-memory-watch (${input.host}): vetoed kill of pid=${refusal.rootPid} (${refusal.blockedReason ?? "never_kill"})`;
-      headline = `Host memory watch matched ${refusal.rule} on pid=${refusal.rootPid} (${safeUcomm}) on ${safeHost}, but VETOED the kill.`;
-      reasonLine = `Reason: ${refusal.reason} (protected pid=${refusal.blockedPid ?? "unknown"}, ${refusal.blockedReason ?? "never_kill"})`;
+      summary = `host-memory-watch (${input.host}): vetoed kill of pid=${String(refusal.rootPid)} (${refusal.blockedReason ?? "never_kill"})`;
+      headline = `Host memory watch matched ${refusal.rule} on pid=${String(refusal.rootPid)} (${safeUcomm}) on ${safeHost}, but VETOED the kill.`;
+      reasonLine = `Reason: ${refusal.reason} (protected pid=${String(refusal.blockedPid ?? "unknown")}, ${refusal.blockedReason ?? "never_kill"})`;
     } else if (refusal.reason === "executable_unverified") {
-      const targetDetail = refusal.blockedPid !== undefined ? ` pid=${refusal.blockedPid}` : "";
-      summary = `host-memory-watch (${input.host}): refused kill of pid=${refusal.rootPid} (executable_unverified${targetDetail})`;
-      headline = `Host memory watch matched ${refusal.rule} on pid=${refusal.rootPid} (${safeUcomm}) on ${safeHost}, but REFUSED because executable witness could not be verified.`;
-      reasonLine = `Reason: ${refusal.reason} (unverified pid=${refusal.blockedPid ?? refusal.rootPid})`;
+      const targetDetail = refusal.blockedPid !== undefined ? ` pid=${String(refusal.blockedPid)}` : "";
+      summary = `host-memory-watch (${input.host}): refused kill of pid=${String(refusal.rootPid)} (executable_unverified${targetDetail})`;
+      headline = `Host memory watch matched ${refusal.rule} on pid=${String(refusal.rootPid)} (${safeUcomm}) on ${safeHost}, but REFUSED because executable witness could not be verified.`;
+      reasonLine = `Reason: ${refusal.reason} (unverified pid=${String(refusal.blockedPid ?? refusal.rootPid)})`;
     } else {
-      summary = `host-memory-watch (${input.host}): kill disabled_by_env for pid=${refusal.rootPid} (${refusal.rule})`;
-      headline = `Host memory watch matched ${refusal.rule} on pid=${refusal.rootPid} (${safeUcomm}) on ${safeHost}, but kill authority is disabled (${HOST_MEMORY_WATCH_KILL_ENV}=0).`;
+      summary = `host-memory-watch (${input.host}): kill disabled_by_env for pid=${String(refusal.rootPid)} (${refusal.rule})`;
+      headline = `Host memory watch matched ${refusal.rule} on pid=${String(refusal.rootPid)} (${safeUcomm}) on ${safeHost}, but kill authority is disabled (${HOST_MEMORY_WATCH_KILL_ENV}=0).`;
       reasonLine = `Reason: ${refusal.reason}`;
     }
     alerts.push({

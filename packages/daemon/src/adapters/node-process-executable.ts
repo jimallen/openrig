@@ -33,7 +33,7 @@ export async function readNativeExecutablePaths(requested: number[]): Promise<Ma
   let entries: unknown[];
   if (process.platform === "linux") {
     // Per pid: an exited or unreadable process has no witness; the read as a whole cannot fail.
-    entries = await Promise.all(pids.map(async pid => [pid, await readlink(`/proc/${pid}/exe`).catch(() => null)]));
+    entries = await Promise.all(pids.map(async pid => [pid, await readlink(`/proc/${String(pid)}/exe`).catch(() => null)]));
   } else if (process.platform === "darwin") {
     let parsed: unknown;
     try {

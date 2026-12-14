@@ -95,7 +95,7 @@ export function selectAutoRegistration(rows: WatchdogJob[], policy: string, targ
     if (nonterminal.length > 1) {
       throw new WatchdogJobsError(
         "auto_registration_ambiguous",
-        `auto-registration is ambiguous for ${policy}/${targetSession}: ${nonterminal.length} nonterminal rows`,
+        `auto-registration is ambiguous for ${policy}/${targetSession}: ${String(nonterminal.length)} nonterminal rows`,
         {
           policy,
           targetSession,

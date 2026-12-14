@@ -30,7 +30,7 @@ export function piSkillOverrideRefusal(entry: string): string | null {
   if (holdsControlCharacter(entry)) return "must not hold control characters";
   if (entry !== entry.trim()) return "must not have leading or trailing spaces";
   if (new TextEncoder().encode(entry).length > PI_SKILL_ENTRY_MAX_BYTES) {
-    return `must be at most ${PI_SKILL_ENTRY_MAX_BYTES} bytes`;
+    return `must be at most ${String(PI_SKILL_ENTRY_MAX_BYTES)} bytes`;
   }
   const prefix = entry[0];
   if (prefix !== "!" && prefix !== "+" && prefix !== "-") {
@@ -56,7 +56,7 @@ export function piSkillsErrors(value: unknown): string[] {
     return ["must be a non-empty list of Pi skill overrides (!glob, +path, -path)"];
   }
   if (value.length > PI_SKILLS_MAX) {
-    errors.push(`at most ${PI_SKILLS_MAX} entries`);
+    errors.push(`at most ${String(PI_SKILLS_MAX)} entries`);
   }
   const seen: Set<string> = new Set();
   for (const item of value) {

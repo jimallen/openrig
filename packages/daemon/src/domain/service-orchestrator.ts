@@ -111,7 +111,7 @@ export class ServiceOrchestrator {
           this.rigRepo.updateServicesReceipt(rigId, JSON.stringify(receipt));
           const failedTargets = waitResults.filter((r) => r.status !== "healthy");
           const failedNames = failedTargets.map((r) => r.detail ?? JSON.stringify(r.target)).join("; ");
-          return { ok: false, code: "wait_timeout", error: `Service wait targets not healthy after ${Math.round(timeoutMs / 1000)}s: ${failedNames}`, receipt };
+          return { ok: false, code: "wait_timeout", error: `Service wait targets not healthy after ${String(Math.round(timeoutMs / 1000))}s: ${failedNames}`, receipt };
         }
 
         await new Promise((r) => setTimeout(r, pollMs));

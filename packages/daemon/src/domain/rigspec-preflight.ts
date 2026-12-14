@@ -302,7 +302,7 @@ export function modelOverrideDiscoveryWarnings(rigSpec: PodRigSpec): string[] {
     for (const member of pod.members) {
       if (!member.modelOverrides) continue;
       const entries = Object.entries(member.modelOverrides).flatMap(([provider, models]) =>
-        Object.entries(models).map(([model, o]) => `${provider}/${model} contextWindow=${o.contextWindow}`));
+        Object.entries(models).map(([model, o]) => `${provider}/${model} contextWindow=${String(o.contextWindow)}`));
       warnings.push(`${pod.id}.${member.id}: model_overrides ${entries.join(", ")}; the runner writes these into the seat's models.json at every launch and refuses the launch if that file is a symlink`);
     }
   }

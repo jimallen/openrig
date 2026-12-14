@@ -374,7 +374,7 @@ describe("QueueRepository", () => {
     const row = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
     const latest = vi.spyOn(repo.transitionLog, "latestPendingEntryOf").mockReturnValue(42);
     expect(repo["whyWakeNotWanted"]("wake-intent-blocker-42", row.qitemId)).toBeNull();
-    expect(repo["whyWakeNotWanted"]("wake-intent-blocker-41", row.qitemId)).toContain("left the transition");
+    expect(repo["whyWakeNotWanted"]("wake-intent-blocker-41", row.qitemId)).toBe(`queue item ${row.qitemId} left the transition this wake was for`);
     latest.mockImplementation(() => { throw new Error("pending read failed"); });
     expect(() => repo["whyWakeNotWanted"]("wake-intent-blocker-42", row.qitemId)).toThrow("pending read failed");
     const choice = vi.spyOn(repo.transitionLog, "hasReplyThreadChoice").mockReturnValue(true);

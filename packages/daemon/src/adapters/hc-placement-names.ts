@@ -55,7 +55,7 @@ export async function restorePlacementNames(app: AppPort, address: string, names
   /** Set when the deadline has answered: a step still running then must not touch the app any more. */
   let expired = false;
   const deadline: Promise<PlacementNameOutcome> = new Promise((resolve) => {
-    timer = setTimeout(() => { expired = true; resolve({ kind: "failed", reason: `timed out after ${timeoutMs} ms` }); }, timeoutMs);
+    timer = setTimeout(() => { expired = true; resolve({ kind: "failed", reason: `timed out after ${String(timeoutMs)} ms` }); }, timeoutMs);
   });
   const work = (async (): Promise<PlacementNameOutcome> => {
     try {

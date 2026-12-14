@@ -276,8 +276,8 @@ export function missionControlRoutes(): Hono {
         case "timeout":
           return fail(
             res.phase === "body"
-              ? `remote action timed out: response headers arrived (HTTP ${res.status}) but the body never completed`
-              : `remote action timed out after ${REMOTE_ACTION_TIMEOUT_MS}ms`,
+              ? `remote action timed out: response headers arrived (HTTP ${String(res.status)}) but the body never completed`
+              : `remote action timed out after ${String(REMOTE_ACTION_TIMEOUT_MS)}ms`,
             "unreachable",
             res.status,
           );
@@ -286,7 +286,7 @@ export function missionControlRoutes(): Hono {
         case "http":
           // The origin refused (its own validation/auth/conflict) — its
           // structured error rides through; NO fake success.
-          return fail(res.detail || `HTTP ${res.status}`, res.status === 401 || res.status === 403 ? "auth-failed" : "remote-error", res.status);
+          return fail(res.detail || `HTTP ${String(res.status)}`, res.status === 401 || res.status === 403 ? "auth-failed" : "remote-error", res.status);
       }
     }
     try {

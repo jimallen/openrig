@@ -57,7 +57,7 @@ export function resolveWakeTarget(rows: WakeSessionRow[], input: WakeResolveInpu
   if (!Number.isInteger(gen) || gen < 1 || gen > rows.length) {
     return {
       resolved: false,
-      reason: `Generation ${gen} does not exist for seat '${input.seat}' — only ${rows.length} tenure(s) recorded. Pick 1..${rows.length} (1 = newest).`,
+      reason: `Generation ${String(gen)} does not exist for seat '${input.seat}' — only ${String(rows.length)} tenure(s) recorded. Pick 1..${String(rows.length)} (1 = newest).`,
       known,
     };
   }
@@ -66,7 +66,7 @@ export function resolveWakeTarget(rows: WakeSessionRow[], input: WakeResolveInpu
   if (!row.resumeToken) {
     return {
       resolved: false,
-      reason: `Tenure ${gen} of seat '${input.seat}' has no captured resume token (not resumable). Try another generation, or pass a raw token to --wake.`,
+      reason: `Tenure ${String(gen)} of seat '${input.seat}' has no captured resume token (not resumable). Try another generation, or pass a raw token to --wake.`,
       known,
     };
   }

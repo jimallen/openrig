@@ -72,18 +72,19 @@ export function formatPostureTime(iso: string | null | undefined, nowMs: number)
 
 export function formatPostureAge(ms: number): string {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
-  if (minutes < 120) return `${minutes} min`;
+  if (minutes < 120) return `${String(minutes)} min`;
   const hours = Math.floor(minutes / 60);
-  return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
+  return minutes % 60 === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(minutes % 60)} min`;
 }
 
 /** How long an open tool call has run: seconds under a minute (a hung call and a quick one differ there too), then as formatPostureAge. */
 export function formatToolAge(ms: number): string {
   const safe = Math.max(0, ms);
-  return safe < 60_000 ? `${Math.floor(safe / 1000)} s` : formatPostureAge(safe);
+  return safe < 60_000 ? `${String(Math.floor(safe / 1000))} s` : formatPostureAge(safe);
 }
 
 interface ToolFacts { tool: string | null; toolStartedAt: string | null; toolConfirmed: boolean; otherOpenCalls: number }
+function hasTool(facts: ToolFacts): facts is ToolFacts & { tool: string } { return Boolean(facts.tool); }
 const NO_TOOL: ToolFacts = { tool: null, toolStartedAt: null, toolConfirmed: false, otherOpenCalls: 0 };
 
 /** The call the posture names: the oldest open call; with no call ids, a newest tool start (the old rule). */
@@ -99,10 +100,10 @@ function toolFacts(activity: AgentActivity, openCalls: readonly OpenToolCall[], 
   return { tool: named.tool, toolStartedAt: named.startedAt, toolConfirmed: confirmed, otherOpenCalls: named.others };
 }
 
-const moreClause = (facts: ToolFacts): string => (facts.otherOpenCalls > 0 ? ` +${facts.otherOpenCalls} more` : "");
+const moreClause = (facts: ToolFacts): string => (facts.otherOpenCalls > 0 ? ` +${String(facts.otherOpenCalls)} more` : "");
 
 /** "running Bash for 3 min (since 16:05Z)": only for a confirmed call. */
-function runningClause(facts: ToolFacts, nowMs: number): Parts {
+function runningClause(facts: ToolFacts & { tool: string }, nowMs: number): Parts {
   const startMs = facts.toolStartedAt ? Date.parse(facts.toolStartedAt) : Number.NaN;
   const since = formatPostureTime(facts.toolStartedAt, nowMs) !== null;
   return [text(`running ${facts.tool}${Number.isFinite(startMs) ? ` for ${formatToolAge(nowMs - startMs)}` : ""}`),
@@ -110,7 +111,7 @@ function runningClause(facts: ToolFacts, nowMs: number): Parts {
 }
 
 /** "Bash started 16:05Z, 20 min ago, no end recorded": an open call no hook confirms is still running. */
-function unendedClause(facts: ToolFacts, nowMs: number): Parts {
+function unendedClause(facts: ToolFacts & { tool: string }, nowMs: number): Parts {
   const startMs = facts.toolStartedAt ? Date.parse(facts.toolStartedAt) : Number.NaN;
   const ago = Number.isFinite(startMs) ? `, ${formatToolAge(nowMs - startMs)} ago` : "";
   return [text(`${facts.tool} started `), formatPostureTime(facts.toolStartedAt, nowMs) !== null ? slot("toolStartedAt") : text("at an unknown time"),
@@ -156,14 +157,14 @@ export function deriveSeatPosture(
     const withTool = { ...base, ...facts };
     if (fresh) {
       const wordedTool = (parts: Parts) => worded(parts, at, facts.toolStartedAt, nowMs);
-      if (facts.tool && facts.toolConfirmed) return { ...withTool, kind: "busy", ...wordedTool([text("busy: "), ...runningClause(facts, nowMs)]) };
-      if (facts.tool) return { ...withTool, kind: "busy", ...wordedTool([text("busy: turn running; "), ...unendedClause(facts, nowMs)]) };
+      if (hasTool(facts) && facts.toolConfirmed) return { ...withTool, kind: "busy", ...wordedTool([text("busy: "), ...runningClause(facts, nowMs)]) };
+      if (hasTool(facts)) return { ...withTool, kind: "busy", ...wordedTool([text("busy: turn running; "), ...unendedClause(facts, nowMs)]) };
       return { ...withTool, kind: "busy", ...wordedTool([text(`busy: turn running, last hook ${hookLabel(activity)}`), ...atSlot(" ")]) };
     }
     const atMs = at ? Date.parse(at) : NaN;
     // Past the freshness window the call may have hung, or the agent may have been interrupted with no hook: the line gives the tool
     // and its age and claims no more.
-    if (facts.tool) return { ...withTool, kind: "unknown-open-turn", ...worded([text("unknown: "), ...unendedClause(facts, nowMs)], at, facts.toolStartedAt, nowMs) };
+    if (hasTool(facts)) return { ...withTool, kind: "unknown-open-turn", ...worded([text("unknown: "), ...unendedClause(facts, nowMs)], at, facts.toolStartedAt, nowMs) };
     const age = Number.isFinite(atMs) ? ` (${formatPostureAge(nowMs - atMs)} ago)` : "";
     return { ...base, kind: "unknown-open-turn",
       ...worded([text(`unknown: last hook ${hookLabel(activity)}`), ...atSlot(" "), text(`${age}, no Stop since`)], at, null, nowMs) };
@@ -212,7 +213,7 @@ export function withTerminalStatus(posture: SeatPosture, status: SeatTerminalSta
     // hc says a RUN is open, not which call (status_ms is the run's start). An open call is named as unended, never as running (verify-qa F1).
     const facts: ToolFacts = { tool: posture.tool, toolStartedAt: posture.toolStartedAt, toolConfirmed: posture.toolConfirmed, otherOpenCalls: posture.otherOpenCalls };
     return { kind: "busy", source: "hc_status", at, ...facts,
-      ...worded(facts.tool ? [...runLine, text("; "), ...unendedClause(facts, now.getTime())] : runLine, at, facts.toolStartedAt, now.getTime()) };
+      ...worded(hasTool(facts) ? [...runLine, text("; "), ...unendedClause(facts, now.getTime())] : runLine, at, facts.toolStartedAt, now.getTime()) };
   };
   if (posture.kind === "unknown-open-turn") {
     return status.status === "working" ? workingPosture() : posture;

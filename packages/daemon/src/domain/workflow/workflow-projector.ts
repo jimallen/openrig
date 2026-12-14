@@ -679,10 +679,11 @@ export class WorkflowProjector {
     // redrive, so each sanctioned drive gets exactly one bounded window.
     const maxHopsTripped =
       willRoute &&
+      typeof maxHops === "number" &&
       exceedsMaxHops(instance.hopCount, instance.hopsBaseline ?? MAX_HOPS_BASELINE_V1, maxHops);
     const effectiveExit: WorkflowExitKind = maxHopsTripped ? "failed" : input.exit;
     const effectiveResultNote = maxHopsTripped
-      ? `max_hops_exceeded: hop ${instance.hopCount + 1} would exceed loop_guards.max_hops=${maxHops}`
+      ? `max_hops_exceeded: hop ${String(instance.hopCount + 1)} would exceed loop_guards.max_hops=${String(maxHops)}`
       : input.resultNote;
     // The route actually happens only when the guard did not trip.
     const routes = willRoute && !maxHopsTripped;
@@ -1145,10 +1146,11 @@ export class WorkflowProjector {
     const maxHops = spec.loop_guards?.max_hops;
     const maxHopsTripped =
       nextSteps.length > 0 &&
+      typeof maxHops === "number" &&
       exceedsMaxHops(packetBinding.hopCount, packetBinding.hopsBaseline, maxHops);
     const effectiveExit: WorkflowExitKind = maxHopsTripped ? "failed" : input.exit;
     const effectiveResultNote = maxHopsTripped
-      ? `max_hops_exceeded: hop ${packetBinding.hopCount + 1} would exceed loop_guards.max_hops=${maxHops}`
+      ? `max_hops_exceeded: hop ${String(packetBinding.hopCount + 1)} would exceed loop_guards.max_hops=${String(maxHops)}`
       : input.resultNote;
     const effectiveClosureEvidence = maxHopsTripped
       ? {
@@ -1192,7 +1194,7 @@ export class WorkflowProjector {
             state: "done" as const,
             closureReason: "no-follow-on",
             closureTarget: null,
-            transitionNote: `workflow graph: ${input.actorSession} completed ${currentStep.id}; ${ownerPlans.length} successors projected transactionally`,
+            transitionNote: `workflow graph: ${input.actorSession} completed ${currentStep.id}; ${String(ownerPlans.length)} successors projected transactionally`,
           }
         : workflowExitToQueueClosure(
             { ...input, exit: effectiveExit, resultNote: effectiveResultNote },

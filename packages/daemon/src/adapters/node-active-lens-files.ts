@@ -17,7 +17,7 @@ export const nodeActiveLensFiles: ActiveLensFiles = {
     // is operator UX state, not an audit-record-keeping invariant —
     // losing it across a hard crash is acceptable; the operator
     // re-clicks Activate).
-    const tmp = `${filePath}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+    const tmp = `${filePath}.tmp-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`;
     try {
       fs.writeFileSync(tmp, content);
       fs.renameSync(tmp, filePath);

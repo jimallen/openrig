@@ -175,7 +175,7 @@ export class OpenRouterChargeLookup {
       try { acknowledged = await this.io.postCharges(piSessionId, items.map((item) => item.charge)); } catch { acknowledged = false; }
       if (acknowledged && "refused" in acknowledged) {
         for (const item of items) this.unposted.delete(`${piSessionId}\u0000${item.charge.entryId}`);
-        this.io.notice?.(`[pi-runner] OpenRouter charge outcomes refused: code=${acknowledged.refused} count=${items.length}; not retried`);
+        this.io.notice?.(`[pi-runner] OpenRouter charge outcomes refused: code=${acknowledged.refused} count=${String(items.length)}; not retried`);
         continue;
       }
       for (const item of items) {
@@ -184,7 +184,7 @@ export class OpenRouterChargeLookup {
         item.posts += 1;
         if (item.posts >= OPENROUTER_CHARGE_MAX_POSTS) {
           this.unposted.delete(key);
-          this.io.notice?.(`[pi-runner] OpenRouter charge outcome for entry ${item.charge.entryId}: the daemon didn't acknowledge storing it after ${item.posts} posts, so storage couldn't be confirmed; no further posts`);
+          this.io.notice?.(`[pi-runner] OpenRouter charge outcome for entry ${item.charge.entryId}: the daemon didn't acknowledge storing it after ${String(item.posts)} posts, so storage couldn't be confirmed; no further posts`);
         }
       }
     }
@@ -215,14 +215,14 @@ export class OpenRouterChargeLookup {
     try { reply = await this.io.fetchGeneration(p.generationId); } catch { reply = { error: "network" }; }
     const status = "error" in reply ? null : reply.status;
     if (status === null || status === 404 || status === 408 || status === 429 || status >= 500) {
-      p.last = "error" in reply ? reply.error : `HTTP ${status}`;
+      p.last = "error" in reply ? reply.error : status === null ? "HTTP status not reported" : `HTTP ${String(status)}`;
       if (p.attempts < OPENROUTER_CHARGE_MAX_ATTEMPTS) return "retry";
-      return unavailable(`not available after ${p.attempts} lookups (last: ${p.last})`, credentialSource);
+      return unavailable(`not available after ${String(p.attempts)} lookups (last: ${p.last})`, credentialSource);
     }
     if ("error" in reply) return unavailable("lookup failed", credentialSource);
-    if (status === 401 || status === 403) return unavailable(`the generating key can't read this generation (HTTP ${status})`, credentialSource);
-    if (status !== 200) return unavailable(`lookup refused (HTTP ${status})`, credentialSource);
-    if ("tooLarge" in reply) return unavailable(`reply larger than ${OPENROUTER_REPLY_LIMIT_BYTES} bytes`, credentialSource);
+    if (status === 401 || status === 403) return unavailable(`the generating key can't read this generation (HTTP ${String(status)})`, credentialSource);
+    if (status !== 200) return unavailable(`lookup refused (HTTP ${String(status)})`, credentialSource);
+    if ("tooLarge" in reply) return unavailable(`reply larger than ${String(OPENROUTER_REPLY_LIMIT_BYTES)} bytes`, credentialSource);
     if ("malformed" in reply) return unavailable("malformed reply: not JSON", credentialSource);
     const parsed = parseOpenRouterGeneration(reply.body, p.generationId);
     if (!parsed.ok) return unavailable(parsed.reason, credentialSource);

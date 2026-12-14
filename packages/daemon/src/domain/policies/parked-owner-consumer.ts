@@ -358,7 +358,7 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
 
         // B4 — reserve BEFORE the engine delivers: the durable receipt is this
         // transition; a terminal race at the row is the final honest guard.
-        const episodeKey = `${seat.sessionName}|${idsHash}#${ep.nextOrdinal}`;
+        const episodeKey = `${seat.sessionName}|${idsHash}#${String(ep.nextOrdinal)}`;
         const reserved = deps.rows.appendNote(
           primaryRow,
           `${RESERVE_PREFIX} ${episodeKey}; ${generation === null ? "" : `generation ${generation}; `}obligations ${namedIds.join(",")}`,
@@ -369,7 +369,7 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
         }
 
         const message =
-          `You are parked (arbitrated: idle at prompt) while holding ${namedIds.length} open ` +
+          `You are parked (arbitrated: idle at prompt) while holding ${String(namedIds.length)} open ` +
           `obligation${namedIds.length === 1 ? "" : "s"}: ${namedIds.join(", ")}. ` +
           `Resume the work or update each row honestly (close, park-with-wake, or hand off). ` +
           `Once this wake is delivered, this check won't wake you again for these same rows until you update one of them or one changes state. ` +

@@ -56,7 +56,7 @@ function unprotectedTreeProblem(top: string, what: string, io: PathJudgeIo, tree
     let st: ReturnType<PathJudgeIo["lstat"]>;
     try { st = io.lstat(p); } catch { return `${what} ${top}: ${p} cannot be inspected`; }
     if (st.isSymbolicLink()) return `${what} ${top} is not protected: ${p} is a link, which git would follow out of the folder judged`;
-    if (st.uid !== uid && st.uid !== 0) return `${what} ${top} is not protected: ${p} is owned by uid ${st.uid}, not by you or root`;
+    if (st.uid !== uid && st.uid !== 0) return `${what} ${top} is not protected: ${p} is owned by uid ${String(st.uid)}, not by you or root`;
     if ((st.mode & 0o022) !== 0) return `${what} ${top} is not protected: ${p} is writable by group or others`;
     if (st.isDirectory()) {
       let names: string[];

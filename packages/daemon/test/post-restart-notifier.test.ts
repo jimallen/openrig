@@ -176,7 +176,16 @@ describe("OF-184: retry log noise", () => {
     await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sent.length).toBe(30);
     expect(f.logs.filter((l) => l.includes("not delivered (target_needs_input)"))).toHaveLength(1);
+    expect(f.logs).toContain("[post-restart] dev-a@rig1: attempt 1 not delivered (target_needs_input); retrying every 60000 ms until the window closes");
     expect(f.logs.filter((l) => l.includes("not delivered within the window"))).toHaveLength(1);
+  });
+
+  it("names the session when an hc delivery is unconfirmed and is not retried", async () => {
+    const f = make({ script: [{ ok: false, path: "hc", reason: "delivery_outcome_unknown" }] });
+    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
+    expect(out[0]).toMatchObject({ outcome: "unconfirmed", attempts: 1 });
+    expect(f.logs).toContain("[post-restart] dev-a@rig1: delivery_outcome_unknown; not retried (it may still arrive)");
+    expect(f.sent).toHaveLength(1);
   });
 
   it("a different refusal reason is logged again", async () => {

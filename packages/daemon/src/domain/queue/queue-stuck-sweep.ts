@@ -324,7 +324,7 @@ function evidenceBody(transitions: QueueTransitionReads, c: Candidate): string {
       `STUCK SWEEP FINDING (successor-verification-required)\n` +
       `row: ${c.row.qitemId}\n` +
       `destination: ${c.row.destinationSession} (source ${c.row.sourceSession}, state ${c.row.state})\n` +
-      `age: ${c.ageMinutes} min\n` +
+      `age: ${String(c.ageMinutes)} min\n` +
       `last transition: ${lastTransitionLine(transitions, c.row.qitemId)}\n` +
       `why: ${c.why}\n` +
       `verification targets (indeterminate until checked on the registered host):\n${checks}\n` +
@@ -337,7 +337,7 @@ function evidenceBody(transitions: QueueTransitionReads, c: Candidate): string {
     `STUCK SWEEP FINDING (${c.kind})\n` +
     `row: ${c.row.qitemId}\n` +
     `destination: ${c.row.destinationSession} (source ${c.row.sourceSession}, state ${c.row.state})\n` +
-    `age: ${c.ageMinutes} min\n` +
+    `age: ${String(c.ageMinutes)} min\n` +
     `last transition: ${lastTransitionLine(transitions, c.row.qitemId)}\n` +
     `why: ${c.why}\n` +
     `Resolve the underlying row; the sweep closes this finding itself once the row is no longer stuck.`
@@ -457,7 +457,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (ownerActivity?.activity === "working" && !ownerActivity.needsInput.count && notice.deliveryStatus === "ok") continue;
       candidates.push({ kind: "unconsumed-wait", row, route: resolveOrch(row.destinationSession) ?? row.sourceSession,
         ageMinutes: minutesSince(notice.at, now), evidenceMs: Number.isNaN(Date.parse(notice.at)) ? null : Date.parse(notice.at),
-        why: `wait notice delivery=${notice.deliveryStatus}; no later owner response; activity=${ownerActivity?.activity ?? "unknown"}; inspect exact blocker ${row.blockedOn}` });
+        why: `wait notice delivery=${notice.deliveryStatus}; no later owner response; activity=${ownerActivity?.activity ?? "unknown"}; ${row.blockedOn === null ? "no exact blocker is recorded" : `inspect exact blocker ${row.blockedOn}`}` });
     }
 
     // Half 2 — sender-believed-delivered-never-woken. Nobody holds it (the wake failed),
@@ -519,7 +519,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           route: resolveOrch(row.destinationSession) ?? row.destinationSession,
           ageMinutes: minutesSince(created, now),
           evidenceMs: latestStoredMs(row.tsUpdated),
-          why: `actionable with a destination and unclaimed; its grace start ${JSON.stringify(graceStart.text)} is unparseable, so the sweep cannot judge its grace (threshold ${ageMinutes} min); repair the stored time`,
+          why: `actionable with a destination and unclaimed; its grace start ${JSON.stringify(graceStart.text)} is unparseable, so the sweep cannot judge its grace (threshold ${String(ageMinutes)} min); repair the stored time`,
         });
         continue;
       }
@@ -529,7 +529,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         route: resolveOrch(row.destinationSession) ?? row.destinationSession,
         ageMinutes: minutesSince(actionableAt, now),
         evidenceMs: storedInstantMs(actionableAt),
-        why: `actionable with a destination and unclaimed for ${minutesSince(actionableAt, now)} min (threshold ${ageMinutes})`,
+        why: `actionable with a destination and unclaimed for ${String(minutesSince(actionableAt, now))} min (threshold ${String(ageMinutes)})`,
       });
     }
 
@@ -686,7 +686,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           sourceSession: c.row.sourceSession,
           destinationSession: c.route,
           body: evidenceBody(deps.queueRepo.transitionLog, c),
-          summary: `Stuck sweep: ${c.verificationTargets ? "successor-verification-required" : c.kind} on ${c.row.qitemId} (${c.ageMinutes} min)`,
+          summary: `Stuck sweep: ${c.verificationTargets ? "successor-verification-required" : c.kind} on ${c.row.qitemId} (${String(c.ageMinutes)} min)`,
           evidenceRef: `rig queue show ${c.row.qitemId}`,
           tags: [
             STUCK_SWEEP_FINDING_TAG,
@@ -756,7 +756,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
 
     const routedCount = findings.filter((f) => f.action === "created" || f.action === "refreshed").length;
     if (resolutionErrors.length > 0) {
-      const error = `failed to close ${resolutionErrors.length} resolved finding(s): ${resolutionErrors.join("; ")}`;
+      const error = `failed to close ${String(resolutionErrors.length)} resolved finding(s): ${resolutionErrors.join("; ")}`;
       status?.record("failed", { error, findings: routedCount });
       return { outcome: "failed", findings, error };
     }

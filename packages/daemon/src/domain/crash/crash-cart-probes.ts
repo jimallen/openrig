@@ -31,7 +31,7 @@ export function healthzAnswerOf(status: number, bodyText: string | null): Health
     const parsed: unknown = bodyText === null || new TextEncoder().encode(bodyText).byteLength > MAX_HEALTH_BODY_BYTES ? null : JSON.parse(bodyText);
     const body = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
     const whatToDo = typeof body?.["what_to_do"] === "string" ? body["what_to_do"].trim() : "";
-    if (whatToDo) return { result: "guided", guidance: { status, error: typeof body?.["error"] === "string" ? body["error"] : `HTTP ${status}`, whatToDo }, status };
+    if (whatToDo) return { result: "guided", guidance: { status, error: typeof body?.["error"] === "string" ? body["error"] : `HTTP ${String(status)}`, whatToDo }, status };
   } catch { /* Invalid JSON is unguided. */ }
   return { result: status >= 200 && status < 300 ? "answered" : "not-openrig", status };
 }

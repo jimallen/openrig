@@ -15,7 +15,7 @@ export class SyncChildTimeoutError extends Error {
     command: string,
     timeoutMs: number,
   ) {
-    super(`synchronous child '${command}' timed out after ${timeoutMs} ms`);
+    super(`synchronous child '${command}' timed out after ${String(timeoutMs)} ms`);
     this.command = command;
     this.timeoutMs = timeoutMs;
     this.name = "SyncChildTimeoutError";

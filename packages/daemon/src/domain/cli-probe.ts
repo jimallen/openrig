@@ -22,7 +22,7 @@ export interface ToolHelpRequest {
 export class CliProbeTimeoutError extends Error {
   readonly timeoutMs: number;
   constructor(timeoutMs: number) {
-    super(`timed out after ${timeoutMs} ms`);
+    super(`timed out after ${String(timeoutMs)} ms`);
     this.timeoutMs = timeoutMs;
     this.name = "CliProbeTimeoutError";
   }

@@ -99,7 +99,7 @@ export class HcAdapter extends TmuxAdapter {
   override resizeWindow(...a: Parameters<HcViewer["resizeWindow"]>): Promise<TerminalResult> { return this.parts().viewer.resizeWindow(...a); }
   override listClients(): Promise<TerminalClient[]> { return this.parts().viewer.listClients(); }
   override switchClient(...a: Parameters<HcViewer["switchClient"]>): Promise<TerminalResult> { return this.parts().viewer.switchClient(...a); }
-  override switchClientWindow(client: string, session: Parameters<TmuxAdapter["switchClientWindow"]>[1], window: number): Promise<TerminalResult> { return this.parts().viewer.switchClient(client, `=${session}:${window}`); }
+  override switchClientWindow(client: string, session: Parameters<TmuxAdapter["switchClientWindow"]>[1], window: number): Promise<TerminalResult> { return this.parts().viewer.switchClient(client, `=${session}:${String(window)}`); }
 
   // Launch and presence
   override probeSession(...a: Parameters<HcHost["probeSession"]>): ReturnType<HcHost["probeSession"]> { return this.parts().host.probeSession(...a); }

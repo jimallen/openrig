@@ -257,7 +257,7 @@ export function slackMicros(value: unknown): bigint | null {
   return BigInt(seconds!) * 1_000_000n + BigInt(fraction!.padEnd(6, "0"));
 }
 export function slackTimestamp(micros: bigint): string {
-  return `${micros / 1_000_000n}.${String(micros % 1_000_000n).padStart(6, "0")}`;
+  return `${String(micros / 1_000_000n)}.${String(micros % 1_000_000n).padStart(6, "0")}`;
 }
 
 export interface ChannelCoverage {

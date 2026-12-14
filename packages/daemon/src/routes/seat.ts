@@ -755,7 +755,7 @@ seatRoutes.post("/switch-client/:seatRef", async (c) => {
 
   if (result.ok) {
     const { seat_ref, session, window, client, mutated, retargeted } = result.result;
-    return c.json({ seat_ref, session, window, target: `${session}:${window}`, client, mutated, retargeted });
+    return c.json({ seat_ref, session, window, target: `${session}:${String(window)}`, client, mutated, retargeted });
   }
 
   if (result.code === "seat_ref_required") {

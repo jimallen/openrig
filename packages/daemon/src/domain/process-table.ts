@@ -32,7 +32,7 @@ export class ProcessTableTooLargeError extends Error {
   readonly maxBytes: number;
   readonly code = "PROCESS_TABLE_TOO_LARGE";
   constructor(args: readonly string[], maxBytes: number) {
-    super(`ps ${args.join(" ")} printed more than ${maxBytes} bytes, so the process table was not read`);
+    super(`ps ${args.join(" ")} printed more than ${String(maxBytes)} bytes, so the process table was not read`);
     this.args = args;
     this.maxBytes = maxBytes;
     this.name = "ProcessTableTooLargeError";

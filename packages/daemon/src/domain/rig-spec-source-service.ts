@@ -50,6 +50,12 @@ const EFFECT = "Only the recorded spec source changed. No seat, session or saved
 export type OperatorIdentity = "transport:v1" | "claimed:v1";
 
 interface Declared { runtime: string | null; agentRef: string | null; profile: string | null }
+
+/** Describe one difference without confusing an absent value with a name. */
+export function specSourceFieldDrift(field: "runtime" | "agent_ref" | "profile", declared: string | null | undefined, seat: string | null | undefined): string | null {
+  if ((declared ?? null) === (seat ?? null)) return null;
+  return `${field} ${declared == null ? "not declared" : declared} (seat: ${seat == null ? "not set" : seat})`;
+}
 /** `declared` finds the member that declares a seat: its own, or for a surge seat (`<pod>.<member><N>`) the member it copies. */
 type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; matchedHost: string | null; declared: (logicalId: LogicalId) => Declared | null }
   | { ok: false; code: "spec_unreadable" | "spec_invalid" | "spec_host_ambiguous" | "spec_host_identity_unavailable"; message: string };
@@ -185,15 +191,14 @@ export class RigSpecSourceService {
         message: `${specSource} does not describe rig '${rig.rig.name}': ${mismatches.join("; ")}.` };
     }
     // Not a refusal: a fresh launch refuses a seat whose identity moved, safely, before anything is stopped.
-    const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
     const warnings: string[] = [];
     // A surge seat is compared with the member it copies.
     for (const node of rig.nodes) {
       const declared = loaded.declared(node.logicalId)!;
       const drift = [
-        !same(declared.runtime, node.runtime) ? `runtime ${declared.runtime} (seat: ${node.runtime ?? "none"})` : null,
-        !same(declared.agentRef, node.agentRef) ? `agent_ref ${declared.agentRef} (seat: ${node.agentRef ?? "none"})` : null,
-        !same(declared.profile, node.profile) ? `profile ${declared.profile} (seat: ${node.profile ?? "none"})` : null,
+        specSourceFieldDrift("runtime", declared.runtime, node.runtime),
+        specSourceFieldDrift("agent_ref", declared.agentRef, node.agentRef),
+        specSourceFieldDrift("profile", declared.profile, node.profile),
       ].filter((d): d is string => d !== null);
       if (drift.length > 0) warnings.push(`${node.logicalId}: the spec declares ${drift.join(", ")}; a fresh launch of this seat from the spec would be refused.`);
     }

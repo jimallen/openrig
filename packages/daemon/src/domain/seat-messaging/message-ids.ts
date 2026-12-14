@@ -14,7 +14,7 @@ export function mintMessageId(): string {
 }
 
 export function startupTextId(occupantGeneration: string, startupAttemptId: string, sendOrder: number): string {
-  return `${STARTUP_TEXT_PREFIX}${occupantGeneration}-${startupAttemptId}-${sendOrder}`;
+  return `${STARTUP_TEXT_PREFIX}${occupantGeneration}-${startupAttemptId}-${String(sendOrder)}`;
 }
 
 export function handoverTextId(successor: string, kind: string): string {

@@ -222,7 +222,15 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     const result = await adapter.checkReady(makeBinding());
     expect(result).toMatchObject({ ready: false, code: "terminal_too_narrow" });
-    expect(result.reason).toContain("5");
+    expect(result.reason).toBe("terminal too narrow (5 columns): close or resize the viewer and retry");
+  });
+
+  it("keeps a malformed array width too narrow without rendering the array", async () => {
+    const pane = { id: "%probe", index: 0, cwd: "/project", width: 1, height: 70, active: true };
+    Reflect.set(pane, "width", [1]); // HC JSON can carry an invalid array despite the adapter port's numeric type.
+    const tmux = mockTmux({ listPanes: vi.fn(() => Promise.resolve([pane])) });
+    const result = await new CodexRuntimeAdapter({ tmux, fsOps: mockFs() }).checkReady(makeBinding());
+    expect(result).toMatchObject({ ready: false, code: "terminal_too_narrow", reason: "terminal too narrow (width unavailable): close or resize the viewer and retry" });
   });
 
   it("accepts the real ready Codex screen in a usable-width terminal", async () => {

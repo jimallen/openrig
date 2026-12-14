@@ -117,7 +117,7 @@ describe("whether a wake is still wanted", () => {
   it("a generation-bound job's wake ends once its target has handed over, whatever the attempts", () => {
     const f = store();
     f.accept("guard-watchdog-a", "job-1");
-    expect(check(f, { jobGeneration: "gen-1", live: "gen-2" })(obliged(f, "guard-watchdog-a", 3))).toContain("gen-2");
+    expect(check(f, { jobGeneration: "gen-1", live: "gen-2" })(obliged(f, "guard-watchdog-a", 3))).toBe("watchdog job job-1 is bound to generation gen-1, and dev@rig1 is now gen-2");
   });
 
   it("the same generation, an unknown live one, and a role-bound job are all still wanted", () => {

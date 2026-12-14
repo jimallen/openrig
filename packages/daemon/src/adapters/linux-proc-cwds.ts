@@ -128,7 +128,7 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
         failures.push(`process ${pid} could not be inspected: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    if (failures.length) return { ok: false, reason: `${failures[0]}${failures.length > 1 ? `; ${failures.length - 1} more process(es) unreadable` : ""}`, cwds, ...(io.details ? { processes } : {}) };
+    if (failures.length && failures[0] !== undefined) return { ok: false, reason: `${failures[0]}${failures.length > 1 ? `; ${String(failures.length - 1)} more process(es) unreadable` : ""}`, cwds, ...(io.details ? { processes } : {}) };
     return io.details ? { ok: true, cwds, processes } : { ok: true, cwds };
   };
 }

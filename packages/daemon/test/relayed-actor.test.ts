@@ -36,6 +36,11 @@ describe("relayedActorReceived (workspaces-x4ek)", () => {
     expect(recv("m@r@source", "source")).toEqual({ kind: "accepted" });
   });
 
+  it("keeps the identity mismatch and self-collision explanations", () => {
+    expect(recv("m@r@source", "other")).toEqual({ kind: "refused", code: "relay_identity_inconsistent", message: "The relayed actor m@r@source names host source, but the relay came from other; a host relays only its own seats. Nothing was changed." });
+    expect(recv("m@r@target", "source")).toEqual({ kind: "refused", code: "relay_self_collision", message: 'The relayed actor m@r@target (relayed by source) names this host\'s own id "target"; a relay cannot act as a seat of the host it reaches. Give the two hosts different names (host.name). Nothing was changed.' });
+  });
+
   it.each([
     ["no actor", undefined, "source", "target", "relay_identity_inconsistent"],
     ["a bare actor", "m@r", "source", "target", "relay_identity_inconsistent"],

@@ -49,7 +49,7 @@ describe("health file ports", () => {
       writeFileSync(join(workspace, "ordinary.md"), "ordinary evidence");
       writeFileSync(join(workspace, "project.yaml"), "install:\n  context:\n    - instance/terminal-token\n");
       const files = nodeHealthEvidenceFiles(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [], legacyRiggedHome: join(workspace, "legacy") }));
-      expect(readHealthArtifact(files, workspace, "ordinary.md", 100, true)).toMatchObject({ state: "available", content: "ordinary evidence" });
+      expect(readHealthArtifact(files, workspace, "ordinary.md", 100, true)).toMatchObject({ state: "available", content: "ordinary evidence", sha256: "134f889064d2be8000ada89a19038cd8df87bcaa3500473f74a5ce95acff630b" });
       expect.soft(readHealthArtifact(files, workspace, "instance/terminal-token", 100, true)).toEqual({ path: "instance/terminal-token", state: "unavailable" });
       expect.soft(readHealthArtifact(files, workspace, "instance/terminal-token")).toEqual({ path: "instance/terminal-token", state: "unavailable" });
       expect.soft(readHealthArtifact(files, home, "terminal-token", 100, true)).toEqual({ path: "terminal-token", state: "unavailable" });

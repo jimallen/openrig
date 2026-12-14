@@ -23,12 +23,12 @@ export function selectCurrentRigSummary<T extends DemoRigSummaryLike>(
   }
   if (runningMatches.length > 1) {
     throw new Error(
-      `Rig '${rigName}' is ambiguous — ${runningMatches.length} running rigs share that name.`
+      `Rig '${rigName}' is ambiguous — ${String(runningMatches.length)} running rigs share that name.`
     );
   }
   if (matches.length > 1) {
     throw new Error(
-      `Rig '${rigName}' is ambiguous — ${matches.length} stopped rigs share that name and none are running.`
+      `Rig '${rigName}' is ambiguous — ${String(matches.length)} stopped rigs share that name and none are running.`
     );
   }
   return matches[0] ?? null;

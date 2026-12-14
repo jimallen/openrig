@@ -55,6 +55,9 @@ describe("SEAT-INV-2: the binding names the current session, never a closed one"
   it("planBinding refuses a binding onto a closed or a non-current name and accepts one onto the current or an unknown name", () => {
     const base = seat([s(1, "exited"), s(2, "detached"), s(3, "running")]);
     const bind = (name: string | null) => planBinding(base, { tmuxSession: name, tmuxWindow: null, tmuxPane: null }).kind;
+    expect(planBinding(base, { tmuxSession: "name-1@r1", tmuxWindow: null, tmuxPane: null })).toEqual({
+      kind: "refused", reason: "the binding would name name-1@r1: it names name-1@r1, whose every session is closed",
+    });
     expect(bind("name-1@r1")).toBe("refused");
     expect(bind("name-2@r1"), "parked, while name-3 is the current occupant").toBe("refused");
     expect(bind("name-3@r1")).toBe("bind");

@@ -282,7 +282,7 @@ export class ClaudeNativeInbox {
    *  The send that asked does not wait (`--version` and the file scans can outlast the CLI's 5 s request): it is refused as
    *  before, and the next one finds the row healed. Only a pass changes the row; `registered_at` stays, so OF-191's
    *  start-time rule still reads the first registration. */
-  private reprobeSoon(endpoint: NativeEndpointRow): void {
+  private reprobeSoon(endpoint: NativeEndpointRow, sessionName: string): void {
     if (!endpoint.claudePid || !REINSPECTION_FAILURES.has(endpoint.probeResult ?? "")) return;
     const nowMs = this.now().getTime();
     const last = this.lastReprobeMs.get(endpoint.nodeId);
@@ -290,7 +290,7 @@ export class ClaudeNativeInbox {
     // An entry older than the interval no longer throttles anything, so it is dropped: the map holds only seats looked at lately.
     for (const [node, at] of this.lastReprobeMs) if (nowMs - at >= (this.deps.reprobeIntervalMs ?? 30_000)) this.lastReprobeMs.delete(node);
     this.lastReprobeMs.set(endpoint.nodeId, nowMs);
-    const run = this.reprobe(endpoint).catch((err: unknown) => console.warn(`[native-inbox] re-probe of ${endpoint.sessionName} failed: ${err instanceof Error ? err.message : String(err)}`))
+    const run = this.reprobe(endpoint).catch((err: unknown) => console.warn(`[native-inbox] re-probe of ${sessionName} failed: ${err instanceof Error ? err.message : String(err)}`))
       .finally(() => this.reprobing.delete(run));
     this.reprobing.add(run);
   }
@@ -401,7 +401,7 @@ export class ClaudeNativeInbox {
     const endpoint = this.endpointFor(seat.nodeId);
     if (!endpoint || !endpoint.socketPath || !endpoint.claudePid) return { ok: false, reason: "no_endpoint" };
     if (endpoint.sessionName !== sessionName) return { ok: false, reason: "endpoint_session_mismatch" };
-    this.reprobeSoon(endpoint);
+    this.reprobeSoon(endpoint, sessionName);
     if (endpoint.probeResult !== "pass") return { ok: false, reason: `probe_${endpoint.probeResult ?? "missing"}` };
     const live = this.deps.liveGeneration(seat.nodeId);
     if (live !== null && endpoint.generation !== null && live !== endpoint.generation) return { ok: false, reason: "endpoint_generation_stale" };

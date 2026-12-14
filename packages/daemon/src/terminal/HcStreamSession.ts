@@ -45,12 +45,12 @@ interface Seat {
 
 /** `\x1b[2J` then each row at an absolute move: the window is painted whole, never appended (same shape as screenSnapshotEscape). */
 function windowEscape(rows: readonly string[]): string {
-  return `\x1b[2J${rows.map((row, index) => `\x1b[${index + 1};1H${row}`).join("")}\x1b[H`;
+  return `\x1b[2J${rows.map((row, index) => `\x1b[${String(index + 1)};1H${row}`).join("")}\x1b[H`;
 }
 
 function describeEnd(end: ViewEnd): string {
   if (end.reason === "program_ended") {
-    const how = end.signal !== null ? `signal ${end.signal}` : end.exitCode !== null ? `exit code ${end.exitCode}` : null;
+    const how = typeof end.signal === "number" ? `signal ${String(end.signal)}` : typeof end.exitCode === "number" ? `exit code ${String(end.exitCode)}` : null;
     return [end.endReason, how].filter((part): part is string => part !== null).join(", ") || "ended";
   }
   return end.reason === "absent" ? "it is gone" : end.cause;

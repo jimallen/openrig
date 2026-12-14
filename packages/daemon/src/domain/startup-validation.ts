@@ -25,31 +25,38 @@ function formatFieldValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function formatInvalidAppliesOn(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+  if (value === null) return "null";
+  return "unsupported value";
+}
+
 export function validateStartupFile(raw: Record<string, unknown>, index: number, prefix: string): string[] {
   const errors: string[] = [];
   // Slice-03 V3: startup artifacts are files only. Context packs are composed
   // by `rig context` and delivered only through dedicated delivery verbs.
   const kind = (raw["kind"] as string | undefined) ?? "file";
   if (kind === "context_pack") {
-    errors.push(`${prefix}files[${index}]: compose context packs with 'rig context compose' and use a dedicated delivery verb; startup context-pack entries are not supported`);
+    errors.push(`${prefix}files[${String(index)}]: compose context packs with 'rig context compose' and use a dedicated delivery verb; startup context-pack entries are not supported`);
     return errors;
   }
-  if (kind !== "file") errors.push(`${prefix}files[${index}].kind: must be file (got "${kind}")`);
+  if (kind !== "file") errors.push(`${prefix}files[${String(index)}].kind: must be file (got "${kind}")`);
   if (raw["orientation"] !== undefined && raw["orientation"] !== "role") {
-    errors.push(`${prefix}files[${index}].orientation: must be role`);
+    errors.push(`${prefix}files[${String(index)}].orientation: must be role`);
   }
-  const pathErr = validateSafePath(raw["path"] as string, `${prefix}files[${index}].path`);
+  const pathErr = validateSafePath(raw["path"] as string, `${prefix}files[${String(index)}].path`);
   if (pathErr) errors.push(pathErr);
   if (raw["delivery_hint"] !== undefined && !VALID_DELIVERY_HINTS.has(raw["delivery_hint"] as string)) {
-    errors.push(`${prefix}files[${index}].delivery_hint: must be one of ${[...VALID_DELIVERY_HINTS].join(", ")} (got "${formatFieldValue(raw["delivery_hint"])}")`);
+    errors.push(`${prefix}files[${String(index)}].delivery_hint: must be one of ${[...VALID_DELIVERY_HINTS].join(", ")} (got "${formatFieldValue(raw["delivery_hint"])}")`);
   }
   if (raw["applies_on"] !== undefined) {
     if (!Array.isArray(raw["applies_on"])) {
-      errors.push(`${prefix}files[${index}].applies_on: must be an array`);
+      errors.push(`${prefix}files[${String(index)}].applies_on: must be an array`);
     } else {
       for (const v of raw["applies_on"]) {
         if (!VALID_APPLIES_ON.has(v as string)) {
-          errors.push(`${prefix}files[${index}].applies_on: invalid value "${v}"; must be one of ${[...VALID_APPLIES_ON].join(", ")}`);
+          errors.push(`${prefix}files[${String(index)}].applies_on: invalid value "${formatInvalidAppliesOn(v)}"; must be one of ${[...VALID_APPLIES_ON].join(", ")}`);
         }
       }
     }
@@ -66,41 +73,41 @@ export function validateStartupFile(raw: Record<string, unknown>, index: number,
  */
 export function validateStartupAction(raw: Record<string, unknown>, index: number, prefix: string): string[] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return [`${prefix}actions[${index}]: must be an object`];
+    return [`${prefix}actions[${String(index)}]: must be an object`];
   }
   const errors: string[] = [];
   const type = raw["type"] as string;
   if (type === "shell") {
-    errors.push(`${prefix}actions[${index}].type: "shell" startup actions are not supported in v1; use "slash_command" or "send_text"`);
+    errors.push(`${prefix}actions[${String(index)}].type: "shell" startup actions are not supported in v1; use "slash_command" or "send_text"`);
   } else if (!VALID_ACTION_TYPES.has(type)) {
-    errors.push(`${prefix}actions[${index}].type: must be one of ${[...VALID_ACTION_TYPES].join(", ")} (got "${type}")`);
+    errors.push(`${prefix}actions[${String(index)}].type: must be one of ${[...VALID_ACTION_TYPES].join(", ")} (got "${type}")`);
   }
   if (!raw["value"] || typeof raw["value"] !== "string") {
-    errors.push(`${prefix}actions[${index}].value: must be a non-empty string`);
+    errors.push(`${prefix}actions[${String(index)}].value: must be a non-empty string`);
   }
   if (type === "startup_proof") {
     if (raw["value"] !== "authenticated" && raw["value"] !== "none") {
-      errors.push(`${prefix}actions[${index}].value: startup_proof must select authenticated or none`);
+      errors.push(`${prefix}actions[${String(index)}].value: startup_proof must select authenticated or none`);
     }
     if (raw["idempotent"] !== true) {
-      errors.push(`${prefix}actions[${index}].idempotent: startup_proof selection must be true`);
+      errors.push(`${prefix}actions[${String(index)}].idempotent: startup_proof selection must be true`);
     }
   }
   if (raw["phase"] !== undefined && !VALID_PHASES.has(raw["phase"] as string)) {
-    errors.push(`${prefix}actions[${index}].phase: must be one of ${[...VALID_PHASES].join(", ")} (got "${formatFieldValue(raw["phase"])}")`);
+    errors.push(`${prefix}actions[${String(index)}].phase: must be one of ${[...VALID_PHASES].join(", ")} (got "${formatFieldValue(raw["phase"])}")`);
   }
   if (raw["idempotent"] === undefined || raw["idempotent"] === null) {
-    errors.push(`${prefix}actions[${index}].idempotent: required field`);
+    errors.push(`${prefix}actions[${String(index)}].idempotent: required field`);
   } else if (typeof raw["idempotent"] !== "boolean") {
-    errors.push(`${prefix}actions[${index}].idempotent: must be a boolean`);
+    errors.push(`${prefix}actions[${String(index)}].idempotent: must be a boolean`);
   }
   if (raw["applies_on"] !== undefined) {
     if (!Array.isArray(raw["applies_on"])) {
-      errors.push(`${prefix}actions[${index}].applies_on: must be an array`);
+      errors.push(`${prefix}actions[${String(index)}].applies_on: must be an array`);
     } else {
       for (const v of raw["applies_on"]) {
         if (!VALID_APPLIES_ON.has(v as string)) {
-          errors.push(`${prefix}actions[${index}].applies_on: invalid value "${v}"; must be one of ${[...VALID_APPLIES_ON].join(", ")}`);
+          errors.push(`${prefix}actions[${String(index)}].applies_on: invalid value "${formatInvalidAppliesOn(v)}"; must be one of ${[...VALID_APPLIES_ON].join(", ")}`);
         }
       }
     }
@@ -110,7 +117,7 @@ export function validateStartupAction(raw: Record<string, unknown>, index: numbe
   if (raw["idempotent"] === false || raw["idempotent"] === undefined) {
     const appliesOn = Array.isArray(raw["applies_on"]) ? raw["applies_on"] as string[] : ["fresh_start", "restore"];
     if (appliesOn.includes("restore")) {
-      errors.push(`${prefix}actions[${index}]: non-idempotent action must not apply on restore`);
+      errors.push(`${prefix}actions[${String(index)}]: non-idempotent action must not apply on restore`);
     }
   }
   return errors;

@@ -98,7 +98,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
     digestId,
     qitemId: memberReceipts[0]!.qitemId, // anchor row for transport-failure ledger writes
     destinationSession: human.address,
-    summary: `Delivery digest (${input.window}) — ${members.length} item(s)`,
+    summary: `Delivery digest (${input.window}) — ${String(members.length)} item(s)`,
     body: members.map((m) => `• ${m.summary ?? m.qitemId} [${m.qitemId}]`).join("\n"),
     memberReceipts,
   };
@@ -120,7 +120,7 @@ export function makeDeliveryDigestFlushPolicy(deps: {
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
       const window = job.context["window"] === "daily" ? "daily" : "4h";
       const r = await runDeliveryDigestFlush({ ...deps, window });
-      if (r.dispatched > 0) return { action: "skip", reason: `digest dispatched (${r.members} items)` };
+      if (r.dispatched > 0) return { action: "skip", reason: `digest dispatched (${String(r.members)} items)` };
       return { action: "skip", reason: "nothing to flush" };
     },
   };

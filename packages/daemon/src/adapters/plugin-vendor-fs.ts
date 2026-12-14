@@ -42,7 +42,7 @@ function gitWorkTreeOf(path: string): string | null {
  * itself, never its target). On any failure the temp this call created is removed and the old file is untouched.
  */
 function writeFileAtomic(path: string, content: string, mode?: number): void {
-  const temp = nodePath.join(nodePath.dirname(path), `.${nodePath.basename(path)}.openrig-${process.pid}-${randomBytes(6).toString("hex")}.tmp`);
+  const temp = nodePath.join(nodePath.dirname(path), `.${nodePath.basename(path)}.openrig-${String(process.pid)}-${randomBytes(6).toString("hex")}.tmp`);
   let created = false;
   try {
     const fd = fs.openSync(temp, "wx", mode ?? 0o644);

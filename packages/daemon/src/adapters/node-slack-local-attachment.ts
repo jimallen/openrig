@@ -40,7 +40,7 @@ export function defaultReadLocalImage(refPath: string, protectedInput: Protected
       }
     }
     if (st.size > BigInt(LOCAL_ATTACHMENT_MAX_BYTES)) {
-      return { skipped: `${st.size} bytes is over the ${LOCAL_ATTACHMENT_MAX_BYTES}-byte attachment cap` };
+      return { skipped: `${String(st.size)} bytes is over the ${String(LOCAL_ATTACHMENT_MAX_BYTES)}-byte attachment cap` };
     }
     const bytes = new Uint8Array(Number(st.size));
     let read = 0;

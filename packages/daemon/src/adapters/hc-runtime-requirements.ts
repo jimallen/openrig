@@ -70,7 +70,7 @@ export function checkCodexVersion(output: string, minimum: string = CODEX_MINIMU
   if (!found) return { kind: "unknown", detail: "codex --version did not print a version" };
   const floor = parseSemVer(minimum);
   if (!floor) throw new Error(`minimum Codex version ${JSON.stringify(minimum)} is not a version`);
-  const version = `${found.major}.${found.minor}.${found.patch}${found.prerelease ? `-${found.prerelease}` : ""}`;
+  const version = `${String(found.major)}.${String(found.minor)}.${String(found.patch)}${found.prerelease ? `-${found.prerelease}` : ""}`;
   return compareSemVer(found, floor) < 0 ? { kind: "too_old", version, minimum } : { kind: "ok", version };
 }
 
@@ -80,7 +80,10 @@ export async function probeCodexVersion(runVersion: () => Promise<string>, minim
   try {
     output = await runVersion();
   } catch (error) {
-    return { kind: "unknown", detail: `codex --version failed: ${String(error instanceof Error ? error.message : error).split("\n")[0]}` };
+    const message = String(error instanceof Error ? error.message : error);
+    const newline = message.indexOf("\n");
+    const firstLine = newline === -1 ? message : message.slice(0, newline);
+    return { kind: "unknown", detail: `codex --version failed: ${firstLine}` };
   }
   return checkCodexVersion(output, minimum);
 }
@@ -95,9 +98,9 @@ export function codexVersionProbe(launchPath?: string, timeoutMs = 10_000, codex
     const env = { ...process.env, ...(launchPath ? { PATH: launchPath } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
     let deadline: ReturnType<typeof setTimeout> | undefined;
     return new Promise<string>((resolve, reject) => {
-      deadline = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs);
+      deadline = setTimeout(() => reject(new Error(`timed out after ${String(timeoutMs)} ms`)), timeoutMs);
       execFile("codex", ["--version"], { cwd, env, timeout: timeoutMs, killSignal: "SIGKILL", encoding: "utf-8" }, (error, stdout) => {
-        if (error) reject(error.killed ? new Error(`timed out after ${timeoutMs} ms`) : error);
+        if (error) reject(error.killed ? new Error(`timed out after ${String(timeoutMs)} ms`) : error);
         else resolve(stdout);
       });
     }).finally(() => clearTimeout(deadline));

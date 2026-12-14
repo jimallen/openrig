@@ -58,7 +58,7 @@ export function object<const K extends string>(value: unknown, keys: readonly K[
   return result;
 }
 function number(value: unknown, min: number, max: number): void {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) throw new Error(`Expected integer ${min}..${max}`);
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) throw new Error(`Expected integer ${String(min)}..${String(max)}`);
 }
 export function validateHealthPolicy(value: unknown): HealthPolicy {
   const p = object(value, ["schema", "disabledDetectors", "thresholds", "observationWindowSeconds", "freshnessSeconds", "diagnosis", "human"]);

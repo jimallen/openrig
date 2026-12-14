@@ -26,7 +26,7 @@ export class ReplaceKeyError extends Error {
 export function replaceKeyOf(text: string): ReplaceKey {
   if (text.length === 0) throw new ReplaceKeyError("replace_key_empty", "A replace key cannot be empty.");
   if (text.length > REPLACE_KEY_MAX_LENGTH) {
-    throw new ReplaceKeyError("replace_key_too_long", `A replace key is at most ${REPLACE_KEY_MAX_LENGTH} characters; this one has ${text.length}.`);
+    throw new ReplaceKeyError("replace_key_too_long", `A replace key is at most ${String(REPLACE_KEY_MAX_LENGTH)} characters; this one has ${String(text.length)}.`);
   }
   if (!REPLACE_KEY_CHARS.test(text)) {
     throw new ReplaceKeyError("replace_key_charset", "A replace key may hold only letters, digits and . _ : @ / - (no spaces, quotes or control characters).");

@@ -50,7 +50,7 @@ export function armDeliveryDeferral(input: ArmDeliveryDeferralInput): { jobId: s
     "context:",
     `  qitemId: "${input.qitemId}"`,
     `  entityId: "${input.entityId}"`,
-    `  minutes: ${input.minutes}`,
+    `  minutes: ${String(input.minutes)}`,
     `  armedAt: "${armedAt}"`,
     `  notificationKey: "${key}"`,
   ].join("\n");

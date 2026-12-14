@@ -74,7 +74,7 @@ export function decodeDarwinPhysFootprintBase64(b64: string): number | null {
 
 export function createNodeProcessMemoryHeldReader(deps: ProcessMemoryHeldSystemDeps = {}): ProcessMemoryHeldReader {
   const platform = deps.platform ?? process.platform;
-  const readProcStatus = deps.readProcStatus ?? ((pid: number) => readFile(`/proc/${pid}/status`, "utf8"));
+  const readProcStatus = deps.readProcStatus ?? ((pid: number) => readFile(`/proc/${String(pid)}/status`, "utf8"));
   const runDarwinRusage = deps.runDarwinRusage ?? defaultRunDarwinRusage;
 
   return {

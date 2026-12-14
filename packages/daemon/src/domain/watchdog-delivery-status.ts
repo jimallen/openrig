@@ -67,7 +67,7 @@ export function watchdogWakeObligation(deps: { outbox: OutboxCustody; targetGene
     if (jobId === null) return null;
     const target = deps.targetGenerationOf(jobId);
     const live = target === null ? null : deps.liveGenerationOf(message.seat);
-    if (live !== null && live !== target) return `watchdog job ${jobId} is bound to generation ${target}, and ${message.seat} is now ${live}`;
+    if (target !== null && live !== null && live !== target) return `watchdog job ${jobId} is bound to generation ${target}, and ${message.seat} is now ${live}`;
     if (message.attempts === 0 && deps.outbox.hasNewerOpenWatchdogWake(message.id, jobId)) return `a newer occurrence of watchdog job ${jobId} replaces this one`;
     return null;
   };

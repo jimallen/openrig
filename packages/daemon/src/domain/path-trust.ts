@@ -57,7 +57,7 @@ export function unprotectedChainProblem(
       for (;;) {
         let st: PathStat;
         try { st = read(p); } catch { return { kind: "untrusted", why: `${what} ${file}: ${p} cannot be inspected`, rule: "inspect" }; }
-        if (st.uid !== uid && st.uid !== 0) return { kind: "untrusted", why: `${what} ${file} is not protected: ${p} is owned by uid ${st.uid}, not by you or root`, rule: "owner" };
+        if (st.uid !== uid && st.uid !== 0) return { kind: "untrusted", why: `${what} ${file} is not protected: ${p} is owned by uid ${String(st.uid)}, not by you or root`, rule: "owner" };
         if (!st.isSymbolicLink() && (st.mode & 0o022) !== 0) return { kind: "untrusted", why: `${what} ${file} is not protected: ${p} is writable by group or others`, rule: "mode" };
         const up = nodePath.dirname(p);
         if (up === p) break;

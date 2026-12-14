@@ -1,7 +1,7 @@
 // workspaces-l6g3 (b): the claude CLI adapter behind ClaudeSessionListing. The two background rows below are the MEASURED outputs of `claude agents --json`
 // (claude 2.1.332, sparky, 2026-11-25: one from `claude --bg`, one from the `/background` slash move), verbatim except the paths. Some rows run a REAL child
 // process (a fake `claude` script on a private PATH) so the environment scrub and the failure modes are seen at the process boundary, not in a mock.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -73,6 +73,12 @@ describe("claudeListingEnv", () => {
 });
 
 describe("claudeAgentsListing (a real child process)", () => {
+  it("keeps error first lines and non-Error rejection text exactly", async () => {
+    const listing = (rejection: unknown) => claudeAgentsListing({ binary: "claude", exec: vi.fn<NonNullable<Parameters<typeof claudeAgentsListing>[0]["exec"]>>().mockRejectedValue(rejection) });
+    expect(await listing(new Error("first\nsecond")).list(HOME)).toEqual({ status: "unknown", reason: "claude agents --json failed: first" });
+    expect(await listing(new Error("")).list(HOME)).toEqual({ status: "unknown", reason: "claude agents --json failed: " });
+    expect(await listing("first\nsecond").list(HOME)).toEqual({ status: "unknown", reason: "claude agents --json failed: first\nsecond" });
+  });
   const dirs: string[] = [];
   afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
 

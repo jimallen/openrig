@@ -8,7 +8,7 @@ import { statSync } from "node:fs";
 export function settingsFileSignature(configPath: string): string {
   try {
     const s = statSync(configPath, { bigint: true });
-    return `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
+    return `${String(s.ino)}:${String(s.size)}:${String(s.mtimeNs)}:${String(s.ctimeNs)}`;
   } catch {
     return "absent";
   }

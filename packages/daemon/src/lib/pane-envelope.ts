@@ -23,15 +23,9 @@ const SENDER_FALLBACK = "<unknown sender>";
 
 /** Send/broadcast header envelope metadata (ruling 03c35295). The ENVELOPE carries the machine truth;
  *  the rendered header is a PROJECTION of it. Both twins (this + cli wrapSendBody) share this shape. */
-export interface EnvelopeScope {
-  /** dm = a single recipient; multi = a named recipient set; rig-broadcast/topology = scaled broadcasts. */
-  kind: "dm" | "multi" | "rig-broadcast" | "topology";
-  /** multi: the full recipient list (WHO got it). */
-  recipients?: string[];
-  /** rig-broadcast: the rig + seat count (the anti-storm scale). */
-  rig?: string;
-  seats?: number;
-}
+export type EnvelopeScope =
+  | { kind: "rig-broadcast"; rig: string; seats: number; recipients?: string[] }
+  | { kind: "dm" | "multi" | "topology"; recipients?: string[]; rig?: string; seats?: number };
 export interface EnvelopeMeta {
   /** ISO-8601, stamped ONCE at the transport layer at send-time. Render READS it; never re-derives
    *  (the 51-02 wall-clock-in-projection forbids computing it at read). */
@@ -49,7 +43,7 @@ export interface EnvelopeMeta {
 export function renderToLine(recipient: string, scope?: EnvelopeScope): string {
   if (!scope || scope.kind === "dm") return `To: ${recipient}`;
   if (scope.kind === "multi") return `To: ${(scope.recipients ?? [recipient]).join(", ")}`;
-  if (scope.kind === "rig-broadcast") return `To: broadcast to ${scope.rig} (${scope.seats} seats)`;
+  if (scope.kind === "rig-broadcast") return `To: broadcast to ${scope.rig} (${String(scope.seats)} seats)`;
   return "To: broadcast to topology";
 }
 
@@ -80,8 +74,8 @@ export function appendDeliveredSegment(envelope: string, deltaMs: number): strin
   const rest = idx === -1 ? "" : envelope.slice(idx);
   const lines = headerBlock.split("\n");
   const sentIdx = lines.findIndex((l) => l.startsWith("Sent: "));
-  if (sentIdx === -1) return envelope;
-  lines[sentIdx] = `${lines[sentIdx]} · delivered +${Math.floor(deltaMs / 1000)}s`;
+  if (sentIdx === -1 || lines[sentIdx] === undefined) return envelope;
+  lines[sentIdx] = `${lines[sentIdx]} · delivered +${String(Math.floor(deltaMs / 1000))}s`;
   return lines.join("\n") + rest;
 }
 

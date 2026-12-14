@@ -34,7 +34,7 @@ export function buildRebuildPrimingChain(
     ...restorePacketLeg(ports.markers, seatRef, opts.openrigHome),
     ...listRecapChain(ports.shelf, seatDir).reverse().map((entry, index) => ({
       address: entry.path,
-      label: `superseded recap (${index + 1} generation${index === 0 ? "" : "s"} back)`,
+      label: `superseded recap (${String(index + 1)} generation${index === 0 ? "" : "s"} back)`,
     })),
   ];
   return { artifacts };

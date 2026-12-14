@@ -5,6 +5,13 @@
 /** The protocol generation this build speaks. A core on any other refuses `hello`, and the daemon must stop there. */
 export const HC_GENERATION = 1;
 
+/** A mismatch can arrive from an untyped peer; never render a nonnumeric value. */
+export function hcGenerationMismatch(generation: unknown): string {
+  return typeof generation === "number"
+    ? `core speaks generation ${String(generation)}, this build ${String(HC_GENERATION)}`
+    : `core did not report a numeric generation, this build ${String(HC_GENERATION)}`;
+}
+
 /** Nothing reached the core: no socket, refused, or `hello` never answered. The core may be fine or gone; a caller
  *  must read this as "unknown", never as "the terminal is gone". */
 export class HcUnavailableError extends Error {

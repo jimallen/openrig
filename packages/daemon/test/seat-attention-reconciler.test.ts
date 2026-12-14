@@ -12,7 +12,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
+import { rebindAndVerifyPaneIdentity, SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
+import { seatId } from "../src/domain/seat/seat.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -48,6 +49,25 @@ describe("SeatAttentionReconciler", () => {
   });
 
   afterEach(() => { db.close(); });
+
+  it.each([null, undefined, { malformed: true }])("keeps an ambiguous identity refusal when the runtime becomes unreadable during observation (%s)", async (unreadable) => {
+    const rig = rigRepo.createRig("changing-runtime");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@changing-runtime"));
+    const input: Parameters<typeof rebindAndVerifyPaneIdentity>[0] = {
+      rotationStore: new SqliteSeatRotationStore(db), sessionRecords: sessionRegistry.sessionRecords,
+      seatWriter: new SqliteSeatWriter(db, sessionRegistry), seat: seatId(rig.id, node.logicalId), nodeId: node.id,
+      sessionName: session.sessionName, runtime: "claude-code",
+      tmux: {
+        listPanes: () => Promise.resolve([{ id: "%new", index: 0, cwd: "/", width: 80, height: 24, active: true }]),
+        getPanePid: () => Promise.resolve(4321), getPaneCommand: () => Promise.resolve("zsh"),
+      },
+      listProcesses: () => { Reflect.set(input, "runtime", unreadable); return Promise.resolve([]); },
+    };
+    const result = await rebindAndVerifyPaneIdentity(input);
+    expect(result).toEqual({ ok: false, detail: "tmux pane '%new' foreground command 'zsh' does not positively identify the expected runtime; no runtime is declared" });
+    expect(new SeededSeatIdentityStore(db).identityForNode(node.id)?.verdict).toBe("mismatch");
+  });
 
   function seedAttentionSeat(rigName: string, sessionName: string): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig(rigName);

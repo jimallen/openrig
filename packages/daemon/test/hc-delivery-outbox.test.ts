@@ -64,6 +64,13 @@ describe("the vocabulary", () => {
     }
   });
 
+  it("narrows an unconfirmed reason to the two transport outcomes", () => {
+    const result: { ok: boolean; reason?: string } = { ok: false, reason: "delivery_outcome_unknown" };
+    if (!isUnconfirmedHcSend(result)) throw new Error("expected an unconfirmed send");
+    const reason: "waiting_on_person" | "delivery_outcome_unknown" = result.reason;
+    expect(reason).toBe("delivery_outcome_unknown");
+  });
+
   it("labels a settled hc send on the hc path as a tmux send is labelled", () => {
     expect(labelForTmuxSend({ ok: true, path: "hc", verified: true, outcome: "delivered" })).toEqual({ path: "hc", evidence: "render_verified" });
     expect(labelForTmuxSend({ ok: false, path: "hc", reason: "session_missing", outcome: "failed" })).toEqual({ path: "hc", evidence: "send_failed", detail: "session_missing" });

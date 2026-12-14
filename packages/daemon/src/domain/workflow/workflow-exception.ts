@@ -142,7 +142,7 @@ export function classifyDeadlineVerdict(
     },
     reason:
       `workflow step ${e.stepId ?? "(unbound)"} is ${verdict.state} — packet ${e.packetId} ` +
-      `held by ${e.ownerSession}, ${e.overdueBySeconds}s past its ${e.anchor} anchor`,
+      `held by ${e.ownerSession}, ${String(e.overdueBySeconds)}s past its ${e.anchor} anchor`,
     deadlineEvidence: e,
   };
 }

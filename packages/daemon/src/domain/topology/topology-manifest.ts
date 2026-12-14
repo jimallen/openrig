@@ -122,7 +122,7 @@ export function validateTopologyManifest(parsed: unknown, sourcePath: string): T
   const validated: TopologyRigEntry[] = [];
   for (let i = 0; i < rigs.length; i++) {
     const raw: unknown = rigs[i];
-    const prefix = `${where}: rigs[${i}]`;
+    const prefix = `${where}: rigs[${String(i)}]`;
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
       errors.push(`${prefix}: must be an object with a 'source' rig ref (spec path, library name, or .rigbundle path) and optional 'host'`);
       continue;

@@ -162,7 +162,7 @@ export function applyPiModelOverrides(opts: {
       return refuse(`${file} is a symlink (to ${target}); the runner never writes through a symlink, so the model_overrides this seat declares cannot be applied. Replace the link with this seat's own regular models.json (copy the target in, or leave only the overrides), or remove model_overrides from the spec.`);
     }
     if (!st.isFile()) return refuse(`${file} is not a regular file; the runner will not write model_overrides over it. Remove it or fix it by hand.`);
-    if (st.size > PI_MODELS_JSON_MAX_BYTES) return refuse(`${file} is larger than ${PI_MODELS_JSON_MAX_BYTES} bytes; not rewriting it.`);
+    if (st.size > PI_MODELS_JSON_MAX_BYTES) return refuse(`${file} is larger than ${String(PI_MODELS_JSON_MAX_BYTES)} bytes; not rewriting it.`);
     const read = io.readOwnModelsFile(file);
     if (!read.ok) return refuse(`not writing model_overrides: ${read.message}`);
     const text = read.content;
@@ -198,7 +198,7 @@ export function applyPiModelOverrides(opts: {
       const want = wanted[provider]![model]!.contextWindow;
       const have = modelEntry["contextWindow"];
       if (own(modelEntry, "contextWindow") && have === want) continue;
-      changes.push(`${path} ${typeof have === "number" ? have : "unset"} -> ${want}`);
+      changes.push(`${path} ${String(typeof have === "number" ? have : "unset")} -> ${String(want)}`);
       modelEntry["contextWindow"] = want;
       overridesAt[model] = modelEntry;
     }
@@ -208,7 +208,7 @@ export function applyPiModelOverrides(opts: {
   if (changes.length === 0) return { ok: true, wrote: false, changes };
   doc["providers"] = providers;
 
-  const tmp = nodePath.join(opts.agentDir, `.models.json.${(opts.tempSuffix ?? (() => `${process.pid}.${Math.random().toString(36).slice(2, 10)}`))()}.tmp`);
+  const tmp = nodePath.join(opts.agentDir, `.models.json.${(opts.tempSuffix ?? (() => `${String(process.pid)}.${Math.random().toString(36).slice(2, 10)}`))()}.tmp`);
   // The exclusive create cleans up after itself once it has created the file; when it refuses (EEXIST: the name was planted)
   // the entry is not ours, so it is left exactly as found.
   try {

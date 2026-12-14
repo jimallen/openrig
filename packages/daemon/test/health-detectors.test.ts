@@ -251,6 +251,9 @@ describe("deterministic health detectors", () => {
     expect(evaluateHealthDetectors([{ ...observation, candidateChanges: 1 }])).toEqual([]);
     expect(evaluateHealthDetectors([{ ...observation, newRiskClasses: 1 }])).toEqual([]);
     expect(evaluateHealthDetectors([{ ...observation, reviewReturns: 1 }])).toEqual([]);
+    const ceremony = evaluateHealthDetectors([{ ...observation, coordinationTransitions: 24, productStateChanges: 2, reviewReturns: 0 }]);
+    expect(ceremony.find((record) => record.detector === "process.ceremony-amplification")?.explanation)
+      .toBe("24 coordination transitions for 2 product-state changes in one lineage (12.0:1).");
   });
 
   it("subtracts useful rescue wakes and requires an already-recorded next action", () => {
@@ -295,9 +298,18 @@ describe("deterministic health detectors", () => {
       currentRigor: null,
       conflictSourceAddress: "mission:release-0.5.10#stage",
     };
-    expect(evaluateHealthDetectors([base]).map((record) => record.detector))
-      .toEqual(["governance.stale-directive"]);
+    const phaseOnly = evaluateHealthDetectors([base]);
+    expect(phaseOnly.map((record) => record.detector)).toEqual(["governance.stale-directive"]);
+    expect(phaseOnly[0]?.explanation).toBe("phase implementation != delivery; current state is addressed by mission:release-0.5.10#stage. Age alone was not used.");
+    const both = evaluateHealthDetectors([{ ...base, declaredRigor: "wide", currentRigor: "contained" }]);
+    expect(both[0]?.explanation).toBe("phase implementation != delivery; rigor wide != contained; current state is addressed by mission:release-0.5.10#stage. Age alone was not used.");
+    const rigorOnly = evaluateHealthDetectors([{ ...base, declaredPhase: null, declaredRigor: "wide", currentRigor: "contained" }]);
+    expect(rigorOnly[0]?.explanation).toBe("rigor wide != contained; current state is addressed by mission:release-0.5.10#stage. Age alone was not used.");
     expect(evaluateHealthDetectors([{ ...base, currentPhase: "implementation" }])).toEqual([]);
+    expect(evaluateHealthDetectors([{ ...base, declaredPhase: null }])).toEqual([]);
+    expect(evaluateHealthDetectors([{ ...base, currentPhase: null }])).toEqual([]);
+    expect(evaluateHealthDetectors([{ ...base, declaredPhase: null, currentRigor: "contained" }])).toEqual([]);
+    expect(evaluateHealthDetectors([{ ...base, declaredPhase: null, declaredRigor: "wide" }])).toEqual([]);
     expect(evaluateHealthDetectors([{ ...base, conflictSourceAddress: null }])).toEqual([]);
   });
 
@@ -352,8 +364,18 @@ describe("deterministic health detectors", () => {
     expect(active[0]).toMatchObject({ severity: "warning" });
     expect(active[0]?.threshold).toContain("95%");
     expect(active[0]?.threshold).toContain("99%");
-    expect(active[0]?.explanation).toContain("96%");
-    expect(active[0]?.explanation).toContain("continuity is resumed");
+    expect(active[0]?.summary).toBe("Seat context utilization reached 96%.");
+    expect(active[0]?.explanation).toBe("The latest codex_token_count_jsonl sample reports 96% utilization; source freshness is fresh; continuity is resumed.");
+
+    for (const missingField of ["usedPercentage", "observedAt"]) {
+      const malformed = { ...freshPressure, sourceOrder: 1 };
+      Reflect.deleteProperty(malformed, missingField);
+      const source = { ...base.source, evidence: [freshPressure, malformed] };
+      const records = evaluateHealthDetectors([{ ...base, source }]);
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({ status: "active", summary: "Seat context utilization reached 96%.", lastObservedAt: "2026-09-03T10:30:00Z" });
+      expect(records[0]?.explanation).not.toContain("undefined");
+    }
 
     const criticalEvidence = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
@@ -387,7 +409,7 @@ describe("deterministic health detectors", () => {
       endedAt: "2026-09-03T11:00:00Z",
     });
     expect(evaluateHealthDetectors([{ ...base, source: clearSource, lastObservedAt: "2026-09-03T10:50:00Z" }])[0])
-      .toMatchObject({ detector: "context.pressure", status: "cleared" });
+      .toMatchObject({ detector: "context.pressure", status: "cleared", summary: "Seat context pressure cleared naturally at 30%." });
 
     const laterPressure = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",

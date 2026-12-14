@@ -688,8 +688,8 @@ export function deriveExceptions(
           `${a.agentName} looks stuck`,
           {
             kind: "stuck",
-            evidence: `idle ${idleMin}m >= ${IDLE_WITH_WORK_THRESHOLD_MIN}m default · holds ${a.holdsCount}`,
-            threshold: `idle-with-work >= ${IDLE_WITH_WORK_THRESHOLD_MIN}m`,
+            evidence: `idle ${String(idleMin)}m >= ${String(IDLE_WITH_WORK_THRESHOLD_MIN)}m default · holds ${String(a.holdsCount)}`,
+            threshold: `idle-with-work >= ${String(IDLE_WITH_WORK_THRESHOLD_MIN)}m`,
           },
         );
       }
@@ -710,11 +710,11 @@ export function deriveExceptions(
   }
   if (delivered.promisedCount > 0 && delivered.missingCount > 0) {
     push(
-      `${scopeLabel}|insufficient-proof|${delivered.missingCount}`,
-      `insufficient proof: ${delivered.missingCount}/${delivered.promisedCount} promised items missing`,
+      `${scopeLabel}|insufficient-proof|${String(delivered.missingCount)}`,
+      `insufficient proof: ${String(delivered.missingCount)}/${String(delivered.promisedCount)} promised items missing`,
       {
         kind: "insufficient-proof",
-        evidence: `${delivered.missingCount} of ${delivered.promisedCount} promised deliverables have no delivered evidence`,
+        evidence: `${String(delivered.missingCount)} of ${String(delivered.promisedCount)} promised deliverables have no delivered evidence`,
         threshold: "delivered.items MISSING count > 0",
       },
     );
@@ -917,7 +917,7 @@ export function deriveWorkflowExceptions(
         `awareness: ${w.workflowName} ${kindLabel} — held by ${w.openItem.destinationSession}`,
         {
           kind: "awareness",
-          evidence: `exception item ${w.openItem.qitemId} on ${w.openItem.destinationSession}${ageMin !== null ? ` for ${ageMin}m` : ""}${w.openItem.summary ? ` — ${w.openItem.summary}` : ""}`,
+          evidence: `exception item ${w.openItem.qitemId} on ${w.openItem.destinationSession}${ageMin !== null ? ` for ${String(ageMin)}m` : ""}${w.openItem.summary ? ` — ${w.openItem.summary}` : ""}`,
           threshold: "awareness (orchestrator acting; step in any time)",
         },
         trace,
@@ -973,7 +973,7 @@ export function deriveAgentScopeExceptions(
         items.push({
           source: "derived",
           identity: `${a.sessionName}|too-long-in-state|${a.lastTransitionIso}`,
-          summary: `${a.agentName} has not transitioned in ${sinceMin}m`,
+          summary: `${a.agentName} has not transitioned in ${String(sinceMin)}m`,
           leg: "stuck",
           where: scopeLabel,
           ageIso: null,
@@ -985,8 +985,8 @@ export function deriveAgentScopeExceptions(
           destinationSession: null,
           derived: {
             kind: "stuck",
-            evidence: `no transition for ${sinceMin}m >= ${TOO_LONG_IN_STATE_THRESHOLD_MIN}m default · holds ${a.holdsCount}`,
-            threshold: `too-long-in-state >= ${TOO_LONG_IN_STATE_THRESHOLD_MIN}m`,
+            evidence: `no transition for ${String(sinceMin)}m >= ${String(TOO_LONG_IN_STATE_THRESHOLD_MIN)}m default · holds ${String(a.holdsCount)}`,
+            threshold: `too-long-in-state >= ${String(TOO_LONG_IN_STATE_THRESHOLD_MIN)}m`,
           },
         });
       }
@@ -1037,7 +1037,7 @@ export function composeRigAgents(inputs: RigComposeInputs): ComposedRigAgents {
           ? `no agents holding or recently holding work — computed from queue+ps · window: ${inputs.rosterWindow} · at ${nowIso}`
           : `computed from queue+ps · window: ${inputs.rosterWindow} · at ${nowIso}`,
       // FR-4: one health line per scope, from the transitions log.
-      coordinationHealth: `${inputs.handoffsToday} handoffs today · ${inputs.overdueCount} overdue`,
+      coordinationHealth: `${String(inputs.handoffsToday)} handoffs today · ${String(inputs.overdueCount)} overdue`,
     },
     settled: inputs.settled,
     settledProvenance:
@@ -1324,7 +1324,7 @@ export function composeMissionReview(inputs: MissionComposeInputs): ComposedMiss
       case "building":
         stageCell =
           s.delivered.items.length > 0
-            ? `${s.delivered.items.filter((it) => it.verified !== "missing").length}/${s.delivered.items.length} proofs`
+            ? `${String(s.delivered.items.filter((it) => it.verified !== "missing").length)}/${String(s.delivered.items.length)} proofs`
             : "building";
         break;
       case "review":
@@ -1399,14 +1399,14 @@ export function composeMissionReview(inputs: MissionComposeInputs): ComposedMiss
     ledger,
     cutComplete,
     cutCompleteBasis: (inputs.slices.some(s => s.review.readiness?.configured) ? "Proof readiness plus historical merge/attention facts; distinct outcome/publication decisions remain separate. " : "") + (cutComplete
-      ? `all ${ledger.length} in-cut slices green + merged + zero needs-human · computed at ${nowIso}`
-      : `${incomplete.length} of ${ledger.length} slices not cut-complete (${incomplete.map((r) => r.slice).join(", ") || "none"}) · computed at ${nowIso}`),
+      ? `all ${String(ledger.length)} in-cut slices green + merged + zero needs-human · computed at ${nowIso}`
+      : `${String(incomplete.length)} of ${String(ledger.length)} slices not cut-complete (${incomplete.map((r) => r.slice).join(", ") || "none"}) · computed at ${nowIso}`),
     needsYou: {
       items: unionItems,
       provenance:
         unionItems.length === 0
-          ? `0 attention items across ${inputs.slices.length} slices — computed from queue+artifacts at ${nowIso}`
-          : `union of ${inputs.slices.length} slice scopes + mission scope · computed at ${nowIso}`,
+          ? `0 attention items across ${String(inputs.slices.length)} slices — computed from queue+artifacts at ${nowIso}`
+          : `union of ${String(inputs.slices.length)} slice scopes + mission scope · computed at ${nowIso}`,
     },
     agents,
     composedAt: nowIso,

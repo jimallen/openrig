@@ -116,7 +116,7 @@ export class HookSeenStore {
     const dir = this.spoolDir(seat);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const name = createHash("sha256").update(seatMarkerKey(marker)).digest("hex");
-    const tmp = nodePath.join(dir, `.${name}.${process.pid}.tmp`);
+    const tmp = nodePath.join(dir, `.${name}.${String(process.pid)}.tmp`);
     const fd = fs.openSync(tmp, "w", 0o600);
     try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     fs.renameSync(tmp, nodePath.join(dir, name));
@@ -208,7 +208,7 @@ export class HookSeenStore {
 
   private replace(seat: string, record: SeenRecord): void {
     const path = this.recordPath(seat, record);
-    const tmp = `${path}.${process.pid}.tmp`;
+    const tmp = `${path}.${String(process.pid)}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(record), { mode: 0o600 });
     fs.renameSync(tmp, path);
   }

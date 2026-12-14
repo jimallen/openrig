@@ -32,7 +32,10 @@ export function agentPreflight(
     if (col.sources.length >= 2) {
       const hasBase = col.sources.some((s) => s.qualifiedId === col.resourceId);
       if (hasBase) {
-        warnings.push(`Base/import collision in ${col.category}: "${col.resourceId}" — base keeps unqualified id, import addressable as ${col.sources.find((s) => s.qualifiedId !== col.resourceId)?.qualifiedId}`);
+        const imported = col.sources.find((s) => s.qualifiedId !== col.resourceId);
+        warnings.push(imported
+          ? `Base/import collision in ${col.category}: "${col.resourceId}" — base keeps unqualified id, import addressable as ${imported.qualifiedId}`
+          : `Base/import collision in ${col.category}: "${col.resourceId}" — base keeps unqualified id; no qualified import was found`);
       } else {
         warnings.push(`Import/import collision in ${col.category}: "${col.resourceId}" — use qualified ids: ${col.sources.map((s) => s.qualifiedId).join(", ")}`);
       }

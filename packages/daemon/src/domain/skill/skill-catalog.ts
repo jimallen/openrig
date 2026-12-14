@@ -218,7 +218,11 @@ export function inspectSkillDirectory(tree: CatalogTreeReads, root: string): { d
   // from that same folder, not from `root` with its `..` collapsed (workspaces-dnko).
   walk(tree.realpath(root), "");
   const digest = sha256(Object.keys(files).sort(compareBytes)
-    .map((path) => `${path}\0${fileModes[path]!.toString(8).padStart(3, "0")}\0${files[path]}`)
+    .map((path) => {
+      const fileDigest = files[path];
+      if (fileDigest === undefined) throw new Error(`Missing digest for managed skill file: ${path}`);
+      return `${path}\0${fileModes[path]!.toString(8).padStart(3, "0")}\0${fileDigest}`;
+    })
     .join("\n"));
   return { digest, files };
 }

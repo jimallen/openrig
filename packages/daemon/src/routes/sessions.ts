@@ -403,7 +403,7 @@ nodesRoutes.get("/:logicalId/preview", async (c) => {
 
   // Cache key includes the line count so a 50-line poll doesn't poison
   // a 200-line manual fetch (and vice versa).
-  const cacheKey = `${sessionName}:${lines}`;
+  const cacheKey = `${sessionName}:${String(lines)}`;
   const cached = rateLimiter?.get(cacheKey);
   if (cached) {
     return c.json(cached.payload);
@@ -472,7 +472,7 @@ sessionAdminRoutes.get("/:sessionName/preview", async (c) => {
     ? Math.min(linesParsed, 1000)
     : 50;
 
-  const cacheKey = `${sessionName}:${lines}`;
+  const cacheKey = `${sessionName}:${String(lines)}`;
   const cached = rateLimiter?.get(cacheKey);
   if (cached) return c.json(cached.payload);
 

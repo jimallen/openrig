@@ -47,31 +47,31 @@ export type HumanQuestionsParse = { ok: true; questions: HumanQuestion[] } | { o
 export function parseHumanQuestions(value: unknown): HumanQuestionsParse {
   const fail = (error: string): HumanQuestionsParse => ({ ok: false, error });
   if (!Array.isArray(value)) return fail("humanQuestions must be an array of questions.");
-  if (value.length < 1 || value.length > MAX_HUMAN_QUESTIONS) return fail(`Ask 1 to ${MAX_HUMAN_QUESTIONS} questions (got ${value.length}).`);
+  if (value.length < 1 || value.length > MAX_HUMAN_QUESTIONS) return fail(`Ask 1 to ${String(MAX_HUMAN_QUESTIONS)} questions (got ${String(value.length)}).`);
   const questionIds: Set<string> = new Set();
   const questions: HumanQuestion[] = [];
   for (const [questionIndex, raw] of value.entries()) {
     const q = (raw ?? {}) as Record<string, unknown>;
-    const where = `question ${questionIndex + 1}`;
+    const where = `question ${String(questionIndex + 1)}`;
     if (typeof q["id"] !== "string" || !ID_PATTERN.test(q["id"])) return fail(`${where}: ${ID_RULE}`);
     if (questionIds.has(q["id"])) return fail(`${where}: duplicate question id "${q["id"]}".`);
     questionIds.add(q["id"]);
     if (typeof q["question"] !== "string" || !q["question"].trim()) return fail(`${where}: question text is required.`);
-    if (q["question"].length > MAX_QUESTION_TEXT) return fail(`${where}: question text is over ${MAX_QUESTION_TEXT} characters.`);
+    if (q["question"].length > MAX_QUESTION_TEXT) return fail(`${where}: question text is over ${String(MAX_QUESTION_TEXT)} characters.`);
     if (!Array.isArray(q["options"]) || q["options"].length < MIN_OPTIONS || q["options"].length > MAX_OPTIONS) {
-      return fail(`${where}: give ${MIN_OPTIONS} to ${MAX_OPTIONS} options.`);
+      return fail(`${where}: give ${String(MIN_OPTIONS)} to ${String(MAX_OPTIONS)} options.`);
     }
     const optionIds: Set<string> = new Set();
     const options: HumanQuestionOption[] = [];
     let recommended = 0;
     for (const [optionIndex, rawOption] of q["options"].entries()) {
       const o = (rawOption ?? {}) as Record<string, unknown>;
-      const optionWhere = `${where} option ${optionIndex + 1}`;
+      const optionWhere = `${where} option ${String(optionIndex + 1)}`;
       if (typeof o["id"] !== "string" || !ID_PATTERN.test(o["id"])) return fail(`${optionWhere}: ${ID_RULE}`);
       if (optionIds.has(o["id"])) return fail(`${optionWhere}: duplicate option id "${o["id"]}".`);
       optionIds.add(o["id"]);
       if (typeof o["label"] !== "string" || !o["label"].trim()) return fail(`${optionWhere}: label is required.`);
-      if (o["label"].length > MAX_OPTION_LABEL) return fail(`${optionWhere}: label is over Slack's ${MAX_OPTION_LABEL}-character button limit.`);
+      if (o["label"].length > MAX_OPTION_LABEL) return fail(`${optionWhere}: label is over Slack's ${String(MAX_OPTION_LABEL)}-character button limit.`);
       if (o["recommended"] != null && typeof o["recommended"] !== "boolean") return fail(`${optionWhere}: recommended must be true or false.`);
       if (o["recommended"]) recommended++;
       options.push(o["recommended"] ? { id: o["id"], label: o["label"], recommended: true } : { id: o["id"], label: o["label"] });
@@ -89,7 +89,10 @@ function ownAnswer(answers: HumanAnswers, questionId: string): string | TypedHum
 }
 
 export function describeTypedReplyPlacement(question: HumanQuestion, reply: TypedHumanReply): string {
-  return `Whole typed reply, automatically placed under first unanswered question ${JSON.stringify(question.question)}; ${reply.unansweredCount} question${reply.unansweredCount === 1 ? "" : "s"} left unanswered`;
+  const remaining = typeof reply.unansweredCount === "number"
+    ? `${String(reply.unansweredCount)} question${reply.unansweredCount === 1 ? "" : "s"} left unanswered`
+    : "remaining question count unavailable";
+  return `Whole typed reply, automatically placed under first unanswered question ${JSON.stringify(question.question)}; ${remaining}`;
 }
 
 /** Button choices use option labels; typed replies keep their words and placement provenance. */

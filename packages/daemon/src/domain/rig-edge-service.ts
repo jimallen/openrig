@@ -82,8 +82,8 @@ export class RigEdgeService {
     const find = (ref: string) => resolveNodeReference(rig.nodes, ref);
     const source = find(from);
     const target = find(to);
-    const missing = !source ? from : !target ? to : null;
     if (!source || !target) {
+      const missing = !source ? from : to;
       return { ok: false, code: "node_not_found", message: `'${missing}' is not a seat of rig '${rig.rig.name}'. Seats: ${rig.nodes.map((n) => n.logicalId).join(", ")}.` };
     }
     if (source.id === target.id) {

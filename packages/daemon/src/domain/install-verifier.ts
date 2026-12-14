@@ -138,7 +138,7 @@ export class InstallVerifier {
             name: "managed_block_markers",
             passed: hasStart && hasEnd,
             expected: "BEGIN + END markers present",
-            actual: hasStart && hasEnd ? "present" : `BEGIN: ${hasStart}, END: ${hasEnd}`,
+            actual: hasStart && hasEnd ? "present" : `BEGIN: ${String(hasStart)}, END: ${String(hasEnd)}`,
           });
         }
       }

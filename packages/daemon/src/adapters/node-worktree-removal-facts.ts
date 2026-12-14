@@ -216,7 +216,7 @@ async function findNestedRepos(
 ): Promise<void> {
   const entries = await fs.readdir(path.join(worktree, relDir), { withFileTypes: true });
   for (const e of entries) {
-    if (--budget.left < 0) throw new Error(`more than ${budget.cap} entries under ignored paths`);
+    if (--budget.left < 0) throw new Error(`more than ${String(budget.cap)} entries under ignored paths`);
     const rel = `${relDir}/${e.name}`;
     if (e.name === ".git") found.push(rel);
     else if (e.isDirectory()) {
@@ -244,9 +244,9 @@ interface IgnoredScan {
 async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> {
   const out: IgnoredScan = { secrets: [], packageJsonDirs: [], pythonDependencyDirs: [], nestedRepos: [], error: null };
   const files = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree);
-  if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${files.code}` };
+  if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${String(files.code)}` };
   const dirs = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], worktree);
-  if (dirs.code !== 0) return { ...out, error: dirs.stderr.trim() || `git ls-files --directory exited ${dirs.code}` };
+  if (dirs.code !== 0) return { ...out, error: dirs.stderr.trim() || `git ls-files --directory exited ${String(dirs.code)}` };
   const verifiedCache: Map<string, boolean> = new Map();
   try {
     for (const f of files.stdout.split("\0")) {
@@ -330,7 +330,7 @@ export async function readTreeFacts(
   // Any stderr (e.g. "could not open directory") means git did not see everything, even at exit 0.
   const status = {
     changedPaths: st.stdout.length > 0 ? st.stdout.split("\0").filter(Boolean).length : 0,
-    error: st.code !== 0 || st.stderr.trim() !== "" ? st.stderr.trim() || `git status exited ${st.code}` : null,
+    error: st.code !== 0 || st.stderr.trim() !== "" ? st.stderr.trim() || `git status exited ${String(st.code)}` : null,
   };
 
   const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP);
@@ -344,7 +344,7 @@ export async function readTreeFacts(
 
   const flags = await git(["ls-files", "-v", "-z"], wt.path);
   const indexEntries: PresentTreeFacts["indexEntries"] = flags.code !== 0
-    ? { ok: false, error: flags.stderr.trim() || `git ls-files -v exited ${flags.code}` }
+    ? { ok: false, error: flags.stderr.trim() || `git ls-files -v exited ${String(flags.code)}` }
     : { ok: true, value: flags.stdout.split("\0").filter((e) => e.length > 2).map((e) => ({ tag: e[0]!, path: e.slice(2) })) };
 
   let gitDir: PresentTreeFacts["gitDir"];
@@ -369,7 +369,7 @@ export async function readTreeFacts(
     // "error: Could not read <object>" for a damaged history, which proves nothing either way.
     if (anc.code === 0) merge = "merged";
     else if (anc.code === 1 && anc.stderr.trim() === "") merge = "not-merged";
-    else merge = { failed: anc.stderr.trim() || `git merge-base exited ${anc.code}` };
+    else merge = { failed: anc.stderr.trim() || `git merge-base exited ${String(anc.code)}` };
   }
   return { ...base, directory: { present: { processCwds, status, ignored, indexEntries, gitDir, merge } } };
 }

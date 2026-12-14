@@ -77,13 +77,13 @@ export function piModelOverridesErrors(value: unknown): string[] {
   const errors: string[] = [];
   if (!isPlainRecord(value) || Object.keys(value).length === 0) return ["must be a non-empty mapping of provider -> model -> { contextWindow }"];
   const providers = Object.keys(value);
-  if (providers.length > PI_MODEL_OVERRIDES_MAX_PROVIDERS) errors.push(`at most ${PI_MODEL_OVERRIDES_MAX_PROVIDERS} providers`);
+  if (providers.length > PI_MODEL_OVERRIDES_MAX_PROVIDERS) errors.push(`at most ${String(PI_MODEL_OVERRIDES_MAX_PROVIDERS)} providers`);
   for (const provider of providers) {
     const providerRefusal = piModelOverrideKeyRefusal(provider);
     if (providerRefusal) { errors.push(`provider name ${JSON.stringify(provider)} ${providerRefusal}`); continue; }
     const models = value[provider];
     if (!isPlainRecord(models) || Object.keys(models).length === 0) { errors.push(`${provider}: must be a non-empty mapping of model -> { contextWindow }`); continue; }
-    if (Object.keys(models).length > PI_MODEL_OVERRIDES_MAX_MODELS) errors.push(`${provider}: at most ${PI_MODEL_OVERRIDES_MAX_MODELS} models`);
+    if (Object.keys(models).length > PI_MODEL_OVERRIDES_MAX_MODELS) errors.push(`${provider}: at most ${String(PI_MODEL_OVERRIDES_MAX_MODELS)} models`);
     for (const model of Object.keys(models)) {
       const modelRefusal = piModelOverrideKeyRefusal(model);
       if (modelRefusal) { errors.push(`${provider}: model name ${JSON.stringify(model)} ${modelRefusal}`); continue; }
@@ -96,7 +96,7 @@ export function piModelOverridesErrors(value: unknown): string[] {
       if (piOwn(entry, "contextWindow")) {
         const w = entry["contextWindow"];
         if (typeof w !== "number" || !Number.isSafeInteger(w) || w <= 0) errors.push(`${at}.contextWindow: must be a positive integer (tokens)`);
-        else if (w > PI_MODEL_OVERRIDE_MAX_CONTEXT_WINDOW) errors.push(`${at}.contextWindow: at most ${PI_MODEL_OVERRIDE_MAX_CONTEXT_WINDOW}`);
+        else if (w > PI_MODEL_OVERRIDE_MAX_CONTEXT_WINDOW) errors.push(`${at}.contextWindow: at most ${String(PI_MODEL_OVERRIDE_MAX_CONTEXT_WINDOW)}`);
       }
     }
   }

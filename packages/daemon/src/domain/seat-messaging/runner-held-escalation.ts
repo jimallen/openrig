@@ -137,7 +137,7 @@ export class RunnerHeldEscalations {
           });
           this.escalatedStage.set(key, stage);
         } catch (error) {
-          this.deps.log?.(`seat ${seat.seat}: escalating runner_held (stage ${stage}) to ${destination} failed: ${(error as Error).message}`);
+          this.deps.log?.(`seat ${seat.seat}: escalating runner_held (stage ${String(stage)}) to ${destination} failed: ${(error as Error).message}`);
         }
       }
     } catch (error) {

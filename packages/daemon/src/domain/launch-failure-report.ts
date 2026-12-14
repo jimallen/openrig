@@ -99,7 +99,7 @@ export function boundedReadinessCode(code: string | undefined): string {
 export function boundedReadinessDetail(code: string | undefined, reason: string | undefined): string {
   if (code !== "terminal_too_narrow" || !reason) return "";
   const match = /^terminal too narrow \((\d{1,3}) columns\): close or resize the viewer and retry$/.exec(reason);
-  return match ? `: terminal too narrow (${Number(match[1])} columns): close or resize the viewer and retry` : "";
+  return match ? `: terminal too narrow (${String(Number(match[1]))} columns): close or resize the viewer and retry` : "";
 }
 
 /** The suffix a RESPONSE-ONLY failure message appends (the handover successor's, never persisted): the runner's own ERROR

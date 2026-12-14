@@ -146,9 +146,9 @@ function rollupClaude(input: HostUsageRollupInput): HostUsageRow | null {
     byWindow.set(key, [...(byWindow.get(key) ?? []), s]);
   }
   for (const [windowKey, group] of byWindow) {
-    const withResets = group.filter((s) => typeof s.resetsAt === "string");
+    const withResets = group.filter((s): s is ProviderSignal & { resetsAt: string } => typeof s.resetsAt === "string");
     if (withResets.length < 2) continue;
-    const times = withResets.map((s) => Date.parse(s.resetsAt!)).filter(Number.isFinite);
+    const times = withResets.map((s) => Date.parse(s.resetsAt)).filter(Number.isFinite);
     if (times.length < 2) continue;
     if (Math.max(...times) - Math.min(...times) > CONFLICTING_RESETS_EPSILON_MS) {
       anomalies.push({

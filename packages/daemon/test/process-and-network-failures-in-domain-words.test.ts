@@ -139,7 +139,7 @@ describe("an unreadable cwd is classified on its cause, never an errno", () => {
   it("no_cwd_reported recognises an exited zombie", async () => {
     expect((await classification()).classifyUnreadableCwdProcess({
       pid: 10511, cause: { kind: "no_cwd_reported" }, currentUid: 501, openrigRootPids: new Set([1099]), readNode: (p) => zombie.get(p) ?? null,
-    }).kind).toBe("exited_zombie_process");
+    })).toEqual({ kind: "exited_zombie_process", reason: "pid 10511 (<defunct>) is an exited zombie (state Z) with no cwd" });
   });
   it("permission_denied never takes the zombie short-cut", async () => {
     expect((await classification()).classifyUnreadableCwdProcess({

@@ -86,7 +86,7 @@ export class LinuxProcStartClock implements ProcessStartClock {
     for (let i = 0; i < pids.length; i += READ_CHUNK) {
       await Promise.all(pids.slice(i, i + READ_CHUNK).map(async (pid) => {
         try {
-          const ticks = parseStatStartTicks(await this.io.readText(`/proc/${pid}/stat`));
+          const ticks = parseStatStartTicks(await this.io.readText(`/proc/${String(pid)}/stat`));
           if (ticks !== null) result.set(pid, boot + (ticks * 1000) / TICKS_PER_SECOND);
         } catch { /* gone or unreadable: no date, the caller keeps ps's */ }
       }));

@@ -1237,11 +1237,11 @@ export class PodRigInstantiator {
     declaredEdges.forEach((edge, i) => {
       if (typeof edge?.from !== "string" || typeof edge?.to !== "string" || typeof edge?.kind !== "string"
         || edge.from.trim() === "" || edge.to.trim() === "" || edge.kind.trim() === "") {
-        edgeErrors.push(`edges[${i}]: from, to, and kind are required non-empty strings`);
+        edgeErrors.push(`edges[${String(i)}]: from, to, and kind are required non-empty strings`);
         return;
       }
       if (!VALID_EDGE_KINDS.has(edge.kind)) {
-        edgeErrors.push(`edges[${i}].kind: must be one of ${[...VALID_EDGE_KINDS].join(", ")} (got "${edge.kind}")`);
+        edgeErrors.push(`edges[${String(i)}].kind: must be one of ${[...VALID_EDGE_KINDS].join(", ")} (got "${edge.kind}")`);
       }
     });
     if (edgeErrors.length > 0) {
@@ -1899,7 +1899,7 @@ export class PodRigInstantiator {
       return {
         ok: false,
         code: "attention_required",
-        message: `${attentionNodes.length} node${attentionNodes.length === 1 ? " requires" : "s require"} attention before becoming interactive. Inspect the affected sessions and reasons before choosing recovery.`,
+        message: `${String(attentionNodes.length)} node${attentionNodes.length === 1 ? " requires" : "s require"} attention before becoming interactive. Inspect the affected sessions and reasons before choosing recovery.`,
         rigId,
         attentionNodes,
         // #141: the replacement is kept on this path, so its archive notice (with the preflight's warnings) must reach the user too.

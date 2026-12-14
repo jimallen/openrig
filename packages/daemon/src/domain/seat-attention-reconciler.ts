@@ -79,7 +79,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
       ok: false,
       detail: panes.length === 0
         ? `tmux session '${input.sessionName}' has no attachable pane`
-        : `tmux session '${input.sessionName}' has ${panes.length} panes; exact seat pane is ambiguous`,
+        : `tmux session '${input.sessionName}' has ${String(panes.length)} panes; exact seat pane is ambiguous`,
     };
   }
 
@@ -214,7 +214,9 @@ export async function rebindAndVerifyPaneIdentity(input: {
     if (runtimeAmbiguous) {
       return {
         ok: false,
-        detail: `tmux pane '${pane.id}' foreground command '${command ?? "unknown"}' does not positively identify runtime '${input.runtime}'`,
+        detail: typeof input.runtime === "string"
+          ? `tmux pane '${pane.id}' foreground command '${command ?? "unknown"}' does not positively identify runtime '${input.runtime}'`
+          : `tmux pane '${pane.id}' foreground command '${command ?? "unknown"}' does not positively identify the expected runtime; no runtime is declared`,
       };
     }
     return {
@@ -484,7 +486,7 @@ export class SeatAttentionReconciler {
     // Second evidence path: active send-verify round-trip.
     if (this.deps.sendVerify) {
       try {
-        const probeText = `# OpenRig attention-clear liveness probe ${Date.now()}`;
+        const probeText = `# OpenRig attention-clear liveness probe ${String(Date.now())}`;
         const sendResult = await this.deps.sendVerify(sessionName, probeText, { verify: true });
         if (sendResult.ok && (sendResult.outcome === "delivered" || sendResult.verified === true)) {
           const evidence = { kind: "send_verify_roundtrip", state: sendResult.outcome ?? "delivered" };
@@ -524,7 +526,7 @@ export class SeatAttentionReconciler {
         ...(startupClassActive ? ["startup_status"] : []),
         ...(derivedOutcome ? ["restore_outcome (subset restore)"] : []),
       ].join(" and ")}: ${activity
-        ? `Latest activity: state='${activity.state}', stale=${activity.stale ?? false}, reason='${activity.reason}' -- not positive evidence; send-verify also not confirmed`
+        ? `Latest activity: state='${activity.state}', stale=${String(activity.stale ?? false)}, reason='${activity.reason}' -- not positive evidence; send-verify also not confirmed`
         : "No recent agent activity found; send-verify also not confirmed"}. --reason can acknowledge this attention; acknowledgment does not prove resumed continuity.`,
     };
   }

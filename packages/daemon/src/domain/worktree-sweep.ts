@@ -51,7 +51,7 @@ export const RIG_WORKTREES_DIR = ".rig-worktrees";
 export const SWEEP_FIELD_MAX = 240;
 /** Age floor for the safety snapshot and the suggested gc dry run. */
 const SWEEP_GC_OLDER_THAN_HOURS = 24;
-export const SWEEP_GC_OLDER_THAN: `${typeof SWEEP_GC_OLDER_THAN_HOURS}h` = `${SWEEP_GC_OLDER_THAN_HOURS}h`;
+export const SWEEP_GC_OLDER_THAN: string = `${String(SWEEP_GC_OLDER_THAN_HOURS)}h`;
 export const SWEEP_GC_OLDER_THAN_MS: number = SWEEP_GC_OLDER_THAN_HOURS * 60 * 60 * 1000;
 /** The notice's one line on its gc rows (workspaces-2kk9 U2): what gc's dry run reports, how to remove, and which branch it judges against.
  *  Every claim is gc's own behaviour (packages/cli/src/worktree-gc.ts): REMOVE/KEEP labels with a reason under each KEEP only, a run that reads
@@ -205,7 +205,7 @@ export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: Liv
   // Any fact that failed (the status, or the owner marker: an unreadable marker is not "no marker") makes the tree UNREADABLE.
   if (tree.dirtyEntries === null || tree.factError !== null) return { cls: "UNREADABLE", why: tree.factError ?? "a fact could not be read" };
   if (!processes.ok) return { cls: "UNREADABLE", why: `the process table could not be read (${processes.reason}), so nothing is called idle` };
-  if (tree.dirtyEntries > 0) return { cls: "DIRTY", why: `${tree.dirtyEntries} changed or untracked path(s)` };
+  if (tree.dirtyEntries > 0) return { cls: "DIRTY", why: `${String(tree.dirtyEntries)} changed or untracked path(s)` };
   if (malformedOwner) return { cls: "UNREADABLE", why: "owner marker is malformed" };
   if (!owner) return { cls: "UNKNOWN_OWNER", why: "no owner marker (made before markers, or outside the shim)" };
   // o2ic U2 review F1: "its owner seat is not running" rests on the live seats, so an unreadable read never says it.
@@ -227,7 +227,7 @@ export function escapeSweepField(value: string, max: number = SWEEP_FIELD_MAX): 
 
 /** A report is a snapshot: the operator must check identity again before acting on one PID. */
 export function formatWorktreeProcess(p: WorktreeProcess): string {
-  return `pid ${p.pid} parent ${p.ppid < 0 ? "unavailable" : p.ppid} started ${escapeSweepField(p.startedAt)} cwd ${escapeSweepField(p.cwd)} command ${escapeSweepField(p.command)}; check: ps -o lstart= -p ${p.pid}; stop: kill ${p.pid}`;
+  return `pid ${String(p.pid)} parent ${String(p.ppid < 0 ? "unavailable" : p.ppid)} started ${escapeSweepField(p.startedAt)} cwd ${escapeSweepField(p.cwd)} command ${escapeSweepField(p.command)}; check: ps -o lstart= -p ${String(p.pid)}; stop: kill ${String(p.pid)}`;
 }
 
 /** A POSIX single-quoted shell word. */
@@ -335,9 +335,9 @@ export function normalizeSweepFingerprint(raw: string): string {
       continue;
     }
     const cols = line.split(" | ");
-    if (cols.length === 5) {
+    if (cols.length === 5 && cols[0] !== undefined && cols[2] !== undefined) {
       lines.push(`${cols[0]} | ${cols[2]}`);
-    } else if (cols.length === 2) {
+    } else if (cols.length === 2 && cols[0] !== undefined && cols[1] !== undefined) {
       lines.push(`${cols[0]} | ${cols[1]}`);
     } else {
       lines.push(line);
@@ -368,7 +368,7 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   }
   const sortedGlobs = [...globCounts.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const excludedByGlob: Record<string, number> = Object.fromEntries(sortedGlobs);
-  const excludedBreakdown = sortedGlobs.map(([glob, n]) => `${escapeSweepField(glob)}: ${n}`).join(", ");
+  const excludedBreakdown = sortedGlobs.map(([glob, n]) => `${escapeSweepField(glob)}: ${String(n)}`).join(", ");
 
   const repoErrors = report.repos.flatMap((r) => [
     ...(r.error ? [`repo ${r.repo.mainWorktree}: ${r.error}`] : []),
@@ -386,24 +386,24 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
 
   const counts = SWEEP_CLASS_ORDER.filter((c) => c !== "LIVE" && c !== "LOCKED")
     .map((c) => [c, listedRows.filter((r) => r.cls === c).length] as const).filter(([, n]) => n > 0)
-    .map(([c, n]) => `${c.toLowerCase().replaceAll("_", " ")} ${n}`);
+    .map(([c, n]) => `${c.toLowerCase().replaceAll("_", " ")} ${String(n)}`);
   const rig = escapeSweepField(report.rigName);
-  const lockedSummary = locked > 0 ? `, ${locked} kept with git worktree lock` : "";
-  const excludedSummary = excludedRows.length > 0 ? `, ${excludedRows.length} excluded by branch glob (${excludedBreakdown})` : "";
-  const summary = `${rig}: worktree sweep after ${trigger}: ${listedRows.length} to look at${counts.length ? ` (${counts.join(", ")})` : ""}, ${live} held by a live seat${lockedSummary}${excludedSummary}${errors.length ? `, ${errors.length} error(s)` : ""}`;
-  const heldCounts = locked > 0 ? `${live} held by a live seat, ${locked} kept with git worktree lock` : `${live} held by a live seat`;
+  const lockedSummary = locked > 0 ? `, ${String(locked)} kept with git worktree lock` : "";
+  const excludedSummary = excludedRows.length > 0 ? `, ${String(excludedRows.length)} excluded by branch glob (${excludedBreakdown})` : "";
+  const summary = `${rig}: worktree sweep after ${trigger}: ${String(listedRows.length)} to look at${counts.length ? ` (${counts.join(", ")})` : ""}, ${String(live)} held by a live seat${lockedSummary}${excludedSummary}${errors.length ? `, ${String(errors.length)} error(s)` : ""}`;
+  const heldCounts = locked > 0 ? `${String(live)} held by a live seat, ${String(locked)} kept with git worktree lock` : `${String(live)} held by a live seat`;
   const notListed = excludedRows.length > 0
-    ? `${heldCounts} and ${excludedRows.length} excluded by branch glob (${excludedBreakdown}) are not listed.`
+    ? `${heldCounts} and ${String(excludedRows.length)} excluded by branch glob (${excludedBreakdown}) are not listed.`
     : `${heldCounts} are not listed.`;
 
   const lines = [
     `Worktree sweep of rig ${rig} after ${trigger} (${at}). Report only: nothing was removed, pruned or stopped.`,
-    `${listedRows.length} worktree(s) need a look; ${notListed}`,
+    `${String(listedRows.length)} worktree(s) need a look; ${notListed}`,
   ];
   if (listedRows.some((r) => r.processes?.length)) lines.push("Process identities are snapshots; check the start time and parent before stopping each PID. Nothing is stopped automatically.");
   if (shown.length) {
     lines.push("", "path | owner | class | why | command", ...shown);
-    if (hidden > 0) lines.push(`… and ${hidden} more row(s) not shown (cap ${SWEEP_ROWS_MAX}).`);
+    if (hidden > 0) lines.push(`… and ${String(hidden)} more row(s) not shown (cap ${String(SWEEP_ROWS_MAX)}).`);
     // Every row but a stray names gc's dry run (or why none can be named), so a notice with one carries the note; it is outside the fingerprint.
     if (listedRows.some((r) => r.cls !== "STRAY")) lines.push("", SWEEP_GC_NOTE);
   }
@@ -434,7 +434,7 @@ export function extractSweepNoticeKey(body: string): { rigName: string; fingerpr
       if (SWEEP_TRUNCATION_RE.test(line)) return null;
       if (line.startsWith("  ")) continue;
       const cols = line.split(" | ");
-      if (cols.length !== 5) return null;
+      if (cols.length !== 5 || cols[0] === undefined || cols[2] === undefined) return null;
       fingerprintLines.push(`${cols[0]} | ${cols[2]}`);
     }
   }

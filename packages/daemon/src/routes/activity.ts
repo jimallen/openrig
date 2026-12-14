@@ -31,7 +31,7 @@ export const activityRoutes: Hono = createRouteApp();
 /** The JSON value of a request body, read with a byte ceiling: the stream is cut off at the ceiling, so an oversize
  *  or chunked body is never buffered whole. Only a trusted peer reaches it (the peer-trust gate, workspaces-06u5). */
 async function readCappedJson(c: Context, what: string, maxBytes: number, tooLargeCode: string): Promise<{ value: unknown } | { error: Response }> {
-  const tooLarge = () => ({ error: c.json({ ok: false, code: tooLargeCode, error: `${what} bodies are limited to ${maxBytes} bytes.` }, 413) });
+  const tooLarge = () => ({ error: c.json({ ok: false, code: tooLargeCode, error: `${what} bodies are limited to ${String(maxBytes)} bytes.` }, 413) });
   const declared = Number(c.req.header("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) return tooLarge();
   const chunks: Uint8Array[] = [];
@@ -85,7 +85,7 @@ async function readUsageBody(c: Context, what: string, notObjectCode: "invalid_p
 /** OF-90: 413 for a list of facts or charges longer than USAGE_MAX_FACTS; null when it fits. */
 function usageListTooLong(c: Context, list: unknown[], what: string): Response | null {
   return list.length > USAGE_MAX_FACTS
-    ? c.json({ ok: false, code: "usage_facts_too_many", error: `${what} are limited to ${USAGE_MAX_FACTS} per post.` }, 413)
+    ? c.json({ ok: false, code: "usage_facts_too_many", error: `${what} are limited to ${String(USAGE_MAX_FACTS)} per post.` }, 413)
     : null;
 }
 

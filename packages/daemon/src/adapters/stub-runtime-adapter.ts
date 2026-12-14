@@ -265,7 +265,8 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
 
     if (!state) return { ready: false, reason: "stub seat has not reported readiness", code: "awaiting_runtime" };
     if (state.exited) {
-      return { ready: false, reason: `stub-runner exited (code ${state.exited.code ?? "unknown"})`, code: "runner_exited" };
+      const code: unknown = state.exited.code;
+      return { ready: false, reason: `stub-runner exited (code ${typeof code === "number" ? String(code) : "unknown"})`, code: "runner_exited" };
     }
     if (!state.ready) return { ready: false, reason: "stub-runner has not reported ready yet", code: "awaiting_runtime" };
 

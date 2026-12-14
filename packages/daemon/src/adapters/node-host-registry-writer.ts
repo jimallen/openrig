@@ -8,7 +8,7 @@ export const nodeHostRegistryFileWriter: HostRegistryFileWriter = {
   },
   writeAtomically(path: string, content: string): void {
     mkdirSync(dirname(path), { recursive: true });
-    const tmp = join(dirname(path), `.hosts.yaml.tmp-${process.pid}`);
+    const tmp = join(dirname(path), `.hosts.yaml.tmp-${String(process.pid)}`);
     writeFileSync(tmp, content, { mode: 0o600 });
     renameSync(tmp, path);
   },

@@ -1,7 +1,7 @@
 // workspaces-pocg.9 U5: the classification policy (lease manager, attempt ledger, project classifier) driven through in-memory fakes of its ports, with no
 // database. The three write paths are DECIDER ports: the store reads the facts, the domain's pure decide chooses, the store applies. The fakes below do exactly that
 // over Maps, so every row here would fail at the base, where the same policy opened SQLite itself.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ClassifierLeaseManager, ClassifierLeaseError, type ClassifierLease } from "../src/domain/classifier-lease-manager.js";
 import { ClassificationAttemptLedger, ClassificationAttemptError, type AttemptIdentity, type ClassificationAttempt, type EligiblePage } from "../src/domain/classification-attempts.js";
 import { ProjectClassifier, ProjectClassifierError, type ProjectClassification } from "../src/domain/project-classifier.js";
@@ -347,6 +347,14 @@ describe("ClassificationAttemptLedger decides over the facts its store reads", (
     expect(w.attemptsStore.lastQuery).toMatchObject({ nowIso: iso(T0), inFlightCutoffIso: iso(T0 - 4_000), limit: 100 });
     expect(code(() => w.ledger.eligible({ classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: "0", afterSortKey: "bad" }))).toBe("unknown_cursor");
     expect(code(() => w.ledger.eligible({ classifierVersion: " ", taxonomyVersion: "t1", evidenceEpoch: "0" }))).toBe("invalid_attempt_identity");
+  });
+
+  it("names a missing cursor when a malformed store reports an unknown cursor without one", () => {
+    const w = world();
+    const query = { classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: "0" };
+    expect(() => w.ledger.eligible({ ...query, afterSortKey: "bad" })).toThrow("afterSortKey bad is not a stream sort key");
+    vi.spyOn(w.attemptsStore, "eligible").mockReturnValue({ kind: "unknown_cursor" });
+    expect(() => w.ledger.eligible(query)).toThrow("afterSortKey (unavailable) is not a stream sort key");
   });
 });
 

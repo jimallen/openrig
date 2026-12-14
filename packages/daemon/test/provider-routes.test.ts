@@ -74,8 +74,11 @@ describe("provider routes", () => {
   });
 
   it("rejects a malformed provider enum at the edge (400)", async () => {
-    const res = await appWith(stubService).request("/api/provider/accounts?provider=bad");
+    const app = appWith(stubService);
+    const res = await app.request("/api/provider/accounts?provider=bad");
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid provider: bad" });
+    expect((await app.request("/api/provider/accounts")).status).toBe(200);
   });
 
   it("rejects an empty/whitespace account filter at the edge (400)", async () => {

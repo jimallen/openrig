@@ -19,6 +19,18 @@ describe("deriveRestoreAttemptReceipt", () => {
 
   afterEach(() => db.close());
 
+  it("refuses an attempt with a missing rig and preserves the wrong-rig refusal", () => {
+    const started = events.emit({ type: "restore.started", rigId: mintRigId("rig-1"), snapshotId: "s1" });
+    const log = new SqliteRigEventLog(db);
+    expect(deriveRestoreAttemptReceipt(log, mintRigId("rig-2"), started.seq)).toEqual({
+      ok: false, code: "attempt_wrong_rig", message: `Restore attempt ${String(started.seq)} belongs to rig rig-1, not rig-2`,
+    });
+    db.prepare("UPDATE events SET rig_id = NULL WHERE seq = ?").run(started.seq);
+    expect(deriveRestoreAttemptReceipt(log, mintRigId("rig-2"), started.seq)).toEqual({
+      ok: false, code: "attempt_wrong_rig", message: `Restore attempt ${String(started.seq)} has no recorded rig; expected rig rig-2`,
+    });
+  });
+
   it("preserves the original partial result while deriving operator-completed intended-set truth", () => {
     const started = events.emit({
       type: "restore.started",

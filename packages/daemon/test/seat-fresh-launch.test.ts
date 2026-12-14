@@ -125,6 +125,7 @@ describe("SeatLifecycleService.launchFresh", () => {
   let invalidations: Record<string, unknown>[];
   let activitySwaps: { nodeId: string; generation: string }[];
   let service: SeatLifecycleService;
+  let lifecycleRigRepo: RigRepository;
   let listProcesses: NativeProcessLister;
 
   beforeEach(() => {
@@ -173,7 +174,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     activitySwaps = [];
     listProcesses = () => Promise.resolve([{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242,
       executableName: "codex", command: "/opt/native/codex -m model", startedAt: "Sat Jan  1 12:00:00 2000" }]);
-    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
+    const deps = testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       inventory: inventoryOver(db),
       rigRepo,
       eventBus,
@@ -184,10 +185,12 @@ describe("SeatLifecycleService.launchFresh", () => {
       runtimeAdapters: { "claude-code": adapter, codex: { ...adapter, runtime: "codex" } },
       occupantInvalidator: { invalidateRetiringOccupant: (input) => invalidations.push(input) },
       activityOracle: { declareOccupantSwap: (nodeId, generation) => activitySwaps.push({ nodeId, generation }) },
-    }));
+    });
+    lifecycleRigRepo = deps.store.rigRepo;
+    service = new SeatLifecycleService(deps);
   });
 
-  afterEach(() => db.close());
+  afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
   it.each([true, false])("#729: retains warnings independently of fresh identity (verified=%s)", async verified => {
     const seat = seedSeat();
@@ -485,8 +488,27 @@ describe("SeatLifecycleService.launchFresh", () => {
     const result = await service.planFresh({ seatRef: "dev.impl", fresh: true });
     const code = { missing: "startup_context_missing", runtime: "startup_context_runtime_mismatch", adapter: "runtime_adapter_missing", ambiguous: "seat_ambiguous" }[mode];
     expect(result).toMatchObject({ ok: false, planOnly: true, launchable: false, code });
+    if (mode === "adapter") expect(await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "fixture" })).toMatchObject({ ok: false, code: "runtime_adapter_missing", message: "No runtime adapter is available for 'terminal'." });
     expect(tmuxMocks.probeSession).not.toHaveBeenCalled();
     expect(tmuxMocks.startServer).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
+  });
+
+  it("reports an unavailable runtime when an injected rig record changes during fresh-launch resolution", async () => {
+    const seat = seedSeat({ clean: true });
+    const read = lifecycleRigRepo.getRig.bind(lifecycleRigRepo);
+    vi.spyOn(lifecycleRigRepo, "getRig").mockImplementation(id => {
+      const rig = read(id);
+      const node = rig?.nodes.find(candidate => candidate.id === seat.node.id);
+      if (node) {
+        let reads = 0;
+        Object.defineProperty(node, "runtime", { get: () => ++reads === 1 ? "claude-code" : null });
+      }
+      return rig;
+    });
+    const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, reason: "fixture" });
+    expect(result).toMatchObject({ ok: false, code: "runtime_adapter_missing", message: "No runtime adapter is available because this seat has no runtime declared." });
+    expect(tmuxMocks.probeSession).not.toHaveBeenCalled();
     expect(tmuxMocks.createSession).not.toHaveBeenCalled();
   });
 

@@ -117,8 +117,11 @@ describe("the clock's reading is accepted only as the same process", () => {
 
   it("writes and reads back a ps lstart string the way ps prints it (day padded to two columns)", () => {
     expect(formatPsLstart(new Date(2031, 6, 5, 9, 3, 7, 999).getTime())).toBe("Sat Jul  5 09:03:07 2031");
+    expect(formatPsLstart(Number.NaN)).toBe("(unknown) (unknown) NaN NaN:NaN:NaN NaN");
+    expect(formatPsLstart(Number.POSITIVE_INFINITY)).toBe("(unknown) (unknown) NaN NaN:NaN:NaN NaN");
     expect(parsePsLstartMs("Sat Jul  5 09:03:07 2031")).toBe(new Date(2031, 6, 5, 9, 3, 7).getTime());
     expect(Number.isNaN(parsePsLstartMs("not a date"))).toBe(true);
+    expect(lstartToMinTs("not a date")).toBeUndefined();
   });
 
   it("with no clock installed returns the rows untouched", async () => {

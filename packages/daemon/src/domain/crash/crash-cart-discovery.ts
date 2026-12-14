@@ -86,11 +86,11 @@ export async function assertDaemonDown(deps: AssertDaemonDownDeps): Promise<void
   const state = readDaemonJson(openrigHome);
   if (state) {
     if (typeof state.pid === "number" && isProcessAlive(state.pid)) {
-      throw new DaemonLiveError(`daemon.json pid ${state.pid} is still alive — refusing the direct read`);
+      throw new DaemonLiveError(`daemon.json pid ${String(state.pid)} is still alive — refusing the direct read`);
     }
     const host = state.host ?? DEFAULT_HOST;
     const port = state.port ?? DEFAULT_PORT;
-    const url = `http://${formatDaemonHostForUrl(host)}:${port}/healthz`;
+    const url = `http://${formatDaemonHostForUrl(host)}:${String(port)}/healthz`;
     if (await probeHealthz(url)) {
       throw new DaemonLiveError(`a daemon answered ${url} — refusing the direct read`);
     }
@@ -101,9 +101,9 @@ export async function assertDaemonDown(deps: AssertDaemonDownDeps): Promise<void
   // does not own this instance. The recorded PID/target guards above still win.
   if (openrigUrl?.trim()) return;
   // No explicit target or state file: probe the default address.
-  if (await probeHealthz(`http://${DEFAULT_HOST}:${DEFAULT_PORT}/healthz`)) {
+  if (await probeHealthz(`http://${DEFAULT_HOST}:${String(DEFAULT_PORT)}/healthz`)) {
     throw new DaemonLiveError(
-      `a daemon answered the default http://${DEFAULT_HOST}:${DEFAULT_PORT}/healthz — refusing the direct read`,
+      `a daemon answered the default http://${DEFAULT_HOST}:${String(DEFAULT_PORT)}/healthz — refusing the direct read`,
     );
   }
 }

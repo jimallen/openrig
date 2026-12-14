@@ -75,7 +75,7 @@ export class CodexPasteHop implements LastHop {
     if (!steer && (status === null || !AT_REST.has(status))) return { kind: "paused", reason: "busy" };
 
     const unreadable = (): LastHopResult => {
-      const width = Number.isInteger(seat.cols) && seat.cols > 0 ? `${seat.cols} columns wide` : "width unknown";
+      const width = Number.isInteger(seat.cols) && seat.cols > 0 ? `${String(seat.cols)} columns wide` : "width unknown";
       this.log(`codex-paste-hop: ${message.seat} screen_unreadable: pane ${width}`);
       return { kind: "paused", reason: "screen_unreadable" };
     };

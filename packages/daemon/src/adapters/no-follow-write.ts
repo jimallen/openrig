@@ -17,8 +17,8 @@ export function writeFileNoFollow(path: string, content: string, options: NoFoll
   try {
     const st = fs.fstatSync(fd);
     if (!st.isFile()) throw new Error(`${path} is not a regular file, so it was not written; OpenRig never writes through a link or a special file`);
-    if (st.nlink > 1) throw new Error(`${path} has more than one hard link (nlink=${st.nlink}), so it was not written; OpenRig never writes through a hard link`);
-    if (options.owner !== undefined && st.uid !== options.owner) throw new Error(`${path} is not this user's own file (uid ${st.uid}), so it was not written`);
+    if (st.nlink > 1) throw new Error(`${path} has more than one hard link (nlink=${String(st.nlink)}), so it was not written; OpenRig never writes through a hard link`);
+    if (options.owner !== undefined && st.uid !== options.owner) throw new Error(`${path} is not this user's own file (uid ${String(st.uid)}), so it was not written`);
     if (options.mode !== undefined) fs.fchmodSync(fd, options.mode);
     fs.ftruncateSync(fd, 0);
     fs.writeFileSync(fd, content, "utf-8");

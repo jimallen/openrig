@@ -114,7 +114,7 @@ export function goneGenerationRefusal(
     const replaceHere = `rig up <bundle> --target ${shellPath(attempted ?? "")} --on-existing fresh`;
     const ownFolder = elsewhere ? `its own folder (${ownDir})` : "its own folder";
     const replaceWhere = unrecorded ? `it with the bundle installed in ${ownDir} (the team is archived)` : `it in ${ownFolder}`;
-    const hereNote = `the team is archived and the bundle is installed in ${attempted}; ${ownDir} is left as it is`;
+    const hereNote = elsewhere ? `the team is archived and the bundle is installed in ${attempted}; ${ownDir} is left as it is` : "";
     // OF-287 nits: each resolution is printed alone, one per line, and an operator may paste from the command onward, so every command
     // is set off (setOff) and the note about what the other routes take is a sentence of its own, never trailing a command.
     return {
@@ -188,7 +188,7 @@ export function checkRunningNameGuard(deps: RunningNameGuardDeps, name: string):
         ok: false,
         code: "rig_name_running",
         message:
-          `A rig named "${name}" is already RUNNING: ${rig.id} with ${runningSessionCount} running session(s) ` +
+          `A rig named "${name}" is already RUNNING: ${rig.id} with ${String(runningSessionCount)} running session(s) ` +
           `(checked: existing rigs with this name for sessions in status 'running'). ` +
           `Nothing was created or launched. Alternatives: work with the running rig ` +
           `(${setOff("rig ps --nodes")} or ${setOff("rig send")}), stop it first with ${setOff(`rig down ${shellWord(name)}`)}, ` +

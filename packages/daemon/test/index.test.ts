@@ -326,6 +326,26 @@ describe("daemon startServer", () => {
     }
   });
 
+  it("reports a refused transcripts root using the configured path", async () => {
+    const privacy = await import("../src/domain/instance-privacy.js");
+    const root = "/fixture-transcripts-refused";
+    const realSecure = privacy.securePrivateRoot;
+    const secure = vi.spyOn(privacy, "securePrivateRoot").mockImplementation((path, port) => path === root
+      ? { status: "refused", tightened: 0, failures: [] } : realSecure(path, port));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", root);
+    try {
+      const { startServer } = await import("../src/index.js");
+      await startServer(7441);
+      expect(secure).toHaveBeenCalledWith(root, expect.anything());
+      expect(log).toHaveBeenCalledWith(`[instance-privacy] transcripts path ${root} is the user's home or above it; its modes were left alone`);
+    } finally {
+      secure.mockRestore();
+      log.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   // workspaces-o9o.74: a db configured outside the home (db.path -> OPENRIG_DB), in a folder of its own, is made private at start.
   it("startServer makes an external db's own folder 0700 and its db files 0600", async () => {
     const fs = await import("node:fs");

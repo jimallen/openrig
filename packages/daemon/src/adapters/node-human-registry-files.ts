@@ -8,7 +8,7 @@ export const nodeHumanRegistryFiles: HumanRegistryFiles = {
   read: (path) => readFileSync(path, "utf8"),
   writeAtomic(path, body) {
     mkdirSync(dirname(path), { recursive: true });
-    const tmp = `${path}.tmp-${process.pid}`;
+    const tmp = `${path}.tmp-${String(process.pid)}`;
     writeFileSync(tmp, body, { mode: 0o600 });
     renameSync(tmp, path);
   },

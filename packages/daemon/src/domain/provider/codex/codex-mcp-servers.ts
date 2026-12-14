@@ -115,21 +115,21 @@ export function validateMcpServersBlock(raw: unknown, runtime: unknown, prefix: 
     if (args !== undefined) {
       if (!Array.isArray(args)) errors.push(`${sp}.args: must be a list of strings`);
       else args.forEach((a, i) => {
-        if (typeof a !== "string") errors.push(`${sp}.args[${i}]: must be a string`);
-        else if (!cleanText(a)) errors.push(`${sp}.args[${i}]: must not contain control, format or separator characters`);
-        else if (/\s/.test(a)) errors.push(`${sp}.args[${i}]: ${NO_WHITESPACE}`);
+        if (typeof a !== "string") errors.push(`${sp}.args[${String(i)}]: must be a string`);
+        else if (!cleanText(a)) errors.push(`${sp}.args[${String(i)}]: must not contain control, format or separator characters`);
+        else if (/\s/.test(a)) errors.push(`${sp}.args[${String(i)}]: ${NO_WHITESPACE}`);
       });
     }
     const tools = server["enabled_tools"];
     if (tools === undefined) errors.push(`${sp}.enabled_tools: required; list the exact tools this seat may call`);
     else if (!Array.isArray(tools) || tools.length === 0) errors.push(`${sp}.enabled_tools: must be a non-empty list of tool names`);
     else tools.forEach((t, i) => {
-      if (typeof t !== "string" || !TOOL_NAME.test(t)) errors.push(`${sp}.enabled_tools[${i}]: must be a tool name (letters, digits, '_', '.', '-')`);
+      if (typeof t !== "string" || !TOOL_NAME.test(t)) errors.push(`${sp}.enabled_tools[${String(i)}]: must be a tool name (letters, digits, '_', '.', '-')`);
     });
     for (const key of ["startup_timeout_sec", "tool_timeout_sec"] as const) {
       const v = server[key];
       if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < MIN_TIMEOUT_SEC || v > MAX_TIMEOUT_SEC)) {
-        errors.push(`${sp}.${key}: must be a number of seconds from ${MIN_TIMEOUT_SEC} to ${MAX_TIMEOUT_SEC}`);
+        errors.push(`${sp}.${key}: must be a number of seconds from ${String(MIN_TIMEOUT_SEC)} to ${String(MAX_TIMEOUT_SEC)}`);
       }
     }
   }
@@ -264,12 +264,12 @@ function deniedLocation(paths: string[], file: string, what: string, roots: { se
 
 /** "dev:ino" of the entry itself (a link is not followed); null when it cannot be lstat'ed. */
 function unfollowedIdentityOf(p: string, io: PathJudgeIo): string | null {
-  try { const st = io.lstat(p); return `${st.dev}:${st.ino}`; } catch { return null; }
+  try { const st = io.lstat(p); return `${String(st.dev)}:${String(st.ino)}`; } catch { return null; }
 }
 
 /** "dev:ino" of a path (links followed); null when it cannot be stat'ed. */
 export function identityOf(p: string, io: PathJudgeIo): string | null {
-  try { const st = io.stat(p); return `${st.dev}:${st.ino}`; } catch { return null; }
+  try { const st = io.stat(p); return `${String(st.dev)}:${String(st.ino)}`; } catch { return null; }
 }
 
 /** The identities of a path and every ancestor that exists (a missing tail is skipped, so a not-yet-installed
@@ -322,7 +322,7 @@ export function specFileTrustProblem(
   let st: PathStat;
   try { real = io.realpath(file); st = io.stat(real); } catch { return null; } // unreadable: the caller's read reports it
   if (!st.isFile()) return `the spec file ${file} is not a regular file`;
-  if (st.nlink > 1) return `the spec file ${file} has ${st.nlink} hard links; a link elsewhere could change it`;
+  if (st.nlink > 1) return `the spec file ${file} has ${String(st.nlink)} hard links; a link elsewhere could change it`;
   const chain = new Set(ancestorIdentities(real, io));
   const anchored = trustedRoots.some((root) => { const id = identityOf(root, io); return id !== null && chain.has(id); });
   if (!anchored) {
@@ -427,7 +427,7 @@ export function mcpArgFilePins(
     const mustBeFile = afterFlag || short !== null || (eq !== null && MCP_CONFIG_FLAGS.includes(eq[1]!));
     const hit = regularFile(value);
     if (hit === "unreadable") return { ok: false, error: `the file argument ${value} cannot be read to pin its checksum` };
-    if (hit && "linked" in hit) return { ok: false, error: `the file argument ${value} has ${hit.linked} hard links; a link elsewhere could change it after it is pinned` };
+    if (hit && "linked" in hit) return { ok: false, error: `the file argument ${value} has ${String(hit.linked)} hard links; a link elsewhere could change it after it is pinned` };
     if (!hit) {
       if (mustBeFile) return { ok: false, error: `the config file argument ${value} is not an absolute path to an existing regular file, so it cannot be pinned` };
       continue;
@@ -482,8 +482,8 @@ const tomlString = (value: string) => JSON.stringify(value);
 export function renderCodexMcpOverride(server: SeatMcpServer): string {
   const d = server.declaration;
   const parts = [`command=${tomlString(d.command)}`, `args=[${d.args.map(tomlString).join(",")}]`];
-  if (d.startupTimeoutSec !== undefined) parts.push(`startup_timeout_sec=${d.startupTimeoutSec}`);
-  if (d.toolTimeoutSec !== undefined) parts.push(`tool_timeout_sec=${d.toolTimeoutSec}`);
+  if (d.startupTimeoutSec !== undefined) parts.push(`startup_timeout_sec=${String(d.startupTimeoutSec)}`);
+  if (d.toolTimeoutSec !== undefined) parts.push(`tool_timeout_sec=${String(d.toolTimeoutSec)}`);
   parts.push(`enabled_tools=[${d.enabledTools.map(tomlString).join(",")}]`);
   return `mcp_servers.${server.name}={${parts.join(",")}}`;
 }
@@ -579,7 +579,10 @@ export function codexConfigServerNames(files: string[], io: PathJudgeIo): { ok: 
     try {
       table = (parseToml(io.readBytes(file).toString("utf-8")) as Record<string, unknown>)["mcp_servers"];
     } catch (err) {
-      return { ok: false, error: `${file} cannot be read to rule out a same-named server (${(err as Error).message.split("\n")[0]})` };
+      const message = (err as Error).message;
+      const newline = message.indexOf("\n");
+      const firstLine = newline === -1 ? message : message.slice(0, newline);
+      return { ok: false, error: `${file} cannot be read to rule out a same-named server (${firstLine})` };
     }
     if (table && typeof table === "object" && !Array.isArray(table)) {
       for (const name of Object.keys(table)) if (!names.has(name)) names.set(name, file);

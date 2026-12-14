@@ -7,7 +7,7 @@ import nodePath from "node:path";
  * it, so a reader sees the old file or the whole new one, never a partial one. The temp file is removed if anything fails before the rename.
  */
 export function writeFileAtomicWithMode(path: string, content: string | Uint8Array, mode: number): void {
-  const tmp = nodePath.join(nodePath.dirname(path), `.${nodePath.basename(path)}.${process.pid}.${Date.now()}.${randomBytes(6).toString("hex")}.tmp`);
+  const tmp = nodePath.join(nodePath.dirname(path), `.${nodePath.basename(path)}.${String(process.pid)}.${String(Date.now())}.${randomBytes(6).toString("hex")}.tmp`);
   let renamed = false;
   try {
     fs.writeFileSync(tmp, content, { mode, flag: "wx" });

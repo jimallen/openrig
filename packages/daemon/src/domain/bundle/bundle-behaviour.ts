@@ -139,7 +139,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
       if (fact.resolution !== "archive") return;
       const candidates = [...files].filter(([p]) => p === fact.pathOrRef || (p.startsWith(fact.pathOrRef + "/") && /hooks.*\.(json|ya?ml)$/.test(p)));
       const visit = (value: unknown, p: string, field: string) => {
-        if (Array.isArray(value)) { value.forEach((v, i) => visit(v, p, `${field}[${i}]`)); return; }
+        if (Array.isArray(value)) { value.forEach((v, i) => visit(v, p, `${field}[${String(i)}]`)); return; }
         for (const [key, val] of Object.entries(object(value))) {
           const location = field ? `${field}.${key}` : key;
           if ((key === "command" || key === "script") && typeof val === "string") {
@@ -201,7 +201,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
         }
         const codexProfile = text(member["codex_config_profile"]);
         const access = runtime === "terminal" ? "Terminal shell; no native agent permission flag"
-          : basis === "unresolved" ? `unresolved policy: ${policy}`
+          : basis === "unresolved" && policy !== undefined ? `unresolved policy: ${policy}`
           : runtime === "pi" ? `${posture === "full_bypass" ? "Permission prompts: off; Pi gets full resource trust (full_bypass / approve)" : "resource trust resolved at launch"}; not a native permission policy`
           : posture === "full_bypass" ? runtime === "claude-code" ? "Permission prompts: off; Claude bypasses permissions (full_bypass)"
             : runtime === "codex" ? "Permission prompts: off; Codex runs with full access and never asks (full_bypass)"
@@ -236,7 +236,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
             write(seat, "managed_guidance", "seat_cwd", dest, sourceRefs, "merge managed blocks");
           }
         }
-        const startup = (block: StartupBlock | undefined, base: string, refs: SourceRef[]) => {
+        const startup = (block: StartupBlock | undefined, base: string, refs: [SourceRef & { field: string }]) => {
           for (const f of block?.files ?? []) {
             const fact = fileFact(seat, "startup", f.path, base, refs);
             const content = fact.resolution === "archive" ? files.get(fact.pathOrRef) : undefined;
@@ -248,7 +248,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
             }
           }
           for (const [index, action] of (block?.actions ?? []).entries()) view.alsoRuns.push({ seat, kind: `startup_${action.type}`,
-            pathOrRef: action.type === "send_text" ? `${refs[0]?.path}#${refs[0]?.field}.actions[${index}]` : action.value,
+            pathOrRef: action.type === "send_text" ? `${refs[0].path}#${refs[0].field}.actions[${String(index)}]` : action.value,
             resolution: "archive", trigger: `${action.phase}; ${action.appliesOn.join(", ")}`, sourceRefs: refs });
         };
         if (agent) {
@@ -346,7 +346,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
     const preconditions = normalizePreconditionsBlock(manifest["preconditions"]);
     if (manifest["preconditions"] !== undefined && !preconditions) unknown("Bundle preconditions", "The archive's setup declarations could not be described; no setup was checked or executed.", [{ path: "bundle.yaml", field: "preconditions" }]);
     for (const [index, precondition] of (preconditions ?? []).entries()) {
-      view.needs.push({ kind: "precondition", ...precondition, status: "not_checked", sourceRefs: [{ path: "bundle.yaml", field: `preconditions[${index}]` }] });
+      view.needs.push({ kind: "precondition", ...precondition, status: "not_checked", sourceRefs: [{ path: "bundle.yaml", field: `preconditions[${String(index)}]` }] });
     }
     for (const [key, name] of [["min_daemon_version", "OpenRig daemon"], ["min_cli_version", "OpenRig CLI"]] as const) {
       const versionConstraint = text(object(manifest["compatibility"])[key]);

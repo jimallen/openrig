@@ -53,21 +53,28 @@ export interface RemoteRawRequest {
 
 export type RemoteJsonFailureKind = "timeout" | "network" | "http";
 
-export interface RemoteJsonFailure {
+interface RemoteFailureFacts {
   ok: false;
-  kind: RemoteJsonFailureKind;
   /** Response interruption after request delivery cannot settle the operation outcome. */
   outcome?: "indeterminate";
-  /** For kind=timeout: whether the deadline fired before headers
-   *  ("request") or while reading the body ("body"). */
-  phase?: "request" | "body";
-  /** HTTP status when headers arrived (including body timeout or network failure). */
-  status?: number;
   /** Network error message / remote error text (may be ""). */
   detail: string;
   /** The answer exceeded the caller's `maxBytes` and wasn't read further (kind "network"). */
   tooLarge?: true;
 }
+
+type RemoteTimeoutFailure =
+  | { kind: "timeout"; phase: "body"; status: number }
+  | { kind: "timeout"; phase?: "request"; status?: number };
+
+interface RemoteNetworkFailure { kind: "network"; phase?: "request" | "body"; status?: number }
+
+/** A body timeout or HTTP refusal follows response headers, so it has a status. */
+export type RemoteJsonFailure = RemoteFailureFacts & (
+  | RemoteTimeoutFailure
+  | RemoteNetworkFailure
+  | { kind: "http"; phase?: "request" | "body"; status: number }
+);
 
 export type RemoteJsonResult = { ok: true; status: number; payload: unknown } | RemoteJsonFailure;
 
@@ -81,7 +88,7 @@ export type RemoteJsonResult = { ok: true; status: number; payload: unknown } | 
 // are deliberately not allowlisted.
 export type RemoteRawResult =
   | { ok: true; status: number; contentType: string; bodyText: string }
-  | { ok: false; kind: Exclude<RemoteJsonFailureKind, "http">; phase?: "request" | "body"; status?: number; detail: string };
+  | ({ ok: false; detail: string } & (RemoteTimeoutFailure | RemoteNetworkFailure));
 
 /** What the HTTP client needs from the world: fetch (injected for tests; defaults to global fetch) and its credential protection. */
 export interface RemoteJsonDeps {
@@ -156,31 +163,31 @@ function remoteHostAnswer(result: RemoteJsonResult, host: HttpHostEntry, operati
   const launchUrl = operation.kind === "launch-rig" ? `${displayHostUrl(host.url).replace(/\/$/, "")}/api/up` : undefined;
   if (result.kind === "timeout") {
     const bodyStalled = result.phase === "body";
-    const bodyDetail = `response headers arrived (HTTP ${result.status}) but ${operation.kind === "launch-rig" ? "the error body" : "the body"} never completed`;
-    const diagnostic = operation.kind === "launch-rig"
-      ? `POST ${launchUrl} timed out after ${operation.deadlineMs}ms for host ${host.id}: ${bodyStalled ? bodyDetail : "the remote daemon never settled the request within the rig-up budget"}`
+    const bodyDetail = result.phase === "body" ? `response headers arrived (HTTP ${String(result.status)}) but ${operation.kind === "launch-rig" ? "the error body" : "the body"} never completed` : "";
+    const diagnostic = operation.kind === "launch-rig" && launchUrl !== undefined
+      ? `POST ${launchUrl} timed out after ${String(operation.deadlineMs)}ms for host ${host.id}: ${bodyStalled ? bodyDetail : "the remote daemon never settled the request within the rig-up budget"}`
       : operation.kind === "read-attention"
-        ? bodyStalled ? `read timed out: ${bodyDetail}` : `read timed out after ${operation.deadlineMs}ms`
+        ? bodyStalled ? `read timed out: ${bodyDetail}` : `read timed out after ${String(operation.deadlineMs)}ms`
       : operation.kind === "read-composed-rig"
         ? bodyStalled ? `fleet read budget exhausted: ${bodyDetail}` : "fleet read budget exhausted before response headers"
       : operation.kind === "read-provider-status" || operation.kind === "read-provider-settings"
-        ? bodyStalled ? `read timed out: ${bodyDetail}` : `read timed out after ${operation.deadlineMs} ms`
+        ? bodyStalled ? `read timed out: ${bodyDetail}` : `read timed out after ${String(operation.deadlineMs)} ms`
       : operation.kind === "refresh-provider-usage"
-        ? `no answer within ${operation.deadlineMs} ms; the host may still finish its read, and its next served reading will show it`
-      : `timeout${result.status === undefined ? "" : ` ${result.status}`}: ${result.detail}`;
+        ? `no answer within ${String(operation.deadlineMs)} ms; the host may still finish its read, and its next served reading will show it`
+      : `timeout${result.status === undefined ? "" : ` ${String(result.status)}`}: ${result.detail}`;
     return { ok: false, kind: "timeout", diagnostic };
   }
   if (result.kind === "network") {
-    const diagnostic = operation.kind === "launch-rig"
+    const diagnostic = operation.kind === "launch-rig" && launchUrl !== undefined
       ? `POST ${launchUrl} failed for host ${host.id}: ${result.detail}`
       : operation.kind === "accept-far-message"
-        ? `network${result.status === undefined ? "" : ` ${result.status}`}: ${result.detail}`
+        ? `network${result.status === undefined ? "" : ` ${String(result.status)}`}: ${result.detail}`
         : result.detail;
     return { ok: false, kind: "unreachable", diagnostic, ...(result.tooLarge ? { reason: "answer-too-large" as const } : {}) };
   }
   const code = result.status ?? 0;
   const refusesRedirects = operation.kind === "read-provider-status" || operation.kind === "read-provider-settings" || operation.kind === "refresh-provider-usage";
-  if (refusesRedirects && code >= 300 && code < 400) return { ok: false, kind: "rejected", reason: "redirect-refused", diagnostic: `redirected (HTTP ${code}); not followed` };
+  if (refusesRedirects && code >= 300 && code < 400) return { ok: false, kind: "rejected", reason: "redirect-refused", diagnostic: `redirected (HTTP ${String(code)}); not followed` };
   const reason = operation.kind === "read-far-row" && code === 404 && result.detail === "message_not_found" ? "message-not-found"
     : operation.kind === "accept-far-message" && code === 404 && result.detail.startsWith("seat_unresolved:") ? "seat-unresolved"
     : operation.kind === "accept-far-message" && code === 409 && result.detail.startsWith("seat_not_gated:") ? "seat-not-gated"
@@ -192,12 +199,12 @@ function remoteHostAnswer(result: RemoteJsonResult, host: HttpHostEntry, operati
     : code === 503 ? "service-unavailable"
     : code >= 400 && code < 600 ? "remote-error" : "unexpected-response";
   const diagnostic = operation.kind === "launch-rig"
-    ? `remote up on host ${host.id} failed: HTTP ${code}${result.detail ? `: ${result.detail}` : ""}`
+    ? `remote up on host ${host.id} failed: HTTP ${String(code)}${result.detail ? `: ${result.detail}` : ""}`
     : operation.kind === "read-attention" || operation.kind === "read-composed-rig"
-      ? `HTTP ${code}${result.detail ? `: ${result.detail}` : ""}`
+      ? `HTTP ${String(code)}${result.detail ? `: ${result.detail}` : ""}`
       : operation.kind === "read-provider-status" || operation.kind === "read-provider-settings" || operation.kind === "refresh-provider-usage"
-        ? `HTTP ${code}`
-        : `http ${code}: ${result.detail}`;
+        ? `HTTP ${String(code)}`
+        : `http ${String(code)}: ${result.detail}`;
   return { ok: false, kind: "rejected", reason, diagnostic };
 }
 
@@ -249,7 +256,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
     else {
       const text = await Promise.race([readBounded(res, opts.maxBytes), abortRace]);
       if (text === null) {
-        return { ok: false, kind: "network", status: res.status, tooLarge: true, detail: `answer larger than ${opts.maxBytes} bytes` };
+        return { ok: false, kind: "network", status: res.status, tooLarge: true, detail: `answer larger than ${String(opts.maxBytes)} bytes` };
       }
       payload = JSON.parse(text);
     }
@@ -257,7 +264,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
     if (controller.signal.aborted) bodyTimedOut = true;
     else if (!(err instanceof SyntaxError)) {
       return { ok: false, kind: "network", status: res.status, outcome: "indeterminate",
-        detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host)}` };
+        detail: `Response body could not be read after HTTP ${String(res.status)}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host)}` };
     }
     // Completed non-JSON body: payload stays undefined; status is the honest detail
   } finally {
@@ -332,7 +339,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   } catch (err) {
     if (controller.signal.aborted) bodyTimedOut = true;
     else return { ok: false, kind: "network", status: res.status,
-      detail: `Response body could not be read after HTTP ${res.status}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host)}` };
+      detail: `Response body could not be read after HTTP ${String(res.status)}; operation outcome is unknown: ${redactHostUrlInText(err instanceof Error ? err.message : String(err), host)}` };
   } finally {
     clearTimeout(timer);
   }

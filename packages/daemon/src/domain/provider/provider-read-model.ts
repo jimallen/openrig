@@ -53,7 +53,7 @@ export function assembleFourBlock(input: AssembleInput): FourBlockReadModel {
       kind: "same_account_on_n_seats",
       count: sortedSeats.length,
       seats: sortedSeats,
-      evidence: `account ${accountId} bound on ${sortedSeats.length} seats: ${sortedSeats.join(", ")}`,
+      evidence: `account ${accountId} bound on ${String(sortedSeats.length)} seats: ${sortedSeats.join(", ")}`,
       asOf,
     });
   }

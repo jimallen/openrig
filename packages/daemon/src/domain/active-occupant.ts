@@ -115,6 +115,9 @@ export function resolveActiveOccupantRow<T extends OccupantCandidateRow>(
     return { kind: "ambiguous", candidateIds: rows.map((r) => r.id), detail: "the snapshot's activeSessionIdByNode map carries no entry for this node" };
   }
   const rel = map[nodeId];
+  if (rel === undefined) {
+    return { kind: "ambiguous", candidateIds: rows.map((r) => r.id), detail: "the snapshot's activeSessionIdByNode entry is undefined" };
+  }
   if (rel === null) {
     return { kind: "ambiguous", candidateIds: rows.map((r) => r.id), detail: "the snapshot recorded no single live occupant at capture (explicit null)" };
   }
@@ -222,15 +225,20 @@ export function freshSeatLaunchCommand(logicalId: LogicalId, rigName: string, st
   return `rig seat launch ${seat} --fresh${opts?.stop ? " --stop" : ""}${startupFrom && startupFrom !== "spec" ? ` --startup-from ${startupFrom}` : ""}${opts?.handOverSince ? ` --hand-over-since ${opts.handOverSince}` : ""} --reason "<why>"`;
 }
 
+/** A saved source can be malformed even when the snapshot has the minimum restore shape. */
+export function resumeTokenDescription(source: unknown): string {
+  return typeof source === "string" ? `a '${source}' resume token` : "a resume token with an unreadable source";
+}
+
 /** The stop-for-decision explanation for such a seat, worded once for apply and preview. */
 export function absentSeatResumeHistoryError(logicalId: LogicalId, resumeType: string | null, rigName: string, startupFrom?: import("./seat-startup-source.js").StartupFrom): string {
-  return `Original session not resumed: the seat had no running occupant when this snapshot was taken, but an earlier occupant left a '${resumeType}' resume token. No session was started. The recorded token has not been verified and may be stale or belong to another runtime. To deliberately start only this seat fresh, run: ${freshSeatLaunchCommand(logicalId, rigName, startupFrom)}.`;
+  return `Original session not resumed: the seat had no running occupant when this snapshot was taken, but an earlier occupant left ${resumeTokenDescription(resumeType)}. No session was started. The recorded token has not been verified and may be stale or belong to another runtime. To deliberately start only this seat fresh, run: ${freshSeatLaunchCommand(logicalId, rigName, startupFrom)}.`;
 }
 
 /** One wording for the loud failure everywhere — divergent phrasings would be
  *  a second copy of the truth. */
 export function activeOccupantAmbiguityError(candidateIds: string[], detail?: string): string {
-  return `Active-occupant ambiguity: ${candidateIds.length} candidate session rows (${candidateIds.join(", ")})` +
+  return `Active-occupant ambiguity: ${String(candidateIds.length)} candidate session rows (${candidateIds.join(", ")})` +
     `${detail ? ` — ${detail}` : ""}. Seat unrecoverable until resolved. ` +
     `Refusing newest-row-wins and refusing a replacement occupant.`;
 }

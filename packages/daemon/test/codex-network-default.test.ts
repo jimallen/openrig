@@ -116,6 +116,27 @@ describe("#275 codexNetworkDefaultArg", () => {
   const applied: CodexNetworkDefault = { apply: true, elapsedMs: 12 };
   const OVERRIDE = " -c 'sandbox_workspace_write.network_access=true'";
 
+  it("keeps valid log wording and reports a malformed refusal without a reason", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const floor = observeCodexSandbox(" -s workspace-write");
+    try {
+      expect(await codexNetworkDefaultArg(() => Promise.resolve(applied), floor, "/seat", "s")).toBe(OVERRIDE);
+      expect(await codexNetworkDefaultArg(() => Promise.resolve({ apply: false, reason: "policy", elapsedMs: 3 }), floor, "/seat", "s")).toBe("");
+      expect(await codexNetworkDefaultArg(() => Promise.resolve(stubOf<CodexNetworkDefault>({ apply: false, elapsedMs: 4 })), floor, "/seat", "s")).toBe("");
+      expect(await codexNetworkDefaultArg(() => Promise.reject(new Error("first\nsecond")), floor, "/seat", "s")).toBe("");
+      expect(await codexNetworkDefaultArg(() => Promise.reject(new Error("single")), floor, "/seat", "s")).toBe("");
+      expect(await codexNetworkDefaultArg(() => Promise.reject(new Error("")), floor, "/seat", "s")).toBe("");
+      expect(log.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+        "[openrig] codex network default for s: applied, 12 ms",
+        "[openrig] codex network default for s: not applied (policy), 3 ms",
+        "[openrig] codex network default for s: not applied (reader gave no reason), 4 ms",
+        "[openrig] codex network default for s: not applied (the reader failed: first), 0 ms",
+        "[openrig] codex network default for s: not applied (the reader failed: single), 0 ms",
+        "[openrig] codex network default for s: not applied (the reader failed: ), 0 ms",
+      ]);
+    } finally { log.mockRestore(); }
+  });
+
   it("reads only the plain floor and returns the quoted override when Codex allows it", async () => {
     const read = vi.fn<CodexNetworkDefaultReader>(() => Promise.resolve(applied));
     expect(await codexNetworkDefaultArg(read, observeCodexSandbox(" -s workspace-write"), "/seat", "dev-qa@rig")).toBe(OVERRIDE);

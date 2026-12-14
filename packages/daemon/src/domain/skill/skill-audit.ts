@@ -311,7 +311,7 @@ export function auditSkills(
         findings.push({
           class: "stale_verified",
           file: join(entry.path, "SKILL.md"),
-          reason: `Verified date ${verified.date} is past the ${FRESHNESS_WINDOW_DAYS}-day freshness window`,
+          reason: `Verified date ${verified.date} is past the ${String(FRESHNESS_WINDOW_DAYS)}-day freshness window`,
           remediation: `Re-verify against ${verified.source} and update metadata.openrig.last_verified`,
         });
       }

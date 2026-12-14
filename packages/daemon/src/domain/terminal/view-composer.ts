@@ -93,7 +93,7 @@ export function chunkPanes(
   panes: ComposedPane[],
   perPage: number = PANES_PER_PAGE,
 ): ComposedPane[][] {
-  if (perPage < 1) throw new Error(`chunkPanes: perPage must be >= 1 (got ${perPage})`);
+  if (perPage < 1) throw new Error(`chunkPanes: perPage must be >= 1 (got ${String(perPage)})`);
   const pages: ComposedPane[][] = [];
   for (let i = 0; i < panes.length; i += perPage) {
     pages.push(panes.slice(i, i + perPage));

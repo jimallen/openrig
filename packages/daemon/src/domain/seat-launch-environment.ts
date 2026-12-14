@@ -58,7 +58,7 @@ const POSIX_PANE_SHELLS: readonly string[] = ["bash", "zsh", "sh", "dash", "ksh"
  *  Appended after any GIT_CONFIG_COUNT entries the daemon's environment already gives seats, never replacing them. */
 export function seatGitHookOverride(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const count = env["GIT_CONFIG_COUNT"] !== undefined && /^\d+$/.test(env["GIT_CONFIG_COUNT"]) ? Number(env["GIT_CONFIG_COUNT"]) : 0;
-  return { GIT_CONFIG_COUNT: String(count + 1), [`GIT_CONFIG_KEY_${count}`]: "core.hooksPath", [`GIT_CONFIG_VALUE_${count}`]: "/dev/null" };
+  return { GIT_CONFIG_COUNT: String(count + 1), [`GIT_CONFIG_KEY_${String(count)}`]: "core.hooksPath", [`GIT_CONFIG_VALUE_${String(count)}`]: "/dev/null" };
 }
 
 /** workspaces-f286 review F2: the git config entries a process env carries through git's environment (GIT_CONFIG_COUNT and its
@@ -70,7 +70,7 @@ export function inheritedGitConfig(env: Readonly<Record<string, string | undefin
   if (raw === undefined || !/^\d+$/.test(raw) || Number(raw) === 0) return {};
   const result: Record<string, string> = { GIT_CONFIG_COUNT: raw };
   for (let n = 0; n < Number(raw); n++) {
-    for (const key of [`GIT_CONFIG_KEY_${n}`, `GIT_CONFIG_VALUE_${n}`]) if (env[key] !== undefined) result[key] = env[key]!;
+    for (const key of [`GIT_CONFIG_KEY_${String(n)}`, `GIT_CONFIG_VALUE_${String(n)}`]) if (env[key] !== undefined) result[key] = env[key]!;
   }
   return result;
 }

@@ -17,11 +17,11 @@ export function normalizePreconditionsBlock(raw: unknown, onMalformed?: (reason:
   for (const [index, entry] of (raw as unknown[]).entries()) {
     const p = entry as Partial<BundlePrecondition> | null;
     if (!p || typeof p !== "object" || Array.isArray(p) || typeof p.name !== "string" || !p.name.trim()) {
-      return invalid(`preconditions[${index}].name must be non-empty text`);
+      return invalid(`preconditions[${String(index)}].name must be non-empty text`);
     }
     if (p.commands !== undefined && (!Array.isArray(p.commands) || p.commands.some(command =>
       typeof command !== "string" || !command.trim() || /[\r\n]/.test(command)))) {
-      return invalid(`preconditions[${index}].commands must be an array of non-empty, single-line strings`);
+      return invalid(`preconditions[${String(index)}].commands must be an array of non-empty, single-line strings`);
     }
     result.push({ name: p.name, ...(p.commands !== undefined ? { commands: [...p.commands] } : {}) });
   }
@@ -156,26 +156,26 @@ function validatePluginsBlock(raw: unknown, errors: string[]): void {
   for (let i = 0; i < raw.length; i++) {
     const entry: unknown = raw[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      errors.push(`plugins[${i}] must be an object`);
+      errors.push(`plugins[${String(i)}] must be an object`);
       continue;
     }
     const p = entry as Record<string, unknown>;
     if (typeof p["id"] !== "string" || !p["id"]) {
-      errors.push(`plugins[${i}].id is required`);
+      errors.push(`plugins[${String(i)}].id is required`);
     }
     const source = p["source"];
     if (!source || typeof source !== "object" || Array.isArray(source)) {
-      errors.push(`plugins[${i}].source must be an object`);
+      errors.push(`plugins[${String(i)}].source must be an object`);
       continue;
     }
     const s = source as Record<string, unknown>;
     if (s["kind"] !== "local") {
-      errors.push(`plugins[${i}].source.kind must be 'local' (other kinds reserved for future)`);
+      errors.push(`plugins[${String(i)}].source.kind must be 'local' (other kinds reserved for future)`);
     }
     if (typeof s["path"] !== "string" || !s["path"]) {
-      errors.push(`plugins[${i}].source.path is required`);
+      errors.push(`plugins[${String(i)}].source.path is required`);
     } else if (!isRelativeSafePath(s["path"])) {
-      errors.push(`plugins[${i}].source.path is not safe: '${s["path"]}'`);
+      errors.push(`plugins[${String(i)}].source.path is not safe: '${s["path"]}'`);
     }
   }
 }
@@ -207,11 +207,11 @@ function validateSkillsBlock(raw: unknown, errors: string[]): void {
   for (let i = 0; i < raw.length; i++) {
     const entry: unknown = raw[i];
     if (typeof entry !== "string") {
-      errors.push(`skills[${i}] must be a string`);
+      errors.push(`skills[${String(i)}] must be a string`);
       continue;
     }
     if (!isRelativeSafePath(entry)) {
-      errors.push(`skills[${i}] path is not safe: '${entry}'`);
+      errors.push(`skills[${String(i)}] path is not safe: '${entry}'`);
     }
   }
 }
@@ -238,11 +238,11 @@ function validateWorkflowSpecsBlock(raw: unknown, errors: string[]): void {
   for (let i = 0; i < raw.length; i++) {
     const entry: unknown = raw[i];
     if (typeof entry !== "string") {
-      errors.push(`workflow_specs[${i}] must be a string`);
+      errors.push(`workflow_specs[${String(i)}] must be a string`);
       continue;
     }
     if (!isRelativeSafePath(entry)) {
-      errors.push(`workflow_specs[${i}] path is not safe: '${entry}'`);
+      errors.push(`workflow_specs[${String(i)}] path is not safe: '${entry}'`);
     }
   }
 }
@@ -270,11 +270,11 @@ function validateContextPacksBlock(raw: unknown, errors: string[]): void {
   for (let i = 0; i < raw.length; i++) {
     const entry: unknown = raw[i];
     if (typeof entry !== "string") {
-      errors.push(`context_packs[${i}] must be a string`);
+      errors.push(`context_packs[${String(i)}] must be a string`);
       continue;
     }
     if (!isRelativeSafePath(entry)) {
-      errors.push(`context_packs[${i}] path is not safe: '${entry}'`);
+      errors.push(`context_packs[${String(i)}] path is not safe: '${entry}'`);
     }
   }
 }
@@ -305,11 +305,11 @@ function validateAgentImagesBlock(raw: unknown, errors: string[]): void {
   for (let i = 0; i < raw.length; i++) {
     const entry: unknown = raw[i];
     if (typeof entry !== "string") {
-      errors.push(`agent_images[${i}] must be a string`);
+      errors.push(`agent_images[${String(i)}] must be a string`);
       continue;
     }
     if (!isRelativeSafePath(entry)) {
-      errors.push(`agent_images[${i}] path is not safe: '${entry}'`);
+      errors.push(`agent_images[${String(i)}] path is not safe: '${entry}'`);
     }
   }
 }
@@ -489,10 +489,10 @@ export function validatePodBundleManifest(raw: unknown): { valid: boolean; error
   } else {
     for (let i = 0; i < m["agents"].length; i++) {
       const a = m["agents"][i] as Record<string, unknown>;
-      if (typeof a["name"] !== "string" || !a["name"]) errors.push(`agents[${i}].name is required`);
-      if (typeof a["path"] !== "string" || !a["path"]) errors.push(`agents[${i}].path is required`);
-      else if (!isRelativeSafePath(a["path"])) errors.push(`agents[${i}].path is not safe`);
-      if (typeof a["hash"] !== "string" || !a["hash"]) errors.push(`agents[${i}].hash is required`);
+      if (typeof a["name"] !== "string" || !a["name"]) errors.push(`agents[${String(i)}].name is required`);
+      if (typeof a["path"] !== "string" || !a["path"]) errors.push(`agents[${String(i)}].path is required`);
+      else if (!isRelativeSafePath(a["path"])) errors.push(`agents[${String(i)}].path is not safe`);
+      if (typeof a["hash"] !== "string" || !a["hash"]) errors.push(`agents[${String(i)}].hash is required`);
     }
   }
 
@@ -647,14 +647,14 @@ export function validateLegacyBundleManifest(
   } else {
     for (let i = 0; i < m["packages"].length; i++) {
       const pkg = m["packages"][i] as Record<string, unknown>;
-      if (typeof pkg["name"] !== "string" || !pkg["name"]) errors.push(`packages[${i}].name is required`);
-      if (typeof pkg["version"] !== "string" || !pkg["version"]) errors.push(`packages[${i}].version is required`);
+      if (typeof pkg["name"] !== "string" || !pkg["name"]) errors.push(`packages[${String(i)}].name is required`);
+      if (typeof pkg["version"] !== "string" || !pkg["version"]) errors.push(`packages[${String(i)}].version is required`);
       if (typeof pkg["path"] !== "string" || !pkg["path"]) {
-        errors.push(`packages[${i}].path is required`);
+        errors.push(`packages[${String(i)}].path is required`);
       } else if (!isRelativeSafePath(pkg["path"])) {
-        errors.push(`packages[${i}].path is not a safe relative path: '${pkg["path"]}'`);
+        errors.push(`packages[${String(i)}].path is not a safe relative path: '${pkg["path"]}'`);
       }
-      if (typeof pkg["original_source"] !== "string" || !pkg["original_source"]) errors.push(`packages[${i}].original_source is required`);
+      if (typeof pkg["original_source"] !== "string" || !pkg["original_source"]) errors.push(`packages[${String(i)}].original_source is required`);
     }
   }
 

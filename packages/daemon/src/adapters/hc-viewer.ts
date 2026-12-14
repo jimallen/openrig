@@ -8,6 +8,7 @@ import { hcSeatName, isAbsentFailure, isHcFailure } from "./hc-identity.js";
 import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
 import type { TmuxClient, TmuxCursorPosition, TmuxResult } from "./tmux.js";
 import type { SessionName } from "../domain/session-name.js";
+import { hcGenerationMismatch } from "../domain/terminal/hc-protocol.js";
 
 /**
  * The live view of a terminal, on `terminal.attach` instead of `pipe-pane` plus `capture-pane`.
@@ -140,7 +141,7 @@ export class CoreSizeSource implements SizeSource {
       };
       const arm = (what: string): void => {
         clear();
-        timer = setTimeout(() => fail(new HcUnavailableError(`${what}: no reply in ${timeoutMs} ms`)), timeoutMs);
+        timer = setTimeout(() => fail(new HcUnavailableError(`${what}: no reply in ${String(timeoutMs)} ms`)), timeoutMs);
       };
       const lose = (cause: string): void => {
         if (done) return;
@@ -151,7 +152,7 @@ export class CoreSizeSource implements SizeSource {
       };
       const quiet = (): void => {
         clear();
-        timer = setTimeout(() => lose(`no heartbeat or event in ${heartbeatMs} ms`), heartbeatMs);
+        timer = setTimeout(() => lose(`no heartbeat or event in ${String(heartbeatMs)} ms`), heartbeatMs);
       };
       const send = (id: number, method: string, params: Record<string, unknown>): void => {
         socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
@@ -201,7 +202,7 @@ export class CoreSizeSource implements SizeSource {
           if (phase === "hello" && line.id === 1) {
             const hello = line.result as HcHello;
             if (hello.generation !== HC_GENERATION) {
-              fail(new HcError(`core speaks generation ${hello.generation}, this build ${HC_GENERATION}`, "unsupported_generation", -32000));
+              fail(new HcError(hcGenerationMismatch(hello.generation), "unsupported_generation", -32000));
               return;
             }
             try {
@@ -414,10 +415,10 @@ export class HcViewer {
    *  checks are kept, so a bad call reads the same. */
   resizeWindow(target: string, cols: number, rows: number): Promise<TmuxResult> {
     if (!Number.isFinite(cols) || !Number.isInteger(cols) || cols < 1) {
-      return Promise.resolve({ ok: false, code: "validation_error", message: `resizeWindow: cols must be a positive integer, got ${cols}` });
+      return Promise.resolve({ ok: false, code: "validation_error", message: `resizeWindow: cols must be a positive integer, got ${String(cols)}` });
     }
     if (!Number.isFinite(rows) || !Number.isInteger(rows) || rows < 1) {
-      return Promise.resolve({ ok: false, code: "validation_error", message: `resizeWindow: rows must be a positive integer, got ${rows}` });
+      return Promise.resolve({ ok: false, code: "validation_error", message: `resizeWindow: rows must be a positive integer, got ${String(rows)}` });
     }
     return Promise.resolve({ ok: false, code: "unsupported", message: `hc cannot pin the size of ${target}: a terminal takes the size of its viewers` });
   }

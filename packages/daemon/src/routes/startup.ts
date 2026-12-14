@@ -135,7 +135,7 @@ startupRoutes.get("/:rigId", async (c) => {
       revision: consentRevision(startupPorts(c).consentState.read(node.id)), observed,
       contextPending: history.some((session) => session.nodeId === node.id && dep(c, "startupOrchestrator")?.canContinueFresh(node.id, session.id)),
       freshAllowed: freshStartOffered(node.runtime, auth, observed),
-      ...(!available ? { prerequisite: `${node.runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.` } : {}) });
+      ...(!available && node.runtime !== null ? { prerequisite: `${node.runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.` } : {}) });
   }
   return c.json({ rigId: rig.rig.id, rigName: rig.rig.name, seats });
 });

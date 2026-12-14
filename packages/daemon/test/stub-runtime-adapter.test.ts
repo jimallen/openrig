@@ -63,11 +63,12 @@ describe("StubRuntimeAdapter.checkReady — readiness honesty (RED: adapter abse
   });
 
   // FACT5c — EXITED negative: a recorded exit → not ready.
-  it("FACT5c: reports NOT ready when the stub process has exited", async () => {
+  it.each<{ code: unknown; rendered: string }>([{ code: 1, rendered: "1" }, { code: null, rendered: "unknown" }, { code: undefined, rendered: "unknown" }, { code: "1", rendered: "unknown" }, { code: false, rendered: "unknown" }, { code: [1], rendered: "unknown" }, { code: { invalid: true }, rendered: "unknown" }])("FACT5c: reports NOT ready when the stub process has exited", async ({ code, rendered }) => {
     const mod = await import(STUB_ADAPTER_MODULE) as { StubRuntimeAdapter: new (deps: unknown) => { checkReady(b: unknown): Promise<{ ready: boolean }> } }; // RED now
-    const adapter = new mod.StubRuntimeAdapter({ tmux: tmuxWith({ hasSession: true }), fsOps: memFs({ "/work/.openrig/stub/state.json": JSON.stringify({ ready: false, exited: { code: 1 } }) }) });
+    const adapter = new mod.StubRuntimeAdapter({ tmux: tmuxWith({ hasSession: true }), fsOps: memFs({ "/work/.openrig/stub/state.json": JSON.stringify({ ready: false, exited: { code } }) }) });
     const result = await adapter.checkReady(binding);
     expect(result.ready, "an exited stub process must not report ready").toBe(false);
+    expect(result).toMatchObject({ code: "runner_exited", reason: `stub-runner exited (code ${rendered})` });
   });
 
   // FACT5d — STALE negative: stale pane bytes with no live evidence must NOT prove current liveness.

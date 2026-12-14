@@ -75,7 +75,7 @@ export function slackTransportFromFetch(fetchImpl: SlackFetch): SlackTransport {
       try { json = (await response.json()) as Record<string, unknown>; } catch { /* non-JSON */ }
       const ok = response.ok && json["ok"] === true;
       const retryAfter = Number(response.headers.get("retry-after"));
-      const errorText = ok ? undefined : typeof json["error"] === "string" ? json["error"] : json["error"] !== undefined && json["error"] !== null ? paramValue(json["error"]) : `http ${response.status}`;
+      const errorText = ok ? undefined : typeof json["error"] === "string" ? json["error"] : json["error"] !== undefined && json["error"] !== null ? paramValue(json["error"]) : `http ${String(response.status)}`;
       return { ok, status: response.status, grantedScopes, json, ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: retryAfter } : {}), error: errorText };
     },
     privateFile: async (url, token, maxBytes, signal) => {

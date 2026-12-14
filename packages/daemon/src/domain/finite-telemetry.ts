@@ -60,9 +60,9 @@ export class TelemetryInputError extends Error {
 // Column names and caps are source-owned, never request SQL. The CASE prevents
 // oversized legacy metadata from being materialized, not just from being sent.
 export function field(column: string, alias: string, cap = 256): string {
-    return `CASE WHEN typeof(${column}) = 'text' AND octet_length(${column}) <= ${cap} THEN ${column} END AS ${alias},
+    return `CASE WHEN typeof(${column}) = 'text' AND octet_length(${column}) <= ${String(cap)} THEN ${column} END AS ${alias},
     CASE WHEN ${column} IS NULL THEN NULL WHEN typeof(${column}) != 'text' THEN 'invalid_type'
-      WHEN octet_length(${column}) > ${cap} THEN 'oversized_field' END AS _gap_${alias}`;
+      WHEN octet_length(${column}) > ${String(cap)} THEN 'oversized_field' END AS _gap_${alias}`;
 }
 
 function id(value: unknown): value is string {

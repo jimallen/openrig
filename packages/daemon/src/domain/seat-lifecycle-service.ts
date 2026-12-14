@@ -836,7 +836,9 @@ export class SeatLifecycleService {
       const piHint = node.runtime === "pi"
         ? ` To set env_passthrough on a runtime-switched Pi seat, run \`rig seat set-env-passthrough ${input.seatRef} --env <NAME> --reason <why>\` or declare a hosts.<host> overlay.`
         : "";
-      return { ok: false, code: "apply_spec_runtime_mismatch", message: `The spec ${specPath} declares ${surgeOf ? `${surgeOf} (the member surge seat ${seat.logicalId} copies)` : seat.logicalId} with runtime ${member.runtime}; this seat's node runs ${node.runtime}. Nothing was changed.${piHint}` };
+      const reportedRuntime = node.runtime;
+      const runtimeDetail = typeof reportedRuntime === "string" ? `this seat's node runs ${reportedRuntime}` : "this seat's node runtime is unavailable";
+      return { ok: false, code: "apply_spec_runtime_mismatch", message: `The spec ${specPath} declares ${surgeOf ? `${surgeOf} (the member surge seat ${seat.logicalId} copies)` : seat.logicalId} with runtime ${member.runtime}; ${runtimeDetail}. Nothing was changed.${piHint}` };
     }
 
     // Gather only the facts needed by this runtime; the seat context decides the resulting changes.
@@ -1311,7 +1313,8 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "tmux_probe_failed",
-        message: `tmux kill-session for older session ${failed.map((f) => `"${f.name}" failed: ${f.message}`).join("; ")}. `
+        message: `tmux kill-session for older session ${failed.map((f) => typeof f.message === "string"
+          ? `"${f.name}" failed: ${f.message}` : `"${f.name}" failed without a reported reason`).join("; ")}. `
           + (stoppedLatest !== null
             ? `The seat's latest session "${stoppedLatest}" WAS stopped before this failure (marked exited, binding cleared, session.stopped recorded). `
             : "")
@@ -1512,10 +1515,12 @@ export class SeatLifecycleService {
     const context: ParsedStartupContext = decided.context;
     const adapter = this.runtimeAdapters[node.runtime!];
     if (!adapter) {
+      const reportedRuntime = node.runtime;
       return {
         ok: false as const,
         code: "runtime_adapter_missing" as const,
-        message: `No runtime adapter is available for '${node.runtime}'.`,
+        message: typeof reportedRuntime === "string" ? `No runtime adapter is available for '${reportedRuntime}'.`
+          : "No runtime adapter is available because this seat has no runtime declared.",
       };
     }
 

@@ -399,7 +399,7 @@ export class StartupOrchestrator {
     const withholdStartup = adapterStartupContent(input.adapter) === "withhold";
     if (withholdStartup) {
       const actions = input.startupActions.filter((action) => action.type !== "startup_proof").length;
-      if (actions > 0) warnings.push(`${input.sessionName ?? input.nodeId}: ${actions} startup action${actions === 1 ? " was" : "s were"} withheld; OpenRig delivers no startup content to a ${input.adapter.runtime} agent`);
+      if (actions > 0) warnings.push(`${input.sessionName ?? input.nodeId}: ${String(actions)} startup action${actions === 1 ? " was" : "s were"} withheld; OpenRig delivers no startup content to a ${input.adapter.runtime} agent`);
     }
     let continuityOutcome: "resumed" | "fresh" | "forked" | "rebuilt" = input.resumeToken
       ? "resumed"
@@ -653,7 +653,7 @@ export class StartupOrchestrator {
         const diagnosis = classifyLaunchFailurePane(input.adapter.runtime, content);
         // workspaces-sgoa: the launch's staged script still there means its shell had not run the typed line yet.
         const pending = await this.launchLinePending(input.binding.tmuxSession);
-        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive${boundedReadinessDetail(readiness.code, readiness.reason)}${pending ? `; ${LAUNCH_LINE_PENDING}` : ""}${PANE_TAIL_NOT_STORED} [check=readiness_timeout code=${boundedReadinessCode(readiness.code)}]${formatLaunchFailureDiagnosis(diagnosis)}`);
+        errors.push(`Readiness timeout after ${String(readinessTimeoutMs / 1000)}s — harness did not become interactive${boundedReadinessDetail(readiness.code, readiness.reason)}${pending ? `; ${LAUNCH_LINE_PENDING}` : ""}${PANE_TAIL_NOT_STORED} [check=readiness_timeout code=${boundedReadinessCode(readiness.code)}]${formatLaunchFailureDiagnosis(diagnosis)}`);
         return this.fail(input, "failed", errors, undefined, false, undefined, false, paneTailQuote(content) || undefined);
       }
     } catch (err) {
@@ -687,7 +687,7 @@ export class StartupOrchestrator {
             errors.push(`${who} resume failed: the resumed ${who} exited right after it launched and its terminal ended with it${native ? ` — ${native}` : ""}`);
             return this.fail(input, "failed", errors, native || undefined, false, "retry_fresh", missing);
           }
-          if (isResumeGoneCode(resumedRuntime, held.code)) {
+          if (held.code !== undefined && isResumeGoneCode(resumedRuntime, held.code)) {
             // The phrase also appears in a healthy resumed pane whose repainted history mentions it, so it counts only
             // when the foreground is a shell with no process of the runtime under the pane. An unreadable pane proves
             // nothing: say so, and count it as the first strike toward the two-in-a-row limit on typing (R3).
@@ -847,8 +847,10 @@ export class StartupOrchestrator {
         }
       } catch (error) {
         // An unavailable observation is not a positive provider prerequisite.
-        this.recordSubmissionWarning(deliveryInput, `Post-delivery runtime state is unverified: ${(error as Error).message}`,
-          `Post-delivery runtime state is unverified in ${input.binding.tmuxSession}: ${(error as Error).message}`);
+        const reason = `Post-delivery runtime state is unverified: ${(error as Error).message}`;
+        const sessionName = input.binding.tmuxSession;
+        this.recordSubmissionWarning(deliveryInput, reason,
+          `Post-delivery runtime state is unverified${typeof sessionName === "string" ? ` in ${sessionName}` : "; session name unavailable"}: ${(error as Error).message}`);
       }
     }
 
@@ -1209,7 +1211,7 @@ export class StartupOrchestrator {
     input.submissionWarnings.push(reason);
     // Keep every observation in the ordinary result, including if a later file fails.
     input.warnings.push(displayWarning ?? (reason === input.stagedSubmissionWarning ? reason
-      : `Startup submission unverified in ${input.binding.tmuxSession}: ${reason}`));
+      : startupSubmissionWarning(input.binding.tmuxSession, reason)));
   }
 
   private async sendInteractiveText(input: StartupDeliveryInput, text: string, source: StartupSubmissionDiagnostic["source"], actionIndex?: number): Promise<StartupSendFailure | null> {
@@ -1297,7 +1299,7 @@ export class StartupOrchestrator {
         const warning = `Startup prompt still staged in ${tmuxSession}; press Enter in that pane.`;
         input.stagedSubmissionWarning = warning;
         this.recordSubmissionWarning(input, warning);
-        if (!retry.ok) this.recordSubmissionWarning(input, `Guarded retry did not submit: ${retry.error ?? retry.reason}`);
+        if (!retry.ok) this.recordSubmissionWarning(input, `Guarded retry did not submit${startupFailureDetail(retry.error ?? retry.reason)}`);
         return null;
       }
       if (observed === "unverified") {
@@ -1306,7 +1308,7 @@ export class StartupOrchestrator {
           ? "Startup submission is unverified after the guarded retry: the current composer boundary was not recognized."
           : "Startup submission is unverified after the guarded retry: the current composer is ambiguous.");
       }
-      if (!retry.ok) return unverified(`Guarded startup retry did not submit: ${retry.error ?? retry.reason}; matching staged text is no longer visible.`);
+      if (!retry.ok) return unverified(`Guarded startup retry did not submit${startupFailureDetail(retry.error ?? retry.reason)}; matching staged text is no longer visible.`);
       input.lastSubmissionConfirmed = true;
       return null;
     } catch (error) {
@@ -1336,7 +1338,7 @@ export class StartupOrchestrator {
     // A record can land between the wait's last read and this cancel; a cancel that finds the row closed asks again.
     if (outcome === "open" && !handOff.cancel(id, "the startup stopped waiting for this text")) outcome = await handOff.awaitReceived(id, 0);
     if (outcome === "received") { input.lastSubmissionConfirmed = true; return null; }
-    input.pumpStopped = outcome === "open" ? `the seat's gate did not record startup text within ${this.startupTextWaitMs} ms`
+    input.pumpStopped = outcome === "open" ? `the seat's gate did not record startup text within ${String(this.startupTextWaitMs)} ms`
       : outcome === "unverifiable" ? `message ${id} delivery is unverifiable` : `message ${id} ended without arriving`;
     return { error: input.pumpStopped };
   }
@@ -1396,6 +1398,14 @@ export class StartupOrchestrator {
     }
     return { pane, state, looks };
   }
+}
+
+function startupSubmissionWarning(session: string | null, reason: string): string {
+  return `Startup submission unverified${typeof session === "string" ? ` in ${session}` : "; session name unavailable"}: ${reason}`;
+}
+
+function startupFailureDetail(detail: unknown): string {
+  return typeof detail === "string" ? `: ${detail}` : "; failure details unavailable";
 }
 
 function isSessionIdentityAction(action: StartupAction): boolean {

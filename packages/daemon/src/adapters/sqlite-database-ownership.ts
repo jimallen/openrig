@@ -59,7 +59,7 @@ function prepareLock(file: string): void {
 }
 
 /** The identity lock's file name under the root. */
-export function identityLockName(identity: DatabaseIdentity): string { return `${identity.device}-${identity.inode}.owner`; }
+export function identityLockName(identity: DatabaseIdentity): string { return `${String(identity.device)}-${String(identity.inode)}.owner`; }
 const IDENTITY_LOCK_NAME = /^[0-9]+-[0-9]+\.owner$/;
 const JOURNAL = "-journal";
 
@@ -108,7 +108,7 @@ function takeLock(file: string, sqlite: () => typeof DatabaseConstructor, deadli
     }
     lock.close();
   }
-  return { kind: "unknown", lockPath: file, reason: `the lock file changed ${MAX_CLAIM_ATTEMPTS} times while it was being claimed` };
+  return { kind: "unknown", lockPath: file, reason: `the lock file changed ${String(MAX_CLAIM_ATTEMPTS)} times while it was being claimed` };
 }
 
 /** The canonical file spelling when present; on ENOENT, canonicalize its parent without opening the database. */
@@ -184,7 +184,7 @@ export function createDatabaseOwnershipClaim(
         return { kind: "unknown", lockPath: givenLock, reason: `the database identity could not be claimed: ${message(err)}` };
       }
     }
-    return { kind: "unknown", lockPath: givenLock, reason: `the database changed ${MAX_CLAIM_ATTEMPTS} times while it was being claimed` };
+    return { kind: "unknown", lockPath: givenLock, reason: `the database changed ${String(MAX_CLAIM_ATTEMPTS)} times while it was being claimed` };
   };
 }
 

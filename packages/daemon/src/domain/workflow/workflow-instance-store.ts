@@ -328,7 +328,7 @@ export class WorkflowInstanceStore {
       const current = this.getById(instanceId);
       throw new WorkflowInstanceError(
         "instance_version_conflict",
-        `workflow instance ${instanceId} advanced concurrently: expected version ${opts.expectedVersion}, actual ${current ? current.version : "(instance missing)"} — the losing writer's transaction rolls back whole; re-read and re-project against current state`,
+        `workflow instance ${instanceId} advanced concurrently: expected version ${opts.expectedVersion === undefined ? "(unavailable)" : String(opts.expectedVersion)}, actual ${String(current ? current.version : "(instance missing)")} — the losing writer's transaction rolls back whole; re-read and re-project against current state`,
         {
           instanceId,
           expectedVersion: opts.expectedVersion,

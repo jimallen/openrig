@@ -64,6 +64,15 @@ describe("SeatGateStore", () => {
     expect(again.admit([M], "same", session)).not.toBeNull();
   });
 
+  it("reconcile clears an intent with no session file without reading one", () => {
+    const store = SeatGateStore.open(log);
+    store.admit([M], "same", null);
+    const again = SeatGateStore.open(log);
+    expect(again.reconcile(() => { throw new Error("no file should be read"); })).toBe(0);
+    expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).toBeNull();
+    expect(again.admit([M], "same", null)).not.toBeNull();
+  });
+
   it("reconcile finds a text past the offset, in a file that did not exist at the intent", () => {
     const store = SeatGateStore.open(log);
     store.admit([M], "landed", session);
@@ -90,7 +99,6 @@ describe("SeatGateStore", () => {
     expect(again.open).toHaveLength(1);
     expect(again.admit([M], "x", session)).toBeNull();
   });
-
   it("a torn tail is cut on open, so the next record does not glue onto it", () => {
     const store = SeatGateStore.open(log);
     store.seen(store.admit([M], "x", null)!, "t");

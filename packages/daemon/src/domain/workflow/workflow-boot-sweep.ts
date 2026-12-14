@@ -67,7 +67,7 @@ export async function runWorkflowBootSweep(
   const log = deps.log ?? (() => {});
   const now = (deps.now ?? (() => new Date()))();
   const exceptionsClosed = deps.reconcileStuckExceptions?.() ?? 0;
-  if (exceptionsClosed) log(`workflow boot sweep: ${exceptionsClosed} resolved overdue exception item(s) closed`);
+  if (exceptionsClosed) log(`workflow boot sweep: ${String(exceptionsClosed)} resolved overdue exception item(s) closed`);
   const inFlight = [
     ...deps.instanceStore.listByStatus("active", "mark"),
     ...deps.instanceStore.listByStatus("waiting", "mark"),
@@ -142,7 +142,7 @@ export async function runWorkflowBootSweep(
       if (verdict.state === "healthy" || !verdict.evidence) continue;
       result.stuckSurfaced += 1;
       log(
-        `workflow boot sweep: instance ${instance.instanceId} STUCK (${verdict.state}) — step ${verdict.evidence.stepId ?? "?"}, packet ${verdict.evidence.packetId}, owner ${verdict.evidence.ownerSession}, anchor ${verdict.evidence.anchor}@${verdict.evidence.anchorAt}, overdue ${verdict.evidence.overdueBySeconds}s`,
+        `workflow boot sweep: instance ${instance.instanceId} STUCK (${verdict.state}) — step ${verdict.evidence.stepId ?? "?"}, packet ${verdict.evidence.packetId}, owner ${verdict.evidence.ownerSession}, anchor ${verdict.evidence.anchor}@${verdict.evidence.anchorAt}, overdue ${String(verdict.evidence.overdueBySeconds)}s`,
       );
       // Re-nudge the overdue owner (the keepalive will keep firing on
       // its own cadence; boot gives the immediate wake).
@@ -174,7 +174,7 @@ export async function runWorkflowBootSweep(
   }
 
   log(
-    `workflow boot sweep: ${result.instancesSwept} in-flight instance(s) — ${result.keepalivesArmed} keepalive(s) armed, ${result.lostNudgesReissued} lost nudge(s) reissued, ${result.stuckSurfaced} stuck surfaced, ${result.exceptionItemsCreated} exception item(s) created`,
+    `workflow boot sweep: ${String(result.instancesSwept)} in-flight instance(s) — ${String(result.keepalivesArmed)} keepalive(s) armed, ${String(result.lostNudgesReissued)} lost nudge(s) reissued, ${String(result.stuckSurfaced)} stuck surfaced, ${String(result.exceptionItemsCreated)} exception item(s) created`,
   );
   return result;
 }

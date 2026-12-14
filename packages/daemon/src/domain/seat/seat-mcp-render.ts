@@ -108,7 +108,10 @@ export function piMcpJsonServerNames(
     try {
       parsed = JSON.parse(io.readBytes(file).toString("utf-8"));
     } catch (err) {
-      return { ok: false, error: `${file} cannot be read to rule out a same-named server (${(err as Error).message.split("\n")[0]})` };
+      const message = (err as Error).message;
+      const newline = message.indexOf("\n");
+      const firstLine = newline === -1 ? message : message.slice(0, newline);
+      return { ok: false, error: `${file} cannot be read to rule out a same-named server (${firstLine})` };
     }
     const table = parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)["mcpServers"]

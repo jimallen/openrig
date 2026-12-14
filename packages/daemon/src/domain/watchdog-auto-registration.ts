@@ -216,8 +216,8 @@ export class WatchdogAutoRegistration {
     return `policy: ${POLICY}\n` +
       `generated_by: openrig-daemon\n` +
       `target:\n  session: ${sessionName}\n` +
-      `interval_seconds: ${scan}\n` +
-      `scan_interval_seconds: ${scan}\n` +
-      `active_wake_interval_seconds: ${activeWake}\n`;
+      `interval_seconds: ${String(scan)}\n` +
+      `scan_interval_seconds: ${String(scan)}\n` +
+      `active_wake_interval_seconds: ${String(activeWake)}\n`;
   }
 }

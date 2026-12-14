@@ -230,8 +230,8 @@ export class WhoamiService {
       if (nodeIds.length > 1) {
         throw new WhoamiAmbiguousError(
           rigIds.length > 1
-            ? `Session '${query.sessionName}' is ambiguous — found in ${rigIds.length} rigs. Use --node-id instead.`
-            : `Session '${query.sessionName}' is ambiguous — found in ${nodeIds.length} seats in one rig. Use --node-id instead.`
+            ? `Session '${query.sessionName}' is ambiguous — found in ${String(rigIds.length)} rigs. Use --node-id instead.`
+            : `Session '${query.sessionName}' is ambiguous — found in ${String(nodeIds.length)} seats in one rig. Use --node-id instead.`
         );
       }
 
@@ -354,12 +354,12 @@ export class WhoamiService {
     const transcript: WhoamiResult["transcript"] = {
       enabled: transcriptEnabled,
       path: transcriptPath,
-      tailCommand: transcriptEnabled ? `rig transcript ${currentSessionName} --tail 100` : null,
-      grepCommand: transcriptEnabled ? `rig transcript ${currentSessionName} --grep <pattern>` : null,
+      tailCommand: transcriptEnabled && currentSessionName !== null ? `rig transcript ${currentSessionName} --tail 100` : null,
+      grepCommand: transcriptEnabled && currentSessionName !== null ? `rig transcript ${currentSessionName} --grep <pattern>` : null,
     };
 
     // Build command examples from peers
-    const reachablePeers = peers.filter((p) => p.sessionName !== null && p.reachable);
+    const reachablePeers = peers.filter((p): p is typeof p & { sessionName: string } => p.sessionName !== null && p.reachable);
     const sendExamples = reachablePeers.slice(0, 3).map((p) => `rig send ${p.sessionName} 'message' --verify`);
     const captureExamples = reachablePeers.slice(0, 3).map((p) => `rig capture ${p.sessionName}`);
 

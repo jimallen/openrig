@@ -74,7 +74,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Direction is not the test; disagreement is. `nodes` is the rig's PERSISTED topology, not a list of running sessions: a restore that
  * brings up seats the spec never declared produces a different rig just as surely as one that drops them.
  */
-export function specDivergesFromLive(result: ConformanceResult | null): boolean {
+export function specDivergesFromLive(result: ConformanceResult | null): result is Extract<ConformanceResult, { conforms: false }> {
   return result ? !result.conforms : false;
 }
 
@@ -83,11 +83,11 @@ export type BundleExportDecision =
   /** nothing to say: no comparison, or the spec and the live rig agree */
   | { readonly kind: "proceed" }
   /** the operator allowed the divergence: the export goes on and the divergence rides into the artifact's provenance */
-  | { readonly kind: "proceed-stamped"; readonly drift: ConformanceResult }
+  | { readonly kind: "proceed-stamped"; readonly drift: Extract<ConformanceResult, { conforms: false }> }
   /** the spec disagrees with the rig it names and the operator did not say they mean it */
-  | { readonly kind: "refuse"; readonly drift: ConformanceResult };
+  | { readonly kind: "refuse"; readonly drift: Extract<ConformanceResult, { conforms: false }> };
 
 export function decideBundleExport(drift: ConformanceResult | null, allowDrift: boolean): BundleExportDecision {
-  if (!drift || !specDivergesFromLive(drift)) return { kind: "proceed" };
+  if (!specDivergesFromLive(drift)) return { kind: "proceed" };
   return allowDrift ? { kind: "proceed-stamped", drift } : { kind: "refuse", drift };
 }

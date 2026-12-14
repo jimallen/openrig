@@ -479,7 +479,7 @@ function readSuspension(
   if (Number.isNaN(swapAt)) return null;
   const ageS = (now.getTime() - swapAt) / 1000;
   if (ageS >= 0 && ageS < graceSeconds) {
-    return { reason: `destination in post-swap grace (handover ${Math.round(ageS)}s ago, grace ${graceSeconds}s)`, until: new Date(swapAt + graceSeconds * 1000).toISOString() };
+    return { reason: `destination in post-swap grace (handover ${String(Math.round(ageS))}s ago, grace ${String(graceSeconds)}s)`, until: new Date(swapAt + graceSeconds * 1000).toISOString() };
   }
   return null;
 }
@@ -879,7 +879,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         appendMarker(
           deps.queueRepo,
           row,
-          `${LADDER_ATTEMPT_PREFIX} ${view.attempts + 1}/${cap} outcome=${outcome}`,
+          `${LADDER_ATTEMPT_PREFIX} ${String(view.attempts + 1)}/${String(cap)} outcome=${outcome}`,
         );
         actions.push({ qitemId: row.qitemId, action: "retry", target: row.destinationSession });
         continue;
@@ -893,13 +893,13 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       // Escalation phase (past the cap, or the F1 direct path). Grouped per destination
       // regardless of due-ness so the aggregate refresh rides every detection pass.
       const reason =
-        mode === "pumped"
-          ? pumped?.kind === "open"
-            ? `wake not received after ${minutesSince(pumped.sinceMs, now)} min; OpenRig keeps trying`
-            : `wake ended undelivered: ${pumped?.nudgeResult.slice("failed:".length)}`
+        mode === "pumped" && pumped !== null
+          ? pumped.kind === "open"
+            ? `wake not received after ${String(minutesSince(pumped.sinceMs, now))} min; OpenRig keeps trying`
+            : `wake ended undelivered: ${pumped.nudgeResult.slice("failed:".length)}`
           : mode === "failed"
-          ? `wake failed ${view.attempts} times over ${minutesSince(view.firstMarkerTs ?? row.tsCreated, now)} min`
-          : `unconfirmed delivery with no pickup evidence over ${minutesSince(row.tsCreated, now)} min`;
+          ? `wake failed ${String(view.attempts)} times over ${String(minutesSince(view.firstMarkerTs ?? row.tsCreated, now))} min`
+          : `unconfirmed delivery with no pickup evidence over ${String(minutesSince(row.tsCreated, now))} min`;
       const dest = row.destinationSession;
       if (!escalating.has(dest)) escalating.set(dest, []);
       escalating.get(dest)!.push({ row, view, mode, reason, due, suspended });
@@ -990,7 +990,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
 
     const escalationsOpen = deps.queueRepo.itemReads.openWakeEscalationCount(WAKE_ESCALATION_TAG);
     if (resolutionErrors.length > 0) {
-      const error = `failed to retire ${resolutionErrors.length} resolved aggregate(s): ${resolutionErrors.join("; ")}`;
+      const error = `failed to retire ${String(resolutionErrors.length)} resolved aggregate(s): ${resolutionErrors.join("; ")}`;
       status?.record("failed", { error, active: activeLadders, escalations: escalationsOpen, exhausted: exhaustedThisTick });
       return { outcome: "failed", actions, error };
     }
@@ -1290,7 +1290,7 @@ async function operatorRung(
   appendMarker(
     repo,
     row,
-    `${LADDER_RUNG_PREFIX} operator dispatched-to-engine decision=${outcome.decision} resolved=${outcome.resolved}${outcome.notificationKey ? ` notification_key=${outcome.notificationKey}` : ""}${outcome.decisionId ? ` decision_id=${outcome.decisionId}` : ""} reason=${reason}`,
+    `${LADDER_RUNG_PREFIX} operator dispatched-to-engine decision=${outcome.decision} resolved=${String(outcome.resolved)}${outcome.notificationKey ? ` notification_key=${outcome.notificationKey}` : ""}${outcome.decisionId ? ` decision_id=${outcome.decisionId}` : ""} reason=${reason}`,
   );
   actions.push({ qitemId: row.qitemId, action: "escalate-operator" });
   return outcome.resolved;
@@ -1379,15 +1379,15 @@ async function ensureEscalationRow(
     `WAKE ESCALATION (aggregated per destination)\n` +
     `destination: ${dest}\n` +
     `reason: ${reason}\n` +
-    `stuck batons (${members.length}):\n` +
+    `stuck batons (${String(members.length)}):\n` +
     members.map((m) => `- ${m.row.qitemId}: ${m.row.summary ?? "outstanding work"} (${m.reason})`).join("\n") +
     `\nThe rows above still carry their obligations exactly-once; this escalation is the wake, not the content.`;
   const created = await deps.queueRepo.create({
     sourceSession: members[0]!.row.sourceSession,
     destinationSession: orch,
     body,
-    summary: `Wake escalation: ${members.length} baton(s) stuck at ${dest} — ${reason}`,
-    ...(isHumanSeatSessionRef(orch) ? { evidenceRef: `rig queue show ${members[0]!.row.qitemId}${members.length > 1 ? `; ${members.length - 1} more member item(s) listed in the body` : ""}` } : {}),
+    summary: `Wake escalation: ${String(members.length)} baton(s) stuck at ${dest} — ${reason}`,
+    ...(isHumanSeatSessionRef(orch) ? { evidenceRef: `rig queue show ${members[0]!.row.qitemId}${members.length > 1 ? `; ${String(members.length - 1)} more member item(s) listed in the body` : ""}` } : {}),
     tags: [WAKE_ESCALATION_TAG, dedupTag, ...extraTags, ...members.map(m => recoveryTag(m.row.qitemId))],
     nudge: false, // delivery is the ladder's own rung attempt, recorded with its outcome
   });

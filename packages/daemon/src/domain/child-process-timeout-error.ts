@@ -12,7 +12,7 @@ export class ChildProcessTimeoutError extends Error {
   readonly code = "CHILD_PROCESS_TIMEOUT";
 
   constructor(command: string, timeoutMs: number) {
-    super(`child '${command}' timed out after ${timeoutMs} ms`);
+    super(`child '${command}' timed out after ${String(timeoutMs)} ms`);
     this.command = command;
     this.timeoutMs = timeoutMs;
     this.name = "ChildProcessTimeoutError";

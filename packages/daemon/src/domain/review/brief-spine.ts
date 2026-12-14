@@ -34,7 +34,7 @@ export function renderBriefSpine(m: ComposedMissionReview): BriefSpine {
     m.board.length === 0
       ? "_No slices yet._"
       : ["INTENT", "PLAN", "BUILD", "REVIEW", "LOCKED"]
-          .map((lane) => `- ${lane}: ${byLane(lane).length}`)
+          .map((lane) => `- ${lane}: ${String(byLane(lane).length)}`)
           .join("\n");
 
   const greenRows = m.ledger.filter((r) => r.green);

@@ -178,7 +178,7 @@ export interface SeatViolation {
 export function seatViolations(seat: Seat): SeatViolation[] {
   const out: SeatViolation[] = [];
   const live = liveSessions(seat);
-  if (live.length > 1) out.push({ invariant: "SEAT-INV-1", detail: `${live.length} live sessions: ${live.map((s) => s.sessionId).join(", ")}` });
+  if (live.length > 1) out.push({ invariant: "SEAT-INV-1", detail: `${String(live.length)} live sessions: ${live.map((s) => s.sessionId).join(", ")}` });
   const bound = seat.binding?.tmuxSession ?? null;
   if (bound !== null) {
     const breach = bindingBreach(seat, bound);
@@ -278,8 +278,10 @@ export function planStartup(
 
 /** SEAT-INV-2: a binding is refused when it names a closed/non-current session, or mixes hc terminalAddress with a tmux pane. */
 export function planBinding(seat: Seat, binding: SeatBindingUpdate): { readonly kind: "bind" } | { readonly kind: "refused"; readonly reason: string } {
-  const breach = binding.tmuxSession === null ? null : bindingBreach(seat, binding.tmuxSession);
-  if (breach !== null) return { kind: "refused", reason: `the binding would name ${binding.tmuxSession}: it ${breach}` };
+  if (binding.tmuxSession !== null) {
+    const breach = bindingBreach(seat, binding.tmuxSession);
+    if (breach !== null) return { kind: "refused", reason: `the binding would name ${binding.tmuxSession}: it ${breach}` };
+  }
   const effectiveKind = binding.attachmentKind ?? seat.binding?.attachmentKind ?? "tmux";
   if (effectiveKind === "hc" && binding.tmuxPane !== null) {
     return { kind: "refused", reason: "an hc binding carries terminalAddress, never a tmux pane" };

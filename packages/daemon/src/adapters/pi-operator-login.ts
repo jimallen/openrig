@@ -175,7 +175,7 @@ function linkOne(io: PiOperatorLoginFs, name: string, file: string, target: stri
   }
   if (!st.isFile()) return { error: `${file} is not a regular file or a symlink; not replacing it.` };
   if (name === "auth.json" && st.size === 2 && isEmptyObjectFile(io, file)) {
-    const tmp = nodePath.join(nodePath.dirname(file), `.${name}.link.${(tempSuffix ?? (() => `${process.pid}.${Math.random().toString(36).slice(2, 10)}`))()}.tmp`);
+    const tmp = nodePath.join(nodePath.dirname(file), `.${name}.link.${(tempSuffix ?? (() => `${String(process.pid)}.${Math.random().toString(36).slice(2, 10)}`))()}.tmp`);
     try { io.symlink(target, tmp); } catch (err) {
       return { error: `could not link ${tmp}: ${code(err)}; the seat's ${name} is unchanged.` };
     }
@@ -188,11 +188,11 @@ function linkOne(io: PiOperatorLoginFs, name: string, file: string, target: stri
   if (name === "models.json") {
     return { error: regularModelsMessage(file, st.size, target) };
   }
-  return { line: `auth.json is this seat's own file (${st.size} bytes) and holds its own login; left alone and used, not linked to the operator's.` };
+  return { line: `auth.json is this seat's own file (${String(st.size)} bytes) and holds its own login; left alone and used, not linked to the operator's.` };
 }
 
 function regularModelsMessage(file: string, size: number, target: string): string {
-  return `${file} is a regular file (${size} bytes), so pi.link_operator_models cannot link the operator's models.json (${target}). Move or remove ${file} so the next launch can link ${target}, or remove pi.link_operator_models from the spec to keep this seat's own models.json.`;
+  return `${file} is a regular file (${String(size)} bytes), so pi.link_operator_models cannot link the operator's models.json (${target}). Move or remove ${file} so the next launch can link ${target}, or remove pi.link_operator_models from the spec to keep this seat's own models.json.`;
 }
 
 function regularModelsRefusal(io: PiOperatorLoginFs, file: string, target: string): string | null {

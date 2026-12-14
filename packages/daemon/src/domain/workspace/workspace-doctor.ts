@@ -224,7 +224,7 @@ export function checkFileAllowlist(opts: CheckFileAllowlistInput): DoctorCheck {
     return {
       check: "file_allowlist_sane",
       status: "warn",
-      message: `files.allowlist has ${entries.length} usable entr${entries.length === 1 ? "y" : "ies"} but none cover workspace root '${workspaceRoot}'`,
+      message: `files.allowlist has ${String(entries.length)} usable entr${entries.length === 1 ? "y" : "ies"} but none cover workspace root '${workspaceRoot}'`,
       fixHint:
         "add a `workspace:<absoluteWorkspaceRoot>` entry to files.allowlist (or set OPENRIG_FILES_ALLOWLIST) so workspace files are read-allowed",
       evidence: {
@@ -239,7 +239,7 @@ export function checkFileAllowlist(opts: CheckFileAllowlistInput): DoctorCheck {
   return {
     check: "file_allowlist_sane",
     status: "ok",
-    message: `files.allowlist has ${entries.length} usable entr${entries.length === 1 ? "y" : "ies"} covering workspace root`,
+    message: `files.allowlist has ${String(entries.length)} usable entr${entries.length === 1 ? "y" : "ies"} covering workspace root`,
     evidence: { allowlistValue, allowlistSource, entryCount: entries.length, entries },
   };
 }
@@ -440,7 +440,7 @@ export function checkOptionalSliceDocs(opts: CheckSliceDocsInput): DoctorCheck {
   return {
     check: "optional_slice_docs",
     status: "warn",
-    message: `${bareSlices.length} slice${bareSlices.length === 1 ? " has" : "s have"} no SPEC.md or readable legacy node file`,
+    message: `${String(bareSlices.length)} slice${bareSlices.length === 1 ? " has" : "s have"} no SPEC.md or readable legacy node file`,
     fixHint:
       "author SPEC.md in each bare slice directory; legacy README.md, IMPLEMENTATION-PRD.md, and IMPL-PRD.md remain readable; warn-only because empty slices are sometimes intentional staging",
     evidence: { missionsRoot, bareSlices },
@@ -510,14 +510,14 @@ export function checkSdlcConventionSections(opts: CheckSliceDocsInput): DoctorCh
     return {
       check: "sdlc_convention_sections",
       status: "ok",
-      message: `every slice work-node file under '${missionsRoot}' carries the SDLC convention sections (${slicesChecked} checked)`,
+      message: `every slice work-node file under '${missionsRoot}' carries the SDLC convention sections (${String(slicesChecked)} checked)`,
       evidence: { missionsRoot, slicesChecked, offenders: [] },
     };
   }
   return {
     check: "sdlc_convention_sections",
     status: "warn",
-    message: `${offenders.length} slice work-node file${offenders.length === 1 ? " is" : "s are"} missing SDLC convention sections (Intent / Mini-requirements / Proof contract)`,
+    message: `${String(offenders.length)} slice work-node file${offenders.length === 1 ? " is" : "s are"} missing SDLC convention sections (Intent / Mini-requirements / Proof contract)`,
     fixHint:
       `add the missing sections per docs/reference/sdlc-conventions.md (installed: $OPENRIG_HOME/reference/sdlc-conventions.md) (${setOff("rig scope slice create")} scaffolds them); run ${setOff("rig scope audit <mission>")} for per-slice findings — advisory only, nothing is blocked`,
     evidence: { missionsRoot, slicesChecked, offenders },
@@ -574,7 +574,7 @@ export function checkMissionNotesPresence(opts: CheckMissionNotesInput): DoctorC
   return {
     check: "mission_notes_presence",
     status: "warn",
-    message: `${missing.length} mission${missing.length === 1 ? " has" : "s have"} no NOTES.md or readable legacy MISSION_NOTES.md`,
+    message: `${String(missing.length)} mission${missing.length === 1 ? " has" : "s have"} no NOTES.md or readable legacy MISSION_NOTES.md`,
     fixHint:
       "run `rig scope mission repair <id>` for an existing mission, or `rig scope mission create <id>` for a new one",
     evidence: { missionsRoot, missing },

@@ -329,6 +329,31 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
     }]);
   });
 
+  it("three seats sharing a token are named in order", () => {
+    const { data } = captured((w) => {
+      const node = w.rigs.addNode(w.one.id, mintLogicalId("dev.c"), { runtime: "codex" });
+      const session = w.reg.registerSession(node.id, mintSessionName("dev-c@one"));
+      forceSessionStatus(w.reg, session.id, "running");
+      share(w, w.a.sessionId, w.b.sessionId, session.id);
+    });
+    expect(shared(validatePreRestore(data, {}))).toMatchObject([{
+      code: "shared_resume_token",
+      message: "Restore refused: seats dev.a, dev.b and dev.c would resume the same conversation (they share one resume token).",
+    }]);
+    const third = data.nodes.find((node) => node.logicalId === "dev.c");
+    if (!third) throw new Error("third seat missing from snapshot fixture");
+    Object.defineProperty(third, "logicalId", { value: undefined, configurable: true });
+    expect(shared(validatePreRestore(data, {}))).toMatchObject([{
+      code: "shared_resume_token",
+      message: "Restore refused: seats dev.a, dev.b and a seat without a recorded logical ID would resume the same conversation (they share one resume token).",
+    }]);
+    Object.defineProperty(third, "logicalId", { value: {}, configurable: true });
+    expect(shared(validatePreRestore(data, {}))).toMatchObject([{
+      code: "shared_resume_token",
+      message: "Restore refused: seats dev.a, dev.b and a seat without a recorded logical ID would resume the same conversation (they share one resume token).",
+    }]);
+  });
+
   it("one string under two resume types is two tokens: no blocker (battery D10)", () => {
     const { data } = captured((w) => {
       share(w, w.a.sessionId);

@@ -158,7 +158,7 @@ export class NodeFileReader implements FileReader {
 }
 
 function tempPathFor(target: string): string {
-  const tmpName = `.openrig-write-${process.pid}-${Math.random().toString(36).slice(2, 10)}-${path.basename(target)}`;
+  const tmpName = `.openrig-write-${String(process.pid)}-${Math.random().toString(36).slice(2, 10)}-${path.basename(target)}`;
   return path.join(path.dirname(target), tmpName);
 }
 

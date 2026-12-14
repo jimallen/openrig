@@ -141,11 +141,11 @@ function alertFor(facts: IdleSeatFacts, idleSince: string, idleMinutes: number, 
     idleSince,
     idleMinutes,
     orchestrator,
-    summary: `Idle seat: ${seat} has been idle ${idleMinutes} min with no queue work (since ${idleSince})`,
+    summary: `Idle seat: ${seat} has been idle ${String(idleMinutes)} min with no queue work (since ${idleSince})`,
     body: [
       "Idle seat alert (workspaces-ja6y)",
       `Seat: ${seat} (${facts.seat.logicalId})`,
-      `Idle since: ${idleSince} (${idleMinutes} min at ${facts.now.toISOString()})`,
+      `Idle since: ${idleSince} (${String(idleMinutes)} min at ${facts.now.toISOString()})`,
       "Queue work addressed to it: none (nothing pending, in progress or blocked).",
       facts.backgroundJobs === 0
         ? "Background jobs: none running."

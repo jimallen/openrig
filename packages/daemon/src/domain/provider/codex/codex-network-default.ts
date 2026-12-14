@@ -105,7 +105,9 @@ export async function codexNetworkDefaultArg(
   } catch (error) {
     result = { ...no(`the reader failed: ${firstLine(error)}`), elapsedMs: 0 };
   }
-  console.log(`[openrig] codex network default for ${session}: ${result.apply ? "applied" : `not applied (${result.reason})`}, ${result.elapsedMs} ms`);
+  const decision = result.apply ? "applied"
+    : typeof result.reason === "string" ? `not applied (${result.reason})` : "not applied (reader gave no reason)";
+  console.log(`[openrig] codex network default for ${session}: ${decision}, ${String(result.elapsedMs)} ms`);
   return result.apply ? ` -c ${shellQuote(CODEX_NETWORK_DEFAULT_OVERRIDE)}` : "";
 }
 
@@ -143,7 +145,7 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
     const decision = await conversation.converse<CodexNetworkDecision>({ args, cwd, env, inheritEnvironment: true, deadlineMs, graceMs, maxOutputBytes }, {
       start: (send) => { send({ id: 1, method: "initialize", params: { clientInfo: { name: "openrig_network_default", version: "1.0.0" }, capabilities: { experimentalApi: true } } }); },
       onResponse: (message, send) => {
-        if (message.error !== undefined) return no(`codex app-server returned an error for request ${message.id}`);
+        if (message.error !== undefined) return no(`codex app-server returned an error for request ${String(message.id)}`);
         if (message.id === 1) {
           send({ method: "initialized", params: {} });
           send({ id: 2, method: "config/read", params: { includeLayers: true, cwd } });
@@ -160,7 +162,7 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
           case "exited": return no("codex app-server exited before answering");
           case "input_closed": return no("codex app-server closed its input before answering");
           case "output_too_large": return no("codex app-server answered with more output than expected");
-          case "deadline": return no(`codex app-server did not answer within ${deadlineMs} ms`);
+          case "deadline": return no(`codex app-server did not answer within ${String(deadlineMs)} ms`);
         }
       },
     });
@@ -168,4 +170,8 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
   };
 }
 
-const firstLine = (error: unknown) => String(error instanceof Error ? error.message : error).split("\n")[0];
+const firstLine = (error: unknown): string => {
+  const text = String(error instanceof Error ? error.message : error);
+  const end = text.indexOf("\n");
+  return end === -1 ? text : text.slice(0, end);
+};

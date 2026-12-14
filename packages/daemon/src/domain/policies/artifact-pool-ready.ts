@@ -44,10 +44,10 @@ export function makeArtifactPoolReadyPolicy(pools: ArtifactPoolSource): Policy {
       const maxItems = Number(context.max_items ?? 5);
       const list = formatArtifactList(artifacts, maxItems);
       const hiddenCount = Math.max(0, artifacts.length - maxItems);
-      const suffix = hiddenCount > 0 ? `\n- ... ${hiddenCount} more` : "";
+      const suffix = hiddenCount > 0 ? `\n- ... ${String(hiddenCount)} more` : "";
       const message =
         job.message ??
-        `Artifact pool ready: ${label} has ${artifacts.length} actionable artifact(s).\n${list}${suffix}\n\n${POC_POOL_READY_TRAILER}`;
+        `Artifact pool ready: ${label} has ${String(artifacts.length)} actionable artifact(s).\n${list}${suffix}\n\n${POC_POOL_READY_TRAILER}`;
       return {
         action: "send",
         target: job.target,

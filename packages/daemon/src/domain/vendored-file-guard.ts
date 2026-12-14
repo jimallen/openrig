@@ -181,7 +181,7 @@ export class VendoredTreeBudget {
   take(bytes: number): void {
     this.total += bytes;
     if (this.total > this.maxBytes) {
-      throw new VendoredFileRefused(`${this.label} holds more than ${this.maxBytes} bytes of files; bundle create copies at most that much from one folder`);
+      throw new VendoredFileRefused(`${this.label} holds more than ${String(this.maxBytes)} bytes of files; bundle create copies at most that much from one folder`);
     }
   }
 }
@@ -228,7 +228,7 @@ export function collectVendoredTree(opts: CollectVendoredTreeOptions): VendoredT
     const chain = [...ancestors, current];
     for (const entry of deps.readDir(current).sort((a, b) => a.name.localeCompare(b.name))) {
       if (++entries > maxEntries) {
-        throw new VendoredFileRefused(`${opts.label} lists more than ${maxEntries} entries (a symlink fan-out?); bundle a smaller folder`);
+        throw new VendoredFileRefused(`${opts.label} lists more than ${String(maxEntries)} entries (a symlink fan-out?); bundle a smaller folder`);
       }
       const child = nodePath.join(current, entry.name);
       const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;

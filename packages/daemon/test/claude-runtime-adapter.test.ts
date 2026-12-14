@@ -281,7 +281,16 @@ describe("Claude Code runtime adapter", () => {
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs() });
     const result = await adapter.checkReady(makeBinding());
     expect(result).toMatchObject({ ready: false, code: "terminal_too_narrow" });
-    expect(result.reason).toContain("5");
+    expect(result.reason).toBe("terminal too narrow (5 columns): close or resize the viewer and retry");
+  });
+
+  it("keeps a malformed array width too narrow without rendering the array", async () => {
+    const pane = { id: "%probe", index: 0, cwd: "/project", width: 1, height: 40, active: true };
+    Reflect.set(pane, "width", [1]); // HC JSON can carry an invalid array despite the adapter port's numeric type.
+    const tmux = mockTmux();
+    tmux.listPanes = vi.fn(() => Promise.resolve([pane]));
+    const result = await new ClaudeCodeAdapter({ tmux, fsOps: mockFs() }).checkReady(makeBinding());
+    expect(result).toMatchObject({ ready: false, code: "terminal_too_narrow", reason: "terminal too narrow (width unavailable): close or resize the viewer and retry" });
   });
 
   it("reports the real thirty-column Claude screen as too narrow during fresh readiness (workspaces-yl92)", async () => {
@@ -951,6 +960,16 @@ describe("Claude Code runtime adapter", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("No tmux session");
   });
+
+  it("treats an empty resume token as a fresh launch with an assigned session id", async () => {
+    const tmux = mockTmux();
+    const opts = { name: mintSessionName("seat"), resumeToken: "" };
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sessionIdFactory: () => { opts.resumeToken = "changed-after-copy"; return "assigned-empty-token"; } });
+    const result = await adapter.launchHarness(makeBinding(), opts);
+    expect(spyOf(tmux, "sendText")).toHaveBeenCalledWith("r01-impl", expect.stringContaining("--session-id assigned-empty-token"));
+    expect(result).toMatchObject({ ok: true, resumeToken: "assigned-empty-token", resumeType: "claude_id" });
+  });
+
 
   // --- Regenerator bug repair: rig-role managed-block skip ---
   //

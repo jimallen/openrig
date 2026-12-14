@@ -211,14 +211,14 @@ export class RetentionPolicy {
     );
     if (watchdogQuietSkipRetention.hours > watchdogGeneralRetention.hours) {
       throw new Error(
-        `RetentionPolicy: watchdogQuietSkipHours (${watchdogQuietSkipRetention.hours}h) must not exceed watchdogGeneralRetention (${watchdogGeneralRetention.hours}h)`,
+        `RetentionPolicy: watchdogQuietSkipHours (${String(watchdogQuietSkipRetention.hours)}h) must not exceed watchdogGeneralRetention (${String(watchdogGeneralRetention.hours)}h)`,
       );
     }
 
     const usageDays = input.usageSamplesRetentionDays ?? STORAGE_RETENTION_DEFAULTS.usageSamplesRetentionDays;
     if (!Number.isFinite(usageDays) || usageDays < MIN_USAGE_SAMPLES_RETENTION_DAYS) {
       throw new Error(
-        `RetentionPolicy: usageSamplesRetentionDays must be >= ${MIN_USAGE_SAMPLES_RETENTION_DAYS}, got ${String(usageDays)}`,
+        `RetentionPolicy: usageSamplesRetentionDays must be >= ${String(MIN_USAGE_SAMPLES_RETENTION_DAYS)}, got ${String(usageDays)}`,
       );
     }
     const usageSamplesRetention = RetentionWindow.days(usageDays, "usageSamplesRetentionDays");
@@ -231,7 +231,7 @@ export class RetentionPolicy {
       input.agentActivityKeepPerNode ?? STORAGE_RETENTION_DEFAULTS.agentActivityKeepPerNode;
     if (!Number.isInteger(agentActivityKeepPerNode) || agentActivityKeepPerNode < ACTIVITY_SCAN_ROWS) {
       throw new Error(
-        `RetentionPolicy: agentActivityKeepPerNode must be an integer >= ACTIVITY_SCAN_ROWS (${ACTIVITY_SCAN_ROWS}), got ${String(agentActivityKeepPerNode)}`,
+        `RetentionPolicy: agentActivityKeepPerNode must be an integer >= ACTIVITY_SCAN_ROWS (${String(ACTIVITY_SCAN_ROWS)}), got ${String(agentActivityKeepPerNode)}`,
       );
     }
 
@@ -243,7 +243,7 @@ export class RetentionPolicy {
       input.watchdogScanBudgetPerBatch ?? batchSize * DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER;
     if (!Number.isInteger(watchdogScanBudgetPerBatch) || watchdogScanBudgetPerBatch < batchSize) {
       throw new Error(
-        `RetentionPolicy: watchdogScanBudgetPerBatch must be an integer >= batchSize (${batchSize}), got ${String(watchdogScanBudgetPerBatch)}`,
+        `RetentionPolicy: watchdogScanBudgetPerBatch must be an integer >= batchSize (${String(batchSize)}), got ${String(watchdogScanBudgetPerBatch)}`,
       );
     }
     const maxBatchesPerTable = input.maxBatchesPerTable ?? STORAGE_RETENTION_DEFAULTS.maxBatchesPerTable;
@@ -295,7 +295,7 @@ export function toSqliteUtcDatetime(iso: Instant): TimeText {
   const d = new Date(iso);
   const pad = (n: number): string => String(n).padStart(2, "0");
   return timeTextOf(
-    `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
+    `${String(d.getUTCFullYear())}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
       `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`,
   );
 }

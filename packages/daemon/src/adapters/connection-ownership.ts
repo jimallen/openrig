@@ -15,7 +15,7 @@ export function canonicalAddress(address: string): string {
   const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
   if (!mapped) return normalized;
   const a = Number.parseInt(mapped[1]!, 16), b = Number.parseInt(mapped[2]!, 16);
-  return `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`;
+  return `${String(a >> 8)}.${String(a & 255)}.${String(b >> 8)}.${String(b & 255)}`;
 }
 
 function procEndpoint(value: string, byteOrder: "LE" | "BE"): SocketEndpoint {
@@ -27,7 +27,11 @@ function procEndpoint(value: string, byteOrder: "LE" | "BE"): SocketEndpoint {
     return byteOrder === "LE" ? octets.reverse() : octets;
   });
   const address = bytes.length === 4 ? bytes.map((part) => Number.parseInt(part, 16)).join(".")
-    : Array.from({ length: 8 }, (_, i) => `${bytes[i * 2]}${bytes[i * 2 + 1]}`).join(":");
+    : Array.from({ length: 8 }, (_, i) => {
+      const high = bytes[i * 2], low = bytes[i * 2 + 1];
+      if (high === undefined || low === undefined) throw new Error("Invalid proc socket endpoint");
+      return `${high}${low}`;
+    }).join(":");
   return { address: canonicalAddress(address), port: Number.parseInt(match[2]!, 16) };
 }
 
@@ -202,12 +206,12 @@ export const localConnectionOwnership: ConnectionOwnership = connectionOwnership
     const effectiveTimeout = timeoutMs === undefined
       ? DARWIN_LSOF_DEFAULT_TIMEOUT_MS
       : Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs)));
-    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${String(peer.port)}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   },
   listDarwinListeners: (port, timeoutMs) => {
     const effectiveTimeout = Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs ?? DARWIN_LSOF_DEFAULT_TIMEOUT_MS)));
-    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP:${String(port)}`, "-sTCP:LISTEN", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   },
 });

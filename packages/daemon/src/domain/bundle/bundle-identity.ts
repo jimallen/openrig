@@ -20,9 +20,9 @@ export interface PackageDigest {
  * order and joined with `,`. Runtimes are spelled as in rig.yaml. Preset names are aliases beside the ID.
  */
 export function configurationId(mapping: Record<string, string>): string {
-  return Object.keys(mapping)
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-    .map((member) => `${member}=${mapping[member]}`)
+  return Object.entries(mapping)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([member, runtime]) => `${member}=${runtime}`)
     .join(",");
 }
 
@@ -35,9 +35,9 @@ export function configurationId(mapping: Record<string, string>): string {
  * resolved on the installing host.
  */
 export function packageDigest(integrityFiles: Record<string, string>): PackageDigest {
-  const lines = Object.keys(integrityFiles)
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-    .map((path) => `${JSON.stringify(path)}\t${integrityFiles[path]}\n`)
+  const lines = Object.entries(integrityFiles)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([path, digest]) => `${JSON.stringify(path)}\t${digest}\n`)
     .join("");
   return { algorithm: "sha256", value: createHash("sha256").update(lines, "utf8").digest("hex"), coverage: PACKAGE_DIGEST_COVERAGE };
 }

@@ -250,7 +250,8 @@ export function buildRestorePlanPreview(
     let intendedAction: RestorePlanPreviewNode["intendedAction"];
     let reason: string | undefined;
     let restoreStatus: RestorePlanPreviewNode["restoreStatus"];
-    const retired = isRetiredRuntime(live?.runtime);
+    const runtime = live?.runtime;
+    const retired = isRetiredRuntime(runtime);
     const outcome = retired
       ? null
       : decideSeatLaunchOutcome({
@@ -259,7 +260,7 @@ export function buildRestorePlanPreview(
         });
     if (retired) {
       intendedAction = "awaiting-decision";
-      reason = `Unsupported runtime '${live?.runtime}' for ${logicalId}.`;
+      reason = `Unsupported runtime '${runtime}' for ${logicalId}.`;
       restoreStatus = "awaiting-decision";
     } else if (outcome!.kind === "stop") {
       intendedAction = "awaiting-decision";

@@ -109,7 +109,7 @@ export function parsePiTuiRunnerArgs(argv: string[]): PiTuiRunnerArgs {
       }
       case "--env-pass": {
         const names = next().split(",").map((s) => s.trim()).filter(Boolean);
-        if (names.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`--env-pass exceeds ${PI_ENV_PASSTHROUGH_MAX} entries`);
+        if (names.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`--env-pass exceeds ${String(PI_ENV_PASSTHROUGH_MAX)} entries`);
         for (const name of names) {
           const refusal = piEnvPassthroughRefusal(name);
           if (refusal) throw new Error(`--env-pass "${name}": ${refusal}`);
@@ -145,7 +145,7 @@ export function parsePiTuiRunnerArgs(argv: string[]): PiTuiRunnerArgs {
 
 function writeSidecarAtomic(sidecarPath: string, state: PiRunnerState): void {
   fs.mkdirSync(nodePath.dirname(sidecarPath), { recursive: true });
-  const tmp = `${sidecarPath}.tmp.${process.pid}`;
+  const tmp = `${sidecarPath}.tmp.${String(process.pid)}`;
   fs.writeFileSync(tmp, JSON.stringify(state), "utf8");
   fs.renameSync(tmp, sidecarPath);
 }
@@ -585,15 +585,15 @@ export async function syncPiTuiUsageFacts(opts: {
     if ("refused" in reply) {
       for (const f of chunk) state.postedIds.add(f.entryId);
       if (index === 0) state.lastReportedMalformed = malformed;
-      log(`[pi-tui-runner] usage facts refused: code=${reply.refused} count=${chunk.length}; not retried`);
+      log(`[pi-tui-runner] usage facts refused: code=${reply.refused} count=${String(chunk.length)}; not retried`);
       continue;
     }
     if (index === 0) state.lastReportedMalformed = malformed;
     for (const f of chunk) {
       if (f.origin !== "unknown") state.postedIds.add(f.entryId);
     }
-    if ((reply.rejected ?? 0) > 0) {
-      log(`[pi-tui-runner] usage facts rejected by the daemon: code=usage_fact_rejected count=${reply.rejected}`);
+    if (reply.rejected != null && reply.rejected > 0) {
+      log(`[pi-tui-runner] usage facts rejected by the daemon: code=usage_fact_rejected count=${String(reply.rejected)}`);
     }
     if (opts.openRouterCharge && opts.enqueueChargeLookups && chunk.length > 0) {
       opts.enqueueChargeLookups(
@@ -677,7 +677,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     now: () => Date.now(),
     readFile: readMetadata,
     statId: (file) => {
-      try { const st = fs.statSync(file); return `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}`; }
+      try { const st = fs.statSync(file); return `${String(st.dev)}:${String(st.ino)}:${String(st.size)}:${String(st.mtimeMs)}`; }
       catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "absent"; throw error; }
     },
     listDir: (dir) => {
@@ -823,7 +823,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
   await activityRelay.stop();
   await pollUsage();
   writeExitedSidecar(paths.runnerStatePath, args.launchId, exitCode);
-  process.stdout.write(`${sanitizeForPane(`${PI_RUNNER_EXIT_MARKER} pi exited (code ${exitCode})`)}\n`);
+  process.stdout.write(`${sanitizeForPane(`${PI_RUNNER_EXIT_MARKER} pi exited (code ${String(exitCode)})`)}\n`);
   return exitCode;
 }
 

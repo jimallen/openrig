@@ -43,8 +43,8 @@ export function hostReadThrough(credentialFiles: CredentialFileReader, remoteDae
     if (result.ok) return new Response(result.bodyText, { status: result.status, headers: { "Content-Type": result.contentType } });
     if (result.kind === "timeout") return fail(
       result.phase === "body"
-        ? `remote read timed out: response headers arrived (HTTP ${result.status}) but the body never completed`
-        : `remote read timed out after ${READ_THROUGH_TIMEOUT_MS}ms`,
+        ? `remote read timed out: response headers arrived (HTTP ${String(result.status)}) but the body never completed`
+        : `remote read timed out after ${String(READ_THROUGH_TIMEOUT_MS)}ms`,
       "unreachable", result.status,
     );
     return fail(result.detail, "unreachable");

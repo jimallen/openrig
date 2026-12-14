@@ -1223,7 +1223,7 @@ export class SeatHandoverService {
     const waited = await handOff.awaitReceived(id, this.packetWaitMs);
     // A record can land between the wait's last read and this cancel; a cancel that finds the row closed asks again.
     const outcome = waited === "open" && !handOff.cancel(id, "the handover stopped waiting for this packet") ? await handOff.awaitReceived(id, 0) : waited;
-    return outcome === "received" ? { ok: true } : { ok: false, message: outcome === "unverifiable" ? `message ${id} delivery is unverifiable` : `the seat's gate did not record the packet within ${this.packetWaitMs} ms` };
+    return outcome === "received" ? { ok: true } : { ok: false, message: outcome === "unverifiable" ? `message ${id} delivery is unverifiable` : `the seat's gate did not record the packet within ${String(this.packetWaitMs)} ms` };
   }
 
   private async pasteAndSubmit(successorSession: string, text: string): Promise<{ ok: true } | { ok: false; message: string }> {
@@ -1688,7 +1688,7 @@ export function buildRestorePacket(info: {
   // successor pulls by address so there is exactly one copy to trust.
   if (info.authoredRecap) {
     const chainNote = info.authoredRecap.chainLength > 0
-      ? ` (${info.authoredRecap.chainLength} superseded predecessor${info.authoredRecap.chainLength === 1 ? "" : "s"} retained on the seat tree)`
+      ? ` (${String(info.authoredRecap.chainLength)} superseded predecessor${info.authoredRecap.chainLength === 1 ? "" : "s"} retained on the seat tree)`
       : "";
     lines.push(
       "",

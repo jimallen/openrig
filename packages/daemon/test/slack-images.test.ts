@@ -126,7 +126,28 @@ describe("S10 outbound images — external-upload flow (founder screenshot class
       const out = await makeDeliver(transport, logs)(decision("/tmp/founder-shot.png"));
       expect(out.ok).toBe(true); // the text delivered; failing the decision would repost it
       expect(logs.join("\n")).toMatch(/ATTACHMENT .* FAILED .*text delivered; attachment missing/);
+      if (leg === "put") expect(logs).toContain("ATTACHMENT byte upload FAILED for q-img: upload 500 (text delivered; attachment missing)");
+      if (leg === "get-url") expect(logs).toContain("ATTACHMENT upload-url FAILED for q-img: not_allowed (text delivered; attachment missing)");
+      if (leg === "complete") expect(logs).toContain("ATTACHMENT upload complete FAILED for q-img: complete_failed (text delivered; attachment missing)");
     }
+  });
+
+  it.each(["get-url", "complete"] as const)("reports unavailable attachment failure details for %s and keeps the text delivery", async (leg) => {
+    const logs: string[] = [];
+    const base = slackFetch().transport;
+    const transport: SlackTransport = {
+      ...base,
+      webApi: (method, token, body, signal) => {
+        if (leg === "get-url" && method === "files.getUploadURLExternal")
+          return Promise.resolve({ ok: true, status: 200, grantedScopes: [], json: {} });
+        if (leg === "complete" && method === "files.completeUploadExternal")
+          return Promise.resolve({ ok: false, status: 500, grantedScopes: [], json: {} });
+        return base.webApi(method, token, body, signal);
+      },
+    };
+    expect((await makeDeliver(transport, logs)(decision("/tmp/founder-shot.png"))).ok).toBe(true);
+    const name = leg === "get-url" ? "upload-url" : "upload complete";
+    expect(logs).toContain(`ATTACHMENT ${name} FAILED for q-img; details unavailable (text delivered; attachment missing)`);
   });
 });
 

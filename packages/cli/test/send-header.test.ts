@@ -1,6 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { wrapSendBody } from "../src/commands/send.js";
+import { wrapSendBody, renderToLine, type EnvelopeScope } from "../src/commands/send.js";
 import { must } from "./helpers/must.js";
+
+it("requires both rig and seat count for a broadcast scope", () => {
+  const rejectsMissingRig: { kind: "rig-broadcast"; seats: number } extends EnvelopeScope ? false : true = true;
+  const rejectsMissingSeats: { kind: "rig-broadcast"; rig: string } extends EnvelopeScope ? false : true = true;
+  expect([rejectsMissingRig, rejectsMissingSeats]).toEqual([true, true]);
+});
+
+it("renders each valid scope's To line byte-for-byte", () => {
+  expect(renderToLine("a@r")).toBe("To: a@r");
+  expect(renderToLine("a@r", { kind: "dm" })).toBe("To: a@r");
+  expect(renderToLine("a@r", { kind: "multi", recipients: ["a@r", "b@r"] })).toBe("To: a@r, b@r");
+  expect(renderToLine("a@r", { kind: "rig-broadcast", rig: "r", seats: 2 })).toBe("To: broadcast to r (2 seats)");
+  expect(renderToLine("a@r", { kind: "topology" })).toBe("To: broadcast to topology");
+});
 
 describe("wrapSendBody — pre-release CLI/daemon Item 2 (email-style envelope)", () => {
   it("renders From / To / body / reply hint with both session names", () => {

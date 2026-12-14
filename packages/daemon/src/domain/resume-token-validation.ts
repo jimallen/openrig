@@ -53,7 +53,7 @@ export function resumeTypeForRuntime(runtime: string | null): ResumeType | null 
 
 function validateIdShapedToken(resumeType: ResumeType, token: string): ResumeTokenValidationOk | ResumeTokenValidationErr {
   if (token.length > MAX_TOKEN_LEN) {
-    return { ok: false, error: `Resume token is too long (max ${MAX_TOKEN_LEN} characters).` };
+    return { ok: false, error: `Resume token is too long (max ${String(MAX_TOKEN_LEN)} characters).` };
   }
   if (!SAFE_TOKEN_RE.test(token)) {
     return {
@@ -67,7 +67,7 @@ function validateIdShapedToken(resumeType: ResumeType, token: string): ResumeTok
 function validateSessionFileToken(resumeType: "pi_session_file", token: string): ResumeTokenValidationOk | ResumeTokenValidationErr {
   const label = resumeType === "pi_session_file" ? "Pi" : "OMP";
   if (token.length > MAX_SESSION_FILE_LEN) {
-    return { ok: false, error: `${label} session-file token is too long (max ${MAX_SESSION_FILE_LEN} characters).` };
+    return { ok: false, error: `${label} session-file token is too long (max ${String(MAX_SESSION_FILE_LEN)} characters).` };
   }
   if (!token.startsWith("/")) {
     return { ok: false, error: `${label} session-file token must be an absolute path (starting with '/').` };

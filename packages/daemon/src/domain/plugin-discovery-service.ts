@@ -792,7 +792,7 @@ function refuseSymlinkOnPath(files: PluginDiscoveryFiles, anchor: string, target
 }
 
 function writeJsonAtomically(files: PluginDiscoveryFiles, path: string, value: Record<string, unknown>): void {
-  const tempPath = `${path}.openrig-migration-${process.pid}-${Date.now()}.tmp`;
+  const tempPath = `${path}.openrig-migration-${String(process.pid)}-${String(Date.now())}.tmp`;
   const mode = files.stat(path).mode & 0o777;
   files.writeExclusive(tempPath, `${JSON.stringify(value, null, 2)}\n`, mode);
   files.rename(tempPath, path);

@@ -146,8 +146,8 @@ export function backgroundHeldSeatNotice(verdict: BackgroundHeldVerdict): Backgr
   const seatNames = verdict.seats.map((s) => `${s.logicalId} (${s.sessionName})`);
   const sessionNames = verdict.sessions.map((s) => `${shown(s.id)} (session ${shown(s.sessionId)})`);
   const why = verdict.reason === "shared_cwd"
-    ? `${verdict.seats.length} seats share the folder ${verdict.seats[0]!.cwd}, so OpenRig cannot say which one the background session belongs to`
-    : `${verdict.sessions.length} Claude background sessions run in the folder ${verdict.seats[0]!.cwd}, so OpenRig cannot say which one holds the seat's conversation`;
+    ? `${String(verdict.seats.length)} seats share the folder ${verdict.seats[0]!.cwd}, so OpenRig cannot say which one the background session belongs to`
+    : `${String(verdict.sessions.length)} Claude background sessions run in the folder ${verdict.seats[0]!.cwd}, so OpenRig cannot say which one holds the seat's conversation`;
   return {
     itemId: `bg-held-unknown-${shortHash([...verdict.seats.map((s) => s.sessionName), ...verdict.sessions.map((s) => s.id)])}`,
     summary: `UNKNOWN: a Claude background session may hold ${verdict.seats.map((s) => s.logicalId).join(", ")} of ${verdict.seats[0]!.rigName}`,

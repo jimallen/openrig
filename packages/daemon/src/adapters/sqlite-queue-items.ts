@@ -640,7 +640,7 @@ export class SqliteQueueItems implements QueueItems {
         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'exception:stuck_overdue')
         AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?))`)
-      .all(instanceId ?? null, `instance:${instanceId}`) as { qitem_id: string; tags: string }[];
+      .all(instanceId ?? null, instanceId === undefined ? null : `instance:${instanceId}`) as { qitem_id: string; tags: string }[];
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), tags: r.tags }));
   }
 

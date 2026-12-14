@@ -77,6 +77,8 @@ describe("WhoamiService", () => {
     expect(result!.identity.memberLabel).toBe("Implementer");
     expect(result!.identity.podNamespace).toBe("dev");
     expect(result!.identity.sessionName).toBe("dev-impl@my-rig");
+    expect(result!.transcript.tailCommand).toBe("rig transcript dev-impl@my-rig --tail 100");
+    expect(result!.transcript.grepCommand).toBe("rig transcript dev-impl@my-rig --grep <pattern>");
     expect(result!.identity.runtime).toBe("claude-code");
     expect(result!.identity.rigName).toBe("my-rig");
   });

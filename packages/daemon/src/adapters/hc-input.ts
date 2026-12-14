@@ -98,7 +98,7 @@ const NAMED_KEYS: Record<string, string> = {
   Enter: "enter", Tab: "tab", BTab: "shift+tab", Escape: "esc", Space: "space", BSpace: "backspace", DC: "delete", IC: "insert",
   Up: "up", Down: "down", Left: "left", Right: "right", Home: "home", End: "end",
   PgUp: "pageup", PageUp: "pageup", PPage: "pageup", PgDn: "pagedown", PageDown: "pagedown", NPage: "pagedown",
-  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, `f${i + 1}`])),
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${String(i + 1)}`, `f${String(i + 1)}`])),
 };
 const MODIFIERS: Record<string, string> = { "C-": "ctrl+", "M-": "alt+", "S-": "shift+" };
 /** Single characters hc's key set takes as they are (measured on hc 0.1.15; ':', '?', '+', ' ' and non-ASCII are refused). */

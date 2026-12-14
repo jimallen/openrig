@@ -119,7 +119,7 @@ export class AgentImageLibraryService {
     const otherRoots = this.images.filter((image) => image.id === id && image.libraryRoot !== targetRoot).map((image) => image.libraryRoot);
     if (otherRoots.length > 0) {
       const roots = [...new Set([targetRoot, ...otherRoots])];
-      throw new AgentImageError("image_ambiguous", `agent image '${id}' would be held by ${roots.length} library roots (${roots.join(", ")}); nothing was created. Choose another image name or version.`, { id, roots });
+      throw new AgentImageError("image_ambiguous", `agent image '${id}' would be held by ${String(roots.length)} library roots (${roots.join(", ")}); nothing was created. Choose another image name or version.`, { id, roots });
     }
   }
 
@@ -172,7 +172,7 @@ export class AgentImageLibraryService {
       const roots = holders.map((e) => e.libraryRoot);
       throw new AgentImageError(
         "image_ambiguous",
-        `agent image '${id}' is held by ${holders.length} library roots (${roots.join(", ")}); nothing was changed. Name the root, or remove or rename all but one copy.`,
+        `agent image '${id}' is held by ${String(holders.length)} library roots (${roots.join(", ")}); nothing was changed. Name the root, or remove or rename all but one copy.`,
         { id, roots, imageDirs: holders.map((e) => e.sourcePath) },
       );
     }
@@ -502,7 +502,7 @@ export class AgentImageLibraryService {
     if (manifest.notes !== undefined) {
       yamlLines.push(`notes: ${quoteYamlString(manifest.notes)}`);
     }
-    if (typeof manifest.estimatedTokens === "number") yamlLines.push(`estimated_tokens: ${manifest.estimatedTokens}`);
+    if (typeof manifest.estimatedTokens === "number") yamlLines.push(`estimated_tokens: ${String(manifest.estimatedTokens)}`);
     if (manifest.lineage && manifest.lineage.length > 0) {
       yamlLines.push("lineage:");
       for (const l of manifest.lineage) yamlLines.push(`  - ${quoteYamlString(l)}`);

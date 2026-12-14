@@ -148,7 +148,7 @@ export function staticReadiness(cfg: SlackConnectorConfig, hasBotToken: boolean,
 function channelMapReadiness(cfg: SlackConnectorConfig): ReadinessItem[] {
   if (!cfg.channelMap?.length) return [];
   const channels = new Set(cfg.channelMap.map((e) => e.channel)).size;
-  const summary = `${cfg.channelMap.length} entr${cfg.channelMap.length === 1 ? "y" : "ies"} over ${channels} channel(s); \`rig slack verify\` checks membership in each`;
+  const summary = `${String(cfg.channelMap.length)} entr${cfg.channelMap.length === 1 ? "y" : "ies"} over ${String(channels)} channel(s); \`rig slack verify\` checks membership in each`;
   const unsupported = unsupportedChannelMapFields(cfg);
   return [unsupported.length
     ? { ok: false, label: "channel-map", detail: `${summary}; IGNORED unsupported field(s) ${unsupported.join(", ")} (written by a newer OpenRig?); remove them before saving the config` }

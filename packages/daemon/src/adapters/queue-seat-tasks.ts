@@ -87,7 +87,7 @@ export function queueSeatTasks(queue: OpenQueueRows): SeatTasks {
       const ids = queue.openIdsFor(seat.sessionName, QUEUE_TASKS_READ_LIMIT, seat.nodeId);
       const tasks = ids.map(taskRef).filter((r): r is TaskRef => r !== null);
       // An open row whose id is not a task reference (a caller-supplied id with a space, say) still means open work: never read it as none.
-      if (tasks.length === 0 && ids.length > 0) return Promise.resolve({ kind: "unknown", reason: `${ids.length} open queue row(s) whose id is not a task reference` });
+      if (tasks.length === 0 && ids.length > 0) return Promise.resolve({ kind: "unknown", reason: `${String(ids.length)} open queue row(s) whose id is not a task reference` });
       return Promise.resolve({ kind: "known", tasks });
     },
   };

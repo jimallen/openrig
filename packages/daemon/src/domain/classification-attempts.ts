@@ -151,7 +151,7 @@ export class ClassificationAttemptLedger {
     const outcome = this.attempts.begin(identity, (facts) => this.decideBegin(resolved, facts));
     if (outcome.kind === "refused") throw outcome.error;
     if (outcome.kind === "exhausted") {
-      throw new ClassificationAttemptError("attempt_exhausted", `retry budget of ${this.retryBudget} is spent`, {
+      throw new ClassificationAttemptError("attempt_exhausted", `retry budget of ${String(this.retryBudget)} is spent`, {
         attemptId: outcome.attemptId,
       });
     }
@@ -303,7 +303,7 @@ export class ClassificationAttemptLedger {
       ...(opts.afterSortKey ? { afterSortKey: opts.afterSortKey } : {}),
     });
     if ("kind" in page) {
-      throw new ClassificationAttemptError("unknown_cursor", `afterSortKey ${opts.afterSortKey} is not a stream sort key`);
+      throw new ClassificationAttemptError("unknown_cursor", `afterSortKey ${opts.afterSortKey ?? "(unavailable)"} is not a stream sort key`);
     }
     return page;
   }

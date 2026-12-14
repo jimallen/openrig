@@ -125,6 +125,12 @@ describe("verifyHello", () => {
     expect(() => verifyHello(hello({ generation: 2 }))).toThrow(expect.objectContaining({ kind: "unsupported_generation" }));
     expect(() => verifyHello(hello({ generation: 0 }))).toThrow(HcCoreRefusedError);
   });
+
+  it("refuses a response without a numeric generation", () => {
+    const response = hello();
+    Reflect.set(response, "generation", null);
+    expect(() => verifyHello(response)).toThrow(expect.objectContaining({ kind: "unsupported_generation", message: "core did not report a numeric generation, this build 1" }));
+  });
   // The accepted band is the tested release's minor line from 0.1.15 up (Jim, 2026-11-01). The Herdr app updates hc by itself, so an
   // exact pin would refuse a core the app just installed and stop OpenRig managing seats; a new minor or major could change the
   // protocol and stays refused. Restated literally here: the rule's own module is not imported by the pin it checks.

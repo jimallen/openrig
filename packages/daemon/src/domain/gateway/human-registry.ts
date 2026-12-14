@@ -149,27 +149,27 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
   let primaryCount = 0;
   for (let i = 0; i < connectorBindings.length; i++) {
     const b: unknown = connectorBindings[i];
-    if (!isObj(b)) return { ok: false, error: `connectorBindings[${i}] must be a mapping` };
+    if (!isObj(b)) return { ok: false, error: `connectorBindings[${String(i)}] must be a mapping` };
     const ubk = unknownKey(b, ALLOWED_BINDING_KEYS);
-    if (ubk) return { ok: false, error: `connectorBindings[${i}] has unknown key "${ubk}" — allowed: ${[...ALLOWED_BINDING_KEYS].join(", ")}` };
+    if (ubk) return { ok: false, error: `connectorBindings[${String(i)}] has unknown key "${ubk}" — allowed: ${[...ALLOWED_BINDING_KEYS].join(", ")}` };
     if (!HUMAN_CONNECTOR_KINDS.has(String(b["kind"]))) {
-      return { ok: false, error: `connectorBindings[${i}].kind "${String(b["kind"])}" is not a known connector kind (M1: ${[...HUMAN_CONNECTOR_KINDS].join(", ")})` };
+      return { ok: false, error: `connectorBindings[${String(i)}].kind "${String(b["kind"])}" is not a known connector kind (M1: ${[...HUMAN_CONNECTOR_KINDS].join(", ")})` };
     }
     if (typeof b["connectorRef"] !== "string" || b["connectorRef"].length === 0) {
-      return { ok: false, error: `connectorBindings[${i}].connectorRef must be a non-empty string` };
+      return { ok: false, error: `connectorBindings[${String(i)}].connectorRef must be a non-empty string` };
     }
     if (typeof b["secretsRef"] !== "string" || b["secretsRef"].length === 0) {
-      return { ok: false, error: `connectorBindings[${i}].secretsRef must be a non-empty vault POINTER (never the secret)` };
+      return { ok: false, error: `connectorBindings[${String(i)}].secretsRef must be a non-empty vault POINTER (never the secret)` };
     }
     if (!HUMAN_BINDING_ROLES.has(String(b["role"]))) {
-      return { ok: false, error: `connectorBindings[${i}].role "${String(b["role"])}" must be primary|secondary` };
+      return { ok: false, error: `connectorBindings[${String(i)}].role "${String(b["role"])}" must be primary|secondary` };
     }
     if (b["role"] === "primary") primaryCount++;
     // A6 v3: handle is OPTIONAL; when present it must be a clean platform id (ref-forgery-safe).
     let handle: string | undefined;
     if (b["handle"] !== undefined) {
       if (typeof b["handle"] !== "string" || !HANDLE_PATTERN.test(b["handle"])) {
-        return { ok: false, error: `connectorBindings[${i}].handle "${formatVal(b["handle"])}" must match ${HANDLE_PATTERN} (a platform id — no ':' '@' or whitespace, which could forge a ref)` };
+        return { ok: false, error: `connectorBindings[${String(i)}].handle "${formatVal(b["handle"])}" must match ${HANDLE_PATTERN.toString()} (a platform id — no ':' '@' or whitespace, which could forge a ref)` };
       }
     }
     const binding: HumanConnectorBinding = { kind: "slack", connectorRef: b["connectorRef"], secretsRef: b["secretsRef"], role: b["role"] as "primary" | "secondary" };
@@ -178,7 +178,7 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
   }
   // EXACTLY ONE primary binding per entity = the default delivery channel.
   if (primaryCount !== 1) {
-    return { ok: false, error: `exactly one connectorBinding must have role "primary" (found ${primaryCount}) — it is the default delivery channel` };
+    return { ok: false, error: `exactly one connectorBinding must have role "primary" (found ${String(primaryCount)}) — it is the default delivery channel` };
   }
   // A6 v3 pin-1 (within-fragment): a handle is UNIQUE per kind across this human's bindings —
   // one human must not claim the same platform id twice. (Cross-fragment uniqueness is enforced
@@ -626,8 +626,8 @@ export function setHumanField(
     const idx = /^\d+$/.test(idxRaw) ? Number.parseInt(idxRaw, 10) : NaN;
     const bindings = Array.isArray(raw["connectorBindings"]) ? (raw["connectorBindings"] as unknown[]) : [];
     if (!Number.isInteger(idx) || idx < 0 || idx >= bindings.length) {
-      const valid = bindings.map((_, i) => `binding.${i}`).join(", ");
-      return { ok: false, error: `"${field}" is out of range — this human has ${bindings.length} binding(s): ${valid || "(none)"}` };
+      const valid = bindings.map((_, i) => `binding.${String(i)}`).join(", ");
+      return { ok: false, error: `"${field}" is out of range — this human has ${String(bindings.length)} binding(s): ${valid || "(none)"}` };
     }
     const parsed = parseBindingSpec(value);
     if (!parsed.ok) return parsed;
@@ -669,7 +669,7 @@ export function removeHumanFragment(
       ok: false,
       inflight: opts.inflight,
       error:
-        `refusing to remove "${entityId}" — ${opts.inflight.length} in-flight item(s) would be orphaned:\n${lines}\n` +
+        `refusing to remove "${entityId}" — ${String(opts.inflight.length)} in-flight item(s) would be orphaned:\n${lines}\n` +
         `Resolve them first, or pass --force to archive anyway (every in-flight item above will be recorded as orphaned, never silently dropped).`,
     };
   }
@@ -683,7 +683,7 @@ export function removeHumanFragment(
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   let archivedPath = join(archiveDir, `${entityId}.${stamp}.yaml`);
-  for (let n = 1; files.exists(archivedPath); n++) archivedPath = join(archiveDir, `${entityId}.${stamp}-${n}.yaml`);
+  for (let n = 1; files.exists(archivedPath); n++) archivedPath = join(archiveDir, `${entityId}.${stamp}-${String(n)}.yaml`);
   try {
     files.rename(path, archivedPath);
   } catch (err) {
@@ -772,7 +772,7 @@ function canonicalProjectionSnapshot(body: string, expectedEntityBody: string): 
   for (let i = 0; i < raw["entities"].length; i++) {
     const validated = validateHumanFragment(raw["entities"][i]);
     if (!validated.ok) {
-      return { ok: false, error: `generated entities[${i}] is invalid: ${validated.error}` };
+      return { ok: false, error: `generated entities[${String(i)}] is invalid: ${validated.error}` };
     }
     entities.push(validated.fragment);
   }

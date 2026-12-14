@@ -195,7 +195,7 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
   view.nextAction = "rig workflow revise " + instance.instanceId;
   if (!view.adopted && view.compatible) {
     view.operationKey = "revision-" + createHash("sha256").update(canonical([instance.instanceId, instance.version, compilation.compiledInputDigest])).digest("hex").slice(0, 24);
-    view.applyCommand = "rig workflow revise " + instance.instanceId + " --apply --expected-version " + instance.version + " --expected-digest " + compilation.compiledInputDigest + " --operation-key " + view.operationKey + " --actor-session <you> --reason <decision>";
+    view.applyCommand = "rig workflow revise " + instance.instanceId + " --apply --expected-version " + String(instance.version) + " --expected-digest " + compilation.compiledInputDigest + " --operation-key " + view.operationKey + " --actor-session <you> --reason <decision>";
   }
   return { view, compilation };
 }

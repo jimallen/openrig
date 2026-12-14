@@ -283,7 +283,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     const missing = await start();
     const r = runtime.exceptionReadiness(missing.instance.instanceId)!;
     expect(r.selection).toMatchObject({ state: "missing", role: null, source: specPath + "#workflow.exception_routing.orchestrator_role" });
-    expect(r.nextAction).toContain("A defined entry/ordinary role does not select exception ownership");
+    expect(r.nextAction).toContain(`A defined entry/ordinary role does not select exception ownership. Select the intended declared role at ${specPath}#workflow.exception_routing.orchestrator_role.`);
     expect(r.routes[0]).toMatchObject({ position: "fallback", roleResolution: "missing-selection", destinationSession: "owner-one@external" });
     writeFileSync(specPath, spec.replace("version: 1", "version: 2") + "  exception_routing: { default: human_only }\n");
     const direct = await start();
@@ -291,6 +291,9 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     writeFileSync(specPath, spec.replace("version: 1", "version: 3") + "  exception_routing: { orchestrator_role: worker }\n");
     const preferred = await start();
     expect(runtime.exceptionReadiness(preferred.instance.instanceId)?.routes[0]).toMatchObject({ state: "unregistered", roleResolution: "preferred-target", destinationSession: "worker@rig" });
+    writeFileSync(specPath, spec.replace("version: 1", "version: 4") + "  exception_routing: { orchestrator_role: missing_role }\n");
+    const undeclared = await start();
+    expect(runtime.exceptionReadiness(undeclared.instance.instanceId)?.nextAction).toContain(`Declare the intended role, or correct ${specPath}#workflow.exception_routing.orchestrator_role; missing_role is not declared.`);
   });
 
 });

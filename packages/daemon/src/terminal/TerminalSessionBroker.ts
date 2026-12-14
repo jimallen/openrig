@@ -105,7 +105,7 @@ export type TerminalInputMessage =
 
 /** ANSI 1-based absolute cursor move (terminal coords are 1-based; tmux is 0-based). */
 export function cursorPositionEscape(x: number, y: number): string {
-  return `\x1b[${y + 1};${x + 1}H`;
+  return `\x1b[${String(y + 1)};${String(x + 1)}H`;
 }
 
 /**
@@ -130,7 +130,7 @@ export function screenSnapshotEscape(
     : rows;
 
   const paintedRows = visibleRows
-    .map((row, index) => `\x1b[${index + 1};1H${row}`)
+    .map((row, index) => `\x1b[${String(index + 1)};1H${row}`)
     .join("");
 
   return `\x1b[2J${paintedRows}${cursor ? cursorPositionEscape(cursor.x, cursor.y) : "\x1b[H"}`;

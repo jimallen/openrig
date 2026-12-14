@@ -547,12 +547,15 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       return { ok: true, resumeToken: forkSessionId, resumeType: "claude_id", appliedLaunch, ...withWarnings(launchWarnings) };
     }
 
-    const generatedSessionId = opts.resumeToken ? null : this.sessionIdFactory();
+    const launchChoice: { kind: "resume"; token: string } | { kind: "fresh"; id: string } = opts.resumeToken
+      ? { kind: "resume", token: opts.resumeToken }
+      : { kind: "fresh", id: this.sessionIdFactory() };
+    const generatedSessionId = launchChoice.kind === "fresh" ? launchChoice.id : null;
     const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
-      ...(opts.resumeToken ? ["--resume", opts.resumeToken] : ["--session-id", generatedSessionId!]), `--name=${opts.name}`],
-      managedEnv(opts.resumeToken ? claudeResumeLaunchEnv(opts.resumeToken) : undefined)) : opts.resumeToken
-      ? `${claudeResumeLaunchPrefix(opts.resumeToken)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --resume ${shellQuote(opts.resumeToken)} --name=${shellWord(opts.name)}`
-      : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --session-id ${generatedSessionId} --name=${shellWord(opts.name)}`;
+      ...(launchChoice.kind === "resume" ? ["--resume", launchChoice.token] : ["--session-id", launchChoice.id]), `--name=${opts.name}`],
+      managedEnv(launchChoice.kind === "resume" ? claudeResumeLaunchEnv(launchChoice.token) : undefined)) : launchChoice.kind === "resume"
+      ? `${claudeResumeLaunchPrefix(launchChoice.token)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --resume ${shellQuote(launchChoice.token)} --name=${shellWord(opts.name)}`
+      : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --session-id ${launchChoice.id} --name=${shellWord(opts.name)}`;
 
     const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
       : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment
@@ -594,7 +597,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const panes = await this.tmux.listPanes(binding.tmuxSession).catch(() => []);
     const activePane = panes.find((pane) => pane.active);
     if (activePane && activePane.width > 0 && activePane.width < MIN_CLAUDE_READY_COLUMNS) {
-      return { ready: false, code: "terminal_too_narrow", reason: `terminal too narrow (${activePane.width} columns): close or resize the viewer and retry` };
+      const width: unknown = activePane.width;
+      const description = typeof width === "number" ? `${String(width)} columns` : "width unavailable";
+      return { ready: false, code: "terminal_too_narrow", reason: `terminal too narrow (${description}): close or resize the viewer and retry` };
     }
 
     const paneCommand = await this.tmux.getPaneCommand(binding.tmuxSession);
@@ -793,7 +798,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
     // The shell might still run the staged command; timeout is not evidence of exit.
     const paneTail = paneTailQuote(finalContent);
-    return { ok: false, error: `Claude resume was not ready within ${timeoutMs / 1000} seconds`, ...(paneTail ? { paneTail } : {}) };
+    return { ok: false, error: `Claude resume was not ready within ${String(timeoutMs / 1000)} seconds`, ...(paneTail ? { paneTail } : {}) };
   }
 
   private projectEntry(entry: ProjectionEntry, cwd: string, managedBlockFile: ClaudeManagedBlockFile, warnings: string[], owner?: string): boolean {

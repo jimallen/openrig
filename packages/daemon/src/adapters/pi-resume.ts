@@ -231,10 +231,11 @@ export class PiResumeAdapter implements PiSeatResume {
       if (state?.launchId === launchId) {
         if (state.exited) {
           await this.tmux.capturePaneContent(tmuxSessionName, 40);
+          const code: unknown = state.exited.code;
           return {
             ok: false,
             code: "resume_failed",
-            message: `${this.label} resume failed: the runner exited (code ${state.exited.code ?? "unknown"})`,
+            message: `${this.label} resume failed: the runner exited (code ${typeof code === "number" ? String(code) : "unknown"})`,
             evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
           } as ResumeResult;
         }

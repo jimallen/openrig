@@ -28,7 +28,10 @@ export async function probeCodexDaemonSupport(runHelp: () => Promise<string>): P
   try {
     help = await runHelp();
   } catch (error) {
-    return { kind: "unknown", detail: `codex --help failed: ${String(error instanceof Error ? error.message : error).split("\n")[0]}` };
+    const message = String(error instanceof Error ? error.message : error);
+    const newline = message.indexOf("\n");
+    const firstLine = newline === -1 ? message : message.slice(0, newline);
+    return { kind: "unknown", detail: `codex --help failed: ${firstLine}` };
   }
   if (!CODEX_USAGE.test(help)) return { kind: "unknown", detail: "codex --help did not print Codex usage" };
   return NO_DAEMON_OPTION.test(help) ? { kind: "supported" } : { kind: "legacy" };

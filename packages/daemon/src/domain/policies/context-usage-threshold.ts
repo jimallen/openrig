@@ -86,7 +86,7 @@ export function makeContextUsageThresholdPolicy(source: ContextUsageConditionSou
       }
 
       const reason =
-        `${observedBytes} transcript bytes crossed the ${job.thresholdBytes}-byte threshold ` +
+        `${String(observedBytes)} transcript bytes crossed the ${String(job.thresholdBytes)}-byte threshold ` +
         `for occupant ${job.occupantGeneration}.`;
       return {
         action: "send",

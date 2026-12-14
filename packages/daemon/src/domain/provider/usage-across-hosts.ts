@@ -130,9 +130,15 @@ export function crossHostLinkKey(row: ProviderUsageAllowance, key: string, hostI
   return email ? `${key}\u0000email:${email}` : `${key}\u0000host:${hostId}`;
 }
 
-function idLabel(row: ProviderUsageAllowance): string {
+function idLabel(row: ProviderUsageAllowance): string | null {
   const id = row.identity as UsageAllowanceIdentity;
-  return `${id.accountId !== null ? `account ${id.accountId}` : `workspace ${id.workspaceId}`}, bucket ${id.limitId}`;
+  const limitId = id.limitId;
+  if (typeof limitId !== "string") return null;
+  const accountId = id.accountId;
+  if (typeof accountId === "string") return `account ${accountId}, bucket ${limitId}`;
+  if (accountId !== null) return null;
+  const workspaceId = id.workspaceId;
+  return typeof workspaceId === "string" ? `workspace ${workspaceId}, bucket ${limitId}` : null;
 }
 
 /** Fresh observations of one window from different hosts whose resets are more than the clock tolerance apart. */
@@ -150,7 +156,7 @@ function conflicts(observations: UsageObservation[]): string[] {
     if (new Set(seen.map((s) => s.hostId)).size < 2) continue;
     const times = seen.map((s) => s.ms);
     if (Math.max(...times) - Math.min(...times) <= USAGE_CLOCK_TOLERANCE_MS) continue;
-    notes.push(`window ${window}: the hosts report resets more than ${USAGE_CLOCK_TOLERANCE_MS / 1000} s apart (`
+    notes.push(`window ${window}: the hosts report resets more than ${String(USAGE_CLOCK_TOLERANCE_MS / 1000)} s apart (`
       + `${seen.map((s) => `${s.hostId} ${s.resetsAt}`).join("; ")}); every observation is kept and none is chosen`);
   }
   return notes;
@@ -189,7 +195,8 @@ export function groupUsageAcrossHosts(observations: UsageObservation[]): UsageAl
         const how = !email(g.observations[0]!.row)
           ? "; no login email was reported here"
           : others.some((o) => !email(o.row)) ? " under another login email or with none reported" : " under another login email";
-        notes.push(`the same Codex ${idLabel(g.observations[0]!.row)} is also observed on ${[...new Set(others.map((o) => o.hostId))].join(", ")}`
+        const label = idLabel(g.observations[0]!.row);
+        notes.push(`${label === null ? "The Codex allowance identity could not be read; an observation with the same grouping key" : `the same Codex ${label}`} is also observed on ${[...new Set(others.map((o) => o.hostId))].join(", ")}`
           + `${how}; the source can't tell one allowance from a workspace whose members have their own limits, so these `
           + "observations are not merged");
       }
@@ -365,7 +372,7 @@ export function boundAnswerDepth(value: unknown, depth = 0): unknown {
 /** A host's answer nested past USAGE_HOSTS_MAX_DEPTH. */
 export class AnswerTooDeep extends Error {
   constructor() {
-    super(`answer nested deeper than ${USAGE_HOSTS_MAX_DEPTH} levels`);
+    super(`answer nested deeper than ${String(USAGE_HOSTS_MAX_DEPTH)} levels`);
   }
 }
 
@@ -475,7 +482,7 @@ async function readHostContained(host: HostEntry, deps: UsageHostsDeps, now: () 
         hostId: host.id,
         status: "ok",
         usage: "unavailable",
-        usageReason: error instanceof AnswerTooDeep ? `this host's answer is nested deeper than ${USAGE_HOSTS_MAX_DEPTH} levels` : "this host's answer couldn't be read",
+        usageReason: error instanceof AnswerTooDeep ? `this host's answer is nested deeper than ${String(USAGE_HOSTS_MAX_DEPTH)} levels` : "this host's answer couldn't be read",
         readAt: now(),
       },
       rows: [],
@@ -514,9 +521,9 @@ export async function readUsageAcrossHosts(
     status: {
       hostId: host.id,
       status: "unreachable",
-      error: `not heard from within the view's ${deadlineMs / 1000} s`,
+      error: `not heard from within the view's ${String(deadlineMs / 1000)} s`,
       usage: "unavailable",
-      usageReason: `not heard from within the view's ${deadlineMs / 1000} s`,
+      usageReason: `not heard from within the view's ${String(deadlineMs / 1000)} s`,
       readAt: null,
     },
     rows: [],
@@ -614,7 +621,7 @@ export class UsageRefreshLegs {
       } catch (error) {
         // The thrown text isn't kept or shown: it can carry the host's own content.
         result = error instanceof AnswerTooDeep
-          ? { at: now(), outcome: "failed", reason: "too_deep", detail: `the host's answer is nested deeper than ${USAGE_HOSTS_MAX_DEPTH} levels` }
+          ? { at: now(), outcome: "failed", reason: "too_deep", detail: `the host's answer is nested deeper than ${String(USAGE_HOSTS_MAX_DEPTH)} levels` }
           : { at: now(), outcome: "failed", reason: "leg_failed", detail: "this leg's answer couldn't be read" };
       }
       const done: UsageRefreshLeg = { hostId, provider, ...result, coalesced: result.coalesced ?? false };

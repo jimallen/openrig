@@ -187,8 +187,8 @@ export type SessionIdentityAdmission =
  *  retired runtime, claimed or stored, nor impersonate one. OF-91: a claim naming another runtime than the seat's is refused whole. A post
  *  that names no runtime makes no claim and is admitted as the seat's runtime. */
 export function admitSessionIdentity(claimed: string | null, seatRuntime: string | null): SessionIdentityAdmission {
-  if (isRetiredRuntime(claimed)) return { admitted: false, refusal: "runtime_retired", retired: claimed! };
-  if (isRetiredRuntime(seatRuntime)) return { admitted: false, refusal: "runtime_retired", retired: seatRuntime! };
+  if (isRetiredRuntime(claimed)) return { admitted: false, refusal: "runtime_retired", retired: claimed };
+  if (isRetiredRuntime(seatRuntime)) return { admitted: false, refusal: "runtime_retired", retired: seatRuntime };
   if (claimed !== null && claimed !== seatRuntime) return { admitted: false, refusal: "runtime_mismatch" };
   return { admitted: true, runtime: seatRuntime };
 }

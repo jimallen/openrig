@@ -25,7 +25,7 @@ export class FileBootInstantStore implements BootInstantStore {
 
   async write(bootId: string, bootMs: number): Promise<void> {
     await fs.promises.mkdir(path.dirname(this.file), { recursive: true });
-    const staging = `${this.file}.${process.pid}.tmp`;
+    const staging = `${this.file}.${String(process.pid)}.tmp`;
     try {
       await fs.promises.writeFile(staging, JSON.stringify({ bootId, bootMs }), { mode: 0o600 });
       await fs.promises.rename(staging, this.file);

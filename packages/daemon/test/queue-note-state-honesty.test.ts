@@ -133,6 +133,16 @@ describe("S8a — a note is not a state write", () => {
     });
   });
 
+  it("refuses an explicit reopen with no audit note", async () => {
+    const qitemId = await createTerminal("handed-off");
+    const before = repo.transitionLog.listForQitem(qitemId).length;
+    const response = await update(qitemId, { state: "pending", reopen: true });
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: "reopen_note_required" });
+    expect(repo.getById(qitemId)?.state).toBe("handed-off");
+    expect(repo.transitionLog.listForQitem(qitemId)).toHaveLength(before);
+  });
+
   it("errors when a note cannot be written instead of reporting silent success", async () => {
     const response = await update("qitem-missing", { transitionNote: "must persist" });
     expect(response.status).toBe(404);

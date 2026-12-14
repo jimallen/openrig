@@ -181,7 +181,7 @@ export function renderFrozenSliceHtml(files: ReviewFiles, composed: ComposedSlic
 ${stampLine("proof-lock (done)", composed.delivered.lock)}
 
 <h2>Verify lineage</h2>
-<p>proven-at: <code>${esc(lineage.candidateSha ?? "unknown")}</code> · merged-at: <code>${esc(lineage.mergeSha ?? "UNMERGED")}</code> · main tip: <code>${esc(lineage.mainTip)}</code> · ${esc(lineage.freshness)}${lineage.staleBehind !== null ? ` (${lineage.staleBehind} behind)` : ""}</p>
+<p>proven-at: <code>${esc(lineage.candidateSha ?? "unknown")}</code> · merged-at: <code>${esc(lineage.mergeSha ?? "UNMERGED")}</code> · main tip: <code>${esc(lineage.mainTip)}</code> · ${esc(lineage.freshness)}${lineage.staleBehind !== null ? ` (${String(lineage.staleBehind)} behind)` : ""}</p>
 <p>${lineage.gateCells.map(verdictChip).join(" ")}</p>
 
 <h2>Intent</h2>

@@ -18,6 +18,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
+import type { SeatLifecyclePorts } from "../src/domain/seat-lifecycle-ports.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -38,6 +39,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
   let db: Database.Database;
   let rigRepo: RigRepository;
   let service: SeatLifecycleService;
+  let lifecycleSeats: SeatLifecyclePorts["seats"];
   let bus: EventBus;
   let root: string;
   let TRUST: PathJudgeIo;
@@ -79,8 +81,10 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
     bus = new EventBus(new SqliteRigEventLog(db));
-    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
-      mcpTrust: { exactDepthRoot: () => rigsRoot(), io: TRUST, specRoots: () => [join(root, "spec")] } }));
+    const deps = testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
+      mcpTrust: { exactDepthRoot: () => rigsRoot(), io: TRUST, specRoots: () => [join(root, "spec")] } });
+    lifecycleSeats = deps.store.ports.seats;
+    service = new SeatLifecycleService(deps);
     rigsRoot = testSharedDocsRigsRoot;
     mkdirSync(join(root, "spec"));
     chmodSync(join(root, "spec"), 0o755);
@@ -402,6 +406,26 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       writeSpec("", "codex");
       const result = await apply(s.ref, { yes: true, actor: "jim@host" });
       expect(result).toMatchObject({ ok: false, code: "apply_spec_runtime_mismatch" });
+      if (!result.ok) expect(result.message).toContain("this seat's node runs pi. Nothing was changed.");
+      expect(retainedOf(s.node.id).env).toEqual(NEW_ENV);
+      expect(events()).toEqual([]);
+    });
+
+    it("keeps a runtime mismatch refusal when an injected seat runtime becomes unavailable", async () => {
+      const s = seat("eztrack", { env: NEW_ENV });
+      writeSpec("", "codex");
+      const read = lifecycleSeats.launchDeclaration.bind(lifecycleSeats);
+      vi.spyOn(lifecycleSeats, "launchDeclaration").mockImplementation(id => {
+        const node = read(id);
+        if (node) {
+          let reads = 0;
+          Object.defineProperty(node, "runtime", { get: () => ++reads === 1 ? "pi" : null });
+        }
+        return node;
+      });
+      const result = await apply(s.ref, { yes: true, actor: "jim@host" });
+      expect(result).toMatchObject({ ok: false, code: "apply_spec_runtime_mismatch" });
+      expect(result.ok ? "" : result.message).toContain("this seat's node runtime is unavailable. Nothing was changed.");
       expect(retainedOf(s.node.id).env).toEqual(NEW_ENV);
       expect(events()).toEqual([]);
     });
@@ -607,8 +631,25 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     it("refuses a spec that declares the member with another runtime than the claude-code node's", async () => {
       writeSpec("", "pi");
       const s = claudeSeat("eztrack", { rc: true });
-      expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: false, code: "apply_spec_runtime_mismatch" });
+      expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({
+        ok: false, code: "apply_spec_runtime_mismatch",
+        message: `The spec ${specPath} declares verify.ops with runtime pi; this seat's node runs claude-code. Nothing was changed.`,
+      });
       expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false, chrome: false });
+    });
+
+    it("reports a missing node runtime without changing the seat", async () => {
+      writeSpec("", "pi");
+      const s = claudeSeat("eztrack", { rc: true });
+      db.prepare("UPDATE nodes SET runtime = NULL WHERE id = ?").run(s.node.id);
+      const before = changes();
+      expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({
+        ok: false, code: "apply_spec_unsupported_runtime",
+        message: `Seat "${s.ref}" runs unknown; env_passthrough, model_overrides and pi.link_operator_models apply to pi seats, remote_control, ask_in_modal, code_mode and chrome to claude-code seats; identity fields are supported for pi, claude-code, codex and agy seats.`,
+      });
+      expect(changes()).toBe(before);
+      expect(events()).toEqual([]);
+      expect(tmuxCalls).toEqual([]);
     });
 
     it("a Pi seat is not offered the Claude fields, nor a Claude seat the Pi ones", async () => {

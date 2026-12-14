@@ -46,7 +46,7 @@ export function simulatorNoticeBody(rigName: string, notice: SimulatorErasedNoti
     : "the seat that owned it was removed";
   const lines = notice.devices.map((d) => `- ${d.name} (${d.udid}), seat ${d.seat}, ${size(d.sizeBytes)}`);
   return [
-    `OpenRig erased ${notice.devices.length} iOS simulator${notice.devices.length === 1 ? "" : "s"} of rig ${rigName}: ${why}.`,
+    `OpenRig erased ${String(notice.devices.length)} iOS simulator${notice.devices.length === 1 ? "" : "s"} of rig ${rigName}: ${why}.`,
     ...lines,
     "An erased device boots slowly the next time (a first boot), which loads the Mac. Nothing is needed from you unless a seat was about to use one.",
   ].join("\n");
@@ -71,7 +71,7 @@ export function makeSimulatorErasedNotifier(deps: { topology: RigTopologyFacts; 
         body: simulatorNoticeBody(rigName, notice),
         priority: "routine",
         tags: ["simulator-erased", `rig:${rigName}`, `reason:${notice.reason}`],
-        summary: `${notice.devices.length} simulator${notice.devices.length === 1 ? "" : "s"} erased in ${rigName}`,
+        summary: `${String(notice.devices.length)} simulator${notice.devices.length === 1 ? "" : "s"} erased in ${rigName}`,
         nudge: false,
       });
     } catch (err) {

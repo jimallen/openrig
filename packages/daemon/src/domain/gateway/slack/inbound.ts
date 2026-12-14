@@ -181,23 +181,25 @@ export class InboundRouter {
     this.deps = deps;
   }
 
-  private summaryOf(ev: SlackEvent, transfer?: InboundFileResult | null, correlationQitemId?: QitemId): { summary: string; body: string } {
+  private summaryOf(ev: SlackEvent, sourceTimestamp: string, transfer?: InboundFileResult | null, correlationQitemId?: QitemId): { summary: string; body: string } {
     const text = String(ev.text ?? "");
-    const meta = `slack channel=${ev.channel} user=${ev.user} ts=${ev.ts}`;
+    const channel = ev.channel?.trim() ? ev.channel : "(unavailable)";
+    const user = ev.user?.trim() ? ev.user : "(unavailable)";
+    const meta = `slack channel=${channel} user=${user} ts=${sourceTimestamp}`;
     // OPR.0.5.6.2 — attachments ride the row BODY by LOCAL path (Slack owns
     // nothing; the media file is OUR copy). Failures are per-file and named:
     // the message always survives a failed transfer.
     const sections: string[] = [text];
     if (ev.recoveredAfterGap) {
-      const posted = new Date(Number(ev.ts) * 1000).toISOString();
-      sections.unshift(`Recovered after a gap (late delivery). Originally posted ${posted} (Slack ts ${ev.ts}).`);
+      const posted = new Date(Number(sourceTimestamp) * 1000).toISOString();
+      sections.unshift(`Recovered after a gap (late delivery). Originally posted ${posted} (Slack ts ${sourceTimestamp}).`);
     }
     if (transfer && (transfer.stored.length > 0 || transfer.failed.length > 0)) {
       const lines: string[] = [];
       if (transfer.stored.length > 0) {
         lines.push("Attachments (workspace-local copies):");
         for (const f of transfer.stored) {
-          lines.push(`- ${f.localPath} (${f.name}${f.mimetype ? `, ${f.mimetype}` : ""}, ${f.bytes} bytes)`);
+          lines.push(`- ${f.localPath} (${f.name}${f.mimetype ? `, ${f.mimetype}` : ""}, ${String(f.bytes)} bytes)`);
         }
       }
       for (const f of transfer.failed) {
@@ -246,7 +248,7 @@ export class InboundRouter {
     // transient failure, so it is NOT dead-lettered (retrying can't help until the human registers).
     const who = this.deps.resolveSender(ev.user ?? "");
     if (!who.admitted) {
-      this.deps.log?.(`inbound REFUSED — unregistered sender ${ev.user} (ts=${ts}): ${who.teaching}`);
+      this.deps.log?.(`inbound REFUSED — unregistered sender ${ev.user ?? "(unavailable)"} (ts=${ts}): ${who.teaching}`);
       return { landed: false, reason: "unregistered" };
     }
     this.inflight.add(eventId);
@@ -261,7 +263,7 @@ export class InboundRouter {
           stored: [],
           failed: fileMetas.map((f, i) => {
             const m = (f ?? {}) as { name?: string; id?: string };
-            return { name: String(m.name ?? m.id ?? `file-${i + 1}`), error };
+            return { name: String(m.name ?? m.id ?? `file-${String(i + 1)}`), error };
           }),
         });
         if (!this.deps.files) {
@@ -282,7 +284,7 @@ export class InboundRouter {
       if (!isCurrent()) return { landed: false, reason: "inactive" };
       // S10 — deterministic route (thread map) when wired; static destination otherwise.
       const route = this.deps.resolveRoute?.(ev) ?? { destination: this.deps.destination };
-      const { summary, body } = this.summaryOf(ev, transfer, route.correlationQitemId);
+      const { summary, body } = this.summaryOf(ev, ts, transfer, route.correlationQitemId);
       let qitemId: QitemId;
       try {
         qitemId = await this.deps.queue.createQitem({
@@ -338,7 +340,7 @@ export class InboundRouter {
     const r = await this.attemptLand(ev, isCurrent);
     if (!r.landed && (r.reason === "create_failed" || r.reason === "resolve_failed")) {
       this.deps.deadLetter.append(ev, attempts + 1);
-      this.deps.log?.(`dead-lettered ts=${ev.ts} (attempt ${attempts + 1})`);
+      this.deps.log?.(`dead-lettered ts=${ev.ts ?? "(unavailable)"} (attempt ${String(attempts + 1)})`);
     }
     const disposition = r.landed ? "accepted" : r.reason === "unregistered" ? "refused" : (r.reason === "dup" || r.reason === "inflight" || r.reason === "inactive" || r.reason === "source_timestamp_unavailable") ? "ignored" : "dead-lettered";
     return { landed: r.landed, qitemId: r.qitemId, disposition, reason: r.reason, correlationQitemId: r.correlationQitemId, replyResolution: r.replyResolution };
@@ -392,7 +394,7 @@ export class InboundRouter {
     };
     const who = this.deps.resolveSender(payload.user?.id ?? "");
     if (!who.admitted) {
-      this.deps.log?.(`click REFUSED — unregistered sender ${payload.user?.id}: ${who.teaching}`);
+      this.deps.log?.(`click REFUSED — unregistered sender ${payload.user?.id ?? "(unavailable)"}: ${who.teaching}`);
       if (live) await acknowledge(CLICK_REPLIES.unregistered);
       return { status: "refused", reason: "unregistered" };
     }
@@ -415,7 +417,7 @@ export class InboundRouter {
       this.deps.log?.(`answer recorded qitem=${qitemId} question=${picked.questionId}`);
       const [just] = formatHumanAnswers(recorded.questions.filter((q) => q.id === picked.questionId), recorded.answers);
       const waiting = unansweredQuestions(recorded.questions, recorded.answers).map((q) => q.question);
-      if (live) await acknowledge(escapeSlackText(redactSecrets(`Recorded: ${just}. Still to answer: ${waiting.join("; ")}`)));
+      if (live) await acknowledge(escapeSlackText(redactSecrets(`Recorded: ${just ?? "(answer unavailable)"}. Still to answer: ${waiting.join("; ")}`)));
       return { status: "accepted", reason: "answer-recorded" };
     }
     let resolution: "resolved" | "already-resolved" | "not-applicable" | undefined;
@@ -427,7 +429,7 @@ export class InboundRouter {
         priority: "routine",
         tags: [...route.tags ?? ["founder-slack", "inbound"], "human-answer"],
         inReplyTo: qitemId,
-        summary: `Founder via Slack: answered ${lines.length === 1 ? "1 question" : `${lines.length} questions`}`,
+        summary: `Founder via Slack: answered ${lines.length === 1 ? "1 question" : `${String(lines.length)} questions`}`,
         evidenceRef: `rig queue show ${qitemId}`,
         body: `${lines.join("\n")}\n\n---\nAnswers (question id → option id): ${JSON.stringify(recorded.answers)}\nIn reply to: ${qitemId} (its humanAnswers field holds the same)\nRouted by openrig slack-inbound (button click).`,
       });
@@ -463,7 +465,7 @@ export class InboundRouter {
     const r = await this.attemptReaction(ev);
     if (r.status !== "handler-failed") return r;
     this.deps.deadLetter.append(ev, attempts + 1);
-    this.deps.log?.(`dead-lettered reaction on ts=${ev.item?.ts} (attempt ${attempts + 1})`);
+    this.deps.log?.(`dead-lettered reaction on ts=${ev.item?.ts ?? "(unavailable)"} (attempt ${String(attempts + 1)})`);
     return { status: "dead-lettered", reason: r.reason };
   }
 
@@ -473,7 +475,7 @@ export class InboundRouter {
     if (this.inflight.has(eventId)) return { status: "ignored", reason: "inflight" };
     const who = this.deps.resolveSender(ev.user ?? "");
     if (!who.admitted) {
-      this.deps.log?.(`reaction REFUSED — unregistered sender ${ev.user}: ${who.teaching}`);
+      this.deps.log?.(`reaction REFUSED — unregistered sender ${ev.user ?? "(unavailable)"}: ${who.teaching}`);
       return { status: "refused", reason: "unregistered" };
     }
     let route: ReturnType<NonNullable<InboundDeps["resolveRoute"]>> | undefined;
@@ -481,14 +483,14 @@ export class InboundRouter {
       route = this.deps.resolveRoute?.({ type: "reaction_added", thread_ts: ev.item?.ts, channel: ev.item?.channel });
     } catch (e) {
       // The event is already acknowledged and Slack won't resend it: keep it for the retry pass.
-      this.deps.log?.(`reaction route lookup failed for ts=${ev.item?.ts}: ${(e as Error).message}`);
+      this.deps.log?.(`reaction route lookup failed for ts=${ev.item?.ts ?? "(unavailable)"}: ${(e as Error).message}`);
       return { status: "handler-failed", reason: "route_failed" };
     }
     // A mapped thread names its ask; the unrouted fallback names none.
     const askText = route?.tags?.find((tag) => tag.startsWith("reply-to:"))?.slice("reply-to:".length);
     const ask = route?.correlationQitemId ?? (askText === undefined ? undefined : mintQitemId(askText));
     if (!route || !ask) {
-      this.deps.log?.(`reaction ignored: ts=${ev.item?.ts} is not an ask's message`);
+      this.deps.log?.(`reaction ignored: ts=${ev.item?.ts ?? "(unavailable)"} is not an ask's message`);
       return { status: "ignored", reason: "not-an-ask" };
     }
     this.inflight.add(eventId);
@@ -500,15 +502,15 @@ export class InboundRouter {
         priority: "routine",
         tags: [...route.tags ?? ["founder-slack", "inbound"], "human-reaction"],
         inReplyTo: ask,
-        summary: `Founder via Slack: reacted :${ev.reaction}: to ${ask}`,
+        summary: `Founder via Slack: reacted :${ev.reaction ?? "(unavailable)"}: to ${ask}`,
         evidenceRef: `rig queue show ${ask}`,
         body: [
-          `${who.source} reacted :${ev.reaction}: to your ask ${ask} in Slack.`,
+          `${who.source} reacted :${ev.reaction ?? "(unavailable)"}: to your ask ${ask} in Slack.`,
           "",
           "A reaction doesn't answer or close the ask. Decide what it means: an answer, an acknowledgement, or neither.",
           "",
           "---",
-          `Source: slack channel=${ev.item?.channel} user=${ev.user} message_ts=${ev.item?.ts} event_ts=${ev.event_ts}`,
+          `Source: slack channel=${ev.item?.channel ?? "(unavailable)"} user=${ev.user ?? "(unavailable)"} message_ts=${ev.item?.ts ?? "(unavailable)"} event_ts=${ev.event_ts ?? "(unavailable)"}`,
           `In reply to: ${ask}`,
           "Routed by openrig slack-inbound (reaction).",
         ].join("\n"),
@@ -520,7 +522,7 @@ export class InboundRouter {
     } finally {
       this.inflight.delete(eventId);
     }
-    this.deps.log?.(`reaction :${ev.reaction}: on ${ask} -> ${route.destination}`);
+    this.deps.log?.(`reaction :${ev.reaction ?? "(unavailable)"}: on ${ask} -> ${route.destination}`);
     return { status: "accepted", reason: "reaction" };
   }
 
@@ -547,7 +549,7 @@ export class InboundRouter {
   private async retryDeadLetterPass(): Promise<{ retried: number; landed: number }> {
     const entries = this.deps.deadLetter.readAll();
     if (entries.length === 0) return this.retryActionDeadLetters();
-    this.deps.log?.(`retrying ${entries.length} dead-letter(s)`);
+    this.deps.log?.(`retrying ${String(entries.length)} dead-letter(s)`);
     const stillFailing: DeadLetterEntry<SlackEvent>[] = [];
     let landed = 0;
     const seen = this.deps.seen.load();
@@ -624,8 +626,9 @@ export async function handleEnvelope(
     // P28: name the branch that FIRED and the conversation it came from. Privacy rail — a channel
     // id and a branch LABEL only: never bodies, tokens, user ids, or text content/length.
     if (ev.type) {
+      const fileCount = Array.isArray(ev.files) ? `files=${String(ev.files.length)}` : ev.files == null ? "files=0" : "file count unavailable";
       log?.(
-        `ignored non-ingestible event type=${ev.type} subtype=${ev.subtype ?? "-"} files=${ev.files?.length ?? 0}` +
+        `ignored non-ingestible event type=${ev.type} subtype=${ev.subtype ?? "-"} ${fileCount}` +
           ` channel=${ev.channel ?? "-"} reason=${decision.reason}`,
       );
     }

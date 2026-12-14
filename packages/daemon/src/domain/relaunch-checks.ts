@@ -123,7 +123,7 @@ export function relaunchCheckSettingsFrom(value: unknown, at: string): { ok: tru
     if (!Array.isArray(names)) errors.push(`${path}.ignore_children: must be a list of process names`);
     else {
       names.forEach((name, i) => {
-        if (typeof name !== "string" || !CHILD_NAME.test(name)) errors.push(`${path}.ignore_children[${i}]: a process name (letters, digits, @ . _ + -; 1-64), not a path or a pattern`);
+        if (typeof name !== "string" || !CHILD_NAME.test(name)) errors.push(`${path}.ignore_children[${String(i)}]: a process name (letters, digits, @ . _ + -; 1-64), not a path or a pattern`);
       });
       ignoreChildren = names.filter((name): name is string => typeof name === "string");
     }
@@ -210,7 +210,7 @@ export function judgeLeases(read: () => SeatLeaseObservation[], despite: readonl
   const unsure = leases.filter((lease) => lease.liveness === "unknown");
   if (unsure.length > 0) {
     return { verdict: "unknown", stale,
-      cause: `whether ${unsure.map((l) => `${l.holder} (pid ${l.pid})`).join(", ")} still holds its lease cannot be told: the pid is in use, but its process's start time cannot be matched to the one recorded` };
+      cause: `whether ${unsure.map((l) => `${l.holder} (pid ${String(l.pid)})`).join(", ")} still holds its lease cannot be told: the pid is in use, but its process's start time cannot be matched to the one recorded` };
   }
   return { verdict: "clear", stale };
 }
@@ -348,10 +348,10 @@ export function blockingChecks(checks: RelaunchChecks): RelaunchCheckName[] {
 export function describeHeld(checks: RelaunchChecks, seat: string): string {
   const lines: string[] = [];
   if (checks.lease.verdict === "held" && !checks.lease.overridden) {
-    lines.push(`${seat} holds ${checks.lease.held.length === 1 ? "a lease" : "leases"}: ${checks.lease.held.map((l) => `${l.holder} (pid ${l.pid}${l.reason ? `, ${l.reason}` : ""})`).join(", ")}.`);
+    lines.push(`${seat} holds ${checks.lease.held.length === 1 ? "a lease" : "leases"}: ${checks.lease.held.map((l) => `${l.holder} (pid ${String(l.pid)}${l.reason ? `, ${l.reason}` : ""})`).join(", ")}.`);
   }
   if (checks.children.verdict === "held" && !checks.children.overridden) {
-    lines.push(`${seat}'s agent is still running: ${checks.children.held.map((p) => `${p.name} (pid ${p.pid})`).join(", ")}.`);
+    lines.push(`${seat}'s agent is still running: ${checks.children.held.map((p) => `${p.name} (pid ${String(p.pid)})`).join(", ")}.`);
   }
   return lines.join(" ");
 }
@@ -361,9 +361,9 @@ export function checkWarnings(checks: RelaunchChecks): string[] {
   const warnings: string[] = [];
   if (checks.lease.verdict === "unknown") warnings.push(`Relaunch check lease not run: ${checks.lease.cause}.`);
   if (checks.children.verdict === "unknown") warnings.push(`Relaunch check children not run: ${checks.children.cause}.`);
-  if (checks.lease.verdict === "held" && checks.lease.overridden) warnings.push(`Launched despite the seat's leases: ${checks.lease.held.map((l) => `${l.holder} (pid ${l.pid})`).join(", ")}.`);
-  if (checks.children.verdict === "held" && checks.children.overridden) warnings.push(`Launched despite processes under the seat's agent: ${checks.children.held.map((p) => `${p.name} (pid ${p.pid})`).join(", ")}; they keep running.`);
-  if (checks.lease.verdict !== "unknown" && checks.lease.stale.length > 0) warnings.push(`Stale leases ignored (their holder process is gone): ${checks.lease.stale.map((l) => `${l.holder} (pid ${l.pid})`).join(", ")}.`);
+  if (checks.lease.verdict === "held" && checks.lease.overridden) warnings.push(`Launched despite the seat's leases: ${checks.lease.held.map((l) => `${l.holder} (pid ${String(l.pid)})`).join(", ")}.`);
+  if (checks.children.verdict === "held" && checks.children.overridden) warnings.push(`Launched despite processes under the seat's agent: ${checks.children.held.map((p) => `${p.name} (pid ${String(p.pid)})`).join(", ")}; they keep running.`);
+  if (checks.lease.verdict !== "unknown" && checks.lease.stale.length > 0) warnings.push(`Stale leases ignored (their holder process is gone): ${checks.lease.stale.map((l) => `${l.holder} (pid ${String(l.pid)})`).join(", ")}.`);
   return warnings;
 }
 

@@ -79,7 +79,7 @@ export function resolveRebuildArtifacts(
   if (files.length === 0) {
     return {
       ok: false,
-      error: `rebuild: none of the ${spec.ref.value.length} declared artifact path${spec.ref.value.length === 1 ? "" : "s"} resolved to an existing file. Verify the paths in session_source.ref.value (declared in trust-precedence order; highest-trust first).`,
+      error: `rebuild: none of the ${String(spec.ref.value.length)} declared artifact path${spec.ref.value.length === 1 ? "" : "s"} resolved to an existing file. Verify the paths in session_source.ref.value (declared in trust-precedence order; highest-trust first).`,
       gaps,
     };
   }

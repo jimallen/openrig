@@ -287,7 +287,7 @@ export function startTailnetListenerWatch(input: {
         input.onListening(host);
         clearInterval(timer);
       } else {
-        console.error(`[bind] the tailnet listener on ${host} did not open; trying again in ${intervalMs / 1000} s`);
+        console.error(`[bind] the tailnet listener on ${host} did not open; trying again in ${String(intervalMs / 1000)} s`);
       }
     }).finally(() => { opening = false; }));
   }, intervalMs);
@@ -343,9 +343,12 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   // workspaces-o9o.36: the instance, and a transcripts root configured outside it, are private to their owner.
   // A home that is the user's home or above it was refused above; here, say when privacy could not be kept, and
   // never block start for it.
-  const transcriptsPrivacy = transcriptsRoot ? securePrivateRoot(transcriptsRoot, instancePrivacy) : undefined;
-  if (transcriptsPrivacy?.status === "refused") {
-    console.error(`[instance-privacy] transcripts path ${transcriptsRoot} is the user's home or above it; its modes were left alone`);
+  let transcriptsPrivacy: ReturnType<typeof securePrivateRoot> | undefined;
+  if (transcriptsRoot) {
+    transcriptsPrivacy = securePrivateRoot(transcriptsRoot, instancePrivacy);
+    if (transcriptsPrivacy.status === "refused") {
+      console.error(`[instance-privacy] transcripts path ${transcriptsRoot} is the user's home or above it; its modes were left alone`);
+    }
   }
   for (const failure of [...(initialization.privacy?.failures ?? []), ...(transcriptsPrivacy?.failures ?? [])]) {
     console.error(`[instance-privacy] could not remove group/other access from ${failure.path}: ${failure.error}`);
@@ -441,7 +444,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         process.exit(1);
       }
       logStartupPhase("listener ready");
-      console.log(`OpenRig daemon listening on http://${host}:${info.port}`);
+      console.log(`OpenRig daemon listening on http://${host}:${String(info.port)}`);
       if (!monitorsStarted) {
         monitorsStarted = true;
         contextMonitor.start();
@@ -516,7 +519,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   // workspaces-annq: a default bind with no tailnet address at start listens on loopback only. Say so, and open the tailnet listener
   // when the address appears (the host's own wait for Tailscale gives up after a bound, and nothing rebound before this).
   if (currentBindPlan.tailnet === "waiting") {
-    console.error(`[bind] ${WAITING_FOR_TAILNET_REASON} Re-checking every ${TAILNET_RECHECK_INTERVAL_MS / 1000} s.`);
+    console.error(`[bind] ${WAITING_FOR_TAILNET_REASON} Re-checking every ${String(TAILNET_RECHECK_INTERVAL_MS / 1000)} s.`);
   }
   const tailnetWatch = startTailnetListenerWatch({
     plan: () => currentBindPlan,

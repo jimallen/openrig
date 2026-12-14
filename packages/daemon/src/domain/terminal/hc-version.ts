@@ -19,7 +19,7 @@ export const HC_TESTED_VERSIONS = ["0.1.16", "0.1.17", "0.1.18", "0.1.22"] as co
 export const HC_TESTED_VERSION: (typeof HC_TESTED_VERSIONS)[number] = HC_TESTED_VERSIONS[HC_TESTED_VERSIONS.length - 1]!;
 
 /** The tested set as prose for messages: "0.1.16, 0.1.17, 0.1.18 and 0.1.22". */
-const TESTED_SET_TEXT = `${HC_TESTED_VERSIONS.slice(0, -1).join(", ")} and ${HC_TESTED_VERSIONS[HC_TESTED_VERSIONS.length - 1]}`;
+const TESTED_SET_TEXT = `${HC_TESTED_VERSIONS.slice(0, -1).join(", ")} and ${HC_TESTED_VERSION}`;
 
 /** The oldest release of the tested minor line that is accepted (0.1.15 is the version the spikes and most of the suite were
  *  written on). Anything below it, in the same minor, is refused. */
@@ -54,7 +54,7 @@ export function judgeHcVersion(version: string): HcVersionJudgement {
   }
   const [major, minor, patch] = parts;
   if (major !== TESTED[0] || minor !== TESTED[1]) {
-    return { verdict: "refused", version, reason: `hc ${version} is not on the ${TESTED[0]}.${TESTED[1]} line this build is tested on (hc ${TESTED_SET_TEXT}); a new major or minor can change the protocol` };
+    return { verdict: "refused", version, reason: `hc ${version} is not on the ${String(TESTED[0])}.${String(TESTED[1])} line this build is tested on (hc ${TESTED_SET_TEXT}); a new major or minor can change the protocol` };
   }
   if (patch < FLOOR[2]) {
     return { verdict: "refused", version, reason: `hc ${version} is older than the oldest accepted release, hc ${HC_OLDEST_ACCEPTED_VERSION} (this build is tested on hc ${TESTED_SET_TEXT})` };

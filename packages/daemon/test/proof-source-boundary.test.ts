@@ -93,13 +93,23 @@ function legacyRoot() {
   return missions;
 }
 
+it("names an unavailable first path in malformed sparse watch evidence", () => {
+  const missions = legacyRoot();
+  const { bus } = realBus();
+  const missing: string[] = [];
+  missing.length = 1;
+  const instance = watchProofSources(missions, vi.fn(), bus, { watcher: evidenceWatcher({ current: missing }).port, log: vi.fn() });
+  expect(instance.observation().cause).toMatch(/no live watch on 1 of the watched path\(s\) .*first: \(unavailable\)$/);
+  instance.close();
+});
+
 it("o9o.38: a gap in the evidence at arming is unavailable with its cause, logged and pushed once", () => {
   const missions = legacyRoot();
   const gaps = { current: ["/w/a", "/w/b"] as string[] | null };
   const { bus, pushed } = realBus(); const invalidate = vi.fn(); const log = vi.fn();
   const instance = watchProofSources(missions, invalidate, bus, { watcher: evidenceWatcher(gaps).port, log });
   const obs = instance.observation();
-  expect(obs.cause).toMatch(/no live watch on 2 of the watched path\(s\) .*first: \/w\/a$/);
+  expect(obs.cause).toBe(`no live watch on 2 of the watched path(s) under ${path.dirname(missions)} (inotify watch limit reached?); first: /w/a`);
   expect(obs).toEqual({ state: "unavailable", revision: "unavailable", cause: obs.cause });
   expect(pushed()).toEqual(["unavailable"]);
   expect(invalidate).toHaveBeenCalledOnce();

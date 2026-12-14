@@ -32,10 +32,10 @@ export function restoreHeldSeatNotice(rigName: string, snapshotId: string, attem
   if (held.length === 0) return null;
   const seats = held.map((node) => node.logicalId as string);
   return {
-    itemId: `restore-held-${snapshotId}-a${attemptId}`,
-    summary: `restore of ${rigName} left ${held.length} seat${held.length === 1 ? "" : "s"} not running: ${seats.join(", ")}`,
+    itemId: `restore-held-${snapshotId}-a${String(attemptId)}`,
+    summary: `restore of ${rigName} left ${String(held.length)} seat${held.length === 1 ? "" : "s"} not running: ${seats.join(", ")}`,
     body: [
-      `The restore of rig ${rigName} (snapshot ${snapshotId}, attempt ${attemptId}) finished ${result.rigResult}. ${held.length} of ${result.nodes.length} seat${result.nodes.length === 1 ? "" : "s"} did not come back:`,
+      `The restore of rig ${rigName} (snapshot ${snapshotId}, attempt ${String(attemptId)}) finished ${result.rigResult}. ${String(held.length)} of ${String(result.nodes.length)} seat${result.nodes.length === 1 ? "" : "s"} did not come back:`,
       ...held.map(lineFor),
       "",
       "This notice is filed by the daemon because a restore's own output can be dropped by the tool that started it.",

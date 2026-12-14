@@ -51,9 +51,9 @@ export class SeatQuestionHealthSource implements HealthObservationSource {
     const confirmed = taken.filter((t) => t.state === "confirmed_auto");
     const sent = taken.filter((t) => t.state === "answered_auto" && t.logged && t.noted);
     const withheld = taken.filter((t) => t.state === "answered_auto" && !(t.logged && t.noted));
-    if (confirmed.length > 0) rows.push(notice(`${confirmed.length} unanswered question(s) took their (Recommended) answer in the last 24 h (${names(confirmed)}). Each is on a queue item to human@kernel.`));
-    if (sent.length > 0) rows.push(notice(`${sent.length} answer(s) were sent and the seat has not yet reported them landed (${names(sent)}). Each is on a queue item to human@kernel.`));
-    if (withheld.length > 0) rows.push(notice(`${withheld.length} answer(s) are withheld, because the event or the note to human@kernel could not be written yet (${names(withheld)}); the question stays open for the human and the hook is retrying.`));
+    if (confirmed.length > 0) rows.push(notice(`${String(confirmed.length)} unanswered question(s) took their (Recommended) answer in the last 24 h (${names(confirmed)}). Each is on a queue item to human@kernel.`));
+    if (sent.length > 0) rows.push(notice(`${String(sent.length)} answer(s) were sent and the seat has not yet reported them landed (${names(sent)}). Each is on a queue item to human@kernel.`));
+    if (withheld.length > 0) rows.push(notice(`${String(withheld.length)} answer(s) are withheld, because the event or the note to human@kernel could not be written yet (${names(withheld)}); the question stays open for the human and the hook is retrying.`));
     return rows;
   }
 }

@@ -158,6 +158,8 @@ describe("a wake on a seat the pump serves", () => {
   const noticeAgeMinutes = (CAP * INTERVAL_S) / 60;
 
   it("uses injected item state for both obligation families and candidates for settlement", () => {
+    expect(repo["whyWakeNotWanted"]("wake-intent-any", null)).toBe("queue item (none) is gone");
+    expect(repo["whyWakeNotWanted"]("wake-intent-any", "")).toBe("queue item  is gone");
     const state = vi.spyOn(repo["items"], "wakeItemStateOf").mockReturnValue("done");
     expect(repo["whyWakeNotWanted"]("wake-intent-any", "q1")).toContain("is done");
     const obligations = new MessageObligations(); repo.attachMessagePump(pumpHandOff, obligations, () => new OutboxHandler(db));
@@ -231,6 +233,7 @@ describe("a wake on a seat the pump serves", () => {
       age(qitemId, noticeAgeMinutes);
       await ladder();
       expect(escalations()).toHaveLength(1);
+      expect(repo.getById(mintQitemId(escalations()[0]!.qitem_id))?.body).toContain(`wake not received after ${String(noticeAgeMinutes)} min; OpenRig keeps trying`);
     });
 
     it("the ladder adds no attempt: no retry marker, no second row, however many ticks", async () => {
@@ -271,6 +274,7 @@ describe("a wake on a seat the pump serves", () => {
       age(qitemId, INTERVAL_S / 60 + 1);  // the ladder's own spacing still applies to the act
       await ladder();
       expect(escalations()).toHaveLength(1);
+      expect(repo.getById(mintQitemId(escalations()[0]!.qitem_id))?.body).toContain("wake ended undelivered: delivery failed");
       expect(rowsFor(qitemId).map((r) => r.outbox_id)).toEqual([wakeId]);
       expect(notes(qitemId).filter((n) => n.startsWith(LADDER_ATTEMPT_PREFIX))).toEqual([]);
     });

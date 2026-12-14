@@ -175,7 +175,7 @@ export class UnrepresentedSeatPromptNotifier {
           summary: prompt.summary,
           tags: [...prompt.tags],
         });
-        this.log(`[unrepresented-seat] told ${prompt.chiefOfStaff} that ${prompt.seat} has had no open task for ${prompt.minutes} min (since ${prompt.since})`);
+        this.log(`[unrepresented-seat] told ${prompt.chiefOfStaff} that ${prompt.seat} has had no open task for ${String(prompt.minutes)} min (since ${prompt.since})`);
       },
     };
   }

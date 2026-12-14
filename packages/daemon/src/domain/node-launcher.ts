@@ -254,7 +254,7 @@ export class NodeLauncher {
     if (!node) return { ok: false, code: "node_not_found", message: `Node ${id} not found in rig` };
     const logicalId = node.logicalId;
 
-    if (isRetiredRuntime(node.runtime)) {
+    if (node.runtime !== null && isRetiredRuntime(node.runtime)) {
       return { ok: false, code: "unsupported_runtime", message: `Unsupported runtime '${node.runtime}' for ${logicalId}.` };
     }
 

@@ -13,11 +13,22 @@ import { Hono } from "hono";
 import { remoteUpLeaf } from "../src/domain/topology/remote-up-leaf.js";
 import { hostReadThrough } from "../src/middleware/host-read-through.js";
 import { remoteJsonRequest as realRemoteJsonRequest, remoteRawRequest as realRemoteRawRequest, contextRemoteDaemonClient, HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import type { RemoteJsonFailure, RemoteRawResult } from "../src/adapters/remote-daemon-http.js";
 import { validateHostRegistry, resolveHost } from "../src/domain/hosts/hosts-registry-reader.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { LOCAL_HOST_ID, hostsCovered } from "../src/domain/hosts/fanout-contract.js";
 import type { AggregatedPayload } from "../src/domain/hosts/fanout-contract.js";
 import type { HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
+
+it("types body timeouts and HTTP refusals as carrying a status", () => {
+  const jsonBodyMissing: { ok: false; kind: "timeout"; phase: "body"; detail: string } extends RemoteJsonFailure ? false : true = true;
+  const rawBodyMissing: { ok: false; kind: "timeout"; phase: "body"; detail: string } extends RemoteRawResult ? false : true = true;
+  const httpMissing: { ok: false; kind: "http"; detail: string } extends RemoteJsonFailure ? false : true = true;
+  const requestWithoutStatus: { ok: false; kind: "timeout"; phase: "request"; detail: string } extends RemoteJsonFailure ? true : false = true;
+  const unphasedWithoutStatus: { ok: false; kind: "timeout"; detail: string } extends RemoteRawResult ? true : false = true;
+  const networkWithoutStatus: { ok: false; kind: "network"; detail: string } extends RemoteJsonFailure ? true : false = true;
+  expect([jsonBodyMissing, rawBodyMissing, httpMissing, requestWithoutStatus, unphasedWithoutStatus, networkWithoutStatus]).toEqual([true, true, true, true, true, true]);
+});
 
 const remoteJsonRequest: typeof realRemoteJsonRequest = (host, path, opts) =>
   realRemoteJsonRequest(host, path, opts.fetchImpl ? { ...opts, protection: fakeCredentialProtection } : opts);
@@ -40,6 +51,16 @@ function fetchStub(status: number, payload?: unknown, capture?: { url?: string; 
 }
 
 describe("typed remote-host capabilities", () => {
+  it.each([
+    ["read-attention", "read timed out: response headers arrived (HTTP 503) but the body never completed"],
+    ["read-composed-rig", "fleet read budget exhausted: response headers arrived (HTTP 503) but the body never completed"],
+    ["read-provider-status", "read timed out: response headers arrived (HTTP 503) but the body never completed"],
+    ["read-provider-settings", "read timed out: response headers arrived (HTTP 503) but the body never completed"],
+  ] as const)("keeps the %s body-timeout diagnostic", async (kind, diagnostic) => {
+    const fetchImpl: typeof fetch = () => Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 503 }));
+    const client = new HttpRemoteDaemonClient({ fetchImpl, protection: fakeCredentialProtection });
+    expect(await client.exchange(HOST, { kind, deadlineMs: 20 })).toEqual({ ok: false, kind: "timeout", diagnostic });
+  });
   it("returns one opaque diagnostic with typed failure reasons and no wire phase or duplicate text slots", async () => {
     const refused = await new HttpRemoteDaemonClient({ fetchImpl: fetchStub(403, { error: "denied" }), protection: fakeCredentialProtection })
       .exchange(HOST, { kind: "launch-rig", launch: { sourceRef: "r" }, deadlineMs: 1_000 });
@@ -198,14 +219,16 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
     const stalled = (() =>
       Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 500, headers: { "Content-Type": "application/json" } }))) as typeof fetch;
     const res = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 20, fetchImpl: stalled });
-    expect(res).toMatchObject({ ok: false, kind: "timeout", phase: "body", status: 500 });
+    expect(res).toEqual({ ok: false, kind: "timeout", phase: "body", status: 500, detail: "" });
+    const raw = await remoteRawRequest(HOST, "/api/x", { timeoutMs: 20, fetchImpl: stalled });
+    expect(raw).toEqual({ ok: false, kind: "timeout", phase: "body", status: 500, detail: "" });
   });
 
   it("non-2xx with a JSON error body → kind=http with the remote text; non-JSON body → empty detail (status is the honest fact)", async () => {
     const withText = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 1000, fetchImpl: fetchStub(409, { error: "conflict!" }) });
     expect(withText).toMatchObject({ ok: false, kind: "http", status: 409, detail: "conflict!" });
     const nonJson = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 1000, fetchImpl: fetchStub(500) });
-    expect(nonJson).toMatchObject({ ok: false, kind: "http", status: 500, detail: "" });
+    expect(nonJson).toEqual({ ok: false, kind: "http", status: 500, detail: "" });
   });
 
   it("network failure → kind=network with the error message", async () => {

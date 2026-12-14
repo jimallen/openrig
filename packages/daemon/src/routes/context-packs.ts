@@ -478,7 +478,7 @@ export function contextPacksRoutes(): Hono {
         ? composeNamedProfile({ ...composeInput, profile: selectedProfile, contextAtoms })
         : composeProfile(composeInput);
       // The composer skips only an absent seat recap (post-compaction), so one warning covers it.
-      if (profile.skipped) warnings.push(`no seat recap for ${seat}@${rig}; read your newest restore map`);
+      if (profile.skipped && seatContext.kind === "granted") warnings.push(`no seat recap for ${seatContext.seat}@${seatContext.rig}; read your newest restore map`);
       const pieces = profile.pieces.map((p) => {
         const record = readsByRef.get(parseAddress(p.address).ref);
         // Per-piece sha256: the Test-A door compares the profile's selected

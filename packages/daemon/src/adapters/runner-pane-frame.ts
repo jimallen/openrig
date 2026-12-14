@@ -166,7 +166,7 @@ export function reflowedRows(text: string, columns: number): number {
   return rows;
 }
 
-const CUP = (row: number, column: number) => `\u001b[${row};${column}H`;
+const CUP = (row: number, column: number) => `\u001b[${String(row)};${String(column)}H`;
 
 export class PaneFrame {
   private readonly stdout: FrameStream;
@@ -243,7 +243,7 @@ export class PaneFrame {
     return { rows: this.stdout.rows ?? this.geometry.rows, columns: this.stdout.columns ?? this.geometry.columns };
   }
 
-  private regionSequence(rows: number): string { return `\u001b[1;${rows - 2}r`; }
+  private regionSequence(rows: number): string { return `\u001b[1;${String(rows - 2)}r`; }
 
   /** The pane changed size. The core has already reflowed the old frame; see the header. */
   private resize(): void {

@@ -108,7 +108,7 @@ export class HerdrAppProvider implements TerminalProvider {
     for (let index = 0; index < view.pages.length; index++) {
       const page = view.pages[index]!;
       // A named view (the default kernel view) names its tabs for what they show: "dashboard · operator". Others: "view", "view 2".
-      const tabName = view.spaceLabel ? page.map((pane) => pane.label).join(" · ") : view.pages.length === 1 ? "view" : `view ${index + 1}`;
+      const tabName = view.spaceLabel ? page.map((pane) => pane.label).join(" · ") : view.pages.length === 1 ? "view" : `view ${String(index + 1)}`;
       const made = await this.makeTab(page, space, base, tabName, degraded, opened);
       if (made) {
         space = made.space;

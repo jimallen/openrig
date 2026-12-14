@@ -424,7 +424,7 @@ export class RigRepository {
       const refusal = piEnvPassthroughRefusal(name);
       if (refusal) throw new Error(`env_passthrough ${name} ${refusal}`);
     }
-    if (fields.envPassthrough.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names`);
+    if (fields.envPassthrough.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`env_passthrough: at most ${String(PI_ENV_PASSTHROUGH_MAX)} names`);
     const overrides = fields.modelOverrides === undefined ? null : normalizePiModelOverrides(fields.modelOverrides);
     if (fields.modelOverrides !== undefined && !overrides) throw new Error(`model_overrides is not valid: ${piModelOverridesErrors(fields.modelOverrides).join("; ")}`);
     const piSkills = fields.piSkills === undefined ? null : normalizePiSkills(fields.piSkills);
@@ -439,7 +439,7 @@ export class RigRepository {
    */
   setNodeEnvPassthrough(nodeId: NodeId, envPassthrough: readonly string[]): boolean {
     if (!this.records.canStore("envPassthrough")) throw new Error("nodes.env_passthrough is missing; env_passthrough cannot be stored");
-    if (envPassthrough.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names`);
+    if (envPassthrough.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`env_passthrough: at most ${String(PI_ENV_PASSTHROUGH_MAX)} names`);
     const seen: Set<string> = new Set();
     for (const name of envPassthrough) {
       const refusal = piEnvPassthroughRefusal(name);

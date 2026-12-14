@@ -80,7 +80,7 @@ export class DefaultOccupantInvalidator implements OccupantInvalidator {
     const stopped = this.deps.watchdog?.dropArmedByRegisteringGeneration(retiringGeneration, keepJobIds) ?? 0;
     if (stopped > 0) {
       log(
-        `[occupant-invalidator] Class-B: stopped ${stopped} armed watchdog job(s) registered by retired ` +
+        `[occupant-invalidator] Class-B: stopped ${String(stopped)} armed watchdog job(s) registered by retired ` +
           `generation ${retiringGeneration} (seat "${retiringSessionName}") — successor re-arms its own.`,
       );
     }
@@ -91,7 +91,7 @@ export class DefaultOccupantInvalidator implements OccupantInvalidator {
     const released = this.deps.queue?.releaseClaimsByGeneration(retiringGeneration) ?? 0;
     if (released > 0) {
       log(
-        `[occupant-invalidator] Class-B: released ${released} in-progress queue item(s) claimed by retired ` +
+        `[occupant-invalidator] Class-B: released ${String(released)} in-progress queue item(s) claimed by retired ` +
           `generation ${retiringGeneration} (seat "${retiringSessionName}") back to pending — successor re-claims.`,
       );
     }

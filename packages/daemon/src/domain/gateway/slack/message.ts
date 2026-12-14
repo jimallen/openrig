@@ -85,7 +85,7 @@ export interface SeatAttribution {
 export function attributionFromSession(sourceSession: string | null | undefined): SeatAttribution | undefined {
   if (!sourceSession) return undefined;
   const parts = sourceSession.split("@");
-  if (parts.length >= 2) {
+  if (parts.length >= 2 && parts[0] !== undefined && parts[1] !== undefined) {
     const a: SeatAttribution = { seat: `${parts[0]}@${parts[1]}`, rig: parts[1], session: sourceSession };
     if (parts.length >= 3) a.host = parts.slice(2).join("@");
     return a;
@@ -278,7 +278,7 @@ export function splitForSlack(text: string, budgetFor: (index: number) => number
       pieces.push(rest);
       break;
     }
-    if (end === 0) throw new HumanMessageShapeError(`Message part ${pieces.length + 1} has no room for brief text. Shorten the subject.`);
+    if (end === 0) throw new HumanMessageShapeError(`Message part ${String(pieces.length + 1)} has no room for brief text. Shorten the subject.`);
     const room = rest.slice(0, end);
     const boundaries = [room.lastIndexOf("\n\n") + 2, room.lastIndexOf("\n") + 1, room.lastIndexOf(" ") + 1];
     const cut = boundaries.find((at) => at > end / 2) ?? end;
@@ -292,7 +292,7 @@ function bounded(text: string, max: number, field: string): string {
   // Count the escaped wire string in UTF-16 units, conservatively. Never slice
   // an entity or surrogate pair; reject the whole request before any post.
   if (text.length > max) {
-    throw new HumanMessageShapeError(`${field} is ${text.length} units after escaping (maximum ${max}). Shorten the human brief; put only supplemental context in --human-detail-file. Keep the action and options in the primary body.`);
+    throw new HumanMessageShapeError(`${field} is ${String(text.length)} units after escaping (maximum ${String(max)}). Shorten the human brief; put only supplemental context in --human-detail-file. Keep the action and options in the primary body.`);
   }
   return text;
 }

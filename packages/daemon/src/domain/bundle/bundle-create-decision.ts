@@ -29,7 +29,7 @@ export type BundleCreateRefusal =
   | { readonly kind: "source-identity-invalid" }
   | { readonly kind: "required-fields-missing" }
   | { readonly kind: "spec-invalid"; readonly format: RigSpecFormat; readonly errors: readonly string[] }
-  | { readonly kind: "spec-drifts-from-live"; readonly drift: ConformanceResult }
+  | { readonly kind: "spec-drifts-from-live"; readonly drift: Extract<ConformanceResult, { conforms: false }> }
   | { readonly kind: "legacy-cannot-carry-context-pack" }
   | { readonly kind: "legacy-cannot-carry-project" }
   | { readonly kind: "packages-uncovered"; readonly missing: readonly string[] }

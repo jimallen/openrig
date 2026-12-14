@@ -111,7 +111,7 @@ export function parseSystemWorldManifest(text: string, sourcePath = "System Worl
   if (!Array.isArray(raw["context"]) || raw["context"].length === 0) {
     throw new Error(`${sourcePath} context must be a non-empty ordered list`);
   }
-  const context = raw["context"].map((entry, index) => parseContextSelection(entry, `${sourcePath} context[${index}]`));
+  const context = raw["context"].map((entry, index) => parseContextSelection(entry, `${sourcePath} context[${String(index)}]`));
   const rawSkills = raw["skills"];
   if (!Array.isArray(rawSkills)) {
     throw new Error(`${sourcePath} skills must be a list of bounded skill identities`);

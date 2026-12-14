@@ -34,7 +34,7 @@ export function selectProofTarget<Owner extends { slicesRoot: string }>(
     if (facts.scopeExists(literalRoot, rawScope!) || !facts.catalogued(qualified[1]!)) qualified = null;
   }
   const id = qualified?.[1] ?? project;
-  if (qualified && project !== undefined && project !== qualified[1]) throw new JudgmentError("project_conflict", `Scope names project ${qualified[1]} but --project names ${project}; select one project`);
+  if (qualified && qualified[1] !== undefined && project !== undefined && project !== qualified[1]) throw new JudgmentError("project_conflict", `Scope names project ${qualified[1]} but --project names ${project}; select one project`);
   const scope = qualified ? qualified[2]! : rawScope;
   if (id === undefined) {
     const owner = facts.workspaceOwner();

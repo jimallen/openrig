@@ -1248,6 +1248,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       expect(caseA.out.report.top5Rss.map((r) => r.pid)).toEqual([8001, 130]);
       expect(caseA.out.report.top5Rss[0]!.owner).toMatchObject({ rigName: "eztrack", seat: "build-impl2@eztrack" });
       expect(caseA.signaled).toEqual(["8001:SIGTERM"]);
+      expect(caseA.logs.some((line) => line.includes("skipped="))).toBe(false);
     }
 
     // Case B (partial table with 1 genuinely unparseable row): observation/attribution/alerts STILL work,

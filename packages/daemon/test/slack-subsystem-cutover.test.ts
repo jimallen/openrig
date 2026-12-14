@@ -332,6 +332,21 @@ describe("P28 — ignore-path telemetry discriminates the rejection branch (unch
     return lines.join("\n");
   }
 
+  it("logs a valid attachment count without rendering a malformed length", async () => {
+    const base = { type: "message", bot_id: "B1", channel: "C1" };
+    expect(await logFor({ ...base, files: [{}, {}] }))
+      .toBe("ignored non-ingestible event type=message subtype=- files=2 channel=C1 reason=bot_id");
+    expect(await logFor(base)).toBe("ignored non-ingestible event type=message subtype=- files=0 channel=C1 reason=bot_id");
+    const lines: string[] = [];
+    let acked = 0;
+    const event: Record<string, unknown> = { ...base, files: { length: "private-content" } };
+    const result = await handleEnvelope({ envelope_id: "e", type: "events_api", payload: { event } },
+      () => { acked++; }, mkRouterStub(), (m) => lines.push(m));
+    expect(acked).toBe(1);
+    expect(result).toEqual({ status: "ignored", reason: "bot_id" });
+    expect(lines).toEqual(["ignored non-ingestible event type=message subtype=- file count unavailable channel=C1 reason=bot_id"]);
+  });
+
   it("names the CHANNEL and the bot_id branch", async () => {
     const out = await logFor({ type: "message", bot_id: "B1", user: "U1", text: "x", channel: "C090L0VFB0U" });
     expect(out).toContain("channel=C090L0VFB0U");

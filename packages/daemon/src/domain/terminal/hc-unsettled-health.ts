@@ -51,9 +51,9 @@ export class HcUnsettledHealthSource implements HealthObservationSource {
       evaluatedAt: now.toISOString(),
       status: "notice",
       partial: false,
-      reason: `${overdue.length} message(s) to hc seats are still not confirmed delivered or lost after more than ${Math.floor(HC_UNSETTLED_ESCALATE_AFTER_MS / 60_000)} min `
-        + `(oldest ${oldest.outboxId} to ${oldest.destination}, ${minutes} min). They are not resent: the text may already be there. Check the seat (${setOff(`rig capture ${shellWord(oldest.destination)}`)}) and send again only if it is not, then close the row: ${setOff(`rig seat retire-unsettled-send ${shellWord(oldest.destination)} ${shellWord(oldest.outboxId)} --reason "<what you found>"`)}.`
-        + (lost.length > 0 ? ` ${lost.length} of them (${lost.slice(0, 3).map((r) => `${r.outboxId} to ${r.destination}`).join(", ")}${lost.length > 3 ? ", ..." : ""}) were proved lost with a core restart: nothing resends them, so send those again by hand.` : ""),
+      reason: `${String(overdue.length)} message(s) to hc seats are still not confirmed delivered or lost after more than ${String(Math.floor(HC_UNSETTLED_ESCALATE_AFTER_MS / 60_000))} min `
+        + `(oldest ${oldest.outboxId} to ${oldest.destination}, ${String(minutes)} min). They are not resent: the text may already be there. Check the seat (${setOff(`rig capture ${shellWord(oldest.destination)}`)}) and send again only if it is not, then close the row: ${setOff(`rig seat retire-unsettled-send ${shellWord(oldest.destination)} ${shellWord(oldest.outboxId)} --reason "<what you found>"`)}.`
+        + (lost.length > 0 ? ` ${String(lost.length)} of them (${lost.slice(0, 3).map((r) => `${r.outboxId} to ${r.destination}`).join(", ")}${lost.length > 3 ? ", ..." : ""}) were proved lost with a core restart: nothing resends them, so send those again by hand.` : ""),
     }];
   }
 }

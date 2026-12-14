@@ -126,10 +126,10 @@ export function checkGuardedFileWith(
       return { ok: false, reason: "not_regular_file", message: `${label} "${requested}" (${realPath}) is not a regular file (a directory, pipe, device or socket); ${kind.notRegularHint}` };
     }
     if (st.nlink > 1 && !kind.allowHardLinks) {
-      return { ok: false, reason: "hard_linked", message: `${label} "${requested}" (${realPath}) has ${st.nlink} hard links; a hard link can alias a file from somewhere else, so ${kind.article} must have exactly one` };
+      return { ok: false, reason: "hard_linked", message: `${label} "${requested}" (${realPath}) has ${String(st.nlink)} hard links; a hard link can alias a file from somewhere else, so ${kind.article} must have exactly one` };
     }
     if (st.size > maxBytes) {
-      return { ok: false, reason: "too_large", message: `${label} "${requested}" (${realPath}) is ${st.size} bytes, over the ${maxBytes}-byte limit for ${kind.article}` };
+      return { ok: false, reason: "too_large", message: `${label} "${requested}" (${realPath}) is ${String(st.size)} bytes, over the ${String(maxBytes)}-byte limit for ${kind.article}` };
     }
     const buf = Buffer.alloc(maxBytes + 1);
     let n = 0;
@@ -138,7 +138,7 @@ export function checkGuardedFileWith(
       if (got === 0) break;
       n += got;
       if (n > maxBytes) {
-        return { ok: false, reason: "too_large", message: `${label} "${requested}" (${realPath}) grew past the ${maxBytes}-byte limit while being read` };
+        return { ok: false, reason: "too_large", message: `${label} "${requested}" (${realPath}) grew past the ${String(maxBytes)}-byte limit while being read` };
       }
     }
     hooks?.afterRead?.();

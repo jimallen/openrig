@@ -21,9 +21,13 @@ describe("Slack inbound evidence on external human routes", () => {
   let router: InboundRouter;
   let destination: string;
   let failNextCreate: boolean;
+  let onCreateFailure: (() => void) | undefined;
+  let logs: string[];
   beforeEach(() => {
+    logs = [];
     destination = "person@external";
     failNextCreate = false;
+    onCreateFailure = undefined;
     home = mkdtempSync(join(tmpdir(), "slack-evidence-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
@@ -32,6 +36,7 @@ describe("Slack inbound evidence on external human routes", () => {
     vi.spyOn(repo, "create").mockImplementation((input) => {
       if (failNextCreate) {
         failNextCreate = false;
+        onCreateFailure?.();
         return Promise.reject(new Error("write failed"));
       }
       if (input.destinationSession.endsWith("@external") && (!input.summary?.trim() || !input.evidenceRef?.trim())) {
@@ -47,6 +52,7 @@ describe("Slack inbound evidence on external human routes", () => {
       recordHumanAnswer: () => ({ status: "recorded", complete: true, answers: { choice: "yes" },
         questions: [{ id: "choice", question: "Proceed?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] }] }),
       resolveHumanReply: () => Promise.resolve("resolved"),
+      log: (message) => { logs.push(message); },
     });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -73,6 +79,13 @@ describe("Slack inbound evidence on external human routes", () => {
     const row = repo.getById(result.qitemId!)!;
     expect(row.evidenceRef).toContain("100.2");
     expect(row.evidenceRef).toMatch(/channel.*unavailable/i);
+    expect(row.body).toContain("Source: slack channel=(unavailable) user=U1 ts=100.2");
+  });
+
+  it.each([undefined, "", "  "])("names unavailable sender %s in the message source metadata", async (user) => {
+    const result = await router.route({ type: "message", user, text: "Please look", channel: "C1", ts: "100.8" });
+    expect(result.landed).toBe(true);
+    expect(repo.getById(result.qitemId!)?.body).toContain("Source: slack channel=C1 user=(unavailable) ts=100.8");
   });
 
   it.each([undefined, "", "  "])("does not create a message row when timestamp %s is absent", async (ts) => {
@@ -85,10 +98,20 @@ describe("Slack inbound evidence on external human routes", () => {
     failNextCreate = true;
     const event = { type: "message", user: "U1", text: "Please look", channel: "C1", ts: "100.4" };
     expect((await router.route(event)).landed).toBe(false);
+    expect(logs).toContain("dead-lettered ts=100.4 (attempt 1)");
     expect(repo.list({ limit: 20 })).toHaveLength(0);
     expect(await router.retryDeadLetters()).toEqual({ retried: 1, landed: 1 });
     expect(repo.list({ limit: 20 })).toHaveLength(1);
     expect(repo.list({ limit: 20 })[0]?.evidenceRef).toContain("100.4");
+  });
+
+  it("names a timestamp lost while a message create fails", async () => {
+    const event: SlackEvent = { type: "message", user: "U1", text: "Please look", channel: "C1", ts: "100.9" };
+    failNextCreate = true;
+    onCreateFailure = () => { Reflect.deleteProperty(event, "ts"); };
+    expect(await router.route(event)).toMatchObject({ landed: false, disposition: "dead-lettered", reason: "create_failed" });
+    expect(logs).toContain("dead-lettered ts=(unavailable) (attempt 1)");
+    expect(repo.list({ limit: 20 })).toHaveLength(0);
   });
 
   it("lands a completed button answer with its original decision as evidence", async () => {
@@ -96,6 +119,33 @@ describe("Slack inbound evidence on external human routes", () => {
       message: { ts: "100.0" }, actions: [{ block_id: "or-q:choice", action_id: "or-opt:yes" }] });
     expect(result).toMatchObject({ status: "accepted", reason: "answers-complete" });
     expect(repo.list({ limit: 20 })[0]?.evidenceRef).toContain("qitem-original");
+  });
+
+  it("names absent reaction metadata when a malformed event reaches routing", async () => {
+    const result = await router.routeReaction({ type: "reaction_added" });
+    expect(result).toMatchObject({ status: "accepted", reason: "reaction" });
+    const row = repo.list({ limit: 20 })[0]!;
+    expect(row.summary).toBe("Founder via Slack: reacted :(unavailable): to qitem-original");
+    expect(row.body).toContain("sender@external reacted :(unavailable): to your ask qitem-original in Slack.");
+    expect(row.body).toContain("Source: slack channel=(unavailable) user=(unavailable) message_ts=(unavailable) event_ts=(unavailable)");
+    expect(logs).toContain("reaction :(unavailable): on qitem-original -> person@external");
+  });
+
+  it("names an unavailable answer in a malformed incomplete-click result", async () => {
+    const replies: string[] = [];
+    const malformedRouter = new InboundRouter({
+      queue: makeQueuePorts(repo), seen: new SeenStore(join(home, "malformed-seen"), nodeStateFs),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "malformed-dead"), nodeStateFs), destination: "person@external",
+      resolveSender: () => ({ admitted: true, source: "sender@external" }),
+      resolveRoute: () => ({ destination: "person@external", correlationQitemId: qitemId("qitem-original") }),
+      recordHumanAnswer: () => ({ status: "recorded", complete: false, answers: {}, questions: [] }),
+      acknowledgeAnswer: ({ text }) => { replies.push(text); return Promise.resolve(true); },
+    });
+    const result = await malformedRouter.routeAction({ type: "block_actions", user: { id: "U1" }, channel: { id: "C1" },
+      message: { ts: "100.0" }, actions: [{ block_id: "or-q:choice", action_id: "or-opt:yes" }] });
+    expect(result).toMatchObject({ status: "accepted", reason: "answer-recorded" });
+    expect(replies).toEqual(["Recorded: (answer unavailable). Still to answer: "]);
+    expect(repo.list({ limit: 20 })).toHaveLength(0);
   });
 
   it("lands a reaction with its original decision as evidence", async () => {

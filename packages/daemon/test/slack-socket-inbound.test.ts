@@ -45,6 +45,7 @@ const envelope = (event: SlackEvent, id = `e-${event.ts}`) => JSON.stringify({ e
 describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / ack / periodic retry (B1 + proof gap)", () => {
   it("reports a failed open as disconnected instead of leaving the connector apparently connecting", async () => {
     const fsx = memFs();
+    const logs: string[] = [];
     const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
@@ -57,15 +58,61 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       transport: slackTransportFromFetch(() => Promise.resolve(new Response(JSON.stringify({ ok: false, error: "temporary outage" }), { status: 200 }))),
       inboundMaxConnects: 1,
       receipts,
+      log: (message) => logs.push(message),
     });
 
     await handle.done;
     expect(handle.status()).toMatchObject({ generation: 1, reconnects: 0, state: "disconnected" });
     expect(handle.status().disconnectedAt).toBeDefined();
+    expect(logs).toContain("connect failed: temporary outage");
     expect(receipts.readAll()).toEqual(expect.arrayContaining([
       expect.objectContaining({ generation: 1, status: "connect-attempt" }),
       expect.objectContaining({ generation: 1, status: "connect-failed", reason: "connection-open-failed" }),
     ]));
+  });
+
+  it("reports an open response without a URL without inventing an error value", async () => {
+    const fsx = memFs();
+    const logs: string[] = [];
+    const router = new InboundRouter({
+      queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
+      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      destination: "operator-agent@kernel",
+      resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
+    });
+    const handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
+      transport: slackTransportFromFetch(() => Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))),
+      inboundMaxConnects: 1,
+      log: (message) => logs.push(message),
+    });
+    await handle.done;
+    expect(handle.status().state).toBe("disconnected");
+    expect(logs).toContain("connect failed: response did not contain a URL");
+  });
+
+  it.each([undefined, {}])("reports an open failure without a usable reason: %s", async (badError) => {
+    const fsx = memFs();
+    const logs: string[] = [];
+    const router = new InboundRouter({
+      queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
+      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      destination: "operator-agent@kernel",
+      resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
+    });
+    const handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
+      transport: { ...openFetch, webApi: () => {
+        const result = { ok: false, status: 500, grantedScopes: [], json: {} };
+        if (badError !== undefined) Reflect.set(result, "error", badError);
+        return Promise.resolve(result);
+      } },
+      inboundMaxConnects: 1,
+      log: (message) => logs.push(message),
+    });
+    await handle.done;
+    expect(handle.status().state).toBe("disconnected");
+    expect(logs).toContain("connect failed without a reported reason");
   });
 
   it("abandons a socket that never opens and reconnects instead of staying connecting forever", async () => {

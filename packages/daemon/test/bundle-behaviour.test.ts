@@ -34,6 +34,21 @@ describe("archive-only bundle behaviour", () => {
     expect(view.identity.generator).toEqual(generator);
   });
 
+  it("keeps startup action references tied to their agent and profile sources", () => {
+    const files = fixture();
+    const agent = files.get("agents/worker/agent.yaml")!;
+    files.set("agents/worker/agent.yaml", agent
+      .replace("  default:\n    uses:", "  default:\n    startup:\n      actions:\n      - {type: send_text, value: profile-message, idempotent: true}\n    uses:")
+      .replace("startup:\n  files:", "startup:\n  actions:\n  - {type: send_text, value: agent-message, idempotent: true}\n  files:"));
+    const view = inspect(files);
+    expect(view.state).toBe("generated");
+    if (view.state !== "generated") throw new Error(view.reason);
+    expect(view.alsoRuns.filter((item) => item.kind === "startup_send_text").map((item) => item.pathOrRef)).toEqual([
+      "agents/worker/agent.yaml#startup.actions[0]",
+      "agents/worker/agent.yaml#profiles.default.startup.actions[0]",
+    ]);
+  });
+
   it("reports literal URL domains without credentials or inferred traffic", () => {
     const view = inspect();
     expect(view.state === "generated" && view.outsideAddresses).toEqual([
@@ -68,6 +83,16 @@ describe("archive-only bundle behaviour", () => {
     files.set("auto.md", `---\n${frontmatter}surface: flag\nlaunch_posture: auto\n---\n`);
     return files;
   }
+
+  it("names an unresolved policy without changing the product-default selection", () => {
+    const unresolved = inspect(policyFixture("codex", "missing-policy.md"));
+    const productDefault = inspect(policyFixture("codex"));
+    expect(unresolved.state).toBe("generated");
+    expect(productDefault.state).toBe("generated");
+    if (unresolved.state !== "generated" || productDefault.state !== "generated") throw new Error("fixture was not generated");
+    expect(unresolved.posture[0]?.selection).toBe("unresolved policy: missing-policy.md");
+    expect(productDefault.posture[0]?.selection).toBe("workspace-write (conditional launch floor); approval policy resolved at launch");
+  });
 
   it.each(policyCases)("keeps permission-prompt declarations truthful for %s with %s", (runtime, policy, expected) => {
     const view = inspect(policyFixture(runtime, policy));

@@ -108,11 +108,12 @@ export function readWorkflowGuidance(input: GuidanceInput): WorkflowGuidance {
       }
       if ("edges" in sdlc) rawEdges = sdlc["edges"];
     }
-    if (selected && !selectionSource) throw Error("Explicit SDLC selection has no components list; no default gates selected.");
     if (selected) {
+      if (!selectionSource) throw Error("Explicit SDLC selection has no components list; no default gates selected.");
       // Validate only the effective fields consumed below, not overridden advice.
       if (!Array.isArray(rawComponents)) throw Error(selectionSource + "#sdlc.components: expected a list");
       components = rawComponents.map(raw => {
+        if (!selectionSource) throw Error("Explicit SDLC selection has no components list; no default gates selected.");
         const c = mapping(raw, selectionSource + "#sdlc.components");
         return {id: string(c["id"], selectionSource + "#sdlc.components.id"),
           ...(c["owner"] === undefined ? {} : {owner: string(c["owner"], selectionSource + "#sdlc.components.owner")}),
@@ -193,14 +194,14 @@ export function readWorkflowGuidance(input: GuidanceInput): WorkflowGuidance {
   const catalogAddressDisplay = catalogMapping?.["address"] == null ? "" : describeScalar(catalogMapping["address"]);
   const blocks = [
     ...unknowns.map(u => "UNKNOWN: " + u),
-    selected ? "Selected SDLC advice from " + selectionSource + "; catalog from " + catalogSource + ": " + catalogAddressDisplay : "No SDLC composition selected in the available authored context.",
+    selected ? "Selected SDLC advice from " + (selectionSource ?? "unknown") + "; catalog from " + (catalogSource ?? "unknown") + ": " + catalogAddressDisplay : "No SDLC composition selected in the available authored context.",
     ...(selected ? ["Current authored advice; component prose is not an adopted executable snapshot. Binding status: " + sources.map(s => s.kind + "=" + s.binding).join(", ") + ". Inspect/adopt YAML changes with rig workflow revise " + quote(input.instanceId) + ".", "Original story:", ...stories.map(s => s.address + "\n" + s.text),
       position,
-      "Selected components" + (components.length > 20 && !input.full ? " (first 20 of " + components.length + ")" : "") + ": " + (input.full ? components : components.slice(0,20)).map(c => c.id + (c.owner ? " owner=" + c.owner : " owner=unknown") + (c.admission ? " admission=" + c.admission : "")).join("; "),
+      "Selected components" + (components.length > 20 && !input.full ? " (first 20 of " + String(components.length) + ")" : "") + ": " + (input.full ? components : components.slice(0,20)).map(c => c.id + (c.owner ? " owner=" + c.owner : " owner=unknown") + (c.admission ? " admission=" + c.admission : "")).join("; "),
       ...(expanded.length ? expanded.map(c => "Selected teaching preview " + c.id + (input.component ? " (explicit component choice), " : owned.length ? " (owner match; not process position), " : " (menu preview; owner relevance unknown), ") + c.address + "\n" + c.text) : ["No exact owner match for " + (input.ownerSession ?? "unknown owner") + "; choose a selected component explicitly to expand."]),
       "Authored edges: " + (edges.length ? (input.full ? edges : edges.slice(0,20)).map(e => e.from + " -> " + e.to + (e.when ? " when " + e.when : "")).join("; ") : "none; do not infer dependencies"),
       "Selection sources: " + sources.map(s => s.path + " sha256=" + s.sha256 + " " + s.binding).join("; "),
-      "Referenced teaching: " + catalogPath + " sha256=" + catalogHash + ". Current authored advice, not a bound executable snapshot. YAML edits require inspection/adoption with rig workflow revise " + quote(input.instanceId) + "; catalog prose refreshes on read and does not revise the graph."] : []),
+      "Referenced teaching: " + (catalogPath ?? "unavailable") + " sha256=" + (catalogHash ?? "unavailable") + ". Current authored advice, not a bound executable snapshot. YAML edits require inspection/adoption with rig workflow revise " + quote(input.instanceId) + "; catalog prose refreshes on read and does not revise the graph."] : []),
   ];
   // Omit whole blocks, never cut a Stop/Skip caveat into a misleading fragment.
   const lines: string[] = []; let omitted = false, size = 0;

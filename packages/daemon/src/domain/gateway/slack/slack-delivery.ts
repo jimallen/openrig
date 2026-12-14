@@ -337,7 +337,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
       stopSignal ? (ms: number) => abortableSleep(ms, stopSignal) : undefined,
     );
     if (!res.ok) {
-      const failureClass = res.status === 0 ? "transport" : `http-${res.status}`;
+      const failureClass = res.status === 0 ? "transport" : `http-${String(res.status)}`;
       // Persist the receipt input before the row write. A throwing row write
       // stays repairable across restart and blocks any later resend until the
       // authoritative transition lands.
@@ -350,14 +350,14 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
           receiptRetained = true;
         } catch (e) {
           retentionError = (e as Error).message;
-          log(`transport-failed receipt backup FAILED for ${q.qitemId ?? decision.decisionId}: ${retentionError} — authoritative row write still attempted`);
+          log(`transport-failed receipt backup FAILED for ${q.qitemId ?? decision.decisionId}${typeof retentionError === "string" ? `: ${retentionError}` : "; details unavailable"} — authoritative row write still attempted`);
         }
         try {
           opts.onTransportFailed(q, failureClass, res.error ?? "");
         } catch (e) {
           const disposition = receiptRetained
             ? "retained for repair before resend"
-            : `NOT retained; backup failed first: ${retentionError}`;
+            : `NOT retained; backup failed first${typeof retentionError === "string" ? `: ${retentionError}` : "; details unavailable"}`;
           log(`transport-failed receipt write FAILED for ${q.qitemId ?? decision.decisionId}: ${(e as Error).message} — ${disposition}`);
           return { ok: false, class: "receipt-failed", detail: (e as Error).message };
         }
@@ -420,12 +420,12 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
             opts.transport,
           );
           if (done.ok) log(`uploaded ${local.filename} into thread ${intoThread ?? "(root)"} for ${q.qitemId ?? decision.decisionId}`);
-          else log(`ATTACHMENT upload complete FAILED for ${q.qitemId ?? decision.decisionId}: ${done.error} (text delivered; attachment missing)`);
+          else log(`ATTACHMENT upload complete FAILED for ${q.qitemId ?? decision.decisionId}${typeof done.error === "string" ? `: ${done.error}` : "; details unavailable"} (text delivered; attachment missing)`);
         } else {
           log(`ATTACHMENT byte upload FAILED for ${q.qitemId ?? decision.decisionId}: ${put.error} (text delivered; attachment missing)`);
         }
       } else {
-        log(`ATTACHMENT upload-url FAILED for ${q.qitemId ?? decision.decisionId}: ${up.error} (text delivered; attachment missing)`);
+        log(`ATTACHMENT upload-url FAILED for ${q.qitemId ?? decision.decisionId}${typeof up.error === "string" ? `: ${up.error}` : "; details unavailable"} (text delivered; attachment missing)`);
       }
     }
 
@@ -485,7 +485,7 @@ function replayPieces(text: string, lengths: number[] | undefined): string[] | u
 }
 
 function partIdFor(decisionId: string, count: number, index: number): string {
-  return count === 1 ? decisionId : `${decisionId}:part:${index + 1}`;
+  return count === 1 ? decisionId : `${decisionId}:part:${String(index + 1)}`;
 }
 
 /** Render one part exactly as deliverSinglePart will, throwing HumanMessageShapeError if it can't. */
@@ -508,7 +508,7 @@ function renderPart(opts: SubsystemSlackDeliveryOpts, q: DeliveryPart, part: Del
  *  numbered replies in its thread, each sized to its own message limits. */
 function splitIntoParts(opts: SubsystemSlackDeliveryOpts, q: DeliveryPart, decisionId: string, recorded?: DeliveryPlan): { parts: DeliveryPart[]; plan: DeliveryPlan } {
   const reply = (summary: string): DeliveryPart => ({ ...q, humanDetail: undefined, humanQuestions: undefined, summary, media: [], evidenceRef: null });
-  const widest = `${MAX_HUMAN_MESSAGE_PARTS} of ${MAX_HUMAN_MESSAGE_PARTS}`;
+  const widest = `${String(MAX_HUMAN_MESSAGE_PARTS)} of ${String(MAX_HUMAN_MESSAGE_PARTS)}`;
   // A part's room is what its subject, options, evidence, sender and marker leave of both limits.
   const roomFor = (part: DeliveryPart, index: number, reserve = 0): number => {
     const frame = renderPart(opts, q, { ...part, body: "" }, index, partIdFor(decisionId, 2, index));
@@ -526,12 +526,12 @@ function splitIntoParts(opts: SubsystemSlackDeliveryOpts, q: DeliveryPart, decis
   // A brief that fits keeps the usual note; only a brief that continues says so.
   const note = body.length > 1 ? CONTINUES_NOTE : DETAIL_NOTE;
   const parts: DeliveryPart[] = [{ ...primary, body: body[0] ? `${body[0]}\n\n${note}` : note }];
-  for (let k = 1; k < body.length; k++) parts.push({ ...reply(`Continued (${k + 1} of ${body.length})`), body: body[k] });
+  for (let k = 1; k < body.length; k++) parts.push({ ...reply(`Continued (${String(k + 1)} of ${String(body.length)})`), body: body[k] });
   // #1013 — a detail piece carries the human's own content, never the agent packet, so the
   // parked-gate state must not ride it (the gate check would eat its body like the packet's).
-  detail.forEach((piece, j) => parts.push({ ...reply(`Supplemental detail (${j + 1} of ${detail.length})`), body: piece, state: null }));
+  detail.forEach((piece, j) => parts.push({ ...reply(`Supplemental detail (${String(j + 1)} of ${String(detail.length)})`), body: piece, state: null }));
   if (parts.length > MAX_HUMAN_MESSAGE_PARTS) {
-    throw new HumanMessageShapeError(`This brief needs ${parts.length} Slack messages (maximum ${MAX_HUMAN_MESSAGE_PARTS}). Shorten it, or put the long part in a file and link it.`);
+    throw new HumanMessageShapeError(`This brief needs ${String(parts.length)} Slack messages (maximum ${String(MAX_HUMAN_MESSAGE_PARTS)}). Shorten it, or put the long part in a file and link it.`);
   }
   return { parts, plan: { body: body.map((piece) => piece.length), detail: detail.map((piece) => piece.length) } };
 }

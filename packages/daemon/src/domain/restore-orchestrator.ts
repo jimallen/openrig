@@ -89,7 +89,7 @@ export type ReconcileNodeResult =
 // in the pure leaf module active-occupant.ts, shared with preview, snapshot
 // usability, and lifecycle projection. Imported and re-exported here so the
 // existing export surface and the execution call sites below are unchanged.
-import { resolveActiveSnapshotSession, activeOccupantAmbiguityError, freshSeatLaunchCommand } from "./active-occupant.js";
+import { resolveActiveSnapshotSession, activeOccupantAmbiguityError, freshSeatLaunchCommand, resumeTokenDescription } from "./active-occupant.js";
 import { rigAdviceHandle } from "./rig-ref.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { redactPaneText } from "./launch-failure-report.js";
@@ -150,7 +150,7 @@ function snapshotLaunchOutcome(data: SnapshotData, node: { id: NodeId; logicalId
   const { stop } = outcome;
   switch (stop.gate) {
     case "occupant_ambiguous": return { kind: "unrecoverable", why: "can't tell which saved session is this seat's" };
-    case "absent_history": return { kind: "decision", why: `had no running occupant for this seat when it was taken, but an earlier occupant left a '${stop.priorResumeType}' resume token` };
+    case "absent_history": return { kind: "decision", why: `had no running occupant for this seat when it was taken, but an earlier occupant left ${resumeTokenDescription(stop.priorResumeType)}` };
     case "no_token": return { kind: "decision", why: "has no resume token for this seat" };
     case "runtime_mismatch": return { kind: "decision", why: stop.error };
     case "node_removed": return { kind: "unrecoverable", why: "is for a seat that has been removed from this rig" };
@@ -1181,7 +1181,7 @@ export class RestoreOrchestrator {
     let node = entry.node;
     const liveNode = this.rigRepo.getRig(rigId)?.nodes.find(current => current.logicalId === node.logicalId);
     // A persisted runtime can outlive its adapter. Refuse before any seat state is changed.
-    if (isRetiredRuntime(liveNode?.runtime) && liveNode) {
+    if (liveNode && liveNode.runtime !== null && isRetiredRuntime(liveNode.runtime)) {
       return { nodeId: liveNode.id, logicalId: node.logicalId, status: "attention_required", error: `Unsupported runtime '${liveNode.runtime}' for ${node.logicalId}.` };
     }
     // OF-40: the gates before the seat's startup files (removed seat, ambiguous occupant, runtime mismatch, earlier
@@ -2435,7 +2435,7 @@ export class RestoreOrchestrator {
     } else {
       const damagedPriorSeq = events.latestDamagedNodeReconciliationSeqAfter(rigId, nodeId, attemptId);
       if (damagedPriorSeq !== undefined) {
-        return { ok: false, code: "prior_reconciliation_unreadable", detail: `Saved events row ${damagedPriorSeq} (restore.outcome_reconciled for attempt ${attemptId}, node ${nodeId}) is not readable JSON, so whether this node is already reconciled is unknown; nothing was written. Repair the event row, or run a new restore.` };
+        return { ok: false, code: "prior_reconciliation_unreadable", detail: `Saved events row ${String(damagedPriorSeq)} (restore.outcome_reconciled for attempt ${String(attemptId)}, node ${nodeId}) is not readable JSON, so whether this node is already reconciled is unknown; nothing was written. Repair the event row, or run a new restore.` };
       }
     }
 

@@ -351,7 +351,10 @@ describe("CoreSizeSource", () => {
     await expect(new CoreSizeSource(absent.path).watch("t9", handlers().handlers)).rejects.toMatchObject({ name: "HcError", kind: "not_found" });
 
     const other = await fakeCore((socket, request) => reply(socket, request.id, { generation: 99 }));
-    await expect(new CoreSizeSource(other.path).watch("t1", handlers().handlers)).rejects.toMatchObject({ kind: "unsupported_generation" });
+    await expect(new CoreSizeSource(other.path).watch("t1", handlers().handlers)).rejects.toMatchObject({ kind: "unsupported_generation", message: "core speaks generation 99, this build 1" });
+
+    const absentGeneration = await fakeCore((socket, request) => reply(socket, request.id, { generation: null }));
+    await expect(new CoreSizeSource(absentGeneration.path).watch("t1", handlers().handlers)).rejects.toMatchObject({ kind: "unsupported_generation", message: "core did not report a numeric generation, this build 1" });
 
     await expect(new CoreSizeSource("/nonexistent/hc.sock").watch("t1", handlers().handlers)).rejects.toBeInstanceOf(HcUnavailableError);
     const mute = await fakeCore(() => {});

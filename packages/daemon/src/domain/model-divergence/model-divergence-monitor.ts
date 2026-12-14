@@ -201,7 +201,7 @@ export class ModelDivergenceMonitor {
         this.pendingWarned.add(key);
         this.warn(
           `[model-divergence] ${seat.sessionName} (pin ${seat.pinnedModel}) has NO effective-model ` +
-          `read after ${polls} polls — this seat is pinned but UNCHECKED (${read.reason}). ` +
+          `read after ${String(polls)} polls — this seat is pinned but UNCHECKED (${read.reason}). ` +
           `A divergence here would currently be invisible.`,
         );
       }

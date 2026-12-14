@@ -49,7 +49,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
   const okAccount = (a: string | undefined): boolean => a === undefined || a.trim().length > 0;
   // A malformed filter (bad provider enum or empty account) is a 400; returns the message or null.
   const filterError = (provider: string | undefined, account: string | undefined): string | null => {
-    if (!okProvider(provider)) return `invalid provider: ${provider}`;
+    if (provider !== undefined && !okProvider(provider)) return `invalid provider: ${provider}`;
     if (!okAccount(account)) return "account must be a non-empty ref";
     return null;
   };

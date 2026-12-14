@@ -370,7 +370,7 @@ export class BootstrapOrchestrator {
               const materialized = this.deps.bundleIo.installer.materialize(podSource.tempDir, targetRoot, replacingOwnTarget);
               if (!materialized.ok) {
                 const shown = materialized.conflicts.slice(0, 10).join(", ");
-                const more = materialized.conflicts.length > 10 ? ` (and ${materialized.conflicts.length - 10} more)` : "";
+                const more = materialized.conflicts.length > 10 ? ` (and ${String(materialized.conflicts.length - 10)} more)` : "";
                 const msg = `Install target ${targetRoot} already has different content at bundle path(s): ${shown}${more}. Nothing was written. Choose an empty or dedicated --target directory.`;
                 stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "target_conflict", error: msg, conflicts: materialized.conflicts } });
                 errors.push(msg);
@@ -716,7 +716,7 @@ export class BootstrapOrchestrator {
 
     // --- APPLY MODE: Check manual_only blocks ---
     if (hasManualOnly) {
-      errors.push(`${installPlan.manualOnly.length} manual-only requirements cannot be auto-installed: ${installPlan.manualOnly.map((a) => a.requirementName).join(", ")}`);
+      errors.push(`${String(installPlan.manualOnly.length)} manual-only requirements cannot be auto-installed: ${installPlan.manualOnly.map((a) => a.requirementName).join(", ")}`);
       return { runId: run.id, status: "failed", stages, errors, warnings };
     }
 
@@ -1096,7 +1096,7 @@ export class BootstrapOrchestrator {
           evidence: n.evidence,
           reason: n.error ?? "node awaiting attention",
         }));
-      const message = `${attentionNodes.length} node${attentionNodes.length === 1 ? " requires" : "s require"} attention before becoming interactive. Inspect the affected sessions and reasons before choosing recovery.`;
+      const message = `${String(attentionNodes.length)} node${attentionNodes.length === 1 ? " requires" : "s require"} attention before becoming interactive. Inspect the affected sessions and reasons before choosing recovery.`;
       stages.push({
         stage: "import_rig",
         status: "blocked",

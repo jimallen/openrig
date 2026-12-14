@@ -70,7 +70,7 @@ export function blockedSeatQitemId(headId: string, destination: string): QitemId
 
 /** The runner_held escalation queue item id, one per (head message, stage, destination), so a daemon restart repeats on the same item (workspaces-1ozn). */
 export function runnerHeldQitemId(headId: string, stage: RunnerHeldEscalationStage, destination: string): QitemId {
-  return mintQitemId(`qitem-runner-held-${stage}-${createHash("sha256").update(`${headId}\0${stage}\0${destination}`).digest("hex").slice(0, 24)}`);
+  return mintQitemId(`qitem-runner-held-${String(stage)}-${createHash("sha256").update(`${headId}\0${String(stage)}\0${destination}`).digest("hex").slice(0, 24)}`);
 }
 
 const MAX_LISTED_HELD_IDS = 20;
@@ -86,14 +86,14 @@ export class QueueRunnerHeldEscalationTeller implements RunnerHeldEscalationTell
     if (!note.toHuman && !hasReturnQueue(note.destination)) return;
     const shown = note.heldMessageIds.slice(0, MAX_LISTED_HELD_IDS);
     const omitted = note.heldMessageIds.length - shown.length;
-    const idList = omitted > 0 ? `${shown.join(", ")} (+${omitted} more)` : shown.join(", ");
+    const idList = omitted > 0 ? `${shown.join(", ")} (+${String(omitted)} more)` : shown.join(", ");
     const stagePrefix = note.stage === 2
-      ? `Continued runner_held escalation (past ${note.secondBoundMinutes} min): `
+      ? `Continued runner_held escalation (past ${String(note.secondBoundMinutes)} min): `
       : "";
     const launchCmd = note.rigId && note.logicalId
       ? `rig launch ${shellWord(note.rigId)} ${shellWord(note.logicalId)}`
       : "rig launch <rig id> <logical id>";
-    const body = `${stagePrefix}${note.seat} has held ${note.heldCount} message(s) behind a running tool call (pauseReason: runner_held) for ${note.ageMinutes} min (since ${note.since}).\n`
+    const body = `${stagePrefix}${note.seat} has held ${String(note.heldCount)} message(s) behind a running tool call (pauseReason: runner_held) for ${String(note.ageMinutes)} min (since ${note.since}).\n`
       + `Held message ids (FIFO): ${idList}\n`
       + `No held message was dropped or reordered; each stays on its outbox row until the tool call ends or you intervene.\n`
       + `Inspect: rig seat queued ${shellWord(note.seat)}\n`
@@ -102,13 +102,13 @@ export class QueueRunnerHeldEscalationTeller implements RunnerHeldEscalationTell
       + `  ${launchCmd}\n`
       + `Or cancel the head message:\n`
       + `  rig seat cancel-message ${shellWord(note.seat)} ${shellWord(note.headId)} --reason "<why>"`;
-    const summary = `runner_held (stage ${note.stage}): ${note.seat} held ${note.heldCount} message(s) for ${note.ageMinutes} min (head ${note.headId})`;
+    const summary = `runner_held (stage ${String(note.stage)}): ${note.seat} held ${String(note.heldCount)} message(s) for ${String(note.ageMinutes)} min (head ${note.headId})`;
     try {
       await this.queue.create({
         qitemId: runnerHeldQitemId(note.headId, note.stage, note.destination),
         sourceSession: "daemon@kernel",
         destinationSession: note.destination,
-        tags: ["seat-messaging:runner-held", `stage:${note.stage}`],
+        tags: ["seat-messaging:runner-held", `stage:${String(note.stage)}`],
         summary,
         body,
         ...(note.toHuman ? { nudge: false, evidenceRef: `seat-messaging runner_held head ${note.headId} on ${note.seat}` } : {}),
@@ -130,7 +130,7 @@ export class QueueBlockedSeatTeller implements BlockedSeatTeller {
   async tell(note: BlockedSeatNote): Promise<void> {
     if (!note.toHuman && !hasReturnQueue(note.destination)) return;
     const why = `${note.pauseReason}${socketRefusalNote(note.socketRefusal)}`;
-    const body = `${note.open} message(s) to ${note.seat} are waiting: its head (${note.headId}, accepted ${note.since}) is paused: ${why}, and the rest wait behind it. `
+    const body = `${String(note.open)} message(s) to ${note.seat} are waiting: its head (${note.headId}, accepted ${note.since}) is paused: ${why}, and the rest wait behind it. `
       + `Nothing is lost: each text stays on its row and goes when the seat can take it. See them with: rig seat queued ${note.seat}`;
     try {
       await this.queue.create({

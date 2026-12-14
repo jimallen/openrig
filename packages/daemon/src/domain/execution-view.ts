@@ -270,7 +270,7 @@ function resolveDep(
   if (cache.has(depId)) return cache.get(depId) ?? null;
   let found: SliceFacts | null = null;
   const m = /^OPR\.(\d+\.\d+\.\d+)\.\d+$/.exec(depId);
-  if (m && missionsRoot) {
+  if (m && m[1] !== undefined && missionsRoot) {
     const releaseDir = `release-${m[1]}`;
     for (const s of readMissionSlices(missionsRoot, releaseDir, files)) {
       if (s.id === depId) {
@@ -399,7 +399,7 @@ function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: P
       const jobSchedule = wake && wake.kind !== "blocker" ? jobs.scheduleOf(wake.ref) : null;
       const schedule = jobSchedule ? { policy: jobSchedule.policy, interval_seconds: jobSchedule.intervalSeconds,
         last_evaluation_at: jobSchedule.lastEvaluationAt?.text ?? null } : null;
-      if (matches.length !== 1) unknowns.push(`frontier packet ${packetId} has ${matches.length} step bindings`);
+      if (matches.length !== 1) unknowns.push(`frontier packet ${packetId} has ${String(matches.length)} step bindings`);
       if (!packet) unknowns.push(`frontier packet ${packetId} has no queue row`);
       const stepId = matches.length === 1 ? matches[0]!.stepId : null;
       const step = stepId ? steps.find((candidate) => candidate["id"] === stepId) : undefined;
@@ -549,7 +549,7 @@ function readArrangement(missionsRoot: string, mission: string, slices: SliceFac
         for (const sliceId of waveSlices as string[]) waveBySlice.set(sliceId, rawWave["id"]);
         if (typeof rawWave["review_model"] === "string") waveReview.set(rawWave["id"], rawWave["review_model"]);
         for (const [key, label] of [["admission", "Admission"], ["review", "Review"], ["exit", "Exit"]] as const)
-          addGuidance(label, rawWave[key], `waves[${index}].${key}`, rawWave["id"]);
+          addGuidance(label, rawWave[key], `waves[${String(index)}].${key}`, rawWave["id"]);
       }
     }
     const byId: Map<string, ArrangementSlice> = new Map();
@@ -582,7 +582,7 @@ function readArrangement(missionsRoot: string, mission: string, slices: SliceFac
           const components = isRecord(sdlc) ? sdlc["components"] : null;
           return Array.isArray(components) ? components.flatMap((component, index) =>
             isRecord(component) && typeof component["id"] === "string" && typeof component["owner"] === "string"
-              ? [{ component: component["id"], owner: component["owner"], source: `${resolved}#sdlc.components[${index}].owner` }] : []) : [];
+              ? [{ component: component["id"], owner: component["owner"], source: `${resolved}#sdlc.components[${String(index)}].owner` }] : []) : [];
         })(),
         path: resolved,
         order: member.order,
@@ -930,7 +930,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     // commit identity.
     const builtToken = extractShaToken(candidateSha);
     const builtResolved = builtToken && repoCtx ? await resolveCommit(repository, repoCtx, builtToken, commitCache) : null;
-    const built = candidateSha
+    const built = candidateSha && candidateRow !== null
       ? {
           candidate_sha: builtToken ?? candidateSha,
           resolved_commit: builtResolved ?? INDETERMINATE,
@@ -976,7 +976,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         ? { value: INDETERMINATE, basis: `no review artifact resolves to the built commit ${builtResolved.slice(0, 9)} on the registry surface checked`, legs: [], excluded }
         : {
             value: atCommit.every((a) => ["CLEAR", "PASS"].includes(a.verdict)),
-            basis: `frontmatter verdicts at ${atCommit.length} artifact(s) joined by resolved commit ${builtResolved.slice(0, 9)}`,
+            basis: `frontmatter verdicts at ${String(atCommit.length)} artifact(s) joined by resolved commit ${builtResolved.slice(0, 9)}`,
             legs: atCommit.map((a) => ({ path: a.path, verdict: a.verdict, candidate_sha: a.candidateSha, artifact_type: a.artifactType })),
             excluded,
           };
@@ -984,7 +984,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     // The selected project has no binding to the OpenRig daemon's source.
     // Missing Git objects cannot establish applicability. Keep daemon ancestry
     // only on the legacy unscoped view, with its existing unknown/false rules.
-    const folded: Rung = isUnusableDeclaration
+    const folded: Rung = isUnusableDeclaration && declaredRef !== undefined
       ? { value: INDETERMINATE, basis: `declared integration_ref unusable (${declaredRef})` }
       : !candidateSha
         ? { value: INDETERMINATE, basis: "no candidate sha to test" }
@@ -1208,7 +1208,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     const derived = readiness?.slices.find(s => s.scope === sequenced.dir);
     if (!derived?.readiness.configured) continue;
     sequenced.next_up = derived.eligible === null ? INDETERMINATE : derived.eligible && derived.readiness.state !== "ready" && sequenced.work_rows.length === 0;
-    sequenced.next_up_basis = `Attributed proof readiness ${readiness!.revision}; dependency eligibility ${derived.eligible}`;
+    sequenced.next_up_basis = `Attributed proof readiness ${readiness!.revision}; dependency eligibility ${derived.eligible === null ? "unknown" : String(derived.eligible)}`;
   }
   const q6 = {
     lanes_live: lanes.length,

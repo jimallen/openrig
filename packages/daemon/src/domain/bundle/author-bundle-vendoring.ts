@@ -136,7 +136,7 @@ export function consumeAuthorBundleYaml(
   });
   for (const [index, precondition] of (result.preconditions ?? []).entries()) {
     if (precondition.commands?.some((command) => /[;|`<>]|&&|\$\(/.test(command))) {
-      (result.warnings ??= []).push(`preconditions[${index}].commands contains shell operators; retained as data, but a site may omit setup commands that fail its plain-command rule.`);
+      (result.warnings ??= []).push(`preconditions[${String(index)}].commands contains shell operators; retained as data, but a site may omit setup commands that fail its plain-command rule.`);
     }
   }
 

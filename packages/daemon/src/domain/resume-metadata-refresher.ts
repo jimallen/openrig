@@ -295,7 +295,7 @@ export class ResumeMetadataRefresher {
       if (!Number.isFinite(started)) return undefined;
       // A seat on its own Claude home writes its session file there, not under the daemon's selection.
       const configDir = this.seatClaudeConfigDir(session) ?? nodePath.resolve(resolveProbeCwd(session.cwd, this.workingDirectory), this.claudeConfigDir);
-      const file = nodePath.join(configDir, "sessions", `${first.process.pid}.json`);
+      const file = nodePath.join(configDir, "sessions", `${String(first.process.pid)}.json`);
       const raw = this.files?.readBoundedSessionFile(file, started, 64 * 1024);
       if (raw === undefined) return undefined;
       const record = JSON.parse(raw) as { name?: unknown; sessionId?: unknown };

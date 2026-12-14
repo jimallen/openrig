@@ -22,7 +22,7 @@ const DEFAULT_DAEMON_PORT = "7433";
  *  is no URL: a seat then names none and its CLI finds this host's daemon endpoint when it runs. */
 export function seatDaemonUrlOfBindPlan(plan: BindPlan, port: number): string | undefined {
   const host = plan.hosts[0];
-  return host === undefined ? undefined : `http://${formatDaemonHostForUrl(host)}:${port}`;
+  return host === undefined ? undefined : `http://${formatDaemonHostForUrl(host)}:${String(port)}`;
 }
 
 /** The activity ingest URL for a daemon created with no bind plan (a test's createDaemon, which listens where the test says).

@@ -477,7 +477,7 @@ export class ReviewGatherer {
           currentStepId: row.currentStepId,
           deadlineState: verdict.state,
           deadlineEvidence: verdict.evidence
-            ? `step ${verdict.evidence.stepId ?? "?"} packet ${verdict.evidence.packetId} held by ${verdict.evidence.ownerSession} — ${verdict.evidence.overdueBySeconds}s past the ${verdict.evidence.anchor} anchor`
+            ? `step ${verdict.evidence.stepId ?? "?"} packet ${verdict.evidence.packetId} held by ${verdict.evidence.ownerSession} — ${String(verdict.evidence.overdueBySeconds)}s past the ${verdict.evidence.anchor} anchor`
             : null,
           frontierRefsNonOpenPacket,
           ...(frontierUnreadable ? { unreadable: ["current_frontier_json"] } : {}),

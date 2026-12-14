@@ -32,7 +32,7 @@ export async function judgeHcRuntime(versionOutput: string, hello: () => Promise
       return { status: "degraded", version, capabilitiesJson: null, error: "no hc core is running" };
     }
     if (err instanceof HcError && err.kind === "unsupported_generation") {
-      return { status: "error", version, capabilitiesJson: null, error: `the hc core refused generation ${HC_GENERATION}: ${err.message}` };
+      return { status: "error", version, capabilitiesJson: null, error: `the hc core refused generation ${String(HC_GENERATION)}: ${err.message}` };
     }
     if (err instanceof HcError || err instanceof HcOutcomeUnknownError) {
       return { status: "error", version, capabilitiesJson: null, error: `the hc core could not be read: ${err.message}` };
@@ -40,7 +40,7 @@ export async function judgeHcRuntime(versionOutput: string, hello: () => Promise
     throw err;
   }
   if (core.generation !== HC_GENERATION) {
-    return { status: "error", version, capabilitiesJson: null, error: `the hc core speaks generation ${core.generation}, this build ${HC_GENERATION}` };
+    return { status: "error", version, capabilitiesJson: null, error: `the hc core speaks generation ${String(core.generation)}, this build ${String(HC_GENERATION)}` };
   }
   const running = judgeHcVersion(core.version);
   if (running.verdict === "refused") {

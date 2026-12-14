@@ -177,7 +177,8 @@ export function validatePreRestore(
 
   for (const seats of resumedBy.values()) {
     if (seats.length < 2) continue;
-    const named = `${seats.slice(0, -1).join(", ")} and ${seats[seats.length - 1]}`;
+    const last = seats.slice(-1).map((value: unknown) => typeof value === "string" ? value : "a seat without a recorded logical ID").join("");
+    const named = `${seats.slice(0, -1).join(", ")} and ${last}`;
     add({
       code: "shared_resume_token",
       severity: "critical",

@@ -112,11 +112,11 @@ function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOf
     since,
     minutes,
     chiefOfStaff,
-    summary: `Unrepresented seat: ${seat.sessionName} has had no open task for ${minutes} min (since ${since})`,
+    summary: `Unrepresented seat: ${seat.sessionName} has had no open task for ${String(minutes)} min (since ${since})`,
     body: [
       "Unrepresented seat (workspaces-gy8r: a seat exists only while a task represents it)",
       `Seat: ${seat.sessionName} (${seat.logicalId}, rig ${seat.rigName})`,
-      `Unrepresented since: ${since} (${minutes} min at ${now.toISOString()})`,
+      `Unrepresented since: ${since} (${String(minutes)} min at ${now.toISOString()})`,
       `Sources asked: ${asked}. Every one answered, and none reports an open task for this seat.`,
       "OpenRig removed nothing. If the seat has live work, give it the bead that work belongs to first. Otherwise the seat records its state",
       `(a bead note or its handoff file) and cleans its worktrees, then remove it: rig remove <rig-id> ${seat.logicalId} --fallback ${chiefOfStaff}.`,

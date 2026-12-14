@@ -63,6 +63,8 @@ interface WorldOptions {
   savedModel?: string | null;
   /** nodes.effort (authored) and nodes.effort_choice (rig seat set-effort). */
   savedEffort?: { authored?: string; choice?: string };
+  /** Model an adapter that omits an explicitly selected effort from its command. */
+  omitRelaunchEffort?: boolean;
   /** Shell-backed only: the command line of a process between the pane shell and Codex (OpenRig's
    *  staged launch script, or something else). */
   between?: string;
@@ -311,7 +313,7 @@ function world(options: WorldOptions = {}) {
       builds.push({ running: opts.running });
       const running = opts.running;
       const core = `codex${running?.daemonOptOut ? " --no-daemon" : ""}${binding.model ? ` -m '${binding.model}'` : ""}`
-        + `${binding.effort ? ` -c 'model_reasoning_effort="${binding.effort}"'` : ""} -s workspace-write`
+        + `${binding.effort && !options.omitRelaunchEffort ? ` -c 'model_reasoning_effort="${binding.effort}"'` : ""} -s workspace-write`
         + `${running?.networkOverride ? " -c 'sandbox_workspace_write.network_access=true'" : ""} resume`
         + `${(running?.addDirs ?? []).map((dir) => ` --add-dir '${dir}'`).join("")} '${opts.resumeToken}'`;
       if (options.syntheticSocketRelaunch) {
@@ -481,12 +483,20 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
     const plan = await chosen.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(plan).toMatchObject({ ok: true, settings: { saved: { effort: "high" }, effort: { running: "medium", relaunch: "high", changes: true } } });
     expect((plan as { settings: { note: string } }).settings.note).toContain("except effort");
+    expect((plan as { settings: { note: string } }).settings.note).toBe("The restart keeps the settings the running Codex uses (effective), except effort: it sends the seat's saved effort choice high in place of medium. Other saved choices are shown, not applied.");
     const done = await chosen.service.restartInPlace({ seatRef: SEAT, reason: "new account" });
     expect(done).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
     expect(chosen.launches[0]!.command).toContain(`-c 'model_reasoning_effort="high"'`);
     expect((plan as { settings: { effort: { source: string } } }).settings.effort.source).toBe("seat_choice");
     const same = world({ savedEffort: { choice: "high" }, runningArgs: `-m gpt-5.5 -c model_reasoning_effort="high" -s workspace-write resume ${TOKEN}` });
     expect(await same.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true, settings: { effort: { running: "high", relaunch: "high", changes: false } } });
+  });
+
+  it("reports an omitted relaunch effort without inventing a value", async () => {
+    const w = world({ savedEffort: { choice: "high" }, omitRelaunchEffort: true, runningArgs: `-m gpt-5.5 -c model_reasoning_effort="medium" -s workspace-write resume ${TOKEN}` });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan).toMatchObject({ ok: true, settings: { effort: { running: "medium", relaunch: null, changes: true }, note: "The restart keeps the settings the running Codex uses (effective), except effort: it sends no effort flag in place of medium. Other saved choices are shown, not applied." } });
+    expect(w.calls).toEqual([]);
   });
 
   it("with no saved effort choice (never set, or cleared), an effort difference still refuses as settings_drift", async () => {
@@ -1184,6 +1194,9 @@ describe("rig seat restart --verify: a stored start tolerates one second for the
 });
 
 describe("effective settings parsing", () => {
+  it("preserves double-quoted and escaped characters in shell words", () => {
+    expect(shellWords('cmd "a b" "x\\"y" outside\\ value')).toEqual(["cmd", "a b", 'x"y', "outside value"]);
+  });
   it("splits shellQuote output and reads codex flags, ignoring cwd, add-dirs and the resume target", () => {
     expect(shellWords(`codex --no-daemon -m 'gpt 5' -c 'model_reasoning_effort="high"' resume --add-dir '/a b' 'tok'`))
       .toEqual(["codex", "--no-daemon", "-m", "gpt 5", "-c", 'model_reasoning_effort="high"', "resume", "--add-dir", "/a b", "tok"]);

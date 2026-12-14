@@ -41,6 +41,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   let queueRepo: ComposedQueueRepository;
   let killSession: ReturnType<typeof vi.fn<TmuxAdapter["killSession"]>>;
   let lifecycle: RigLifecycleService;
+  let rigDirectory: SqliteRigDirectory;
 
   beforeEach(() => {
     db = createFullTestDb();
@@ -49,8 +50,9 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     eventBus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true as const }));
+    rigDirectory = new SqliteRigDirectory(db);
     lifecycle = composeRigLifecycleService(composedRigRepo, { host: fixedHostEnvironment(),
-      db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
+      db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory, sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: stubOf<TmuxAdapter>({ killSession, hasSession: vi.fn(() => Promise.resolve(true)) }),
     });
   });
@@ -70,6 +72,26 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   const killed = () => killSession.mock.calls.map((c) => c[0]);
   const detachedEvents = () => (db.prepare("SELECT payload FROM events WHERE type = 'session.detached' ORDER BY seq").all() as { payload: string }[])
     .map((r) => (JSON.parse(r.payload) as { sessionName: string }).sessionName);
+
+  it.each([false, true])("keeps an adopted latest session when its directory name is unavailable: %s", async (missingName) => {
+    const rig = rigRepo.createRig("team");
+    const { newerId } = seat(rig, "dev.impl", { newerStatus: "running" });
+    db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(newerId);
+    if (missingName) {
+      const read = rigDirectory.resolveSeat.bind(rigDirectory);
+      vi.spyOn(rigDirectory, "resolveSeat").mockImplementation((id, ref) => {
+        const found = read(id, ref);
+        return found ? { ...found, latestSessionName: null } : null;
+      });
+    }
+    const result = await lifecycle.removeNode(rig.id, "dev.impl");
+    expect(result.ok).toBe(true);
+    expect(killed()).not.toContain(NEW);
+    if (!result.ok) return;
+    expect(result.warnings).toContain(missingName
+      ? "An adopted session was left running, but its name is unavailable. It is yours to stop: end it yourself if it is no longer wanted."
+      : `Session '${NEW}' was adopted (origin=claimed), not launched by OpenRig: the node was removed and its tmux session was left running. It is yours to stop: end it yourself if it is no longer wanted.`);
+  });
 
   it("kills the older live row's session as well as the newest row's, and records both detaches", async () => {
     const rig = rigRepo.createRig("team");

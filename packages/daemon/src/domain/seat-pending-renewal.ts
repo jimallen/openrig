@@ -116,7 +116,7 @@ export function renewalWaitReason(observation: RenewalObservation | null): strin
   if (facts.liveState === "needs_input") return "the seat needs input (waiting on a person)";
   if (facts.liveState !== "idle") return "the seat's live state is unknown";
   if (backgroundEvidence === "failed") return "background jobs could not be read";
-  if (facts.backgroundJobs !== null && facts.backgroundJobs > 0) return `${facts.backgroundJobs} background job${facts.backgroundJobs === 1 ? "" : "s"} running`;
+  if (facts.backgroundJobs !== null && facts.backgroundJobs > 0) return `${String(facts.backgroundJobs)} background job${facts.backgroundJobs === 1 ? "" : "s"} running`;
   if (idleSpellStart(facts.history) === null) return "no idle spell on record yet";
   return null;
 }
@@ -149,7 +149,9 @@ export class PendingRenewalSweep {
         }
         if (first.backgroundEvidence === "unsupported" && !this.consecutiveIdle.has(row.id)) {
           this.consecutiveIdle.add(row.id);
-          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), `idle once; waiting for a second idle sweep (${first.facts.seat.runtime} background jobs cannot be observed)`));
+          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), first.facts.seat.runtime === null
+            ? "idle once; waiting for a second idle sweep (background jobs cannot be observed because the runtime is not recorded)"
+            : `idle once; waiting for a second idle sweep (${first.facts.seat.runtime} background jobs cannot be observed)`));
           continue;
         }
         let claimed = false;

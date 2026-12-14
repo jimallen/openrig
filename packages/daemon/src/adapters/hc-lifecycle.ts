@@ -10,6 +10,10 @@ import type { PlacementNameRestorer } from "./hc-placement-names.js";
 import { SEAT_LABEL, hcTerminalName, isSeatTerminal, seatEnvironment, type SeatLaunchRecords } from "./hc-seat.js";
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import type { SeatLaunchHints, TmuxResult } from "./tmux.js";
+
+function invalidPidMessage(pid: unknown): string {
+  return typeof pid === "number" ? `Refusing to signal pid ${String(pid)}.` : "Refusing to signal: pid is not a number.";
+}
 import type { NodeId } from "../domain/node-id.js";
 
 /** Label a probe terminal carries instead of the seat label, so a probe is never read as a seat. */
@@ -296,13 +300,13 @@ export class HcLifecycle {
 
   /** Signal one local process by pid, with no shell. */
   signalPid(pid: number, signal: HcSignal): Promise<TmuxResult> {
-    if (!Number.isInteger(pid) || pid <= 1) return Promise.resolve({ ok: false, code: "invalid_pid", message: `Refusing to signal pid ${pid}.` });
+    if (!Number.isInteger(pid) || pid <= 1) return Promise.resolve({ ok: false, code: "invalid_pid", message: invalidPidMessage(pid) });
     try {
       (this.options.kill ?? process.kill.bind(process))(pid, `SIG${signal}`);
       return Promise.resolve({ ok: true });
     } catch (err) {
       const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
-      if (code === "ESRCH") return Promise.resolve({ ok: false, code: "process_not_found", message: `No process ${pid}.` });
+      if (code === "ESRCH") return Promise.resolve({ ok: false, code: "process_not_found", message: `No process ${String(pid)}.` });
       return Promise.resolve({ ok: false, code: "unknown", message: err instanceof Error ? err.message : String(err) });
     }
   }
@@ -325,7 +329,7 @@ export class HcLifecycle {
       return { ok: false, code: "pane_pid_unavailable", message: `Could not resolve a live local pid for "${seat}".` };
     }
     if (!Number.isInteger(terminal.pid) || terminal.pid <= 1) {
-      return { ok: false, code: "invalid_pid", message: `Refusing to signal pid ${terminal.pid}.` };
+      return { ok: false, code: "invalid_pid", message: invalidPidMessage(terminal.pid) };
     }
     let keepCleared = false;
     const restoreKeep = async (res: TmuxResult): Promise<TmuxResult> => {

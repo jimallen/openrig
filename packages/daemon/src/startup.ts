@@ -1196,7 +1196,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     } catch { /* logging must never throw */ }
   }
   try {
-    console.log(`startup reconcile: rigs=${rigs.length} checked=${reconcileChecked} detached=${reconcileDetached} errors=${reconcileErrors}`);
+    console.log(`startup reconcile: rigs=${String(rigs.length)} checked=${String(reconcileChecked)} detached=${String(reconcileDetached)} errors=${String(reconcileErrors)}`);
   } catch { /* logging must never throw */ }
 
   logStartupPhase("reconcile end");
@@ -2228,7 +2228,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     onGateCleared: (_seat, marker) => { if (messagePumpEnabled) seatMessages.reopenCleared(messageId(marker.id), marker.nonce); },
     onSettled: createNativeSettlementHandler(nativeSettlementDeps),
     // OF-180 N2: a row unacked past the deadline with no prompt boundary since is named in the daemon log, once.
-    onStalled: (row, ageMs) => console.warn(`[native-inbox] ${row.outboxId} to ${row.destinationSession} was written natively ${Math.round(ageMs / 1000)}s ago and the seat has had no prompt boundary since. The seat may be busy, or it may be holding the message behind a prompt (for example a managed or policy setting that overrides crossSessionInbound; not measured).`),
+    onStalled: (row, ageMs) => console.warn(`[native-inbox] ${row.outboxId} to ${row.destinationSession} was written natively ${String(Math.round(ageMs / 1000))}s ago and the seat has had no prompt boundary since. The seat may be busy, or it may be holding the message behind a prompt (for example a managed or policy setting that overrides crossSessionInbound; not measured).`),
     outbox: outboxHandlerInstance,
     enabled: nativeClaudeEnabled,
     panePid: async (session) => {
@@ -2702,7 +2702,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
     if (starterResult.errors.length > 0) {
       console.warn(
-        `[starter-spec-loader] ${starterResult.errors.length} spec(s) failed to load:`,
+        `[starter-spec-loader] ${String(starterResult.errors.length)} spec(s) failed to load:`,
         starterResult.errors,
       );
     }
@@ -3571,7 +3571,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const drained = await queueRepoInstance.drainPendingWakeIntents();
       if (drained.delivered || drained.indeterminate || drained.failed || reconciledWakeClaims) {
         console.log(
-          `wake-intent recovery sweep: delivered=${drained.delivered} indeterminate=${drained.indeterminate} failed=${drained.failed} reconciled=${reconciledWakeClaims}`,
+          `wake-intent recovery sweep: delivered=${String(drained.delivered)} indeterminate=${String(drained.indeterminate)} failed=${String(drained.failed)} reconciled=${String(reconciledWakeClaims)}`,
         );
       }
     } catch (err) {

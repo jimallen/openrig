@@ -54,7 +54,7 @@ export function parseAddress(address: string): ParsedAddress {
   const hashCount = (address.match(/#/g) ?? []).length;
   if (hashCount > 1) {
     throw new AddressResolutionError(
-      `address '${address}' has ${hashCount} '#' separators — the one form is name#H2-slug/H3-slug (a single '#').`,
+      `address '${address}' has ${String(hashCount)} '#' separators — the one form is name#H2-slug/H3-slug (a single '#').`,
     );
   }
   const [ref, headerPart] = hashCount === 1 ? (address.split("#") as [string, string]) : [address, undefined];
@@ -68,7 +68,7 @@ export function parseAddress(address: string): ParsedAddress {
   }
   if (headerPath.length > MAX_LEVEL - MIN_LEVEL + 1) {
     throw new AddressResolutionError(
-      `address '${address}' goes ${headerPath.length} levels deep — addresses target H2 and H3 only (Q1 ruling), so the deepest form is name#H2-slug/H3-slug.`,
+      `address '${address}' goes ${String(headerPath.length)} levels deep — addresses target H2 and H3 only (Q1 ruling), so the deepest form is name#H2-slug/H3-slug.`,
     );
   }
   return { ref, headerPath };
@@ -186,7 +186,7 @@ export function resolveAddress(text: string, headerPath: string[]): MarkdownSect
   // run — first-match on a shipped duplicate is a silent wrong answer.
   if (hits.length > 1) {
     throw new AddressResolutionError(
-      `address '#${wanted}' is AMBIGUOUS in this file — ${hits.length} sections share the path ` +
+      `address '#${wanted}' is AMBIGUOUS in this file — ${String(hits.length)} sections share the path ` +
         `(header lines ${hits.map((h) => h.headerLine).join(", ")}). Fix the duplicate headers; ` +
         `serving any one of them would be a silent wrong answer.`,
     );
@@ -200,7 +200,7 @@ export function resolveAddress(text: string, headerPath: string[]): MarkdownSect
     `address '#${wanted}' matches no header in this file — composition stops here rather than thinning the walk. ` +
       (candidates.length > 0
         ? `Addressable sections under '${parentPath || "(top)"}': ${candidates.join(", ")}.`
-        : `The file has ${sections.length} addressable section(s): ${sections.map((s) => s.headerPath.join("/")).join(", ") || "(none)"}.`),
+        : `The file has ${String(sections.length)} addressable section(s): ${sections.map((s) => s.headerPath.join("/")).join(", ") || "(none)"}.`),
   );
 }
 

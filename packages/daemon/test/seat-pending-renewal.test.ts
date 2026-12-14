@@ -110,9 +110,19 @@ describe("pending seat renewal", () => {
   it("unsupported background observation needs two consecutive idle sweeps", async () => {
     const f = fixture(); f.ports.observe = () => Promise.resolve({ facts: f.facts, backgroundEvidence: "unsupported" });
     await f.sweep.sweep(); expect(f.calls).toEqual([]);
+    expect(f.details[0]).toContain("idle once; waiting for a second idle sweep (claude-code background jobs cannot be observed)");
     f.facts.liveState = "working"; await f.sweep.sweep();
     f.facts.liveState = "idle"; await f.sweep.sweep(); expect(f.calls).toEqual([]);
     await f.sweep.sweep(); expect(f.calls).toEqual(["renewal-1"]);
+  });
+  it("reports an unrecorded runtime without changing the two-sweep wait", async () => {
+    const f = fixture();
+    f.ports.observe = () => Promise.resolve({ facts: { ...f.facts, seat: { ...f.facts.seat, runtime: null } }, backgroundEvidence: "unsupported" });
+    await f.sweep.sweep();
+    expect(f.calls).toEqual([]);
+    expect(f.details[0]).toContain("idle once; waiting for a second idle sweep (background jobs cannot be observed because the runtime is not recorded)");
+    await f.sweep.sweep();
+    expect(f.calls).toEqual(["renewal-1"]);
   });
   it("rechecks idle inside the lifecycle lease", async () => {
     const f = fixture(); f.ports.handover = async (_row, beforeCutover) => { f.facts.liveState = "working"; await beforeCutover(); return { ok: false }; };

@@ -1004,8 +1004,8 @@ export class RestoreCheckService {
       }
 
       const evidence = validation.schemaVersion === 2
-        ? `Host infra declaration at ${declarationPath} declared, evidence paths present, not autostart verified; daemonBootstrap mechanism=${validation.mechanism}; requiredSupportingInfra=${validation.requiredSupportingInfra}; evidencePaths=${validation.evidencePaths.join(", ")}`
-        : `Host infra declaration at ${declarationPath} declared, not verified; daemonBootstrap mechanism=${validation.mechanism}; requiredSupportingInfra=${validation.requiredSupportingInfra}`;
+        ? `Host infra declaration at ${declarationPath} declared, evidence paths present, not autostart verified; daemonBootstrap mechanism=${validation.mechanism}; requiredSupportingInfra=${String(validation.requiredSupportingInfra)}; evidencePaths=${validation.evidencePaths.join(", ")}`
+        : `Host infra declaration at ${declarationPath} declared, not verified; daemonBootstrap mechanism=${validation.mechanism}; requiredSupportingInfra=${String(validation.requiredSupportingInfra)}`;
       return {
         check: {
           check,
@@ -1148,7 +1148,7 @@ export class RestoreCheckService {
     }
   }
 
-  private resolveHostInfraEvidencePath(rawPath: string): { path: string; error?: undefined } | { path?: undefined; error: string } {
+  private resolveHostInfraEvidencePath(rawPath: string): { path: string } | { error: string } {
     const openRigPrefix = "${OPENRIG_HOME}/";
     const hasTraversal = rawPath.split(/[\\/]+/).includes("..");
 
@@ -1186,7 +1186,7 @@ export class RestoreCheckService {
       if (damaged > 0) {
         return {
           check: `rig.${rig.name}.snapshot`, status: "yellow",
-          evidence: `No readable snapshot: ${damaged} saved snapshot${damaged === 1 ? " is" : "s are"} damaged (the saved data is not JSON), so none can be restored`,
+          evidence: `No readable snapshot: ${String(damaged)} saved snapshot${damaged === 1 ? " is" : "s are"} damaged (the saved data is not JSON), so none can be restored`,
           remediation: `Create a new snapshot with ${setOff("rig snapshot <rigId>")} (see the damaged ones with ${setOff("rig snapshot list <rigId>")})`,
           remediationSafe: false,
         };
@@ -1901,13 +1901,16 @@ export class RestoreCheckService {
         const ownerRigIds = input.restoreRunningRowOwnerRigIds;
         const downHandle = this.rigDownHandle(input.rigId, input.rigName);
         const ownName = names.filter((name) => owners[name] === undefined);
-        const heldName = names.filter((name) => owners[name] !== undefined);
+        const heldName = names.flatMap((name) => {
+          const owner = owners[name];
+          return owner === undefined ? [] : [{ name, owner }];
+        });
         // A holder in ANOTHER rig keeps its session when this rig goes down. For a holder in THIS rig (decided by rig id: rig names
         // are not unique) teardown may kill nothing: each row's owner lookup finds the other seat, so the shared session can survive.
         // The advice promises only what the rows end. An owner whose rig is unknown is read as possibly this rig.
-        const held = heldName.map((name) => (ownerRigIds[name] === undefined || ownerRigIds[name] === input.rigId)
-          ? `${name} is held by ${owners[name]}, a seat of this rig: do not kill it from here, it would end that seat; rig down ${downHandle} ends this rig's running rows for it, which is what lets restore run; it may leave the tmux session itself running (a name another seat still claims is not killed), so check it afterwards (${setOff(`rig capture -- ${shellQuote(name)}`)}) and end it yourself if it is no longer wanted`
-          : `${name} is held by ${owners[name]}, another rig's seat: do not kill it from here, it would end that seat; rig down ${downHandle} ends only this rig's older running row for it, without touching that session, which is what lets restore run`).join("; ");
+        const held = heldName.map(({ name, owner }) => (ownerRigIds[name] === undefined || ownerRigIds[name] === input.rigId)
+          ? `${name} is held by ${owner}, a seat of this rig: do not kill it from here, it would end that seat; rig down ${downHandle} ends this rig's running rows for it, which is what lets restore run; it may leave the tmux session itself running (a name another seat still claims is not killed), so check it afterwards (${setOff(`rig capture -- ${shellQuote(name)}`)}) and end it yourself if it is no longer wanted`
+          : `${name} is held by ${owner}, another rig's seat: do not kill it from here, it would end that seat; rig down ${downHandle} ends only this rig's older running row for it, without touching that session, which is what lets restore run`).join("; ");
         const downEnds = ownName.length > 0
           ? `rig down ${downHandle} ends ${ownName.join(", ")} (and stops the rest of the rig), as does rig seat stop <seat> for just that seat's live sessions. `
           : "";
@@ -2033,12 +2036,12 @@ export class RestoreCheckService {
       return "All observable rigs are already running/ready; no recovery action needed.";
     }
     if (status === "unknown") {
-      return `Recovery status could not be inspected completely; ${actions.length} actionable, ${blocked.length} blocked, ${unknown.length} unknown.`;
+      return `Recovery status could not be inspected completely; ${String(actions.length)} actionable, ${String(blocked.length)} blocked, ${String(unknown.length)} unknown.`;
     }
     if (status === "actionable") {
-      return `${actions.length} ${pluralize(actions.length, "rig")} can be recovered by known OpenRig command; ${blocked.length} ${pluralize(blocked.length, "rig")} blocked; ${unknown.length} unknown.`;
+      return `${String(actions.length)} ${pluralize(actions.length, "rig")} can be recovered by known OpenRig command; ${String(blocked.length)} ${pluralize(blocked.length, "rig")} blocked; ${String(unknown.length)} unknown.`;
     }
-    return `${blocked.length} ${pluralize(blocked.length, "rig")} blocked; ${actions.length} actionable; ${unknown.length} unknown.`;
+    return `${String(blocked.length)} ${pluralize(blocked.length, "rig")} blocked; ${String(actions.length)} actionable; ${String(unknown.length)} unknown.`;
   }
 
   /** What to type after `rig down`: the rig's name while exactly one rig carries it, its id when two or more do (rig names

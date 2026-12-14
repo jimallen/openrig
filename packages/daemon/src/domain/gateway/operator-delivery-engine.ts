@@ -44,7 +44,7 @@ export function buildDeferralFirePayload(row: QueueItem, notificationKey: string
 }
 
 function describeDecision(d: DeliveryDecision): string {
-  return d.deferMinutes !== undefined ? `${d.outcome}-deferred-${d.deferMinutes}m` : d.outcome;
+  return d.deferMinutes !== undefined ? `${d.outcome}-deferred-${String(d.deferMinutes)}m` : d.outcome;
 }
 
 /** The production port for the operator rung (A1.2: this engine IS the rung's
@@ -71,7 +71,7 @@ export function makeOperatorDeliveryEngine(deps: {
         // only the current qitemId:transitionId key; a baton row with no owner
         // transition gets the stable synthetic operator-rung episode).
         const owner = deps.queueRepo.transitionLog.latestOwnerNotificationForQitem(row.qitemId);
-        const notificationKey = owner ? `${row.qitemId}:${owner.transitionId}` : `${row.qitemId}:operator-rung`;
+        const notificationKey = owner ? `${row.qitemId}:${String(owner.transitionId)}` : `${row.qitemId}:operator-rung`;
 
         const decisionId = `operator:${notificationKey}`;
         const accepted = () => new DispatchBuffer(deps.home, deps.bufferFiles).pending().some(d => d.decisionId === decisionId);

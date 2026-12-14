@@ -254,6 +254,7 @@ describe("structured human questions (#193)", () => {
   describe("answering through the real Slack wire", () => {
     const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     let posts: Record<string, unknown>[];
+    let wireLogs: string[];
     let failThreadPosts = 0; // the next N thread posts fail at Slack (ok: false)
     let rateLimitThreadPosts = 0; // the next N thread posts get a 429 asking for a one-second pause
     let rateLimited = 0;
@@ -266,6 +267,7 @@ describe("structured human questions (#193)", () => {
       writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\nSLACK_APP_TOKEN=xapp-EXAMPLE-fake\n", { mode: 0o600 });
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
       posts = [];
+      wireLogs = [];
       failThreadPosts = 0;
       rateLimitThreadPosts = 0;
       rateLimited = 0;
@@ -277,6 +279,7 @@ describe("structured human questions (#193)", () => {
         bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles,
         credentialFiles: TMP_CREDENTIAL_FILES,
         env: {},
+        log: message => wireLogs.push(message),
         home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
         resolveHumanReply: (input) => (resolveOverride ?? realResolve)(input),
         wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
@@ -309,6 +312,22 @@ describe("structured human questions (#193)", () => {
     const finals = (envelopeId: string) => new InboundReceiptStore(join(home, "state", "slack-inbound-receipts.jsonl"), nodeStateFs).readAll()
       .filter((r) => r.envelopeId === envelopeId && r.status !== "received");
     const threadAcks = () => posts.filter((p) => p["thread_ts"] === "1.1").map((p) => String(p["text"]));
+
+    it.each([false, true])("names a failed answer acknowledgement without inventing a missing reason: %s", async (missingDetail) => {
+      const transport = wireOpts.transport;
+      const original = transport.webApi.bind(transport);
+      vi.spyOn(transport, "webApi").mockImplementation((method, token, body, signal) => {
+        if (method === "chat.postMessage" && body["thread_ts"]) {
+          return Promise.resolve({ ok: false, status: 500, grantedScopes: [], json: {}, ...(missingDetail ? {} : { error: "synthetic refusal" }) });
+        }
+        return original(method, token, body, signal);
+      });
+      await click("db", "pg");
+      expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ humanAnswers: { db: "pg" } });
+      expect(threadAcks()).toEqual([]);
+      const suffix = missingDetail ? "; failure details unavailable" : ": synthetic refusal";
+      expect(wireLogs).toContain(`answer acknowledgement not posted thread=1.1${suffix}`);
+    });
 
     let clicks = 0;
     // A block_actions envelope, as Socket Mode delivers a button click on the root message "1.1".
@@ -535,6 +554,16 @@ describe("structured human questions (#193)", () => {
       await click("ship", "yes");
       await vi.waitFor(() => expect(threadAcks().some((t) => t.startsWith("All answered"))).toBe(true));
       expect(threadAcks().filter((t) => t.startsWith("Your answers are recorded, but handing them back failed"))).toHaveLength(1);
+    });
+
+    it("does not render a malformed stored count in a typed-answer placement", async () => {
+      const { id } = await postDecision([questions[1]!]);
+      db.prepare("UPDATE queue_items SET human_answers = ? WHERE qitem_id = ?")
+        .run(JSON.stringify({ ship: { kind: "typed-reply", text: "yes", placement: "first-unanswered", unansweredCount: { secret: "not a count" } } }), id);
+      const item = repo.getById(mintQitemId(id))!;
+      expect(formatHumanAnswers(item.humanQuestions!, item.humanAnswers!)).toEqual([
+        'Whole typed reply, automatically placed under first unanswered question "Ship this week?"; remaining question count unavailable: yes',
+      ]);
     });
 
     it("keeps a single-question typed correction on the decision before notifying its subscribers (#1037)", async () => {

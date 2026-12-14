@@ -21,7 +21,7 @@ export function isRuntime(value: unknown): value is Runtime {
 }
 
 /** A stored runtime retired by this daemon; its old seat remains readable but cannot be restored. */
-export function isRetiredRuntime(value: unknown): boolean {
+export function isRetiredRuntime(value: unknown): value is "pda" | "omp" {
   return value === "pda" || value === "omp";
 }
 

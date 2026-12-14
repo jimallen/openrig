@@ -54,7 +54,7 @@ function defaultProbeAlive(pid: number): "alive" | "exited" {
 
 function defaultSendSignal(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   if (!Number.isSafeInteger(pid) || pid <= 1) {
-    throw new Error(`refused to signal non-positive or init pid=${pid}`);
+    throw new Error(`refused to signal non-positive or init pid=${String(pid)}`);
   }
   process.kill(pid, signal);
 }
@@ -100,7 +100,7 @@ export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerD
 
   async function readLivePid(pid: number): Promise<SinglePidReadResult> {
     if (!Number.isSafeInteger(pid) || pid <= 1) {
-      return { status: "unreadable", detail: `invalid_pid:${pid}` };
+      return { status: "unreadable", detail: `invalid_pid:${String(pid)}` };
     }
     if (probeAlive(pid) === "exited") {
       return { status: "exited" };
@@ -174,7 +174,7 @@ export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerD
         return { pid: target.pid, signal, result: "refused_unreadable", detail: live.detail };
       }
       if (live.row.uid !== expectedUid) {
-        return { pid: target.pid, signal, result: "refused_foreign_uid", detail: `live_uid=${live.row.uid}` };
+        return { pid: target.pid, signal, result: "refused_foreign_uid", detail: `live_uid=${String(live.row.uid)}` };
       }
       if (!sameProcessIdentity(target, live.row)) {
         return {

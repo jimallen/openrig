@@ -47,7 +47,7 @@ export class HumanInboxWaitingHealthSource implements HealthObservationSource {
       evaluatedAt: now.toISOString(),
       status: "notice",
       partial: false,
-      reason: `${overdue.length} item(s) addressed to ${LOCAL_HUMAN_INBOX_ADDRESS} have waited over 24 h (oldest ${oldest.qitemId}, ${hours} h); open the inbox panel or run rig queue show ${oldest.qitemId}`,
+      reason: `${String(overdue.length)} item(s) addressed to ${LOCAL_HUMAN_INBOX_ADDRESS} have waited over 24 h (oldest ${oldest.qitemId}, ${String(hours)} h); open the inbox panel or run rig queue show ${oldest.qitemId}`,
     }];
   }
 }

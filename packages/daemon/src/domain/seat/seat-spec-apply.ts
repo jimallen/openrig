@@ -62,7 +62,7 @@ export function specRetainedFields(member: Pick<RigSpecPodMember, "envPassthroug
 export function describeModelOverrides(overrides: ModelOverrides | undefined): string[] {
   if (!overrides) return [];
   return Object.entries(overrides).flatMap(([provider, models]) =>
-    Object.entries(models).map(([model, entry]) => `${provider}/${model} contextWindow=${entry.contextWindow}`)).sort();
+    Object.entries(models).map(([model, entry]) => `${provider}/${model} contextWindow=${String(entry.contextWindow)}`)).sort();
 }
 
 /** The env names are an ordered list (the spec's order is what is stored); a reorder is a change. */
@@ -104,7 +104,7 @@ export function validateSeatEnvPassthroughNames(
     return { ok: false, code: "invalid_env_passthrough", message: "env_passthrough must be a non-empty list of environment variable names (or pass --clear)." };
   }
   if (names.length > PI_ENV_PASSTHROUGH_MAX) {
-    return { ok: false, code: "invalid_env_passthrough", message: `env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names.` };
+    return { ok: false, code: "invalid_env_passthrough", message: `env_passthrough: at most ${String(PI_ENV_PASSTHROUGH_MAX)} names.` };
   }
   const seen: Set<string> = new Set();
   const validated: string[] = [];

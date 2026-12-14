@@ -102,17 +102,17 @@ export function parseLsofCwds(stdout: string): { ok: true; records: LsofCwdRecor
   if (lines[lines.length - 1] === "") lines.pop();
   for (const [i, line] of lines.entries()) {
     const field = line[0];
-    if (field === undefined || !/[a-zA-Z]/.test(field)) return { ok: false, reason: `lsof output line ${i + 1} is not an lsof field` };
+    if (field === undefined || !/[a-zA-Z]/.test(field)) return { ok: false, reason: `lsof output line ${String(i + 1)} is not an lsof field` };
     const value = line.slice(1);
     if (field === "p") {
-      if (!/^\d+$/.test(value)) return { ok: false, reason: `lsof output line ${i + 1}: pid "${value}" is not a number` };
-      if (seen.has(value)) return { ok: false, reason: `lsof output line ${i + 1}: pid ${value} listed twice` };
+      if (!/^\d+$/.test(value)) return { ok: false, reason: `lsof output line ${String(i + 1)}: pid "${value}" is not a number` };
+      if (seen.has(value)) return { ok: false, reason: `lsof output line ${String(i + 1)}: pid ${value} listed twice` };
       close();
       seen.add(value);
       pid = value;
       cwd = null;
     } else if (pid === null) {
-      return { ok: false, reason: `lsof output line ${i + 1} comes before any process` };
+      return { ok: false, reason: `lsof output line ${String(i + 1)} comes before any process` };
     } else if (field === "n" && value.startsWith("/") && cwd === null) {
       cwd = value;
     }
@@ -169,7 +169,7 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise
 
     const cwds = new Map(first.records.map((r) => [r.pid, r.cwd]));
     let missing = [...before.pids].filter((pid) => after.pids.has(pid) && !cwds.has(pid));
-    if (missing.length > RETRY_PIDS_MAX) return { ok: false, reason: `lsof gave no cwd for ${missing.length} running processes of this uid` };
+    if (missing.length > RETRY_PIDS_MAX) return { ok: false, reason: `lsof gave no cwd for ${String(missing.length)} running processes of this uid` };
     if (missing.length > 0) {
       const retry = await lsofCwds(io, ["-p", missing.join(",")]);
       if (!retry.ok) return { ok: false, reason: retry.reason };
@@ -181,7 +181,7 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise
         sampleOwnProbes();
         const filtered = await filterUnclassifiedMissingPids(io, missing, seenProbePids);
         if (filtered.unclassified.length > 0) {
-          const base = `lsof gave no cwd for ${filtered.unclassified.length} running process(es) of this uid (pid ${filtered.unclassified.slice(0, 5).join(", ")}${filtered.unclassified.length > 5 ? ", ..." : ""})`;
+          const base = `lsof gave no cwd for ${String(filtered.unclassified.length)} running process(es) of this uid (pid ${filtered.unclassified.slice(0, 5).join(", ")}${filtered.unclassified.length > 5 ? ", ..." : ""})`;
           return { ok: false, reason: filtered.detail ? `${base}: ${filtered.detail}` : base };
         }
       }

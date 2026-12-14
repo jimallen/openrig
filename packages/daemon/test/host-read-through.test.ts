@@ -18,6 +18,7 @@ import {
 } from "../src/domain/hosts/read-through.js";
 import { validateHostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { remoteRawRequest as realRemoteRawRequest, contextRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import type { RemoteRawResult } from "../src/adapters/remote-daemon-http.js";
 
 const remoteRawRequest: typeof realRemoteRawRequest = (host, path, opts) =>
   realRemoteRawRequest(host, path, opts.fetchImpl ? { ...opts, protection: fakeCredentialProtection } : opts);
@@ -37,7 +38,7 @@ interface FetchCall {
   authorization: string | null;
 }
 
-function makeApp(opts: { fetchResponse?: () => Response; env?: Record<string, string> } = {}) {
+function makeApp(opts: { fetchResponse?: () => Response; env?: Record<string, string>; bodyTimeout?: boolean } = {}) {
   const fetchCalls: FetchCall[] = [];
   const localHits: string[] = [];
   const fakeFetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -65,7 +66,9 @@ function makeApp(opts: { fetchResponse?: () => Response; env?: Record<string, st
     set("remoteFetchImpl", fakeFetch);
     await next();
   });
-  app.use("/api/*", hostReadThrough(nodeCredentialFileReader, contextRemoteDaemonClient));
+  app.use("/api/*", hostReadThrough(nodeCredentialFileReader, opts.bodyTimeout
+    ? () => ({ requestRaw: (): Promise<RemoteRawResult> => Promise.resolve({ ok: false, kind: "timeout", phase: "body", status: 503, detail: "" }) })
+    : contextRemoteDaemonClient));
   app.get("/api/rigs/summary", (c) => {
     localHits.push(c.req.path);
     return c.json({ rigs: ["local-rig"] });
@@ -309,6 +312,13 @@ describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 ver
       expect(res.status).toBe(502);
       expect(await res.json()).toMatchObject({ error: "remote_read_failed", failureClass: "unreachable" });
     }));
+
+  it("reports the status when remote response headers arrive but the body times out", async () => {
+    const { app } = makeApp({ bodyTimeout: true });
+    const res = await app.request("/api/rigs/summary?host=vps-a");
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: "remote_read_failed", failureClass: "unreachable", detail: "remote read timed out: response headers arrived (HTTP 503) but the body never completed", remoteStatus: 503 });
+  });
 });
 
 describe("remoteRawRequest — the transport leg's own discipline", () => {

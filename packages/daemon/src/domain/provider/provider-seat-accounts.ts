@@ -76,7 +76,7 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
         if (profileSaved === null) notes.push(`can't tell whether profile ${row.authProfile} is saved on this host: the profile folder couldn't be read (${folder!.code ?? "unknown"})`);
         else if (!profileSaved) notes.push(`profile ${row.authProfile} is not saved on this host`);
         if (row.rig && row.rig !== seat.rigName) notes.push(`registry row names rig ${row.rig}; this seat is in rig ${seat.rigName}`);
-        if (shared > 1) notes.push(`${shared} seats share session name ${seat.seatSession}; the seat-keyed registry row cannot tell them apart`);
+        if (shared > 1) notes.push(`${String(shared)} seats share session name ${seat.seatSession}; the seat-keyed registry row cannot tell them apart`);
         return {
           ...base,
           configured: { source: "registry", profileRef: row.authProfile, recordedAt: row.updatedTs, profileSaved },
@@ -112,7 +112,7 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
         ...(notes.length ? { registryNotes: notes } : {}),
         allowance: { linked: false, reason: DEFAULT_LOGIN_NOT_LINKED },
         observed: shared > 1
-          ? { withheld: true, note: `observation withheld: ${shared} seats share session name ${seat.seatSession}; status-line samples are keyed by session name and cannot be attributed to one seat` }
+          ? { withheld: true, note: `observation withheld: ${String(shared)} seats share session name ${seat.seatSession}; status-line samples are keyed by session name and cannot be attributed to one seat` }
           : !claudeSampled
           ? { note: "status-line samples were not available to this read" }
           : claudeSampled.has(seat.seatSession)
@@ -155,7 +155,7 @@ function codexRegistryGap(auth: CodexAuthMetadata): string | null {
   const read = auth.registry;
   if (!read) return null;
   if (read.status === "unreadable") return `the seat registry exists but couldn't be read (${read.code ?? "unknown"})`;
-  if (read.malformedRows > 0) return `the registry has ${read.malformedRows} malformed row${read.malformedRows === 1 ? "" : "s"}; this seat may be among them`;
+  if (read.malformedRows > 0) return `the registry has ${String(read.malformedRows)} malformed row${read.malformedRows === 1 ? "" : "s"}; this seat may be among them`;
   return null;
 }
 

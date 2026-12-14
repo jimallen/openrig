@@ -109,7 +109,10 @@ describe("h5yos.5 re-route of a packet parked on a human", () => {
   it.each([KERNEL_HUMAN, EXTERNAL])("a packet parked on %s with no summary and no reason refuses before any write", async (human) => {
     const { instanceId, packetId } = await legacyPark(human, { summary: null, evidenceRef: null });
     const before = count();
-    expect(await codeOf(() => runtime.route({ instanceId, toSession: "other@rig", actorSession: "ops@rig" }))).toBe("reroute_park_summary_required");
+    await expect(runtime.route({ instanceId, toSession: "other@rig", actorSession: "ops@rig" })).rejects.toMatchObject({
+      code: "reroute_park_summary_required",
+      message: `packet ${packetId} is parked on ${human}, a human, and has no summary of what is asked of them: pass --reason naming it`,
+    });
     expect(await codeOf(() => runtime.route({ instanceId, toSession: "other@rig", actorSession: "ops@rig", reason: "   " }))).toBe("reroute_park_summary_required");
     expect(count()).toBe(before);
     expect(row(packetId)).toMatchObject({ state: "blocked", blocked_on: human, summary: null, evidence_ref: null, destination_session: "anyone@rig" });

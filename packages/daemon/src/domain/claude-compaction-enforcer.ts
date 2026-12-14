@@ -191,12 +191,12 @@ function buildPreCompactPrepPrompt(input: {
   const pieces = input.preparation.mode === "manual"
     ? [
       "OpenRig manual compaction was requested for this seat. This request does not depend on the context threshold.",
-      `Preparation deadline: ${new Date(input.preparation.deadlineAt!).toISOString()} (UTC); ${Math.max(0, input.preparation.deadlineAt! - input.constructedAt)} ms remaining when this request was constructed, not guaranteed remaining on receipt. Delivery time, writing the complete restore map, and becoming idle share this deadline.`,
+      `Preparation deadline: ${new Date(input.preparation.deadlineAt!).toISOString()} (UTC); ${String(Math.max(0, input.preparation.deadlineAt! - input.constructedAt))} ms remaining when this request was constructed, not guaranteed remaining on receipt. Delivery time, writing the complete restore map, and becoming idle share this deadline.`,
     ]
     : [
       "OpenRig automatic compaction preparation is now required.",
-      `Current context usage is ${input.usedPercentage}%; configured compaction threshold is ${input.thresholdPercent}%.`,
-      `The ${AUTO_PREP_WAIT_MS_DEFAULT / 60_000}-minute ceiling starts after preparation delivery returns; completing the restore map and becoming idle must fit within it.`,
+      `Current context usage is ${String(input.usedPercentage)}%; configured compaction threshold is ${String(input.thresholdPercent)}%.`,
+      `The ${String(AUTO_PREP_WAIT_MS_DEFAULT / 60_000)}-minute ceiling starts after preparation delivery returns; completing the restore map and becoming idle must fit within it.`,
     ];
   pieces.push(
     "This is an operator-authorized normal user-channel preparation request before OpenRig sends /compact.",

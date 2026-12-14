@@ -166,7 +166,7 @@ export function claudeRigBodyGuardGroup(scriptPath: string, options: { nodePath?
   const node = options.nodePath ?? process.execPath;
   const watchdog = options.watchdogSeconds ?? RIG_BODY_GUARD_WATCHDOG_SECONDS;
   // workspaces-o9o.131: Code Mode's REPL tool as well as Bash (the guard reads tool_input.code for it).
-  return { matcher: "Bash|REPL", hooks: [{ type: "command", command: `/bin/sh -c ${shellQuote(RIG_BODY_GUARD_WRAPPER)} sh ${shellQuote(node)} ${shellQuote(scriptPath)} ${watchdog}`, timeout: HOOK_TIMEOUT_SECONDS, onFailure: "block" }] };
+  return { matcher: "Bash|REPL", hooks: [{ type: "command", command: `/bin/sh -c ${shellQuote(RIG_BODY_GUARD_WRAPPER)} sh ${shellQuote(node)} ${shellQuote(scriptPath)} ${String(watchdog)}`, timeout: HOOK_TIMEOUT_SECONDS, onFailure: "block" }] };
 }
 
 const SETTINGS_FLAG = "--settings";

@@ -3,7 +3,7 @@ import { createConnection, type Socket } from "node:net";
 import { userInfo } from "node:os";
 import { join, normalize, resolve } from "node:path";
 
-import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../domain/terminal/hc-protocol.js";
+import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, hcGenerationMismatch, type HcHello } from "../domain/terminal/hc-protocol.js";
 export { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello };
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -109,7 +109,7 @@ export function readCoreIdentityFile(file: string): string {
   try {
     const opened = fstatSync(fd);
     if (!opened.isFile()) throw new Error("it is not a regular file");
-    if (opened.size > CORE_IDENTITY_MAX_BYTES) throw new Error(`it is larger than ${CORE_IDENTITY_MAX_BYTES} bytes`);
+    if (opened.size > CORE_IDENTITY_MAX_BYTES) throw new Error(`it is larger than ${String(CORE_IDENTITY_MAX_BYTES)} bytes`);
     const buffer = Buffer.alloc(opened.size);
     let offset = 0;
     while (offset < buffer.length) {
@@ -201,7 +201,7 @@ export function coreRuntimeLocationRefusal(env: NodeJS.ProcessEnv, platform: Nod
 
 function hostRuntimeWithOtherState(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, account: CoreAccount | null): string | null {
   if (platform !== "linux" || account === null) return null;
-  const hostRuntime = `/run/user/${account.uid}`;
+  const hostRuntime = `/run/user/${String(account.uid)}`;
   // Paths, not text: `/run/user//1000`, `/run/user/1000/.` and `/run/user/1000/../1000` are the host's runtime dir too (review of 6f813a07, F2).
   const runtime = env["XDG_RUNTIME_DIR"] ? resolve(env["XDG_RUNTIME_DIR"]) : "";
   const socket = env["HC_SOCKET"] ? resolve(env["HC_SOCKET"]) : "";
@@ -236,7 +236,7 @@ export function privateInstanceOnAccountCoreRefusal(env: NodeJS.ProcessEnv, inst
   let resolvedSocket: string | null;
   try { resolvedSocket = realPath(named); } catch { resolvedSocket = null; }
   const asResolved = (dir: string): string => { try { return realPath(dir); } catch { return dir; } };
-  const accountDirs = [{ kind: "runtime", dir: `/run/user/${account.uid}` }, { kind: "state", dir: resolve(account.home, ".local", "state") }];
+  const accountDirs = [{ kind: "runtime", dir: `/run/user/${String(account.uid)}` }, { kind: "state", dir: resolve(account.home, ".local", "state") }];
   const inside = accountDirs.find(({ dir }) => [socket, resolvedSocket].some((path) => path !== null
     && [dir, asResolved(dir)].some((form) => path.startsWith(`${form}/`))));
   const fix = "Give this instance its own XDG_RUNTIME_DIR and HOME (or its own HC_SOCKET), "
@@ -354,7 +354,7 @@ export class HcClient {
       throw err;
     }
     if (hello.generation !== HC_GENERATION) {
-      throw new HcError(`core speaks generation ${hello.generation}, this build ${HC_GENERATION}`, "unsupported_generation", -32000);
+      throw new HcError(hcGenerationMismatch(hello.generation), "unsupported_generation", -32000);
     }
     if (this.enforcePin) checkHcHello(this.socketPath, hello);
     this.ownCheck?.(hello);
@@ -395,7 +395,7 @@ class Connection {
   request<T>(method: string, params: Record<string, unknown>, timeoutMs: number, hold?: HcHold): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
-      const timer = setTimeout(() => (hold ? this.hold(hold, timeoutMs) : this.fail(`no reply in ${timeoutMs} ms`)), timeoutMs);
+      const timer = setTimeout(() => (hold ? this.hold(hold, timeoutMs) : this.fail(`no reply in ${String(timeoutMs)} ms`)), timeoutMs);
       this.pending = { id, method, resolve: resolve as (value: unknown) => void, reject, timer };
       this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
@@ -412,7 +412,7 @@ class Connection {
     this.held = hold;
     this.capTimer = setTimeout(() => this.endHeld({ kind: "cap" }), hold.capMs);
     hold.onHold?.();
-    pending.reject(new HcOutcomeUnknownError(`${pending.method}: no reply in ${timeoutMs} ms (the connection is held open for the core's answer)`, pending.method));
+    pending.reject(new HcOutcomeUnknownError(`${pending.method}: no reply in ${String(timeoutMs)} ms (the connection is held open for the core's answer)`, pending.method));
   }
 
   /** A held connection's last word: report it once, then close the socket. */

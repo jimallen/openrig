@@ -495,6 +495,9 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     ["an earlier occupant's token and none running at capture", { restorePolicy: "resume_if_possible", resumeType: "claude_id", resumeToken: "token-1" },
       (ctx: { snapshotId: string; nodeId: string }) => editSnapshot(ctx.snapshotId, (data) => { data.activeOccupantsByNode = { ...occupantsOf(data), [ctx.nodeId]: { kind: "absent" } }; data.activeSessionIdByNode = { ...Object.fromEntries(data.sessions.map((x) => [x.nodeId, x.id])), [ctx.nodeId]: null }; }),
       "an earlier occupant left a 'claude_id' resume token, so launch would start nothing and ask for a decision", false],
+    ["an earlier token with a malformed saved source", { restorePolicy: "resume_if_possible", resumeType: { unexpected: "not a source" }, resumeToken: "token-1" },
+      (ctx: { snapshotId: string; nodeId: string }) => editSnapshot(ctx.snapshotId, (data) => { data.activeOccupantsByNode = { ...occupantsOf(data), [ctx.nodeId]: { kind: "absent" } }; data.activeSessionIdByNode = { ...Object.fromEntries(data.sessions.map((x) => [x.nodeId, x.id])), [ctx.nodeId]: null }; }),
+      "an earlier occupant left a resume token with an unreadable source, so launch would start nothing and ask for a decision", false],
     ["an ambiguous occupant", { restorePolicy: "resume_if_possible", resumeType: "claude_id", resumeToken: "token-1" },
       (ctx: { snapshotId: string; nodeId: string }) => editSnapshot(ctx.snapshotId, (data) => {
         data.sessions.push({ ...data.sessions[0]!, id: "sess-other", sessionName: "seat-other@test-rig" });

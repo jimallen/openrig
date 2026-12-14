@@ -74,7 +74,7 @@ export function defaultInPlaceRestartIo(
     readProcess(pid) {
       if (platform === "darwin") return readDarwinProcessFacts(pid, facts.darwin ?? nodeDarwinProcessFactsIo());
       try {
-        const environ = fs.readFileSync(`/proc/${pid}/environ`);
+        const environ = fs.readFileSync(`/proc/${String(pid)}/environ`);
         const env: ProcessFacts["env"] = {};
         const apiKeyEnvNames: string[] = [];
         for (const entry of environ.toString("utf8").split("\0")) {
@@ -84,7 +84,7 @@ export function defaultInPlaceRestartIo(
           if (key === "CODEX_HOME" || key === "HOME") env[key] = entry.slice(eq + 1);
           else if (API_KEY_NAMES.includes(key) && eq < entry.length - 1) apiKeyEnvNames.push(key);
         }
-        const read = (link: string) => { try { return fs.readlinkSync(`/proc/${pid}/${link}`); } catch { return null; } };
+        const read = (link: string) => { try { return fs.readlinkSync(`/proc/${String(pid)}/${link}`); } catch { return null; } };
         return Promise.resolve({ cwd: read("cwd"), exe: read("exe"), env, apiKeyEnvNames: apiKeyEnvNames.sort() });
       } catch {
         return Promise.resolve(null);

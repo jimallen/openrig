@@ -50,7 +50,7 @@ export class SqliteCustomViews implements CustomViews {
   delete(id: string): void { this.db.prepare("DELETE FROM views_custom WHERE view_id = ?").run(id); }
   acceptsLimit(definition: string): boolean { return !definition.toLowerCase().includes("limit"); }
   runDefinition(definition: string, limit: number): Record<string, unknown>[] {
-    const sql = !this.acceptsLimit(definition) ? definition : `${definition.trim().replace(/;$/, "")} LIMIT ${limit}`;
+    const sql = !this.acceptsLimit(definition) ? definition : `${definition.trim().replace(/;$/, "")} LIMIT ${String(limit)}`;
     return this.db.prepare(sql).all() as Record<string, unknown>[];
   }
   markEvaluated(id: string, at: Instant): void {

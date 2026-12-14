@@ -361,7 +361,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       return {
         ok: false,
         code: "attention_required",
-        message: `Claude resume was not ready within ${maxWaitMs / 1000} seconds; a shell is visible, but the launch may still start; launch retained.`,
+        message: `Claude resume was not ready within ${String(maxWaitMs / 1000)} seconds; a shell is visible, but the launch may still start; launch retained.`,
         evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
       };
     }
@@ -369,7 +369,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     return {
       ok: false,
       code: "attention_required",
-      message: `Claude resume was not ready within ${maxWaitMs / 1000} seconds; launch retained: ${finalProbe.detail}`,
+      message: `Claude resume was not ready within ${String(maxWaitMs / 1000)} seconds; launch retained: ${finalProbe.detail}`,
       evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
     };
   }

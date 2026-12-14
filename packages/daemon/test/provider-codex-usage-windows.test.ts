@@ -14,6 +14,7 @@ import {
 import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-codex-usage.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
+import type { CodexAppServerConversation } from "../src/domain/provider/codex/codex-app-server-conversation.js";
 
 const T0 = "2026-10-12T20:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
@@ -88,6 +89,7 @@ describe("level and freshness are separate questions", () => {
 
   it("a passed reset needs a new reading: unknown, never a full quota, even with limit evidence", () => {
     expect(usageLevel(w(100, at(-1)), "rate_limit_reached", T0)).toEqual({ level: "unknown", levelReason: `reset passed at ${at(-1)}; a new reading is needed` });
+    expect(usageLevel(w(100, null), "rate_limit_reached", T0)).toEqual({ level: "exhausted", levelReason: "at the limit" });
   });
 
   it("absent data is neither nearing nor exhausted", () => {
@@ -111,6 +113,17 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
     const { windows } = scripted([okRead(rateLimitsAnswer({}))]);
     const rows = windows.project(T0);
     expect(rows).toEqual([expect.objectContaining({ identity: null, windows: [], currentAvailability: "unknown", unavailableReason: `no reading since the daemon started at ${T0}; refresh with rig provider status --refresh` })]);
+  });
+
+  it("names an unavailable reason if a malformed reader omits its failure reason", async () => {
+    const malformed: CodexUsageReadOutcome = { ok: false, at: T0, reason: "timeout", detail: "reader failed" };
+    Reflect.deleteProperty(malformed, "reason");
+    const s = scripted([malformed]);
+    await s.windows.refresh();
+    expect(s.windows.project(T0)[0]?.unavailableReason).toBe(`refresh failed at ${T0}: (unavailable); no earlier reading since the daemon started at ${T0}`);
+    const valid = scripted([{ ok: false, at: T0, reason: "timeout", detail: "reader failed" }]);
+    await valid.windows.refresh();
+    expect(valid.windows.project(T0)[0]?.unavailableReason).toBe(`refresh failed at ${T0}: timeout; no earlier reading since the daemon started at ${T0}`);
   });
 
   it("U2: a Codex account at its weekly limit reads exhausted, fresh, with its own observation time", async () => {
@@ -256,6 +269,16 @@ describe("codexUsageReader against a fake codex app-server", () => {
   const reader = (fake: ReturnType<typeof makeFakeCodex>, deadlineMs = 5_000) =>
     codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env["PATH"]}`, home: home(), codexHome: fake.codexHome, deadlineMs, graceMs: 200 });
 
+  it.each([[null, null, "code unknown"], [7, null, "code 7"], [null, "SIGTERM", "SIGTERM"]] as const)(
+    "reports an exited app-server with code %s and signal %s",
+    async (code, signal, detail) => {
+      const conversation: CodexAppServerConversation = { converse: (_request, script) => Promise.resolve(script.onEnd({ kind: "exited", code, signal })) };
+      expect(await codexUsageReader(conversation, { now: () => T0 })()).toMatchObject({
+        ok: false, reason: "child_exited", detail: `codex app-server exited before answering (${detail})`,
+      });
+    },
+  );
+
   it("reads account/read and account/rateLimits/read and returns them as sent", async () => {
     const fake = makeFakeCodex();
     fake.setPlan({ mode: "ok", account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({}) });
@@ -281,6 +304,10 @@ describe("codexUsageReader against a fake codex app-server", () => {
 
   it("U3 failure reasons: rpc error, timeout, child exit", async () => {
     const fake = makeFakeCodex();
+    const executable = path.join(fake.binDir, "codex");
+    const script = fs.readFileSync(executable, "utf8");
+    expect(script).toContain('message: "backend unavailable"');
+    fs.writeFileSync(executable, script.replace('message: "backend unavailable"', `message: ${JSON.stringify("backend unavailable\nsecond line")}`));
     fake.setPlan({ mode: "rpc_error" });
     expect(await reader(fake)()).toMatchObject({ ok: false, reason: "rpc_error", detail: "codex app-server returned an error for account/rateLimits/read: backend unavailable" });
     fake.setPlan({ mode: "hang" });

@@ -110,6 +110,20 @@ describe("the grouping rule", () => {
     expect(mixed.find((g) => g.observations[0]!.hostId === "b")!.notes[0]).toContain("is also observed on a; no login email was reported here;");
   });
 
+  it("keeps grouping but does not invent an identity if an injected row changes while read", () => {
+    const changing = codexRow(null, "one@example.com");
+    const other = codexRow(null, "two@example.com");
+    if (!changing.identity || !other.identity) throw new Error("fixture identities are required");
+    let workspaceReads = 0;
+    Object.defineProperty(changing.identity, "workspaceId", { get: () => ++workspaceReads <= 2 ? "ws-1" : null });
+    Object.defineProperty(other.identity, "workspaceId", { value: "ws-1" });
+    const groups = groupUsageAcrossHosts([obs("a", changing), obs("b", other)]);
+    expect(groups.map(group => [group.linkage, group.observations.map(item => item.hostId)])).toEqual([["unknown", ["a"]], ["unknown", ["b"]]]);
+    expect(groups[0]!.notes[0]).toContain("The Codex allowance identity could not be read");
+    expect(groups[0]!.notes[0]).not.toContain("workspace null");
+    expect(groups[1]!.notes[0]).toContain("workspace ws-1, bucket codex");
+  });
+
   it("the same Claude email in two organisations is two allowances", () => {
     const groups = groupUsageAcrossHosts([obs("a", claudeRow("org-1", "dev@example.com")), obs("b", claudeRow("org-2", "dev@example.com"))]);
     expect(groups.map((g) => [g.key, g.linkage])).toEqual([

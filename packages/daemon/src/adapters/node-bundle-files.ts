@@ -93,7 +93,7 @@ export class NodeBundleFileReader implements BundleFileReader {
       throw error;
     }
     if (!stat.isDirectory()) return { kind: "not-a-directory" };
-    return { kind: "directory", id: `${stat.dev}:${stat.ino}` };
+    return { kind: "directory", id: `${String(stat.dev)}:${String(stat.ino)}` };
   }
 }
 

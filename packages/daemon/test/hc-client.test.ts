@@ -222,7 +222,13 @@ describe("HcClient", () => {
   it("refuses a core on another generation", async () => {
     const path = await fakeCore(() => {}, { ...HELLO, generation: HC_GENERATION + 1 });
     const err = await new HcClient(path).hello().catch((e: unknown) => e);
-    expect(err).toMatchObject({ kind: "unsupported_generation" });
+    expect(err).toMatchObject({ kind: "unsupported_generation", message: "core speaks generation 2, this build 1" });
+  });
+
+  it("refuses a response without a numeric generation", async () => {
+    const path = await fakeCore(() => {}, { ...HELLO, generation: null });
+    const err = await new HcClient(path).hello().catch((e: unknown) => e);
+    expect(err).toMatchObject({ kind: "unsupported_generation", message: "core did not report a numeric generation, this build 1" });
   });
 });
 

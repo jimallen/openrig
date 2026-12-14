@@ -105,6 +105,9 @@ describe("#69 probeCodexDaemonSupport", () => {
     const failed = await probeCodexDaemonSupport(() => Promise.reject(new Error("spawn codex ENOENT")));
     expect(failed.kind).toBe("unknown");
     expect(failed.kind === "unknown" && failed.detail).toMatch(/ENOENT/);
+    expect(await probeCodexDaemonSupport(() => Promise.reject(new Error("first\nsecond")))).toEqual({ kind: "unknown", detail: "codex --help failed: first" });
+    expect(await probeCodexDaemonSupport(vi.fn<() => Promise<string>>().mockRejectedValue("first\nsecond"))).toEqual({ kind: "unknown", detail: "codex --help failed: first" });
+    expect(await probeCodexDaemonSupport(() => Promise.reject(new Error("")))).toEqual({ kind: "unknown", detail: "codex --help failed: " });
 
     const odd = await probeCodexDaemonSupport(() => Promise.resolve("zsh: command not found: codex"));
     expect(odd.kind).toBe("unknown");

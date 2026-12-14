@@ -188,24 +188,24 @@ export function createDaemonShutdown(options: {
         phase: outcome === "clean" ? "complete" : phase, failures,
       };
       try {
-        const temp = `${options.receiptPath}.${process.pid}.tmp`;
+        const temp = `${options.receiptPath}.${String(process.pid)}.tmp`;
         writeFileSync(temp, JSON.stringify(receipt) + "\n");
         renameSync(temp, options.receiptPath);
       } catch (error) {
         log(`[shutdown] outcome receipt unavailable: ${String(error)}`);
         code = 1;
       }
-      log(`[shutdown] ${outcome}; phase=${receipt.phase}; budget=${timeoutMs}ms; exit=${code}`);
+      log(`[shutdown] ${outcome}; phase=${receipt.phase}; budget=${String(timeoutMs)}ms; exit=${String(code)}`);
       exit(code);
     };
     // Referenced deliberately: this must also enforce the bound with no servers.
     const timer = setTimeout(() => {
       let open: string[] = [];
       try { open = options.openWork?.(phase) ?? []; } catch { /* The receipt must still be written. */ }
-      fail(`whole-shutdown budget exhausted (${timeoutMs}ms); pending effects are unverified${open.length ? `; still open: ${open.join(", ")}` : ""}`);
+      fail(`whole-shutdown budget exhausted (${String(timeoutMs)}ms); pending effects are unverified${open.length ? `; still open: ${open.join(", ")}` : ""}`);
       finish("timed-out");
     }, timeoutMs);
-    log(`OpenRig daemon received ${signal}; shutting down (budget ${timeoutMs}ms)`);
+    log(`OpenRig daemon received ${signal}; shutting down (budget ${String(timeoutMs)}ms)`);
     void (async () => {
       for (const [name, run] of options.phases) {
         if (finished) return;

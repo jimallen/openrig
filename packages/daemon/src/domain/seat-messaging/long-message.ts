@@ -34,7 +34,7 @@ export function pastesWhole(id: MessageId): boolean {
 }
 
 export function partId(id: MessageId, index: number, total: number): MessageId {
-  return messageId(`${id}.part${index}of${total}`);
+  return messageId(`${id}.part${String(index)}of${String(total)}`);
 }
 
 /** The row a part's id would belong to, by its shape alone. A caller may have an id of this shape, so this never decides anything without a nonce
@@ -49,7 +49,7 @@ export const LONG_INLINE_AFTER_MS: number = 5 * 60_000;
 
 /** workspaces-7w59 (a): the first line of an inline part, so the agent knows the text it reads is one share of a longer message. */
 export function inlinePartNote(index: number, total: number): string {
-  return `OpenRig: part ${index} of ${total} of one long message. Each part comes in its own turn.`;
+  return `OpenRig: part ${String(index)} of ${String(total)} of one long message. Each part comes in its own turn.`;
 }
 
 /**

@@ -104,7 +104,7 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
             pumpOnly: createdMs === null || !(nowMs() - createdMs < windowMs),
           });
         } catch (err) {
-          o.log(`[post-restart] restore.completed seq ${r.seq} not re-derived: ${err instanceof Error ? err.message : String(err)}`);
+          o.log(`[post-restart] restore.completed seq ${String(r.seq)} not re-derived: ${err instanceof Error ? err.message : String(err)}`);
           return [];
         }
       }));

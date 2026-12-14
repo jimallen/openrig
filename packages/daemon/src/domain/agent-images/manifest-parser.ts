@@ -120,7 +120,7 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
       if (!f || typeof f !== "object" || Array.isArray(f)) {
         throw new AgentImageError(
           "manifest_invalid",
-          `manifest at ${sourcePath} has malformed entry at files[${i}] (must be object with path + role)`,
+          `manifest at ${sourcePath} has malformed entry at files[${String(i)}] (must be object with path + role)`,
           { sourcePath, index: i },
         );
       }
@@ -129,21 +129,21 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
       if (typeof path !== "string" || path.length === 0) {
         throw new AgentImageError(
           "manifest_invalid",
-          `manifest at ${sourcePath} files[${i}] missing 'path'`,
+          `manifest at ${sourcePath} files[${String(i)}] missing 'path'`,
           { sourcePath, index: i },
         );
       }
       if (path.includes("..") || path.startsWith("/")) {
         throw new AgentImageError(
           "manifest_invalid",
-          `manifest at ${sourcePath} files[${i}].path '${path}' must be a relative path inside the image (no '..', no leading '/')`,
+          `manifest at ${sourcePath} files[${String(i)}].path '${path}' must be a relative path inside the image (no '..', no leading '/')`,
           { sourcePath, index: i, path },
         );
       }
       if (!ALLOWED_FILE_SUFFIXES.some((s) => path.endsWith(s))) {
         throw new AgentImageError(
           "manifest_invalid",
-          `manifest at ${sourcePath} files[${i}].path '${path}' has unsupported suffix; allowed: ${ALLOWED_FILE_SUFFIXES.join(", ")}`,
+          `manifest at ${sourcePath} files[${String(i)}].path '${path}' has unsupported suffix; allowed: ${ALLOWED_FILE_SUFFIXES.join(", ")}`,
           { sourcePath, index: i, path },
         );
       }
@@ -151,7 +151,7 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
       if (typeof role !== "string" || role.length === 0) {
         throw new AgentImageError(
           "manifest_invalid",
-          `manifest at ${sourcePath} files[${i}] missing 'role'`,
+          `manifest at ${sourcePath} files[${String(i)}] missing 'role'`,
           { sourcePath, index: i, path },
         );
       }

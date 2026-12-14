@@ -376,7 +376,7 @@ export class ContextPackLibraryService {
     const manifest = stringifyYaml({
       name,
       version: "1",
-      purpose: `Composed from ${members.length} ordered files`,
+      purpose: `Composed from ${String(members.length)} ordered files`,
       taxonomy: "mission",
       files: members.map((member) => ({
         path: member.path,

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fireCompaction, StubCompactionError } from "../src/adapters/stub-compaction.js";
+import { fireRestore } from "../src/adapters/stub-restore.js";
 
 // Slice 51-01 items 6-8 — the stub COMPACTION behavior TRIGGERS the exact shipped seam.
 //
@@ -93,4 +94,16 @@ describe("stub compaction behavior fires the real precompact seam", () => {
       cwd: tmpDir,
     })).toThrow(StubCompactionError);
   });
+
+  it.each([["signal", "process.kill(process.pid, 'SIGTERM')", "unknown"], ["nonzero", "process.exit(7)", "7"]] as const)(
+    "reports a %s exit from both compaction and restore hooks",
+    (_kind, script, status) => {
+      const hook = join(tmpDir, "exit.cjs");
+      writeFileSync(hook, script);
+      expect(() => fireCompaction({ hookScriptPath: hook, sessionName: SEAT, openrigHome, cwd: tmpDir }))
+        .toThrow(`precompact hook exited ${status}: unknown error`);
+      expect(() => fireRestore({ bridgeScriptPath: hook, sessionName: SEAT, openrigHome, cwd: tmpDir, transcriptPath: join(tmpDir, "transcript.jsonl") }))
+        .toThrow(`restore bridge exited ${status}: unknown error`);
+    },
+  );
 });

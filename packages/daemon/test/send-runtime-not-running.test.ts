@@ -106,6 +106,9 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     expect(result).toMatchObject({ ok: false, sent: false, reason: runtime === "claude-code" ? "target_runtime_not_running" : "target_runtime_unverified" });
     expect(result.error).toContain(runtime === "claude-code" ? "idle shell" : `${shell.replace(/^-/, "")} as the foreground command`);
     expect(result.error).toContain("No text was sent");
+    if (runtime === "codex") {
+      expect(result.error).toBe("Refused: 'dev-impl@my-rig' reports bash as the foreground command, but OpenRig could not verify its expected codex agent in the bound pane. The agent may still be running behind a wrapper. No text was sent.");
+    }
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).not.toHaveBeenCalled();
   });

@@ -103,7 +103,7 @@ export function computeCodexHookTrust(
   const label = CODEX_HOOK_EVENT_KEY_LABEL[event];
   const groupIndex = input.groupIndex ?? 0;
   const handlerIndex = input.handlerIndex ?? 0;
-  const key = `${input.keySource}:${label}:${groupIndex}:${handlerIndex}`;
+  const key = `${input.keySource}:${label}:${String(groupIndex)}:${String(handlerIndex)}`;
 
   // Build NormalizedHookIdentity exactly as `TomlValue::try_from` would: None fields dropped.
   const handler: Record<string, unknown> = {

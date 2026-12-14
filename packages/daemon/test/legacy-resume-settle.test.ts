@@ -10,7 +10,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NativeProcessLister, NativeProcessRow } from "../src/domain/native-process-lineage.js";
-import { paneForegroundState } from "../src/domain/resume-settle.js";
+import { isResumeGoneCode, paneForegroundState } from "../src/domain/resume-settle.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -64,6 +64,11 @@ function hcEndedTmux(c: Clock, o: { exitsAtMs: number; upCommand: string; upPane
     probeSession: vi.fn(() => Promise.resolve(up() ? { state: "present" as const } : (o.probe ?? { state: "absent" as const }))),
   }));
 }
+
+it("does not infer a gone resume from an absent readiness code", () => {
+  expect(isResumeGoneCode("codex", undefined)).toBe(false);
+  expect(isResumeGoneCode("claude-code", undefined)).toBe(false);
+});
 
 describe("OF-200: a resumed runtime whose terminal ends inside the settle window is gone (hc)", () => {
   const claude = (c: Clock, tmux: TmuxAdapter, listProcesses: NativeProcessLister = () => Promise.resolve([CLAUDE_PANE])) =>

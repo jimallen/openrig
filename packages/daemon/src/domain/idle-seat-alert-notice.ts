@@ -157,7 +157,7 @@ export class IdleSeatAlertNotifier {
           summary: alert.summary,
           tags: [...alert.tags, ...(rigName ? [`rig:${rigName}`] : [])],
         });
-        this.log(`[idle-seat-alert] told ${alert.orchestrator} that ${alert.seat} has been idle ${alert.idleMinutes} min (since ${alert.idleSince})`);
+        this.log(`[idle-seat-alert] told ${alert.orchestrator} that ${alert.seat} has been idle ${String(alert.idleMinutes)} min (since ${alert.idleSince})`);
       },
     };
   }

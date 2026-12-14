@@ -176,7 +176,7 @@ export class PluginVendorService {
         const targetVersion = this.pluginVersion(targetDir);
         const differing = this.drift(sourceDir, targetDir, new Set());
         if (differing.length > 0) {
-          this.logger(`[plugin-vendor] replacing installed '${pluginName}' ${targetVersion} at ${targetDir} with the running package's ${sourceVersion} (${differing.length} path(s) differ)`);
+          this.logger(`[plugin-vendor] replacing installed '${pluginName}' ${targetVersion} at ${targetDir} with the running package's ${sourceVersion} (${String(differing.length)} path(s) differ)`);
         }
       }
 
@@ -213,7 +213,7 @@ export class PluginVendorService {
       this.mirror(sourceDir, targetDir, new Set(), anchor);
       return;
     }
-    const suffix = `${process.pid}-${Date.now().toString(36)}-${(swapCounter++).toString(36)}`;
+    const suffix = `${String(process.pid)}-${Date.now().toString(36)}-${(swapCounter++).toString(36)}`;
     const staged = nodePath.join(this.userPluginsDir, `.${pluginName}.openrig-staging-${suffix}`);
     const old = nodePath.join(this.userPluginsDir, `.${pluginName}.openrig-old-${suffix}`);
     this.fs.makeDir(staged);
@@ -228,7 +228,7 @@ export class PluginVendorService {
     if (differing.length > 0) {
       // A staged copy that does not match the package is never swapped in: the installed copy stays as it was.
       this.fs.removeTree(staged);
-      this.errorLogger(`[plugin-vendor] not replacing ${targetDir}: the staged copy still differs from the running package in ${differing.length} path(s): ${differing.slice(0, 10).join(", ")}`);
+      this.errorLogger(`[plugin-vendor] not replacing ${targetDir}: the staged copy still differs from the running package in ${String(differing.length)} path(s): ${differing.slice(0, 10).join(", ")}`);
       return;
     }
     const hadTarget = this.fs.lstat(targetDir) !== null;
@@ -436,7 +436,7 @@ export class PluginVendorService {
         parseNumericVersion(targetVersion, versionMarker);
         const differing = this.drift(sourceDir, targetDir, keep);
         if (differing.length > 0) {
-          this.logger(`[plugin-vendor] replacing global skill '${skillName}' ${targetVersion} at ${targetDir} with the running package's ${sourceVersion} (${differing.length} path(s) differ)`);
+          this.logger(`[plugin-vendor] replacing global skill '${skillName}' ${targetVersion} at ${targetDir} with the running package's ${sourceVersion} (${String(differing.length)} path(s) differ)`);
         }
       }
       // The anchor is the seed root's parent (~/.claude for ~/.claude/skills): a symlinked seed root is refused.
@@ -463,7 +463,7 @@ export class PluginVendorService {
         if (response.status === 404) {
           this.logger(`[plugin-vendor] fetch ${pluginName} returned 404 (repo empty or release not published yet); falling back to vendored`);
         } else {
-          this.logger(`[plugin-vendor] fetch ${pluginName} returned status ${response.status}; falling back to vendored`);
+          this.logger(`[plugin-vendor] fetch ${pluginName} returned status ${String(response.status)}; falling back to vendored`);
         }
         return;
       }
@@ -473,7 +473,7 @@ export class PluginVendorService {
       // no mode to preserve; the future extract path MUST route its writes through
       // preserveMode() (or a tar extractor that preserves mode) so fetched executable helpers
       // keep 0755 — same invariant as ensureVendored/ensureSkillGlobally.
-      this.logger(`[plugin-vendor] fetch ${pluginName} succeeded (${response.status}); v0 vendored copy still authoritative`);
+      this.logger(`[plugin-vendor] fetch ${pluginName} succeeded (${String(response.status)}); v0 vendored copy still authoritative`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger(`[plugin-vendor] fetch ${pluginName} failed: ${msg}; falling back to vendored`);

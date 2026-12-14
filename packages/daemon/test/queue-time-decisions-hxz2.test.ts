@@ -75,11 +75,11 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
 
   describe("S22 stuck sweep: an owner response after the wait notice (queue-stuck-sweep unconsumed-wait)", () => {
     /** A parked waiter whose wait job carries a notice at `noticeAt`, and whose last meaningful transition is stored as `responseAt`. */
-    async function waiterWithNotice(noticeAt: string, responseAt: string): Promise<QitemId> {
+    async function waiterWithNotice(noticeAt: string, responseAt: string, withBlocker = true): Promise<QitemId> {
       const blocker = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "Produce the result", nudge: false });
       queue.claim({ qitemId: blocker.qitemId, destinationSession: "worker@rig" });
       const waiter = await queue.create({ sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Wait for the result", nudge: false });
-      queue.update({ qitemId: waiter.qitemId, actorSession: "owner@rig", state: "blocked", blockedOn: blocker.qitemId,
+      queue.update({ qitemId: waiter.qitemId, actorSession: "owner@rig", state: "blocked", ...(withBlocker ? { blockedOn: blocker.qitemId } : {}),
         wakeAfterSeconds: 300, wakeMaxSeconds: 2400, wakeMessage: waiter.body });
       const job = queue.getParkWakeStatus(waiter.qitemId)!.ref;
       const row = db.prepare("SELECT spec_yaml FROM watchdog_jobs WHERE job_id = ?").get(job) as { spec_yaml: string };
@@ -108,8 +108,19 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
 
     it("S22: an owner response an hour before the notice, stored as SQLite text, does not consume it", async () => {
       const waiter = await waiterWithNotice("2026-11-26T12:00:00.000Z", "2026-11-26 11:00:00");
+      const blocker = queue.getById(waiter)?.blockedOn;
+      expect(blocker).toBeTruthy();
       await sweep();
       expect(findings(waiter)).toBe(1);
+      expect(queue.list({ tag: recoveryTag(waiter), limit: 100 })[0]?.body).toContain(`inspect exact blocker ${blocker}`);
+    });
+
+    it("says when an unconsumed wait has no recorded exact blocker", async () => {
+      const waiter = await waiterWithNotice("2026-11-26T12:00:00.000Z", "2026-11-26 11:00:00", false);
+      expect(queue.getById(waiter)?.blockedOn).toBeNull();
+      await sweep();
+      expect(findings(waiter)).toBe(1);
+      expect(queue.list({ tag: recoveryTag(waiter), limit: 100 })[0]?.body).toContain("no exact blocker is recorded");
     });
 
     it("S22: an owner response after the notice, stored as SQLite text, consumes it", async () => {

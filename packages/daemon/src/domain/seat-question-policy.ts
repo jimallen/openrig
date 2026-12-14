@@ -117,7 +117,7 @@ export function planQuestionSettlement(input: {
     ? open.filter(q => questionKeyOf(q.toolInput) === input.questionKey)
     : null;
   if (matching && matching.length > 1) {
-    const note = `ambiguous: an AskUserQuestion end matched ${matching.length} identical open questions; none is answered by it`;
+    const note = `ambiguous: an AskUserQuestion end matched ${String(matching.length)} identical open questions; none is answered by it`;
     return matching.filter(q => q.state === "waiting").map(q => ({ id: q.id, from: q.state, to: "held", note }));
   }
   return (matching ?? open).map(q => ({
@@ -372,7 +372,7 @@ export class SeatQuestionService {
       await this.deps.tell({
         qitemId: mintQitemId(row.id), seat: row.sessionName,
         summary: `${row.sessionName}: unanswered question took its recommended answer`,
-        body: `${row.sessionName} asked a question and nobody answered it within ${Math.round(waitConfiguredMs / 60_000)} min, so OpenRig sent the (Recommended) answer at ${takenAt}:\n${lines}\n\nHow to override: ${this.deps.howToOverride(row.sessionName)}`,
+        body: `${row.sessionName} asked a question and nobody answered it within ${String(Math.round(waitConfiguredMs / 60_000))} min, so OpenRig sent the (Recommended) answer at ${takenAt}:\n${lines}\n\nHow to override: ${this.deps.howToOverride(row.sessionName)}`,
       });
       this.deps.store.markNoted(row.id, instantOf(this.deps.now()));
     }

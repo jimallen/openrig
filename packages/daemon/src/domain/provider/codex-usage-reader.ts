@@ -69,7 +69,12 @@ export function codexUsageReader(conversation: CodexAppServerConversation, optio
       onResponse: (message, send) => {
         if (message.error !== undefined) {
           const method = message.id === 1 ? "initialize" : message.id === 2 ? "account/read" : "account/rateLimits/read";
-          const text = isRecord(message.error) && typeof message.error["message"] === "string" ? `: ${message.error["message"].split("\n")[0]}` : "";
+          let text = "";
+          if (isRecord(message.error) && typeof message.error["message"] === "string") {
+            const detail = message.error["message"];
+            const newline = detail.indexOf("\n");
+            text = `: ${newline === -1 ? detail : detail.slice(0, newline)}`;
+          }
           return fail("rpc_error", `codex app-server returned an error for ${method}${text}`);
         }
         if (message.id === 1) {
@@ -87,10 +92,10 @@ export function codexUsageReader(conversation: CodexAppServerConversation, optio
         switch (end.kind) {
           case "spawn_failed":
             return end.cause === "not_installed" ? fail("binary_not_found", "no codex executable on the daemon's PATH") : fail("spawn_failed", `codex app-server could not start: ${end.message}`);
-          case "exited": return fail("child_exited", `codex app-server exited before answering (${end.signal ?? `code ${end.code}`})`);
+          case "exited": return fail("child_exited", `codex app-server exited before answering (${end.signal ?? `code ${end.code === null ? "unknown" : String(end.code)}`})`);
           case "input_closed": return fail("child_exited", "codex app-server closed its input before answering");
-          case "output_too_large": return fail("output_too_large", `codex app-server answered with more than ${maxOutputBytes} bytes`);
-          case "deadline": return fail("timeout", `codex app-server did not answer within ${deadlineMs} ms`);
+          case "output_too_large": return fail("output_too_large", `codex app-server answered with more than ${String(maxOutputBytes)} bytes`);
+          case "deadline": return fail("timeout", `codex app-server did not answer within ${String(deadlineMs)} ms`);
         }
       },
     });

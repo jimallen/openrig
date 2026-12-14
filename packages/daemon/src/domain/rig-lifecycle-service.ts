@@ -461,7 +461,9 @@ export class RigLifecycleService {
       logicalId: node.logicalId,
       sessionsKilled,
       ...(adoptedOlderNames.length > 0 || keepLiveAdoptedSession || seatTreeWarnings.length > 0 ? { warnings: [
-        ...(keepLiveAdoptedSession ? [`Session '${node.latestSessionName}' was adopted (origin=claimed), not launched by OpenRig: the node was removed and its tmux session was left running. It is yours to stop: end it yourself if it is no longer wanted.`] : []),
+        ...(keepLiveAdoptedSession ? [typeof node.latestSessionName === "string"
+          ? `Session '${node.latestSessionName}' was adopted (origin=claimed), not launched by OpenRig: the node was removed and its tmux session was left running. It is yours to stop: end it yourself if it is no longer wanted.`
+          : "An adopted session was left running, but its name is unavailable. It is yours to stop: end it yourself if it is no longer wanted."] : []),
         ...adoptedOlderNames.map((n) => `Older session '${n}' was adopted (origin=claimed), not launched by OpenRig: the node was removed and its tmux session was left running.`),
         ...seatTreeWarnings,
       ] } : {}),

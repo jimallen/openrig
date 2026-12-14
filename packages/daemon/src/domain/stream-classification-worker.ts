@@ -296,7 +296,7 @@ function nonblank(value: unknown, name: string): asserts value is string {
   if (typeof value !== "string" || !value.trim()) throw Error(`${name} must be a non-empty string`);
 }
 function bounded(value: number, min: number, max: number, name: string): number {
-  if (!Number.isInteger(value) || value < min || value > max) throw Error(`${name} must be an integer in ${min}..${max}`);
+  if (!Number.isInteger(value) || value < min || value > max) throw Error(`${name} must be an integer in ${String(min)}..${String(max)}`);
   return value;
 }
 function freeze<T>(value: T): T {

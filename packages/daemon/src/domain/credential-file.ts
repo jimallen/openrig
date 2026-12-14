@@ -106,7 +106,7 @@ export function credentialFileRefusal(path: string, policy: CredentialFilePolicy
     case "group_or_other_write":
       return `${it} can be changed by other users; run: chmod go-w ${shellQuote(path)}`;
     case "too_large":
-      return `${it} is over the ${policy.maxBytes}-byte limit for ${policy.label}; it is not a credential file`;
+      return `${it} is over the ${String(policy.maxBytes)}-byte limit for ${policy.label}; it is not a credential file`;
     case "swapped_during_write":
       return `${it} was replaced while it was written (another entry was swapped in at OpenRig's temp name, or a second name was linked to the new file); OpenRig did not write through it and left it as it is, so check who else writes in that folder, then retry`;
     case "unreadable":
@@ -495,7 +495,7 @@ export function rewriteGuardedFileWith(
 export function writeReplacingWith(ops: GuardedFileOps, target: string, content: string, mode: number): void {
   const slash = target.lastIndexOf("/");
   const dir = slash >= 0 ? target.slice(0, slash + 1) : "";
-  const temp = `${dir}.${target.slice(slash + 1)}.openrig-${ops.pid()}-${ops.randomSuffix()}.tmp`;
+  const temp = `${dir}.${target.slice(slash + 1)}.openrig-${String(ops.pid())}-${ops.randomSuffix()}.tmp`;
   const fd = ops.createExclusive(temp, mode);
   let renamed = false;
   try {

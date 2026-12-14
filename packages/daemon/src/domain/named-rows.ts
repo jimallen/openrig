@@ -7,7 +7,7 @@ export const NAMED_ROWS_LIMIT = 20;
 export function namedRows(ids: readonly string[], total: number = ids.length, limit: number = NAMED_ROWS_LIMIT): string {
   const shown = ids.slice(0, limit);
   const more = total - shown.length;
-  return more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");
+  return more > 0 ? `${shown.join(", ")} and ${String(more)} more` : shown.join(", ");
 }
 
 const THROTTLE_MS = 10 * 60_000;

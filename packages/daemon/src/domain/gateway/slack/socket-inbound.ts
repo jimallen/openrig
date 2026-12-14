@@ -237,7 +237,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     const now = time.now();
     if (!slackRequested && lastAutoReplaceAt && now - lastAutoReplaceAt < minAutoReplaceIntervalMs) {
       const until = new Date(lastAutoReplaceAt + minAutoReplaceIntervalMs).toISOString();
-      if (status.autoReconnectSuppressedUntil !== until) log(`automatic reconnect (${reason}) held back until ${until}: at most one per ${minAutoReplaceIntervalMs / 60_000} min`);
+      if (status.autoReconnectSuppressedUntil !== until) log(`automatic reconnect (${reason}) held back until ${until}: at most one per ${String(minAutoReplaceIntervalMs / 60_000)} min`);
       status.autoReconnectSuppressedUntil = until;
       return;
     }
@@ -296,7 +296,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     // unhandled and end the daemon. It is logged and retried on the same backoff as a failed open.
     const connectFromTimer = (): void => {
       connect().catch((error: unknown) => {
-        log(`connect threw: ${error instanceof Error ? error.message : String(error)}; reconnect in ${backoff}ms`);
+        log(`connect threw: ${error instanceof Error ? error.message : String(error)}; reconnect in ${String(backoff)}ms`);
         if (stopped || disabledBySlack) return resolve();
         if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) return resolve();
         pendingTimer = time.defer(connectFromTimer, backoff);
@@ -314,7 +314,8 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       // Slack may have disabled Socket Mode while the open was in flight.
       if (stopped || disabledBySlack) return resolve();
       if (!open.ok || !open.url) {
-        log(`connect failed: ${open.error}`);
+        log(typeof open.error === "string" ? `connect failed: ${open.error}`
+          : open.ok ? "connect failed: response did not contain a URL" : "connect failed without a reported reason");
         if (!oldStillOpen()) {
           status.state = "disconnected";
           status.disconnectedAt = stamp();
@@ -338,7 +339,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         openTimer = undefined;
         if (stopped) return;
         closeConn(conn);
-        log(`socket did not open (${reason}); reconnect in ${backoff}ms`);
+        log(`socket did not open (${reason}); reconnect in ${String(backoff)}ms`);
         if (!oldStillOpen()) {
           status.state = "disconnected";
           status.disconnectedAt = stamp();
@@ -404,7 +405,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
           status.otherConnectionsMayBeOurs = status.otherConnections > 0 &&
             (conn.generation === 1 || time.now() - lastClosedByUsAt <= JUST_CLOSED_MS);
           if (status.otherConnections > 0) {
-            log(`Slack reports ${helloCount} open connections for this app, ${ours} of them ours; ${status.otherConnectionsMayBeOurs
+            log(`Slack reports ${String(helloCount)} open connections for this app, ${String(ours)} of them ours; ${status.otherConnectionsMayBeOurs
               ? "the rest may be a connection of ours closed moments ago, or another consumer"
               : "another consumer may be taking events"}`);
           }
@@ -489,7 +490,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         status.disconnectedAt = stamp();
         if (stopped) return resolve();
         if (disabledBySlack) return resolve();
-        log(`socket closed; reconnect in ${backoff}ms`);
+        log(`socket closed; reconnect in ${String(backoff)}ms`);
         if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) return resolve();
         pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);

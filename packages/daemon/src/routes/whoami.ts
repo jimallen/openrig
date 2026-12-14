@@ -19,7 +19,8 @@ export function whoamiRoutes(): Hono {
     const compact = c.req.query("compact") === "1";
     const permissionDiagnostics = c.req.query("diagnostics") === "permission";
 
-    if (!nodeId && !sessionName) {
+    const identifier = nodeId ?? sessionName;
+    if ((!nodeId && !sessionName) || identifier === undefined) {
       return c.json({
         error: "Missing query parameter: provide nodeId or sessionName. Run rig ps --nodes to find available sessions.",
       }, 400);
@@ -34,7 +35,6 @@ export function whoamiRoutes(): Hono {
       });
 
       if (!result) {
-        const identifier = nodeId ?? sessionName;
         return c.json({
           error: `Session or node '${identifier}' not found in any managed rig. Check available sessions with: rig ps --nodes`,
         }, 404);

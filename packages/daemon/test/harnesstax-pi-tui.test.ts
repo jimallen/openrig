@@ -317,9 +317,10 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const fakeFetch: typeof fetch = (_url, init) => {
       const bodyText = typeof init?.body === "string" ? init.body : "{}";
       postedPayloads.push(JSON.parse(bodyText) as Record<string, unknown>);
-      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, rejected: 2 }), { status: 200 }));
     };
     const postedIds: Set<string> = new Set();
+    const usageLogs: string[] = [];
     const first = await syncPiTuiUsageFacts({
       sessionFile,
       sessionName: "arch@openrig",
@@ -329,8 +330,10 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       postedIds,
       postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
       fetchFn: fakeFetch,
+      logLine: (line) => { usageLogs.push(line); },
     });
     expect(first).toBe(1);
+    expect(usageLogs).toEqual(["[pi-tui-runner] usage facts rejected by the daemon: code=usage_fact_rejected count=2"]);
     expect(postedPayloads).toHaveLength(1);
     expect(postedPayloads[0]).toMatchObject({
       sessionName: "arch@openrig",
@@ -353,6 +356,18 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     });
     expect(second).toBe(0);
     expect(postedPayloads).toHaveLength(1);
+
+    const cleanLogs: string[] = [];
+    const clean = await syncPiTuiUsageFacts({
+      sessionFile,
+      sessionName: "arch@openrig",
+      piSessionId: "pi-sess-1",
+      postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
+      fetchFn: () => Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 })),
+      logLine: (line) => { cleanLogs.push(line); },
+    });
+    expect(clean).toBe(1);
+    expect(cleanLogs).toEqual([]);
   });
 
   it("U-1 parity: syncPiTuiUsageFacts re-sends unknown-origin facts, gives up on HTTP 413, reports malformed counts, and wires openRouterCharge", async () => {

@@ -243,6 +243,16 @@ describe("a stream host: honest closes", () => {
     expect(sub.closed).toEqual([{ code: 1001, reason: "session terminated: killed, signal 9" }]);
   });
 
+  it.each(["signal", "exitCode"])("does not render a malformed %s from the core", async (field) => {
+    const host = new FakeHost();
+    const sub = makeSub();
+    const end: ViewEnd = { reason: "program_ended", exitCode: null, signal: null, endReason: "exited", finishedMs: 1 };
+    Reflect.set(end, field, { secret: "not a status" });
+    await broker(host).attach(sub);
+    host.views[0]!.end(end);
+    expect(sub.closed).toEqual([{ code: 1001, reason: "session terminated: exited" }]);
+  });
+
   it("closes 1011 for every subscriber when the core did not come back, and 1001 when the terminal is gone after a restart", async () => {
     const lostHost = new FakeHost();
     const a = makeSub();

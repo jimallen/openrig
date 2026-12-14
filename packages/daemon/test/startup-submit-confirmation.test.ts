@@ -25,7 +25,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { startupSubmissionEvidence } from "../src/domain/startup-submission-evidence.js";
 import type { StartupInput } from "../src/domain/startup-orchestrator.js";
 import { STARTUP_PROOF_INSTRUCTION_LINE } from "../src/domain/startup-proof.js";
-import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -84,7 +84,7 @@ describe("startup prompt submission", () => {
     const projectSpy = vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [], warnings: [] as string[] }));
     const deliverStartupSpy = vi.fn<RuntimeAdapter["deliverStartup"]>(realDelivery ? nativeAdapter.deliverStartup.bind(nativeAdapter) : () => Promise.resolve({ delivered: 0, failed: [] }));
     const launchHarnessSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const checkReadySpy = vi.fn(() => Promise.resolve({ ready: true }));
+    const checkReadySpy = vi.fn<RuntimeAdapter["checkReady"]>(() => Promise.resolve({ ready: true }));
     const adapter = stubOf<RuntimeAdapter>({
       runtime, project: projectSpy,
       deliverStartup: deliverStartupSpy,
@@ -117,6 +117,15 @@ describe("startup prompt submission", () => {
       ] });
       expect(f.checkReadySpy).toHaveBeenCalledTimes(2);
       expect(f.submitted).toHaveLength(1);
+    });
+    it("reports an unavailable session name when an injected adapter delivers without one", async () => {
+      const f = fixture(0);
+      f.checkReadySpy.mockResolvedValueOnce({ ready: true }).mockRejectedValueOnce(new Error("fixture observation unavailable"));
+      const result = await f.start({
+        binding: { id: "binding", nodeId: f.session.nodeId, tmuxSession: null, tmuxPane: null, tmuxWindow: null, updatedAt: timeTextOf(""), cwd: "/fixture" },
+        startupActions: [],
+      });
+      expect(result).toMatchObject({ ok: true, startupStatus: "ready", warnings: ["Post-delivery runtime state is unverified; session name unavailable: fixture observation unavailable"] });
     });
     it("checks a lost Enter on each later file, with one paste per body and preserved order", async () => {
       // The actual Claude adapter delivers these files on the parent; a no-op mock would hide the gap.
@@ -318,6 +327,47 @@ describe("startup prompt submission", () => {
     expect((JSON.parse(event.payload) as { submission?: unknown }).submission).toBeUndefined();
   });
 
+  it.each([false, true])("names a guarded retry failure without inventing a missing reason: %s", async (missingDetail) => {
+    const f = fixture(Infinity);
+    function intercept(this: SessionTransport, ...args: Parameters<SessionTransport["send"]>): ReturnType<SessionTransport["send"]> {
+      const [session, , opts] = args;
+      if (opts?.submitOnly) return Promise.resolve({ ok: false, sessionName: session, ...(missingDetail ? {} : { error: "fixture refusal" }) });
+      spy.mockRestore();
+      const result = this.send(...args);
+      spy = vi.spyOn(SessionTransport.prototype, "send").mockImplementation(intercept);
+      return result;
+    }
+    let spy = vi.spyOn(SessionTransport.prototype, "send").mockImplementation(intercept);
+    const result = await f.start();
+    const suffix = missingDetail ? "; failure details unavailable" : ": fixture refusal";
+    expect(result).toMatchObject({ ok: true, startupStatus: "ready", submission: { status: "staged" } });
+    expect(result.warnings).toContain(`Startup submission unverified in worker@startup-submit: Guarded retry did not submit${suffix}`);
+    expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
+    expect(f.submitted).toEqual([]);
+  });
+
+  it.each([false, true])("names a failed retry when its staged text is no longer visible: %s", async (missingDetail) => {
+    const f = fixture(Infinity);
+    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    f.tmux.capturePaneContent.mockImplementationOnce(capture).mockResolvedValueOnce("Previous turn\n────────────────────\n❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n");
+    function intercept(this: SessionTransport, ...args: Parameters<SessionTransport["send"]>): ReturnType<SessionTransport["send"]> {
+      const [session, , opts] = args;
+      if (opts?.submitOnly) return Promise.resolve({ ok: false, sessionName: session, ...(missingDetail ? {} : { error: "fixture refusal" }) });
+      spy.mockRestore();
+      const result = this.send(...args);
+      spy = vi.spyOn(SessionTransport.prototype, "send").mockImplementation(intercept);
+      return result;
+    }
+    let spy = vi.spyOn(SessionTransport.prototype, "send").mockImplementation(intercept);
+    const result = await f.start();
+    const suffix = missingDetail ? "; failure details unavailable" : ": fixture refusal";
+    expect(result).toMatchObject({ ok: true, submission: { status: "unverified", reasons: [
+      `Guarded startup retry did not submit${suffix}; matching staged text is no longer visible.`,
+    ] } });
+    expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
+    expect(f.submitted).toEqual([]);
+  });
+
   it("does not retry a normal submission", async () => {
     const f = fixture(0);
     expect(await f.start()).toMatchObject({ ok: true, startupStatus: "ready" });
@@ -360,6 +410,22 @@ describe("startup prompt submission", () => {
     expect((JSON.parse(event.payload) as { submission?: unknown }).submission).toMatchObject({ status: "unverified", reasons: [expect.stringContaining("capture is unavailable") as unknown],
       diagnostics: [{ retry: "not_run", observations: [{ phase: "initial", observed: null, firstDifferenceByte: null }] }] });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports an unavailable session name when an injected binding changes during capture", async () => {
+    const f = fixture(Infinity);
+    let observedBinding: NodeBinding | null = null;
+    f.checkReadySpy.mockImplementation(binding => { observedBinding = binding; return Promise.resolve({ ready: true }); });
+    f.tmux.capturePaneContent.mockImplementation(() => {
+      if (observedBinding) observedBinding.tmuxSession = null;
+      return Promise.resolve(null);
+    });
+    const result = await f.start();
+    expect(result).toMatchObject({ ok: true, submission: { status: "unverified" }, warnings: [
+      "Startup submission unverified; session name unavailable: Startup submission capture is unavailable after Enter.",
+    ] });
+    expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
+    expect(f.submitted).toEqual([]);
   });
 
   it("lets the seat continue with an unverified post-retry capture, without a third Enter", async () => {

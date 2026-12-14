@@ -265,35 +265,41 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
   if (sameRoot && entryString(sameRoot, "id") !== input.projectId) {
     return {
       ...base, status: "conflict",
-      detail: `${projectRoot} is already registered in ${input.catalogPath} as project '${entryString(sameRoot, "id")}', but its project.yaml says '${input.projectId}'; nothing was changed. Make the two ids agree, then install the bundle again`,
+      detail: `${projectRoot} is already registered in ${input.catalogPath} as project '${entryString(sameRoot, "id") ?? "(missing catalog id)"}', but its project.yaml says '${input.projectId}'; nothing was changed. Make the two ids agree, then install the bundle again`,
     };
   }
   if (!sameRoot && sameId) {
     return {
       ...base, status: "conflict",
-      detail: `project id '${input.projectId}' is already registered in ${input.catalogPath} with a different root (${entryString(sameId, "root")}); nothing was changed. Rename one of the two ids in ${input.catalogPath}, then install the bundle again`,
+      detail: `project id '${input.projectId}' is already registered in ${input.catalogPath} with a different root (${entryString(sameId, "root") ?? "(missing catalog root)"}); nothing was changed. Rename one of the two ids in ${input.catalogPath}, then install the bundle again`,
+    };
+  }
+  if (targetId === undefined) {
+    return {
+      ...base, status: "conflict",
+      detail: `the selected project entry in ${input.catalogPath} has (missing catalog id); nothing was changed. Repair the catalog id, then install the bundle again`,
     };
   }
   const claimedElsewhere = entries.find((entry) => entry !== target && entryRigs(entry).includes(input.rigName));
   if (claimedElsewhere) {
     return {
       ...base, status: "conflict",
-      detail: `rig '${input.rigName}' is already associated with project '${entryString(claimedElsewhere, "id")}' in ${input.catalogPath}; nothing was changed. Remove '${input.rigName}' from that entry's rigs to associate it with '${targetId}'`,
+      detail: `rig '${input.rigName}' is already associated with project '${entryString(claimedElsewhere, "id") ?? "(missing catalog id)"}' in ${input.catalogPath}; nothing was changed. Remove '${input.rigName}' from that entry's rigs to associate it with '${targetId}'`,
     };
   }
 
   if (target) {
-    if (entryRigs(target).includes(input.rigName)) return { ...base, ...placeFolder(), projectId: targetId!, status: "already_registered" };
-    const edited = existingText !== undefined ? addRigText(existingText, targetId!, input.rigName) : null;
+    if (entryRigs(target).includes(input.rigName)) return { ...base, ...placeFolder(), projectId: targetId, status: "already_registered" };
+    const edited = existingText !== undefined ? addRigText(existingText, targetId, input.rigName) : null;
     if (edited === null) {
       return {
-        ...base, projectId: targetId!, status: "conflict",
+        ...base, projectId: targetId, status: "conflict",
         detail: `could not add rig '${input.rigName}' to project '${targetId}' in ${input.catalogPath} without rewriting the file; nothing was changed. Add ${scalar(input.rigName)} to that entry's rigs list by hand`,
       };
     }
     writeCatalog(input.fileIo, catalogTarget, edited, catalogSnapshot);
     const placed = placeFolder();
-    return { ...base, ...placed, projectId: targetId!, status: "associated" };
+    return { ...base, ...placed, projectId: targetId, status: "associated" };
   }
 
   const entry = { id: input.projectId, root: relativeRoot, rigs: [input.rigName] };

@@ -111,6 +111,23 @@ describe("resolveIdentityVerifiedClaudeRecord — canonical occupant identity", 
       listProcesses: () => Promise.resolve(processes),
     }, readable);
     expect(!changed.ok && changed.reason).toContain("changed since identity verification");
+    expect(!changed.ok && changed.reason).toBe("registered pane pid changed since identity verification (10 -> 999)");
+
+    const malformed = input(`/tmp/${canonicalId}.jsonl`);
+    Reflect.set(malformed.identity.evidence, "observedPid", { unexpected: "not a pid" });
+    const malformedResult = await resolveIdentityVerifiedClaudeRecord(malformed, {
+      getPanePid: () => Promise.resolve(999),
+      listProcesses: () => Promise.resolve(processes),
+    }, readable);
+    expect(malformedResult).toEqual({ ok: false, reason: "registered pane pid changed since identity verification; pid details unavailable" });
+
+    const livePane = { pid: 999 };
+    Reflect.set(livePane, "pid", { unexpected: "not a pid" });
+    const malformedLive = await resolveIdentityVerifiedClaudeRecord(base, {
+      getPanePid: () => Promise.resolve(livePane.pid),
+      listProcesses: () => Promise.resolve(processes),
+    }, readable);
+    expect(malformedLive).toEqual({ ok: false, reason: "registered pane pid changed since identity verification; pid details unavailable" });
 
     const ambiguous = await resolveIdentityVerifiedClaudeRecord(base, {
       getPanePid: () => Promise.resolve(10),

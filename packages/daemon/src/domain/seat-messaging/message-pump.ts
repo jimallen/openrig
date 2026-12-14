@@ -256,7 +256,7 @@ export class MessagePump {
     }
     if (now < message.nextAttemptAtMs) return "uncertain";
     if (!fullChecked) return "uncertain";
-    const detail = `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`;
+    const detail = `outcome unknown after ${String(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS)}ms`;
     for (const row of this.deps.store.groupOf(message)) {
       if (!this.deps.store.expireUnknown(row.id, now, detail)) return "uncertain";
     }

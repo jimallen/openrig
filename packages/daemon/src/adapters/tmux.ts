@@ -96,9 +96,9 @@ export function defaultTmuxFileOps(): TmuxFileOps {
   return {
     writeFile: (p, content, options) => fsWriteFile(p, content, { encoding: "utf8", ...options }),
     unlink: (p) => fsUnlink(p),
-    tmpName: () => pathJoin(tmpdir(), `${SEND_SCRIPT_PREFIX}${process.pid}-${randomUUID()}${SEND_SCRIPT_SUFFIX}`),
-    ...(process.platform !== "win32" ? { shortTmpName: () => pathJoin("/tmp", `${SEND_SCRIPT_PREFIX}${process.pid}-${randomUUID()}${SEND_SCRIPT_SUFFIX}`) } : {}),
-    bufferName: () => `openrig_${process.pid}_${randomUUID().replace(/-/g, "")}`,
+    tmpName: () => pathJoin(tmpdir(), `${SEND_SCRIPT_PREFIX}${String(process.pid)}-${randomUUID()}${SEND_SCRIPT_SUFFIX}`),
+    ...(process.platform !== "win32" ? { shortTmpName: () => pathJoin("/tmp", `${SEND_SCRIPT_PREFIX}${String(process.pid)}-${randomUUID()}${SEND_SCRIPT_SUFFIX}`) } : {}),
+    bufferName: () => `openrig_${String(process.pid)}_${randomUUID().replace(/-/g, "")}`,
     exists: (p) => fsAccess(p).then(() => true, (error: unknown) => {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
       throw error;
@@ -1071,10 +1071,10 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
 
   async resizeWindow(target: string, cols: number, rows: number): Promise<TmuxResult> {
     if (!Number.isFinite(cols) || !Number.isInteger(cols) || cols < 1) {
-      return { ok: false, code: "validation_error", message: `resizeWindow: cols must be a positive integer, got ${cols}` };
+      return { ok: false, code: "validation_error", message: `resizeWindow: cols must be a positive integer, got ${String(cols)}` };
     }
     if (!Number.isFinite(rows) || !Number.isInteger(rows) || rows < 1) {
-      return { ok: false, code: "validation_error", message: `resizeWindow: rows must be a positive integer, got ${rows}` };
+      return { ok: false, code: "validation_error", message: `resizeWindow: rows must be a positive integer, got ${String(rows)}` };
     }
     try {
       await this.run(["tmux", "resize-window", "-t", exactTarget(target, "window"), "-x", String(cols), "-y", String(rows)]);
@@ -1366,9 +1366,9 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   /** Signal one process by pid. signalPaneProcess signals the pane's root, which in a shell-backed pane is
    *  the shell, not the runtime running under it. Unix `kill`, like signalPaneProcess. */
   async signalPid(pid: number, signal: "TERM" | "KILL"): Promise<TmuxResult> {
-    if (!Number.isInteger(pid) || pid <= 1) return { ok: false, code: "invalid_pid", message: `Refusing to signal pid ${pid}.` };
+    if (!Number.isInteger(pid) || pid <= 1) return { ok: false, code: "invalid_pid", message: `Refusing to signal pid ${String(pid)}.` };
     try {
-      await this.exec(`kill -${signal} ${pid}`);
+      await this.exec(`kill -${signal} ${String(pid)}`);
       return { ok: true };
     } catch (err) {
       return classifyWriteError(err);
@@ -1404,7 +1404,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     }
     try {
       beforeWrite();
-      await this.exec(`kill -${signal} ${pid}`);
+      await this.exec(`kill -${signal} ${String(pid)}`);
       return { ok: true };
     } catch (err) {
       return classifyWriteError(err);
@@ -1647,13 +1647,13 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
      *  or split it in half. */
     const captureChunk = async (chunk: string[]): Promise<void> => {
       const nonce = randomUUID().replace(/-/g, "");
-      const mark = (k: number) => `__openrig_capture_${nonce}_${k}__`;
+      const mark = (k: number) => `__openrig_capture_${nonce}_${String(k)}__`;
       const argv = ["tmux", ...chunk.flatMap((t, k) => [
         ...(k > 0 ? [";"] : []),
-        "display-message", "-p", "-t", `=${t}:`, mark(k), ";", "capture-pane", "-p", ...(joined ? ["-J"] : []), "-t", `=${t}:`, "-S", `-${lines}`,
+        "display-message", "-p", "-t", `=${t}:`, mark(k), ";", "capture-pane", "-p", ...(joined ? ["-J"] : []), "-t", `=${t}:`, "-S", `-${String(lines)}`,
       ])];
       const legacy = "tmux " + chunk.map((t, k) =>
-        `display-message -p -t ${shellQuote(`=${t}:`)} ${shellQuote(mark(k))} \\; capture-pane -p${joined ? " -J" : ""} -t ${shellQuote(`=${t}:`)} -S -${lines}`,
+        `display-message -p -t ${shellQuote(`=${t}:`)} ${shellQuote(mark(k))} \\; capture-pane -p${joined ? " -J" : ""} -t ${shellQuote(`=${t}:`)} -S -${String(lines)}`,
       ).join(" \\; ");
       let output: string;
       let capturedAt: Date;
@@ -1729,8 +1729,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     // Verification can recover mid-word soft wraps without erasing logical newlines.
     const joined = opts?.joinWrappedLines === true;
     try {
-      const output = await this.run(["tmux", "capture-pane", "-p", ...(styled ? ["-e"] : []), ...(joined ? ["-J"] : []), "-t", target, "-S", `-${lines}`],
-        `tmux capture-pane -p${styled ? " -e" : ""}${joined ? " -J" : ""} -t ${shellQuote(target)} -S -${lines}`);
+      const output = await this.run(["tmux", "capture-pane", "-p", ...(styled ? ["-e"] : []), ...(joined ? ["-J"] : []), "-t", target, "-S", `-${String(lines)}`],
+        `tmux capture-pane -p${styled ? " -e" : ""}${joined ? " -J" : ""} -t ${shellQuote(target)} -S -${String(lines)}`);
       return output || null;
     } catch {
       return null;
@@ -2043,6 +2043,6 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
 
   /** Retarget a client to an exact session and window without exposing selector syntax to the domain. */
   switchClientWindow(client: string, session: SessionName, window: number): Promise<TmuxResult> {
-    return this.switchClient(client, `=${session}:${window}`);
+    return this.switchClient(client, `=${session}:${String(window)}`);
   }
 }

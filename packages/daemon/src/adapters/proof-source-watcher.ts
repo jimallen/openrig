@@ -53,7 +53,7 @@ function statKey(path: string): string | null {
   const dev = st.dev;
   const major = ((dev >> 8n) & 0xfffn) | ((dev >> 32n) & ~0xfffn);
   const minor = (dev & 0xffn) | ((dev >> 12n) & ~0xffn);
-  return `${major}:${minor}:${st.ino}`;
+  return `${String(major)}:${String(minor)}:${String(st.ino)}`;
 }
 
 /**
@@ -80,9 +80,9 @@ function watchedKeys(procSelf: string): Set<string> {
     }
     for (const line of info.split("\n")) {
       const m = /^inotify wd:\S+ ino:([0-9a-f]+) sdev:([0-9a-f]+)/.exec(line);
-      if (!m) continue;
+      if (!m || m[1] === undefined || m[2] === undefined) continue;
       const sdev = BigInt(`0x${m[2]}`);
-      keys.add(`${sdev >> 20n}:${sdev & 0xfffffn}:${BigInt(`0x${m[1]}`)}`);
+      keys.add(`${String(sdev >> 20n)}:${String(sdev & 0xfffffn)}:${String(BigInt(`0x${m[1]}`))}`);
     }
   }
   return keys;
@@ -145,7 +145,7 @@ function linuxTreeWatch(root: string, onChange: (filename: string | null) => voi
   const identityOf = (path: string): string | null => {
     let st: fs.BigIntStats;
     try { st = fs.statSync(path, { bigint: true }); } catch { return null; }
-    return `${st.dev}:${st.ino}:${st.birthtimeNs !== 0n ? `b${st.birthtimeNs}` : `c${st.ctimeNs}`}`;
+    return `${String(st.dev)}:${String(st.ino)}:${st.birthtimeNs !== 0n ? `b${String(st.birthtimeNs)}` : `c${String(st.ctimeNs)}`}`;
   };
   const arm = (path: string) => {
     if (closed) return;

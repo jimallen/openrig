@@ -108,7 +108,7 @@ export class ComposeServicesAdapter implements ComposeServicesPort {
   }): Promise<ComposeLogsResult> {
     const args = this.baseArgs(opts.composeFile, opts.projectName, opts.profiles);
     const serviceArg = opts.service ? ` ${sq(opts.service)}` : "";
-    const tailArg = Number.isFinite(opts.tail) ? ` --tail ${opts.tail}` : "";
+    const tailArg = typeof opts.tail === "number" && Number.isFinite(opts.tail) ? ` --tail ${String(opts.tail)}` : "";
     const cmd = `docker compose ${args} logs${tailArg}${serviceArg} 2>&1`;
     try {
       const output = await this.exec(cmd);
@@ -142,7 +142,7 @@ export class ComposeServicesAdapter implements ComposeServicesPort {
    * redirects are not followed. This proves the server answered, not application readiness. */
   async probeHttp(url: string, timeoutMs: number = 5000): Promise<boolean> {
     try {
-      const cmd = `curl -sf -o /dev/null -w '%{http_code}' --max-time ${Math.ceil(timeoutMs / 1000)} ${sq(url)} 2>/dev/null`;
+      const cmd = `curl -sf -o /dev/null -w '%{http_code}' --max-time ${String(Math.ceil(timeoutMs / 1000))} ${sq(url)} 2>/dev/null`;
       const output = await this.exec(cmd);
       const code = parseInt(output.trim(), 10);
       return code >= 200 && code < 400;
@@ -158,7 +158,7 @@ export class ComposeServicesAdapter implements ComposeServicesPort {
       const host = match?.[1] ?? match?.[2];
       const portStr = match?.[3];
       if (!host || !portStr) return false;
-      const cmd = `nc -z -w ${Math.ceil(timeoutMs / 1000)} ${sq(host)} ${sq(portStr)} 2>/dev/null`;
+      const cmd = `nc -z -w ${String(Math.ceil(timeoutMs / 1000))} ${sq(host)} ${sq(portStr)} 2>/dev/null`;
       await this.exec(cmd);
       return true;
     } catch {

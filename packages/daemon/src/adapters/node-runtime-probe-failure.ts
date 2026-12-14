@@ -17,7 +17,7 @@ export function runtimeProbeFailure(rejection: unknown): string {
   if (!rejection || typeof rejection !== "object") return "execution failed";
   const code = field(rejection, "code") ?? field(rejection, "status");
   const detail: string[] = [];
-  if (typeof code === "number" && Number.isSafeInteger(code)) detail.push(`exit status ${code}`);
+  if (typeof code === "number" && Number.isSafeInteger(code)) detail.push(`exit status ${String(code)}`);
   else if (typeof code === "string" && ECHOED_CODES.includes(code)) detail.push(code);
   const signal = String(field(rejection, "signal"));
   if (ECHOED_SIGNALS.includes(signal)) detail.push(signal);

@@ -100,10 +100,10 @@ export function makeEdgeArtifactRequiredPolicy(pools: ArtifactPoolSource): Polic
         .map((a) => `- ${sourceKeyFor(a, keyField)} (${a.path})`)
         .join("\n");
       const hiddenCount = Math.max(0, missing.length - maxItems);
-      const suffix = hiddenCount > 0 ? `\n- ... ${hiddenCount} more` : "";
+      const suffix = hiddenCount > 0 ? `\n- ... ${String(hiddenCount)} more` : "";
       const message =
         job.message ??
-        `Artifact edge repair needed: ${label} has ${missing.length} upstream artifact(s) with no matching downstream artifact.\n${list}${suffix}\n\n` +
+        `Artifact edge repair needed: ${label} has ${String(missing.length)} upstream artifact(s) with no matching downstream artifact.\n${list}${suffix}\n\n` +
           "Producer loop owns creating the missing downstream artifact. " +
           "Do not wait for orch to bridge this manually; repair the edge or record the blocker with evidence.";
       return {

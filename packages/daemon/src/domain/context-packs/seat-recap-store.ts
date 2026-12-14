@@ -47,7 +47,7 @@ export interface RecapChainEntry {
 
 /** The archive file name for a superseded recap: the ONE definition the writer hands the shelf and the chain reader parses back. */
 export function archiveName(stamp: string, counter: number): string {
-  return `RECAP-${stamp}${counter === 1 ? "" : `-${counter}`}.md`;
+  return `RECAP-${stamp}${counter === 1 ? "" : `-${String(counter)}`}.md`;
 }
 
 /** Write the seat's current recap, superseding any existing one into the
@@ -57,7 +57,7 @@ export function writeSeatRecap(shelf: SeatRecapShelf, opts: { seatDir: string; c
   if (findings.length > 0) {
     throw new RecapWriteError(
       `recap is not addressable and could never compose (seat:${RECAP_FILENAME}#... would fail every ` +
-        `handover profile): ${findings.map((f) => f.kind === "unterminated-fence" ? `unterminated fence at line ${f.line}` : `${f.kind} '${"headerPath" in f ? f.headerPath : ""}'`).join("; ")}. ` +
+        `handover profile): ${findings.map((f) => f.kind === "unterminated-fence" ? `unterminated fence at line ${String(f.line)}` : `${f.kind} '${"headerPath" in f ? f.headerPath : ""}'`).join("; ")}. ` +
         `Fix the structure (duplicate header paths / unterminated fences); prose shape is never gated.`,
     );
   }

@@ -58,7 +58,7 @@ export const ORIGIN_UNKNOWN_HEADER = "x-openrig-origin-unknown";
 export function canonicalSenderSession(session: string, selfId: string | null = getSelfHostId()): string {
   if (!selfId) return session;
   const parts = session.split("@");
-  if (parts.length !== 3 || parts.some(p => !p) || parts[2] !== selfId) return session;
+  if (parts.length !== 3 || parts[0] === undefined || parts[1] === undefined || parts.some(p => !p) || parts[2] !== selfId) return session;
   return `${parts[0]}@${parts[1]}`;
 }
 

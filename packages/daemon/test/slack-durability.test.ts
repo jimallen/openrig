@@ -17,7 +17,7 @@ import { buildInProcessWire } from "../src/domain/gateway/gateway-subsystem.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { OUTBOUND_OP, type OutboundPostPayload } from "../src/domain/gateway/slack/outbound-driver.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
-import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { fetchRecentMessageTexts, type SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
@@ -133,7 +133,16 @@ describe("H1 — induced timeout → reconcile-by-marker, never a blind repost",
     const retry = await deliver(decision);
     expect(retry.ok).toBe(false);
     expect((retry as { class: string }).class).toBe("reconcile-unreadable");
+    expect(retry).toMatchObject({ detail: "channel_unreadable" });
     expect(slack.posted).toHaveLength(1); // the landed copy stays the only copy
+  });
+
+  it("names an initial reconciliation failure when the transport supplies no error", async () => {
+    const slack = slackDouble({ timeoutFirstPost: false, timeoutLanded: false });
+    const transport: SlackTransport = { ...slack.transport, webApi: () => Promise.resolve({ ok: false, status: 500, grantedScopes: [], json: {} }) };
+    expect(await fetchRecentMessageTexts("fixture-token", "fixture-channel", undefined, transport)).toEqual({
+      ok: false, texts: [], messages: [], error: "reconcile request failed",
+    });
   });
 });
 

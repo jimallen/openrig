@@ -145,7 +145,7 @@ function watchdogSpec(input: {
     `continuity_mode: ${input.continuityMode}`,
     "target:",
     `  session: ${input.targetSession}`,
-    `threshold_bytes: ${input.threshold}`,
+    `threshold_bytes: ${String(input.threshold)}`,
     `message: ${JSON.stringify(inlineMessage)}`,
     ...(input.continuityAction
       ? [
@@ -414,7 +414,7 @@ export function recordManagedWidthReceipt(
   if (managed.length === 0) return null;
   if (managed.length !== 1) {
     throw new Error(
-      `continuity_width_receipt_job_ambiguous: expected one managed prep job for ${input.sessionName}; found ${managed.length}`,
+      `continuity_width_receipt_job_ambiguous: expected one managed prep job for ${input.sessionName}; found ${String(managed.length)}`,
     );
   }
   const job = managed[0]!;

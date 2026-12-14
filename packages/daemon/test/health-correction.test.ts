@@ -150,3 +150,11 @@ it("reads only the selected profile and mission context refs, with manifest-rela
   expect(refs.map(r => r.selectedBy)).toEqual([join(t.home, "project.yaml") + "#lifecycle.profiles.chosen.workflow.context_refs", join(t.home, "mission.yaml") + "#lifecycle.workflow.context_refs"]);
   expect(refs.every(r => r.state === "available")).toBe(true);
 });
+
+it("marks a missing lifecycle profile selection unavailable", async () => {
+  const t = await setup();
+  t.write("project.yaml", "metadata: {id: demo}\nlifecycle:\n  profiles:\n    chosen:\n      workflow:\n        context_refs: [trace.md]\n");
+  expect(healthSelectedContext(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home)).toContainEqual({
+    path: join(t.home, "project.yaml"), state: "unavailable", role: "context selection", reason: "Error: Selected lifecycle profile unavailable",
+  });
+});

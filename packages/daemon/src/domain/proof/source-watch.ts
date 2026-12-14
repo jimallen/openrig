@@ -122,7 +122,7 @@ export function watchProofSources(missionsRoot: string, invalidate: () => void, 
       if (missing === null) continue;
       any = true;
       if (missing.length > 0) {
-        return `no live watch on ${missing.length} of the watched path(s) under ${root.dir} (inotify watch limit reached?); first: ${missing[0]}`;
+        return `no live watch on ${String(missing.length)} of the watched path(s) under ${root.dir} (inotify watch limit reached?); first: ${missing[0] ?? "(unavailable)"}`;
       }
     }
     return any ? null : undefined;

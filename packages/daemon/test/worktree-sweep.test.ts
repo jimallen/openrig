@@ -2,7 +2,7 @@
 // escaping of on-disk text, the row cap, and the fingerprint the ledger compares.
 import { describe, expect, it } from "vitest";
 import {
-  SWEEP_GC_NOTE, SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, parseOwnerMarker, renderSweep, shellQuote, sweepRepo, validOwnerMarker,
+  SWEEP_GC_NOTE, SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, extractSweepNoticeKey, normalizeSweepFingerprint, parseOwnerMarker, renderSweep, shellQuote, sweepRepo, validOwnerMarker,
   type LiveSeats, type ProcessCwds, type SweepRepo, type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
 import { within } from "../src/domain/worktree/worktree-removal.js";
@@ -20,6 +20,15 @@ function tree(over: Partial<WorktreeFacts> = {}): WorktreeFacts {
 }
 
 const cls = (t: WorktreeFacts, live: LiveSeats = none, procs: ProcessCwds = noProcs) => classifyWorktree(t, repo, live, procs).cls;
+
+it("preserves unknown fingerprints and refuses incomplete notice rows", () => {
+  expect(normalizeSweepFingerprint("unrecognized row")).toBe("unrecognized row");
+  expect(normalizeSweepFingerprint("/w | owner | dirty | why | command")).toBe("/w | dirty");
+  expect(normalizeSweepFingerprint("/w | dirty")).toBe("/w | dirty");
+  const body = ["Worktree sweep of rig r after startup (now). Report only:", "path | owner | class | why | command", "/w | owner | dirty"].join("\n");
+  expect(extractSweepNoticeKey(body)).toBeNull();
+});
+
 
 describe("worktree sweep core: one class per tree, in precedence order", () => {
   it.each([
