@@ -125,7 +125,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
       }
 
       console.log(`Plan: ${res.data.packageName} v${res.data.packageVersion}`);
-      console.log(`  Actionable: ${res.data.actionable}  Deferred: ${res.data.deferred}  Conflicts: ${res.data.conflicts}  No-ops: ${res.data.noOps}`);
+      console.log(`  Actionable: ${String(res.data.actionable)}  Deferred: ${String(res.data.deferred)}  Conflicts: ${String(res.data.conflicts)}  No-ops: ${String(res.data.noOps)}`);
 
       if (res.data.entries.length > 0) {
         console.log("");
@@ -259,7 +259,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         return;
       }
 
-      console.log(`Rolled back ${res.data.installId}: ${res.data.restored.length} restored, ${res.data.deleted.length} deleted`);
+      console.log(`Rolled back ${res.data.installId}: ${String(res.data.restored.length)} restored, ${String(res.data.deleted.length)} deleted`);
       if (res.data.restored.length > 0) {
         for (const f of res.data.restored) { console.log(`  restored: ${f}`); }
       }

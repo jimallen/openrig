@@ -87,7 +87,7 @@ function transcriptMarkdownFromMessages(
   const body = messages
     .map((m, i) => {
       const ts = m.timestamp ? ` ${m.timestamp}` : "";
-      return `## ${i + 1}. ${m.role}${ts}\n\n${m.text}\n`;
+      return `## ${String(i + 1)}. ${m.role}${ts}\n\n${m.text}\n`;
     })
     .join("\n");
   return `# ${title}\n\nSource session: \`${session}\`\n\n${note}\n\n${body}`;
@@ -102,7 +102,7 @@ function buildTranscriptLatest(
     "Bounded Latest Transcript",
     sourceSessionId,
     latest,
-    `This bounded transcript contains the latest ${latest.length} extracted messages for normal restore. Use transcript.md only when deeper forensic recovery is needed.`,
+    `This bounded transcript contains the latest ${String(latest.length)} extracted messages for normal restore. Use transcript.md only when deeper forensic recovery is needed.`,
   );
 }
 
@@ -120,7 +120,7 @@ function buildTranscriptFull(
 
 function buildTouchedFiles(structured: StructuredTranscript): string {
   const rows = structured.paths.length > 0
-    ? structured.paths.map((entry) => `- \`${entry.path}\` (${entry.count})`).join("\n")
+    ? structured.paths.map((entry) => `- \`${entry.path}\` (${String(entry.count)})`).join("\n")
     : "- No paths detected in extracted messages or tool arguments.";
   return `# Touched Files And Path Inventory\n\nBest-effort path inventory from messages and tool arguments. This is a triage aid, not a complete proof of all files read or written.\n\n${rows}\n`;
 }
@@ -164,9 +164,9 @@ ${opts.caveats.length > 0 ? opts.caveats.map((c) => `- ${c}`).join("\n") : "- (n
 
 - Source runtime: \`${opts.sourceRuntime}\`
 - Target runtime: \`${opts.targetRuntime}\`
-- JSONL/transcript lines processed: ${opts.structured.lineCount}
-- Extracted messages: ${opts.structured.messageCount}
-- Compaction records: ${opts.structured.compactedCount}
+- JSONL/transcript lines processed: ${String(opts.structured.lineCount)}
+- Extracted messages: ${String(opts.structured.messageCount)}
+- Compaction records: ${String(opts.structured.compactedCount)}
 - Source cwd: \`${opts.sourceCwd}\`
 `;
 }

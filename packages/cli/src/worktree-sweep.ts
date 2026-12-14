@@ -206,7 +206,7 @@ async function sweepRepo(
 
   const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], repo);
   if (common.code !== 0) {
-    report.error = `not a readable git repository: ${common.stderr.trim() || `git exited ${common.code}`}`;
+    report.error = `not a readable git repository: ${common.stderr.trim() || `git exited ${String(common.code)}`}`;
     return report;
   }
   const commonDir = await realpathOr(common.stdout.trim());
@@ -215,7 +215,7 @@ async function sweepRepo(
 
   const list = await git(["worktree", "list", "--porcelain"], repo);
   if (list.code !== 0) {
-    report.error = `git worktree list failed: ${list.stderr.trim() || `exit ${list.code}`}`;
+    report.error = `git worktree list failed: ${list.stderr.trim() || `exit ${String(list.code)}`}`;
     return report;
   }
   const listed = parseWorktreeList(list.stdout);
@@ -285,7 +285,7 @@ async function sweepRepo(
       if (rm.code === 0) verdict.outcome = "removed";
       else {
         verdict.outcome = "kept";
-        verdict.reasons.push({ code: "remove-refused", detail: rm.stderr.trim() || `git worktree remove exited ${rm.code}` });
+        verdict.reasons.push({ code: "remove-refused", detail: rm.stderr.trim() || `git worktree remove exited ${String(rm.code)}` });
       }
     }
     report.worktrees.push(verdict);
@@ -321,7 +321,7 @@ export function renderSweepReport(report: SweepReport): string {
   lines.push((report.apply ? "rig worktree sweep: APPLY" : "rig worktree sweep: DRY RUN (nothing removed)") + ownerScope(report.owner));
   if (report.processDetailsError) lines.push(`warning: process identities could not be inspected: ${report.processDetailsError}`);
   if (report.unreadableProcesses > 0) {
-    lines.push(`note: ${report.unreadableProcesses} process working directories were unreadable (including other users); in-use is judged from the rest.`);
+    lines.push(`note: ${String(report.unreadableProcesses)} process working directories were unreadable (including other users); in-use is judged from the rest.`);
   }
   let removable = 0;
   let removed = 0;
@@ -350,8 +350,8 @@ export function renderSweepReport(report: SweepReport): string {
   lines.push("");
   lines.push(
     report.apply
-      ? `removed ${removed}, kept ${kept} (${(freeableKiB / 1024).toFixed(0)} MiB freed, best-effort). Branches were left in place.`
-      : `${removable} would be removed, ${kept} kept (${(freeableKiB / 1024).toFixed(0)} MiB reclaimable, best-effort). Re-run with --apply to remove.`,
+      ? `removed ${String(removed)}, kept ${String(kept)} (${(freeableKiB / 1024).toFixed(0)} MiB freed, best-effort). Branches were left in place.`
+      : `${String(removable)} would be removed, ${String(kept)} kept (${(freeableKiB / 1024).toFixed(0)} MiB reclaimable, best-effort). Re-run with --apply to remove.`,
   );
   return lines.join("\n");
 }

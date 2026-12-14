@@ -57,7 +57,7 @@ const SINGLE_SEAT_PLAN_MODE_ERROR = "this daemon can't preview a single-seat lau
 
 function printSnapshotSelection(selection: LaunchResponse["snapshotSelection"]): void {
   if (!selection) return;
-  console.log(`Snapshot: ${selection.snapshotId} (${selection.kind}, ${selection.mode}, age ${Math.round(selection.ageMs / 1000)}s)`);
+  console.log(`Snapshot: ${selection.snapshotId} (${selection.kind}, ${selection.mode}, age ${String(Math.round(selection.ageMs / 1000))}s)`);
   console.log(`Selection: ${selection.rationale}`);
   const newer = selection.newerUsableAlternative as { snapshotId?: string; kind?: string } | null;
   if (newer?.snapshotId) console.log(`Newer usable alternative: ${newer.snapshotId}${newer.kind ? ` (${newer.kind})` : ""}`);
@@ -249,7 +249,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
             if (refusalBody !== undefined) return undefined;
             try {
               const read = await client.get<unknown>(path);
-              if (read.status !== 200) readError = `HTTP ${read.status}`;
+              if (read.status !== 200) readError = `HTTP ${String(read.status)}`;
               if (refusalHintLine(read.data) !== null) {
                 refusalBody = read.data;
                 return undefined;
@@ -319,7 +319,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         }
         // Hard failure (no per-seat result to render — e.g. rig_not_found): error + exit.
         if (!res.data.launched && !res.data.held && !res.data.alreadyRunning) {
-          console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${res.status})`);
+          console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${String(res.status)})`);
           printRefusalHint(res.data);
           process.exitCode = 1;
           return;
@@ -388,7 +388,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
       }
 
       if (isDaemonResponseError(res) || !res.data.ok) {
-        console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${res.status})`);
+        console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;

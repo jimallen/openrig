@@ -72,7 +72,7 @@ export function codexAuthAttentionCheck(nodes: readonly CodexStartupNode[] | nul
   if (nodes === null) return { name, status: "skipped", message: "Live seat startup results could not be read; Codex refresh refusals were not checked." };
   const affected = nodes.filter((n) => n.runtime === "codex" && n.startupStatus === "attention_required"
     && n.latestError !== null && n.latestError.includes("Codex could not refresh the stored access token"));
-  if (affected.length === 0) return { name, status: "pass", message: `No recorded Codex refresh refusal among ${nodes.length} local seats.` };
+  if (affected.length === 0) return { name, status: "pass", message: `No recorded Codex refresh refusal among ${String(nodes.length)} local seats.` };
   return {
     name, status: "fail",
     message: `Codex refresh refusal at last startup: ${affected.map((n) => JSON.stringify(n.sessionName)).join(", ")}.`,
@@ -350,7 +350,7 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
               return {
                 name: "port",
                 status: "fail",
-                message: `The daemon this home means (${displayHostUrl(home.url)}) refused /healthz${typeof res.status === "number" ? ` (HTTP ${res.status})` : ""}.`,
+                message: `The daemon this home means (${displayHostUrl(home.url)}) refused /healthz${typeof res.status === "number" ? ` (HTTP ${String(res.status)})` : ""}.`,
                 fix: guided.whatToDo,
               };
             }
@@ -400,10 +400,10 @@ async function readHealthGuidedRefusal(
 
 /** workspaces-o9o.181: the port check for a configured target (OPR.0.4.7 slice-05 item-4b: the configured host AND port). */
 function configuredPortCheck(deps: DoctorDeps, daemonHost: string, daemonPort: number, fetchFn: NonNullable<DoctorDeps["fetch"]>): Promise<DoctorCheck> {
-  const daemonBase = `http://${formatDaemonHostForUrl(daemonHost)}:${daemonPort}`;
+  const daemonBase = `http://${formatDaemonHostForUrl(daemonHost)}:${String(daemonPort)}`;
   return deps.checkPort(daemonPort, daemonHost).then(async (available): Promise<DoctorCheck> => {
     if (available) {
-      return { name: "port", status: "pass", message: `Port ${daemonHost}:${daemonPort} available.` };
+      return { name: "port", status: "pass", message: `Port ${daemonHost}:${String(daemonPort)} available.` };
     }
     // Port in use — check if it's our daemon via healthz
     try {
@@ -414,20 +414,20 @@ function configuredPortCheck(deps: DoctorDeps, daemonHost: string, daemonPort: n
         return {
           name: "port",
           status: "fail",
-          message: `OpenRig daemon on ${daemonHost}:${daemonPort} refused /healthz${typeof res.status === "number" ? ` (HTTP ${res.status})` : ""}.`,
+          message: `OpenRig daemon on ${daemonHost}:${String(daemonPort)} refused /healthz${typeof res.status === "number" ? ` (HTTP ${String(res.status)})` : ""}.`,
           fix: guided.whatToDo,
         };
       }
       if (res.ok) {
-        return { name: "port", status: "pass", message: `Port ${daemonHost}:${daemonPort} in use by OpenRig daemon.` };
+        return { name: "port", status: "pass", message: `Port ${daemonHost}:${String(daemonPort)} in use by OpenRig daemon.` };
       }
     } catch { /* not our daemon */ }
     return {
       name: "port",
       status: "fail",
-      message: `Port ${daemonHost}:${daemonPort} is in use by another process.`,
+      message: `Port ${daemonHost}:${String(daemonPort)} is in use by another process.`,
       reason: "The daemon needs this port to serve the API and UI.",
-      fix: `Stop the process using port ${daemonPort}, or start the daemon on a different port with: rig daemon start --port <port>`,
+      fix: `Stop the process using port ${String(daemonPort)}, or start the daemon on a different port with: rig daemon start --port <port>`,
     };
   });
 }
@@ -436,7 +436,7 @@ function configuredPortCheck(deps: DoctorDeps, daemonHost: string, daemonPort: n
 function homeDaemonBase(): string | null {
   const home = resolveHomeDaemon({ recordedUrl: localDaemonUrl() });
   if (home.kind === "none") return null;
-  return home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${home.port}` : home.url.replace(/\/+$/, "");
+  return home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${String(home.port)}` : home.url.replace(/\/+$/, "");
 }
 
 /** The running core's side of seat-host health: its protocol generation and version. It reads the core's socket and
@@ -472,8 +472,8 @@ async function buildHcCoreCheck(deps: DoctorDeps): Promise<DoctorCheck> {
       };
     }
     return core.warning
-      ? { name: "hc_core", status: "warn", message: `hc core ${core.version} (untested), protocol generation ${HC_GENERATION}.`, reason: core.warning }
-      : { name: "hc_core", status: "pass", message: `hc core ${core.version}, protocol generation ${HC_GENERATION}.` };
+      ? { name: "hc_core", status: "warn", message: `hc core ${core.version} (untested), protocol generation ${String(HC_GENERATION)}.`, reason: core.warning }
+      : { name: "hc_core", status: "pass", message: `hc core ${core.version}, protocol generation ${String(HC_GENERATION)}.` };
   }
   if (core.code === "no_core") {
     return { name: "hc_core", status: "pass", message: "No hc core running; one starts with the first seat.", reason: core.detail ?? undefined };
@@ -596,7 +596,7 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
     return {
       name,
       status: "pass",
-      message: `Spec matches the running rig '${rigName}' (${result.spec.pods} pods/${result.spec.seats} seats).`,
+      message: `Spec matches the running rig '${rigName}' (${String(result.spec.pods)} pods/${String(result.spec.seats)} seats).`,
     };
   }
   return {
@@ -729,7 +729,7 @@ export function doctorCommand(depsOverride?: DoctorDeps, hostOverrides?: Omit<Pa
             if (!isDaemonRefusal({ status, data: body })) return null;
             const hints = refusalHintLines(body);
             const whatToDo = hints.map((line) => line.replace(/^what to do:\s*/, "")).join(" ");
-            const record = asPlainRecord(body) ?? { error: `HTTP ${status}` };
+            const record = asPlainRecord(body) ?? { error: `HTTP ${String(status)}` };
             return whatToDo !== "" ? { whatToDo, refusal: record } : null;
           };
           try {

@@ -129,11 +129,11 @@ async function resolveImage(client: DaemonClient, nameOrId: string, root?: strin
     if (res.status === 404) throw new Error(`Agent image '${nameOrId}' not found in library${root === undefined ? "" : ` root '${root}'`}. Run 'rig agent-image list' to see what's installed.`);
     const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
     if (res.status === 409 && data.message) throw new Error(`${data.message} Pass --root <library root> to name one.`);
-    throw new Error(`Daemon returned HTTP ${res.status} for /api/agent-images/library/${nameOrId}`);
+    throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/agent-images/library/${nameOrId}`);
   }
   const res = await client.get<AgentImageEntryWire[]>("/api/agent-images/library");
   throwIfGuidedRefusal(res);
-  if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status} for /api/agent-images/library`);
+  if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/agent-images/library`);
   const matches = (res.data ?? []).filter((e) => e.name === nameOrId && (root === undefined || e.libraryRoot === root));
   if (matches.length === 0) {
     throw new Error(`Agent image '${nameOrId}' not found in library${root === undefined ? "" : ` root '${root}'`}. Run 'rig agent-image list' to see what's installed.`);
@@ -145,7 +145,7 @@ async function resolveImage(client: DaemonClient, nameOrId: string, root?: strin
   }
   if (matches.length > 1) {
     const roots = matches.map((m) => m.libraryRoot).join(", ");
-    throw new Error(`Agent image '${matches[0]!.id}' is held by ${matches.length} library roots (${roots}). Pass --root <library root> to name one.`);
+    throw new Error(`Agent image '${matches[0]!.id}' is held by ${String(matches.length)} library roots (${roots}). Pass --root <library root> to name one.`);
   }
   return matches[0]!;
 }
@@ -191,7 +191,7 @@ Examples:
         const client = await getClient();
         const res = await client.get<AgentImageEntryWire[]>("/api/agent-images/library");
         throwIfGuidedRefusal(res);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         let entries = res.data ?? [];
         if (opts.runtime) entries = entries.filter((e) => e.runtime === opts.runtime);
         if (opts.json) {
@@ -231,13 +231,13 @@ Examples:
         console.log(`Created:     ${entry.createdAt}`);
         console.log(`Path:        ${entry.sourcePath}`);
         console.log(`Root:        ${entry.libraryRoot}`);
-        console.log(`Tokens (~):  ${entry.derivedEstimatedTokens}${entry.manifestEstimatedTokens !== null ? ` (manifest: ${entry.manifestEstimatedTokens})` : ""}`);
-        console.log(`Pinned:      ${entry.pinned}`);
+        console.log(`Tokens (~):  ${String(entry.derivedEstimatedTokens)}${entry.manifestEstimatedTokens !== null ? ` (manifest: ${String(entry.manifestEstimatedTokens)})` : ""}`);
+        console.log(`Pinned:      ${String(entry.pinned)}`);
         console.log("");
         console.log(`Stats:`);
-        console.log(`  fork count:        ${entry.stats.forkCount}`);
+        console.log(`  fork count:        ${String(entry.stats.forkCount)}`);
         console.log(`  last used:         ${entry.stats.lastUsedAt ?? "never"}`);
-        console.log(`  estimated size:    ${entry.stats.estimatedSizeBytes} bytes`);
+        console.log(`  estimated size:    ${String(entry.stats.estimatedSizeBytes)} bytes`);
         console.log(`  lineage:           ${entry.lineage.length === 0 ? "(none)" : entry.lineage.join(" → ")}`);
         if (entry.notes) {
           console.log("");
@@ -263,7 +263,7 @@ Examples:
         if (res.status !== 200) {
           // workspaces-jxz7: the id may have become shared since the lookup; the daemon's refusal names the roots.
           const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
-          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
+          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         const preview = res.data;
         if (opts.json) {
@@ -272,7 +272,7 @@ Examples:
         }
         console.log(`# Preview: ${preview.name} v${preview.version} (${preview.runtime})`);
         console.log(`# Source seat: ${preview.sourceSeat}`);
-        console.log(`# Stats: fork=${preview.stats.forkCount}, last-used=${preview.stats.lastUsedAt ?? "never"}, size=${preview.stats.estimatedSizeBytes}B`);
+        console.log(`# Stats: fork=${String(preview.stats.forkCount)}, last-used=${preview.stats.lastUsedAt ?? "never"}, size=${String(preview.stats.estimatedSizeBytes)}B`);
         if (preview.lineage.length > 0) console.log(`# Lineage: ${preview.lineage.join(" → ")}`);
         console.log("");
         console.log("# Starter snippet (paste into agent.yaml):");
@@ -323,7 +323,7 @@ Examples:
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           const data = res.data as Partial<{ error: string; message: string; details: unknown }>;
-          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
+          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         const r = res.data;
         if (opts.json) {
@@ -355,7 +355,7 @@ Examples:
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           const data = res.data as Partial<{ error: string; message: string; reasons: string[] }>;
-          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
+          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
@@ -380,7 +380,7 @@ Examples:
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
-          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
+          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.log(`Pinned ${entry.id}.`);
@@ -402,7 +402,7 @@ Examples:
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
-          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
+          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.log(`Unpinned ${entry.id}.`);
@@ -425,7 +425,7 @@ Examples:
           force: !!opts.force,
         });
         throwIfGuidedRefusal(res);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
           return;
@@ -434,7 +434,7 @@ Examples:
         if (r.dryRun) {
           const protectedList = r.protected ?? [];
           const evictable = r.evictable ?? [];
-          console.log(`(dry-run) ${protectedList.length} protected, ${evictable.length} evictable`);
+          console.log(`(dry-run) ${String(protectedList.length)} protected, ${String(evictable.length)} evictable`);
           if (protectedList.length > 0) {
             console.log("");
             console.log("Protected:");
@@ -449,7 +449,7 @@ Examples:
             for (const e of evictable) console.log(`  ${e.imageName} v${e.imageVersion}`);
           }
         } else {
-          console.log(`Deleted ${(r.deleted ?? []).length} image(s).${r.forced ? " (forced)" : ""}`);
+          console.log(`Deleted ${String((r.deleted ?? []).length)} image(s).${r.forced ? " (forced)" : ""}`);
           for (const err of r.errors ?? []) console.log(`  error: ${err.imageId}: ${err.message ?? err.error}`);
         }
       } catch (err) {
@@ -467,12 +467,12 @@ Examples:
           "/api/agent-images/library/sync",
         );
         throwIfGuidedRefusal(res);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
           return;
         }
-        console.log(`Indexed ${res.data.count} agent image(s).`);
+        console.log(`Indexed ${String(res.data.count)} agent image(s).`);
         for (const e of res.data.errors) console.log(`  error: ${e.source}: ${e.error}`);
       } catch (err) {
         handleAgentImageError(err, opts.json);

@@ -91,7 +91,7 @@ async function resolveRigId(client: DaemonClient, rigName: string, json = false)
   const res = await client.get<RigSummary[]>("/api/rigs/summary");
   if (handleChatroomGuidedRefusal(res, json)) return null;
   if (isDaemonResponseError(res) || !Array.isArray(res.data)) {
-    throw new Error(`Failed to list rigs (HTTP ${res.status})`);
+    throw new Error(`Failed to list rigs (HTTP ${String(res.status)})`);
   }
   const matches = res.data.filter((r) => r.name === rigName);
 
@@ -99,7 +99,7 @@ async function resolveRigId(client: DaemonClient, rigName: string, json = false)
     throw new Error(`Rig '${rigName}' not found. List rigs with: rig ps`);
   }
   if (matches.length > 1) {
-    throw new Error(`Rig '${rigName}' is ambiguous — ${matches.length} rigs share that name. Use a unique name or remove duplicates.`);
+    throw new Error(`Rig '${rigName}' is ambiguous — ${String(matches.length)} rigs share that name. Use a unique name or remove duplicates.`);
   }
 
   return matches[0]!.id;
@@ -159,7 +159,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       if (handleChatroomGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res)) {
-        console.error(res.data["error"] ?? `Failed (HTTP ${res.status})`);
+        console.error(res.data["error"] ?? `Failed (HTTP ${String(res.status)})`);
         process.exitCode = 1;
         return;
       }
@@ -213,7 +213,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       }
 
       if (isDaemonResponseError(res)) {
-        console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${res.status})`);
+        console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${String(res.status)})`);
         process.exitCode = 1;
         return;
       }
@@ -296,7 +296,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
           const rawBody = await res.text().catch(() => "");
           const payload = decodeRefusalPayload(rawBody);
           if (handleChatroomGuidedRefusal({ status: res.status, data: payload }, false)) return;
-          console.error(`Watch failed (HTTP ${res.status})`);
+          console.error(`Watch failed (HTTP ${String(res.status)})`);
           process.exitCode = isDaemonServerError({ status: res.status, data: payload }) ? 2 : 1;
           return;
         }
@@ -314,7 +314,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
           });
         }
         if (!streamBody) {
-          console.error(`Watch failed (HTTP ${res.status})`);
+          console.error(`Watch failed (HTTP ${String(res.status)})`);
           process.exitCode = 1;
           return;
         }
@@ -386,7 +386,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       if (handleChatroomGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res)) {
-        console.error(res.data["error"] ?? `Failed (HTTP ${res.status})`);
+        console.error(res.data["error"] ?? `Failed (HTTP ${String(res.status)})`);
         process.exitCode = 1;
         return;
       }
@@ -479,7 +479,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
 
         if (res && handleChatroomGuidedRefusal(res, Boolean(opts.json))) return;
         if (res && isDaemonResponseError(res)) {
-          console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${res.status})`);
+          console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${String(res.status)})`);
           process.exitCode = 1;
           return;
         }
@@ -530,12 +530,12 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       if (handleChatroomGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res)) {
-        console.error(`Clear failed (HTTP ${res.status})`);
+        console.error(`Clear failed (HTTP ${String(res.status)})`);
         process.exitCode = 1;
         return;
       }
 
-      console.log(`Cleared ${res.data.deleted} messages from ${rig} chatroom.`);
+      console.log(`Cleared ${String(res.data.deleted)} messages from ${rig} chatroom.`);
     });
 
   return cmd;

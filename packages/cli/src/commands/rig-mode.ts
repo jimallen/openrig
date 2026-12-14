@@ -333,7 +333,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
           if (opts.json) {
             console.log(JSON.stringify({ ok: false, ...(res.data as object) }, null, 2));
           } else {
-            console.error(`Error setting binding (HTTP ${res.status}):`);
+            console.error(`Error setting binding (HTTP ${String(res.status)}):`);
             console.error(JSON.stringify(res.data, null, 2));
           }
           process.exitCode = 1;

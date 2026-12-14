@@ -92,7 +92,7 @@ export async function runCrossHostCommand(
     sshOpts.push("-l", host.user);
   }
   const connectTimeout = opts.connectTimeoutSeconds ?? 10;
-  sshOpts.push("-o", `ConnectTimeout=${connectTimeout}`);
+  sshOpts.push("-o", `ConnectTimeout=${String(connectTimeout)}`);
   // No BatchMode — operators may legitimately use password / interactive auth.
   // Stay deferential to ~/.ssh/config defaults.
 

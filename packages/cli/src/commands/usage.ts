@@ -54,7 +54,7 @@ interface CostPayload {
 
 const tok = (t: unknown): string => {
   const v = t as { input?: number | null; output?: number | null } | undefined;
-  return `tokens in ${v?.input ?? "?"} / out ${v?.output ?? "?"}`;
+  return `tokens in ${String(v?.input ?? "?")} / out ${String(v?.output ?? "?")}`;
 };
 
 /** A real estimate below a cent prints as "<$0.01", never "$0.00" (which reads as zero); JSON keeps the exact value. */
@@ -69,16 +69,16 @@ function piCostLine(seat: CostPayload["seats"][number]): string {
     inherited?: { count: number; costUsd: number | null }; unknownOrigin?: { count: number; costUsd: number | null } };
   const t = (seat["tokens"] ?? {}) as { input?: number; output?: number };
   const extras = [
-    e.ownWithoutCost ? `${e.ownWithoutCost} entr${e.ownWithoutCost === 1 ? "y" : "ies"} without a cost` : "",
-    e.errorOrAborted ? `${e.errorOrAborted} error/aborted turn${e.errorOrAborted === 1 ? "" : "s"} included` : "",
-    e.inherited?.count ? `${e.inherited.count} inherited from the fork, not counted${e.inherited.costUsd !== null ? ` (${formatUsd(e.inherited.costUsd)})` : ""}` : "",
-    e.unknownOrigin?.count ? `${e.unknownOrigin.count} of unknown origin, not counted${e.unknownOrigin.costUsd !== null ? ` (${formatUsd(e.unknownOrigin.costUsd)})` : ""}` : "",
+    e.ownWithoutCost ? `${String(e.ownWithoutCost)} entr${e.ownWithoutCost === 1 ? "y" : "ies"} without a cost` : "",
+    e.errorOrAborted ? `${String(e.errorOrAborted)} error/aborted turn${e.errorOrAborted === 1 ? "" : "s"} included` : "",
+    e.inherited?.count ? `${String(e.inherited.count)} inherited from the fork, not counted${e.inherited.costUsd !== null ? ` (${formatUsd(e.inherited.costUsd)})` : ""}` : "",
+    e.unknownOrigin?.count ? `${String(e.unknownOrigin.count)} of unknown origin, not counted${e.unknownOrigin.costUsd !== null ? ` (${formatUsd(e.unknownOrigin.costUsd)})` : ""}` : "",
   ].filter(Boolean).join("; ");
   const head = seat.status === "reported"
-    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${e.own ?? 0} own entries) for Pi session ${w.piSessionId}${w.since ? ` since ${w.since}` : ""}${w.asOf ? `, last ${w.asOf}` : ""}`
+    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${String(e.own ?? 0)} own entries) for Pi session ${w.piSessionId}${w.since ? ` since ${w.since}` : ""}${w.asOf ? `, last ${w.asOf}` : ""}`
     : `cost: not reported (${seat["reason"] as string | undefined}) for Pi session ${w.piSessionId}`;
   const charge = providerChargeText(seat["providerCharge"]);
-  return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}${charge ? `; ${charge}` : ""}  tokens in ${t.input ?? "?"} / out ${t.output ?? "?"}`;
+  return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}${charge ? `; ${charge}` : ""}  tokens in ${String(t.input ?? "?")} / out ${String(t.output ?? "?")}`;
 }
 
 /** OpenRouter's actual charge, beside the estimate: never summed with it, and named when it isn't there. */
@@ -89,18 +89,18 @@ function providerChargeText(raw: unknown): string {
       notCovered?: { count: number } }; accountContext?: { credentialSources?: string[]; workspaceIds?: string[] } };
   const q = c.requests ?? {};
   const top = (reasons: Record<string, number> | undefined) => Object.entries(reasons ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const notCovered = q.notCovered?.count ? `, ${q.notCovered.count} not covered` : "";
+  const notCovered = q.notCovered?.count ? `, ${String(q.notCovered.count)} not covered` : "";
   switch (c.status) {
     case "reported":
     case "partial": {
       const beside = c.estimateForChargedUsd !== null && c.estimateForChargedUsd !== undefined ? `, Pi estimate for them ${formatUsd(c.estimateForChargedUsd)}` : "";
-      const rest = [q.pending ? `${q.pending} pending` : "", q.unavailable?.count ? `${q.unavailable.count} unavailable (${top(q.unavailable.reasons)})` : ""].filter(Boolean).join(", ");
+      const rest = [q.pending ? `${String(q.pending)} pending` : "", q.unavailable?.count ? `${String(q.unavailable.count)} unavailable (${top(q.unavailable.reasons)})` : ""].filter(Boolean).join(", ");
       const who = c.accountContext?.credentialSources?.length ? ` via ${c.accountContext.credentialSources.join(", ")}` : "";
       return `OpenRouter charge ${formatUsd(Number(c.costUsd))} USD for ${q.charged} of ${q.covered} requests${who}${beside}${rest ? `; ${rest}` : ""}${notCovered} (provider-reported, not added to the estimate)`;
     }
     case "pending": return `OpenRouter charge pending for ${q.pending} request${q.pending === 1 ? "" : "s"}${notCovered}`;
     case "unavailable": return `OpenRouter charge unavailable (${top(q.unavailable?.reasons)})${notCovered}`;
-    case "none": return q.covered ? `OpenRouter charge not looked up (usage.pi_openrouter_charge off, or not run yet)${notCovered}` : (q.notCovered?.count ? `OpenRouter charge: ${q.notCovered.count} request${q.notCovered.count === 1 ? "" : "s"} not covered` : "");
+    case "none": return q.covered ? `OpenRouter charge not looked up (usage.pi_openrouter_charge off, or not run yet)${notCovered}` : (q.notCovered?.count ? `OpenRouter charge: ${String(q.notCovered.count)} request${q.notCovered.count === 1 ? "" : "s"} not covered` : "");
     default: return "";
   }
 }
@@ -110,9 +110,9 @@ export function costLine(seat: CostPayload["seats"][number]): string {
   const w = (seat["window"] ?? {}) as { nativeSessionId?: string | null; since?: string; asOf?: string | null };
   if (seat.status === "reported") {
     const ageSeconds = typeof seat["ageSeconds"] === "number" || typeof seat["ageSeconds"] === "string" ? seat["ageSeconds"] : "?";
-    const stale = seat["stale"] ? `, STALE (${ageSeconds}s old; kept as history)` : "";
+    const stale = seat["stale"] ? `, STALE (${String(ageSeconds)}s old; kept as history)` : "";
     const resetCount = Number(seat["resets"]);
-    const resets = resetCount > 0 ? `, ${resetCount} reset${resetCount === 1 ? "" : "s"}` : "";
+    const resets = resetCount > 0 ? `, ${String(resetCount)} reset${resetCount === 1 ? "" : "s"}` : "";
     return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId} since ${w.since}, as of ${w.asOf}${resets}${stale}  ${tok(seat["tokens"])}`;
   }
   const reason = seat["reason"] as string | undefined;
@@ -153,7 +153,7 @@ export function usageCommand(depsOverride?: StatusDeps): Command {
       console.log(JSON.stringify(res.data, null, 2));
     } else {
       const p = (res.data ?? {}) as { error?: unknown };
-      console.error(p.error ?? `${label} failed (HTTP ${res.status})`);
+      console.error(p.error ?? `${label} failed (HTTP ${String(res.status)})`);
       printRefusalHint(res.data);
     }
     process.exitCode = isDaemonServerError(res) ? 2 : 1;
@@ -191,14 +191,14 @@ export function usageCommand(depsOverride?: StatusDeps): Command {
         console.log(`no usage samples in the last ${opts.window} — the series is empty`);
         return;
       }
-      console.log(`TOP TOKEN BURN — last ${opts.window} (${body.totalRankedSeats} seats ranked)`);
+      console.log(`TOP TOKEN BURN — last ${opts.window} (${String(body.totalRankedSeats)} seats ranked)`);
       for (const [i, r] of body.ranked.entries()) {
         const winPart = r.windows
-          .map((w) => `${w.window}: ${w.usedPercentLast ?? "?"}%${w.percentPerHour !== null ? ` (${w.percentPerHour >= 0 ? "+" : ""}${w.percentPerHour.toFixed(1)}%/h)` : ""}`)
+          .map((w) => `${w.window}: ${String(w.usedPercentLast ?? "?")}%${w.percentPerHour !== null ? ` (${w.percentPerHour >= 0 ? "+" : ""}${w.percentPerHour.toFixed(1)}%/h)` : ""}`)
           .join("  ");
-        const resetPart = r.resets > 0 ? `  resets:${r.resets}` : "";
+        const resetPart = r.resets > 0 ? `  resets:${String(r.resets)}` : "";
         console.log(
-          `${i + 1}. ${r.seatSession}  ${Math.round(r.tokensPerHour).toLocaleString()} tok/h  (${r.tokensDelta.toLocaleString()} over ${r.spanHours.toFixed(1)}h, ${r.samples} samples)${resetPart}${winPart ? `  ${winPart}` : ""}`,
+          `${String(i + 1)}. ${r.seatSession}  ${Math.round(r.tokensPerHour).toLocaleString()} tok/h  (${r.tokensDelta.toLocaleString()} over ${r.spanHours.toFixed(1)}h, ${String(r.samples)} samples)${resetPart}${winPart ? `  ${winPart}` : ""}`,
         );
       }
       for (const u of body.unknown) {
@@ -290,8 +290,8 @@ outcomes recorded while it was on stay visible.
       }
       for (const r of rows) {
         const lane = r.lane === "provider_window"
-          ? `${r.window} ${r.windowUsedPercent ?? "?"}%`
-          : `tokens ${r.totalInputTokens ?? "?"}/${r.totalOutputTokens ?? "?"} used ${r.usedPercentage ?? "?"}%`;
+          ? `${r.window} ${String(r.windowUsedPercent ?? "?")}%`
+          : `tokens ${String(r.totalInputTokens ?? "?")}/${String(r.totalOutputTokens ?? "?")} used ${String(r.usedPercentage ?? "?")}%`;
         console.log(`${r.capturedAt}  ${r.seatSession}  [${r.lane}] ${lane}`);
       }
     });

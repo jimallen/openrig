@@ -146,7 +146,7 @@ checkboxes do not accept an item under the selected proof policy.
     if (isDaemonResponseError(r)) {
       const errVal = typeof data["error"] === "string" ? data["error"] : r.status;
       const msgVal = typeof data["message"] === "string" ? data["message"] : "Read the named source and retry";
-      throw new Error(`${errVal}: ${msgVal}`);
+      throw new Error(`${String(errVal)}: ${msgVal}`);
     }
     return data;
   };
@@ -407,7 +407,7 @@ checkboxes do not accept an item under the selected proof policy.
         if (contractSource !== null && contractSource !== "spec") {
           advisories.push(
             `contract source: SPEC.md has no authored ## Proof contract — ` +
-              `the ${contractItems?.length ?? 0}-item contract derives from legacy ${contractSource === "prd" ? "IMPLEMENTATION-PRD.md" : "README.md"}. ` +
+              `the ${String(contractItems?.length ?? 0)}-item contract derives from legacy ${contractSource === "prd" ? "IMPLEMENTATION-PRD.md" : "README.md"}. ` +
               "Move future contract edits into SPEC.md; the legacy file remains readable.",
           );
         } else if (contractSource === null) {
@@ -524,7 +524,7 @@ checkboxes do not accept an item under the selected proof policy.
         } else {
           console.log(`Dropped: ${echo.dropped}`);
           console.log(`Parsed C1 header:\n${frontmatter}`);
-          if (contractItems) console.log(`Proof contract: ${coveredItems.length}/${contractItems.length} item(s) covered by this drop.`);
+          if (contractItems) console.log(`Proof contract: ${String(coveredItems.length)}/${String(contractItems.length)} item(s) covered by this drop.`);
           for (const w of warns) console.error(`warning: ${w}`);
           for (const a of advisories) console.error(a);
         }

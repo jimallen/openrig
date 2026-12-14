@@ -730,7 +730,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
 
       if (isDaemonResponseError(res)) {
         const error = res.data["error"] as string | undefined;
-        console.error(error ?? `Send failed (HTTP ${res.status})`);
+        console.error(error ?? `Send failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         // MH-4 §4 loud-failure hint: the target was 3-part-shaped but its
         // suffix matched no registered host — name the near-miss.
@@ -871,7 +871,7 @@ function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
     async capture(session, lines) {
       try {
         const cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session, lines });
-        return { readable: cap.status === 200, body: bodyOf(cap.data), detail: `capture HTTP ${cap.status}` };
+        return { readable: cap.status === 200, body: bodyOf(cap.data), detail: `capture HTTP ${String(cap.status)}` };
       } catch (err) {
         return { readable: false, body: {}, detail: (err as Error).message };
       }
@@ -881,11 +881,11 @@ function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
       const body = bodyOf(enter.data);
       const hint = refusalHintLine(body);
       // 43k2.54 F1: an Enter the daemon accepted without confirming is unanswered (it may have pressed Enter), never accepted.
-      if (hint === null && isUnconfirmedAcceptance(enter)) return { kind: "unanswered", detail: (body["error"] as string | undefined) ?? `HTTP ${enter.status}` };
+      if (hint === null && isUnconfirmedAcceptance(enter)) return { kind: "unanswered", detail: (body["error"] as string | undefined) ?? `HTTP ${String(enter.status)}` };
       if (hint !== null || isDaemonResponseError(enter)) {
         return {
           kind: "refused",
-          detail: (body["error"] as string | undefined) ?? `HTTP ${enter.status}`,
+          detail: (body["error"] as string | undefined) ?? `HTTP ${String(enter.status)}`,
           ...(hint !== null ? refusalFieldsOf(body) : {}),
         };
       }
@@ -1121,7 +1121,7 @@ async function detectStagedAtPrompt(
     if (binds) return { state: "staged" };
     return {
       state: "unchecked",
-      why: `a pasted-text placeholder is present in the input region (+${extra} lines) but does not match this send (${identity.expectedLines} line(s)) — unverifiable, not treated as this send; no submit issued`,
+      why: `a pasted-text placeholder is present in the input region (+${String(extra)} lines) but does not match this send (${String(identity.expectedLines)} line(s)) — unverifiable, not treated as this send; no submit issued`,
     };
   }
   return { state: "not-staged" };
@@ -1323,7 +1323,7 @@ async function sendThroughLocalDaemon(
     return { kind: "done" };
   }
   if (isDaemonResponseError(res)) {
-    console.error(strField(data["error"] ?? data["reason"], `Send failed (HTTP ${res.status})`));
+    console.error(strField(data["error"] ?? data["reason"], `Send failed (HTTP ${String(res.status)})`));
     printRefusalHint(data);
     process.exitCode = 1;
     return { kind: "done" };
@@ -1645,7 +1645,7 @@ async function runFanOutSend(params: {
 
   if (isDaemonResponseError(res)) {
     const error = res.data["error"] as string | undefined;
-    console.error(error ?? `Send failed (HTTP ${res.status})`);
+    console.error(error ?? `Send failed (HTTP ${String(res.status)})`);
     printRefusalHint(res.data);
     process.exitCode = isDaemonServerError(res) ? 2 : 1;
     return;
@@ -1693,7 +1693,7 @@ async function runFanOutSend(params: {
   const deliveredCount = Math.max(0, ((data["sent"] as number) ?? 0) - unresolvedCount);
   const unconfirmedCount = (effects ?? []).filter((e) => effectUnresolved(e.effect) && unresolvedOutcome(e.effect) !== "staged-not-consumed").length;
   const notConsumedCount = unresolvedCount - unconfirmedCount;
-  console.log(`${deliveredCount}/${(data["total"] as number | undefined) ?? 0} delivered${notConsumedCount > 0 ? `, ${notConsumedCount} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${unconfirmedCount} unconfirmed` : ""}`);
+  console.log(`${String(deliveredCount)}/${String((data["total"] as number | undefined) ?? 0)} delivered${notConsumedCount > 0 ? `, ${String(notConsumedCount)} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${String(unconfirmedCount)} unconfirmed` : ""}`);
   // S2 (OPR.0.5.4.3): surface additive advisories (e.g. the unknown-sender
   // sign-it notice) — an env-less operator must see it, not "sent" lines alone.
   const fanoutAdvisory = data["warning"] as string | undefined;

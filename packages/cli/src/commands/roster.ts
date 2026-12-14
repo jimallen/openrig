@@ -187,7 +187,7 @@ export function rosterCommand(deps: Deps = {}): Command {
       else {
         if (result["error"]) console.error(result["error"]);
         else if (verb === "list") for (const r of result["rosters"] as (Roster & { memberCount: number })[])
-          console.log(`${r.id} — ${r.purpose}\n  Curator: ${r.curator.seat} (${r.curator.host}); ${r.memberCount} members`);
+          console.log(`${r.id} — ${r.purpose}\n  Curator: ${r.curator.seat} (${r.curator.host}); ${String(r.memberCount)} members`);
         else {
           const members = (verb === "show" ? (result["roster"] as Row)["members"] : result["matches"]) as (ReturnType<typeof enrichRosterMember> & { roster?: { id: string } })[];
           if (verb === "show") { const r = result["roster"] as Roster; console.log(`${r.name} — ${r.purpose}\nCurator: ${r.curator.seat} (${r.curator.host})`); }

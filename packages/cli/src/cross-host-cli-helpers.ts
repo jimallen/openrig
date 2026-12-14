@@ -83,10 +83,10 @@ export function formatCrossHostFailure(
     case "permission-gate":
       return `ssh to host=${hostId} (target=${target}) hit a permission/auth gate: ${oneLine(result.sshStderr)}. ${result.hint ?? ""}`.trim();
     case "remote-daemon-unreachable":
-      return `remote rig command on host=${hostId} could not reach the remote daemon (exit=${result.remoteExitCode}): ${remoteDetail(result.stdout, result.stderr)}. Start the daemon on the remote with 'ssh ${target} rig daemon start'.`;
+      return `remote rig command on host=${hostId} could not reach the remote daemon (exit=${String(result.remoteExitCode)}): ${remoteDetail(result.stdout, result.stderr)}. Start the daemon on the remote with 'ssh ${target} rig daemon start'.`;
     case "remote-command-not-found":
     case "remote-command-failed":
-      return `remote rig command on host=${hostId} failed (exit=${result.remoteExitCode}): ${remoteDetail(result.stdout, result.stderr)}`;
+      return `remote rig command on host=${hostId} failed (exit=${String(result.remoteExitCode)}): ${remoteDetail(result.stdout, result.stderr)}`;
   }
 }
 

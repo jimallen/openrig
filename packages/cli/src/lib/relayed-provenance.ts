@@ -29,6 +29,6 @@ export function relayedActorsIn(body: unknown): { rows: number; actors: string[]
 export function warnRelayedActors(kind: string, body: unknown): void {
   const { rows, actors } = relayedActorsIn(body);
   if (rows === 0) return;
-  const subject = rows === 1 ? `1 ${kind} names a relayed actor` : `${rows} ${kind}s name relayed actors`;
+  const subject = rows === 1 ? `1 ${kind} names a relayed actor` : `${String(rows)} ${kind}s name relayed actors`;
   console.error(`${subject} (relayed, unverified — asserted one hop away, not verified here): ${actors.join(", ")}.`);
 }

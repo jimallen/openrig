@@ -147,7 +147,7 @@ export function destroyStopStep(lifecycleDeps: LifecycleDeps): DestroyDeps["stop
         }
         if (isGuidedRedirect({ status, data: payload }) || refusalHintLine(payload) !== null) {
           const record = asPlainRecord(payload) ?? {
-            error: `HTTP ${status}`,
+            error: `HTTP ${String(status)}`,
             what_to_do: (refusalHintLine(payload) ?? "").replace(/^what to do:\s*/, ""),
           };
           const err = new GuidedHealthRefusalError(record, formatHumanRefusal(payload, status));
@@ -165,7 +165,7 @@ export function destroyStopStep(lifecycleDeps: LifecycleDeps): DestroyDeps["stop
       },
     };
     try {
-      await stopDaemon(guardedDeps, { endpoint: `http://${formatDaemonHostForUrl(endpoint.host)}:${endpoint.port}` });
+      await stopDaemon(guardedDeps, { endpoint: `http://${formatDaemonHostForUrl(endpoint.host)}:${String(endpoint.port)}` });
     } catch (err) {
       if (captured.refusal !== null) throw captured.refusal;
       throw err;
@@ -182,7 +182,7 @@ export async function inspectDestroyListener(
 ): Promise<ListenerInspection> {
   try {
     const transport = redirectPolicyFetch(fetchImpl, guidedRedirectPolicy);
-    const res = await transport(`http://${formatDaemonHostForUrl(host)}:${port}/healthz`);
+    const res = await transport(`http://${formatDaemonHostForUrl(host)}:${String(port)}/healthz`);
     const text = await res.text();
     const payload = decodeRefusalPayload(text);
     if (isGuidedRedirect({ status: res.status, data: payload }) || refusalHintLine(payload) !== null) {
@@ -196,7 +196,7 @@ export async function inspectDestroyListener(
       return {
         kind: "other_http",
         healthy: false,
-        detail: `HTTP ${res.status}`,
+        detail: `HTTP ${String(res.status)}`,
       };
     }
 
@@ -275,10 +275,10 @@ function printPlan(
   console.log(`  state root: ${runtimeConfig.stateRoot}`);
   console.log(runtimeConfig.noDaemon !== undefined
     ? "  daemon: none (this OPENRIG_HOME names no daemon of its own; nothing will be probed or signalled)"
-    : `  daemon: http://${formatDaemonHostForUrl(runtimeConfig.daemonHost)}:${runtimeConfig.daemonPort}`);
+    : `  daemon: http://${formatDaemonHostForUrl(runtimeConfig.daemonHost)}:${String(runtimeConfig.daemonPort)}`);
   console.log(`  backup: ${backup ? "enabled" : "disabled"}`);
-  console.log(`  tmux-bound seats: ${scope === "all" ? `${managedTmuxSessions.length} (this build runs no tmux: any stops the run before state is touched)` : "not looked at"}`);
-  console.log(`  hc cleanup: ${scope === "all" ? `enabled (${managedHcSeats.length} managed seat${managedHcSeats.length === 1 ? "" : "s"})` : "disabled"}`);
+  console.log(`  tmux-bound seats: ${scope === "all" ? `${String(managedTmuxSessions.length)} (this build runs no tmux: any stops the run before state is touched)` : "not looked at"}`);
+  console.log(`  hc cleanup: ${scope === "all" ? `enabled (${String(managedHcSeats.length)} managed seat${managedHcSeats.length === 1 ? "" : "s"})` : "disabled"}`);
   for (const warning of warnings) {
     console.log(`  warning: ${warning}`);
   }
@@ -295,17 +295,17 @@ function printResult(result: Awaited<ReturnType<typeof executeDestroy>>): void {
     console.log(`  port: ${result.portCleared ? "cleared" : "still occupied"}`);
   }
   if (result.scope === "all") {
-    console.log(`  tmux sessions removed: ${result.tmuxKilled}`);
+    console.log(`  tmux sessions removed: ${String(result.tmuxKilled)}`);
     if (result.tmuxMissing > 0) {
-      console.log(`  tmux sessions missing/already gone: ${result.tmuxMissing}`);
+      console.log(`  tmux sessions missing/already gone: ${String(result.tmuxMissing)}`);
     }
-    if (result.tmuxUnended.length > 0) console.log(`  tmux-bound seats NOT ended (this build runs no tmux): ${result.tmuxUnended.length}`);
+    if (result.tmuxUnended.length > 0) console.log(`  tmux-bound seats NOT ended (this build runs no tmux): ${String(result.tmuxUnended.length)}`);
   }
   if (result.scope === "all") {
-    console.log(`  hc seats ended: ${result.hcKilled}`);
-    if (result.hcMissing > 0) console.log(`  hc seats missing/already gone: ${result.hcMissing}`);
-    if (result.hcRefused.length > 0) console.log(`  hc seats left untouched (foreign label), state kept: ${result.hcRefused.length}`);
-    if (result.hcUnconfirmed.length > 0) console.log(`  hc seats NOT confirmed ended: ${result.hcUnconfirmed.length}`);
+    console.log(`  hc seats ended: ${String(result.hcKilled)}`);
+    if (result.hcMissing > 0) console.log(`  hc seats missing/already gone: ${String(result.hcMissing)}`);
+    if (result.hcRefused.length > 0) console.log(`  hc seats left untouched (foreign label), state kept: ${String(result.hcRefused.length)}`);
+    if (result.hcUnconfirmed.length > 0) console.log(`  hc seats NOT confirmed ended: ${String(result.hcUnconfirmed.length)}`);
   }
   if (result.backupPaths.length > 0) {
     for (const backupPath of result.backupPaths) {

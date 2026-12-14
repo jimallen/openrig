@@ -108,7 +108,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
         if (handleImportGuidedRefusal(res)) return;
         if (isDaemonResponseError(res)) {
           const data = res.data as { errors?: string[]; message?: string; error?: string };
-          const detail = data.errors?.join("\n  ") ?? data.message ?? data.error ?? `status ${res.status}`;
+          const detail = data.errors?.join("\n  ") ?? data.message ?? data.error ?? `status ${String(res.status)}`;
           console.error(`Workspace apply failed:\n  ${detail}\nFix: update the RigSpec workspace or target rig and retry.`);
           printRefusalHint(res.data);
           process.exitCode = 1;
@@ -125,7 +125,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
         const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
         if (handleImportGuidedRefusal(res)) return;
         if (isDaemonResponseError(res)) {
-          console.error(`Preflight failed (HTTP ${res.status}). Check your spec syntax and rig-root path.`);
+          console.error(`Preflight failed (HTTP ${String(res.status)}). Check your spec syntax and rig-root path.`);
           printRefusalHint(res.data);
           process.exitCode = 1;
           return;
@@ -168,14 +168,14 @@ export function importCommand(depsOverride?: ImportDeps): Command {
             process.exitCode = 1;
             return;
           }
-          const detail = data.errors?.join("\n  ") ?? data.message ?? data.error ?? `status ${res.status}`;
+          const detail = data.errors?.join("\n  ") ?? data.message ?? data.error ?? `status ${String(res.status)}`;
           console.error(`Materialize failed:\n  ${detail}\nFix: update your spec or target rig and retry.`);
           if (res.status === 409) printRefusalHint(data);
           process.exitCode = 1;
           return;
         }
         if (isDaemonResponseError(res)) {
-          console.error(`Materialize failed (HTTP ${res.status}). Check spec and daemon logs.`);
+          console.error(`Materialize failed (HTTP ${String(res.status)}). Check spec and daemon logs.`);
           printRefusalHint(res.data);
           process.exitCode = 1;
           return;
@@ -205,12 +205,12 @@ export function importCommand(depsOverride?: ImportDeps): Command {
             process.exitCode = 1;
             return;
           }
-          const detail = data.errors?.join("\n  ") ?? data.message ?? `status ${res.status}`;
+          const detail = data.errors?.join("\n  ") ?? data.message ?? `status ${String(res.status)}`;
           console.error(`Import failed:\n  ${detail}\nFix: check your rig spec and retry. Validate first with: rig spec validate <path>`);
           if (res.status === 409) printRefusalHint(data);
           process.exitCode = 1;
         } else if (isDaemonResponseError(res)) {
-          console.error(`Import failed (HTTP ${res.status}). Check spec and daemon logs.`);
+          console.error(`Import failed (HTTP ${String(res.status)}). Check spec and daemon logs.`);
           printRefusalHint(res.data);
           process.exitCode = 1;
         } else {
@@ -231,7 +231,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
       const res = await client.postText<{ valid?: boolean; errors?: string[] }>("/api/rigs/import/validate", yaml);
       if (handleImportGuidedRefusal(res)) return;
       if (isDaemonResponseError(res)) {
-        console.error(`Validation failed: invalid spec (HTTP ${res.status}). Check your YAML syntax and retry.`);
+        console.error(`Validation failed: invalid spec (HTTP ${String(res.status)}). Check your YAML syntax and retry.`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;

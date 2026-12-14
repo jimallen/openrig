@@ -209,7 +209,7 @@ export async function resolveLibrarySpec(
     throw new GuidedLibrarySpecRefusalError(res.status, payload);
   }
   if (isNonSuccessStatus(res.status)) {
-    throw new Error(`Daemon returned HTTP ${res.status}`);
+    throw new Error(`Daemon returned HTTP ${String(res.status)}`);
   }
   const entries = res.data ?? [];
 
@@ -225,7 +225,7 @@ export async function resolveLibrarySpec(
     const candidates = byName.map((e) => `  ${e.id} (${e.kind}) — ${e.sourcePath}`).join("\n");
     const scope = opts?.kind ? ` ${opts.kind}` : "";
     throw new Error(
-      `Spec name '${nameOrId}' is ambiguous — ${byName.length}${scope} entries match.\nUse the ID instead:\n${candidates}`
+      `Spec name '${nameOrId}' is ambiguous — ${String(byName.length)}${scope} entries match.\nUse the ID instead:\n${candidates}`
     );
   }
 
@@ -287,7 +287,7 @@ Examples:
         const url = opts.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library";
         const res = await client.get<LibraryEntry[]>(url);
         if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const entries = res.data ?? [];
 
         if (opts.json) {
@@ -382,7 +382,7 @@ Examples:
         if (review.kind === "rig" && review.format === "pod_aware") {
           const pods = review.pods ?? [];
           for (const pod of pods) {
-            console.log(`  Pod: ${pod.id} (${pod.members.length} members)`);
+            console.log(`  Pod: ${pod.id} (${String(pod.members.length)} members)`);
             for (const m of pod.members) {
               console.log(`    ${m.id} — ${m.runtime}`);
             }
@@ -469,7 +469,7 @@ Examples:
           return;
         }
 
-        console.log(`Library synced: ${entries.length} spec(s) indexed.`);
+        console.log(`Library synced: ${String(entries.length)} spec(s) indexed.`);
       } catch (err) {
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
         if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
@@ -497,7 +497,7 @@ Examples:
         }
 
         if (isDaemonResponseError(res)) {
-          console.error((res.data["error"] as string | undefined) ?? `Remove failed (HTTP ${res.status})`);
+          console.error((res.data["error"] as string | undefined) ?? `Remove failed (HTTP ${String(res.status)})`);
           process.exitCode = 1;
           return;
         }
@@ -535,7 +535,7 @@ Examples:
         }
 
         if (isDaemonResponseError(res)) {
-          console.error((res.data["error"] as string | undefined) ?? `Rename failed (HTTP ${res.status})`);
+          console.error((res.data["error"] as string | undefined) ?? `Rename failed (HTTP ${String(res.status)})`);
           process.exitCode = 1;
           return;
         }

@@ -114,7 +114,7 @@ function explicitHomeDaemon(explicit: string, input: HomeDaemonInput): HomeDaemo
     if (!own.noListener) return { kind: "explicit", url: explicit };
     return { kind: "none", reason: `OPENRIG_URL ${displayHostUrl(explicit)} is a loopback address, but the daemon listens only on the tailnet: ${own.reason}`, action: LOOPBACK_URL_ACTION, noListener: true };
   }
-  const ownUrl = new URL(own.kind === "configured" ? `http://${urlHost(own.host)}:${own.port}` : own.url);
+  const ownUrl = new URL(own.kind === "configured" ? `http://${urlHost(own.host)}:${String(own.port)}` : own.url);
   if (isLoopbackUrl(ownUrl)) return { kind: "explicit", url: explicit };
   if (portOf(given) === portOf(ownUrl)) {
     const rest = given.pathname === "/" ? "" : given.pathname;

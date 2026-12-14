@@ -191,7 +191,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         const path = `/api/plugins${params.length > 0 ? `?${params.join("&")}` : ""}`;
         const res = await client.get<PluginEntryWire[]>(path);
         if (handlePluginGuidedRefusal(res, Boolean(opts.json))) return;
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const entries = res.data ?? [];
 
         if (opts.json) {
@@ -235,7 +235,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
           throw new Error(`Plugin not found: "${id}"`);
         }
         if (res.status !== 200 || !res.data) {
-          throw new Error(`Daemon returned HTTP ${res.status}`);
+          throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         }
         const detail = res.data;
 
@@ -283,14 +283,14 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
 
         // Skills — PluginSkillSummary has name + relativePath only
         console.log("");
-        console.log(`Skills (${detail.skills.length}):`);
+        console.log(`Skills (${String(detail.skills.length)}):`);
         for (const s of detail.skills) {
           console.log(`  ${s.name.padEnd(40)} ${s.relativePath}`);
         }
 
         // Hooks — PluginHookSummary has runtime + relativePath + events[]
         console.log("");
-        console.log(`Hooks (${detail.hooks.length}):`);
+        console.log(`Hooks (${String(detail.hooks.length)}):`);
         for (const h of detail.hooks) {
           const eventList = h.events.length > 0 ? h.events.join(",") : "(none)";
           console.log(`  ${h.runtime.padEnd(10)} ${String(h.events.length).padStart(2)} events  [${eventList}]  ${h.relativePath}`);
@@ -299,7 +299,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         // MCP servers
         if (detail.mcpServers.length > 0) {
           console.log("");
-          console.log(`MCP servers (${detail.mcpServers.length}):`);
+          console.log(`MCP servers (${String(detail.mcpServers.length)}):`);
           for (const m of detail.mcpServers) {
             const detail2: string[] = [];
             if (m.transport) detail2.push(`transport=${m.transport}`);
@@ -327,7 +327,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         if (handlePluginGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status === 404) throw new Error(`Plugin "${id}" not found`);
         if (res.status !== 200) {
-          throw new Error(`Daemon returned HTTP ${res.status}`);
+          throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         }
         const refs = res.data ?? [];
 
@@ -382,7 +382,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         return;
       }
 
-      console.error(`Plugin at ${path}: INVALID (${errors.length} error${errors.length === 1 ? "" : "s"})`);
+      console.error(`Plugin at ${path}: INVALID (${String(errors.length)} error${errors.length === 1 ? "" : "s"})`);
       for (const err of errors) {
         console.error(`  - ${err}`);
       }
@@ -516,7 +516,7 @@ function validateSkillFrontmatter(skillPath: string, skillId: string): string[] 
   if (typeof description !== "string" || description.trim().length === 0) {
     errors.push(`skill "${skillId}": frontmatter missing required field: description (must be non-empty string)`);
   } else if (description.trim().length > 1024) {
-    errors.push(`skill "${skillId}": description length ${description.trim().length} chars exceeds agentskills.io limit of 1024`);
+    errors.push(`skill "${skillId}": description length ${String(description.trim().length)} chars exceeds agentskills.io limit of 1024`);
   }
 
   return errors;

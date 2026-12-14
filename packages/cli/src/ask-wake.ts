@@ -117,7 +117,7 @@ export async function runWake(deps: WakeDeps, args: WakeArgs): Promise<WakeOutco
       ran: true,
       timedOut: true,
       advisory,
-      message: `Wake did not return within ${Math.round(timeoutMs / 1000)}s. The session may be large or slow — retry with a longer --wake-timeout or a background wake. This is a bounded timeout, not a silent hang.`,
+      message: `Wake did not return within ${String(Math.round(timeoutMs / 1000))}s. The session may be large or slow — retry with a longer --wake-timeout or a background wake. This is a bounded timeout, not a silent hang.`,
     };
   }
 
@@ -130,7 +130,7 @@ export async function runWake(deps: WakeDeps, args: WakeArgs): Promise<WakeOutco
       failed: true,
       code: res.code ?? undefined,
       advisory,
-      message: `Wake failed (exit ${res.code ?? "unknown"})${detail ? `: ${detail}` : ""}. The token may be invalid/expired, the runtime binary missing, or auth required.`,
+      message: `Wake failed (exit ${String(res.code ?? "unknown")})${detail ? `: ${detail}` : ""}. The token may be invalid/expired, the runtime binary missing, or auth required.`,
     };
   }
 

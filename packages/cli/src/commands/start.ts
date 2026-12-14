@@ -130,7 +130,7 @@ function classifyPreviewResponse(
   const hintLine = refusalHintLine(decoded);
   if (hintLine !== null) {
     const trimmedHint = stripRefusalHintPrefix(hintLine);
-    const code = firstNonEmptyString(record, ["code"]) ?? `http_${response.status}`;
+    const code = firstNonEmptyString(record, ["code"]) ?? `http_${String(response.status)}`;
     const errorText = firstNonEmptyString(record, ["error", "what_failed", "message"]) ?? "preview failed";
     const refusalPayload: Record<string, unknown> = {
       ...(record ?? {}),
@@ -149,7 +149,7 @@ function classifyPreviewResponse(
   if (response.status === 404) {
     return { kind: "not_a_candidate" };
   }
-  const code = firstNonEmptyString(record, ["code"]) ?? `http_${response.status}`;
+  const code = firstNonEmptyString(record, ["code"]) ?? `http_${String(response.status)}`;
   const errorText = firstNonEmptyString(record, ["error", "what_failed", "message"]) ?? "preview failed";
   return {
     kind: "preview_error",
@@ -231,7 +231,7 @@ async function multiSelectPicker(items: { label: string; value: string; checked:
         process.stdout.write(`\r${prefix} ${check} ${state[i]!.label}\n`);
       }
       process.stdout.write(`\r  (space=toggle, enter=confirm, a=all, n=none)\n`);
-      process.stdout.write(`\x1b[${state.length + 1}A`);
+      process.stdout.write(`\x1b[${String(state.length + 1)}A`);
     };
 
     render();
@@ -248,7 +248,7 @@ async function multiSelectPicker(items: { label: string; value: string; checked:
       process.stdin.setRawMode(false);
       process.stdin.pause();
       process.stdin.removeListener("data", onData);
-      process.stdout.write(`\x1b[${state.length + 1}B\r`);
+      process.stdout.write(`\x1b[${String(state.length + 1)}B\r`);
       process.stdout.write("\x1b[?25h");
     };
 
@@ -460,7 +460,7 @@ Examples:
           process.exitCode = 1;
           return;
         }
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         allSummaries = res.data ?? [];
       } catch (err) {
         console.error(`Failed to list rigs: ${err instanceof Error ? err.message : String(err)}. Daemon may not be ready.`);
@@ -539,7 +539,7 @@ Examples:
           }, previewRefusals);
         } else {
           if (previewErrors.length > 0) {
-            console.error(`${previewErrors.length} rig(s) failed preview (see errors above). Some candidates may be missing.`);
+            console.error(`${String(previewErrors.length)} rig(s) failed preview (see errors above). Some candidates may be missing.`);
           } else {
             console.log("Daemon and kernel are up. No rigs to restore.");
           }
@@ -588,23 +588,23 @@ Examples:
           return;
         }
 
-        console.log(`\n${candidates.length} rig(s) were last running:\n`);
+        console.log(`\n${String(candidates.length)} rig(s) were last running:\n`);
         for (const c of candidates) {
           const readiness = summarizeReadiness(c);
           const activity = c.lastActivity ? `last active ${c.lastActivity}` : "";
-          console.log(`  ${c.rigName}  (${c.nodeCount} seats, ${c.lifecycleState}${activity ? ", " + activity : ""})  ${readiness}`);
+          console.log(`  ${c.rigName}  (${String(c.nodeCount)} seats, ${c.lifecycleState}${activity ? ", " + activity : ""})  ${readiness}`);
         }
         console.log("");
 
         const ask = depsOverride?.promptYesNo ?? defaultPromptYesNo;
-        const restoreAll = await ask(`Restore all ${candidates.length} rig(s)? [Y/pick] `);
+        const restoreAll = await ask(`Restore all ${String(candidates.length)} rig(s)? [Y/pick] `);
 
         if (restoreAll) {
           selectedCandidates = [...candidates];
         } else {
           const pickedIds = await multiSelectPicker(
             candidates.map((c) => ({
-              label: `${c.rigName}  (${c.nodeCount} seats, ${c.lifecycleState})  ${summarizeReadiness(c)}`,
+              label: `${c.rigName}  (${String(c.nodeCount)} seats, ${c.lifecycleState})  ${summarizeReadiness(c)}`,
               value: c.rigId,
               checked: !c.preview?.restoreRefusal,
             })),
@@ -630,7 +630,7 @@ Examples:
       }
 
       // ---- PHASE 5: restore each selected rig via id-based route (compose slice-02 path) ----
-      if (!opts.json) console.log(`\nRestoring ${selectedCandidates.length} rig(s)...\n`);
+      if (!opts.json) console.log(`\nRestoring ${String(selectedCandidates.length)} rig(s)...\n`);
 
       const results: { rigName: string; status: string; nodes: { logicalId: string; status: string; error?: string }[]; what_to_do?: string; freshSeatOutcomes?: FreshSeatOutcome[] }[] = [];
       let forbiddenRestore = false;
@@ -651,7 +651,7 @@ Examples:
             if (payload !== null) {
               previewRefusals.push({ rigId, rigName, payload });
             }
-            const errorText = firstNonEmptyString(payload, ["error", "what_failed", "message"]) ?? `HTTP ${freshSummary.status}`;
+            const errorText = firstNonEmptyString(payload, ["error", "what_failed", "message"]) ?? `HTTP ${String(freshSummary.status)}`;
             const hint = firstNonEmptyString(payload, ["what_to_do"]);
             if (!opts.json) {
               console.error(formatHumanRefusal(freshSummary.data, freshSummary.status));
@@ -703,7 +703,7 @@ Examples:
                   console.error(`      fix: ${b.remediation}`);
                 }
               } else {
-                console.error(`  ${rigName}: ${errorText} (${code ?? `HTTP ${res.status}`})`);
+                console.error(`  ${rigName}: ${errorText} (${code ?? `HTTP ${String(res.status)}`})`);
               }
               printRefusalHint(res.data);
             }
@@ -752,7 +752,7 @@ Examples:
                   if (o.ok) {
                     if (!opts.json) console.log(`    ${o.logicalId}: fresh-primed`);
                   } else {
-                    console.error(`    ${o.logicalId}: fresh start failed for ${rigName}${o.httpStatus ? ` (HTTP ${o.httpStatus})` : ""}: ${o.message}`);
+                    console.error(`    ${o.logicalId}: fresh start failed for ${rigName}${o.httpStatus ? ` (HTTP ${String(o.httpStatus)})` : ""}: ${o.message}`);
                   }
                   printFreshSeatNotes(o, "    ");
                 }

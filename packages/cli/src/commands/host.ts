@@ -232,7 +232,7 @@ export async function doctorLegs(
         rows.push({
           step: "transport-reachability",
           status: "fail",
-          detail: `daemon reachable but refused this host (HTTP ${health.status})`,
+          detail: `daemon reachable but refused this host (HTTP ${String(health.status)})`,
           fix: stripRefusalHintPrefix(guidedHint),
         });
         return rows;
@@ -242,11 +242,11 @@ export async function doctorLegs(
       // workspaces-06u5: the daemon takes a call from a tailnet peer with no token; a refusal here means this host is not one.
       let hint: string | null = null;
       try { hint = refusalHintLine(JSON.parse(health.body)); } catch { /* Older daemons may not return JSON. */ }
-      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: hint ? stripRefusalHintPrefix(hint) : "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
+      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${String(health.status)})`, fix: hint ? stripRefusalHintPrefix(hint) : "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
       return rows;
     }
     if (health.status < 200 || health.status >= 300) {
-      rows.push({ step: "transport-reachability", status: "fail", detail: `healthz returned HTTP ${health.status}`, fix: "the daemon answered abnormally — check remote daemon logs" });
+      rows.push({ step: "transport-reachability", status: "fail", detail: `healthz returned HTTP ${String(health.status)}`, fix: "the daemon answered abnormally — check remote daemon logs" });
       return rows;
     }
     rows.push({ step: "transport-reachability", status: "pass", detail: `healthz ok at ${displayHostUrl(host.url)}` });
@@ -308,7 +308,7 @@ export async function doctorLegs(
         rows.push({
           step: "remote-identity",
           status: "fail",
-          detail: `/api/ps refused this host (HTTP ${ps.status})`,
+          detail: `/api/ps refused this host (HTTP ${String(ps.status)})`,
           fix: stripRefusalHintPrefix(guidedPsHint),
         });
         return rows;
@@ -316,7 +316,7 @@ export async function doctorLegs(
     }
     rows.push(ps.status >= 200 && ps.status < 300
       ? { step: "remote-identity", status: "pass", detail: "daemon API answers (/api/ps)" }
-      : { step: "remote-identity", status: "fail", detail: `/api/ps returned HTTP ${ps.status}`, fix: "daemon healthz is up but the API is unhealthy — check remote daemon logs" });
+      : { step: "remote-identity", status: "fail", detail: `/api/ps returned HTTP ${String(ps.status)}`, fix: "daemon healthz is up but the API is unhealthy — check remote daemon logs" });
   } catch (err) {
     rows.push({ step: "remote-identity", status: "fail", detail: `/api/ps unreachable: ${redactHostUrlInText((err as Error).message, host)}`, fix: "check remote daemon logs" });
   }
@@ -421,7 +421,7 @@ export async function postureCheck(
     rows.push({
       step: "tailscale-minimal-trust",
       status: "fail",
-      detail: `subnet routes: ${routes ?? "unknown"}; exit node in use: ${exitNode ?? "unknown"}; Tailscale SSH enabled: ${runSsh ?? "unknown"}`,
+      detail: `subnet routes: ${String(routes ?? "unknown")}; exit node in use: ${String(exitNode ?? "unknown")}; Tailscale SSH enabled: ${String(runSsh ?? "unknown")}`,
       fix: "remove advertised routes / exit-node use (tailscale set) and disable Tailscale SSH: tailscale set --ssh=false",
     });
   } else if (routes === 0 && exitNode === false && runSsh === false) {
@@ -465,13 +465,13 @@ export async function postureCheck(
     for (const [step, port] of [["public-daemon-port-unreachable", 7433], ["public-ssh-unreachable-or-accepted", 22]] as const) {
       const probe = await deps.tcpProbe(opts.publicAddr, port, 5000);
       rows.push(probe === "open"
-        ? { step, status: "fail", detail: `${opts.publicAddr}:${port} is publicly reachable`, fix: "remove the public allow rule / firewall the port (the smoke-test hardening bar: public :22/:7433 time out)" }
-        : { step, status: "pass", detail: `${opts.publicAddr}:${port} not reachable (${probe})` });
+        ? { step, status: "fail", detail: `${opts.publicAddr}:${String(port)} is publicly reachable`, fix: "remove the public allow rule / firewall the port (the smoke-test hardening bar: public :22/:7433 time out)" }
+        : { step, status: "pass", detail: `${opts.publicAddr}:${String(port)} not reachable (${probe})` });
     }
   } else {
     const unknownProbe = (step: string, port: number): CheckRow => ({
       step, status: "unknown",
-      detail: `public reachability of :${port} not probed (no public address known — the registry target may be a tailnet alias)`,
+      detail: `public reachability of :${String(port)} not probed (no public address known — the registry target may be a tailnet alias)`,
       fix: `re-run with --public-addr <ip> to probe from this vantage`,
     });
     rows.push(unknownProbe("public-daemon-port-unreachable", 7433));
@@ -601,7 +601,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
       if (res.status !== 200 || res.data?.error || refusalHintLine(res.data) !== null) {
-        console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
+        console.error(res.data?.error ?? `daemon config write failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
@@ -651,7 +651,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
       if (res.status !== 200 || res.data?.error || refusalHintLine(res.data) !== null) {
-        console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
+        console.error(res.data?.error ?? `daemon config write failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
@@ -799,7 +799,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       if (rows.some((r) => r.status === "fail")) process.exitCode = 1;
       const unknowns = rows.filter((r) => r.status === "unknown").length;
       if (!opts.json && unknowns > 0) {
-        console.log(`${unknowns} item${unknowns === 1 ? "" : "s"} UNKNOWN — unknown is not pass; see the fix lines to verify.`);
+        console.log(`${String(unknowns)} item${unknowns === 1 ? "" : "s"} UNKNOWN — unknown is not pass; see the fix lines to verify.`);
       }
     });
 

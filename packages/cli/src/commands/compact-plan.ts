@@ -353,17 +353,17 @@ function buildPlan(nodes: NodeEntry[], thresholds = defaultThresholds(), incompl
 function printHuman(plan: CompactPlanResult): void {
   console.log("READ-ONLY PLAN - does not compact");
   if (plan.incompleteRigs.length > 0) {
-    console.error(`Warning: partial plan; incomplete rigs: ${plan.incompleteRigs.map(({ rig, status }) => `${rig} (${typeof status === "number" ? `HTTP ${status}` : status})`).join(", ")}`);
+    console.error(`Warning: partial plan; incomplete rigs: ${plan.incompleteRigs.map(({ rig, status }) => `${rig} (${typeof status === "number" ? `HTTP ${String(status)}` : status})`).join(", ")}`);
   }
   console.log("Policy: read_only_plan; one-seat-at-a-time marshal triage; autoCompactAllowed=false; explicit authorization required.");
-  console.log(`Thresholds: ${plan.policy.thresholdTokens} estimated tokens; ${plan.policy.thresholdPercent}% when context window size is missing.`);
-  console.log(`Summary: ${plan.summary.candidateCount} candidates | ${plan.summary.blockedCount} blocked | ${plan.summary.skippedCount} skipped`);
+  console.log(`Thresholds: ${String(plan.policy.thresholdTokens)} estimated tokens; ${String(plan.policy.thresholdPercent)}% when context window size is missing.`);
+  console.log(`Summary: ${String(plan.summary.candidateCount)} candidates | ${String(plan.summary.blockedCount)} blocked | ${String(plan.summary.skippedCount)} skipped`);
   console.log();
 
   if (plan.recommendedOrder.length > 0) {
     console.log("One-seat-at-a-time recommended marshal triage order:");
     for (const [index, session] of plan.recommendedOrder.entries()) {
-      console.log(`  ${index + 1}. ${session}`);
+      console.log(`  ${String(index + 1)}. ${session}`);
     }
   } else {
     console.log("One-seat-at-a-time recommended marshal triage order: none");
@@ -373,7 +373,7 @@ function printHuman(plan: CompactPlanResult): void {
     console.log();
     console.log("Candidates with caveats:");
     for (const candidate of plan.candidates) {
-      const estimate = candidate.estimatedUsedTokens == null ? "unknown tokens" : `${candidate.estimatedUsedTokens} estimated tokens`;
+      const estimate = candidate.estimatedUsedTokens == null ? "unknown tokens" : `${String(candidate.estimatedUsedTokens)} estimated tokens`;
       console.log(`  - ${candidate.session}: ${estimate}; threshold=${candidate.thresholdReason}; reasons=${candidate.reasons.join(", ")}; missing=${candidate.missingEvidence.join(", ")}`);
       console.log(`    Notify: ${candidate.notificationPacket.text}`);
     }
@@ -456,7 +456,7 @@ Examples:
         const psResult = await client.get<RigEntry[]>("/api/ps");
         if (handleCompactPlanGuidedRefusal(psResult, Boolean(opts.json))) return;
         if (psResult.status !== 200) {
-          throw new Error(`Rig inventory returned HTTP ${psResult.status}`);
+          throw new Error(`Rig inventory returned HTTP ${String(psResult.status)}`);
         }
         if (!Array.isArray(psResult.data)) {
           throw new Error("Rig inventory is not an array");
@@ -503,7 +503,7 @@ Examples:
             if (handleCompactPlanGuidedRefusal(nodesResult, Boolean(opts.json), partial)) return;
             failureStatus = nodesResult.status;
             if (nodesResult.status !== 200) {
-              throw new Error(`Node inventory for rig "${rig.name}" returned HTTP ${nodesResult.status}`);
+              throw new Error(`Node inventory for rig "${rig.name}" returned HTTP ${String(nodesResult.status)}`);
             }
             failureStatus = "invalid_inventory";
             if (!Array.isArray(nodesResult.data)) {

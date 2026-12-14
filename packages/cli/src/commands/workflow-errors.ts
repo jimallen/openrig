@@ -76,7 +76,7 @@ export function describeDaemonRejection(body: unknown, instanceHint?: string): T
       };
     case "instance_version_conflict":
       return {
-        fact: `A concurrent writer advanced the instance first (expected version ${b.expectedVersion ?? "?"}, actual ${b.actualVersion ?? "?"}).`,
+        fact: `A concurrent writer advanced the instance first (expected version ${String(b.expectedVersion ?? "?")}, actual ${String(b.actualVersion ?? "?")}).`,
         consequence: "This projection was rolled back whole; no partial state was written.",
         action: `Re-read the current state (${traceCmd}), then retry against it.`,
       };

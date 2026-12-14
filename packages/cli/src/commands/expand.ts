@@ -89,7 +89,7 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
       }
 
       if (isDaemonResponseError(res) || !data.ok) {
-        console.error(data.error ?? `Expansion failed (HTTP ${res.status})`);
+        console.error(data.error ?? `Expansion failed (HTTP ${String(res.status)})`);
         printRefusalHint(data);
         process.exitCode = 1;
         return;

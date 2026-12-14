@@ -154,15 +154,15 @@ export function humanDuration(fromIso: string | undefined, toIso: string | undef
   const ms = Date.parse(toIso) - Date.parse(fromIso);
   if (!Number.isFinite(ms) || ms < 0) return "";
   const s = Math.round(ms / 1000);
-  if (s < 60) return `${s}s`;
+  if (s < 60) return `${String(s)}s`;
   const m = Math.round(s / 60);
   // Minutes render up to AND INCLUDING 120 so sub-/at-2h durations keep
   // their precision ("90m"/"120m" beat a rounded-up "2h" for judging
   // step latency). Guard prepass catch: `m < 120` excluded exactly 120.
-  if (m <= 120) return `${m}m`;
+  if (m <= 120) return `${String(m)}m`;
   const h = Math.round(m / 60);
-  if (h < 48) return `${h}h`;
-  return `${Math.round(h / 24)}d`;
+  if (h < 48) return `${String(h)}h`;
+  return `${String(Math.round(h / 24))}d`;
 }
 
 /** Instance age relative to a supplied "now" (injectable for tests). */
@@ -186,7 +186,7 @@ export function renderTraceTree(
 ): string[] {
   const lines: string[] = [];
   const name = instance.workflowName ? `${instance.workflowName}${instance.workflowVersion ? ` v${instance.workflowVersion}` : ""}` : "";
-  lines.push(`${statusGlyph(instance.status)} ${instance.instanceId}  ${name}  status=${instance.status}${instance.hopCount !== undefined ? `  hops=${instance.hopCount}` : ""}${instance.boundRig ? `  rig=${instance.boundRig}` : ""}`);
+  lines.push(`${statusGlyph(instance.status)} ${instance.instanceId}  ${name}  status=${instance.status}${instance.hopCount !== undefined ? `  hops=${String(instance.hopCount)}` : ""}${instance.boundRig ? `  rig=${instance.boundRig}` : ""}`);
   if (instance.createdAt) {
     lines.push(`  created ${instance.createdAt}${instance.createdBySession ? ` by ${instance.createdBySession}` : ""}  age ${humanAge(instance.createdAt, nowIso)}`);
   }
@@ -318,7 +318,7 @@ export function composeAttentionRollup(instances: RenderInstance[]): AttentionRo
     const unresolved = actionableFailures(inst);
     if (unresolved.length > 0 && inst.status !== "failed") {
       classes.push("failed-branch");
-      reasons.push(`${unresolved.length} unresolved branch failure${unresolved.length === 1 ? "" : "s"}`);
+      reasons.push(`${String(unresolved.length)} unresolved branch failure${unresolved.length === 1 ? "" : "s"}`);
     }
     if (isStuck(inst)) {
       classes.push("stuck");
@@ -357,7 +357,7 @@ export function renderStatus(rollup: AttentionRollup): string[] {
   const c = rollup.counts;
   const lines: string[] = [];
   lines.push(
-    `${c.total} instance${c.total === 1 ? "" : "s"}: ${c.active} active · ${c.waiting} waiting · ${c.completed} completed · ${c.failed} failed · ${c.aborted} aborted`,
+    `${String(c.total)} instance${c.total === 1 ? "" : "s"}: ${String(c.active)} active · ${String(c.waiting)} waiting · ${String(c.completed)} completed · ${String(c.failed)} failed · ${String(c.aborted)} aborted`,
   );
   if (rollup.attention.length === 0) {
     lines.push("No instances need attention (proven empty — every in-flight instance reads healthy).");
@@ -460,7 +460,7 @@ export function renderInstanceShow(
     lines.push(`    evidence: ${q.evidenceRef ?? "UNVERIFIED"} · inspect: ${q.inspectCommand}`);
   }
   if (instance.reconciliation) lines.push(...renderGraphRevision(instance.reconciliation, false));
-  if (instance.hopCount !== undefined) lines.push(`  hops:     ${instance.hopCount}`);
+  if (instance.hopCount !== undefined) lines.push(`  hops:     ${String(instance.hopCount)}`);
   lines.push(`  next:     rig workflow trace ${instance.instanceId}`);
   return lines;
 }
@@ -468,7 +468,7 @@ export function renderInstanceShow(
 export function renderGraphRevision(view: NonNullable<RenderInstance["reconciliation"]>, expanded = true): string[] {
   const lines = [
     "  graph:    " + view.status + (view.adopted === null ? " · authored comparison unavailable" : view.adopted ? " · running graph matches authored input" : " · authored input has not been adopted"),
-    "  composition: " + view.composition.mode + "; " + view.composition.boundSlices.length + " bound slice manifests; " + view.composition.executableSteps.length + " executable steps",
+    "  composition: " + view.composition.mode + "; " + String(view.composition.boundSlices.length) + " bound slice manifests; " + String(view.composition.executableSteps.length) + " executable steps",
     "    " + view.composition.explanation,
     "  bound:    " + (view.boundDigest ?? "unavailable"),
     "  proposed: " + (view.proposedDigest ?? "unavailable"),
@@ -485,6 +485,6 @@ export function renderGraphRevision(view: NonNullable<RenderInstance["reconcilia
 function renderStepCell(instance: RenderInstance): string {
   const packets = instance.frontierPackets ?? [];
   if (packets.length === 1) return packets[0]!.stepId ?? "INDETERMINATE";
-  if (packets.length > 1) return `${packets.length} packets`;
+  if (packets.length > 1) return `${String(packets.length)} packets`;
   return instance.currentStepId ?? "-";
 }

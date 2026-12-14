@@ -89,7 +89,7 @@ const KIND_NEXT: Record<DamagedKind, string> = {
 export function damagedRowsNotice(kind: DamagedKind, rows: DamagedRow[]): string[] {
   if (rows.length === 0) return [];
   const noun = `${kind}${rows.length === 1 ? "" : "s"}`;
-  const lines = [`DAMAGED: ${rows.length} ${noun} could not be read in full. Fields that are blank or null on these rows are UNKNOWN, not "none":`];
+  const lines = [`DAMAGED: ${String(rows.length)} ${noun} could not be read in full. Fields that are blank or null on these rows are UNKNOWN, not "none":`];
   for (const row of rows) lines.push(`  ${row.id}: ${row.columns.join(", ")} not readable JSON`);
   lines.push(`Do not act on ${rows.length === 1 ? "it" : "them"} from this output: ${KIND_NEXT[kind]}. Repair or remove the saved row, then read it again.`);
   return lines;

@@ -70,7 +70,7 @@ export function readHcHello(socketPath: string = resolveHcSocket(), timeoutMs: n
       socket.destroy();
       resolve(outcome);
     };
-    const timer = setTimeout(() => done({ kind: "unreadable", detail: `no reply to hello in ${timeoutMs} ms` }), timeoutMs);
+    const timer = setTimeout(() => done({ kind: "unreadable", detail: `no reply to hello in ${String(timeoutMs)} ms` }), timeoutMs);
     socket.setEncoding("utf8");
     socket.once("connect", () => {
       socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: { generation: HC_GENERATION, framed: false } })}\n`);
@@ -165,7 +165,7 @@ export function classifyHcCore(outcome: HcHelloOutcome): HcProbeResult {
       if (outcome.generation !== HC_GENERATION) {
         return {
           installed: true, available: false, version: outcome.version, code: "unsupported_generation",
-          detail: `core speaks generation ${outcome.generation}, this build ${HC_GENERATION}`,
+          detail: `core speaks generation ${String(outcome.generation)}, this build ${String(HC_GENERATION)}`,
         };
       }
       {

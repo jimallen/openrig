@@ -55,11 +55,11 @@ export function socketDeliveryLines(inbound: InboundDeliveryStatus | undefined):
   if (!inbound) return lines;
   if (inbound.delivery) {
     const unechoed = inbound.unechoedPosts ?? 0;
-    const delivery = inbound.delivery === "events-missing" ? `events missing since ${inbound.eventsMissingSince ?? "unknown"} (${unechoed} of our posts not echoed)`
+    const delivery = inbound.delivery === "events-missing" ? `events missing since ${inbound.eventsMissingSince ?? "unknown"} (${String(unechoed)} of our posts not echoed)`
       : inbound.delivery === "no-server-pings" ? `no server pings since ${inbound.lastServerPingAt ?? "unknown"}`
       : inbound.delivery === "socket-mode-disabled" ? "Socket Mode is disabled in the Slack app settings; not reconnecting"
       : inbound.delivery === "delivering" ? (unechoed > 0
-        ? `delivering, but ${unechoed} later post(s) of ours have not come back yet`
+        ? `delivering, but ${String(unechoed)} later post(s) of ours have not come back yet`
         : "delivering (our last post came back as an event)")
       : "not yet confirmed (no post of ours has come back since this connection opened)";
     lines.push(`Delivery: ${delivery}${inbound.lastServerPingAt ? `; last server ping ${inbound.lastServerPingAt}` : ""}`);
@@ -70,8 +70,8 @@ export function socketDeliveryLines(inbound: InboundDeliveryStatus | undefined):
   }
   if ((inbound.otherConnections ?? 0) > 0) {
     lines.push(inbound.otherConnectionsMayBeOurs
-      ? `Slack reports ${inbound.numConnections ?? "several"} open connections for this app, ${inbound.otherConnections} more than we have open: possibly one we closed moments before Slack counted (Slack may not have dropped it yet), or another consumer taking events.`
-      : `Slack reports ${inbound.numConnections ?? "several"} open connections for this app, ${inbound.otherConnections} not ours: another consumer may be taking events.`);
+      ? `Slack reports ${String(inbound.numConnections ?? "several")} open connections for this app, ${inbound.otherConnections} more than we have open: possibly one we closed moments before Slack counted (Slack may not have dropped it yet), or another consumer taking events.`
+      : `Slack reports ${String(inbound.numConnections ?? "several")} open connections for this app, ${inbound.otherConnections} not ours: another consumer may be taking events.`);
   }
   return lines;
 }
@@ -256,7 +256,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         log(`Daemon: ${observation.state}${observation.reason ? ` (${observation.reason})` : ""}`);
         const connector = observation.connector;
         if (connector) {
-          log(`  Socket: ${connector.inbound?.state ?? "unknown"}; generation ${connector.inbound?.generation ?? "unknown"}; last event ${connector.inbound?.lastEventAt ?? "unknown"}`);
+          log(`  Socket: ${connector.inbound?.state ?? "unknown"}; generation ${String(connector.inbound?.generation ?? "unknown")}; last event ${connector.inbound?.lastEventAt ?? "unknown"}`);
           for (const line of socketDeliveryLines(connector.inbound)) log(`  ${line}`);
           const recovery = connector.recovery;
           log(`  Recovery: ${recovery?.state ?? "unknown"}${recovery?.reason ? ` (${recovery.reason})` : ""}; last scan ${recovery?.lastScanAt ?? "unknown"}`);
@@ -266,7 +266,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
             if (coverage.pending) log(`  Pending interval to ${slackTime(coverage.pending.upper)}; next page before ${slackTime(coverage.pending.nextLatest)}`);
             if (coverage.nextRetryAt) log(`  Retry after: ${new Date(coverage.nextRetryAt).toISOString()}`);
           }
-          log(`  Recovery counts since connector start: accepted ${recovery?.acceptedThisProcess ?? "unknown"}; dead-lettered ${recovery?.deadLetteredThisProcess ?? "unknown"} (custody, not delivery)`);
+          log(`  Recovery counts since connector start: accepted ${String(recovery?.acceptedThisProcess ?? "unknown")}; dead-lettered ${String(recovery?.deadLetteredThisProcess ?? "unknown")} (custody, not delivery)`);
           if (connector.deadLetterBacklogState !== undefined) {
             const scope = "inbound messages, reactions and click answers";
             if (connector.deadLetterBacklogState === "unknown") {
@@ -274,7 +274,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
               // not be read, so the line must not read as an empty backlog.
               log(`  Inbound dead-letter backlog: unknown (could not read the ${scope} dead-letter records: ${connector.deadLetterBacklogReason ?? "unreadable"})`);
             } else {
-              log(`  Inbound dead-letter backlog: ${connector.deadLetterBacklog ?? 0} retained record(s) awaiting retry (${scope}; durable, kept across restarts)`);
+              log(`  Inbound dead-letter backlog: ${String(connector.deadLetterBacklog ?? 0)} retained record(s) awaiting retry (${scope}; durable, kept across restarts)`);
             }
           }
           if (connector.configurationDigest) log(`  Observed configuration digest: ${connector.configurationDigest} (local configuration above)`);
@@ -516,7 +516,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
           process.exitCode = isDaemonServerError(res) ? 2 : 1;
           return;
         }
-        if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused enable (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
+        if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused enable (HTTP ${String(res.status)}): ${JSON.stringify(res.data)}`);
         log(res.data.onlineStatus);
       } catch (e) {
         log(`✗ enable failed: ${(e as Error).message}`);
@@ -539,7 +539,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
           process.exitCode = isDaemonServerError(res) ? 2 : 1;
           return;
         }
-        if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused disable (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
+        if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused disable (HTTP ${String(res.status)}): ${JSON.stringify(res.data)}`);
         log("slack connector disabled");
       } catch (e) {
         log(`✗ disable failed: ${(e as Error).message}`);

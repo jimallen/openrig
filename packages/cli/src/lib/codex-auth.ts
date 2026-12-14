@@ -130,7 +130,7 @@ export function copyOntoFresh(
   dest: string,
   expectSrc?: { dev: number; ino: number },
 ): boolean {
-  const tmp = `${dest}.tmp-${process.pid}`;
+  const tmp = `${dest}.tmp-${String(process.pid)}`;
   // O_NOFOLLOW fails the open closed if a final-component symlink was swapped in. (O_CLOEXEC is omitted:
   // it is undefined on macOS Node and absent from @types/node, and no child process is spawned during
   // this fd's synchronous lifetime, so close-on-exec would be a no-op here.)

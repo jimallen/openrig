@@ -210,12 +210,12 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
             if (reportGuidedRedirect({ status: res.status, data: payload }, Boolean(opts.json))) return;
             if (opts.json && printJsonRefusal(payload)) return;
             if (!opts.json && refusalHintLine(payload) !== null) {
-              console.error(`Watch failed (HTTP ${res.status}): ${formatHumanRefusal(payload, res.status)}`);
+              console.error(`Watch failed (HTTP ${String(res.status)}): ${formatHumanRefusal(payload, res.status)}`);
               printRefusalHint(payload);
               process.exitCode = isDaemonServerError({ status: res.status, data: payload }) ? 2 : 1;
               return;
             }
-            console.error(`Watch failed (HTTP ${res.status})`);
+            console.error(`Watch failed (HTTP ${String(res.status)})`);
             process.exitCode = isDaemonServerError({ status: res.status, data: null }) ? 2 : 1;
             return;
           }

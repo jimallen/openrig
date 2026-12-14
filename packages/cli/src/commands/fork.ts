@@ -110,7 +110,7 @@ Examples:
         if (isDaemonResponseError(res) || !data.ok) {
           const msg = data.message
             ?? (data.errors && data.errors.length > 0 ? data.errors.join("; ") : data.error)
-            ?? `Fork failed (HTTP ${res.status})`;
+            ?? `Fork failed (HTTP ${String(res.status)})`;
           console.error(msg);
           printRefusalHint(data);
           if (data.retainedSeat && data.image?.pinned) {

@@ -1092,7 +1092,7 @@ Exit codes:
       if (isDaemonResponseError(res)) {
         const reason = responseErrorText(res.data);
         if (reason !== undefined) console.error(reason);
-        console.error(`Failed to fetch rig list from daemon (HTTP ${res.status}). Check daemon status with: rig status`);
+        console.error(`Failed to fetch rig list from daemon (HTTP ${String(res.status)}). Check daemon status with: rig status`);
         printRefusalHint(res.data);
         process.exitCode = 2;
         return;
@@ -1121,8 +1121,8 @@ Exit codes:
         if (opts.json) {
           console.log(JSON.stringify(summary));
         } else {
-          console.log(`totalRigs: ${summary.totalRigs}`);
-          console.log(`totalRunning: ${summary.totalRunning}`);
+          console.log(`totalRigs: ${String(summary.totalRigs)}`);
+          console.log(`totalRunning: ${String(summary.totalRunning)}`);
           console.log(`byStatus: ${JSON.stringify(summary.byStatus)}`);
           console.log(`byLifecycle: ${JSON.stringify(summary.byLifecycle)}`);
         }
@@ -1158,7 +1158,7 @@ Exit codes:
         } else if (archivedCount > 0 && !opts.includeArchived) {
           // Proven-empty with the history pointer, never a bare "No rigs"
           // while archived history exists.
-          console.log(`No active rigs · ${archivedCount} archived (${setOff("rig ps --include-archived")})`);
+          console.log(`No active rigs · ${String(archivedCount)} archived (${setOff("rig ps --include-archived")})`);
         } else {
           console.log("No rigs");
         }
@@ -1177,7 +1177,7 @@ Exit codes:
       // FR-1 display element 1: the host rollup line.
       const rollupSeats = tableRows.reduce((n, e) => n + e.nodeCount, 0);
       const rollupAttention = tableRows.reduce((n, e) => n + (e.attentionCount ?? 0), 0);
-      console.log(`${tableRows.length} rig${tableRows.length === 1 ? "" : "s"} · ${rollupSeats} seat${rollupSeats === 1 ? "" : "s"} · ${rollupAttention} need${rollupAttention === 1 ? "s" : ""} attention`);
+      console.log(`${String(tableRows.length)} rig${tableRows.length === 1 ? "" : "s"} · ${String(rollupSeats)} seat${rollupSeats === 1 ? "" : "s"} · ${String(rollupAttention)} need${rollupAttention === 1 ? "s" : ""} attention`);
 
       // Human output: apply default truncation budget unless --full.
       const humanList = (opts.full || limit !== null) ? tableRows : tableRows.slice(0, HUMAN_RIG_BUDGET);
@@ -1190,7 +1190,7 @@ Exit codes:
         String(e.runningCount),
         e.activeCount !== undefined ? String(e.activeCount) : "—",
         e.hasWorkCount !== undefined ? String(e.hasWorkCount) : "—",
-        e.attentionCount !== undefined ? (e.attentionCount > 0 ? `▲${e.attentionCount}` : "0") : "—",
+        e.attentionCount !== undefined ? (e.attentionCount > 0 ? `▲${String(e.attentionCount)}` : "0") : "—",
         e.status,
         abbrevRigLifecycle(e.lifecycleState),
         e.uptime ?? "—",
@@ -1217,8 +1217,8 @@ Exit codes:
       // FR-1 display element 2: history as ONE count line, never rows.
       if (hiddenHistory) {
         const parts: string[] = [];
-        if (stoppedCount > 0) parts.push(`${stoppedCount} stopped (${setOff("rig ps --filter status=stopped")})`);
-        if (!opts.includeArchived && archivedCount > 0) parts.push(`${archivedCount} archived (${setOff("rig ps --include-archived")})`);
+        if (stoppedCount > 0) parts.push(`${String(stoppedCount)} stopped (${setOff("rig ps --filter status=stopped")})`);
+        if (!opts.includeArchived && archivedCount > 0) parts.push(`${String(archivedCount)} archived (${setOff("rig ps --include-archived")})`);
         console.log(`not shown: ${parts.join(" · ")}`);
       }
       // FR-1 display element 3: the affordance footer — the drill ladder.
@@ -1227,11 +1227,11 @@ Exit codes:
       }
       if (humanTruncated) {
         const remaining = filtered.length - HUMAN_RIG_BUDGET;
-        console.log(`... and ${remaining} more rig${remaining === 1 ? "" : "s"} (truncated at ${HUMAN_RIG_BUDGET}).`);
+        console.log(`... and ${String(remaining)} more rig${remaining === 1 ? "" : "s"} (truncated at ${String(HUMAN_RIG_BUDGET)}).`);
         console.log("Run 'rig ps --full' to see all, or 'rig ps --filter lifecycleState=attention_required' to narrow.");
       } else if (truncated) {
         const remaining = filtered.length - (limit ?? 0);
-        console.log(`... and ${remaining} more rig${remaining === 1 ? "" : "s"} (--limit ${limit}).`);
+        console.log(`... and ${String(remaining)} more rig${remaining === 1 ? "" : "s"} (--limit ${String(limit)}).`);
       }
     });
 
@@ -1254,7 +1254,7 @@ async function handleNodes(
   if (isDaemonResponseError(rigRes)) {
     const reason = responseErrorText(rigRes.data);
     if (reason !== undefined) console.error(reason);
-    console.error(`Failed to fetch rig list from daemon (HTTP ${rigRes.status}). Check daemon status with: rig status`);
+    console.error(`Failed to fetch rig list from daemon (HTTP ${String(rigRes.status)}). Check daemon status with: rig status`);
     printRefusalHint(rigRes.data);
     process.exitCode = 2;
     return;
@@ -1283,7 +1283,7 @@ async function handleNodes(
         process.exitCode = code === 0 ? 1 : code;
         return;
       }
-      console.error(`Warning: failed to fetch nodes for rig "${rig.rigName ?? rig.name}" (HTTP ${nodesRes.status}). List rigs with: rig ps`);
+      console.error(`Warning: failed to fetch nodes for rig "${rig.rigName ?? rig.name}" (HTTP ${String(nodesRes.status)}). List rigs with: rig ps`);
       printRefusalHint(nodesRes.data);
       continue;
     }
@@ -1306,7 +1306,7 @@ async function handleNodes(
     if (opts.json) {
       console.log(JSON.stringify(summary));
     } else {
-      console.log(`totalNodes: ${summary.totalNodes}`);
+      console.log(`totalNodes: ${String(summary.totalNodes)}`);
       console.log(`bySessionStatus: ${JSON.stringify(summary.bySessionStatus)}`);
       console.log(`byLifecycle: ${JSON.stringify(summary.byLifecycle)}`);
     }
@@ -1332,7 +1332,7 @@ async function handleNodes(
   // follow the hint (the derived-label-must-carry-liveness / width-clip-honesty class).
   const rigsOnHost = rigRes.data.filter(isActiveRig).length;
   const scope = scopedToSessionRig && rigsOnHost > 1
-    ? { rig: opts.rig, rigsOnHost, hint: `1 of ${rigsOnHost} rigs shown; rig ps lists all; --rig NAME or -A for others` }
+    ? { rig: opts.rig, rigsOnHost, hint: `1 of ${String(rigsOnHost)} rigs shown; rig ps lists all; --rig NAME or -A for others` }
     : null;
 
   if (opts.json) {
@@ -1353,7 +1353,7 @@ async function handleNodes(
 
   // The matching human-path line (stderr, so it never pollutes piped stdout).
   if (scope) {
-    console.error(`1 of ${rigsOnHost} rigs shown (scoped to ${opts.rig}); rig ps lists all — use --rig NAME or -A for others`);
+    console.error(`1 of ${String(rigsOnHost)} rigs shown (scoped to ${opts.rig}); rig ps lists all — use --rig NAME or -A for others`);
   }
 
   // OF-152: the rigs the missing-session advice weighs, archived included; read only when a row needs that advice.
@@ -1413,7 +1413,7 @@ async function handleNodes(
         formatActivity(n),
         formatContextUsage(n.contextUsage),
         n.restoreOutcome,
-        `${(n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown").padEnd(12)}${missingSessionGuidance(n, adviceRigs) ?? (n.latestError ? truncate(n.latestError, 30) : n.heldReason ? `held: ${truncate(n.heldReason, 25)}` : n.modelErrorLoop ? `model errors x${n.modelErrorLoop.total}` : quietNote(n) ?? "—")}`,
+        `${(n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown").padEnd(12)}${missingSessionGuidance(n, adviceRigs) ?? (n.latestError ? truncate(n.latestError, 30) : n.heldReason ? `held: ${truncate(n.heldReason, 25)}` : n.modelErrorLoop ? `model errors x${String(n.modelErrorLoop.total)}` : quietNote(n) ?? "—")}`,
       ));
     }
   }
@@ -1422,7 +1422,7 @@ async function handleNodes(
   for (const n of humanList) {
     if (n.conversationSize) {
       const size = n.conversationSize;
-      console.log(`Conversation (${n.canonicalSessionName ?? n.logicalId}): ${size.state === "known" ? `${size.bytes} bytes` : `unknown: ${size.reason}`}`);
+      console.log(`Conversation (${n.canonicalSessionName ?? n.logicalId}): ${size.state === "known" ? `${String(size.bytes)} bytes` : `unknown: ${size.reason}`}`);
     }
     if (n["personaRelease"] && typeof n["personaRelease"] === "object" && "state" in n["personaRelease"]) {
       const persona = n["personaRelease"] as { state: string; reason?: string };
@@ -1438,11 +1438,11 @@ async function handleNodes(
   }
   if (humanTruncated) {
     const remaining = filtered.length - HUMAN_NODE_BUDGET;
-    console.log(`... and ${remaining} more node${remaining === 1 ? "" : "s"} (truncated at ${HUMAN_NODE_BUDGET}).`);
+    console.log(`... and ${String(remaining)} more node${remaining === 1 ? "" : "s"} (truncated at ${String(HUMAN_NODE_BUDGET)}).`);
     console.log("Run 'rig ps --nodes --full' to see all, or '--filter lifecycleState=attention_required' to narrow.");
   } else if (limitTruncated) {
     const remaining = filtered.length - (limit ?? 0);
-    console.log(`... and ${remaining} more node${remaining === 1 ? "" : "s"} (--limit ${limit}).`);
+    console.log(`... and ${String(remaining)} more node${remaining === 1 ? "" : "s"} (--limit ${String(limit)}).`);
   }
 }
 
@@ -1451,7 +1451,7 @@ function formatActivity(n: Pick<NodeEntry, "agentActivity" | "activityState">): 
   // count(+reason), otherwise the bridge's display value. No local arbitration.
   const tax = n.activityState;
   if (tax) {
-    if (tax.needsInput.count > 0) return `needs-input x${tax.needsInput.count}`;
+    if (tax.needsInput.count > 0) return `needs-input x${String(tax.needsInput.count)}`;
     return tax.display;
   }
   // Legacy fallback (a daemon without the S19 enrichment) — retires with the
@@ -1546,7 +1546,7 @@ function formatTerminalActive(t: boolean | null | undefined): string {
 function formatHasWork(has: boolean | undefined, count: number | undefined): string {
   if (has === undefined) return "—";
   if (!has) return "no";
-  if (typeof count === "number" && count > 1) return `${count}`;
+  if (typeof count === "number" && count > 1) return `${String(count)}`;
   return "yes";
 }
 
@@ -1559,7 +1559,7 @@ function formatContextUsage(ctx: NodeEntry["contextUsage"]): string {
     return "??";
   }
   const stale = ctx.fresh === false ? "*" : "";
-  return `${ctx.usedPercentage}%${stale}`;
+  return `${String(ctx.usedPercentage)}%${stale}`;
 }
 
 
@@ -1667,7 +1667,7 @@ async function runHttpPs(
     if (emitPsJsonRefusal(res, opts.json, remotePartial)) return;
     const failedStep = classifyHttpFailedStep(res.status);
     if (failedStep !== "none") {
-      emitCrossHostError(host.id, failedStep, `HTTP ${res.status}`, opts.json);
+      emitCrossHostError(host.id, failedStep, `HTTP ${String(res.status)}`, opts.json);
       if (!opts.json) printRefusalHint(res.data);
       process.exitCode = 1;
       return;
@@ -1798,7 +1798,7 @@ async function runFanOutPs(
             host: id,
             ok: false,
             failedStep,
-            error: `HTTP ${res.status}${errToken ? ` (${errToken})` : ""}${hint ? `; ${hint}` : ""}`,
+            error: `HTTP ${String(res.status)}${errToken ? ` (${errToken})` : ""}${hint ? `; ${hint}` : ""}`,
             refusal: hint !== null ? decoded : undefined,
           };
         }
@@ -1823,7 +1823,7 @@ async function runFanOutPs(
               host: id,
               ok: false,
               failedStep,
-              error: `HTTP ${nodesRes.status}${nodeErrToken ? ` (${nodeErrToken})` : ""} fetching nodes for rig ${rig.rigName ?? rig.name}${nodeHint ? `; ${nodeHint}` : ""}`,
+              error: `HTTP ${String(nodesRes.status)}${nodeErrToken ? ` (${nodeErrToken})` : ""} fetching nodes for rig ${rig.rigName ?? rig.name}${nodeHint ? `; ${nodeHint}` : ""}`,
               refusal: nodeHint !== null ? nodeDecoded : undefined,
             };
           }
@@ -1948,24 +1948,24 @@ async function handleResources(client: DaemonClient, json?: boolean, headers?: R
   if (isDaemonResponseError(response)) {
     if (hostId && response.status !== 404) {
       const failedStep = classifyHttpFailedStep(response.status);
-      emitCrossHostError(hostId, failedStep, `HTTP ${response.status}`, json);
+      emitCrossHostError(hostId, failedStep, `HTTP ${String(response.status)}`, json);
       if (!json) printRefusalHint(response.data);
       return;
     }
-    console.error(`Host resource measurements unavailable (HTTP ${response.status}); this host may need a newer daemon.`);
+    console.error(`Host resource measurements unavailable (HTTP ${String(response.status)}); this host may need a newer daemon.`);
     printRefusalHint(response.data);
     process.exitCode = 2;
     return;
   }
   const data = response.data;
   if (json) { console.log(JSON.stringify(data)); return; }
-  console.log(`Host: ${hostId ? `${hostId} · ` : ""}${data.cpuCount} available CPUs · ${data.runningSeats} running seats`);
+  console.log(`Host: ${hostId ? `${hostId} · ` : ""}${String(data.cpuCount)} available CPUs · ${String(data.runningSeats)} running seats`);
   console.log(data.loadAverage && data.loadPerCpu
     ? `Load (1/5/15m): ${data.loadAverage.map((n) => n.toFixed(2)).join(" / ")} · per CPU: ${data.loadPerCpu.map((n) => n.toFixed(2)).join(" / ")} (not CPU utilization)`
     : "Load average: unavailable on this platform");
   const capture = data.capture;
-  console.log(`Transcript capture: ${capture.rotatingSeats} rotating · ${capture.idleSeats} backed off · ${capture.captures} attempts · ${capture.failures} failures`);
-  console.log(`Capture cost for currently rotating seats: ${capture.capturedBytes} bytes · ${capture.captureDurationMs.toFixed(1)} ms elapsed across captures (not daemon CPU time)`);
-  console.log(`Effective capture: ${capture.activeIntervalMs ?? "unavailable"} ms active · ${capture.maxIdleIntervalMs ?? "unavailable"} ms idle ceiling · ${capture.lines ?? "unavailable"} trailing lines`);
+  console.log(`Transcript capture: ${String(capture.rotatingSeats)} rotating · ${String(capture.idleSeats)} backed off · ${String(capture.captures)} attempts · ${String(capture.failures)} failures`);
+  console.log(`Capture cost for currently rotating seats: ${String(capture.capturedBytes)} bytes · ${capture.captureDurationMs.toFixed(1)} ms elapsed across captures (not daemon CPU time)`);
+  console.log(`Effective capture: ${String(capture.activeIntervalMs ?? "unavailable")} ms active · ${String(capture.maxIdleIntervalMs ?? "unavailable")} ms idle ceiling · ${String(capture.lines ?? "unavailable")} trailing lines`);
   if (capture.settingsReloadError) console.log(capture.settingsReloadError);
 }

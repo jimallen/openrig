@@ -156,7 +156,7 @@ Examples:
         const suggestions = resolution.ids.map((id) => `rig add ${id} ${shellArg(podNamespace)} ${shellArg(fragmentPath)}${rigRoot}`);
         refuse({
           code: "rig_ambiguous",
-          message: `'${rigHandle}' matches ${resolution.ids.length} rigs. Nothing was added. Re-run with the specific id, e.g. ${suggestions.join("  |  ")}`,
+          message: `'${rigHandle}' matches ${String(resolution.ids.length)} rigs. Nothing was added. Re-run with the specific id, e.g. ${suggestions.join("  |  ")}`,
           candidates: resolution.ids,
         });
         return;
@@ -199,7 +199,7 @@ Examples:
         // new id); validation/preflight surface the specific field errors.
         const msg = data.message
           ?? (data.errors && data.errors.length > 0 ? data.errors.join("; ") : data.error)
-          ?? `Add member failed (HTTP ${res.status})`;
+          ?? `Add member failed (HTTP ${String(res.status)})`;
         console.error(msg);
         printRefusalHint(data);
         if (resolution.kind === "passthrough" && data.code === "rig_not_found") {

@@ -38,11 +38,11 @@ interface ShrinkResponse {
 function reportWaitingMessages(data: ShrinkResponse): void {
   const pending = data.pendingMessageIds ?? [];
   if (pending.length > 0) {
-    console.log(`${pending.length} message(s) were still open for the removed seats of pod ${data.namespace}: ${pending.join(", ")}. They end undeliverable on the next pump pass and go back to their senders where a queue can reach them; otherwise each ends on its row with its text kept.`);
+    console.log(`${String(pending.length)} message(s) were still open for the removed seats of pod ${data.namespace}: ${pending.join(", ")}. They end undeliverable on the next pump pass and go back to their senders where a queue can reach them; otherwise each ends on its row with its text kept.`);
   }
   const held = data.heldMessageIds ?? [];
   if (held.length > 0) {
-    console.log(`${held.length} message(s) held by the typing guard for the removed seats of pod ${data.namespace}: ${held.join(", ")}. They end undeliverable on the same terms.`);
+    console.log(`${String(held.length)} message(s) held by the typing guard for the removed seats of pod ${data.namespace}: ${held.join(", ")}. They end undeliverable on the same terms.`);
   }
 }
 
@@ -99,7 +99,7 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
       }
 
       if (isDaemonResponseError(res)) {
-        console.error(res.data["error"] ?? `Shrink failed (HTTP ${res.status})`);
+        console.error(res.data["error"] ?? `Shrink failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
@@ -107,7 +107,7 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
 
       if (res.data.status === "partial") {
         console.log(
-          `Partially removed pod ${res.data.namespace} from rig ${res.data.rigId} (${res.data.removedLogicalIds?.length ?? 0} node(s), ${res.data.sessionsKilled} session killed)`
+          `Partially removed pod ${res.data.namespace} from rig ${res.data.rigId} (${String(res.data.removedLogicalIds?.length ?? 0)} node(s), ${res.data.sessionsKilled} session killed)`
         );
         for (const node of res.data.nodes ?? []) {
           const icon = node.status === "removed" ? "OK" : "FAIL";
@@ -122,7 +122,7 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
       }
 
       console.log(
-        `Removed pod ${res.data.namespace} from rig ${res.data.rigId} (${res.data.removedLogicalIds?.length ?? 0} node(s), ${res.data.sessionsKilled} session killed)`
+        `Removed pod ${res.data.namespace} from rig ${res.data.rigId} (${String(res.data.removedLogicalIds?.length ?? 0)} node(s), ${res.data.sessionsKilled} session killed)`
       );
       for (const node of res.data.nodes ?? []) {
         if (node.sessionKeptFor) console.log(`  ${node.logicalId}: session kept, owned by ${node.sessionKeptFor}`);

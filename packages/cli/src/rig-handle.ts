@@ -117,7 +117,7 @@ export function reportRigHandleRefusal(refusal: Extract<HandleResolution, { kind
     console.log(JSON.stringify(refusal.body, null, 2));
   } else {
     const message = refusal.body["message"] ?? refusal.body["error"];
-    console.error(typeof message === "string" ? message : `Rig lookup refused (HTTP ${refusal.status})`);
+    console.error(typeof message === "string" ? message : `Rig lookup refused (HTTP ${String(refusal.status)})`);
     printRefusalHint(refusal.body);
   }
 }

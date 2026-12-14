@@ -128,7 +128,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
           }
           const actionKeys = (res.data["actionKeys"] as string[]) ?? [];
           if (actionKeys.length > 0) {
-            console.log(`\n  ${actionKeys.length} action(s) pending approval`);
+            console.log(`\n  ${String(actionKeys.length)} action(s) pending approval`);
           }
         } else {
           const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];

@@ -54,7 +54,7 @@ function descendsFrom(pid: number, ancestor: number): boolean {
 function launchdTarget(label: string): string {
   const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
   if (uid === undefined) throw new Error("Cannot determine the launchd user domain.");
-  return `gui/${uid}/${label}`;
+  return `gui/${String(uid)}/${label}`;
 }
 function runLaunchctl(args: string[], timeoutMs = 5000): string {
   return execFileSync("/bin/launchctl", args, { encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } });
@@ -86,7 +86,7 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
     reserve: () => acquireDaemonStartLock(home, "launchd"),
     ensureNotRunning: () => {
       const existing = readState(home);
-      if (existing && probeProcessExists(existing.pid)) throw new Error(`Daemon already running or its PID is in use (${existing.pid}); inspect it before starting.`);
+      if (existing && probeProcessExists(existing.pid)) throw new Error(`Daemon already running or its PID is in use (${String(existing.pid)}); inspect it before starting.`);
       return Promise.resolve();
     },
     kickstart: (label) => {
@@ -100,7 +100,7 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
       descendsFrom,
       probeHealth: async (state, timeoutMs) => {
         let body: unknown;
-        const url = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}/healthz`;
+        const url = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${String(state.port)}/healthz`;
         const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, {}, { // workspaces-8m9u + workspaces-ob79.12: one chokepoint; default guidedRedirectPolicy refuses guided redirects
           timeoutMs, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => {
             if (response.ok) body = await response.json();

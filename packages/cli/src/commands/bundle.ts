@@ -300,7 +300,7 @@ release rather than from the repository.
       if (!m) { console.error("No manifest in response"); process.exitCode = 2; return; }
       console.log(`Bundle: ${m.name} v${m.version}`);
       for (const line of bundleIdentityLines(res.data)) console.log(line);
-      console.log(`Digest valid: ${digestValid}`);
+      console.log(`Digest valid: ${String(digestValid)}`);
       const ir = res.data["integrityResult"] as Record<string, unknown>;
       console.log(`Integrity: ${ir["passed"] ? "PASS" : "FAIL"}`);
       // What install will add before any seat launches
@@ -473,7 +473,7 @@ release rather than from the repository.
         console.log("No bundle install audit records found.");
         return;
       }
-      console.log(`Bundle install history (${records.length} record${records.length === 1 ? "" : "s"}):`);
+      console.log(`Bundle install history (${String(records.length)} record${records.length === 1 ? "" : "s"}):`);
       for (const r of records) {
         const at = r.installedAt ?? "?";
         const rig = r.targetRigName ?? "?";
@@ -518,7 +518,7 @@ export function bundleRoutingSummary(data: Record<string, unknown>): string[] {
     if (!routing || typeof routing.routedCount !== "number") continue;
     const rejected = (routing.records ?? []).filter((r) => r.status !== "routed");
     const detail = rejected.length > 0 ? `; not routed: ${rejected.map((r) => `${r.declaredPath ?? r.id ?? "?"} (${r.status ?? "?"})`).join(", ")}` : "";
-    lines.push(`${label}: ${routing.routedCount} routed${detail}`);
+    lines.push(`${label}: ${String(routing.routedCount)} routed${detail}`);
     // Each entry's own explanation, which can carry the command that resolves it
     for (const r of rejected) if (r.detail) lines.push(`  ${r.declaredPath ?? r.id ?? "?"}: ${r.detail}`);
   }

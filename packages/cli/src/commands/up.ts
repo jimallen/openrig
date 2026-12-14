@@ -464,7 +464,7 @@ release rather than from the repository.
                 console.error(`  Bring it back first: ${setOff(`rig unarchive ${shellWord(ids[0]!)}`)}`);
                 console.error(`  Then power it on:    ${setOff(`rig up ${shellWord(name)}`)}`);
               } else {
-                console.error(`${ids.length} archived rigs are named "${name}"; they are hidden from 'rig up' name resolution.`);
+                console.error(`${String(ids.length)} archived rigs are named "${name}"; they are hidden from 'rig up' name resolution.`);
                 console.error(`  Unarchive the one you want by id (then 'rig up'):`);
                 for (const id of ids) console.error(`    rig unarchive ${shellWord(id)}`);
               }
@@ -805,7 +805,7 @@ release rather than from the repository.
         const topoOk = res.data["ok"] === true;
         console.log(
           topoOk
-            ? `Topology up: all ${topoEntries.length} rigs launched.`
+            ? `Topology up: all ${String(topoEntries.length)} rigs launched.`
             : "Topology up FAILED — honest partial state (started rigs stay up; no rollback):",
         );
         for (const e of topoEntries) {
@@ -853,7 +853,7 @@ release rather than from the repository.
           console.error(teaching);
         } else {
           const errorText = bundleInstallError(res.data, false);
-          console.error(`Up failed: ${errorText} (HTTP ${res.status}). Check daemon logs or validate your spec with: rig spec validate <path>`);
+          console.error(`Up failed: ${errorText} (HTTP ${String(res.status)}). Check daemon logs or validate your spec with: rig spec validate <path>`);
           if (/agent_ref resolution failed|No agent\.yaml found/i.test(errorText)) {
             console.error("Hint: local: agent_ref paths resolve relative to the rig spec directory, not your shell cwd.");
             console.error("      Keep the agents/ tree beside the rig YAML, or switch those refs to path:/absolute/path.");
@@ -993,7 +993,7 @@ release rather than from the repository.
               const outcomes = await launchAcceptedFreshSeats(client, accepted, rigNameForRef, "operator accepted fresh start at rig up", LONG_RUNNING_UP_TIMEOUT_MS, adviceStartupFrom);
               for (const o of outcomes) {
                 if (o.ok) console.log(`  ${o.logicalId}: fresh-primed`);
-                else console.error(`  ${o.logicalId}: fresh start failed${o.httpStatus ? ` (HTTP ${o.httpStatus})` : ""}: ${o.message}`);
+                else console.error(`  ${o.logicalId}: fresh start failed${o.httpStatus ? ` (HTTP ${String(o.httpStatus)})` : ""}: ${o.message}`);
                 printFreshSeatNotes(o, "  ");
               }
             } else {

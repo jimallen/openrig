@@ -68,15 +68,15 @@ export function formatHumanRefusal(body: unknown, status: number): string {
   const error = trimmedField(body, "error");
   const detail = whatFailed ?? message;
   if (detail !== null && error !== null && !detail.includes(error)) {
-    return `Daemon refused the request (HTTP ${status}, ${error}): ${detail}`;
+    return `Daemon refused the request (HTTP ${String(status)}, ${error}): ${detail}`;
   }
   if (detail !== null) {
-    return `Daemon refused the request (HTTP ${status}): ${detail}`;
+    return `Daemon refused the request (HTTP ${String(status)}): ${detail}`;
   }
   if (error !== null) {
-    return `Daemon refused the request (HTTP ${status}): ${error}`;
+    return `Daemon refused the request (HTTP ${String(status)}): ${error}`;
   }
-  return `Daemon refused the request (HTTP ${status}).`;
+  return `Daemon refused the request (HTTP ${String(status)}).`;
 }
 
 /** Classification of a daemon HTTP response for CLI command adapters (workspaces-g2ss.1). */
@@ -271,9 +271,9 @@ export function printHumanHealthRefusal(
   const errorText = trimmedField(status.healthRefusal, "error") ?? "daemon_refusal";
   const detail = trimmedField(status.healthRefusal, "what_failed") ?? trimmedField(status.healthRefusal, "message");
   const summary = detail !== null && !detail.includes(errorText) ? `${errorText}: ${detail}` : (detail ?? errorText);
-  const pidSuffix = status.pid !== undefined ? ` (pid ${status.pid})` : "";
+  const pidSuffix = status.pid !== undefined ? ` (pid ${String(status.pid)})` : "";
   const prefix = status.port !== undefined
-    ? `Daemon running on port ${status.port}${pidSuffix} — healthz refused:`
+    ? `Daemon running on port ${String(status.port)}${pidSuffix} — healthz refused:`
     : "Daemon healthz refused:";
   console.error(`${prefix} ${summary}`);
   printRefusalHint(status.healthRefusal);

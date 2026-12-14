@@ -78,7 +78,7 @@ function humanOpen(r: OpenViewResult): string {
   const tiled = r.opened.length;
   lines.push(
     tiled > 0
-      ? `Opened ${tiled} tile(s) in ${r.provider}${r.pages > 1 ? ` across ${r.pages} page(s)` : ""}.`
+      ? `Opened ${String(tiled)} tile(s) in ${r.provider}${r.pages > 1 ? ` across ${String(r.pages)} page(s)` : ""}.`
       : `No tiles opened in ${r.provider}.`,
   );
   if (r.error) lines.push(`  provider: ${r.error}${r.code ? ` (${r.code})` : ""}`);

@@ -119,7 +119,7 @@ export function formatDotId(id: DotId): string {
 
 /** Compose a slice ID by appending an ordinal to a parent mission ID. */
 export function sliceIdFromMission(missionId: string, n: number): string {
-  return `${missionId}.${n}`;
+  return `${missionId}.${String(n)}`;
 }
 
 /** Infer the (project, version) pair from a mission folder name when
@@ -142,7 +142,7 @@ export function inferMissionDotId(
       action: "Pass an explicit ordinal, or rename the mission to release-X.Y.Z, or supply --id on the CLI.",
     });
   }
-  return `${projectPrefix}.99.0.${escapeBandOrdinal}`;
+  return `${projectPrefix}.99.0.${String(escapeBandOrdinal)}`;
 }
 
 /** Pick the next escape-band ordinal by scanning peer mission IDs.

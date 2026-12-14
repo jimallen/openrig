@@ -45,7 +45,7 @@ export function probeProcessExists(
 ): boolean {
   const probed = classifySignalProbe(pid, kill);
   if (probed.kind === "unexpected") {
-    throw new Error(`Cannot verify daemon PID ${pid}: ${String(probed.error)}`, { cause: probed.error });
+    throw new Error(`Cannot verify daemon PID ${String(pid)}: ${String(probed.error)}`, { cause: probed.error });
   }
   return probed.kind !== "missing";
 }

@@ -494,7 +494,7 @@ async function checkPid(state: DaemonState, deps: LifecycleDeps): Promise<"openr
   const host = state.host ?? DEFAULT_HOST;
   const deadline = Date.now() + HEALTHZ_PROBE_TIMEOUT_MS;
   try {
-    const res = await fetchDaemonProbe(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`, HEALTHZ_PROBE_TIMEOUT_MS);
+    const res = await fetchDaemonProbe(deps, `http://${formatDaemonHostForUrl(host)}:${String(state.port)}/healthz`, HEALTHZ_PROBE_TIMEOUT_MS);
     const evidence = await readHealthEvidence(res, deadline);
     if (evidence.healthRefusal !== undefined) {
       const status = typeof res.status === "number" ? res.status : (res.ok ? 200 : 503);
@@ -517,7 +517,7 @@ async function checkPid(state: DaemonState, deps: LifecycleDeps): Promise<"openr
  */
 /** The endpoint a daemon.json records, as a URL. */
 function recordedDaemonUrl(state: { host?: string; port: number } | null | undefined): string | undefined {
-  return state ? `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}` : undefined;
+  return state ? `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${String(state.port)}` : undefined;
 }
 
 /** workspaces-06u5 F2: OPENRIG_URL (or RIGGED_URL) as this home means it, or undefined when unset. A loopback address the
@@ -527,7 +527,7 @@ function explicitDaemonUrl(state: { host?: string; port: number } | null | undef
   if (!given) return undefined;
   const home = resolveHomeDaemon({ explicitUrl: given, recordedUrl: recordedDaemonUrl(state) });
   if (home.kind === "none") throw new Error(`${home.reason} ${home.action ?? NO_HOME_DAEMON_ACTION}`);
-  return home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${home.port}` : home.url;
+  return home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${String(home.port)}` : home.url;
 }
 
 function resolveConfiguredDaemonTarget(): { host: string; port: number } | { none: string } {
@@ -701,7 +701,7 @@ export async function verifyRequiredListeners(input: {
   for (const host of required) {
     // NO catch-collapse here (r2 finding): the probe classifies its own errors; an
     // exception reaching this point is a wiring bug and should surface, not convert.
-    const outcome = await input.probe(`http://${formatDaemonHostForUrl(host)}:${input.port}/healthz`);
+    const outcome = await input.probe(`http://${formatDaemonHostForUrl(host)}:${String(input.port)}/healthz`);
     if (outcome === "healthy") verified.push(host);
     else if (outcome === "unhealthy") missing.push(host);
     else indeterminate.push(host);
@@ -735,7 +735,7 @@ function databaseNotOursLine(startupLog: string): string | null {
 }
 
 function occupiedPortGuidance(port: number): string {
-  return `Address already in use (EADDRINUSE) on port ${port}. Inspect the listener before stopping it, or run 'rig daemon start --port <unused-port>'.`;
+  return `Address already in use (EADDRINUSE) on port ${String(port)}. Inspect the listener before stopping it, or run 'rig daemon start --port <unused-port>'.`;
 }
 
 class StartupIdentityError extends Error {}
@@ -805,17 +805,17 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     const pidState = await checkPid(existing, deps);
     if (pidState === "openrig") {
       // Our daemon is running (possibly unhealthy, but alive on our port)
-      throw new Error(`Daemon already running (pid ${existing.pid} on port ${existing.port})`);
+      throw new Error(`Daemon already running (pid ${String(existing.pid)} on port ${String(existing.port)})`);
     }
     if (pidState === "unresponsive") {
-      throw new Error(`Existing daemon process (pid ${existing.pid} on port ${existing.port}) is unresponsive — recover it before starting a new daemon.`);
+      throw new Error(`Existing daemon process (pid ${String(existing.pid)} on port ${String(existing.port)}) is unresponsive — recover it before starting a new daemon.`);
     }
     // "dead" or "not_rigged" → stale state, safe to proceed
   } else {
     let recoveredRunning = false;
     const deadline = Date.now() + HEALTHZ_PROBE_TIMEOUT_MS;
     try {
-      const res = await fetchDaemonProbe(deps, `http://${formatDaemonHostForUrl(probeHost)}:${port}/healthz`, HEALTHZ_PROBE_TIMEOUT_MS);
+      const res = await fetchDaemonProbe(deps, `http://${formatDaemonHostForUrl(probeHost)}:${String(port)}/healthz`, HEALTHZ_PROBE_TIMEOUT_MS);
       const evidence = await readHealthEvidence(res, deadline);
       if (evidence.healthRefusal !== undefined) {
         const status = typeof res.status === "number" ? res.status : (res.ok ? 200 : 503);
@@ -831,7 +831,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       }
     }
     if (recoveredRunning) {
-      throw new Error(`Daemon already running on port ${port}, but daemon state is missing`);
+      throw new Error(`Daemon already running on port ${String(port)}, but daemon state is missing`);
     }
   }
   const daemonEntry = path.join(getDaemonPath(), "dist/index.js");
@@ -895,7 +895,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     const guidance = /\bEADDRINUSE\b/.test(startupLog)
       ? ` ${occupiedPortGuidance(port)}`
       : notOurs !== null ? ` ${notOurs} See ${LOG_FILE} for details.` : ` See ${LOG_FILE} for details.`;
-    childFailure = new Error(`Daemon child ${child.pid ?? "unknown"} exited before startup completed (code ${code}, signal ${signal ?? "none"}).${guidance}`);
+    childFailure = new Error(`Daemon child ${String(child.pid ?? "unknown")} exited before startup completed (code ${code}, signal ${signal ?? "none"}).${guidance}`);
     rejectExit(childFailure);
     resolveExit();
   };
@@ -909,7 +909,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     if (!Number.isSafeInteger(pid) || pid! <= 0) throw new Error("Daemon spawn returned no valid child PID");
     if (hasExited()) throw new Error(`Daemon child ${pid} exited before startup completed`);
   };
-  const healthzUrl = `http://${formatDaemonHostForUrl(probeHost)}:${port}/healthz`;
+  const healthzUrl = `http://${formatDaemonHostForUrl(probeHost)}:${String(port)}/healthz`;
   const now = deps.startupNow ?? (() => performance.now());
   const deadline = now() + STARTUP_CEILING_MS;
   interface StartHealth { pid?: unknown; bind?: { mode: DaemonBindMode; hosts: string[]; tailscaleDetected: boolean } }
@@ -929,7 +929,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
           try { body = res.json ? await res.json() as StartHealth : null; }
           catch { throw new StartupIdentityError(`Daemon startup identity unavailable at ${displayHostUrl(url)}: expected child PID ${pid}; invalid health response`); }
           if (body?.pid !== pid) {
-            throw new StartupIdentityError(`Daemon startup identity mismatch at ${displayHostUrl(url)}: expected child PID ${pid}, observed ${typeof body?.pid === "number" ? body.pid : "unknown"}; state not published`);
+            throw new StartupIdentityError(`Daemon startup identity mismatch at ${displayHostUrl(url)}: expected child PID ${pid}, observed ${String(typeof body?.pid === "number" ? body.pid : "unknown")}; state not published`);
           }
           assertChild();
           return body;
@@ -993,7 +993,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       if (remaining > 0) await Promise.race([(deps.sleep ?? defaultSleep)(Math.min(HEALTHZ_DELAY_MS, remaining)), failed]);
     }
     if (!healthy && lastMissing !== null) {
-      throw new StartupIdentityError(`Daemon child ${pid} FAILED the listener adoption gate within ${STARTUP_CEILING_MS / 1000} s: ${lastMissing}`);
+      throw new StartupIdentityError(`Daemon child ${pid} FAILED the listener adoption gate within ${String(STARTUP_CEILING_MS / 1000)} s: ${lastMissing}`);
     }
     if (!healthy) {
       throw new Error(`${summarizeDaemonStartFailure(healthzUrl, deps.readFile(resolveLifecycleFile(deps, "daemon.log")))}. Last probe: ${redactHostUrlInText(lastProbe, healthzUrl)}`);
@@ -1081,12 +1081,12 @@ export async function stopDaemon(deps: LifecycleDeps, opts: { endpoint?: string 
   // workspaces-o9o.181: a non-default home that names no daemon has nothing to stop; never probe the default address.
   const configured = resolveConfiguredDaemonTarget();
   if (!state && !explicitUrl && "none" in configured) return "no-target";
-  const stateUrl = state ? `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}` : undefined;
-  const configuredUrl = "none" in configured ? undefined : `http://${formatDaemonHostForUrl(configured.host)}:${configured.port}`;
+  const stateUrl = state ? `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${String(state.port)}` : undefined;
+  const configuredUrl = "none" in configured ? undefined : `http://${formatDaemonHostForUrl(configured.host)}:${String(configured.port)}`;
   // A home that names no daemon has a state file or an explicit address here; it never reaches the configured target.
   const target = stateUrl ?? explicitUrl?.replace(/\/+$/, "") ?? configuredUrl ?? NO_HOME_DAEMON_URL;
   if (stateUrl && explicitUrl && new URL(explicitUrl).origin !== new URL(stateUrl).origin) {
-    throw new Error(`Cannot stop safely: addressed ${explicitUrl}/healthz does not match local PID ${state!.pid} at ${stateUrl}/healthz; no signal sent.`);
+    throw new Error(`Cannot stop safely: addressed ${explicitUrl}/healthz does not match local PID ${String(state!.pid)} at ${stateUrl}/healthz; no signal sent.`);
   }
   const check = `${target}/healthz`;
   const listener = async (abortOnGuided = false): Promise<"responding" | "refused" | "unavailable"> => {
@@ -1128,7 +1128,7 @@ export async function stopDaemon(deps: LifecycleDeps, opts: { endpoint?: string 
 
   const pidState = await checkPid(state, deps);
   if (pidState === "not_openrig") {
-    throw new Error(`Cannot stop safely: PID ${state.pid} is present but identity is not confirmed at ${check}; no signal sent, state preserved.`);
+    throw new Error(`Cannot stop safely: PID ${String(state.pid)} is present but identity is not confirmed at ${check}; no signal sent, state preserved.`);
   }
 
   let notBefore = Date.parse(state.startedAt);
@@ -1143,9 +1143,9 @@ export async function stopDaemon(deps: LifecycleDeps, opts: { endpoint?: string 
   }
   const present = deps.isProcessAlive(state.pid);
   const effect = await listener();
-  const observation = `targeted ${target}; checked ${check}; PID ${state.pid} ${present ? "present" : "absent"}; listener ${effect}`;
+  const observation = `targeted ${target}; checked ${check}; PID ${String(state.pid)} ${present ? "present" : "absent"}; listener ${effect}`;
   if (present) {
-    throw new Error(`Daemon did not exit after SIGTERM within ${DAEMON_STOP_WAIT_MS}ms; ${observation}` +
+    throw new Error(`Daemon did not exit after SIGTERM within ${String(DAEMON_STOP_WAIT_MS)}ms; ${observation}` +
       (effect === "responding" ? " (still listening)" : "") + "; state file preserved.");
   }
   if (effect !== "refused") throw new Error(`Daemon stop verification is unverified: ${observation}; state preserved.`);
@@ -1220,7 +1220,7 @@ export async function getDaemonStatus(
     const recorded = isLoopbackDaemonUrl(openrigEnv) ? recordedDaemonUrl(readState(deps)) : undefined;
     const explicit = resolveHomeDaemon({ explicitUrl: openrigEnv, recordedUrl: recorded });
     if (explicit.kind === "none") return { state: "stopped", noHomeDaemon: explicit.reason, noHomeDaemonAction: explicit.action ?? NO_HOME_DAEMON_ACTION };
-    const openrigUrl = explicit.kind === "configured" ? `http://${formatDaemonHostForUrl(explicit.host)}:${explicit.port}` : explicit.url;
+    const openrigUrl = explicit.kind === "configured" ? `http://${formatDaemonHostForUrl(explicit.host)}:${String(explicit.port)}` : explicit.url;
     try {
       const ev = await readStatusHealthEvidence(deps, `${openrigUrl}/healthz`);
       const url = new URL(openrigUrl);
@@ -1244,7 +1244,7 @@ export async function getDaemonStatus(
       return siblingHint ? { state: "unverified", siblingHint, noHomeDaemon } : { state: "stopped", noHomeDaemon };
     }
     try {
-      const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(configured.host)}:${configured.port}/healthz`);
+      const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(configured.host)}:${String(configured.port)}/healthz`);
       return {
         state: "running",
         port: configured.port,
@@ -1282,7 +1282,7 @@ export async function getDaemonStatus(
     // #275: this shell can neither signal nor inspect the recorded PID (a sandbox, or another
     // user's process). Never call that stale; let the daemon answer, and touch no state file.
     try {
-      const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`);
+      const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(host)}:${String(state.port)}/healthz`);
       return { state: "running", port: state.port, host, pid: state.pid, healthy: ev.healthy, reason: ev.reason, eventLoop: ev.eventLoop, ...(ev.schema ? { schema: ev.schema } : {}), ...("healthRefusal" in ev ? { healthRefusal: ev.healthRefusal } : {}) };
     } catch (err) {
       // 1ae863d2: refusal = positive down; anything else (timeout/wedged/blocked) = unverified.
@@ -1298,7 +1298,7 @@ export async function getDaemonStatus(
   let healthRefusal: DaemonStatus["healthRefusal"];
   let probeFailure: Pick<DaemonStatus, "probeErrorCode"> = {};
   try {
-    const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`);
+    const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(host)}:${String(state.port)}/healthz`);
     healthy = ev.healthy;
     reason = ev.reason;
     eventLoop = ev.eventLoop;
@@ -1462,7 +1462,7 @@ async function readHealthEvidence(
   if (parsedForHint !== null && refusalHintLine(parsedForHint) !== null) {
     const errText = typeof parsedForHint["error"] === "string" && parsedForHint["error"].trim() !== ""
       ? parsedForHint["error"].trim()
-      : `HTTP ${status}`;
+      : `HTTP ${String(status)}`;
     return {
       healthy: false,
       healthRefusal: {

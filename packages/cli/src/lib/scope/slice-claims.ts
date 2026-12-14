@@ -66,7 +66,7 @@ export function markSliceRegistrationsVerified(missionPath: string, refs: string
     const claim = readClaim(missionPath, marker);
     if (claim?.state !== "pending" || !registered.has(path.normalize(claim.ref))) continue;
     const file = path.join(slices, marker);
-    const temporary = `${file}.${process.pid}-${randomUUID()}.tmp`;
+    const temporary = `${file}.${String(process.pid)}-${randomUUID()}.tmp`;
     try {
       fs.writeFileSync(temporary, JSON.stringify({ ...claim, state: "verified" }) + "\n", { flag: "wx" });
       fs.renameSync(temporary, file);

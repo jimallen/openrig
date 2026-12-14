@@ -83,7 +83,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
       }
       if (reportGuidedRedirect(res, false)) return;
       if (isNonSuccessStatus(res.status) || !res.data?.ok || refusalHintLine(res.data) !== null) {
-        const message = `Failed to read retention dry-run counts (HTTP ${res.status})`;
+        const message = `Failed to read retention dry-run counts (HTTP ${String(res.status)})`;
         const hint = refusalHintLine(res.data);
         const rec = asPlainRecord(res.data);
         const errToken = typeof rec?.["error"] === "string" && rec["error"].trim() !== "" ? rec["error"].trim() : null;
@@ -113,7 +113,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
         ["events (other ephemeral)", counts.eventsOtherEphemeral, lanesEnabled["events"] === true],
       ];
       for (const [label, c, active] of rows) {
-        const unreadableSuffix = typeof c.unreadable === "number" && c.unreadable > 0 ? `  (unreadable kept=${c.unreadable})` : "";
+        const unreadableSuffix = typeof c.unreadable === "number" && c.unreadable > 0 ? `  (unreadable kept=${String(c.unreadable)})` : "";
         write(`  ${label.padEnd(36)} prunable=${String(c.prunable).padStart(7)} / total=${String(c.total).padStart(7)}  [${active ? "active" : "disabled"}]${unreadableSuffix}`);
       }
       write("Note: SQLite space reclamation runs offline (never on a live tick); ask the operator to back up via VACUUM INTO and VACUUM the database while the daemon is stopped.");

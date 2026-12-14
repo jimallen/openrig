@@ -181,7 +181,7 @@ export class DaemonResponseError extends Error {
   readonly status: number;
   readonly bodySnippet: string;
   constructor(status: number, body: string) {
-    super(`The daemon returned an unreadable response (HTTP ${status}).`);
+    super(`The daemon returned an unreadable response (HTTP ${String(status)}).`);
     this.name = "DaemonResponseError";
     this.status = status;
     this.bodySnippet = body.slice(0, 200);
@@ -275,7 +275,7 @@ export function localDaemonUrl(): string | undefined {
       || (host !== undefined && (typeof host !== "string" || !host.trim()))) return undefined;
     // A stale PID must not redirect reads or writes to another configured daemon.
     // Keep the recorded endpoint; the request decides reachability, even after exit.
-    return `http://${formatDaemonHostForUrl(host ?? "127.0.0.1")}:${port}`;
+    return `http://${formatDaemonHostForUrl(host ?? "127.0.0.1")}:${String(port)}`;
   } catch {
     return undefined;
   }
@@ -289,14 +289,14 @@ export function localDaemonUrl(): string | undefined {
 export function resolveExplicitDaemonUrl(given: string): { url: string } | { refusal: string } {
   const home = resolveHomeDaemon({ explicitUrl: given, recordedUrl: isLoopbackDaemonUrl(given) ? localDaemonUrl() : undefined });
   if (home.kind === "none") return { refusal: `${home.reason} ${home.action ?? NO_HOME_DAEMON_ACTION}` };
-  return { url: home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${home.port}` : home.url };
+  return { url: home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${String(home.port)}` : home.url };
 }
 
 /** The endpoint this home's client would dial, or null when the home names none. */
 export function homeDaemonClientUrl(): string | null {
   const home = resolveHomeDaemon({ recordedUrl: localDaemonUrl() });
   return home.kind === "none" ? null
-    : home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${home.port}` : home.url;
+    : home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${String(home.port)}` : home.url;
 }
 
 export class DaemonClient {
@@ -532,7 +532,7 @@ export class DaemonClient {
             responseStatus = response.status;
             await consumeResponse(response);
           } : undefined,
-          timeoutMessage: `Request to ${displayHostUrl(this.baseUrl)}${path} timed out after ${timeoutMs}ms`,
+          timeoutMessage: `Request to ${displayHostUrl(this.baseUrl)}${path} timed out after ${String(timeoutMs)}ms`,
         },
       );
       if (response.ok && this.originUnknown) {
@@ -593,16 +593,16 @@ export class DaemonClient {
         { method: "GET", redirect: "manual", ...(signal ? { signal } : {}) },
         {
           timeoutMs: probeTimeoutMs,
-          timeoutMessage: `Health probe to ${displayHostUrl(this.baseUrl).replace(/\/+$/, "")}/healthz timed out after ${probeTimeoutMs}ms`,
+          timeoutMessage: `Health probe to ${displayHostUrl(this.baseUrl).replace(/\/+$/, "")}/healthz timed out after ${String(probeTimeoutMs)}ms`,
         },
       );
       void response.body?.cancel().catch(() => {});
       return err;
     } catch (probeErr) {
       if (probeErr instanceof FetchTimeoutError) {
-        const tried = err.elapsedMs !== undefined ? ` after ${err.elapsedMs}ms` : "";
+        const tried = err.elapsedMs !== undefined ? ` after ${String(err.elapsedMs)}ms` : "";
         const timeout = new DaemonTimeoutError(
-          `The OpenRig daemon at ${displayHostUrl(this.baseUrl)} did not respond in time (socket owner verification failed with ${err.reason}${tried} and /healthz timed out after ${probeTimeoutMs}ms); credential and request were not sent.`,
+          `The OpenRig daemon at ${displayHostUrl(this.baseUrl)} did not respond in time (socket owner verification failed with ${err.reason}${tried} and /healthz timed out after ${String(probeTimeoutMs)}ms); credential and request were not sent.`,
           err.code,
         );
         timeout.provablyNotSent = true;

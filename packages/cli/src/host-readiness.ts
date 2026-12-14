@@ -114,11 +114,11 @@ export function inotifyHeadroomCheck(facts: LocalHostFacts): HostCheck {
     return {
       name,
       status: "skipped",
-      message: `inotify use is unknown: ${unreadable.length} of this user's process entries could not be read.`,
-      reason: unreadable.slice(0, 10).join(", ") + (unreadable.length > 10 ? `, and ${unreadable.length - 10} more` : ""),
+      message: `inotify use is unknown: ${String(unreadable.length)} of this user's process entries could not be read.`,
+      reason: unreadable.slice(0, 10).join(", ") + (unreadable.length > 10 ? `, and ${String(unreadable.length - 10)} more` : ""),
     };
   }
-  const used = `${watches} of ${maxWatches} watches and ${instances} of ${maxInstances} instances in use by this user`;
+  const used = `${String(watches)} of ${String(maxWatches)} watches and ${String(instances)} of ${String(maxInstances)} instances in use by this user`;
   if (watches >= 0.8 * maxWatches || instances >= 0.8 * maxInstances) {
     return {
       name,
@@ -156,7 +156,7 @@ export function remoteHostsCheck(facts: LocalHostFacts): HostCheck {
   return {
     name,
     status: "pass",
-    message: `${ids.length} registered remote host${ids.length === 1 ? "" : "s"}: ${ids.join(", ")}. Their reach is not checked here.`,
+    message: `${String(ids.length)} registered remote host${ids.length === 1 ? "" : "s"}: ${ids.join(", ")}. Their reach is not checked here.`,
     fix: ids.map((id) => `rig host doctor ${id}`).join("; "),
   };
 }
@@ -226,10 +226,10 @@ export function daemonHostRows(response: { status: number; rows: HostCheck[] | n
     return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check: this connection is not from its tailnet (HTTP 403), so ${needs} were not checked.`, fix: response.whatToDo ?? "Run rig doctor on this host or another host of the same tailnet, against the daemon's tailnet address." }];
   }
   if (response.refusal) {
-    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check (HTTP ${response.status}), so ${needs} were not checked.`, ...(response.whatToDo ? { fix: response.whatToDo } : {}) }];
+    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check (HTTP ${String(response.status)}), so ${needs} were not checked.`, ...(response.whatToDo ? { fix: response.whatToDo } : {}) }];
   }
   if (response.status >= 400 || response.rows === null) {
-    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon's host check failed (HTTP ${response.status}), so ${needs} were not checked.` }];
+    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon's host check failed (HTTP ${String(response.status)}), so ${needs} were not checked.` }];
   }
   return response.rows;
 }

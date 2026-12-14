@@ -76,11 +76,11 @@ export function fileCommand(deps: FileCommandDeps = {}): Command {
         if (plan.dryRun) {
           console.log(`DRY RUN — nothing moved. Planned transfer:`);
           console.log(`  ${srcLabel} → ${dstLabel}`);
-          if (result.filesTransferred !== undefined) console.log(`  files: ${result.filesTransferred}${result.bytesTransferred !== undefined ? `, bytes: ${result.bytesTransferred}` : ""}`);
+          if (result.filesTransferred !== undefined) console.log(`  files: ${String(result.filesTransferred)}${result.bytesTransferred !== undefined ? `, bytes: ${String(result.bytesTransferred)}` : ""}`);
           const itemized = result.stdout.split("\n").filter((l) => /^[<>ch.*][fdLDS]/.test(l));
           for (const line of itemized) console.log(`  ${line}`);
         } else {
-          console.log(`Copied ${srcLabel} → ${dstLabel}${result.bytesTransferred !== undefined ? ` (${result.bytesTransferred} bytes)` : ""}`);
+          console.log(`Copied ${srcLabel} → ${dstLabel}${result.bytesTransferred !== undefined ? ` (${String(result.bytesTransferred)} bytes)` : ""}`);
         }
         return;
       }

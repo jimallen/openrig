@@ -156,7 +156,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
       const res = await client.get<AuditResponse>("/api/skills/audit");
       if (handleSkillGuidedRefusal(res, Boolean(opts.json))) return;
       if (isDaemonResponseError(res) || !res.data.ok) {
-        console.error(res.data.error ?? `Audit failed (HTTP ${res.status})`);
+        console.error(res.data.error ?? `Audit failed (HTTP ${String(res.status)})`);
         process.exitCode = 1;
         return;
       }
@@ -174,7 +174,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
       const shadowed = entries.filter((e) => e.shadowed);
       const withFindings = active.filter((e) => e.findings.length > 0);
 
-      console.log(`Skill audit: ${active.length} active, ${shadowed.length} shadowed, ${totalFindings} findings\n`);
+      console.log(`Skill audit: ${String(active.length)} active, ${String(shadowed.length)} shadowed, ${String(totalFindings)} findings\n`);
 
       if (withFindings.length > 0) {
         console.log("FINDINGS:");
@@ -208,7 +208,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
 
       if (hasFail) {
         const parts: string[] = [];
-        if (totalFindings > 0) parts.push(`${totalFindings} finding(s) on active skills`);
+        if (totalFindings > 0) parts.push(`${String(totalFindings)} finding(s) on active skills`);
         if (mirrorDriftError) parts.push("mirror drift check unavailable");
         console.log(`FAIL: ${parts.join("; ")}`);
         process.exitCode = 1;

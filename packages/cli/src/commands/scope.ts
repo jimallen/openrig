@@ -318,7 +318,7 @@ function buildSliceShowCommand(): Command {
           out.write(`  status: ${slice.status ?? "—"}\n`);
           out.write(formatTrustLine(trust));
           out.write(`  path: ${slice.absPath}\n`);
-          out.write(`  children: ${children.length}\n`);
+          out.write(`  children: ${String(children.length)}\n`);
           if (readme) {
             out.write("\n--- README ---\n");
             out.write(readme);
@@ -452,7 +452,7 @@ function buildSliceCreateCommand(): Command {
           }
           fs.writeFileSync(path.join(sliceAbs, "slice.yaml"), SLICE_MANIFEST, "utf8");
           // Publish the completion sentinel only after its entire contents exist.
-          const proofTemporary = `${proofPath}.openrig-${process.pid}.tmp`;
+          const proofTemporary = `${proofPath}.openrig-${String(process.pid)}.tmp`;
           fs.writeFileSync(proofTemporary, proofBody, { encoding: "utf8", flag: "wx" });
           fs.renameSync(proofTemporary, proofPath);
           scaffoldCompleted = true;
@@ -754,7 +754,7 @@ function buildMissionLsCommand(): Command {
         emit(out, { ok: true, count: rows.length, missions: rows }, json,
           rows.length === 0
             ? ["(no missions)"]
-            : rows.map((r) => `${r.name}    ${r.id ?? "—"}    active=${r.activeSliceCount}  closed=${r.closedSliceCount}`),
+            : rows.map((r) => `${r.name}    ${r.id ?? "—"}    active=${String(r.activeSliceCount)}  closed=${String(r.closedSliceCount)}`),
         );
       } catch (err) {
         fail(err, json, out);
@@ -799,8 +799,8 @@ function buildMissionShowCommand(): Command {
           out.write(`Mission: ${mission.name}\n`);
           out.write(`  id: ${mission.id ?? "—"}\n`);
           out.write(formatTrustLine(trust));
-          out.write(`  active slices: ${mission.activeSliceCount}\n`);
-          out.write(`  closed slices: ${mission.closedSliceCount}\n`);
+          out.write(`  active slices: ${String(mission.activeSliceCount)}\n`);
+          out.write(`  closed slices: ${String(mission.closedSliceCount)}\n`);
           out.write(`  path: ${mission.absPath}\n`);
           if (readme) {
             out.write(`\n--- ${path.basename(mission.readmePath!)} ---\n`);
@@ -1241,7 +1241,7 @@ function buildAuditCommand(): Command {
 
         out.write(`Scope audit: ${missionName}\n`);
         out.write(`Mission rail: ${missionResult.railStatus}\n`);
-        out.write(`Slices: ${sliceResults.length} total\n`);
+        out.write(`Slices: ${String(sliceResults.length)} total\n`);
         out.write(`Ready: ${graph.ready.join(", ") || "(none)"}\n`);
         for (const row of graph.waiting) out.write(`Waiting: ${row.id} on ${row.on.join(", ")}\n`);
         for (const row of graph.advisories) {
@@ -1259,7 +1259,7 @@ function buildAuditCommand(): Command {
             for (const scope of ["spec", "delivery"] as const) {
               const att = s.attestations?.[scope];
               if (!att) continue;
-              out.write(`  ${s.name} [${scope}]: current ${att.by} at ${att.at} — ${att.priors} prior attestation(s) in the audit log\n`);
+              out.write(`  ${s.name} [${scope}]: current ${att.by} at ${att.at} — ${String(att.priors)} prior attestation(s) in the audit log\n`);
             }
           }
           out.write("\n");
@@ -1273,10 +1273,10 @@ function buildAuditCommand(): Command {
             out.write(`    fix: ${f.remediation}\n`);
           }
           if (hardFindings.length > 0) {
-            out.write(`\nFAIL: ${allFindings.length} finding(s)\n`);
+            out.write(`\nFAIL: ${String(allFindings.length)} finding(s)\n`);
             process.exitCode = 1;
           } else {
-            out.write(`\nWARN: ${allFindings.length} advisory finding(s)\n`);
+            out.write(`\nWARN: ${String(allFindings.length)} advisory finding(s)\n`);
           }
         } else {
           out.write("PASS: all scope items have valid rails\n");
@@ -1890,7 +1890,7 @@ function buildMissionRepairCommand(): Command {
         const created = results.filter((r) => r.created);
         const fmChanged = conformed.filter((c) => c.frontmatter.changed);
         emit(out, { ok: true, mission: mission.name, created, results, conformed }, json, [
-          `Repaired ${mission.name}: ${created.length} PROGRESS.md backfilled, ${fmChanged.length} frontmatter conformed`,
+          `Repaired ${mission.name}: ${String(created.length)} PROGRESS.md backfilled, ${String(fmChanged.length)} frontmatter conformed`,
           ...created.map((r) => `  + PROGRESS ${r.scope}/${r.name}`),
           ...fmChanged.map((c) => `  ~ frontmatter ${c.scope}/${c.name}`),
         ]);
@@ -2107,7 +2107,7 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
         if (isDaemonResponseError(res)) {
           const err = res.data;
           throw new ScopeCliError({
-            fact: `Approve failed (${err.error ?? res.status}): ${err.message ?? "unknown error"}.`,
+            fact: `Approve failed (${String(err.error ?? res.status)}): ${err.message ?? "unknown error"}.`,
             consequence: "No stamp and no audit row were left behind (no half-stamp).",
             action: err.error === "already_approved"
               ? 'The scope already carries this stamp; amend it with --re-approve --reason "<why>" (new attestation; prior preserved in the audit log).'

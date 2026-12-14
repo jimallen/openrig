@@ -88,13 +88,13 @@ export function telemetryCommand(depsOverride?: StatusDeps): Command {
             console.error(response.data.error ?? "Telemetry read unavailable");
         else {
             const { rows, page, coverage } = response.data;
-            console.log(`${response.data.stream}: ${page.returned} returned, ${page.scanned} scanned; coverage ${coverage.status}; through ${page.through}`);
+            console.log(`${response.data.stream}: ${String(page.returned)} returned, ${String(page.scanned)} scanned; coverage ${coverage.status}; through ${page.through}`);
             for (const row of rows)
                 console.log(JSON.stringify(row));
             for (const entry of coverage.gaps)
                 console.log(`Gap: ${entry.code}`);
             if (coverage.gapCount > coverage.gaps.length)
-                console.log(`Additional gaps: ${coverage.gapCount - coverage.gaps.length}`);
+                console.log(`Additional gaps: ${String(coverage.gapCount - coverage.gaps.length)}`);
             if (page.hasMore)
                 console.log("More retained metadata remains; this command read one page.");
             if (page.nextCursor)

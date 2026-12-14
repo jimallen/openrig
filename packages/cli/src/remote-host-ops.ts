@@ -84,10 +84,10 @@ export async function runRemoteHttpOp(
       // Carry the origin response body on failures too (additive): the
       // remote route's own error text is the honest detail a caller
       // surfaces beside the step class.
-      return { ok: false, failedStep, status: res.status, error: `HTTP ${res.status}`, data: res.data };
+      return { ok: false, failedStep, status: res.status, error: `HTTP ${String(res.status)}`, data: res.data };
     }
     if (refusalHintLine(res.data) !== null) {
-      return { ok: false, failedStep: "remote-command-failed", status: res.status, error: `HTTP ${res.status}`, data: res.data };
+      return { ok: false, failedStep: "remote-command-failed", status: res.status, error: `HTTP ${String(res.status)}`, data: res.data };
     }
     return { ok: true, failedStep: "none", status: res.status, data: res.data };
   } catch (err) {
@@ -110,7 +110,7 @@ export async function resolveRemoteRigId(
   if (!Array.isArray(psResult.data)) {
     return {
       ok: false,
-      error: `cannot resolve rig on host ${hostId}: unexpected rig list response${psResult.status !== undefined ? ` (HTTP ${psResult.status})` : ""}`,
+      error: `cannot resolve rig on host ${hostId}: unexpected rig list response${psResult.status !== undefined ? ` (HTTP ${String(psResult.status)})` : ""}`,
       ...(refusalHintLine(psResult.data) !== null ? { refusalBody: psResult.data } : {}),
     };
   }
@@ -123,7 +123,7 @@ export async function resolveRemoteRigId(
   const byName = rigs.filter((r) => r.name === handle && !r.archivedAt);
   if (byName.length === 1) return { ok: true, rigId: byName[0]!.rigId };
   if (byName.length > 1) {
-    return { ok: false, error: `ambiguous rig name "${handle}" on host ${hostId}: ${byName.length} active rigs share that name. Use the rig id instead.` };
+    return { ok: false, error: `ambiguous rig name "${handle}" on host ${hostId}: ${String(byName.length)} active rigs share that name. Use the rig id instead.` };
   }
   return { ok: false, error: `rig "${handle}" not found on host ${hostId}` };
 }

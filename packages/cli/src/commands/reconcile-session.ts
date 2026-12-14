@@ -88,7 +88,7 @@ reported as projection drift; conversation continuity is never claimed.`)
       }
 
       if (isDaemonResponseError(res) || !data.ok) {
-        console.error(data.message ?? data.error ?? `Reconcile failed (HTTP ${res.status})`);
+        console.error(data.message ?? data.error ?? `Reconcile failed (HTTP ${String(res.status)})`);
         printRefusalHint(data);
         process.exitCode = 1;
         return;
