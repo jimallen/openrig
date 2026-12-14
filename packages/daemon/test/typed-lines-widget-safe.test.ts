@@ -157,13 +157,13 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   });
 
   describe("resume-metadata refresher claude probe", () => {
-    const probe = (h: ReturnType<typeof harness>) => {
+    const probe = (h: ReturnType<typeof harness>, seat = "seat@rig") => {
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: h.tmux, sleep: async () => {}, homeDir: "/tmp",
       });
       const fn: unknown = Reflect.get(refresher, "defaultProbeClaudeResume");
       if (typeof fn !== "function") throw new Error("missing defaultProbeClaudeResume");
-      return Reflect.apply(fn, refresher, ["seat@rig", "tok-1", "/tmp"]) as Promise<string>;
+      return Reflect.apply(fn, refresher, [seat, "tok-1", "/tmp"]) as Promise<string>;
     };
 
     it("types claude itself, holding only shell-quoted words (no bracket, brace, parenthesis or backtick)", async () => {
@@ -172,6 +172,14 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
       expect(h.typed()).toEqual(["claude --resume 'tok-1' --name='seat@rig'"]);
       for (const c of WIDGET_CHARS.filter(c => c !== "'" && c !== '"')) expect(h.typed()[0]).not.toContain(c);
       expect(h.sendKeysArgs()).toEqual(["'Enter'"]);
+    });
+
+    it("names its probe session from the seat: each run of other characters becomes one '-', and none leads or trails (workspaces-43k2.69)", async () => {
+      const h = harness(typed => typed.length ? "claude" : "zsh");
+      await probe(h, "@dev.design@@my-rig.");
+      const created = h.commands.filter(c => c.includes("new-session"));
+      expect(created).toHaveLength(1);
+      expect(created[0]).toMatch(/ -s 'rigged-refresh-dev-design-my-rig-[0-9a-z]+'/);
     });
 
     // The probe's verdict reads the pane's foreground command. What tmux reports for each launch

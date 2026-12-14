@@ -2,7 +2,8 @@ import { nodeClaudeExecutableFiles } from "../src/adapters/node-provider-files.j
 // Slice 01 (OPR.0.7.0.1) — Claude usage windows: the seats' status-line samples joined with the identity
 // `claude auth status` reports on a refresh; the identity reader against a fake `claude`; and LOW-4 (rows a later
 // read superseded age to stale).
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -292,5 +293,21 @@ describe("claudeAuthStatusReader against a fake claude", () => {
     const env = claudeAuthReaderEnv({ launchPath: "/p", home: "/h", claudeConfigDir: "/c" },
       { TMUX: "x", TMUX_PANE: "%1", OPENRIG_SESSION_NAME: "s@r", RIGGED_X: "1", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", KEEP: "k" });
     expect(env).toEqual({ KEEP: "k", PATH: "/p", HOME: "/h", CLAUDE_CONFIG_DIR: "/c", DISABLE_AUTOUPDATER: "1" });
+  });
+
+  it("the reader over the daemon's own host environment starts claude without its terminal client variables (workspaces-43k2.69)", async () => {
+    vi.stubEnv("TMUX", "/tmp/tmux-pin/default,1,0");
+    vi.stubEnv("TMUX_PANE", "%9");
+    vi.stubEnv("PIN_43K2_KEEP", "k");
+    try {
+      const seen: NodeJS.ProcessEnv[] = [];
+      await claudeAuthStatusReader((request) => { seen.push(request.env); return Promise.resolve({ code: 0, stdout: "", timedOut: false }); },
+        createNodeHostEnvironment(() => "tmux"), { isExecutableFile: () => true }, { launchPath: "/opt/pin-bin", home: "/h", now: () => "t" })();
+      expect(seen).toHaveLength(1);
+      expect(seen[0]!["PIN_43K2_KEEP"]).toBe("k");
+      expect(Object.keys(seen[0]!).filter((k) => k === "TMUX" || k === "TMUX_PANE")).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
