@@ -53,11 +53,11 @@ function encodeU32LE3(a, b, c) {
 }
 function run(argv) {
   var pid = Number(argv[0]);
-  if (!Number.isInteger(pid) || pid <= 0 || pid > ${MAX_PID}) return JSON.stringify({ ok: false });
+  if (!Number.isInteger(pid) || pid <= 0 || pid > ${String(MAX_PID)}) return JSON.stringify({ ok: false });
   var rawMib = $.NSData.alloc.initWithBase64EncodedStringOptions(encodeU32LE3(1, 49, pid), 0);
   if (!rawMib || Number(rawMib.length) !== 12) return JSON.stringify({ ok: false });
   var mib = $.NSMutableData.dataWithData(rawMib);
-  var maxBytes = ${DARWIN_PROCARGS2_MAX_BYTES};
+  var maxBytes = ${String(DARWIN_PROCARGS2_MAX_BYTES)};
   for (var attempt = 0; attempt < 2; attempt++) {
     var sizeRef = Ref("uint64_t");
     if ($.sysctl(mib.mutableBytes, 3, null, sizeRef, null, 0) !== 0) return JSON.stringify({ ok: false });
@@ -82,10 +82,10 @@ const MAC_PROCESS_IDENTITY = `ObjC.import("Foundation");
 ObjC.bindFunction("proc_pidinfo", ["int", ["int", "int", "uint64_t", "void *", "int"]]);
 function run(argv) {
   var pid = Number(argv[0]);
-  if (!Number.isInteger(pid) || pid <= 0 || pid > ${MAX_PID}) return JSON.stringify({ ok: false });
-  var buf = $.NSMutableData.dataWithLength(${DARWIN_BSDINFO_BYTES});
-  var n = $.proc_pidinfo(pid, 3, 0, buf.mutableBytes, ${DARWIN_BSDINFO_BYTES});
-  if (n !== ${DARWIN_BSDINFO_BYTES}) return JSON.stringify({ ok: false });
+  if (!Number.isInteger(pid) || pid <= 0 || pid > ${String(MAX_PID)}) return JSON.stringify({ ok: false });
+  var buf = $.NSMutableData.dataWithLength(${String(DARWIN_BSDINFO_BYTES)});
+  var n = $.proc_pidinfo(pid, 3, 0, buf.mutableBytes, ${String(DARWIN_BSDINFO_BYTES)});
+  if (n !== ${String(DARWIN_BSDINFO_BYTES)}) return JSON.stringify({ ok: false });
   return JSON.stringify({ ok: true, pid: pid, bytes: ObjC.unwrap(buf.base64EncodedStringWithOptions(0)) });
 }`;
 
@@ -150,7 +150,7 @@ export function parseProcBsdIdentity(raw: Buffer, expectedPid: number): string |
   const startSec = raw.readBigUInt64LE(120);
   const startUsec = raw.readBigUInt64LE(128);
   if (startSec === 0n || startUsec >= 1_000_000n) return null;
-  return `${pbiPid}:${pbiUid}:${startSec}:${startUsec}`;
+  return `${String(pbiPid)}:${String(pbiUid)}:${String(startSec)}:${String(startUsec)}`;
 }
 
 /**
