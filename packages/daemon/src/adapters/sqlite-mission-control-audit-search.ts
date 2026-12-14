@@ -3,7 +3,7 @@
 
 import type Database from "better-sqlite3";
 import { NAMED_ROWS_LIMIT } from "../domain/named-rows.js";
-import type { ApprovalRecordedQuestion, AuditQueryResult, AuditSearch, MissionControlActionQuestions, MissionControlAuditSearch, OperatorActionRecord } from "../domain/mission-control/audit-browse.js";
+import { approvalRecordMatches, type ApprovalRecordedQuestion, type AuditQueryResult, type AuditSearch, type MissionControlActionQuestions, type MissionControlAuditSearch, type OperatorActionRecord } from "../domain/mission-control/audit-browse.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import { type ActionRow, actionRowToEntry } from "./sqlite-mission-control-action-store.js";
@@ -99,23 +99,12 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
     };
   }
   hasApprovalRecorded(question: ApprovalRecordedQuestion): boolean {
-    const { approvalScope, sliceId, sliceName } = question;
-    return (
-      this.db
-        .prepare(
-          `SELECT 1 FROM mission_control_actions
-           WHERE action_verb='approve'
-             AND audit_notes_json LIKE ?
-             AND (audit_notes_json LIKE ? OR audit_notes_json LIKE ?)
-           LIMIT 1`,
-        )
-        .get(
-          `%"approval_scope":"${approvalScope}"%`,
-          // A null slice id must never match an empty scope_id row.
-          sliceId ? `%"scope_id":"${sliceId}"%` : `%"scope_id":"${sliceName}"%`,
-          `%${sliceName}%`,
-        ) !== undefined
-    );
+    const rows = this.db.prepare("SELECT action_verb, audit_notes_json FROM mission_control_actions WHERE action_verb = 'approve'")
+      .iterate() as Iterable<{ action_verb: string; audit_notes_json: string | null }>;
+    for (const row of rows) {
+      if (approvalRecordMatches(question, row.action_verb, row.audit_notes_json)) return true;
+    }
+    return false;
   }
 
   actionsOnQitemsOldestFirst(qitemIds: readonly string[]): OperatorActionRecord[] {

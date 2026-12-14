@@ -86,8 +86,7 @@ export interface MissionControlAuditSearch {
  * log across aggregates and name no table; the SQLite adapter answers, beside the audit search. Read-only.
  */
 export interface MissionControlActionQuestions {
-  /** Has the operator approved this slice's spec or delivery? An `approve` action whose scope note names the approval scope and the slice (by its id, or by its
-   *  name when it has none) or mentions the slice's name. A log that cannot be read answers by throwing; the asker decides what that means. */
+  /** Has an approval record named this slice's exact identity and approval scope? A log that cannot be read throws. */
   hasApprovalRecorded(question: ApprovalRecordedQuestion): boolean;
   /** The operator actions on these queue items, oldest first (the slice timeline). */
   actionsOnQitemsOldestFirst(qitemIds: readonly string[]): OperatorActionRecord[];
@@ -100,6 +99,21 @@ export interface ApprovalRecordedQuestion {
   /** The slice's id, or null when it has none (then its name stands in for the id). */
   sliceId: string | null;
   sliceName: string;
+}
+
+/** An approval applies only to the exact structured slice identity and scope that the operator recorded. */
+export function approvalRecordMatches(question: ApprovalRecordedQuestion, actionVerb: string, auditNotesJson: string | null): boolean {
+  const targetId = question.sliceId ?? question.sliceName;
+  if (actionVerb !== "approve" || !targetId || auditNotesJson === null) return false;
+  try {
+    const notes: unknown = JSON.parse(auditNotesJson);
+    if (notes === null || typeof notes !== "object" || Array.isArray(notes)) return false;
+    const record = notes as Record<string, unknown>;
+    return record["kind"] === "scope-approval" && record["scope_tier"] === "slice"
+      && record["approval_scope"] === question.approvalScope && record["scope_id"] === targetId;
+  } catch {
+    return false;
+  }
 }
 
 /** One operator action as the readers see it: the columns the timeline and the decisions need, in the domain's words. */

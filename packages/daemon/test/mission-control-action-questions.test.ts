@@ -79,8 +79,21 @@ describe("has the operator approved this slice's spec or delivery", () => {
     expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: null, sliceName: "26-locks" })).toBe(true);
   });
 
-  it("a scope note that mentions the slice's name matches even when its scope id differs (the rule as it stood: the name is an alternative to the id)", () => {
-    insert({ id: "ap5", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: { ...approvalNotes("OPR.T.77", "spec"), scope_path: "x/26-locks" } });
+  it("recognizes a formatted structured approval record", () => {
+    insert({ id: "formatted", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: approvalNotes("OPR.T.26", "spec") });
+    db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?")
+      .run(JSON.stringify(approvalNotes("OPR.T.26", "spec"), null, 2), "formatted");
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(true);
+  });
+
+  it("treats an unreadable approval note as unverified", () => {
+    insert({ id: "unreadable", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z" });
+    db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?").run("{", "unreadable");
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(false);
+  });
+
+  it("matches the structured scope id independently of its path", () => {
+    insert({ id: "ap5", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: { ...approvalNotes("OPR.T.26", "spec"), scope_path: "x/26-locks" } });
     expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(true);
     expect(port.hasApprovalRecorded({ approvalScope: "delivery", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(false);
   });
