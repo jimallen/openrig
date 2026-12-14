@@ -64,6 +64,20 @@ function levels(): readonly string[] | undefined {
 }
 
 describe("S14 owner notifications — system notices, not remembered tags", () => {
+  function requireNotificationKey<T extends { notificationKey?: string | null | undefined }>(
+    notification: T | undefined, label: "alert" | "notice",
+  ): { notification: T; key: string } {
+    if (notification?.notificationKey === undefined || notification.notificationKey === null) throw new Error(`${label} notification key missing`);
+    return { notification, key: notification.notificationKey };
+  }
+
+  it("refuses missing notification keys in both fixture paths", () => {
+    expect(() => requireNotificationKey(undefined, "alert")).toThrow("alert notification key missing");
+    expect(() => requireNotificationKey({ notificationKey: null }, "alert")).toThrow("alert notification key missing");
+    expect(() => requireNotificationKey(undefined, "notice")).toThrow("notice notification key missing");
+    expect(() => requireNotificationKey({ notificationKey: null }, "notice")).toThrow("notice notification key missing");
+    expect(requireNotificationKey({ notificationKey: "key" }, "notice").key).toBe("key");
+  });
   let db: Database.Database;
   let bus: EventBus;
   let repo: ComposedQueueRepository;
@@ -275,9 +289,9 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       transitionNote: "parked",
     });
     const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
-    const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
-    expect(alert).toBeDefined();
-    if (alert?.notificationKey === undefined || alert.notificationKey === null) throw new Error("alert notification key missing");
+    const [rawAlert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
+    expect(rawAlert).toBeDefined();
+    const { notification: alert, key: alertKey } = requireNotificationKey(rawAlert, "alert");
 
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
@@ -316,9 +330,9 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         decision: "Choose A",
         notify: false,
       });
-      const [notice] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
-      expect(notice?.ownerNotificationLevel).toBe("NOTICE");
-      if (notice?.notificationKey === undefined || notice.notificationKey === null) throw new Error("notice notification key missing");
+      const [rawNotice] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
+      expect(rawNotice?.ownerNotificationLevel).toBe("NOTICE");
+      const { notification: notice, key: noticeKey } = requireNotificationKey(rawNotice, "notice");
       expect(wire.dispatcher.dispatch(OUTBOUND_OP, notice.destinationSession!, notice)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(JSON.stringify(posts[1])).not.toContain("<@UFOUNDER>");
@@ -328,8 +342,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         transition.transitionNote?.startsWith("slack-owner-notification-posted "),
       );
       expect(receipts).toHaveLength(2);
-      expect(receipts[0]!.transitionNote).toContain(`notification_key=${alert.notificationKey}`);
-      expect(receipts[1]!.transitionNote).toContain(`notification_key=${notice.notificationKey}`);
+      expect(receipts[0]!.transitionNote).toContain(`notification_key=${alertKey}`);
+      expect(receipts[1]!.transitionNote).toContain(`notification_key=${noticeKey}`);
     } finally {
       wire.stop();
     }
