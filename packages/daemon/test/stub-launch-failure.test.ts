@@ -77,6 +77,51 @@ describe("o9o.29: a stub launch failure says what the pane showed", () => {
     expect(result.paneTail).toBe("booting | [stub-runner] ERROR refused: no seat login");
   });
 
+  it("waits for delayed pane output after the runner has recorded its exit", async () => {
+    const exited = JSON.stringify({ ready: false, launchId: "launch-1", exited: { code: 1, at: "t" }, updatedAt: "t" });
+    let captures = 0;
+    const result = await adapterWith(() => exited, "", () => ++captures === 1
+      ? "booting\n"
+      : "booting\n[stub-runner] ERROR no seat login\n[stub-runner] EXITED\n");
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.error).toContain("[cause=login_missing]");
+    expect(result.error).not.toContain("[stub-runner] ERROR");
+    expect(result.paneTail).toContain("[stub-runner] ERROR no seat login");
+    expect(captures).toBeGreaterThan(1);
+  });
+
+  it("stops waiting once an unclassified exit marker is visible", async () => {
+    const exited = JSON.stringify({ ready: false, launchId: "launch-1", exited: { code: 1, at: "t" }, updatedAt: "t" });
+    let captures = 0;
+    const result = await adapterWith(() => exited, "", () => { captures++; return "unknown failure\n[stub-runner] EXITED\n"; });
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.error).toContain("[check=runner_exited]");
+    expect(result.error).not.toContain("[cause=");
+    expect(result.paneTail).toContain("unknown failure");
+    expect(captures).toBe(1);
+  });
+
+  it("returns the generic bounded failure when no final pane evidence arrives", async () => {
+    const exited = JSON.stringify({ ready: false, launchId: "launch-1", exited: { code: 1, at: "t" }, updatedAt: "t" });
+    let captures = 0;
+    const result = await adapterWith(() => exited, "", () => { captures++; return "booting\n"; });
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.error).toContain("[check=runner_exited]");
+    expect(result.error).not.toContain("[cause=");
+    expect(result.paneTail).toBe("booting");
+    expect(captures).toBe(60);
+  });
+
+  it("keeps the last observed pane tail if later captures are unavailable", async () => {
+    const exited = JSON.stringify({ ready: false, launchId: "launch-1", exited: { code: 1, at: "t" }, updatedAt: "t" });
+    let captures = 0;
+    const result = await adapterWith(() => exited, "", () => ++captures === 1 ? "earlier output\n" : "");
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.error).not.toContain("earlier output");
+    expect(result.paneTail).toBe("earlier output");
+    expect(captures).toBe(60);
+  });
+
   it("a seat held short of ready times out with the pane tail, and its durable error does not store the tail", async () => {
     const result = await adapterWith(() => null, "[stub] held line one\n[stub] held line two\n");
     expect(result.ok).toBe(false);

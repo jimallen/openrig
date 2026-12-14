@@ -37,7 +37,7 @@ import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../doma
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
 import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, piLaunchPending,
-  piSidecarAlive, PI_SIDECAR_ALIVE_WINDOW_MS,
+  piSidecarAlive, PI_SIDECAR_ALIVE_WINDOW_MS, PI_RUNNER_EXIT_MARKER,
   type PiRunnerState, type PiModelErrorLoop, type RunnerRuntime,
   type PiModelOverrides, type PiSkillOverride,
 } from "./pi-runner-protocol.js";
@@ -55,6 +55,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
+import { captureExitedRunnerPane } from "./runner-exit-pane.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -658,7 +659,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       // record immediately at startup and exited on death).
       if (state?.launchId === launchId) {
         if (state.exited) {
-          const paneContent = await this.joinedPane(sessionName);
+          const paneContent = await captureExitedRunnerPane(this.runtime, PI_RUNNER_EXIT_MARKER,
+            () => this.joinedPane(sessionName), this.sleep, attempts, pollMs);
           // Durable errors contain no pane text; only a fixed diagnosis code/guidance and bounded exit status enter.
           const diagnosis = classifyLaunchFailurePane(this.runtime, paneContent);
           const tail = paneTailQuote(paneContent);

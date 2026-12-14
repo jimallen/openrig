@@ -32,12 +32,13 @@ import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import {
   stubPreseedPath,
-  stubSeatSidecarPath, buildStubRunnerCommand, parseStubRunnerState,
+  stubSeatSidecarPath, buildStubRunnerCommand, parseStubRunnerState, STUB_RUNNER_EXIT_MARKER,
   type StubRunnerState,
 } from "./stub-runner-protocol.js";
 import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
 import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../domain/launch-failure-classification.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
+import { captureExitedRunnerPane } from "./runner-exit-pane.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { WorkspaceRepository } from "../domain/workspace-repository.js";
 
@@ -318,7 +319,10 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       if (state && state.launchId === launchId) {
         if (state.exited) {
           // Durable errors contain no pane text; only a fixed diagnosis code/guidance and bounded exit status enter.
-          const paneContent = await this.joinedPane(binding.tmuxSession);
+          const sessionName = binding.tmuxSession;
+          const paneContent = sessionName
+            ? await captureExitedRunnerPane("stub", STUB_RUNNER_EXIT_MARKER, () => this.joinedPane(sessionName), this.sleep, attempts, pollMs)
+            : "";
           const diagnosis = classifyLaunchFailurePane("stub", paneContent);
           const tail = paneTailQuote(paneContent);
           return {

@@ -469,6 +469,44 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     expect(result.paneTail).not.toContain(token);
   });
 
+  it("retains a Pi login diagnosis when terminal output follows the exited sidecar", async () => {
+    const fs = memFs();
+    const sendShellCommand = vi.fn((_t: string, text: string) => {
+      fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({
+        ready: false, launchId: launchIdFrom(text), updatedAt: "t", exited: { code: 1, at: "t" },
+      });
+      return Promise.resolve({ ok: true as const });
+    });
+    let captures = 0;
+    const capturePaneContent = vi.fn(() => Promise.resolve(++captures === 1
+      ? "booting\n"
+      : "[pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; the launch is refused before Pi starts.\n"));
+    const adapter = adapterWith(fs, mockTmux({ sendShellCommand, capturePaneContent }));
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.error).toContain("[cause=login_missing]");
+    expect(result.error).not.toContain("ollama");
+    expect(result.paneTail).toContain("[pi-runner] ERROR");
+    expect(captures).toBeGreaterThan(1);
+  });
+
+  it("does not wait once an unclassified Pi runner exit marker is visible", async () => {
+    const fs = memFs();
+    const sendShellCommand = vi.fn((_t: string, text: string) => {
+      fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({
+        ready: false, launchId: launchIdFrom(text), updatedAt: "t", exited: { code: 1, at: "t" },
+      });
+      return Promise.resolve({ ok: true as const });
+    });
+    const capturePaneContent = vi.fn(() => Promise.resolve("unknown failure\n[pi-runner] EXITED pi exited (code 1)\n"));
+    const adapter = adapterWith(fs, mockTmux({ sendShellCommand, capturePaneContent }));
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.error).not.toContain("[cause=");
+    expect(result.paneTail).toContain("unknown failure");
+    expect(capturePaneContent).toHaveBeenCalledTimes(1);
+  });
+
   // workspaces-o9o.3 review: the error is persisted (node.startup_failed), so it carries only a marker; the tail rides
   // the transient paneTail, and the pane is read with soft-wrapped lines joined.
   it("quotes the pane in the transient tail, not the durable error, when the runner never reports ready (workspaces-o9o.3)", async () => {
