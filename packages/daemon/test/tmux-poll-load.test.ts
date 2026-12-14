@@ -34,7 +34,7 @@ interface Window { session: string; active: boolean; stamp: string; target?: str
 /** A fake tmux: `windows` answers list-windows -a, list-sessions names their sessions, a chain captures each listed pane. */
 function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?: () => Promise<void> } = {}) {
   const calls: string[][] = [];
-  const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, async (argv) => {
+  const exec = async (argv: string[]): Promise<string> => {
     calls.push(argv);
     if (argv[1] === "list-windows") {
       if (opts.gate) await opts.gate();
@@ -51,9 +51,10 @@ function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?:
       out += c.at(0) === "display-message" ? `${c.slice(-1).join("")}\n` : `${name} text\n`;
     }
     return out;
-  });
+  };
+  const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, exec);
   const count = (sub: string) => calls.filter((a) => a[1] === sub).length;
-  return { adapter, calls, count };
+  return { adapter, calls, count, exec };
 }
 
 function dbWithRunningSeats(names: string[], runtime = "claude-code") {
@@ -73,6 +74,11 @@ function dbWithRunningSeats(names: string[], runtime = "claude-code") {
 }
 
 describe("the shared window snapshot (TmuxAdapter)", () => {
+  it("reports a missing target in the fake tmux command", async () => {
+    const t = fakeTmux([{ session: "a@r", active: true, stamp: "100" }]);
+    await expect(t.exec(["tmux", "capture-pane"])).rejects.toThrow("can't find session: undefined");
+    await expect(t.exec(["tmux", "capture-pane", "-t", "=a@r:"])).resolves.toBe("a@r text\n");
+  });
   it("callers in flight share one list-windows, a recent one is reused, an older one reads again", async () => {
     let open: () => void = () => {};
     const gate: Promise<void> = new Promise((resolve) => { open = resolve; });
