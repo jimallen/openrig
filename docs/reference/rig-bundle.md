@@ -376,7 +376,7 @@ rig bundle install <bundle-path-or-github-link> [--plan] [--yes] [--target <root
 | `--preset <name>`, `--seat <pod.member=runtime>` | no | — | For a GitHub link, the declared configuration to build and install. |
 | `--non-interruptive` | no | the bundle `rig.yaml`'s `non_interruptive`, else the operator setting `launch.non_interruptive`, else off | Accept the harnesses' first-launch warnings for this rig's full-bypass Claude and Codex seats with launch flags, writing nothing to your settings. The choice is saved on the rig. `--no-non-interruptive` turns a saved choice off; stop a running rig with `rig down` first. See [non-interruptive mode](non-interruptive-mode.md). |
 | `--skip-version-check` | no | off | Skip the compatibility check below. Not for routine use. |
-| `--force` | no | off | Skip the running-team check below. Not for routine use. A pod-aware bundle is still refused before target files are written when a team with the same name is running; a legacy (schema 1) bundle can be left partly installed. |
+| `--force` | no | off | Skip the running-team check below. Not for routine use. Apply still refuses before any install step or target file write when a team with the same name is running (and for a legacy schema 1 bundle, also when a stopped team with that name exists). |
 | `--json` | no | `false` | Emit machine-readable JSON. |
 
 Install **launches the rig**; it does not just unpack it. It extracts the bundle to a temporary directory, validates integrity, and bootstraps the rig. In apply mode, the daemon requires `targetRoot`, so `rig bundle install` must be given `--target <root>` for an archive path unless you are running with `--plan`.
@@ -397,8 +397,9 @@ restores it. If OpenRig cannot confirm the earlier team is stopped, install refu
 creates no replacement team. For an install into that team's own install folder, OpenRig makes this check before
 writing any files; for any other target, bundle files already copied there stay.
 
-A legacy (schema version 1) bundle does not replace a stopped team. Its approved external and package install steps run
-first, and then its rig-name check fails preflight with "Rig name '<name>' already exists".
+A legacy (schema version 1) bundle does not replace a stopped team. Apply checks the rig name before any external or
+package install step runs: a running team is refused without installing anything, and a stopped team fails preflight
+with "Rig name '<name>' already exists" before any install step runs.
 
 For a pod-aware (schema version 2) bundle, apply copies every extracted file (`bundle.yaml`, `rig.yaml`, `agents/`, culture and docs files, and any carried `project/`, `context-packs/` and author-declared contents) into the target and launches from there, then removes the temporary extraction. So:
 
@@ -459,10 +460,10 @@ take different routes:
 - **A local `.rigbundle` path** goes through the bundle bootstrap path directly. It skips the compatibility check,
   isn't recorded in the install audit (so `rig bundle history` doesn't list it), and doesn't print the routing summary.
   For a pod-aware archive, a running team with the same name is still refused before target files are written, and a
-  stopped one is replaced as described under "Install a bundle". A legacy (schema 1) archive runs its approved install
-  steps before its rig-name check, which then refuses a running team and fails preflight for a stopped one; it also
-  gets no post-install routing this way. To get the checks and the audit for a local archive, use `rig bundle install`
-  or `rig bootstrap`.
+  stopped one is replaced as described under "Install a bundle". A legacy (schema 1) archive also checks the rig name
+  before any install step runs: a running team is refused and a stopped one fails preflight with nothing installed; it
+  still gets no post-install routing this way. To get the compatibility check, install audit and post-install routing
+  for a local archive, use `rig bundle install` or `rig bootstrap`.
 
 `rig bootstrap <bundle-path>` also accepts archives and uses the ordinary bundle
 install path, including compatibility checks and the install audit. Use `--plan`

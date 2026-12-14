@@ -13,6 +13,8 @@ import * as tar from "tar";
 import { createHash } from "node:crypto";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -73,7 +75,7 @@ interface BundleRouteBody {
   digestValid?: boolean;
   integrityResult: { passed: boolean };
   manifest: BundleManifestJson;
-  stages: { stage: string; detail: { source?: string } }[];
+  stages: { stage: string; status?: string; detail: { source?: string } }[];
   failures: { reason: string; required?: string; actual?: string; description?: string }[];
   resolutions: unknown[];
   conflicts: { kind: string; bundleRigName?: string; collisionWith: { rigId?: string; rigName?: string } }[];
@@ -1350,6 +1352,178 @@ describe("Bundle API routes", () => {
     expect(res.status, JSON.stringify(body)).toBe(200);
     expect(body.status).toBe("planned");
     expect(contextOf).not.toHaveBeenCalled();
+  });
+
+  // workspaces-jo8mm (Jim ruling 2 of 7: "Check the name first"):
+  // Before this fix, `rig up` on a local v1 .rigbundle ran Stage 6 (external installs) and Stage 7 (package installs into
+  // targetRoot + package_installs DB rows) BEFORE Stage 8 checked the rig name, leaving a partial install behind on collision.
+  function enableV1ApplyStages(): void {
+    Object.assign(setup.upRouter, { fs: {
+      exists: fs.existsSync, readFile: (file: string) => fs.readFileSync(file, "utf8"),
+      readHead: (file: string, bytes: number) => fs.readFileSync(file).subarray(0, bytes),
+    } });
+    const realFs: FsOps = {
+      readFile: (p: string) => fs.readFileSync(p, "utf-8"),
+      exists: (p: string) => fs.existsSync(p),
+      listFiles: (dir: string) => {
+        const out: string[] = [];
+        const walk = (d: string, prefix: string): void => {
+          for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+            const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) walk(path.join(d, entry.name), rel);
+            else out.push(rel);
+          }
+        };
+        walk(dir, "");
+        return out;
+      },
+    };
+    setup.bootstrapOrchestrator["deps"].fsOps = realFs;
+    vi.spyOn(setup.bootstrapOrchestrator["deps"].runtimeVerifier, "verifyAll").mockImplementation((runtimes) =>
+      Promise.resolve(runtimes.map((runtime) => ({
+        id: `v-${runtime}`, runtime, status: "verified" as const, version: "1.0.0", capabilitiesJson: null, verifiedAt: instantOf(new Date()), error: null,
+      }))));
+  }
+
+  it.each([
+    ["running", 409, "rig_name_running"],
+    ["stopped", 400, "preflight_failed"],
+  ] as const)(
+    "workspaces-jo8mm: POST /api/up on a local v1 .rigbundle refuses a colliding %s rig before any install step writes to targetRoot",
+    async (existingState, expectedStatus, expectedCode) => {
+      const { specPath } = seedPackage();
+      const bundlePath = path.join(tmpDir, `v1-collide-${existingState}.rigbundle`);
+      const createRes = await app.request("/api/bundles/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ specPath, bundleName: "v1-collide", bundleVersion: "0.1.0", outputPath: bundlePath }),
+      });
+      expect(createRes.status).toBe(201);
+      enableV1ApplyStages();
+
+      const rig = setup.rigRepo.createRig("test-rig");
+      if (existingState === "running") {
+        const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code" });
+        const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev@test-rig"));
+        forceSessionStatus(setup.sessionRegistry, session.id, "running");
+      }
+
+      const targetRoot = path.join(tmpDir, `target-${existingState}`);
+      fs.mkdirSync(targetRoot, { recursive: true });
+
+      const res = await app.request("/api/up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceRef: bundlePath, targetRoot, autoApprove: true }),
+      });
+      const body = await jsonBody(res);
+
+      expect(fs.readdirSync(targetRoot), "targetRoot must remain empty — no package files installed before name check").toEqual([]);
+      const installRows = db.prepare("SELECT COUNT(*) AS count FROM package_installs").get() as { count: number };
+      expect(installRows.count).toBe(0);
+      expect(res.status, JSON.stringify(body)).toBe(expectedStatus);
+      expect((body as { code?: string }).code).toBe(expectedCode);
+      expect(body.stages.some((s) => s.stage === "install_packages")).toBe(false);
+      expect(body.stages.some((s) => s.stage === "execute_external_installs")).toBe(false);
+    },
+  );
+
+  it("workspaces-jo8mm: POST /api/bundles/install on a v1 .rigbundle refuses before installing packages on both force=true (running) and stopped namesake", async () => {
+    const { specPath } = seedPackage();
+    const bundlePath = path.join(tmpDir, "v1-bundle-install-collide.rigbundle");
+    const createRes = await app.request("/api/bundles/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ specPath, bundleName: "v1-bundle-install", bundleVersion: "0.1.0", outputPath: bundlePath }),
+    });
+    expect(createRes.status).toBe(201);
+    enableV1ApplyStages();
+
+    // 1. Stopped namesake (force=false): earlyBundleConflict passes because rig is stopped, yet v1 cannot replace a stopped rig.
+    const rig = setup.rigRepo.createRig("test-rig");
+    const stoppedTarget = path.join(tmpDir, "target-stopped-bundle-install");
+    fs.mkdirSync(stoppedTarget, { recursive: true });
+    const stoppedRes = await app.request("/api/bundles/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bundlePath, targetRoot: stoppedTarget, autoApprove: true }),
+    });
+    const stoppedBody = await jsonBody(stoppedRes);
+    expect(fs.readdirSync(stoppedTarget)).toEqual([]);
+    expect(stoppedRes.status, JSON.stringify(stoppedBody)).toBe(400);
+    expect((stoppedBody as { code?: string }).code).toBe("preflight_failed");
+
+    // 2. Running namesake with force=true: earlyBundleConflict is skipped by --force, yet apply must still refuse before installing.
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code" });
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev@test-rig"));
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
+    const runningTarget = path.join(tmpDir, "target-running-force");
+    fs.mkdirSync(runningTarget, { recursive: true });
+    const runningRes = await app.request("/api/bundles/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bundlePath, targetRoot: runningTarget, autoApprove: true, force: true }),
+    });
+    const runningBody = await jsonBody(runningRes);
+    expect(fs.readdirSync(runningTarget)).toEqual([]);
+    expect(runningRes.status, JSON.stringify(runningBody)).toBe(409);
+    expect((runningBody as { code?: string }).code).toBe("rig_name_running");
+    const installRows = db.prepare("SELECT COUNT(*) AS count FROM package_installs").get() as { count: number };
+    expect(installRows.count).toBe(0);
+  });
+
+  it("workspaces-jo8mm: POST /api/up on a local v1 .rigbundle reads collisions from the BundleInstallFacts port", async () => {
+    const { specPath } = seedPackage();
+    const bundlePath = path.join(tmpDir, "v1-port-check.rigbundle");
+    const createRes = await app.request("/api/bundles/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ specPath, bundleName: "v1-port", bundleVersion: "0.1.0", outputPath: bundlePath }),
+    });
+    expect(createRes.status).toBe(201);
+    enableV1ApplyStages();
+    // No rig in DB: only the BundleInstallFacts port reports a running namesake.
+    const portRig = { rigId: mintRigId("rig-from-port"), name: "test-rig", state: "running" as const, source: "port-source", version: null };
+    const contextOf = vi.fn((rigName: string, offered: { name: string; version: string | null; source: string }) => ({
+      offered, existing: [{ ...portRig, name: rigName }], resolutions: ["port-resolution"],
+    }));
+    Object.assign(setup.bootstrapOrchestrator, { bundleInstallFacts: { contextOf } });
+    const targetRoot = path.join(tmpDir, "target-port");
+    fs.mkdirSync(targetRoot, { recursive: true });
+    const res = await app.request("/api/up", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: bundlePath, targetRoot, autoApprove: true }),
+    });
+    const body = await jsonBody(res);
+    expect(fs.readdirSync(targetRoot)).toEqual([]);
+    expect(res.status, JSON.stringify(body)).toBe(409);
+    expect(contextOf).toHaveBeenCalledOnce();
+    expect(body).toMatchObject({ code: "rig_name_running", bundleInstall: { existing: [{ source: "port-source" }] } });
+  });
+
+  it("workspaces-jo8mm control: POST /api/up on a local v1 .rigbundle proceeds to install packages when only an archived rig shares the name", async () => {
+    const { specPath } = seedPackage();
+    const bundlePath = path.join(tmpDir, "v1-archived-ok.rigbundle");
+    const createRes = await app.request("/api/bundles/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ specPath, bundleName: "v1-archived", bundleVersion: "0.1.0", outputPath: bundlePath }),
+    });
+    expect(createRes.status).toBe(201);
+    enableV1ApplyStages();
+    const archivedRig = setup.rigRepo.createRig("test-rig");
+    setup.rigRepo.archiveRig(archivedRig.id);
+    const targetRoot = path.join(tmpDir, "target-archived-ok");
+    fs.mkdirSync(targetRoot, { recursive: true });
+    const res = await app.request("/api/up", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: bundlePath, targetRoot, autoApprove: true }),
+    });
+    const body = await jsonBody(res);
+    expect(body.stages.some((s) => s.stage === "install_packages" && s.status === "ok"), JSON.stringify(body)).toBe(true);
+    expect(fs.existsSync(path.join(targetRoot, ".claude/skills/h/SKILL.md"))).toBe(true);
   });
 
   it.each([false, true])("legacy bundle plan with running namesake force=%s keeps the documented early check", async (force) => {
