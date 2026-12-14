@@ -130,7 +130,9 @@ describe("graph file store", () => {
     const { root, id } = fixture();
     const adapter = fileURLToPath(new URL("../src/adapters/edg-file-store.ts", import.meta.url));
     const program = "const {EdgFileStore}=await import(process.argv[1]); const s=new EdgFileStore(process.argv[2]); if(!s.lock(process.argv[3])) process.exit(2); console.log('locked'); setTimeout(()=>process.exit(3),15000);";
-    const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program, adapter, root, id], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program, adapter, root, id], {
+      stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TSX_DISABLE_CACHE: "1" },
+    });
     const timer = setTimeout(() => child.kill("SIGKILL"), 12000);
     try {
       const ready = await new Promise<string>((resolve, reject) => {
