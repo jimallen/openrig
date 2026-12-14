@@ -320,11 +320,12 @@ export function composeAttentionRollup(instances: RenderInstance[]): AttentionRo
       classes.push("failed-branch");
       reasons.push(`${String(unresolved.length)} unresolved branch failure${unresolved.length === 1 ? "" : "s"}`);
     }
-    if (isStuck(inst)) {
+    const deadlineState = inst.deadline?.state;
+    if (typeof deadlineState === "string" && deadlineState.startsWith("overdue")) {
       classes.push("stuck");
       const ev = inst.deadline?.evidence;
       reasons.push(
-        `${inst.deadline?.state ?? "stuck"}${ev?.stepId ? ` at step ${ev.stepId}` : ""}${ev?.ownerSession ? ` (owner ${ev.ownerSession})` : ""}${typeof ev?.overdueBySeconds === "number" ? `, overdue ${humanSeconds(ev.overdueBySeconds)}` : ""}`,
+        `${deadlineState}${ev?.stepId ? ` at step ${ev.stepId}` : ""}${ev?.ownerSession ? ` (owner ${ev.ownerSession})` : ""}${typeof ev?.overdueBySeconds === "number" ? `, overdue ${humanSeconds(ev.overdueBySeconds)}` : ""}`,
       );
     }
     if (inst.status === "waiting") {
