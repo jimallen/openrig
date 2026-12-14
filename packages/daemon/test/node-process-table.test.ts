@@ -1,8 +1,10 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import type { DarwinProcessFactsIo } from "../src/adapters/darwin-process-facts.js";
+import { createNodeProcessTable, parseProcEnviron } from "../src/adapters/node-process-table.js";
 import { listNativeProcesses, ProcessTableUnavailableError } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, type ProcessTableFormat } from "../src/domain/process-table.js";
@@ -42,13 +44,104 @@ describe("the node ProcessTable", () => {
     expect(fs.readFileSync(log, "utf8").trim()).toBe("C|-Ao pid,ppid,lstart,command");
   });
 
-  it("homeOf reads HOME out of `ps eww`, keeping a HOME that holds spaces, and answers undefined when ps says nothing", async () => {
-    vi.stubEnv("LC_ALL", "C.UTF-8");
-    stubPs("echo 'node app.js FOO=1 HOME=/Users/a b/c PATH=/bin'");
-    expect(await createNodeProcessTable().homeOf(4242)).toBe("/Users/a b/c");
-    expect(fs.readFileSync(log, "utf8").trim()).toBe("C.UTF-8|eww -p 4242 -o command=");
-    stubPs("true");
-    expect(await createNodeProcessTable().homeOf(4242)).toBeUndefined();
+  it("homeOf and codexEnvironmentOf read NUL-separated KERN_PROCARGS2 on macOS (immune to argv spoofing, spaces, and PID reuse)", async () => {
+    const buildProcArgs2 = (argv: string[], env: string[]): Buffer => {
+      const argc = Buffer.alloc(4);
+      argc.writeInt32LE(argv.length, 0);
+      return Buffer.concat([
+        argc,
+        Buffer.from("/usr/local/bin/codex\0\0", "utf8"),
+        Buffer.from(`${argv.join("\0")}\0`, "utf8"),
+        Buffer.from(`${env.join("\0")}\0\0`, "utf8"),
+      ]);
+    };
+    const raw = buildProcArgs2(
+      ["codex", "CODEX_HOME=/spoof/argv", "HOME=/spoof/home"],
+      ["HOME=/Users/a b/c", "CODEX_HOME=/Users/a b/FOO=1/codex", "PATH=/bin"],
+    );
+    let idSeq = 0;
+    const okDarwin: DarwinProcessFactsIo = {
+      run: () => { throw new Error("lsof must not be called for env-only reads"); },
+      procArgs2: () => Promise.resolve(raw),
+      processIdentity: () => Promise.resolve("4242:501:1700000000:100"),
+      executablePath: () => { throw new Error("proc_pidpath must not be called for env-only reads"); },
+    };
+    const table = createNodeProcessTable({ platform: "darwin", darwin: okDarwin });
+    expect(await table.homeOf(4242)).toBe("/Users/a b/c");
+    expect(await table.codexEnvironmentOf(4242)).toEqual({
+      HOME: "/Users/a b/c",
+      CODEX_HOME: "/Users/a b/FOO=1/codex",
+    });
+    // Never invokes ps eww.
+    expect(fs.existsSync(log)).toBe(false);
+
+    // PID reuse between before/after identity probes fails closed to undefined.
+    const reusedDarwin: DarwinProcessFactsIo = {
+      ...okDarwin,
+      processIdentity: () => Promise.resolve(`4242:501:1700000000:${String(++idSeq)}`),
+    };
+    const reusedTable = createNodeProcessTable({ platform: "darwin", darwin: reusedDarwin });
+    expect(await reusedTable.codexEnvironmentOf(4242)).toBeUndefined();
+    expect(await reusedTable.homeOf(4242)).toBeUndefined();
+
+    // Invalid pid fails closed without calling probes.
+    const neverCalled: DarwinProcessFactsIo = {
+      run: () => { throw new Error("forbidden"); },
+      procArgs2: () => { throw new Error("forbidden"); },
+      processIdentity: () => { throw new Error("forbidden"); },
+      executablePath: () => { throw new Error("forbidden"); },
+    };
+    expect(await createNodeProcessTable({ platform: "darwin", darwin: neverCalled }).codexEnvironmentOf(0)).toBeUndefined();
+    expect(await createNodeProcessTable({ platform: "darwin", darwin: neverCalled }).codexEnvironmentOf(-1)).toBeUndefined();
+  });
+
+  it("homeOf and codexEnvironmentOf read NUL-separated /proc/<pid>/environ on Linux (never ps eww) and fail closed on unreadable/unsupported platforms", async () => {
+    const raw = Buffer.from("FOO=1\0HOME=/home/a b\0CODEX_HOME=/home/a b/BAR=2/.codex\0SECRET=never\0", "utf8");
+    expect(parseProcEnviron(raw)).toEqual({ HOME: "/home/a b", CODEX_HOME: "/home/a b/BAR=2/.codex" });
+    expect(parseProcEnviron(Buffer.from("HOME=\0CODEX_HOME=\0NO_EQUALS\0HOME!\0CODEX_HOME?\0", "utf8"))).toEqual({});
+    expect(parseProcEnviron(Buffer.from("HOME=/real\0HOME=\0", "utf8"))).toEqual({ HOME: "/real" });
+
+    const linuxTable = createNodeProcessTable({
+      platform: "linux",
+      readProcEnviron: (pid) => (pid === 4242 ? raw : null),
+    });
+    expect(await linuxTable.homeOf(4242)).toBe("/home/a b");
+    expect(await linuxTable.codexEnvironmentOf(4242)).toEqual({ HOME: "/home/a b", CODEX_HOME: "/home/a b/BAR=2/.codex" });
+    expect(await linuxTable.codexEnvironmentOf(9999)).toBeUndefined();
+    expect(fs.existsSync(log)).toBe(false);
+
+    const linuxNeverCalled = createNodeProcessTable({
+      platform: "linux",
+      readProcEnviron: () => { throw new Error("readProcEnviron must not be called for invalid pid"); },
+    });
+    expect(await linuxNeverCalled.codexEnvironmentOf(0)).toBeUndefined();
+    expect(await linuxNeverCalled.codexEnvironmentOf(-1)).toBeUndefined();
+
+    const otherTable = createNodeProcessTable({ platform: "win32" });
+    expect(await otherTable.codexEnvironmentOf(4242)).toBeUndefined();
+  });
+
+  it("real child process on this host: argv CODEX_HOME=/spoof/argv never overrides real NUL-separated env", async () => {
+    vi.unstubAllEnvs();
+    const realHome = path.join(scratch, "real home");
+    const realCodexHome = path.join(scratch, "real codex X=Y home");
+    const child = spawn(
+      process.execPath,
+      ["-e", "setTimeout(() => {}, 15_000)", "CODEX_HOME=/spoof/argv", "HOME=/spoof/home"],
+      {
+        stdio: "ignore",
+        env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: realHome, CODEX_HOME: realCodexHome },
+      },
+    );
+    try {
+      const pid = child.pid;
+      if (pid === undefined) throw new Error("child did not start");
+      const table = createNodeProcessTable();
+      expect(await table.codexEnvironmentOf(pid)).toEqual({ HOME: realHome, CODEX_HOME: realCodexHome });
+      expect(await table.homeOf(pid)).toBe(realHome);
+    } finally {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    }
   });
 });
 

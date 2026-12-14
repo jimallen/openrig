@@ -254,6 +254,23 @@ async function lsofCwd(io: DarwinProcessFactsIo, pid: number): Promise<string | 
   return record!.pid === String(pid) ? record!.cwd : null;
 }
 
+/** One process's NUL-separated environment on macOS (KERN_PROCARGS2 + PROC_PIDTBSDINFO PID-reuse bracket), or null. */
+export async function readDarwinProcessEnv(
+  pid: number,
+  io: DarwinProcessFactsIo = nodeDarwinProcessFactsIo(),
+): Promise<Pick<ProcessFacts, "env" | "apiKeyEnvNames"> | null> {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_PID) return null;
+  const before = await io.processIdentity(pid);
+  if (before === null) return null;
+  const raw = await io.procArgs2(pid);
+  if (raw === null) return null;
+  const environment = parseKernProcArgs2(raw);
+  if (!environment) return null;
+  const after = await io.processIdentity(pid);
+  if (after === null || after !== before) return null;
+  return environment;
+}
+
 /** One process's facts on macOS, or null when its identity, KERN_PROCARGS2 environment, or cwd could not be read unambiguously. */
 export async function readDarwinProcessFacts(
   pid: number,
