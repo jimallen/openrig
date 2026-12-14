@@ -438,10 +438,16 @@ describe("W1 MF6 — timeout classifies as indeterminate; retry policy is honest
     expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("indeterminate");
   });
 
-  it("a THROWN error is a failed send whatever its message says, ETIMEDOUT included (43k2.54: a throw carries no typed answer)", async () => {
+  it("a THROWN timeout (ETIMEDOUT) records INDETERMINATE", async () => {
     h.outcome.mode = "throw-timeout";
     const { created } = await doHandoff();
-    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("failed");
+    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("indeterminate");
+  });
+
+  it("any THROWN error records INDETERMINATE, whatever its message says: a throw can come after the paste (43k2.54)", async () => {
+    h.outcome.mode = "throw";
+    const { created } = await doHandoff();
+    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("indeterminate");
   });
 
   it("a genuine hard failure (unreachable) still records FAILED", async () => {

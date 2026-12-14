@@ -30,7 +30,7 @@ import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/s
 const open: { close(): void }[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); vi.restoreAllMocks(); });
 
-async function wakeThenLadderRetry(failAt: "enter" | "paste", seat: string) {
+async function wakeThenLadderRetry(failAt: "enter" | "paste" | "throw-before-paste" | "throw-after-paste", seat: string) {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
   db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test');
     INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker');
@@ -47,6 +47,18 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste", seat: string) {
     rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), sleep: () => Promise.resolve() });
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true, transport, loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
   const outbox = new OutboxHandler(db);
+  let injected = false;
+  if (failAt === "throw-before-paste") {
+    // The first send's guard read throws, before any write: the store vanished while the transport resolved the occupant.
+    let armed = false;
+    const send = transport.send.bind(transport);
+    vi.spyOn(transport, "send").mockImplementation((...args) => { armed = true; return send(...args); });
+    const target = guard.target.bind(guard);
+    vi.spyOn(guard, "target").mockImplementation((name) => {
+      if (armed) { armed = false; injected = true; throw new Error("seat store vanished (injected)"); }
+      return target(name);
+    });
+  }
   repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
 
   const pastes: string[] = [];
@@ -55,12 +67,23 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste", seat: string) {
     pastes.push(text);
     return Promise.resolve({ ok: true });
   });
-  vi.spyOn(tmux, "sendKeystrokes").mockImplementation((_s, keys) =>
-    Promise.resolve(failAt === "enter" && keys.includes("Enter") ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
+  vi.spyOn(tmux, "sendKeystrokes").mockImplementation((_s, keys) => {
+    if (failAt === "throw-after-paste" && keys.includes("Enter")) return Promise.reject(new Error("terminal server vanished (injected)"));
+    return Promise.resolve(failAt === "enter" && keys.includes("Enter") ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true });
+  });
 
   // A handoff: the ladder examines only handed-off batons (queue-wake-ladder.ts, pendingHandedOffWakeCandidates).
   const source = await repo.create({ sourceSession: "sender@test", destinationSession: "relay@test", body: "do the work", nudge: false });
   const { created: item } = await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@test", toSession: seat });
+  if (failAt === "throw-before-paste") {
+    // The transport answers a throw before any write with a typed refusal (guard_unavailable); the drain releases the row,
+    // unsettled, exactly as at base. No nudge result is recorded, so nothing marks it delivered or unconfirmed.
+    await vi.waitFor(() => expect(injected).toBe(true));
+    await vi.waitFor(() => expect(outbox.getById(`wake-intent-${item.qitemId}`)!.deliveryState).toBe("pending"));
+    const pastesAfterWake = pastes.length;
+    const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
+    return { wakeRow: outbox.getById(`wake-intent-${item.qitemId}`), firstResult, ladderMode: null, pastesAfterWake, pastes: pastes.length, tick: null };
+  }
   await vi.waitFor(() => expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/));
   const wakeRow = outbox.getById(`wake-intent-${item.qitemId}`);
   const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
@@ -112,5 +135,21 @@ describe("43k2.54 (F422): a wake that failed outright is retried, whatever the s
     const res = { ok: false, sessionName: "worker@test", reason: "delivery_outcome_unknown", error: "Delivery to 'worker@test' is not confirmed: no reply" };
     const outcome = nativeFallbackOutcome(res, { path: "hc", evidence: "outcome_unknown" });
     expect(outcome).toMatchObject({ state: "indeterminate", undelivered: false, unconfirmed: true });
+  });
+
+  it("a send that THROWS after the paste landed is typed delivery_outcome_unknown by the transport, and a real wake-ladder tick does not paste it again", async () => {
+    const r = await wakeThenLadderRetry("throw-after-paste", "worker@test");
+    expect(r.pastesAfterWake).toBe(1);
+    expect(r.firstResult).toBe("indeterminate:The delivery target became unavailable after the attempt began; input may have landed.");
+    expect(r.ladderMode).toBe("unconfirmed");
+    expect(r.pastes).toBe(1);
+  });
+
+  it("a send that THROWS before any paste is a typed refusal: the wake row is released, unsettled, never marked unconfirmed", async () => {
+    const r = await wakeThenLadderRetry("throw-before-paste", "worker@test");
+    expect(r.pastesAfterWake).toBe(0);
+    expect(r.firstResult).toBeNull();
+    expect(r.wakeRow!.deliveryState).toBe("pending");
+    expect(r.wakeRow!.ackEvidence).toBeNull();
   });
 });

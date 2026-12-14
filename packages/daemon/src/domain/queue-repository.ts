@@ -1734,9 +1734,10 @@ export class QueueRepository {
       return { classified: "failed", nudgeResult: `failed:${detail}`, label: res.path === "hc" ? labelForTmuxSend(res) : { path: "tmux", evidence: "send_failed", detail: res.reason ?? null } };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      // A throw carries no delivery answer (the transport reports a reply that never came as `delivery_outcome_unknown`,
-      // above), so it is a failed send whatever its message says (43k2.54).
-      return { classified: "failed", nudgeResult: `failed:${msg}`, label: { path: "tmux", evidence: "send_failed", detail: "thrown" } };
+      // A throw carries no delivery answer, and it can come after the paste landed (the ledger's settle after a send, the
+      // binding re-read before Enter). The transport settles its own row `delivery_outcome_unknown` on a throw, so the wake
+      // records it the same way: indeterminate, never retried, whatever its message says (43k2.54).
+      return { classified: "indeterminate", nudgeResult: `indeterminate:${msg}`, label: { path: "tmux", evidence: "send_timeout", detail: "thrown" } };
     }
   }
 

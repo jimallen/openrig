@@ -1935,10 +1935,12 @@ export class SessionTransport {
     let result: SendResult;
     try {
       result = await this.attempt(sessionName, accepted.body, { ...opts, deliveryId: accepted.id, ...(custody ? { deliveryCustody: custody } : {}) }, custody ? { kind: "claimed", custody } : { kind: "legacy-no-table" });
-    } catch (error) {
+    } catch {
+      // 43k2.54: every write path inside attempt answers a throw by its side of the write, so a throw that still reaches here
+      // carries no side and may follow a write. It is answered as the row is settled: the outcome is unknown, never a throw.
       if (custody) ledger.settleClaimed(custody, { ok: false, reason: "delivery_outcome_unknown" });
       else ledger.settleThrown(accepted.id, this.hcDelivery ? "hc" : "tmux");
-      throw error;
+      return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The delivery failed after the attempt began; input may have landed." };
     }
     if (custody && result.reason === "guard_target_unknown" && result.sent === false
       && this.outboxPorts.seatDirectory.fate(sessionName).kind === "ambiguous") {
@@ -1952,9 +1954,12 @@ export class SessionTransport {
     try {
       if (custody) ledger.settleClaimed(custody, result, { keepOpenOnRefusal: opts?.keepRowOpenOnRefusal });
       else ledger.settle(accepted.id, result, { keepOpenOnRefusal: opts?.keepRowOpenOnRefusal });
-    } catch (error) {
+    } catch {
       if (result.path === "native") return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
-      throw error;
+      // 43k2.54: the attempt has already answered which side of the write it ended on. Nothing written is still that answer;
+      // anything else may have landed, and a record that could not be written does not change that.
+      if (result.sent === false) return result;
+      return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The delivery's record could not be written after the attempt; input may have landed." };
     }
     return result;
   }
@@ -2126,13 +2131,21 @@ export class SessionTransport {
         if (nativeWritePossible) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
       } catch (error) {
         if (opts?.expectedNodeId && (error as { code?: string }).code === "guard_target_unknown") return { ok: false, sessionName, sent: false, reason: "guard_target_unknown", error: "Cannot verify the replay's destination node; nothing was sent." };
-        throw error;
+        // 43k2.54: a throw is answered in the transport's typed vocabulary, by the side of the write it fell on, as the
+        // guarded path below does: after a native write was possible it may have landed; before it, nothing was sent.
+        if (nativeWritePossible) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+        return { ok: false, sessionName, sent: false, reason: this.refusalReasonOf(error), error: error instanceof Error ? error.message : String(error) };
       }
     }
     const guard = this.tmuxAdapter.deliveryGuard;
     if (!guard) {
       if (opts?.expectedNodeId) return { ok: false, sessionName, sent: false, reason: "guard_unavailable", error: "Cannot verify the replay's destination node; nothing was sent." };
-      return this.sendUnguarded(sessionName, text, opts, authority);
+      // 43k2.54: as on the guarded path below, a throw once delivery began may follow a write, so its outcome is unknown.
+      try {
+        return await this.sendUnguarded(sessionName, text, opts, authority);
+      } catch {
+        return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The delivery failed after the attempt began; input may have landed." };
+      }
     }
     const outbox = this.outboxPorts.outbox;
     const ids = opts?.committedOutboxIds ?? [opts?.deliveryId ?? mintMessageId()];

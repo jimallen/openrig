@@ -48,6 +48,8 @@ describe("a seat message's row", () => {
   /** Rows seen by the fake at the moment text reached it. */
   let atWrite: Row[][];
   let sendTextResult: TmuxResult;
+  /** When set, the fake's key input (Enter) throws it. */
+  let sendKeysError: Error | null;
   const rows = () => db.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Row[];
 
   function transport(ports = testOutboxPorts(db)): SessionTransport {
@@ -59,7 +61,7 @@ describe("a seat message's row", () => {
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: () => { atWrite.push(rows()); return Promise.resolve(sendTextResult); },
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: () => Promise.resolve({ ok: true }),
+      sendKeys: () => sendKeysError ? Promise.reject(sendKeysError) : Promise.resolve({ ok: true }),
     });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
@@ -72,7 +74,7 @@ describe("a seat message's row", () => {
   }
 
   beforeEach(() => {
-    db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db); atWrite = []; sendTextResult = { ok: true };
+    db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db); atWrite = []; sendTextResult = { ok: true }; sendKeysError = null;
     new EventBus(new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
@@ -145,14 +147,49 @@ describe("a seat message's row", () => {
       expect(rows().map((r) => [r.delivery_state, r.message_state])).toEqual([["failed", null], ["pending", "attempting"]]);
     });
 
-    it("an attempt that throws is neither delivered nor failed: bytes may have left", async () => {
+    it("an attempt that throws is neither delivered nor failed: bytes may have left, and the send answers that, typed (43k2.54)", async () => {
       const t = transport();
       Reflect.set(t, "attempt", () => {
         Reflect.deleteProperty(t, "attempt");
         return Promise.reject(new Error("boom"));
       });
-      await expect(t.send(SEAT, "hello", { deliveryId: "m1" })).rejects.toThrow("boom");
+      await expect(t.send(SEAT, "hello", { deliveryId: "m1" })).resolves.toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
       expect(rows()[0]).toMatchObject({ delivery_state: "indeterminate", message_state: null });
+    });
+
+    // 43k2.54: the transport answers a throw by the side of the write it fell on, and never throws it on to the caller.
+    function settleThrows(): ReturnType<typeof testOutboxPorts> {
+      const ports = testOutboxPorts(db);
+      const ledgerOf = ports.outbox.messageLedger.bind(ports.outbox);
+      Reflect.set(ports.outbox, "messageLedger", () => {
+        const ledger = ledgerOf();
+        const fail = () => { throw new Error("store gone (injected)"); };
+        Reflect.set(ledger, "settleClaimed", fail);
+        Reflect.set(ledger, "settle", fail);
+        return ledger;
+      });
+      return ports;
+    }
+
+    it("a record that cannot be settled AFTER the paste landed answers delivery_outcome_unknown, never a throw", async () => {
+      const t = transport(settleThrows());
+      await expect(t.send(SEAT, "hello", { deliveryId: "m1" })).resolves.toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+      expect(atWrite).toHaveLength(1);
+    });
+
+    it("a record that cannot be settled after a send that wrote NOTHING keeps the send's own refusal", async () => {
+      const t = transport(settleThrows());
+      Reflect.set(t, "attempt", () => Promise.resolve({ ok: false, sessionName: SEAT, sent: false, reason: "session_missing", error: "no seat (injected)" }));
+      await expect(t.send(SEAT, "hello", { deliveryId: "m1" })).resolves.toEqual({ ok: false, sessionName: SEAT, sent: false, reason: "session_missing", error: "no seat (injected)" });
+      expect(atWrite).toHaveLength(0);
+    });
+
+    it("an unguarded direct attempt that throws once input began answers delivery_outcome_unknown, never a throw", async () => {
+      const t = transport();
+      sendKeysError = new Error("terminal server vanished (injected)");
+      // A caller that owns its row (the native fallback) goes straight to the attempt, past the send wrapper's own answer.
+      await expect(t.send(SEAT, "hello", { ownsOutboxRow: true })).resolves.toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+      expect(atWrite).toHaveLength(1);
     });
   });
 

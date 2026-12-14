@@ -195,7 +195,7 @@ describe("the wake drain labels each intent by what its send returned", () => {
         if (mode === "verified") return Promise.resolve({ ok: true, verified: true });
         if (mode === "unverified") return Promise.resolve({ ok: true, verified: false });
         if (mode === "notok") return Promise.resolve({ ok: false, reason: "target_needs_input", error: "Refused: at an interactive prompt" });
-        if (mode === "timeout") return Promise.resolve({ ok: false, reason: "verify timeout waiting for render ack" });
+        if (mode === "timeout") return Promise.resolve({ ok: false, reason: "delivery_outcome_unknown" });
         if (mode === "retained") return Promise.resolve({ ok: true, outcome: "retained", reason: "typing_guard" });
         if (mode === "okfailed") return Promise.resolve({ ok: true, outcome: "failed", reason: "send_failed" });
         if (mode === "okbare") return Promise.resolve({ ok: true });
@@ -221,8 +221,9 @@ describe("the wake drain labels each intent by what its send returned", () => {
     ["verified", "delivered", { delivery_path: "tmux", ack_evidence: "render_verified", ack_detail: null }],
     ["unverified", "indeterminate", { delivery_path: "tmux", ack_evidence: "render_unconfirmed", ack_detail: null }],
     ["notok", "failed", { delivery_path: "tmux", ack_evidence: "send_failed", ack_detail: "target_needs_input" }],
-    ["timeout", "indeterminate", { delivery_path: "tmux", ack_evidence: "send_timeout", ack_detail: "verify timeout waiting for render ack" }],
-    ["throw", "failed", { delivery_path: "tmux", ack_evidence: "send_failed", ack_detail: "thrown" }],
+    ["timeout", "indeterminate", { delivery_path: "tmux", ack_evidence: "send_timeout", ack_detail: "delivery_outcome_unknown" }],
+    // 43k2.54: the transport answers every throw in its typed vocabulary; one that still reaches the drain has no side, so it may have landed.
+    ["throw", "indeterminate", { delivery_path: "tmux", ack_evidence: "send_timeout", ack_detail: "thrown" }],
     // OF-179 F3: the drain-retained branch (the mock does not move the row, so the drain's own finalize labels it)
     ["retained", "retained", { delivery_path: "tmux", ack_evidence: "retained", ack_detail: "typing_guard" }],
     // OF-179 F4: the drain and labelForTmuxSend agree on the edge results
