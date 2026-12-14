@@ -204,6 +204,11 @@ describe("the hops", () => {
   });
 
   describe("the marker", () => {
+    it("refuses to construct fixture markers when the stored nonce is missing", () => {
+      db.prepare("UPDATE outbox_entries SET native_nonce = NULL WHERE outbox_id = ?").run(ID);
+      expect(requiredNonce).toThrow("fixture message has no nonce");
+    });
+
     it("is the gates' own shape, on its own last line, with the row's nonce, so the runner's gate and the relay's both read it", () => {
       const marked = markedText(message, store)!;
       expect(parseNativeMarkers(marked)).toEqual([{ id: "m-1", nonce: store.nonceOf(ID) }]);
