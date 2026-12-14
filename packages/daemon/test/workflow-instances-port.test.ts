@@ -157,6 +157,29 @@ describe("SqliteWorkflowInstances on the full schema", () => {
 });
 
 describe("WorkflowInstanceStore.updateFrontier current step, over the SQLite port", () => {
+  it("reports an unreadable stored version without rendering its bytes and keeps numeric conflicts intact", () => {
+    const db = createDb();
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), () => AT);
+      const instance = store.create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig" });
+      const blob = Buffer.from("malformed-version");
+      db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(blob, instance.instanceId);
+      const malformedExpected = store.getByIdOrThrow(instance.instanceId).version;
+      expect(() => store.updateFrontier(instance.instanceId, [], "active", { expectedVersion: 2 })).toThrow("expected version 2, actual (unavailable)");
+      expect(db.prepare("SELECT version FROM workflow_instances WHERE instance_id = ?").pluck().get(instance.instanceId)).toEqual(blob);
+      db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(4, instance.instanceId);
+      expect(() => store.updateFrontier(instance.instanceId, [], "active", { expectedVersion: malformedExpected })).toThrow("expected version (unavailable), actual 4");
+      expect(db.prepare("SELECT version FROM workflow_instances WHERE instance_id = ?").pluck().get(instance.instanceId)).toBe(4);
+      let numericError: unknown;
+      try { store.updateFrontier(instance.instanceId, [], "active", { expectedVersion: 2 }); } catch (error) { numericError = error; }
+      expect(numericError).toMatchObject({
+        code: "instance_version_conflict",
+        message: `workflow instance ${instance.instanceId} advanced concurrently: expected version 2, actual 4 — the losing writer's transaction rolls back whole; re-read and re-project against current state`,
+        details: { instanceId: instance.instanceId, expectedVersion: 2, actualVersion: 4 },
+      });
+    } finally { db.close(); }
+  });
   it("keeps the step by default, replaces it with text, empties it on 'clear' and keeps it on 'preserve'", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), () => AT);
