@@ -288,7 +288,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
           {
             dbPath,
             appliedCount: i + 1,
-            pendingNames: [`10${i}_step.sql`],
+            pendingNames: [`10${String(i)}_step.sql`],
             now: new Date(timestamps[i]!),
             keep,
           },
@@ -497,7 +497,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
           {
             dbPath,
             appliedCount: i + 1,
-            pendingNames: [`10${i}_step.sql`],
+            pendingNames: [`10${String(i)}_step.sql`],
             now: new Date(realTimestamps[i]!),
             keep: 5,
           },
@@ -709,29 +709,29 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
     fs.writeFileSync(outsideTarget, "outside-must-survive", { mode: 0o600 });
 
     // 1. Stale regular staging file with dead PID -> MUST be swept.
-    const staleStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-a1b2c3d4e5f6`;
+    const staleStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${String(deadPid)}-a1b2c3d4e5f6`;
     fs.writeFileSync(path.join(backupDir, staleStagingName), "stale-db-copy", { mode: 0o600 });
 
     // 2. Live regular staging file with alive PID (current process) -> MUST be kept.
-    const liveStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${process.pid}-0123456789ab`;
+    const liveStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${String(process.pid)}-0123456789ab`;
     fs.writeFileSync(path.join(backupDir, liveStagingName), "live-db-copy", { mode: 0o600 });
 
     // 3. Symlink bearing exact stale staging filename with dead PID -> MUST be kept (and target untouched).
-    const symlinkStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-fedcba987654`;
+    const symlinkStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${String(deadPid)}-fedcba987654`;
     fs.symlinkSync(outsideTarget, path.join(backupDir, symlinkStagingName));
 
     // 4. Non-matching filenames & directory matching pattern -> ALL MUST be kept.
     const keptNames = [
       "operator-note.txt",
       "openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite",
-      `.other-file.sqlite.tmp-${deadPid}-a1b2c3d4e5f6`,
-      `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-short`,
-      `openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-a1b2c3d4e5f6`,
+      `.other-file.sqlite.tmp-${String(deadPid)}-a1b2c3d4e5f6`,
+      `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${String(deadPid)}-short`,
+      `openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${String(deadPid)}-a1b2c3d4e5f6`,
     ];
     for (const name of keptNames) {
       fs.writeFileSync(path.join(backupDir, name), "keep-me", { mode: 0o600 });
     }
-    const dirStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-112233445566`;
+    const dirStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${String(deadPid)}-112233445566`;
     fs.mkdirSync(path.join(backupDir, dirStagingName), { mode: 0o700 });
 
     const daemon = await createDaemon({ dbPath });

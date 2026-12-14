@@ -44,10 +44,10 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
     for (let cp = 0x20; cp <= 0x10ffff; cp++) {
       if ((cp >= 0x7f && cp <= 0x9f) || (cp >= 0xd800 && cp <= 0xdfff) || VERSION_DEPENDENT.has(cp)) continue;
       compared++;
-      if (charWidth(cp) !== widths[cp]) wrong.push(`U+${cp.toString(16).toUpperCase()}: core ${widths[cp]}, charWidth ${charWidth(cp)}`);
+      if (charWidth(cp) !== widths[cp]) wrong.push(`U+${cp.toString(16).toUpperCase()}: core ${widths[cp]}, charWidth ${String(charWidth(cp))}`);
     }
     expect(compared, "the sweep covered the whole range, less DEL, C1, surrogates and the four").toBe(0x10ffff - 0x20 + 1 - 0x21 - 0x800 - VERSION_DEPENDENT.size);
-    expect(wrong.slice(0, 20), `${wrong.length} code points differ`).toEqual([]);
+    expect(wrong.slice(0, 20), `${String(wrong.length)} code points differ`).toEqual([]);
   }, 180_000 * MAX_LOAD_SCALE);
 
   it("the code points the bug names: 🚀 and the Transport and Map block (its emoji; U+1F6C6 and U+1F6FF are one cell), ✅ ❌ ⭐ ⚡, the U+1FA70 block, a flag's letters are two cells; marks outside U+0300 are none", async () => {

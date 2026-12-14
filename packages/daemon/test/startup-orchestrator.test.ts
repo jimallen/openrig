@@ -1878,7 +1878,7 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       const started = Date.now();
       const adapter = mockAdapter({
-        checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: `not ready at ${Date.now() - started}ms` })),
+        checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: `not ready at ${String(Date.now() - started)}ms` })),
       });
       let settled = false;
       const pending = createOrchestrator().startNode(makeInput(seed, { adapter, readinessTimeoutMs: timeoutMs }))
@@ -1891,7 +1891,7 @@ describe("StartupOrchestrator", () => {
       expect(await pending).toMatchObject({
         ok: false,
         startupStatus: "failed",
-        errors: [expect.stringContaining(`Readiness timeout after ${timeoutMs / 1000}s`)],
+        errors: [expect.stringContaining(`Readiness timeout after ${String(timeoutMs / 1000)}s`)],
       });
       expect(vi.getTimerCount()).toBe(0);
     });

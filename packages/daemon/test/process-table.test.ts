@@ -78,7 +78,7 @@ describe("workspaces-90r: no test reads the whole table's argument lists through
     for (const file of files.filter((f) => f !== fileURLToPath(import.meta.url))) {
       const text = readFileSync(file, "utf8");
       psCalls += (text.match(/spawnSync\(\s*"ps"/g) ?? []).length;
-      for (const line of defaultBufferTableReads(text)) found.push(`${file.slice(root.length + 1)}:${line}`);
+      for (const line of defaultBufferTableReads(text)) found.push(`${file.slice(root.length + 1)}:${String(line)}`);
     }
     expect(found).toEqual([]);
     // Positive controls: the tree has ps calls to judge, and the scanner flags the very lines this unit replaced.

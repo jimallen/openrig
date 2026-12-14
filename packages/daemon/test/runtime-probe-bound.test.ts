@@ -178,7 +178,7 @@ const fakeProbeBoundMs = (): number => waitBound(800).ms;
  *  the shared cap, so an idle machine keeps 1 s. */
 const overheadMs = (): number => 1_000 * loadScale(hostLoad());
 /** The probe's own wording of a bound, as ProbeTimeoutError writes it. */
-const withinText = (ms: number): string => `${Math.round(ms / 1000)} s`;
+const withinText = (ms: number): string => `${String(Math.round(ms / 1000))} s`;
 
 const starts = (log: string): { arg: string; pids: number[]; pgid: number }[] =>
   fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { arg: string; pids: number[]; pgid: number }) : [];
@@ -193,7 +193,7 @@ async function leftAfterReapBound(s: { pids: number[]; pgid: number }) {
   const reaped = waitBound(REAP_BOUND_MS);
   while (s.pids.some(exists) || psRows().some((r) => r.pgid === s.pgid)) {
     if (reaped.expired()) {
-      throw waitTimedOut(`pids ${s.pids.join(",")} group ${s.pgid} outlived the reap bound`, reaped,
+      throw waitTimedOut(`pids ${s.pids.join(",")} group ${String(s.pgid)} outlived the reap bound`, reaped,
         JSON.stringify(psRows().filter((r) => s.pids.includes(r.pid) || r.pgid === s.pgid)));
     }
     await new Promise((r) => setTimeout(r, 50));
@@ -228,7 +228,7 @@ describe("boundedProbeExec", () => {
     // The bound, plus stopGroup's steps (a moment, TERM, KILL, reap wait; 300 ms each at most).
     expect(ms).toBeLessThan(bound + 4 * 300 + overheadMs());
     const [s] = starts(fake.log);
-    expect(s, `the fake recorded its start within the ${bound} ms bound`).toBeDefined();
+    expect(s, `the fake recorded its start within the ${String(bound)} ms bound`).toBeDefined();
     expect(s!.pids).toHaveLength(2);
     expect(await leftAfterReapBound(s!), `pids ${s!.pids.join(",")} group ${s!.pgid}`).toEqual([]);
   });
@@ -246,7 +246,7 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
     expect(err).toBeInstanceOf(ProbeTimeoutError);
     expect(performance.now() - started).toBeLessThan(bound + 300 + overheadMs());
     const [s] = starts(fake.log);
-    expect(s, `the fake recorded its start within the ${bound} ms bound`).toBeDefined();
+    expect(s, `the fake recorded its start within the ${String(bound)} ms bound`).toBeDefined();
     const [probePid, childPid] = s!.pids;
     // The probe itself is gone (killed, and reaped by the runner's bounded wait); its descendant survives, as on Windows.
     expect(exists(probePid!), `probe ${probePid}`).toBe(false);
@@ -277,10 +277,10 @@ process.stdout.write("holder 4.5.6\\n", () => process.exit(0));
     const { child } = JSON.parse(fs.readFileSync(log, "utf8")) as { child: number };
     const childReaped = waitBound(REAP_BOUND_MS);
     while (exists(child)) {
-      if (childReaped.expired()) throw waitTimedOut(`descendant ${child} outlived the reap bound`, childReaped);
+      if (childReaped.expired()) throw waitTimedOut(`descendant ${String(child)} outlived the reap bound`, childReaped);
       await new Promise((r) => setTimeout(r, 50));
     }
-    expect(exists(child), `descendant ${child}`).toBe(false);
+    expect(exists(child), `descendant ${String(child)}`).toBe(false);
   });
 });
 
@@ -296,7 +296,7 @@ const { spawn } = require("node:child_process");
 const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)", ${JSON.stringify(dir)}], { stdio: ["ignore", "inherit", "inherit"] });
 record(process.pid); record(child.pid);
 require("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ child: child.pid }));
-process.stdout.write("late 1.0.0 " + "x".repeat(${SIZE}) + "\\n", () => process.exit(0));
+process.stdout.write("late 1.0.0 " + "x".repeat(${String(SIZE)}) + "\\n", () => process.exit(0));
 `, { mode: 0o755 });
     const out = await boundedProbeExec(5_000, 300)(`${script} --version`);
     expect(out.length).toBe("late 1.0.0 ".length + SIZE + 1);
@@ -304,10 +304,10 @@ process.stdout.write("late 1.0.0 " + "x".repeat(${SIZE}) + "\\n", () => process.
     const { child } = JSON.parse(fs.readFileSync(log, "utf8")) as { child: number };
     const childReaped = waitBound(REAP_BOUND_MS);
     while (exists(child)) {
-      if (childReaped.expired()) throw waitTimedOut(`descendant ${child} outlived the reap bound`, childReaped);
+      if (childReaped.expired()) throw waitTimedOut(`descendant ${String(child)} outlived the reap bound`, childReaped);
       await new Promise((r) => setTimeout(r, 50));
     }
-    expect(exists(child), `descendant ${child}`).toBe(false);
+    expect(exists(child), `descendant ${String(child)}`).toBe(false);
   });
 
   it("output written in the last instant before the pipes close (a descendant's final line on TERM) is still read", async () => {
@@ -323,7 +323,7 @@ process.stdout.write("tail 2.0.0\\n", () => process.exit(0));
 `, { mode: 0o755 });
     const out = await boundedProbeExec(5_000, 300)(`${script} --version`);
     expect(out.startsWith("tail 2.0.0\n")).toBe(true);
-    expect(out.endsWith("y\n"), `got ${out.length} bytes`).toBe(true);
+    expect(out.endsWith("y\n"), `got ${String(out.length)} bytes`).toBe(true);
   });
 });
 
@@ -461,11 +461,11 @@ process.stdout.write("updater 7.8.9\\n", () => process.exit(0));
     expect(performance.now() - started).toBeLessThan(10_000);
     const { child } = JSON.parse(fs.readFileSync(log, "utf8")) as { child: number };
     await new Promise((r) => setTimeout(r, 500));
-    expect(exists(child), `background descendant ${child}`).toBe(true);
+    expect(exists(child), `background descendant ${String(child)}`).toBe(true);
     expect(signalIfProven(dir, child), "the background descendant, by its recorded identity").toBe(true);
     const childReaped = waitBound(REAP_BOUND_MS);
     while (exists(child)) {
-      if (childReaped.expired()) throw waitTimedOut(`descendant ${child} outlived the reap bound`, childReaped);
+      if (childReaped.expired()) throw waitTimedOut(`descendant ${String(child)} outlived the reap bound`, childReaped);
       await new Promise((r) => setTimeout(r, 50));
     }
     expect(exists(child)).toBe(false);
@@ -501,9 +501,9 @@ describe("RuntimeVerifier with a bounded probe", () => {
     const started = performance.now();
     const result = await verifier(bound).verifyCodex();
     expect(performance.now() - started).toBeLessThan(2 * (bound + 4 * 300) + overheadMs());
-    expect(starts(fake.log).map((s) => s.arg), `the fake recorded its start within the ${bound} ms bound`).toEqual(["--version"]);
+    expect(starts(fake.log).map((s) => s.arg), `the fake recorded its start within the ${String(bound)} ms bound`).toEqual(["--version"]);
     expect(result).toMatchObject({ status: "error", version: null, error: `codex --version did not answer within ${withinText(bound)}; the probe was ended` });
-    for (const s of starts(fake.log)) expect(await leftAfterReapBound(s), `${s.arg}: pids ${s.pids.join(",")} group ${s.pgid}`).toEqual([]);
+    for (const s of starts(fake.log)) expect(await leftAfterReapBound(s), `${s.arg}: pids ${s.pids.join(",")} group ${String(s.pgid)}`).toEqual([]);
     // Persisted like any verification.
     expect(db.prepare("SELECT status FROM runtime_verifications WHERE runtime = 'codex'").get()).toEqual({ status: result.status });
   }, 20_000);
@@ -516,8 +516,8 @@ describe("RuntimeVerifier with a bounded probe", () => {
     const result = await verifier(bound).verifyCodex();
     expect(performance.now() - started).toBeLessThan(bound + 4 * 300 + overheadMs());
     expect(result).toMatchObject({ status: "error", version: null, error: `codex --help did not answer within ${withinText(bound)}; the probe was ended` });
-    expect(starts(fake.log).map((s) => s.arg), `the fake recorded its start within the ${bound} ms bound`).toEqual(["--version", "--help"]);
-    for (const s of starts(fake.log)) expect(await leftAfterReapBound(s), `${s.arg}: pids ${s.pids.join(",")} group ${s.pgid}`).toEqual([]);
+    expect(starts(fake.log).map((s) => s.arg), `the fake recorded its start within the ${String(bound)} ms bound`).toEqual(["--version", "--help"]);
+    for (const s of starts(fake.log)) expect(await leftAfterReapBound(s), `${s.arg}: pids ${s.pids.join(",")} group ${String(s.pgid)}`).toEqual([]);
   }, 20_000);
 
   it("the timeout outcome is error with the probe's own detail, for --version and --help alike", () => {

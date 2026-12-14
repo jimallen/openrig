@@ -370,7 +370,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
     const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: () => Promise.resolve(`❯ [Pasted text #5 +${count} lines]${PIECE_2().split("\n").slice(-3).join("\n")}\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on`),
+      capturePaneContent: () => Promise.resolve(`❯ [Pasted text #5 +${String(count)} lines]${PIECE_2().split("\n").slice(-3).join("\n")}\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on`),
     }));
     return { transport, sendKeys };
   }
@@ -662,7 +662,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     expect(id.suffix).toBeUndefined();
 
     const since = Buffer.byteLength(early, "utf8");
-    const sufRes = await app.request(`/api/sessions/${encodeURIComponent("dev-x@r")}/generation-record?sinceBytes=${since}`);
+    const sufRes = await app.request(`/api/sessions/${encodeURIComponent("dev-x@r")}/generation-record?sinceBytes=${String(since)}`);
     expect(sufRes.status).toBe(200);
     const suf = await sufRes.json() as { generationId: string; suffix: string; truncated: boolean };
     expect(suf.generationId).toBe(id.generationId);
@@ -677,7 +677,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
   const SECRET = ["s", "k-"].join("") + "o9o60fixture" + "Q".repeat(12);
   const userLine = (text: string) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text }] } }) + "\n";
   const suffixOf = async (seat: string, since: number) => {
-    const res = await app.request(`/api/sessions/${encodeURIComponent(seat)}/generation-record?sinceBytes=${since}`);
+    const res = await app.request(`/api/sessions/${encodeURIComponent(seat)}/generation-record?sinceBytes=${String(since)}`);
     expect(res.status).toBe(200);
     return await res.json() as { suffix: string; totalBytes: number; truncated: boolean };
   };

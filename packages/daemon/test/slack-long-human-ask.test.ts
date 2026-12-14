@@ -35,7 +35,7 @@ const unescape = (s: string) => s.replaceAll("&lt;", "<").replaceAll("&gt;", ">"
 const NOTE = "\n\nThe rest of this brief follows in this thread.";
 
 // Paragraphs, Slack control characters and astral characters, over four messages long.
-const paragraph = (n: number) => `Paragraph ${n}: the plan touches <service> & its users 😀 and needs a yes. `.repeat(12);
+const paragraph = (n: number) => `Paragraph ${String(n)}: the plan touches <service> & its users 😀 and needs a yes. `.repeat(12);
 const longBody = `${Array.from({ length: 12 }, (_, i) => paragraph(i + 1)).join("\n\n")}\nAction: approve or hold.`;
 
 interface Post { text: string; blocks: { type: string; text?: { text: string } }[]; thread_ts?: string }
@@ -63,7 +63,7 @@ describe("long human asks (#897)", () => {
     ({ kind: "outbound_decision", decisionId: id, op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: `q-${id}`, ...payload } });
   const recorder = (posts: Post[]): SlackTransport => slackTransportFromFetch((_url, init) => {
     posts.push(parseBody<Post>(init));
-    return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
+    return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` }));
   });
 
   it("posts a brief over one message's limit as numbered thread replies, losing nothing", async () => {
@@ -84,7 +84,7 @@ describe("long human asks (#897)", () => {
     // The options stay on the primary; each reply is numbered.
     expect(posts[0]!.blocks.some((b) => b.type === "actions")).toBe(true);
     expect(posts.slice(1).some((p) => p.blocks.some((b) => b.type === "actions"))).toBe(false);
-    posts.slice(1).forEach((p, i) => expect(p.text).toContain(`Continued (${i + 2} of ${posts.length})`));
+    posts.slice(1).forEach((p, i) => expect(p.text).toContain(`Continued (${String(i + 2)} of ${String(posts.length)})`));
     // Joined back, the parts are the whole brief.
     const bodies = posts.map((p) => unescape(p.blocks[1]!.text!.text));
     expect(bodies[0]!.endsWith(NOTE)).toBe(true);
@@ -109,7 +109,7 @@ describe("long human asks (#897)", () => {
     expect(posts.length).toBeGreaterThan(2);
     // The brief fits, so the primary keeps the usual note.
     expect(unescape(posts[0]!.blocks[1]!.text!.text)).toBe("Approve or hold?\n\nSupplemental detail follows in this thread.");
-    expect(posts[1]!.text).toContain(`Supplemental detail (1 of ${posts.length - 1})`);
+    expect(posts[1]!.text).toContain(`Supplemental detail (1 of ${String(posts.length - 1)})`);
     const pieces = posts.slice(1).map((p) => unescape(p.blocks[1]!.text!.text)).join("");
     expect(pieces).toBe(detail.trimEnd());
   });
@@ -121,7 +121,7 @@ describe("long human asks (#897)", () => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       calls++;
       if (calls === 3) return Promise.reject(new Error("synthetic timeout"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -140,7 +140,7 @@ describe("long human asks (#897)", () => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       calls++;
       if (calls === 3) return Promise.reject(new Error("synthetic 429"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -164,7 +164,7 @@ describe("long human asks (#897)", () => {
   const briefPastMention = async (id: string) => {
     const fitsBesideMention = async (length: number) => {
       const posts: Post[] = [];
-      await subsystemSlackDeliver({ ...stores(`probe-${length}`), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport: recorder(posts), resolveMentionUserId: () => "U0123456789" })(decision(id, { body: "a".repeat(length), summary: nearLimitSummary }));
+      await subsystemSlackDeliver({ ...stores(`probe-${String(length)}`), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport: recorder(posts), resolveMentionUserId: () => "U0123456789" })(decision(id, { body: "a".repeat(length), summary: nearLimitSummary }));
       return posts.length === 1;
     };
     let fits = 0, splits = 6000;
@@ -182,7 +182,7 @@ describe("long human asks (#897)", () => {
     const posted: Post[] = [];
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${posted.length + 1}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(posted.length + 1)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -208,7 +208,7 @@ describe("long human asks (#897)", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       if (++calls === 1) return Promise.reject(new Error("synthetic timeout before the post landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -231,7 +231,7 @@ describe("long human asks (#897)", () => {
     const ask = (body: string) => decision(id, { sourceSession: undefined, body, summary: nearLimitSummary });
     const fitsWithLabel = async (length: number) => {
       const posts: Post[] = [];
-      await subsystemSlackDeliver({ ...stores(`label-probe-${length}`), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport: recorder(posts) })(ask("a".repeat(length)));
+      await subsystemSlackDeliver({ ...stores(`label-probe-${String(length)}`), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport: recorder(posts) })(ask("a".repeat(length)));
       return posts.length === 1;
     };
     let fits = 0, splits = 6000;
@@ -247,7 +247,7 @@ describe("long human asks (#897)", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       if (++calls === 1) return Promise.reject(new Error("synthetic timeout before the post landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -268,7 +268,7 @@ describe("long human asks (#897)", () => {
     let calls = 0;
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${++calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(++calls)}.1` };
       posted.push(msg);
       if (calls === 1) return Promise.reject(new Error("synthetic timeout after the post landed"));
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
@@ -296,7 +296,7 @@ describe("long human asks (#897)", () => {
       scanned.push(channel);
       return Promise.resolve(reply({ ok: true, messages: posted.filter((m) => m.channel === channel) }));
     }
-    const msg: ChannelPost = { ...(JSON.parse(raw) as Post & { channel: string }), ts: `${posted.length + 1}.1` };
+    const msg: ChannelPost = { ...(JSON.parse(raw) as Post & { channel: string }), ts: `${String(posted.length + 1)}.1` };
     posted.push(msg);
     try {
       onPost(posted.length);
@@ -355,7 +355,7 @@ describe("long human asks (#897)", () => {
       // One readable page that says there is more, with no cursor: the scan can't rule the message in or out.
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: [], has_more: true }));
       if (++calls === 1) return Promise.reject(new Error("synthetic timeout; the post may or may not have landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -377,7 +377,7 @@ describe("long human asks (#897)", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       if (++calls === 2) return Promise.reject(new Error("synthetic timeout before the reply landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -398,7 +398,7 @@ describe("long human asks (#897)", () => {
     const deliver = subsystemSlackDeliver({ ...stores("parts"), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport: recorder(posts), onPostedPart });
     expect(await deliver(decision("parts", { body: longBody }))).toEqual({ ok: true });
     expect(posts.length).toBeGreaterThan(2);
-    expect(onPostedPart.mock.calls.map((call) => [call[1], call[2]])).toEqual(posts.slice(1).map((_, i) => [`${i + 2}.1`, "1.1"]));
+    expect(onPostedPart.mock.calls.map((call) => [call[1], call[2]])).toEqual(posts.slice(1).map((_, i) => [`${String(i + 2)}.1`, "1.1"]));
   });
 
   it("reports every message of an ask posted into an existing thread, first message included (#899)", async () => {
@@ -417,14 +417,14 @@ describe("long human asks (#897)", () => {
     const long = subsystemSlackDeliver({ ...stores("threaded-long"), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport: recorder(longPosts), resolveThreadTs: () => "9.9", onPostedPart: longParts });
     expect(await long(decision("threaded-long", { body: longBody }))).toEqual({ ok: true });
     expect(longPosts.length).toBeGreaterThan(2);
-    expect(longParts.mock.calls.map((call) => [call[0].qitemId, call[1], call[2]])).toEqual(longPosts.map((_, i) => ["q-threaded-long", `${i + 1}.1`, "9.9"]));
+    expect(longParts.mock.calls.map((call) => [call[0].qitemId, call[1], call[2]])).toEqual(longPosts.map((_, i) => ["q-threaded-long", `${String(i + 1)}.1`, "9.9"]));
 
     // The first message landed in the thread but its response was lost: the retry finds it there and reports it.
     const landed: Post[] = [];
     let calls = 0;
     const lostResponse: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: landed }));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${++calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(++calls)}.1` };
       landed.push(msg);
       if (calls === 1) return Promise.reject(new Error("synthetic timeout after the post landed"));
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
@@ -449,7 +449,7 @@ describe("long human asks (#897)", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       if (++calls === 2) return Promise.reject(new Error("synthetic timeout before the reply landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${calls}.1` };
+      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });

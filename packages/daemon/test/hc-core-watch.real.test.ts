@@ -161,7 +161,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     watch!.pause();
     const big = "v".repeat(4000);
     for (let batch = 0; batch < 40; batch++) {
-      await Promise.all(Array.from({ length: 50 }, (_, i) => core.client.call("terminal.label", { terminal: "s-w", labels: { churn: `${batch * 50 + i}${big}` } })));
+      await Promise.all(Array.from({ length: 50 }, (_, i) => core.client.call("terminal.label", { terminal: "s-w", labels: { churn: `${String(batch * 50 + i)}${big}` } })));
     }
     await core.client.call("terminal.kill", { terminal: "s-gone" });
     await core.client.call("terminal.rm", { terminal: "s-gone" });

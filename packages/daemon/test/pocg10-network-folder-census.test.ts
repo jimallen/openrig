@@ -77,7 +77,7 @@ describe("domain/network/ bounded context folder census (threat: flat root bind-
       if (/\.tsx?$/.test(file)) references.push(...oldReferences(absolute, text));
       return references.map((path) => `${relative(ROOT, absolute)}: ${path}`);
     });
-    console.log(`network old-path census: tracked=${tracked.length} scanned=${tracked.length} text=${textFiles} binary=${tracked.length - textFiles}`);
+    console.log(`network old-path census: tracked=${String(tracked.length)} scanned=${String(tracked.length)} text=${String(textFiles)} binary=${String(tracked.length - textFiles)}`);
     expect(textFiles).toBeGreaterThan(1000);
     expect(offenders).toEqual([]);
   });

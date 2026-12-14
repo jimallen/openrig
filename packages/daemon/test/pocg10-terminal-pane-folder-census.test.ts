@@ -101,7 +101,7 @@ describe("workspaces-pocg.10.28: terminal pane-* folder census", () => {
       return refs.map((ref) => `${relative(ROOT, absolute)}: ${ref}`);
     });
     console.log(
-      `pocg10-terminal-pane old-path census: tracked=${tracked.length} scanned=${tracked.length} text=${textFiles} binary=${tracked.length - textFiles}`,
+      `pocg10-terminal-pane old-path census: tracked=${String(tracked.length)} scanned=${String(tracked.length)} text=${String(textFiles)} binary=${String(tracked.length - textFiles)}`,
     );
     expect(textFiles).toBeGreaterThan(1000);
     expect(offenders).toEqual([]);

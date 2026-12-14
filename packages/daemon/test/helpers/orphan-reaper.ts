@@ -109,7 +109,7 @@ export function procStartedAtMsOf(pid: number): number | null {
     const before = Date.now();
     const uptime = Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]);
     const after = Date.now();
-    return procStartedAtMs(readFileSync(`/proc/${pid}/stat`, "utf8"), uptime, (before + after) / 2);
+    return procStartedAtMs(readFileSync(`/proc/${String(pid)}/stat`, "utf8"), uptime, (before + after) / 2);
   } catch { return null; }
 }
 
@@ -131,12 +131,12 @@ export function startedWithin(id: ProcessIdentity, fromMs: number, toMs: number)
 /** Pids listening on a TCP port (lsof; present on Linux and macOS). Throws if it cannot be asked: never "none" by default. */
 export function listenerPids(port: number): number[] {
   try {
-    const out = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" });
+    const out = execFileSync("lsof", ["-nP", `-iTCP:${String(port)}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" });
     return out.split("\n").filter((l) => /^\d+$/.test(l.trim())).map(Number);
   } catch (error) {
     const e = error as { status?: number; code?: string };
     if (e.status === 1) return []; // lsof's own "nothing found"
-    throw new Error(`cannot discover the listener on port ${port}: ${e.code ?? `lsof exit ${e.status}`}`, { cause: error });
+    throw new Error(`cannot discover the listener on port ${String(port)}: ${e.code ?? `lsof exit ${e.status}`}`, { cause: error });
   }
 }
 
@@ -320,7 +320,7 @@ exit 0
 export function startToken(pid: number, source: "proc" | "ps"): string {
   if (source === "proc") {
     try {
-      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
       const field = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? "";
       return /^\d+$/.test(field) ? field : "";
     } catch { return ""; }
@@ -333,7 +333,7 @@ export function startToken(pid: number, source: "proc" | "ps"): string {
 function parentOf(pid: number, source: "proc" | "ps"): number | null {
   if (source === "proc") {
     try {
-      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
       const ppid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
       return Number.isInteger(ppid) ? ppid : null;
     } catch { return null; }
@@ -352,7 +352,7 @@ export function ancestorsOf(pid: number, source: "proc" | "ps"): number[] {
   for (let p = pid; p > 1 && chain.length < 64 && !chain.includes(p);) {
     chain.push(p);
     const parent = parentOf(p, source);
-    if (parent === null) throw new Error(`cannot read the parent of pid ${p} (while building the ancestors of pid ${pid}); the watchdog cannot show which processes it must never signal, so it is not armed`);
+    if (parent === null) throw new Error(`cannot read the parent of pid ${String(p)} (while building the ancestors of pid ${String(pid)}); the watchdog cannot show which processes it must never signal, so it is not armed`);
     p = parent;
   }
   return chain;
@@ -376,7 +376,7 @@ export function reapWhenOwnerDies(targets: OrphanReaperTargets): { disarm: () =>
   const owner = targets.ownerPid ?? process.pid;
   const source = targets.startSource ?? (hasProcFs() ? "proc" : "ps");
   const ownerStart = startToken(owner, source);
-  if (ownerStart === "") throw new Error(`cannot read the start time of the owner (pid ${owner}); the watchdog signals nothing that it cannot show started after its owner, so it is not armed`);
+  if (ownerStart === "") throw new Error(`cannot read the start time of the owner (pid ${String(owner)}); the watchdog signals nothing that it cannot show started after its owner, so it is not armed`);
   const args = [
     ...(targets.tmuxSockets ?? []).flatMap((socket) => ["tmux", socket]),
     ...(targets.environ ?? []).flatMap((entry) => ["env", entry]),
@@ -410,7 +410,7 @@ export function reapWhenOwnerDies(targets: OrphanReaperTargets): { disarm: () =>
 /** Linux only: whether process `pid` holds exactly `entry` in its environment (false when it cannot be read). */
 export function hasEnvEntry(pid: number, entry: string): boolean {
   if (!hasProcFs()) throw new Error("hasEnvEntry needs /proc (Linux)");
-  try { return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").includes(entry); } catch { return false; }
+  try { return readFileSync(`/proc/${String(pid)}/environ`, "utf8").split("\0").includes(entry); } catch { return false; }
 }
 
 /**
@@ -549,7 +549,7 @@ const realpathOr = (p: string): string => { try { return realpathSync(p); } catc
  */
 const SHARED_TMUX_DIRS: ReadonlySet<string> = new Set(
   ["/tmp", tmpdir(), process.env["TMUX_TMPDIR"] ?? ""].filter((base) => base !== "")
-    .map((base) => join(realpathOr(base), `tmux-${process.getuid?.() ?? 0}`)),
+    .map((base) => join(realpathOr(base), `tmux-${String(process.getuid?.() ?? 0)}`)),
 );
 
 /**
@@ -572,7 +572,7 @@ export function assertOwnedTmuxSocket(socket: string): void {
  * `<realpath of TMUX_TMPDIR>/tmux-<uid>/default` (pinned against tmux's own `#{socket_path}` in orphan-reaper.test.ts).
  */
 export const ownedDefaultSocket = (tmuxTmpDir: string): string =>
-  join(realpathSync(tmuxTmpDir), `tmux-${process.getuid?.() ?? 0}`, "default");
+  join(realpathSync(tmuxTmpDir), `tmux-${String(process.getuid?.() ?? 0)}`, "default");
 
 type PidAnswer = { pid: number } | { absent: true } | { unknown: string };
 
@@ -581,7 +581,7 @@ function pidAnswer(r: TmuxCallResult, commandTimeoutMs: number): PidAnswer {
   const out = r.stdout.trim();
   if (!r.timedOut && r.code === 0 && /^\d+$/.test(out)) return { pid: Number(out) };
   if (!r.timedOut && r.code !== 0 && NO_SERVER.test(r.stderr)) return { absent: true };
-  return { unknown: r.timedOut ? `no answer within ${commandTimeoutMs} ms` : `exit ${r.code ?? r.signal}: ${(r.stderr || out).split("\n")[0]}` };
+  return { unknown: r.timedOut ? `no answer within ${String(commandTimeoutMs)} ms` : `exit ${r.code ?? r.signal}: ${(r.stderr || out).split("\n")[0]}` };
 }
 
 const pidLookupFailed = (socket: string, last: string) =>
@@ -643,7 +643,7 @@ export interface TmuxStopOptions {
 }
 
 const stillAliveAfterKill = (server: ProcessIdentity, socket: string) =>
-  new Error(`the tmux server (pid ${server.pid}) on ${socket} is still alive after SIGKILL`);
+  new Error(`the tmux server (pid ${String(server.pid)}) on ${socket} is still alive after SIGKILL`);
 const keepsAnswering = (socket: string) =>
   new Error(`a tmux server still answers on ${socket} after it was stopped three times`);
 

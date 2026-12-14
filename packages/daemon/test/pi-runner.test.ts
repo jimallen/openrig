@@ -271,7 +271,7 @@ describe("RunnerCore identity + sidecar", () => {
     core.handlePiLine(blob);
     expect(lines).toHaveLength(1);
     expect(lines[0]!.length).toBeLessThanOrEqual(300);
-    expect(lines[0]).toContain(`${blob.length} chars`);
+    expect(lines[0]).toContain(`${String(blob.length)} chars`);
     expect(lines[0]).toContain("HEADxxx");
     expect(lines[0]).toContain("xxxTAIL");
     core.handlePiLine("x".repeat(240));
@@ -475,13 +475,13 @@ const PI13_TURN_WITH_THINKING = 11; // the one real turn whose content was [thin
  *  1.3.0 fields the 0.87.1 fixture above does not have. */
 const pi13Assistant = (i: number) => {
   const [input, output, cacheRead, reasoning, totalTokens, total, stopReason, durationMs] = PI13_TURNS[i]!;
-  const call = { type: "toolCall", id: `call_fixture_${i}|fc_fixture_${i}`, name: "bash", arguments: { command: "<scrubbed command>", timeout: 20 } };
+  const call = { type: "toolCall", id: `call_fixture_${String(i)}|fc_fixture_${String(i)}`, name: "bash", arguments: { command: "<scrubbed command>", timeout: 20 } };
   const content = stopReason === "stop" ? [{ type: "text", text: "<scrubbed reply>" }]
     : i === PI13_TURN_WITH_THINKING ? [{ type: "thinking", thinking: "<scrubbed>", thinkingSignature: "<scrubbed>" }, call] : [call];
   return {
     role: "assistant", content, api: "openai-codex-responses", provider: "openai-codex", model: "gpt-6-luna",
     usage: { input, output, cacheRead, cacheWrite: 0, reasoning, totalTokens, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total } },
-    stopReason, timestamp: 1792768673142 + i * 3000, responseId: `resp_fixture_${i}`,
+    stopReason, timestamp: 1792768673142 + i * 3000, responseId: `resp_fixture_${String(i)}`,
     rawStopReason: "completed", durationMs, thinkingLevel: "medium",
   };
 };
@@ -500,7 +500,7 @@ const PI13_ENTRIES: Record<string, unknown>[] = (() => {
   PI13_TURNS.forEach((turn, i) => {
     add(pi13Assistant(i));
     if (turn[6] === "toolUse") {
-      add({ role: "toolResult", toolCallId: `call_fixture_${i}|fc_fixture_${i}`, toolName: "bash",
+      add({ role: "toolResult", toolCallId: `call_fixture_${String(i)}|fc_fixture_${String(i)}`, toolName: "bash",
         content: [{ type: "text", text: "<scrubbed output>" }], isError: false, durationMs: 477, timestamp: 1792768676103 + i * 3000 });
     }
   });
@@ -684,7 +684,7 @@ describe("Pi 1.3.0 RPC stdout transcript through RunnerCore (one tool turn, one 
       + "[pi-runner] unhandled event type=<unnamed>\n");
     expect(r.activity).toEqual([]);
     // The marker is bounded: 40 distinct types print at most 16 lines.
-    const many = run(Array.from({ length: 40 }, (_, i) => ({ type: `novel_${i}` })));
+    const many = run(Array.from({ length: 40 }, (_, i) => ({ type: `novel_${String(i)}` })));
     expect(many.pane.split("\n").filter(Boolean)).toHaveLength(16);
   });
 });

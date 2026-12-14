@@ -234,14 +234,14 @@ export function waitGiveUps(files: Record<string, string>, given?: { program: ts
     const record = (site: ts.Node, error: ts.Expression | undefined, scaled: boolean): void => {
       const kind = error && ts.isCallExpression(error) && ts.isIdentifier(error.expression) && error.expression.text === "waitTimedOut"
         ? (scaled ? "evidenced" : "unscaled") : error && ts.isIdentifier(error) ? "rethrow" : "bare";
-      out.push({ at: `${file}:${src.getLineAndCharacterOfPosition(site.getStart(src)).line + 1}`, kind });
+      out.push({ at: `${file}:${String(src.getLineAndCharacterOfPosition(site.getStart(src)).line + 1)}`, kind });
     };
     const visit = (n: ts.Node): void => {
       const condition = isLoop(n) ? loopCondition(n) : undefined;   // `for (;;)` has none
       if (isLoop(n) && condition && readsClock(condition)) {
         const after = sibling(n, 1);
         if (!(after && ts.isThrowStatement(after))) {
-          out.push({ at: `${file}:${src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1}`, kind: "fallthrough" });
+          out.push({ at: `${file}:${String(src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1)}`, kind: "fallthrough" });
         }
       }
       if (ts.isThrowStatement(n)) {
@@ -383,7 +383,7 @@ export function swallowedWaits(files: Record<string, string>, given?: { program:
     if (!src) throw new Error(`not in the program: ${fileName}`);
     const file = relative(root, fileName);
     const out: string[] = [];
-    const site = (n: ts.Node): string => `${file}:${src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1}`;
+    const site = (n: ts.Node): string => `${file}:${String(src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1)}`;
     const visit = (n: ts.Node): void => {
       if (isWait(n)) waitCalls++;
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "catch"
@@ -554,7 +554,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     ["stub-runner-compaction-e2e (\"file not produced within\")", "async function w() { const deadline = Date.now() + timeoutMs;\n  while (true) {\n    if (existsSync(p)) return;\n    if (Date.now() > deadline) throw new Error(`file not produced within ${timeoutMs}ms: ${p}`);\n    await new Promise((r) => setTimeout(r, 25));\n  }\n}", 4],
     ["claude-interactive-isolation (throw Error without new)", "async function until(f:()=>boolean){for(let i=0;i<240;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('private pane did not produce receipt');}", 1],
   ])("the census catches a wait the textual census missed: %s", (_name, source, line) => {
-    expect(waitGiveUps({ "site.ts": source })).toEqual([{ at: `site.ts:${line}`, kind: "bare" }]);
+    expect(waitGiveUps({ "site.ts": source })).toEqual([{ at: `site.ts:${String(line)}`, kind: "bare" }]);
   });
 
   // workspaces-3u9: verify-qa's attempt-3 repro (o9o174-part3-attempt3-e100c037/fake-wait-bound-repro.ts), byte for byte below its

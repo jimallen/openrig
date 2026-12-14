@@ -14,7 +14,7 @@ import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
-const SECRET = `sv-${process.pid}-needle`;
+const SECRET = `sv-${String(process.pid)}-needle`;
 
 describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
   const core = new PrivateCore("hcl");
@@ -106,7 +106,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
   it("reaches a terminal by an address with a letter in it (the 20th terminal of a core is t1b, in base 30)", async () => {
     // Taken as decimal only, `t1b` was read as a seat's name: isPaneDead said "dead" for a live terminal, nothing was signalled
     // and a cutover respawned over a retiree it never stopped. 25 fillers push the seat past t19.
-    for (let i = 0; i < 25; i++) await core.client.call("terminal.run", { argv: ["sleep", "300"], name: `filler-${i}`, no_parent: true, no_notify: true, outlive_parent: true });
+    for (let i = 0; i < 25; i++) await core.client.call("terminal.run", { argv: ["sleep", "300"], name: `filler-${String(i)}`, no_parent: true, no_notify: true, outlive_parent: true });
     await host.createSession("late@rig", core.root);
     const live = await get("late@rig");
     expect(live.address, "the seat's address has a letter in it").toMatch(/^t[0-9]*[b-z][0-9a-z]*$/);
@@ -286,7 +286,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
   // different seat: this pins that they follow.
   describe("a respawn that names no env keeps the seat's own (OF-200)", () => {
     const CODEX_HOME = "/seat/codex-home";
-    const SEAT_ENV = { OPENRIG_NODE_ID: "node-of200", OPENRIG_SESSION_NAME: "env@rig", OPENRIG_RUNTIME: "codex", CODEX_HOME, OF200_ONLY_IN_SEAT_ENV: `own-${process.pid}` };
+    const SEAT_ENV = { OPENRIG_NODE_ID: "node-of200", OPENRIG_SESSION_NAME: "env@rig", OPENRIG_RUNTIME: "codex", CODEX_HOME, OF200_ONLY_IN_SEAT_ENV: `own-${String(process.pid)}` };
     const seen = async (out: string) => { await until(() => { try { return readFileSync(out, "utf8"); } catch { return ""; } }, (t) => t.includes("OPENRIG_NODE_ID="), "the respawned program's env"); return readFileSync(out, "utf8"); };
 
     it("from the record the host that made the terminal kept: every name the seat was created with", async () => {
@@ -314,7 +314,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
     // OF-200 review F3, measured on a real Codex on Sparky at 34bae43a (kit of200cx, case env-names): after a daemon restart the in-place restart's new Codex had
     // no OPENRIG_ACTIVITY_HOOK_TOKEN, so the seat's activity reports to the daemon would no longer authenticate. The daemon rebuilds what the labels cannot hold.
     it("after a daemon restart, from the labels plus what the daemon rebuilds: the activity-hook token and the shim PATH are back, and the labels' identity wins over the daemon's", async () => {
-      const TOKEN = `tok-of200-${process.pid}`;
+      const TOKEN = `tok-of200-${String(process.pid)}`;
       const OPENRIG_HOME = join(core.root, "orhome");
       const launches = new SeatLaunchRecords();
       launches.rebuildFrom((identity) => seatRestartEnv(identity, { sessionEnv: { PATH: process.env["PATH"], OPENRIG_HOME, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, CODEX_HOME: "/the/shared/home" }, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined }));

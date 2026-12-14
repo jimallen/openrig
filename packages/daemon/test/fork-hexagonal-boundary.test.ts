@@ -112,7 +112,7 @@ describe("guarded file Node adapter boundary", () => {
 
 describe("hexagonal boundary census: the scan", () => {
   it("positive control: the scan saw the whole domain tree, nested folders included", () => {
-    console.log(`[OF-223] scanned ${scan.files.length} domain files; ${scan.violations.length} violations (${scan.statements} import statements); baseline ${baseline.length} lines (${baseline.filter((e) => e.origin === "upstream").length} upstream, ${baseline.filter((e) => e.origin === "fork").length} fork)`);
+    console.log(`[OF-223] scanned ${String(scan.files.length)} domain files; ${String(scan.violations.length)} violations (${String(scan.statements)} import statements); baseline ${String(baseline.length)} lines (${String(baseline.filter((e) => e.origin === "upstream").length)} upstream, ${String(baseline.filter((e) => e.origin === "fork").length)} fork)`);
     expect(scan.files.length).toBeGreaterThan(500);
     expect(scan.files).toContain("src/domain/event-bus.ts");
     expect(scan.files.some((f) => f.startsWith("src/domain/gateway/"))).toBe(true);
@@ -252,7 +252,7 @@ describe("the parser: every import form, and nothing that only mentions a module
   it("reports a dynamic import or require it cannot resolve, instead of dropping it", () => {
     const result = scanImports("src/domain/x.ts", `const m = await import(path);\nconst n = require(name);`);
     expect(result.edges).toEqual([]);
-    expect(result.unresolved.map((u) => `${u.form}@${u.line}`)).toEqual(["dynamic-import@1", "require@2"]);
+    expect(result.unresolved.map((u) => `${u.form}@${String(u.line)}`)).toEqual(["dynamic-import@1", "require@2"]);
   });
 });
 

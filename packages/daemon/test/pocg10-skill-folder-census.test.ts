@@ -92,7 +92,7 @@ describe("domain/skill/ bounded context folder census (threat: flat root skill-*
       }
       return references.map((path) => `${relative(ROOT, absolute)}: ${path}`);
     });
-    console.log(`skill old-path census: tracked=${tracked.length} scanned=${tracked.length} text=${textFiles} astParsed=${astParsed} binary=${tracked.length - textFiles}`);
+    console.log(`skill old-path census: tracked=${String(tracked.length)} scanned=${String(tracked.length)} text=${String(textFiles)} astParsed=${String(astParsed)} binary=${String(tracked.length - textFiles)}`);
     expect(textFiles).toBeGreaterThan(1000);
     expect(offenders).toEqual([]);
   }, 20_000 * MAX_LOAD_SCALE);

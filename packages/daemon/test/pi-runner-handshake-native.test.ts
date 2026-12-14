@@ -107,7 +107,7 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
     fs.writeFileSync(path.join(bin, "pi"), `#!${process.execPath}\nconst fs=require('node:fs');
 fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
 require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
-const cmd=JSON.parse(line); if(cmd.type==='get_state') console.log(JSON.stringify({type:'response',id:cmd.id,success:${success},
+const cmd=JSON.parse(line); if(cmd.type==='get_state') console.log(JSON.stringify({type:'response',id:cmd.id,success:${String(success)},
 ${success ? `data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}` : `error:'cannot load saved session'`}}));
 if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error('AFTER_RUNNING_WARNING'); }
 });\n`, { mode: 0o700 });

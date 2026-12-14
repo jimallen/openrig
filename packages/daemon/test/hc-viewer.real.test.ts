@@ -50,7 +50,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     const log = { events: [] as string[], sizes: [] as ViewSize[], bytes: [] as Buffer[], ends: [] as ViewEnd[], paints: 0 };
     const handlers: ViewHandlers = {
       onPaint: () => { log.paints++; log.events.push("paint"); },
-      onSize: (size) => { log.sizes.push(size); log.events.push(`size ${size.cols}x${size.rows}`); },
+      onSize: (size) => { log.sizes.push(size); log.events.push(`size ${String(size.cols)}x${String(size.rows)}`); },
       onData: (bytes) => { log.bytes.push(bytes); },
       onEnd: (end) => { log.ends.push(end); },
     };

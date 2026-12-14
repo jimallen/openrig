@@ -757,7 +757,7 @@ describe("RestoreOrchestrator", () => {
     ];
 
     for (const [index, testCase] of cases.entries()) {
-      const rig = rigRepo.createRig(`resume-invalidation-${index}`);
+      const rig = rigRepo.createRig(`resume-invalidation-${String(index)}`);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: testCase.runtime, cwd: WORK_DIR });
       const sessionName = `r${String(index + 1).padStart(2, "0")}-resume`;
       sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
@@ -1090,8 +1090,8 @@ describe("RestoreOrchestrator", () => {
   function seedRunningSeats(rigName: string, count: number): string {
     const rig = rigRepo.createRig(rigName);
     for (let i = 0; i < count; i++) {
-      const node = rigRepo.addNode(rig.id, mintLogicalId(`w${i}`), { role: "worker", runtime: "claude-code" });
-      const session = sessionRegistry.registerSession(node.id, mintSessionName(`dev-w${i}@${rigName}`));
+      const node = rigRepo.addNode(rig.id, mintLogicalId(`w${String(i)}`), { role: "worker", runtime: "claude-code" });
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(`dev-w${String(i)}@${rigName}`));
       forceSessionStatus(sessionRegistry, session.id, "running");
     }
     return snapshotCapture.captureSnapshot(rig.id, "manual").id;
@@ -5509,7 +5509,7 @@ describe("RestoreOrchestrator", () => {
     }) {
       // Use canonical names so adding cases cannot overflow the legacy
       // two-digit rig-name range.
-      const rigName = opts.rigName ?? `r${nextSeed++}`;
+      const rigName = opts.rigName ?? `r${String(nextSeed++)}`;
       const logicalId = opts.logicalId ?? "worker";
       const runtime = opts.runtime ?? "claude-code";
       const rig = rigRepo.createRig(rigName);

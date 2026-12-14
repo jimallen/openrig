@@ -126,7 +126,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await until(() => state("w45sep"), (s) => s === "working", "the run to open");
     const separators = [...Array(0x20).keys(), 0x7f];
     for (const sep of separators) {
-      await send("w45sep", `sep-${sep} ${ESC}${String.fromCharCode(sep)}]7501;state=blocked:app=f${ESC}\\ after`);
+      await send("w45sep", `sep-${String(sep)} ${ESC}${String.fromCharCode(sep)}]7501;state=blocked:app=f${ESC}\\ after`);
       const seen = await observe("w45sep", 120);
       expect(seen.has("blocked"), `separator 0x${sep.toString(16)}`).toBe(false);
     }

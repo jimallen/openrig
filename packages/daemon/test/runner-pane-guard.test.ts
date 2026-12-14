@@ -22,7 +22,7 @@ function introducersOpened(output: string): string[] {
     if (c === 0x1b) { state = "escape"; continue; }                               // ESC restarts from any state
     if (state === "ground") {
       if (c === 0x9b) state = "csi";
-      else if ([0x9d, 0x90, 0x98, 0x9e, 0x9f].includes(c)) found.push(`C1 U+${c.toString(16)} at ${i}`);
+      else if ([0x9d, 0x90, 0x98, 0x9e, 0x9f].includes(c)) found.push(`C1 U+${c.toString(16)} at ${String(i)}`);
       continue;
     }
     if (c < 0x20) continue;                                                       // C0 executes, state unchanged
@@ -30,7 +30,7 @@ function introducersOpened(output: string): string[] {
     if (state === "escape") {
       if (c >= 0x20 && c <= 0x2f) state = "escInter";
       else if (ch === "[") state = "csi";
-      else if ("]PX^_".includes(ch)) { found.push(`ESC ${ch} at ${i}`); state = "ground"; }
+      else if ("]PX^_".includes(ch)) { found.push(`ESC ${ch} at ${String(i)}`); state = "ground"; }
       else state = "ground";
     } else if (state === "escInter") {
       if (c >= 0x30 && c <= 0x7e) state = "ground";
@@ -124,7 +124,7 @@ describe("createPaneFilter: writes that split a form", () => {
     for (const form of [`${ESC}[1G`, `${ESC}[31;1m`, `${ESC}[0J`]) {
       for (let cut = 1; cut < form.length; cut++) {
         const f = createPaneFilter();
-        expect(f(`x${form.slice(0, cut)}`) + f(`${form.slice(cut)}y`), `${JSON.stringify(form)} cut ${cut}`).toBe(`x${form}y`);
+        expect(f(`x${form.slice(0, cut)}`) + f(`${form.slice(cut)}y`), `${JSON.stringify(form)} cut ${String(cut)}`).toBe(`x${form}y`);
       }
     }
   });
@@ -178,11 +178,11 @@ describe("fuzz: whatever bytes go in, no introducer comes out, however the write
       const f = createPaneFilter();
       const out = randomSplits(input, next).map((chunk) => f(chunk)).join("") + f("");
       const opened = introducersOpened(out);
-      if (opened.length > 0 || /[\u0080-\u009f]/.test(out)) throw new Error(`case ${n}: ${JSON.stringify(input)} -> ${JSON.stringify(out)}: ${opened.join(", ")}`);
+      if (opened.length > 0 || /[\u0080-\u009f]/.test(out)) throw new Error(`case ${String(n)}: ${JSON.stringify(input)} -> ${JSON.stringify(out)}: ${opened.join(", ")}`);
       // every ESC left is the start of an allowed CSI form, whole
       const escRe = new RegExp(ESC, "g");
       const csiRe = new RegExp(`^${ESC}\\[(?:[0-9;]{0,12}[ABCDGHJKm])`);
-      for (const m of out.matchAll(escRe)) expect(csiRe.test(out.slice(m.index)), `case ${n} ESC at ${m.index}`).toBe(true);
+      for (const m of out.matchAll(escRe)) expect(csiRe.test(out.slice(m.index)), `case ${String(n)} ESC at ${String(m.index)}`).toBe(true);
     }
     expect(rawFlagged, "positive control: the generator makes many inputs a terminal would read as an introducer").toBeGreaterThan(500);
   });

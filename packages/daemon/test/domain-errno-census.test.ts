@@ -247,7 +247,7 @@ function errnoReads(sources: readonly SourceText[]): ErrnoRead[] {
   return census.reads;
 }
 
-const at = (text: string) => errnoReads([{ path: "fixture.ts", text }]).map((r) => `${r.line}:${r.kind}`);
+const at = (text: string) => errnoReads([{ path: "fixture.ts", text }]).map((r) => `${String(r.line)}:${r.kind}`);
 const inCatch = (body: string) => `function f() {\n  try { g(); } catch (e) { ${body} }\n}`;
 
 describe("the domain errno census counts real reads (fixtures)", () => {
@@ -389,14 +389,14 @@ describe("the domain errno census over the live tree", () => {
     expect(domain.length).toBeGreaterThan(0);
     const reads = errnoReads(domain);
     const files = new Set(reads.map((r) => r.path)).size;
-    const lines = new Set(reads.map((r) => `${r.path}:${r.line}`)).size;
-    console.log(`[ca02] domain errno census: ${lines} lines (${reads.length} reads) in ${files} of ${domain.length} domain files\n`
-      + reads.map((r) => `  ${r.path}:${r.line} ${r.kind} ${r.text}`).join("\n"));
+    const lines = new Set(reads.map((r) => `${r.path}:${String(r.line)}`)).size;
+    console.log(`[ca02] domain errno census: ${String(lines)} lines (${String(reads.length)} reads) in ${String(files)} of ${String(domain.length)} domain files\n`
+      + reads.map((r) => `  ${r.path}:${String(r.line)} ${r.kind} ${r.text}`).join("\n"));
     expect(reads.every((r) => r.path.startsWith("domain/"))).toBe(true);
   });
 
   it("the domain holds 0 errno reads: a platform error code is mapped by an adapter, never read in the domain", () => {
     const reads = errnoReads(tree("domain"));
-    expect(reads.map((r) => `${r.path}:${r.line} ${r.kind} ${r.text}`)).toEqual([]);
+    expect(reads.map((r) => `${r.path}:${String(r.line)} ${r.kind} ${r.text}`)).toEqual([]);
   });
 });

@@ -103,7 +103,7 @@ export function armFixtureDirGuard(dir: string, options: FixtureDirGuardOptions 
   const source = hasProcFs() ? "proc" : "ps";
   const owner = options.ownerPid ?? process.pid;
   const ownerToken = startToken(owner, source);
-  if (ownerToken === "") throw new Error(`fixture guard: cannot read the start of the owner (pid ${owner}), so it is not armed`);
+  if (ownerToken === "") throw new Error(`fixture guard: cannot read the start of the owner (pid ${String(owner)}), so it is not armed`);
   const protectedPids = [...new Set([...ancestorsOf(owner, source), ...ancestorsOf(process.pid, source)])];
   const env: NodeJS.ProcessEnv = {
     ...process.env,

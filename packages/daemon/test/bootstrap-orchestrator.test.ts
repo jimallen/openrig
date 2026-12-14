@@ -290,7 +290,7 @@ describe("BootstrapOrchestrator", () => {
     vi.stubEnv("OPENRIG_LAUNCH_NON_INTERRUPTIVE", machine);
     const instantiate = vi.fn(() => Promise.resolve({ ok: true as const, result: { rigId: "choice-rig", specName: "choice", specVersion: "0.2", nodes: [] } }));
     const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
-    const yaml = `version: "0.2"\nname: choice\n${declared === undefined ? "" : `non_interruptive: ${declared}\n`}pods: [{id: dev, label: Dev, members: [{id: shell, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}], edges: []}]\nedges: []\n`;
+    const yaml = `version: "0.2"\nname: choice\n${declared === undefined ? "" : `non_interruptive: ${String(declared)}\n`}pods: [{id: dev, label: Dev, members: [{id: shell, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}], edges: []}]\nedges: []\n`;
     const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(yaml), nonInterruptive: request });
     expect(result.status, JSON.stringify(result)).toBe("completed");
     expect(instantiate).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ nonInterruptive: expected }));

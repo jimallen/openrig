@@ -82,7 +82,7 @@ describe("startup prompt submission", () => {
         return Promise.resolve(screen.split("\n").slice(-(scrollback + 24)).join("\n"));
       }),
     };
-    const role = Array.from({ length: 100 }, (_, i) => `Startup instruction ${i}: read the assigned project source.`).join("\n");
+    const role = Array.from({ length: 100 }, (_, i) => `Startup instruction ${String(i)}: read the assigned project source.`).join("\n");
     const readFile = vi.fn<(path: string) => string>(() => role);
     const sleep = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve());
     const nativeAdapter = new ClaudeCodeAdapter({ tmux: stubOf<TmuxAdapter>(tmux), sleep,
@@ -510,7 +510,7 @@ describe("startup prompt submission", () => {
   const pasteHint = "  paste again to expand                                     ◐ medium · /effort";
   const composerCrop = (body: string) => `❯\u00a0${body}\n${"─".repeat(80)}\n${pasteHint}\n`;
   const newlines = (text: string) => text.split("\n").length - 1;
-  const ownPaste = (sent: string) => composerCrop(`[Pasted text #1 +${newlines(sent)} lines]`);
+  const ownPaste = (sent: string) => composerCrop(`[Pasted text #1 +${String(newlines(sent))} lines]`);
   const sentPrompt = (f: ReturnType<typeof fixture>) => f.tmux.sendText.mock.calls[0]![1];
   for (const identity of [false, true]) {
     const path = identity ? "identity" : "challenge-only";
@@ -542,8 +542,8 @@ describe("startup prompt submission", () => {
   // composer clears a moment later, because a person may have cleared it (review-r2's constructed controls).
   const foreignFirstLooks: [string, (sent: string) => string][] = [
     ["a person's draft", () => composerCrop("a person's draft")],
-    ["a collapsed paste of another length", sent => composerCrop(`[Pasted text #1 +${newlines(sent) + 1} lines]`)],
-    ["our paste inside a person's draft", sent => composerCrop(`a person's draft [Pasted text #1 +${newlines(sent)} lines]`)],
+    ["a collapsed paste of another length", sent => composerCrop(`[Pasted text #1 +${String(newlines(sent) + 1)} lines]`)],
+    ["our paste inside a person's draft", sent => composerCrop(`a person's draft [Pasted text #1 +${String(newlines(sent))} lines]`)],
   ];
   it.each(foreignFirstLooks)("keeps %s unverified with no second look, even if the composer then clears", async (_name, firstLook) => {
     const f = fixture(0, "claude-code", true);
@@ -555,7 +555,7 @@ describe("startup prompt submission", () => {
   });
   // Our collapsed paste is looked at again, 200 ms apart, at most this many times per send.
   const SETTLE_LOOKS = 25;
-  const labelBytes = (sent: string) => ({ bytes: `[Pastedtext#1+${newlines(sent)}lines]`.length });
+  const labelBytes = (sent: string) => ({ bytes: `[Pastedtext#1+${String(newlines(sent))}lines]`.length });
   it("keeps our collapsed paste unverified if it never clears, with both ends of the wait in the diagnostic", async () => {
     const f = fixture(0, "claude-code", true);
     f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve().then(() => ownPaste(sentPrompt(f))));

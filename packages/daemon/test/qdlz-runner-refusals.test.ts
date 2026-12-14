@@ -53,7 +53,7 @@ for (const runner of ["stub", "pi"] as const) {
       const inheritedPath = process.env["PATH"];
       if (inheritedPath === undefined) throw new Error("test requires PATH to start the runner");
       const child = spawn(process.execPath, ["--import", "tsx", "--import", preload, entry, ...args], {
-        cwd: resolve(here, ".."), env: { PATH: bin + delimiter + inheritedPath, HOME: home, OPENRIG_HOME: join(home, "openrig"), OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-token", QDLZ_MARKER: marker, QDLZ_DENY: deny ? "1" : "0", TMPDIR: home, TSX_DISABLE_CACHE: "1" }, stdio: ["pipe", "pipe", "pipe"],
+        cwd: resolve(here, ".."), env: { PATH: bin + delimiter + inheritedPath, HOME: home, OPENRIG_HOME: join(home, "openrig"), OPENRIG_URL: `http://127.0.0.1:${String(address.port)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-token", QDLZ_MARKER: marker, QDLZ_DENY: deny ? "1" : "0", TMPDIR: home, TSX_DISABLE_CACHE: "1" }, stdio: ["pipe", "pipe", "pipe"],
       });
       children.push(child);
       child.stdout?.on("data", (chunk: Buffer) => { output += chunk.toString(); });

@@ -41,7 +41,7 @@ const tempDir = () => {
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 };
-const identity = (pid: number) => { const id = identityOf(pid); if (id === null) throw new Error(`no identity for pid ${pid}`); return id; };
+const identity = (pid: number) => { const id = identityOf(pid); if (id === null) throw new Error(`no identity for pid ${String(pid)}`); return id; };
 function tmuxFixture() {
   const dir = tempDir(), socket = path.join(dir, "tmux");
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, TMPDIR: dir };
@@ -94,7 +94,7 @@ describe("recorded process identity", () => {
 
   // OF-219: the start time a window test uses. These rows restate the /proc recipe on their own numbers.
   it("procStartedAtMs: field 22 of /proc/<pid>/stat in 1/100 s of uptime, counted after the LAST ')' of a command name that holds spaces and parentheses", () => {
-    const stat = (comm: string, ticks: number) => `4242 (${comm}) S 1 4242 4242 0 -1 4194304 100 0 0 0 1 2 0 0 20 0 1 0 ${ticks} 1000000 100 18446744073709551615`;
+    const stat = (comm: string, ticks: number) => `4242 (${comm}) S 1 4242 4242 0 -1 4194304 100 0 0 0 1 2 0 0 20 0 1 0 ${String(ticks)} 1000000 100 18446744073709551615`;
     // uptime 1000.5 s, started at tick 99050 (990.5 s): 10 s ago.
     expect(procStartedAtMs(stat("sleep", 99050), 1000.5, 1_700_000_000_000)).toBe(1_700_000_000_000 - 10_000);
     expect(procStartedAtMs(stat("a b) (c d", 99050), 1000.5, 1_700_000_000_000), "a command name with spaces and a ')' in it").toBe(1_700_000_000_000 - 10_000);
@@ -137,7 +137,7 @@ describe("owned tmux sockets", () => {
 
   it("refuse a -L name, a relative path and tmux's shared per-user directory before any tmux command", async () => {
     const { env, log } = fakeTmuxEnv();
-    const shared = path.join(fs.realpathSync("/tmp"), `tmux-${process.getuid?.() ?? 0}`, "default");
+    const shared = path.join(fs.realpathSync("/tmp"), `tmux-${String(process.getuid?.() ?? 0)}`, "default");
     for (const socket of ["openrig-of172-name", "relative/tmux.sock"]) {
       await expect(stopOwnedTmuxServer(socket, env), socket).rejects.toThrow(/not an absolute -S path/);
       expect(() => stopOwnedTmuxServerSync(socket, env), socket).toThrow(/not an absolute -S path/);
@@ -221,7 +221,7 @@ describe("reapWhenOwnerDies", () => {
   }, 60_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!hasProcFs())("Linux: stops processes carrying the listed environment entry, and only those", async () => {
-    const entry = `A6_REAPER_FIXTURE=${process.pid}-${Date.now()}-${++counter}`;
+    const entry = `A6_REAPER_FIXTURE=${String(process.pid)}-${String(Date.now())}-${String(++counter)}`;
     const [name, value] = entry.split("=") as [string, string];
     const owner = longSleeper(), victim = longSleeper({ [name]: value }), lookalike = longSleeper({ [name]: value + "-other" }), bystander = longSleeper();
     const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry] });
@@ -464,7 +464,7 @@ if (a === "daemon" && b === "start") {
   };
   ${mode.tmuxServer ? `const sock = path.join(path.dirname(process.env.OPENRIG_HOME), "tmux.sock");
   const up = setInterval(() => { if (fs.existsSync(sock)) { clearInterval(up); setTimeout(finish, 100); } }, 20);`
-    : `setTimeout(finish, ${mode.zombie ? 700 : mode.listen || mode.foreignListener ? 600 : 0});`}
+    : `setTimeout(finish, ${String(mode.zombie ? 700 : mode.listen || mode.foreignListener ? 600 : 0)});`}
   fs.writeFileSync(${JSON.stringify(pidFile + ".port")}, port);
 }
 ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
@@ -545,7 +545,7 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
     fs.writeFileSync(path.join(shimDir, "ps"), `#!/bin/sh
 out=$('${realPs}' "$@") || exit $?
 case "$*" in
-  *lstart=*) printf '%s\\n' "$(date -d "$out ${secondsEarly} seconds ago" '+%a %b %e %H:%M:%S %Y')" ;;
+  *lstart=*) printf '%s\\n' "$(date -d "$out ${String(secondsEarly)} seconds ago" '+%a %b %e %H:%M:%S %Y')" ;;
   *) printf '%s\\n' "$out" ;;
 esac
 `, { mode: 0o755 });
@@ -782,7 +782,7 @@ function plainSleeper(env: Record<string, string> = {}): number {
   cleanups.push(() => { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } });
   return pid;
 }
-const fixtureEntry = () => `OF274_FIXTURE=${process.pid}-${Date.now()}-${++counter}`;
+const fixtureEntry = () => `OF274_FIXTURE=${String(process.pid)}-${String(Date.now())}-${String(++counter)}`;
 const asEnv = (entry: string): Record<string, string> => ({ [entry.slice(0, entry.indexOf("="))]: entry.slice(entry.indexOf("=") + 1) });
 const pgidOf = (pid: number): number => Number(execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim());
 /** Waits until the watchdog (the group leader `pid`) has ended: its last act is the group kill. */
@@ -894,7 +894,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
   it("the gate refuses pid 1 even when the clock would allow it, and allows an ordinary newer process (the decision, checked without signalling anything)", () => {
     const sleeper = plainSleeper();
     const prefix = WATCHDOG.slice(0, WATCHDOG.indexOf('while kill -0 "$owner"'));   // the definitions: protected, startkey, may_signal
-    const decide = (pid: number, armed = "") => spawnSync("sh", ["-c", `${prefix}\nownerkey=0\nmay_signal ${pid}; echo $?`, "gate", "1", "0", "proc", "32", armed], { encoding: "utf8" }).stdout.trim();
+    const decide = (pid: number, armed = "") => spawnSync("sh", ["-c", `${prefix}\nownerkey=0\nmay_signal ${String(pid)}; echo $?`, "gate", "1", "0", "proc", "32", armed], { encoding: "utf8" }).stdout.trim();
     expect(decide(sleeper), "positive control: ownerkey 0 lets any live process through the clock").toBe("0");
     expect(decide(1), "pid 1 is refused although its start key passes the clock").toBe("1");
     expect(decide(sleeper, String(sleeper)), "a pid in the armed (ancestor) list is refused").toBe("1");
@@ -920,7 +920,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     /** Arms with a `ps` that fails `-o ppid=` for `failPid` only, everything else real; returns what happened. */
     const armWithFailingPpid = (failPid: number, targets: { ownerPid: number; armerPid?: number }) => {
       const dir = tempDir();
-      fs.writeFileSync(path.join(dir, "ps"), `#!/bin/sh\ncase "$*" in *ppid=*"-p ${failPid}") exit 1 ;; esac\nexec ${realPs} "$@"\n`, { mode: 0o755 });
+      fs.writeFileSync(path.join(dir, "ps"), `#!/bin/sh\ncase "$*" in *ppid=*"-p ${String(failPid)}") exit 1 ;; esac\nexec ${realPs} "$@"\n`, { mode: 0o755 });
       const saved = process.env["PATH"];
       process.env["PATH"] = `${dir}:${saved}`;
       try { return reapWhenOwnerDies({ ...targets, environ: [fixtureEntry()], startSource: "ps" }); } finally { process.env["PATH"] = saved; }

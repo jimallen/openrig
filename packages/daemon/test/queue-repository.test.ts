@@ -1199,7 +1199,7 @@ describe("QueueRepository", () => {
   describe("R1 whoami", () => {
     it("caps recent results at 200 even when more are requested", async () => {
       for (let i = 0; i < 201; i++) {
-        await repo.create({ sourceSession: "x@r", destinationSession: "bob@r", body: `item-${i}`, nudge: false });
+        await repo.create({ sourceSession: "x@r", destinationSession: "bob@r", body: `item-${String(i)}`, nudge: false });
       }
       expect(repo.whoami("bob@r", { recentLimit: 250 }).asDestination.recent).toHaveLength(200);
     });

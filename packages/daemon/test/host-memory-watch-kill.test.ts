@@ -446,7 +446,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
 
 describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and phased kill alerts", () => {
   it("parses single-PID ps output strictly and fails closed on ambiguity", () => {
-    const good = ` 4321 1 ${SELF_UID} swiftpm-testing Sun Dec  6 21:00:00 2026\n`;
+    const good = ` 4321 1 ${String(SELF_UID)} swiftpm-testing Sun Dec  6 21:00:00 2026\n`;
     expect(parseSinglePidPsRow(good, 4321).ok).toBe(true);
     expect(parseSinglePidPsRow(good, 9999).ok).toBe(false);
     expect(parseSinglePidPsRow("", 4321).ok).toBe(false);
@@ -470,7 +470,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const reusedSignaler = createNodeVerifiedProcessSignaler({
       executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/swift-test"]])),
       probeAlive: () => "alive",
-      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID} swift-test ${reusedStart}\n`),
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${String(SELF_UID)} swift-test ${reusedStart}\n`),
       sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
     });
     const reusedOut = await reusedSignaler.reverifyAndSignal(target, "SIGTERM", SELF_UID, new Set());
@@ -481,7 +481,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const exeChangedSignaler = createNodeVerifiedProcessSignaler({
       executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/node"]])),
       probeAlive: () => "alive",
-      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID} swift-test ${origStart}\n`),
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${String(SELF_UID)} swift-test ${origStart}\n`),
       sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
     });
     expect(await exeChangedSignaler.isStillSameProcess(target, SELF_UID)).toBe("identity_changed");
@@ -504,7 +504,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const nullTargetSignaler = createNodeVerifiedProcessSignaler({
       executablePathsOf: () => Promise.resolve(new Map()),
       probeAlive: () => "alive",
-      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID} worker ${origStart}\n`),
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${String(SELF_UID)} worker ${origStart}\n`),
       sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
     });
     const nullTarget: KillTargetPid = { ...target, executablePath: null };
@@ -531,7 +531,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       probeAlive: () => "alive",
       readSinglePidPs: () => {
         gracePsReads += 1;
-        return Promise.resolve(`7777 1 ${SELF_UID} swift-test ${origStart}\n`);
+        return Promise.resolve(`7777 1 ${String(SELF_UID)} swift-test ${origStart}\n`);
       },
       sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
     });
@@ -547,7 +547,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const foreignUidSignaler = createNodeVerifiedProcessSignaler({
       executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/swift-test"]])),
       probeAlive: () => "alive",
-      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID + 1} swift-test ${origStart}\n`),
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${String(SELF_UID + 1)} swift-test ${origStart}\n`),
       sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
     });
     expect(await foreignUidSignaler.reverifyAndSignal(target, "SIGTERM", SELF_UID, new Set())).toMatchObject({
@@ -564,7 +564,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const omlxSignaler = createNodeVerifiedProcessSignaler({
       executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/local/bin/omlx-server"]])),
       probeAlive: () => "alive",
-      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID} omlx-server ${origStart}\n`),
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${String(SELF_UID)} omlx-server ${origStart}\n`),
       sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
     });
     expect(await omlxSignaler.reverifyAndSignal(omlxTarget, "SIGTERM", SELF_UID, new Set())).toMatchObject({
@@ -592,7 +592,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const brokenClockSignaler = createNodeVerifiedProcessSignaler({
       executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/swift-test"]])),
       probeAlive: () => "alive",
-      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID} swift-test ${origStart}\n`),
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${String(SELF_UID)} swift-test ${origStart}\n`),
       adjustStartTimes: () => Promise.reject(new Error("proc stat failed")),
       sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
     });
@@ -750,7 +750,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
     const psRaw = [
       "PID PPID UID RSS UCOMM STARTED",
-      `9301 1 ${SELF_UID} 102400 swift-build ${startedOld}`,
+      `9301 1 ${String(SELF_UID)} 102400 swift-build ${startedOld}`,
     ].join("\n");
 
     const makeSvc = (killEnabled: boolean) => new HostMemoryWatchService({
@@ -837,8 +837,8 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
     const psRaw = [
       "PID PPID UID RSS UCOMM STARTED",
-      `8001 1 ${SELF_UID} 4194304 swiftpm-testing ${startedOld}`,
-      `8002 8001 ${SELF_UID} 102400 worker ${startedOld}`,
+      `8001 1 ${String(SELF_UID)} 4194304 swiftpm-testing ${startedOld}`,
+      `8002 8001 ${String(SELF_UID)} 102400 worker ${startedOld}`,
     ].join("\n");
 
     let fakeNow = NOW_MS;
@@ -984,9 +984,9 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
           timeoutMs: 3_000,
         });
         const parsed = parseSinglePidPsRow(raw, pid);
-        if (!parsed.ok) throw new Error(`could not read dummy pid ${pid}: ${parsed.detail}`);
+        if (!parsed.ok) throw new Error(`could not read dummy pid ${String(pid)}: ${parsed.detail}`);
         const adjusted = (await withTrueStartTimes([{ ...parsed.row }]))[0]!;
-        const exe = readlinkSync(`/proc/${pid}/exe`);
+        const exe = readlinkSync(`/proc/${String(pid)}/exe`);
         return {
           pid: adjusted.pid,
           ppid: adjusted.ppid,
@@ -1008,7 +1008,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
         executablePathsOf: (reqPids) => {
           const map: Map<number, string> = new Map();
           for (const p of reqPids) {
-            try { map.set(p, readlinkSync(`/proc/${p}/exe`)); } catch { /* exited */ }
+            try { map.set(p, readlinkSync(`/proc/${String(p)}/exe`)); } catch { /* exited */ }
           }
           return Promise.resolve(map);
         },
@@ -1141,7 +1141,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
     });
     // x7u4-F1: single-PID re-verifier also refuses argv-bearing date-ending lines fail-closed.
     const parsedSingleArgv = parseSinglePidPsRow(
-      `  130     1   ${SELF_UID} cron  ${startedOld} /usr/sbin/cron --token=SECRETTEXT --at ${startedOld}\n`,
+      `  130     1   ${String(SELF_UID)} cron  ${startedOld} /usr/sbin/cron --token=SECRETTEXT --at ${startedOld}\n`,
       130,
     );
     expect(parsedSingleArgv.ok).toBe(false);
@@ -1150,7 +1150,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       executablePathsOf: () => Promise.resolve(new Map([[130, "/usr/bin/swiftpm-testing-helper"]])),
       readSinglePidPs: () => Promise.resolve(`  130     1    -2 swiftpm-testing ${startedOld}\n`),
       probeAlive: () => "alive",
-      sendSignal: (pid, sig) => { sentSignals.push(`${pid}:${sig}`); },
+      sendSignal: (pid, sig) => { sentSignals.push(`${String(pid)}:${sig}`); },
       adjustStartTimes: (items) => Promise.resolve(items),
     });
     const reverify = await signaler.reverifyAndSignal(
@@ -1219,7 +1219,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
         log: (line) => { logs.push(line); },
         signaler: {
           reverifyAndSignal: (target, signal) => {
-            signaled.push(`${target.pid}:${signal}`);
+            signaled.push(`${String(target.pid)}:${signal}`);
             return Promise.resolve({ pid: target.pid, signal, result: "signaled" });
           },
           isStillSameProcess: () => Promise.resolve("exited"),
@@ -1239,7 +1239,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
     const stuPs = [
       "  PID  PPID   UID    RSS UCOMM            STARTED",
       `  130     1    -2   1024 nobody_svc       ${startedOld}`,
-      ` 8001     1  ${SELF_UID} 4194304 swiftpm-testing ${startedOld}`,
+      ` 8001     1  ${String(SELF_UID)} 4194304 swiftpm-testing ${startedOld}`,
     ].join("\n");
     const caseA = await runSweepWithPs(stuPs);
     expect(caseA.out.ran).toBe(true);
@@ -1256,7 +1256,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
     const partialPs = [
       "  PID  PPID   UID    RSS UCOMM            STARTED",
       "corrupted-unparseable-line",
-      ` 8001     1  ${SELF_UID} 4194304 swiftpm-testing ${startedOld}`,
+      ` 8001     1  ${String(SELF_UID)} 4194304 swiftpm-testing ${startedOld}`,
     ].join("\n");
     const caseB = await runSweepWithPs(partialPs);
     expect(caseB.out.ran).toBe(true);

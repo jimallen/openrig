@@ -1285,7 +1285,7 @@ describe("SeatHandoverService", () => {
     const orderedCalls: string[] = [];
     sendText.mockImplementation(() => { orderedCalls.push("send_text"); return Promise.resolve({ ok: true }); });
     sendKeys.mockImplementation(() => { orderedCalls.push("submit"); return Promise.resolve({ ok: true }); });
-    const sleepSpy = (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`);  return Promise.resolve(); };
+    const sleepSpy = (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${String(ms)})`);  return Promise.resolve(); };
     service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),

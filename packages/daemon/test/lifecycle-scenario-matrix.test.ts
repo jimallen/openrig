@@ -942,7 +942,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         ]),
       })).orchestrator;
 
-      const rig = rigRepo.createRig(`r${Math.floor(Math.random() * 90) + 10}`);
+      const rig = rigRepo.createRig(`r${String(Math.floor(Math.random() * 90) + 10)}`);
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: opts.runtime });
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: `${rig.name}-worker` });
       const sess = sessionRegistry.registerSession(node.id, mintSessionName(`${rig.name}-worker`));

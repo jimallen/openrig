@@ -294,8 +294,8 @@ describe("git-worktree-shim", () => {
     it("real git: 'worktree add --det <outside> HEAD' (git reads --det as --detach) is refused, naming the word; nothing is created", async () => {
       const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
       for (const [k, gitDir] of realGits().entries()) {
-        const repo = await repoAt(path.join(tmp, `abbrev-${k}`), gitDir);
-        const outside = path.join(tmp, `abbrev-out-${k}`);
+        const repo = await repoAt(path.join(tmp, `abbrev-${String(k)}`), gitDir);
+        const outside = path.join(tmp, `abbrev-out-${String(k)}`);
         const r = runGit([...NOHOOKS, "worktree", "add", "--det", outside, "HEAD"], [shim, gitDir, "/usr/bin", "/bin"], repo);
         expect(r.status, `${gitDir}: ${r.stderr}`).toBe(128);
         expect(r.stderr, gitDir).toBe("openrig git shim: refusing worktree add with option --det: spell the option in full\n");
@@ -366,8 +366,8 @@ describe("git-worktree-shim", () => {
     it("real git, the repo's path ending in a newline: a relative inside path from its own folder is not refused, and the tree is made there", async () => {
       const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
       for (const [k, gitDir] of realGits().entries()) {
-        const repo = await repoAt(path.join(tmp, `nlcwd-${k}`, "repo\n"), gitDir);
-        const r = runGit([...NOHOOKS, "worktree", "add", "-b", `in-${k}`, ".rig-worktrees/in"], [shim, gitDir, "/usr/bin", "/bin"], repo);
+        const repo = await repoAt(path.join(tmp, `nlcwd-${String(k)}`, "repo\n"), gitDir);
+        const r = runGit([...NOHOOKS, "worktree", "add", "-b", `in-${String(k)}`, ".rig-worktrees/in"], [shim, gitDir, "/usr/bin", "/bin"], repo);
         expect(r.status, `${gitDir}: ${r.stderr}`).toBe(0);
         expect(r.stderr, gitDir).not.toContain("openrig git shim");
         expect(existsSync(path.join(repo, ".rig-worktrees", "in", ".git")), gitDir).toBe(true);
@@ -381,8 +381,8 @@ describe("git-worktree-shim", () => {
       it(`real git: a symlink under .rig-worktrees ${kind} is refused as the path and on the way to it; nothing is created outside`, async () => {
         const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
         for (const [k, gitDir] of realGits().entries()) {
-          const repo = await repoAt(path.join(tmp, `portal-${k}`), gitDir);
-          const out = path.join(tmp, `portal-out-${k}`);
+          const repo = await repoAt(path.join(tmp, `portal-${String(k)}`), gitDir);
+          const out = path.join(tmp, `portal-out-${String(k)}`);
           await fs.mkdir(out);
           await fs.mkdir(path.join(repo, ".rig-worktrees"));
           await make(path.join(repo, ".rig-worktrees", "portal"), out);
@@ -1186,10 +1186,10 @@ describe("git-worktree-shim", () => {
     it("real git: 'git -C - worktree add' where '-' is a directory: '-' is that directory, never OLDPWD, and the outside path is refused under it", async () => {
       const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
       for (const [k, gitDir] of realGits().entries()) {
-        const work = path.join(tmp, `dash-${k}`);
+        const work = path.join(tmp, `dash-${String(k)}`);
         const repo = path.join(work, "-");
         await repoAt(repo, gitDir);
-        const elsewhere = path.join(tmp, `oldpwd-${k}`);
+        const elsewhere = path.join(tmp, `oldpwd-${String(k)}`);
         await fs.mkdir(elsewhere);
         const r = runGit(["-C", "-", "worktree", "add", "-b", "feat", "../../outside-dash"], [shim, gitDir, "/usr/bin", "/bin"], work, { OLDPWD: elsewhere });
         expect(r.status, `${gitDir}: ${r.stderr}`).toBe(128);
@@ -1202,13 +1202,13 @@ describe("git-worktree-shim", () => {
     it("real git: 'git -C <repo whose path ends in a newline> worktree add <outside>': the newline is kept and the path is refused under that repo", async () => {
       const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
       for (const [k, gitDir] of realGits().entries()) {
-        const repo = path.join(tmp, `nl-${k}`, "repo\n");
+        const repo = path.join(tmp, `nl-${String(k)}`, "repo\n");
         await repoAt(repo, gitDir);
         const r = runGit(["-C", repo, "worktree", "add", "-b", "feat", "../outside-nl"], [shim, gitDir, "/usr/bin", "/bin"], tmp);
         expect(r.status, `${gitDir}: ${r.stderr}`).toBe(128);
         const realRepoDir = await fs.realpath(repo);
         expect(r.stderr, gitDir).toBe(`openrig git shim: refusing worktree path ../outside-nl: seat worktrees go in $'${realRepoDir.slice(0, -1)}\\n/.rig-worktrees'/<name>\n`);
-        expect(existsSync(path.join(tmp, `nl-${k}`, "outside-nl")), `${gitDir}: the out-of-place target is not created`).toBe(false);
+        expect(existsSync(path.join(tmp, `nl-${String(k)}`, "outside-nl")), `${gitDir}: the out-of-place target is not created`).toBe(false);
         expect(existsSync(path.join(repo, ".rig-worktrees")), `${gitDir}: nor moved into .rig-worktrees`).toBe(false);
       }
     });
@@ -1296,10 +1296,10 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
   it("real git: a seat's inside add writes the marker in the tree's admin dir, with its session, node and UTC time; the tree stays clean", async () => {
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
-      const repo = await repoAt(path.join(tmp, `own-${k}`), gitDir);
+      const repo = await repoAt(path.join(tmp, `own-${String(k)}`), gitDir);
       const tree = path.join(repo, ".rig-worktrees", "u1-tree");
       const before = Date.now();
-      const r = runGit([...NOHOOKS, "worktree", "add", "-b", `u1-${k}`, tree], [shim, gitDir, "/usr/bin", "/bin"], repo, SEAT);
+      const r = runGit([...NOHOOKS, "worktree", "add", "-b", `u1-${String(k)}`, tree], [shim, gitDir, "/usr/bin", "/bin"], repo, SEAT);
       const after = Date.now();
       expect(r.status, `${gitDir}: ${r.stderr}`).toBe(0);
       expect(r.stderr, gitDir).not.toContain("openrig git shim");
@@ -1323,7 +1323,7 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
   it("real git: 'git worktree remove' (no --force) still removes a marked tree, and the marker goes with it", async () => {
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
-      const repo = await repoAt(path.join(tmp, `rm-${k}`), gitDir);
+      const repo = await repoAt(path.join(tmp, `rm-${String(k)}`), gitDir);
       const tree = path.join(repo, ".rig-worktrees", "gone");
       const pathDirs = [shim, gitDir, "/usr/bin", "/bin"];
       expect(runGit([...NOHOOKS, "worktree", "add", "--detach", tree], pathDirs, repo, SEAT).status).toBe(0);
@@ -1343,7 +1343,7 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     const QA_SEAT = { OPENRIG_SESSION_NAME: "verify-qa@openrig", OPENRIG_NODE_ID: "01M8NX6AYH5V8XB1ZQJ356XVAN" };
     for (const [k, gitDir] of realGits().entries()) {
-      const repo = await repoAt(path.join(tmp, `ro-marker-${k}`), gitDir);
+      const repo = await repoAt(path.join(tmp, `ro-marker-${String(k)}`), gitDir);
       const tree = path.join(repo, ".rig-worktrees", "qa-0aen");
       const pathDirs = [shim, gitDir, "/usr/bin", "/bin"];
       const add = runGit([...NOHOOKS, "worktree", "add", "--detach", tree], pathDirs, repo, QA_SEAT);
@@ -1383,13 +1383,13 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
   it("real git: 'git worktree prune' removes a prunable tree's 0400 openrig-owner marker (workspaces-0aen)", async () => {
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
-      const repo = await repoAt(path.join(tmp, `prune-0400-${k}`), gitDir);
+      const repo = await repoAt(path.join(tmp, `prune-0400-${String(k)}`), gitDir);
       const tree = path.join(repo, ".rig-worktrees", "pruned");
       const pathDirs = [shim, gitDir, "/usr/bin", "/bin"];
       expect(runGit([...NOHOOKS, "worktree", "add", "--detach", tree], pathDirs, repo, SEAT).status).toBe(0);
       const markerPath = path.join(adminDir(gitDir, tree), "openrig-owner");
       expect((await fs.stat(markerPath)).mode & 0o777, `${gitDir}: openrig-owner must be 0400`).toBe(0o400);
-      await fs.rename(tree, path.join(tmp, `moved-pruned-${k}`));
+      await fs.rename(tree, path.join(tmp, `moved-pruned-${String(k)}`));
       const prune = runGit([...NOHOOKS, "worktree", "prune"], pathDirs, repo, SEAT);
       expect(prune.status, `${gitDir}: ${prune.stderr}`).toBe(0);
       expect(await markersUnder(repo), gitDir).toEqual([]);
@@ -1452,7 +1452,7 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
   it("real git: with no seat identity (OPENRIG_SESSION_NAME empty) the tree is made and no marker is written", async () => {
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
-      const repo = await repoAt(path.join(tmp, `anon-${k}`), gitDir);
+      const repo = await repoAt(path.join(tmp, `anon-${String(k)}`), gitDir);
       const tree = path.join(repo, ".rig-worktrees", "anon");
       const r = runGit([...NOHOOKS, "worktree", "add", "--detach", tree], [shim, gitDir, "/usr/bin", "/bin"], repo,
         { OPENRIG_SESSION_NAME: "", OPENRIG_NODE_ID: "node-7f3a" });
@@ -1465,12 +1465,12 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
   it("real git: an identity with a newline in it writes no marker (one key per line, never a forged one) and the add succeeds", async () => {
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
-      const repo = await repoAt(path.join(tmp, `nl-${k}`), gitDir);
+      const repo = await repoAt(path.join(tmp, `nl-${String(k)}`), gitDir);
       for (const [i, env] of [
         { OPENRIG_SESSION_NAME: "a@b\nnode=forged", OPENRIG_NODE_ID: "n" },
         { OPENRIG_SESSION_NAME: "a@b", OPENRIG_NODE_ID: "n\rcreated=forged" },
       ].entries()) {
-        const r = runGit([...NOHOOKS, "worktree", "add", "--detach", path.join(repo, ".rig-worktrees", `nl${i}`)], [shim, gitDir, "/usr/bin", "/bin"], repo, env);
+        const r = runGit([...NOHOOKS, "worktree", "add", "--detach", path.join(repo, ".rig-worktrees", `nl${String(i)}`)], [shim, gitDir, "/usr/bin", "/bin"], repo, env);
         expect(r.status, `${gitDir}: ${r.stderr}`).toBe(0);
       }
       expect(await markersUnder(repo), gitDir).toEqual([]);
@@ -1480,7 +1480,7 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
   it("real git: an add that git refuses keeps git's exit status and output, and writes no marker", async () => {
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
-      const repo = await repoAt(path.join(tmp, `fail-${k}`), gitDir);
+      const repo = await repoAt(path.join(tmp, `fail-${String(k)}`), gitDir);
       const tree = path.join(repo, ".rig-worktrees", "busy");
       await fs.mkdir(tree, { recursive: true });
       await fs.writeFile(path.join(tree, "keep"), "x"); // git refuses a path that exists and is not empty
@@ -1544,9 +1544,9 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
     const top = path.join(tmp, "nw-top");
     await fs.mkdir(top, { recursive: true });
     for (const [i, rel] of ["repo/.git", "worktreesx/t", "worktrees"].entries()) {
-      const gd = path.join(tmp, `nw-${i}`, rel);
+      const gd = path.join(tmp, `nw-${String(i)}`, rel);
       await fs.mkdir(gd, { recursive: true });
-      const r = runGit(["worktree", "add", path.join(top, ".rig-worktrees", `t${i}`)], [shim, await standInGit(), "/usr/bin", "/bin"], top, { ...SEAT, GD: gd });
+      const r = runGit(["worktree", "add", path.join(top, ".rig-worktrees", `t${String(i)}`)], [shim, await standInGit(), "/usr/bin", "/bin"], top, { ...SEAT, GD: gd });
       expect(r.status, rel).toBe(0);
       expect(existsSync(path.join(gd, "openrig-owner")), rel).toBe(false);
     }
@@ -1607,7 +1607,7 @@ describe("worktree add from a linked worktree: <repo> is the main working tree (
 
   async function mainAndLinked(k: number, gitDir: string) {
     const git = path.join(gitDir, "git");
-    const main = path.join(tmp, `g6bt-${k}`);
+    const main = path.join(tmp, `g6bt-${String(k)}`);
     await fs.mkdir(main, { recursive: true });
     expect(spawnSync(git, ["init", "-q", main]).status).toBe(0);
     expect(spawnSync(git, ["-C", main, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
@@ -1657,7 +1657,7 @@ describe("worktree add from a linked worktree: <repo> is the main working tree (
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
       const { main, linked, trees } = await mainAndLinked(k, gitDir);
-      const outside = path.join(tmp, `g6bt-out-${k}`);
+      const outside = path.join(tmp, `g6bt-out-${String(k)}`);
       for (const target of [path.join(linked, ".rig-worktrees", "x"), ".rig-worktrees/y", outside]) {
         const r = runGit([...NOHOOKS, "worktree", "add", "--detach", target], [shim, gitDir, "/usr/bin", "/bin"], linked);
         expect(r.status, `${gitDir} ${target}: ${r.stderr}`).toBe(128);
@@ -1765,15 +1765,15 @@ describe("worktree add from a linked worktree: <repo> is the main working tree (
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
       const git = path.join(gitDir, "git");
-      const src = path.join(tmp, `g6bt-src-${k}`);
+      const src = path.join(tmp, `g6bt-src-${String(k)}`);
       await fs.mkdir(src);
       expect(spawnSync(git, ["init", "-q", src]).status).toBe(0);
       expect(spawnSync(git, ["-C", src, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
-      const bare = path.join(tmp, `g6bt-bare-${k}.git`);
+      const bare = path.join(tmp, `g6bt-bare-${String(k)}.git`);
       expect(spawnSync(git, ["clone", "-q", "--bare", src, bare]).status).toBe(0);
-      const wt = path.join(await fs.realpath(tmp), `g6bt-bare-wt-${k}`);
+      const wt = path.join(await fs.realpath(tmp), `g6bt-bare-wt-${String(k)}`);
       expect(spawnSync(git, [...NOHOOKS, "-C", bare, "worktree", "add", "-q", "--detach", wt]).status).toBe(0);
-      for (const target of [path.join(wt, ".rig-worktrees", "x"), path.join(tmp, `g6bt-bare-out-${k}`)]) {
+      for (const target of [path.join(wt, ".rig-worktrees", "x"), path.join(tmp, `g6bt-bare-out-${String(k)}`)]) {
         const r = runGit([...NOHOOKS, "worktree", "add", "--detach", target], [shim, gitDir, "/usr/bin", "/bin"], wt);
         expect(r.status, `${gitDir} ${target}: ${r.stderr}`).toBe(128);
         expect(r.stderr, `${gitDir} ${target}`).toBe(NO_MAIN(target));

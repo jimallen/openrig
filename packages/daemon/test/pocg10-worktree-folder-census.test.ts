@@ -85,7 +85,7 @@ describe("domain/worktree/ bounded context folder census", () => {
       if (/\.tsx?$/.test(file)) references.push(...oldReferences(absolute, text));
       return references.map((path) => `${relative(ROOT, absolute)}: ${path}`);
     });
-    console.log(`worktree old-path census: tracked=${tracked.length} scanned=${files.length} text=${textFiles} binary=${files.length - textFiles}`);
+    console.log(`worktree old-path census: tracked=${String(tracked.length)} scanned=${String(files.length)} text=${String(textFiles)} binary=${String(files.length - textFiles)}`);
     expect(textFiles).toBeGreaterThan(1000);
     expect(offenders).toEqual([]);
   });

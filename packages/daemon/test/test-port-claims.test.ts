@@ -27,7 +27,7 @@ function neverLivePid(): string {
     if ((err as NodeJS.ErrnoException).code === "ESRCH") return String(NEVER_ALLOCATED_PID);
     throw err;
   }
-  throw new Error(`expected pid ${NEVER_ALLOCATED_PID} to be unavailable`);
+  throw new Error(`expected pid ${String(NEVER_ALLOCATED_PID)} to be unavailable`);
 }
 
 const HELPER = resolve(import.meta.dirname, "helpers/test-ports.ts");
@@ -63,7 +63,7 @@ async function claimFromAbsent(probe: () => Promise<number> = probeFreePort): Pr
 function makeOwnClaimStale(port: number): void {
   const file = join(TEST_PORT_CLAIMS_DIR, String(port));
   const owner = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
-  if (owner !== String(process.pid)) throw new Error(`port ${port} is not this process's claim (owner ${owner || "none"})`);
+  if (owner !== String(process.pid)) throw new Error(`port ${String(port)} is not this process's claim (owner ${owner || "none"})`);
   const gone = neverLivePid();
   writeFileSync(file, gone);
 }
@@ -91,7 +91,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
   it("RED: a port this process holds is not handed to another test process, even when the OS offers it there", async () => {
     const port = await claimTestPort();
     try {
-      const other = await otherProcess(`return await h.claimTestPort({ probe: async () => ${port}, attempts: 3 });`);
+      const other = await otherProcess(`return await h.claimTestPort({ probe: async () => ${String(port)}, attempts: 3 });`);
       const parsed = JSON.parse(other.out) as { error?: string };
     expect(Object.keys(parsed)).toEqual(["error"]);
     expect(parsed.error).toMatch(/no unclaimed loopback port after 3 offers/);
@@ -102,7 +102,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     const held = await claimTestPort();
     try {
       // The second offer is any free port the OS gives: a fixed spare could be claimed by a third test process first (verify-qa, fix 2).
-      const other = await otherProcess(`const offers = [${held}]; return await h.claimTestPort({ probe: async () => offers.shift() ?? h.probeFreePort() });`);
+      const other = await otherProcess(`const offers = [${String(held)}]; return await h.claimTestPort({ probe: async () => offers.shift() ?? h.probeFreePort() });`);
       const got = JSON.parse(other.out) as number;
       expect(Number.isInteger(got)).toBe(true);
       expect(got).not.toBe(held);
@@ -130,8 +130,8 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
   it("two processes racing for one dead claim have exactly one winner", async () => {
     const { p: port, file } = await stagedClaim(neverLivePid());
     const settled = await Promise.allSettled([
-      otherProcess(`return h.claimPort(${port});`, { keepAlive: true }),
-      otherProcess(`return h.claimPort(${port});`, { keepAlive: true }),
+      otherProcess(`return h.claimPort(${String(port)});`, { keepAlive: true }),
+      otherProcess(`return h.claimPort(${String(port)});`, { keepAlive: true }),
     ]);
     const children = settled.flatMap((r) => r.status === "fulfilled" ? [r.value] : []);
     try {
@@ -150,7 +150,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     const spare = await claimTestPort();
     releasePort(blocked);
     releasePort(spare);
-    const gate = join(TEST_PORT_CLAIMS_DIR, `${blocked}.gate`);
+    const gate = join(TEST_PORT_CLAIMS_DIR, `${String(blocked)}.gate`);
     const holder = await otherProcess(`const fs = await import('node:fs'); fs.writeFileSync(${JSON.stringify(gate)}, String(process.pid), { flag: 'wx' }); return true;`, { keepAlive: true });
     try {
       holder.stop();
@@ -170,13 +170,13 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     const failures: string[] = [];
     for (let round = 0; round < rounds; round++) {
       const { p: port, file } = await stagedClaim(neverLivePid());
-      const gate = join(privateTmp, `go-${round}`);
-      const ready = Array.from({ length: contenders }, (_, i) => join(privateTmp, `ready-${round}-${i}`));
+      const gate = join(privateTmp, `go-${String(round)}`);
+      const ready = Array.from({ length: contenders }, (_, i) => join(privateTmp, `ready-${String(round)}-${String(i)}`));
       const attempts = ready.map((marker) => otherProcess(
         `const fs = await import('node:fs'); fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); ` +
         `const deadline = Date.now() + 30000; while (!fs.existsSync(${JSON.stringify(gate)})) { ` +
         `if (Date.now() > deadline) throw new Error('barrier timeout'); await new Promise(r => setTimeout(r, 10)); } ` +
-        `return h.claimPort(${port});`, { keepAlive: true },
+        `return h.claimPort(${String(port)});`, { keepAlive: true },
       ));
       try {
         const bound = waitBound(10_000);
@@ -190,7 +190,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
         const winners = children.filter((c) => JSON.parse(c.out) === true);
         const owner = existsSync(file) ? readFileSync(file, "utf8").trim() : "missing";
         if (children.length !== contenders || winners.length !== 1 || owner !== String(winners[0]?.pid)) {
-          failures.push(`round ${round}: children=${children.length} winners=${winners.length} owner=${owner}`);
+          failures.push(`round ${String(round)}: children=${String(children.length)} winners=${String(winners.length)} owner=${owner}`);
         }
       } finally {
         if (!existsSync(gate)) writeFileSync(gate, "go");
@@ -198,7 +198,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
         for (const marker of [...ready, gate, file]) rmSync(marker, { force: true });
       }
     }
-    console.log(`j793 synchronized race: ${rounds} rounds, ${contenders} contenders, ${failures.length} failing round(s)`);
+    console.log(`j793 synchronized race: ${String(rounds)} rounds, ${String(contenders)} contenders, ${String(failures.length)} failing round(s)`);
     expect(failures).toEqual([]);
   }, 300_000);
 
@@ -363,7 +363,7 @@ describe("census: no probe-then-release site outside helpers/test-ports-core.mjs
     expect(files.length, "files read").toBeGreaterThan(1000);
     expect(files.filter((f) => f.startsWith("scripts/")).length, "scripts/ files read").toBeGreaterThan(20);
     expect(listening, "files that listen on port 0 (the population checked)").toBeGreaterThan(100);
-    const stray = sites.filter((s) => !ALLOWED_LINES.some((a) => a.file === s.f && s.text.includes(a.line))).map((s) => `${s.f}:${s.n}`);
+    const stray = sites.filter((s) => !ALLOWED_LINES.some((a) => a.file === s.f && s.text.includes(a.line))).map((s) => `${s.f}:${String(s.n)}`);
     expect(stray, `probe-then-release outside the helper: use claimTestPort() (${relative(REPO, HELPER)})`).toEqual([]);
   });
 });

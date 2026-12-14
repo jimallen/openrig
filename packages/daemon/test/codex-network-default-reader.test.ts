@@ -94,7 +94,7 @@ const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catc
 // A process the reader has killed leaves asynchronously (SIGKILL is delivered, then the kernel and the
 // reaper finish): wait for the death itself, not for a number of milliseconds.
 async function expectGone(pid: number, what: string): Promise<void> {
-  await expect.poll(() => alive(pid), { timeout: 30_000, interval: 20, message: `${what} (pid ${pid}) is gone` }).toBe(false);
+  await expect.poll(() => alive(pid), { timeout: 30_000, interval: 20, message: `${what} (pid ${String(pid)}) is gone` }).toBe(false);
 }
 // Where the test wants an ANSWER, the deadline must not be what decides the outcome: the reader returns
 // the moment it has the answers, so a generous deadline costs a quiet machine nothing. (The 4 s default
@@ -138,7 +138,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
   it("no answer by the deadline adds nothing, and the reader is gone", async () => {
     const f = fakeCodex({ hang: true });
     const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: NO_ANSWER_DEADLINE_MS, graceMs: 200 })(f.cwd);
-    expect(result).toMatchObject({ apply: false, reason: `codex app-server did not answer within ${NO_ANSWER_DEADLINE_MS} ms` });
+    expect(result).toMatchObject({ apply: false, reason: `codex app-server did not answer within ${String(NO_ANSWER_DEADLINE_MS)} ms` });
     expect(result.elapsedMs).toBeGreaterThanOrEqual(NO_ANSWER_DEADLINE_MS);
     // The deadline can fire before node has started (the wrapper has already named the pid), so the pid
     // comes from the wrapper, not from the node fake's seen.json.
