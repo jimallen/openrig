@@ -2510,16 +2510,14 @@ export class QueueRepository {
     asSource: { total: number };
   } {
     const limit = Math.max(1, Math.min(opts?.recentLimit ?? 25, 200));
-    const countByState = (state: string): number => this.items.countDestinationState(session, state);
     // Keep the selected rows on one read snapshot, as the former single SELECT did.
     const recent = this.items.withReadSnapshot(() => this.items.recentActiveIdsForDestination(session, limit).map((id) => this.items.itemById(id)!));
     const sourceTotal = this.items.countSource(session);
     return {
       session,
       asDestination: {
-        pending: countByState("pending"),
-        inProgress: countByState("in-progress"),
-        blocked: countByState("blocked"),
+        // 43k2.65 (census fork): the seat's own open work, under the rule countOpenFor applies (prior-node rows excluded).
+        ...this.currentDestinationCounts(session),
         recent: this.rowsToItems(recent, true, "mark"),
       },
       asSource: { total: sourceTotal },

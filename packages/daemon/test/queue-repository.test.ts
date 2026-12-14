@@ -353,13 +353,15 @@ describe("QueueRepository", () => {
 
   it("uses injected Queue count facts for whoami and open work, and propagates errors", () => {
     const ports = sqliteQueuePorts(db);
-    const counts = vi.spyOn(ports.items, "countDestinationState").mockImplementation((_session, state) => ({ pending: 11, "in-progress": 12, blocked: 13 }[state] ?? 0));
+    // 43k2.65: whoami's counts are the seat's own open work, per state, through the same port and rule countOpenFor uses.
+    const perState: Record<string, number> = { pending: 11, "in-progress": 12, blocked: 13 };
     const source = vi.spyOn(ports.items, "countSource").mockReturnValue(14);
-    const open = vi.spyOn(ports.items, "countDestinationStates").mockReturnValue(15);
+    const open = vi.spyOn(ports.items, "countDestinationStates").mockImplementation((_session, states) => states.length === 1 ? perState[states[0]!] ?? 0 : 15);
     const subject = composeQueueRepositoryFromPorts(db, bus, ports);
     expect(subject.whoami("bob@r")).toMatchObject({ asDestination: { pending: 11, inProgress: 12, blocked: 13, recent: [] }, asSource: { total: 14 } });
-    expect(counts.mock.calls).toEqual([["bob@r", "pending"], ["bob@r", "in-progress"], ["bob@r", "blocked"]]);
+    expect(open.mock.calls.map((call) => [call[0], call[1]])).toEqual([["bob@r", ["pending"]], ["bob@r", ["in-progress"]], ["bob@r", ["blocked"]]]);
     expect(source).toHaveBeenCalledWith("bob@r");
+    open.mockClear();
     expect(subject.countOpenFor("bob@r")).toBe(15);
     expect(open).toHaveBeenCalledWith("bob@r", ["pending", "in-progress", "blocked"]);
     source.mockImplementation(() => { throw new Error("source count failed"); });

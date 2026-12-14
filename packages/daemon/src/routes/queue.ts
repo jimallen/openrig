@@ -918,8 +918,8 @@ export function queueRoutes(): Hono {
       }
     }
 
-    // workspaces-43k2.65 F429: the counts are the domain's (QueueRepository.currentDestinationCounts, the rule countOpenFor applies).
-    const currentCounts = repo.currentDestinationCounts(session);
+    // workspaces-43k2.65 F429: the counts are the domain's (whoami answers QueueRepository.currentDestinationCounts, the countOpenFor rule).
+    const currentCounts = position.asDestination;
 
     const derived = deriveCurrentWork(currentInProgress, missionsRoot, nodeCurrentWorkFiles);
     let role: RoleOrientation = { state: "unknown", reason: "calling node unavailable", files: [] };
