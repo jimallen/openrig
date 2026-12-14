@@ -16,7 +16,7 @@ import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity
 //     daemon cwd-rewriting code path)
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Hono } from "hono";
@@ -106,6 +106,30 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     const { manifest } = capturer.capture({ sourceSession: "fake@rig", name: "injected-image" });
     expect(manifest.sourceResumeToken).toBe("INJECTED");
     expect(manifest.sourceCwd).toBe("/injected");
+    db.close();
+  });
+
+  it("a real fork capture gives cleanup authority only until its new image is committed", () => {
+    const { db } = setupDb();
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const resumeFacts = {
+      session: () => ({ nodeId: nodeId("injected"), resumeToken: "INJECTED" }),
+      node: () => ({ runtime: "codex", cwd: "/injected" }),
+      claudeContext: () => null,
+      binding: () => null,
+    };
+    bindSqliteConnection(resumeFacts, db);
+    const capturer = composeSnapshotCapturer({
+      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library, targetRoot: userRoot,
+      resumeFacts,
+    });
+    const captured = capturer.captureForFork({ sourceSession: "fake@rig", name: "fork-capture" });
+    expect(captured.imagePath).toBe(join(userRoot, "fork-capture"));
+    library.pinPending(captured.installReceipt);
+    library.commitPending(captured.installReceipt);
+    expect(() => library.discardPending(captured.installReceipt)).toThrow();
+    expect(existsSync(join(userRoot, "fork-capture", "manifest.yaml"))).toBe(true);
+    expect(existsSync(join(userRoot, "fork-capture", ".pinned"))).toBe(true);
     db.close();
   });
 

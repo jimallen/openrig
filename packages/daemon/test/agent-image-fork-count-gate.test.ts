@@ -259,7 +259,7 @@ describe("agent_image launch with an id two library roots hold (workspaces-p646)
 
   it("refuses the launch with image_ambiguous, launches neither image and writes no stats", async () => {
     const { library, roots, cleanup } = makeLibrary(["user", "workspace"]);
-    library.pinInstalled(join(roots[0]!, "test-image"));
+    library.pin("agent-image:test-image:1", { root: roots[0]! });
     expect(existsSync(join(roots[0]!, "test-image", ".pinned"))).toBe(true);
     expect(existsSync(join(roots[1]!, "test-image", ".pinned"))).toBe(false);
     const { outcome, launchHarness } = await launch(library);

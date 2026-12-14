@@ -20,7 +20,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image-library-service.js";
 import { evaluateProtection } from "../src/domain/agent-images/evidence-guard.js";
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
-import type { CaptureSnapshotOpts, CaptureSnapshotResult, SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
+import type { CaptureSnapshotOpts, PendingCaptureSnapshotResult, SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
 import type { PodRigInstantiator, AddMemberOutcome } from "../src/domain/rigspec-instantiator.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -106,7 +106,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   function buildApp(opts: {
     addMember: (rigId: string, pod: string, member: Record<string, unknown>, rigRoot: string, o?: unknown) => Promise<AddMemberOutcome>;
     lib?: AgentImageLibraryService;
-    capturer?: Pick<SnapshotCapturer, "capture">;
+    capturer?: { capture: SnapshotCapturer["captureForFork"] };
     wireSources?: boolean;
     /** workspaces-gy8r: the add_member gate's tracker, as the server sets it on the context. */
     seatAdmission?: SeatAdmission;
@@ -118,7 +118,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     app.use("*", async (c, next) => {
       c.set("podInstantiator", podInstantiator);
       if (opts.lib) c.set("agentImageLibrary", opts.lib);
-      if (opts.capturer) c.set("snapshotCapturer", stubOf<SnapshotCapturer>({ ...opts.capturer, targetRoot: libRoot }));
+      if (opts.capturer) c.set("snapshotCapturer", stubOf<SnapshotCapturer>({ captureForFork: opts.capturer.capture, targetRoot: libRoot }));
       if (opts.seatAdmission) c.set("seatAdmission", opts.seatAdmission);
       await next();
     });
@@ -222,11 +222,17 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         const admission: SeatAdmission = { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve(answers[Math.min(calls.n++, answers.length - 1)]!) }) };
         return { admission, calls };
       };
-      const capturerInto = (lib: AgentImageLibraryService, imagePath?: (name: string) => string) => vi.fn((o: CaptureSnapshotOpts): CaptureSnapshotResult => {
-        writeImage(libRoot, o.name, `\nname: ${o.name}\nversion: ${o.version ?? "1"}\nruntime: claude-code\nsource_seat: dev-impl@src-rig\nsource_session_id: ${NATIVE_SECRET}\nsource_resume_token: ${NATIVE_SECRET}\nfiles: []\n`);
-        lib.scan();
+      const capturerInto = (lib: AgentImageLibraryService, imagePath?: (name: string) => string) => vi.fn((o: CaptureSnapshotOpts): PendingCaptureSnapshotResult => {
         const manifest: AgentImageManifest = { name: o.name, version: o.version ?? "1", runtime: "claude-code", sourceSeat: "dev-impl@src-rig", sourceSessionId: NATIVE_SECRET, sourceResumeToken: NATIVE_SECRET, createdAt: "2026-12-01T00:00:00.000Z", files: [] };
-        return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: imagePath ? imagePath(o.name) : join(libRoot, o.name), manifest };
+        if (imagePath) {
+          writeImage(libRoot, o.name, `\nname: ${o.name}\nversion: ${o.version ?? "1"}\nruntime: claude-code\nsource_seat: dev-impl@src-rig\nsource_session_id: ${NATIVE_SECRET}\nsource_resume_token: ${NATIVE_SECRET}\nfiles: []\n`);
+          lib.scan();
+          const outside = imagePath(o.name);
+          return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: outside, manifest, installReceipt: { imagePath: outside } };
+        }
+        const installReceipt = lib.installPending(libRoot, manifest, new Map());
+        lib.scan();
+        return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: installReceipt.imagePath, manifest, installReceipt };
       });
       const newLib = () => new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
       /** add_member that runs the converge gate, then does `after` (the step that fails). */
@@ -474,7 +480,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       it("the delete fails (QA_R2_UNPIN): the image is unpinned first, and the response names it and the failure", async () => {
         seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
         const lib = newLib();
-        vi.spyOn(lib, "discardInstalled").mockImplementation(() => { throw new Error("delete failed"); });
+        vi.spyOn(lib, "discardPending").mockImplementation(() => { throw new Error("delete failed"); });
         const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
         const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
         const res = await forkKeepingImage(app, "discard-fail");
@@ -488,7 +494,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       it("the delete and the unpin both fail (QA_R2_BOTH): both failures are reported, and the image is reported still pinned", async () => {
         seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
         const lib = newLib();
-        vi.spyOn(lib, "discardInstalled").mockImplementation(() => { throw new Error("delete failed"); });
+        vi.spyOn(lib, "discardPending").mockImplementation(() => { throw new Error("delete failed"); });
         const unpin = vi.spyOn(nodeImageShelf, "unpin").mockImplementation(() => { throw new Error("unpin failed"); });
         const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
         const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
@@ -618,13 +624,14 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     // capturer stub installs a real image dir (as the real capturer would) so
     // the route's lib.pin + a subsequent evaluateProtection operate on a real entry.
-    const capturer = stubOf<SnapshotCapturer>({
-      capture: vi.fn((o: CaptureSnapshotOpts): CaptureSnapshotResult => {
-        writeImage(libRoot, o.name, `\nname: ${o.name}\nversion: ${o.version ?? "1"}\nruntime: claude-code\nsource_seat: dev-impl@src-rig\nsource_session_id: ${NATIVE_SECRET}\nsource_resume_token: ${NATIVE_SECRET}\nfiles: []\n`);
+    const capturer = {
+      capture: vi.fn((o: CaptureSnapshotOpts): PendingCaptureSnapshotResult => {
+        const manifest: AgentImageManifest = { name: o.name, version: o.version ?? "1", runtime: "claude-code", sourceSeat: "dev-impl@src-rig", sourceSessionId: NATIVE_SECRET, sourceResumeToken: NATIVE_SECRET, createdAt: "2026-12-01T00:00:00.000Z", files: [] };
+        const installReceipt = lib.installPending(libRoot, manifest, new Map());
         lib.scan();
-        return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: join(libRoot, o.name), manifest: stubOf<AgentImageManifest>({}) };
+        return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: installReceipt.imagePath, manifest, installReceipt };
       }),
-    });
+    };
 
     const addMember = vi.fn<(rigId: string, pod: string, member: Record<string, unknown>, rigRoot: string, o?: unknown) => Promise<AddMemberOutcome>>(() => Promise.resolve().then(() => ({
       ok: true as const,

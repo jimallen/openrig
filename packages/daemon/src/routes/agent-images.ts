@@ -18,7 +18,7 @@
 
 import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
-import type { AgentImageLibraryService, ImageRootChoice } from "../domain/agent-images/agent-image-library-service.js";
+import type { AgentImageLibraryService, ImageRootChoice, PendingImageInstall } from "../domain/agent-images/agent-image-library-service.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import type { ForkSources } from "../domain/agent-images/fork-sources.js";
 import { chooseForkImageNames, decideForkImageRetention, decideForkImageTarget } from "../domain/agent-images/ports.js";
@@ -120,9 +120,10 @@ function addMemberStatus(outcome: AddMemberOutcome): ForkStatus {
   }
 }
 
-/** The image a --keep-image fork installed: where it is (the path its capture returned) and how the answer names it. */
+/** The image a --keep-image fork installed and its pending cleanup capability. */
 interface KeptImage {
   dir: string;
+  receipt: PendingImageInstall;
   image: { id: string; name: string; version: string; pinned: boolean };
 }
 
@@ -136,19 +137,19 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Unpin, then remove, the exact image a fork installed (by its path). Never throws: undefined when it is gone, else what failed. */
+/** Unpin, then remove, only the image this fork installed. Never throws: undefined when it is gone, else what failed. */
 function discardKeptImage(lib: AgentImageLibraryService, kept: KeptImage): KeptImageCleanup | undefined {
   let unpinFailed: string | undefined;
   if (kept.image.pinned) {
     try {
-      lib.unpinInstalled(kept.dir);
+      lib.unpinPending(kept.receipt);
       kept.image.pinned = false;
     } catch (err) {
       unpinFailed = errorMessage(err);
     }
   }
   try {
-    lib.discardInstalled(kept.dir);
+    lib.discardPending(kept.receipt);
     return undefined;
   } catch (err) {
     return { discardFailed: errorMessage(err), ...(unpinFailed !== undefined ? { unpinFailed } : {}) };
@@ -362,8 +363,8 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
 
     // workspaces-0zo6 (verify-qa, gy8r fix reviews): once the capture has returned, every exit passes the one `finally` below. Convergence
     // admits again and can refuse (a task closed meanwhile, a member_conflict), anything after the capture can throw (the pin, convergence,
-    // the seat lookup), and whatever ends the attempt, the image stays only when this fork created its seat. Otherwise the exact image this
-    // fork installed (its path, never an id: workspaces-p646) is unpinned, then removed.
+    // the seat lookup), and whatever ends the attempt, the image stays only when this fork created its seat. Otherwise the image this
+    // fork installed is unpinned and removed through its pending-install receipt, never through an image id or caller-supplied path.
     let installed: KeptImage | undefined;
     let result: ForkResult | undefined;
     let keep = false;
@@ -371,10 +372,10 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     try {
       let converging = false;
       try {
-        const cap = capturer.capture({ sourceSession, name: imageName, version });
-        installed = { dir: cap.imagePath, image: { id: cap.imageId, name: imageName, version, pinned: false } };
+        const cap = capturer.captureForFork({ sourceSession, name: imageName, version });
+        installed = { dir: cap.imagePath, receipt: cap.installReceipt, image: { id: cap.imageId, name: imageName, version, pinned: false } };
         // PIN-ON-KEEP: protection is the evidence guard's PINNED reason, an explicit + shipped mechanism that survives prune/delete.
-        lib.pinInstalled(cap.imagePath);
+        lib.pinPending(cap.installReceipt);
         installed.image.pinned = true;
         converging = true;
         result = await addForkedSeat({ mode: "agent_image", ref: { kind: "image_name", value: imageName, version } });
@@ -386,7 +387,10 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       // before the capture, checked above, so a seat present after any other failure is this fork's).
       const retention = decideForkImageRetention({ installed, outcome: result.outcome, rigId, logicalId }, (id) => deps.targetRig?.(id));
       if (retention.kind === "unknown") throw retention.error;
-      keep = retention.kind === "retain";
+      if (retention.kind === "retain" && installed) {
+        lib.commitPending(installed.receipt);
+        keep = true;
+      }
     } catch (err) {
       // Whether this fork created its seat could not be checked (the seat lookup threw): the image is not kept, and the answer says so.
       result = { status: 500, body: { ...(result?.body ?? {}), ok: false, error: "fork_failed",

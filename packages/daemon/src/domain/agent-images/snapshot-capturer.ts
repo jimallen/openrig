@@ -17,7 +17,7 @@ import {
   AgentImageError,
   type AgentImageManifest,
 } from "./agent-image-types.js";
-import type { AgentImageLibraryService } from "./agent-image-library-service.js";
+import type { AgentImageLibraryService, PendingImageInstall } from "./agent-image-library-service.js";
 import { discoverResumeToken } from "./resume-token-discovery.js";
 
 export interface CaptureSnapshotOpts {
@@ -34,6 +34,10 @@ export interface CaptureSnapshotResult {
   imageId: string;
   imagePath: string;
   manifest: AgentImageManifest;
+}
+
+export interface PendingCaptureSnapshotResult extends CaptureSnapshotResult {
+  installReceipt: PendingImageInstall;
 }
 
 export interface SnapshotCapturerDeps {
@@ -58,6 +62,21 @@ export class SnapshotCapturer {
   get targetRoot(): string { return this.deps.targetRoot; }
 
   capture(opts: CaptureSnapshotOpts): CaptureSnapshotResult {
+    const plan = this.capturePlan(opts);
+    const imagePath = this.deps.agentImageLibrary.install(this.deps.targetRoot, plan.manifest, plan.fileContents);
+    this.deps.agentImageLibrary.scan();
+    return { imageId: `agent-image:${plan.name}:${plan.version}`, imagePath, manifest: plan.manifest };
+  }
+
+  /** A fork may roll back only the image this capture just installed, until it commits that image. */
+  captureForFork(opts: CaptureSnapshotOpts): PendingCaptureSnapshotResult {
+    const plan = this.capturePlan(opts);
+    const installReceipt = this.deps.agentImageLibrary.installPending(this.deps.targetRoot, plan.manifest, plan.fileContents);
+    this.deps.agentImageLibrary.scan();
+    return { imageId: `agent-image:${plan.name}:${plan.version}`, imagePath: installReceipt.imagePath, manifest: plan.manifest, installReceipt };
+  }
+
+  private capturePlan(opts: CaptureSnapshotOpts): { name: string; version: string; manifest: AgentImageManifest; fileContents: Map<string, string> } {
     const { sourceSession, name } = opts;
     const version = opts.version ?? "1";
 
@@ -98,8 +117,6 @@ export class SnapshotCapturer {
       ...(opts.lineage !== undefined ? { lineage: [...opts.lineage] } : {}),
     };
     const fileContents = opts.files ?? new Map<string, string>();
-    const imagePath = this.deps.agentImageLibrary.install(this.deps.targetRoot, manifest, fileContents);
-    this.deps.agentImageLibrary.scan();
-    return { imageId: `agent-image:${name}:${version}`, imagePath, manifest };
+    return { name, version, manifest, fileContents };
   }
 }

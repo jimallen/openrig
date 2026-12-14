@@ -61,6 +61,25 @@ files: []
     expect(existsSync(join(userRoot, "pinned", "manifest.yaml"))).toBe(true);
   });
 
+  it("refuses failed-fork cleanup aimed at an existing protected image", () => {
+    writeImage(userRoot, "pinned", `
+name: pinned
+version: 1
+runtime: claude-code
+source_seat: x@y
+source_session_id: sid
+source_resume_token: tok
+files: []
+`, {});
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    lib.scan();
+    lib.pin(agentImageId("pinned", "1"));
+
+    expect(() => lib.discardPending({ imagePath: join(userRoot, "pinned") })).toThrow();
+    expect(existsSync(join(userRoot, "pinned", "manifest.yaml"))).toBe(true);
+    expect(existsSync(join(userRoot, "pinned", ".pinned"))).toBe(true);
+  });
+
   it("allows an explicitly forced discard of a pinned image", () => {
     writeImage(userRoot, "pinned", `
 name: pinned

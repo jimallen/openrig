@@ -79,39 +79,43 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
     expect(shelf.dirs.size).toBe(0);
   });
 
-  it("discardInstalled removes an installed image under a root, and refuses (removing nothing) a path that is not one (workspaces-0zo6)", () => {
+  it("discardPending removes only its owned new image and refuses a forged path", () => {
     const shelf = new FakeShelf();
     const lib = new AgentImageLibraryService({ roots, shelf });
-    const dir = lib.install("/lib", manifest(), new Map([["n.md", "hello"]]));
+    const receipt = lib.installPending("/lib", manifest(), new Map([["n.md", "hello"]]));
     lib.install("/lib", manifest("keep"), new Map());
     lib.scan();
     for (const stray of ["/elsewhere/snap", "/lib", "/lib/snap/n.md", "/lib/..", "/lib/."]) {
-      expect(() => lib.discardInstalled(stray)).toThrow(expect.objectContaining({ code: "image_not_found" }));
+      expect(() => lib.discardPending({ imagePath: stray })).toThrow(expect.objectContaining({ code: "image_not_found" }));
     }
     expect(lib.list().map((e) => e.name)).toEqual(["keep", "snap"]);
-    lib.discardInstalled(dir);
+    lib.discardPending(receipt);
     expect(shelf.dirs.has("/lib/snap")).toBe(false);
     expect([...shelf.files.keys()].some((p) => p.startsWith("/lib/snap/"))).toBe(false);
     expect(lib.list().map((e) => e.name)).toEqual(["keep"]);
+    expect(() => lib.discardPending(receipt)).toThrow(expect.objectContaining({ code: "image_not_found" }));
   });
 
-  it("pinInstalled / unpinInstalled act on that directory alone, even with a same-named image in another root, and refuse a stray path (workspaces-0zo6)", () => {
+  it("pinPending / unpinPending act on that new image alone and refuse a forged receipt", () => {
     const shelf = new FakeShelf();
     const lib = new AgentImageLibraryService({ roots: [{ path: "/lib", sourceType: "user_file" }, { path: "/ws", sourceType: "workspace" }], shelf });
     lib.install("/ws", manifest(), new Map());
-    const dir = lib.install("/lib", manifest(), new Map());
+    const receipt = lib.installPending("/lib", manifest(), new Map());
     lib.scan();
-    lib.pinInstalled(dir);
+    lib.pinPending(receipt);
     expect(shelf.isPinned("/lib/snap")).toBe(true);
     expect(shelf.isPinned("/ws/snap")).toBe(false);
-    lib.unpinInstalled(dir);
+    lib.unpinPending(receipt);
     expect(shelf.isPinned("/lib/snap")).toBe(false);
     for (const stray of ["/elsewhere/snap", "/lib", "/lib/snap/n.md"]) {
-      expect(() => lib.pinInstalled(stray)).toThrow(expect.objectContaining({ code: "image_not_found" }));
-      expect(() => lib.unpinInstalled(stray)).toThrow(expect.objectContaining({ code: "image_not_found" }));
+      expect(() => lib.pinPending({ imagePath: stray })).toThrow(expect.objectContaining({ code: "image_not_found" }));
+      expect(() => lib.unpinPending({ imagePath: stray })).toThrow(expect.objectContaining({ code: "image_not_found" }));
     }
-    expect(() => lib.pinInstalled("/lib/absent")).toThrow(expect.objectContaining({ code: "image_not_found" }));
+    expect(() => lib.pinPending({ imagePath: "/lib/absent" })).toThrow(expect.objectContaining({ code: "image_not_found" }));
     expect([...shelf.files.keys()].some((p) => p.endsWith("/.pinned"))).toBe(false);
+    lib.commitPending(receipt);
+    expect(() => lib.discardPending(receipt)).toThrow(expect.objectContaining({ code: "image_not_found" }));
+    expect(shelf.dirs.has("/lib/snap")).toBe(true);
   });
 
   it("rejects a member path that climbs out of the image before asking the shelf", () => {

@@ -60,6 +60,11 @@ export interface ImagePruneDecision extends ImageDiscardDecision {
   dryRun: boolean;
 }
 
+/** A capability minted only after this library installed a new image. A path alone never grants cleanup authority. */
+export interface PendingImageInstall {
+  readonly imagePath: string;
+}
+
 /** Stable id format: agent-image:<name>:<version> (parallel to context-pack:). */
 export function agentImageId(name: string, version: string): string {
   return `agent-image:${name}:${version}`;
@@ -95,6 +100,7 @@ export class AgentImageLibraryService {
   private images: AgentImageEntry[] = [];
   private readonly roots: AgentImageLibraryRoot[];
   private readonly shelf: AgentImageShelf;
+  private readonly pendingInstalls: WeakMap<PendingImageInstall, string> = new WeakMap();
 
   constructor(opts: AgentImageLibraryOpts) {
     this.roots = opts.roots;
@@ -313,41 +319,41 @@ export class AgentImageLibraryService {
   }
 
   private protectionStatuses(evidence: ImageRemovalEvidence): ImageProtectionStatus[] {
+    this.scan();
     return evaluateProtection({ images: this.list(), specRoots: evidence.specRoots, specLibrary: evidence.specLibrary });
   }
 
-  /**
-   * workspaces-0zo6: the image directory a capture in this process just installed, which a --keep-image fork pins, and unpins and removes
-   * when it created no seat. It is addressed by the path install returned, never by an id: another root can hold the same id
-   * (workspaces-p646). It must be a directory directly under one of this library's roots; anything else is
-   * refused (image_not_found) and nothing is touched.
-   */
-  private installedImageDir(imageDir: string): string {
-    const name = basename(imageDir);
-    if (name === "" || name === "." || name === ".." || !this.roots.some((root) => join(root.path, name) === imageDir)) {
-      throw new AgentImageError("image_not_found", `'${imageDir}' is not an image directory in this library's roots; nothing was changed`, { imageDir });
-    }
-    return imageDir;
+  private pendingImageDir(receipt: PendingImageInstall): string {
+    const dir = this.pendingInstalls.get(receipt);
+    if (!dir) throw new AgentImageError("image_not_found", "not a pending image install in this library; nothing was changed");
+    return dir;
   }
 
-  /** Pin the image installed at `imageDir` (see installedImageDir), then rescan so entries reflect it. */
-  pinInstalled(imageDir: string): void {
-    const dir = this.installedImageDir(imageDir);
+  /** Pin a new image while its fork is pending. A caller cannot name an older image by path. */
+  pinPending(receipt: PendingImageInstall): void {
+    const dir = this.pendingImageDir(receipt);
     if (!this.shelf.hasImageDirectory(dir)) throw new AgentImageError("image_not_found", `no image directory at '${dir}'`, { imageDir: dir });
     this.shelf.pin(dir, new Date().toISOString() + "\n");
     this.scan();
   }
 
-  /** Unpin the image installed at `imageDir` (see installedImageDir), then rescan. */
-  unpinInstalled(imageDir: string): void {
-    this.shelf.unpin(this.installedImageDir(imageDir));
+  /** Unpin only the image this pending receipt installed. */
+  unpinPending(receipt: PendingImageInstall): void {
+    this.shelf.unpin(this.pendingImageDir(receipt));
     this.scan();
   }
 
-  /** Remove the image installed at `imageDir` (see installedImageDir) and everything in it, then rescan. */
-  discardInstalled(imageDir: string): void {
-    this.shelf.discard(this.installedImageDir(imageDir));
+  /** Roll back only a still-pending install; retain the receipt on failure so cleanup can be retried. */
+  discardPending(receipt: PendingImageInstall): void {
+    this.shelf.discard(this.pendingImageDir(receipt));
+    this.pendingInstalls.delete(receipt);
     this.scan();
+  }
+
+  /** A retained image is no longer eligible for failed-fork cleanup. */
+  commitPending(receipt: PendingImageInstall): void {
+    this.pendingImageDir(receipt);
+    this.pendingInstalls.delete(receipt);
   }
 
   private readImageEntry(
@@ -440,6 +446,18 @@ export class AgentImageLibraryService {
       lineage: stats.lineage,
       pinned,
     };
+  }
+
+  /** Install a new image in a configured root and mint its one pending cleanup capability. */
+  installPending(targetRootPath: string, manifest: AgentImageManifest, fileContents: Map<string, string>): PendingImageInstall {
+    const name = manifest.name;
+    if (!this.roots.some((root) => root.path === targetRootPath) || name === "" || name === "." || name === ".." || name !== basename(name)) {
+      throw new AgentImageError("image_not_found", "not an image directory in this library's roots; nothing was changed");
+    }
+    const imagePath = this.install(targetRootPath, manifest, fileContents);
+    const receipt = Object.freeze({ imagePath });
+    this.pendingInstalls.set(receipt, imagePath);
+    return receipt;
   }
 
   /** Write a fresh manifest + empty stats.json + cwd-deltas (if any) to a new image directory. */
