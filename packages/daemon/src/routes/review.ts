@@ -104,8 +104,8 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
     if (!gatherer) return c.json({ error: "review_composer_unavailable" }, 503);
     const name = c.req.param("name");
     const mission = c.req.query("mission");
-    const missions = mission === undefined ? gatherer.missionsForSlice(name) : [];
-    if (missions.length > 1) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
+    const missions = gatherer.ambiguousMissions(name, mission);
+    if (missions) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
     const composed = gatherer.composeSlice(name, mission);
     if (!composed) return c.json({ error: "slice_not_found", name }, 404);
     return c.json({ ...composed, sourceObservation: proofSourceObservation(c.get("proofSourceWatch")) });
@@ -155,8 +155,8 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
       : resolveActorWithDeferral(c, { verb: "review freeze", bodyClaim: body.actor });
     if (!identity.ok) return identity.response;
     if (!files) return c.json({ error: "review_files_unavailable" }, 503);
-    const missions = body.mission === undefined ? gatherer.missionsForSlice(body.name) : [];
-    if (missions.length > 1) return c.json({ error: "slice_name_ambiguous", name: body.name, missions }, 409);
+    const missions = gatherer.ambiguousMissions(body.name, body.mission);
+    if (missions) return c.json({ error: "slice_name_ambiguous", name: body.name, missions }, 409);
     const ctx = gatherer.composeSliceWithContext(body.name, body.mission);
     if (!ctx) return c.json({ error: "slice_not_found", name: body.name }, 404);
     const outcome = freezeSliceExport({

@@ -180,9 +180,9 @@ export class ReviewGatherer {
     this.now = deps.now ?? (() => new Date().toISOString());
   }
 
-  /** Candidate missions for rejecting an ambiguous unqualified review. */
-  missionsForSlice(name: string): string[] {
-    return this.indexer.missionsForSlice(name);
+  /** The missions an unqualified review's slice name is ambiguous between, or null (43k2.62: the index's rule). */
+  ambiguousMissions(name: string, missionId?: string): readonly string[] | null {
+    return this.indexer.ambiguousMissions(name, missionId);
   }
 
   composeSlice(name: string, missionId?: string): ComposedSliceReview | null {

@@ -138,8 +138,8 @@ export function slicesRoutes(): Hono {
     const deps = getDeps(c);
     if (!deps) return c.json({ error: "slices_indexer_unavailable" }, 503);
     const name = c.req.param("name");
-    const missions = c.req.query("mission") === undefined ? deps.indexer.missionsForSlice(name) : [];
-    if (missions.length > 1) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
+    const missions = deps.indexer.ambiguousMissions(name, c.req.query("mission"));
+    if (missions) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
     const slice = deps.indexer.get(name, c.req.query("mission"));
     if (!slice || !slice.proofPacket) {
       return c.json({ error: "proof_packet_not_found" }, 404);
@@ -167,8 +167,8 @@ export function slicesRoutes(): Hono {
     const deps = getDeps(c);
     if (!deps) return c.json({ error: "slices_indexer_unavailable" }, 503);
     const name = c.req.param("name");
-    const missions = c.req.query("mission") === undefined ? deps.indexer.missionsForSlice(name) : [];
-    if (missions.length > 1) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
+    const missions = deps.indexer.ambiguousMissions(name, c.req.query("mission"));
+    if (missions) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
     const fullPath = c.req.path;
     const marker = `/doc/`;
     const idx = fullPath.indexOf(marker);
@@ -202,8 +202,9 @@ export function slicesRoutes(): Hono {
         projector = deps.projector.withIndexer(indexer);
       }
     } catch (err) { return projectReadResponse(err); }
-    const missions = selectedIndex === deps.indexer && c.req.query("mission") === undefined ? deps.indexer.missionsForSlice(name) : [];
-    if (missions.length > 1) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
+    // A selected project's index is scoped to the one mission the request names, so only the workspace index can be ambiguous.
+    const missions = selectedIndex === deps.indexer ? deps.indexer.ambiguousMissions(name, c.req.query("mission")) : null;
+    if (missions) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
     const slice = selectedIndex.get(name, c.req.query("mission"));
     if (!slice) return c.json({ error: "slice_not_found", name }, 404);
     // workspaces-pocg.9.16: a read the projector does not name in `unavailable` that still fails answers a named JSON error (the shape

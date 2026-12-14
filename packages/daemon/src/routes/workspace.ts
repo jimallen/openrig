@@ -21,7 +21,6 @@ import { jsonBody } from "./json-body.js";
 
 import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
-import * as path from "node:path";
 import {
   validateWorkspaceFrontmatter,
   type ValidateOpts,
@@ -114,14 +113,16 @@ export function workspaceRoutes(): Hono {
           ? "env"
           : (daemonResolved.source);
 
-      // When caller overrode workspace, slicesRoot defaults to
-      // `<workspaceRoot>/missions` (the same derivation ConfigStore
-      // would apply for an unset workspace.slices_root). When not
-      // overridden, honor the daemon's resolved slicesRoot.
-      const slicesRoot =
-        typeof body.workspaceRoot === "string" && body.workspaceRoot.length > 0
-          ? path.join(body.workspaceRoot, "missions")
-          : (store.resolveOne("workspace.slices_root").value as string);
+      // 43k2.62 (F425): where a workspace's slices live is the settings
+      // store's rule (env, an explicit config value, a legacy default
+      // meaning the default, then `<workspaceRoot>/missions`). For an
+      // alternate workspace the store is asked for that workspace; the
+      // route derives nothing itself.
+      const slicesRoot = store.resolveOne(
+        "workspace.slices_root",
+        undefined,
+        typeof body.workspaceRoot === "string" && body.workspaceRoot.length > 0 ? body.workspaceRoot : undefined,
+      ).value as string;
 
       // FR-5e A2 — files.allowlist CLI-side env overlay. When the
       // CLI sets OPENRIG_FILES_ALLOWLIST in its own shell, the

@@ -554,8 +554,19 @@ export class SliceIndexer implements SliceIndex {
     return locations.filter(location => !this.missionId || location.missionId === this.missionId).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /**
+   * 43k2.62 (F424): the slice-name rule, in one place. A name asked for without a mission that more than one mission holds names
+   * no single slice: the index answers the missions it is ambiguous between (stable order) and nobody picks one. A mission-qualified
+   * name, or one at most one mission holds, is not ambiguous (null).
+   */
+  ambiguousMissions(name: string, missionId?: string | null): readonly string[] | null {
+    if (missionId !== undefined && missionId !== null) return null;
+    const missions = this.missionsForSlice(name);
+    return missions.length > 1 ? missions : null;
+  }
+
   /** Mission candidates for an unqualified slice name, in stable order. */
-  missionsForSlice(name: string): string[] {
+  private missionsForSlice(name: string): string[] {
     return [...new Set(this.readSliceLocations().filter((location) => location.name === name && location.missionId !== null).map((location) => location.missionId!))].sort();
   }
 
