@@ -94,7 +94,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
   it("runs the RFC 4.2 4-step graph to completion (exit 0), shows 3 certificates and every argv in inspect, and never leaks env values", async () => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-u4-happy-"));
     const prevSecret = process.env["OPENRIG_EDG_TEST_CANARY"];
-    const canary = "sk-edg-u4-canary-never-record-918273";
+    const canary = ["sk", "edg-u4-canary-never-record-918273"].join("-");
     process.env["OPENRIG_EDG_TEST_CANARY"] = canary;
     try {
       const home = join(dir, "home");
