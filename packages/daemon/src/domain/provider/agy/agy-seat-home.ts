@@ -3,7 +3,7 @@
 // Zero node:fs, node:os, process, or adapter imports.
 
 import nodePath from "node:path";
-import { isPathWithinRoot } from "../../context-packs/pack-containment.js";
+import { isInside } from "../../confined-ref.js";
 import { validateResumeToken } from "../../resume-token-validation.js";
 import { shellQuote } from "../../shell-quote.js";
 
@@ -158,7 +158,8 @@ export function validateAgySkillEntryContainment(opts: {
   nominalPath: string;
   entryRealPath: string;
 }): { ok: true } | { ok: false; error: string } {
-  if (!isPathWithinRoot(opts.sourceRealRoot, opts.entryRealPath)) {
+  const contained = opts.sourceRealRoot.length > 0 && opts.entryRealPath.length > 0 && isInside(opts.sourceRealRoot, opts.entryRealPath);
+  if (!contained) {
     return {
       ok: false,
       error: `Refused: explicit agy skill ${opts.entryLabel} at "${opts.nominalPath}" resolves outside declared source root "${opts.sourceRealRoot}" to "${opts.entryRealPath}"`,
