@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   assertNoForeignHcCore, assertPrivateHcEnv, detectForeignHcCore, findHc, HcForeignCoreError, HcNotPrivateError,
-  HcSocketTooLongError, HC_SOCKET_PATH_LIMIT, HC_SOCKET_PATH_RESERVE, hcCountedSocketBytes, hcScratchFallback, hcSocketFits, startHcScratch,
+  HcSocketTooLongError, HC_SOCKET_PATH_LIMIT, HC_SOCKET_PATH_RESERVE, hcCountedSocketBytes, hcScratchFallback, hcServerUntilUp, hcSocketFits, startHcScratch,
   type HcScratch,
 } from "./helpers/hc-scratch.js";
 import { resolveHcSocket } from "../src/adapters/hc-client.js";
@@ -15,6 +15,17 @@ import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.
 
 const HC = findHc();
 const PATH = process.env["PATH"] ?? "";
+
+it("reports missing and signalled private-core executables truthfully", () => {
+  const root = mkdtempSync(join(tmpdir(), "hc-missing-bin-"));
+  dirs.push(root);
+  const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), PATH };
+  expect(() => hcServerUntilUp(join(root, "missing-hc"), env, "start"))
+    .toThrow(/failed \(exit null, attempt 1\)/);
+  const killed = join(root, "signalled-hc");
+  writeFileSync(killed, "#!/bin/sh\nkill -TERM $$\n", { mode: 0o755 });
+  expect(() => hcServerUntilUp(killed, env, "start")).toThrow(/failed \(exit SIGTERM, attempt 1\)/);
+});
 
 const scratches: HcScratch[] = [];
 const dirs: string[] = [];
