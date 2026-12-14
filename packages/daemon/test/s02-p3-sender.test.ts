@@ -33,6 +33,15 @@ describe("S02 P3 project sender identity",()=>{
     const r=await app.request(`/api/projects${path}`,{method:"POST",headers:{"content-type":"application/json",...headers},body:JSON.stringify(body)});
     return {status:r.status,body:await r.json() as ProjectRouteBody};
   };
+  const requireAttemptId=(value:string|undefined, operation:"begin"|"retry"):string=>{
+    if(value===undefined)throw new Error(`${operation} did not return an attempt ID`);
+    return value;
+  };
+  it("refuses missing begin and retry attempt IDs",()=>{
+    expect(()=>requireAttemptId(undefined,"begin")).toThrow("begin did not return an attempt ID");
+    expect(()=>requireAttemptId(undefined,"retry")).toThrow("retry did not return an attempt ID");
+    expect(requireAttemptId("attempt-1","begin")).toBe("attempt-1");
+  });
   it("transport actor wins across acquire, heartbeat, begin, classify, fail/abstain and reclaim",async()=>{
     const headers={"x-openrig-session":"wire@rig"};
     const lease=await post("/lease/acquire",{classifierSession:"body@rig",evaluateDeadnessFirst:true},headers);
@@ -44,13 +53,13 @@ describe("S02 P3 project sender identity",()=>{
     const projected=await post("/project",{...V,...common,streamItemId:"a",attemptId:begin.body.attemptId,executionId:begin.body.executionId,identityProvenance:"claimed:v1"},headers);
     expect(projected.status).toBe(201);expect(projected.body).toMatchObject({classifierSession:"wire@rig",identityProvenance:"transport:v1"});
     const begun=await post("/attempts/begin",{...V,...common,streamItemId:"b"},headers);
-    if (begun.body.attemptId === undefined) throw new Error("begin did not return an attempt ID");
+    const begunId=requireAttemptId(begun.body.attemptId,"begin");
     const finish={...common,executionId:begun.body.executionId,reason:"unclear"};
-    expect((await post(`/attempts/${begun.body.attemptId}/fail`,finish,headers)).status).toBe(200);
+    expect((await post(`/attempts/${begunId}/fail`,finish,headers)).status).toBe(200);
     w.clock.ms+=1_000;
     const retry=await post("/attempts/begin",{...V,...common,streamItemId:"b"},headers);
-    if (retry.body.attemptId === undefined) throw new Error("retry did not return an attempt ID");
-    expect((await post(`/attempts/${retry.body.attemptId}/abstain`,{...finish,executionId:retry.body.executionId},headers)).status).toBe(200);
+    const retryId=requireAttemptId(retry.body.attemptId,"retry");
+    expect((await post(`/attempts/${retryId}/abstain`,{...finish,executionId:retry.body.executionId},headers)).status).toBe(200);
     const reclaimed=await post("/reclaim-classifier",{byClassifierSession:"body@rig",reason:"test"},{"x-openrig-session":"operator@rig"});
     expect(reclaimed.status).toBe(200);expect(reclaimed.body.reclaimedBySession).toBe("operator@rig");
   });
