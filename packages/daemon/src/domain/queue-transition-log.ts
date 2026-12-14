@@ -331,6 +331,8 @@ export interface QueueTransitions {
    * or the log does not exist. A log that exists but cannot be read throws, so a reader can name the failure (workspaces-b5qy).
    */
   lastMeaningfulOf(qitemId: QitemId): { id: number; at: StoredTime } | null;
+  /** Whether the named transition on `qitemId` satisfies the domain's `isClaimStep` rule (not post-claim progress); false when absent or no live log exists. */
+  isClaimTransition(qitemId: QitemId, transitionId: number): boolean;
   /**
    * When a qitem last came back to pending from another state (its newest transition to pending whose previous logged state is not
    * pending), as the store holds that time; null when it never left pending since it was created (the first transition is the creation),

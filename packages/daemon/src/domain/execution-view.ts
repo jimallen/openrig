@@ -753,7 +753,8 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       postClaimMotion: claimedAtInstant ? history(0, () => deps.queueTransitions.motionAfterClaim(row.qitemId, claimedAtInstant)) : 0,
     };
   });
-  const meaningfulAt = (qitemId: QitemId): string | undefined => history(undefined, () => deps.queueTransitions.lastMeaningfulOf(qitemId)?.at.text);
+  const meaningfulOf = (qitemId: QitemId) => history(null, () => deps.queueTransitions.lastMeaningfulOf(qitemId));
+  const isClaimOf = (qitemId: QitemId, transitionId: number) => history(false, () => deps.queueTransitions.isClaimTransition(qitemId, transitionId));
 
   const rows = candidateRows.filter(row => !opts?.project || belongsToProject(row.tags, opts.project));
 
@@ -810,9 +811,11 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       joinBasis = "row/branch naming only (EC-3 field absent — legacy baton)";
     }
     const arbitrated = deps.seatActivity?.getSeatStateBySession(r.destinationSession) ?? null;
+    const meaningful = meaningfulOf(r.qitemId);
     const pickup = derivePickup({
       state: r.state,
-      lastMeaningfulAt: meaningfulAt(r.qitemId),
+      lastMeaningfulAt: meaningful?.at.text,
+      lastMeaningfulIsClaim: meaningful !== null && isClaimOf(r.qitemId, meaningful.id),
       activity: arbitrated?.activity, needsInput: arbitrated?.needsInput.count,
       claimedAt: r.claimedAt,
       lastHeartbeat: r.lastHeartbeat,
@@ -1122,8 +1125,10 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     .filter((r) => r.state === "blocked" || (r.claimedAt && ["in-progress", "pending"].includes(r.state)))
     .map((r) => {
       const activity = deps.seatActivity?.getSeatStateBySession(r.destinationSession);
+      const meaningful = meaningfulOf(r.qitemId);
       const pickup = derivePickup({
-        lastMeaningfulAt: meaningfulAt(r.qitemId),
+        lastMeaningfulAt: meaningful?.at.text,
+        lastMeaningfulIsClaim: meaningful !== null && isClaimOf(r.qitemId, meaningful.id),
         activity: activity?.activity, needsInput: activity?.needsInput.count,
         state: r.state,
         claimedAt: r.claimedAt,
@@ -1143,7 +1148,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       } else {
         parkKind = "indeterminate";
       }
-      const ageMinutes = r.claimedAt ? Math.floor((now().getTime() - Date.parse(r.claimedAt)) / 60_000) : null;
+      const ageMinutes = pickup.ageMinutes ?? (r.claimedAt ? Math.floor((now().getTime() - Date.parse(r.claimedAt)) / 60_000) : null);
       return {
         qitem_id: r.qitemId,
         pickup_state: pickup.state,

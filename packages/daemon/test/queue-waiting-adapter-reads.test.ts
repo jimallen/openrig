@@ -76,6 +76,8 @@ describe("workspaces-m0u9: the waiting view's adapter reads", () => {
         qitemId: ID, sourceSession: "lead@rig", destinationSession: "impl@rig", state: "blocked", blockedOn: OTHER,
         closureRequiredAt: { at: "2026-11-27T09:00:00.000Z", text: "2026-11-27 09:00:00" }, // SQLite's UTC text, read as UTC (workspaces-j4r2)
         tsCreated: { at: "2026-11-26T01:00:00.000Z", text: "2026-11-26T01:00:00.000Z" },
+        claimedAt: null,
+        lastHeartbeat: null,
       });
     });
 

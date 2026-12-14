@@ -109,6 +109,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
   it("the waiting view: an in-progress row's pickup backstop is due one threshold after its SQLite-text claim, at the real moment", async () => {
     const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = ?").run("2026-11-26 11:50:00", row.qitemId);
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26 11:50:00", row.qitemId);
     const due = new Date(Date.parse("2026-11-26T11:50:00.000Z") + resolvePickupThresholdMinutes(DEFAULT_SETTINGS) * 60_000).toISOString();
     expect(repo.waitingView(row.qitemId)!.nextBackstop.dueAt).toBe(due);
@@ -116,6 +117,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
   it("BDAH no-ms: the waiting view: an in-progress row's pickup backstop is due one threshold after its ISO-Z-seconds claim, at the real moment", async () => {
     const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = ?").run("2026-11-26T11:50:00Z", row.qitemId);
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26T11:50:00Z", row.qitemId);
     const due = new Date(Date.parse("2026-11-26T11:50:00.000Z") + resolvePickupThresholdMinutes(DEFAULT_SETTINGS) * 60_000).toISOString();
     expect(repo.waitingView(row.qitemId)!.nextBackstop.dueAt).toBe(due);

@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import { BOOKKEEPING_ACTORS } from "../domain/queue/queue-waiting.js";
+import { BOOKKEEPING_ACTORS, isClaimNote, isClaimStep } from "../domain/queue/queue-waiting.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime, type TimeText } from "../domain/time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
@@ -506,6 +506,26 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return row ? { id: row.transition_id, at: storedTimeOf(row.ts) } : null;
   }
 
+  isClaimTransition(qitemId: QitemId, transitionId: number): boolean {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transitions'").get()) return false;
+    const row = this.db.prepare(`SELECT t.actor_session, t.state, t.previous_state, t.transition_note FROM (
+        SELECT transition_id, actor_session, state, transition_note, LAG(state) OVER (ORDER BY transition_id) AS previous_state
+        FROM queue_transitions WHERE qitem_id = ?
+      ) t WHERE t.transition_id = ?`).get(qitemId, transitionId) as {
+      actor_session: string;
+      state: string;
+      previous_state: string | null;
+      transition_note: string | null;
+    } | undefined;
+    if (!row) return false;
+    return isClaimStep({
+      actorSession: row.actor_session,
+      state: row.state,
+      previousState: row.previous_state,
+      transitionNote: row.transition_note,
+    });
+  }
+
   lastReturnToPendingOf(qitemId: QitemId): StoredTime | null {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transitions'").get()) return null;
     const row = this.db.prepare(`SELECT ts, previous_state FROM (SELECT ts, state, transition_id,
@@ -523,9 +543,13 @@ export class SqliteQueueTransitions implements QueueTransitions {
     if (!this.logStored()) return 0;
     const claimMs = Date.parse(claimedAt);
     const rows = this.db.prepare(
-      "SELECT ts FROM queue_transitions WHERE qitem_id = ? AND transition_note IS NOT 'claimed'",
-    ).all(qitemId) as { ts: string }[];
-    return rows.filter(({ ts }) => { const at = storedTimeOf(ts).at; return at !== null && Date.parse(at) > claimMs; }).length;
+      "SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ?",
+    ).all(qitemId) as { ts: string; transition_note: string | null }[];
+    return rows.filter(({ ts, transition_note }) => {
+      if (isClaimNote(transition_note)) return false;
+      const at = storedTimeOf(ts).at;
+      return at !== null && Date.parse(at) > claimMs;
+    }).length;
   }
 
   listForStory(qitemIds: readonly QitemId[]): StoryTransition[] {
