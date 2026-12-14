@@ -16,6 +16,16 @@ import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.
 const HC = findHc();
 const PATH = process.env["PATH"] ?? "";
 
+function requiredFakePid(pid: number | undefined): number {
+  if (pid === undefined) throw new Error("fixture core did not start");
+  return pid;
+}
+
+it("refuses to build a fake-core script without a child pid", () => {
+  expect(() => requiredFakePid(undefined)).toThrow("fixture core did not start");
+  expect(requiredFakePid(123)).toBe(123);
+});
+
 it("reports missing and signalled private-core executables truthfully", () => {
   const root = mkdtempSync(join(tmpdir(), "hc-missing-bin-"));
   dirs.push(root);
@@ -179,8 +189,7 @@ describe("hc scratch asks the core to stop, against a recording stand-in for hc 
     const base = tmpBase();
     const log = join(base, "calls.log");
     const fakeCore = spawn("sleep", ["600"], { stdio: "ignore", detached: true });
-    const fakePid = fakeCore.pid;
-    if (fakePid === undefined) throw new Error("fixture core did not start");
+    const fakePid = requiredFakePid(fakeCore.pid);
     const bin = join(base, "hc");
     writeFileSync(bin, [
       "#!/bin/sh",
