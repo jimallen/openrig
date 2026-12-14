@@ -34,6 +34,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue/queue-wake-repository.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../src/domain/user-settings/ports.js";
 import nodePath from "node:path";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
 import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
@@ -1239,6 +1240,32 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items).show("escalations");
     expect(view.rows.map((r) => r["qitem_id"])).toContain(escRows[0]!.qitemId);
     expect(status.snapshot().escalationsOpen).toBeGreaterThanOrEqual(1);
+  });
+
+  // workspaces-43k2.59/.65 F428: the store hands back workspace.operator_seat_name as written (measured: " op@kernel " from file and env,
+  // "   " for a blank). The operator floor must address the seat the setting names, trimmed, and treat a blank setting as unset.
+  it.each([
+    { label: "a padded setting", configured: " op-human@kernel ", floor: "op-human@kernel" },
+    { label: "a blank setting", configured: "   ", floor: null },
+  ])("F428: with $label, the operator floor escalation is addressed to $floor (null: the row's own source, as when unset)", async ({ configured, floor }) => {
+    const baton = await mkBaton("worker-c4@r");
+    bindSeat("worker-c4@r", "worker.c4");
+    setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
+    for (let a = 1; a <= 3; a++) {
+      sqliteQueuePorts(db).transitions.append({
+        qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system",
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+      });
+    }
+    ageMarkers(baton.qitemId, 30);
+    const settings: SettingsReader = {
+      resolveOne: (key) => key === "workspace.operator_seat_name" ? { value: configured, source: "file", defaultValue: "" } : DEFAULT_SETTINGS.resolveOne(key),
+    };
+    await tick({ resolveOrchestrator: undefined, settings });
+    const escRows = await escalationRowsFor("worker-c4@r");
+    expect(escRows).toHaveLength(1);
+    expect(baton.sourceSession).toBe("relay@r");  // fixture control: the unset-setting fallback is this row's source
+    expect(escRows[0]!.destinationSession).toBe(floor ?? baton.sourceSession);
   });
 
   // ── Config surface ───────────────────────────────────────────────────────────

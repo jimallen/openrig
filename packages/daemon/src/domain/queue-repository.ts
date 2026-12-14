@@ -2548,6 +2548,14 @@ export class QueueRepository {
     return this.items.countDestinationStates(destinationSession, ACTIVE_QUEUE_STATES);
   }
 
+  /** workspaces-43k2.65 F429: the work a seat's CURRENT node holds, per open state: the rows countOpenFor counts (the ldf4 rule excludes
+   *  rows recorded for a prior node of the seat), split by state. whoami's own counts are raw; this is the seat's answer. */
+  currentDestinationCounts(destinationSession: string): { pending: number; inProgress: number; blocked: number } {
+    const opts = this.seatDirectory !== undefined ? { seatDirectory: this.seatDirectory } : undefined;
+    const of = (state: QueueState): number => this.items.countDestinationStates(destinationSession, [state], opts);
+    return { pending: of("pending"), inProgress: of("in-progress"), blocked: of("blocked") };
+  }
+
   listInProgressForDestination(session: string): QueueItem[] {
     return this.rowsToItems(this.items.inProgressForDestination(session));
   }

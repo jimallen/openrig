@@ -1,5 +1,5 @@
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "../gateway/ports.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
+import { configuredOperatorSeat, DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 
 export class WorkflowHumanDestinationError extends Error {
   public readonly details: { state: string; [key: string]: unknown };
@@ -17,11 +17,10 @@ export function resolveWorkflowHumanDestination(
   settings: SettingsReader | undefined = DEFAULT_SETTINGS,
   registry: () => LoadResult,
 ): string {
-  const configured = (): unknown => settings.resolveOne("workspace.operator_seat_name").value;
-  let selected: unknown;
+  let selected: string | null;
   let loaded: LoadResult;
   try {
-    selected = configured();
+    selected = configuredOperatorSeat(settings);
     loaded = registry();
   } catch (error) {
     throw new WorkflowHumanDestinationError({ state: "unavailable" },
@@ -31,8 +30,8 @@ export function resolveWorkflowHumanDestination(
     throw new WorkflowHumanDestinationError({ state: "registry-unavailable" }, loaded.error);
   }
   const addresses = loaded.entities.map((human) => human.address);
-  if (typeof selected === "string" && selected.trim()) {
-    const address = resolveRegisteredHumanAddress(selected.trim(), loaded.entities);
+  if (selected !== null) {
+    const address = resolveRegisteredHumanAddress(selected, loaded.entities);
     if (address) return address;
     throw new WorkflowHumanDestinationError({ state: "unregistered", selected, addresses },
       "workspace.operator_seat_name does not select a registered human. Inspect rig gateway human list --json and select the intended registered address.");

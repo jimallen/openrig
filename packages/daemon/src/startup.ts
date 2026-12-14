@@ -30,6 +30,7 @@ import { SeatPersonaHealthSource } from "./domain/seat-persona-health.js";
 import { SeatConversationHealthSource } from "./domain/seat-conversation-health.js";
 import { NodeSeatConversationRecord } from "./adapters/node-seat-conversation-record.js";
 import { currentCodexConversation, selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation, type CodexConversationSources } from "./domain/seat/ports.js";
+import { configuredOperatorSeat } from "./domain/user-settings/ports.js";
 import { nodeConnectionAuditLog } from "./adapters/node-connection-audit-log.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
@@ -3508,10 +3509,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           }
         },
         resolveOrchSeats: (rigName) => population.orchestratorSeats(rigName),
-        resolveOperatorSeat: () => {
-          const value = deps.settingsStore?.resolveOne("workspace.operator_seat_name").value;
-          return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-        },
+        resolveOperatorSeat: () => deps.settingsStore ? configuredOperatorSeat(deps.settingsStore) : null,
         resolveOversightSeat: () => {
           return oversightSeatForModelDivergence((name) => sessionNameLookup.runningSeat(name));
         },

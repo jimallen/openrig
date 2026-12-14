@@ -53,7 +53,7 @@ import type { SeatDirectory } from "./seat-messaging/ports.js";
 import type { QueueItem, QueueRepository } from "./queue-repository.js";
 import { deriveUsageLimitPools, type UsageLimitPool } from "./provider/ports.js";
 import type { ProviderUsageRead } from "./provider/ports.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
+import { configuredOperatorSeat, DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
 import { readStoredJsonStrings } from "./stored-json.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
@@ -150,11 +150,10 @@ export function createWakeLadderStatus(): WakeLadderStatus {
 }
 
 /** The operator seat for the self-skip floor (workspace.operator_seat_name — the
- *  conventional `operator-${USER}@kernel`); null when settings resolution fails. */
+ *  conventional `operator-${USER}@kernel`, under configuredOperatorSeat's rule); null when settings resolution fails. */
 function resolveOperatorSeat(settings: SettingsReader): string | null {
   try {
-    const v = settings.resolveOne("workspace.operator_seat_name").value;
-    return typeof v === "string" && v.length > 0 ? v : null;
+    return configuredOperatorSeat(settings);
   } catch {
     return null;
   }

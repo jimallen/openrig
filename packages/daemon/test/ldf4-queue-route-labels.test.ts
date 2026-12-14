@@ -289,6 +289,35 @@ describe("workspaces-ldf4.4 — queue HTTP API destinationNodeId / destinationNo
     expect(capped.asDestination.recent.map((r) => r.qitemId)).toEqual([newPending.qitemId]);
   });
 
+  // workspaces-43k2.65 F429: whoami's counts are the domain's, the same rule countOpenFor (the idle-seat alert) applies. Distinct counts per
+  // state on the current node, beside prior-node rows in every state, so a swapped or prior-including count cannot pass.
+  it("F429: whoami's per-state counts are QueueRepository.currentDestinationCounts and sum to countOpenFor", async () => {
+    const rig = rigRepo.createRig(RIG);
+    createRunningSeat(rig.id, "exec.cos", ORCH_SEAT, "orchestrator");
+    const oldNodeId = createRunningSeat(rig.id, WORKER_LOGICAL, WORKER_SEAT);
+    const make = async (body: string, state: "pending" | "in-progress" | "blocked") => {
+      const item = await queueRepo.create({ sourceSession: ORCH_SEAT, destinationSession: WORKER_SEAT, body, nudge: false });
+      if (state !== "pending") queueRepo.claim({ qitemId: item.qitemId, destinationSession: WORKER_SEAT });
+      if (state === "blocked") queueRepo.update({ qitemId: item.qitemId, state: "blocked", blockedOn: "external:ci", actorSession: WORKER_SEAT });
+    };
+    for (const state of ["pending", "in-progress", "blocked"] as const) await make(`old ${state}`, state);
+    deleteNodeDirectly(oldNodeId);
+    createRunningSeat(rig.id, WORKER_LOGICAL, WORKER_SEAT);
+    await make("new pending", "pending");
+    for (let i = 0; i < 2; i++) await make(`new in-progress ${i}`, "in-progress");
+    for (let i = 0; i < 3; i++) await make(`new blocked ${i}`, "blocked");
+
+    const expected = { pending: 1, inProgress: 2, blocked: 3 };
+    expect(queueRepo.currentDestinationCounts(WORKER_SEAT)).toEqual(expected);
+    expect(queueRepo.countOpenFor(WORKER_SEAT)).toBe(6);
+    for (const query of ["", "&candidates=1", "&recentLimit=1"]) {
+      const res = await app.request(`/api/queue/whoami?session=${encodeURIComponent(WORKER_SEAT)}${query}`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { asDestination: { pending: number; inProgress: number; blocked: number } };
+      expect({ pending: body.asDestination.pending, inProgress: body.asDestination.inProgress, blocked: body.asDestination.blocked }, query).toEqual(expected);
+    }
+  });
+
   it("keeps packages/daemon/src/routes/queue.ts free of raw SQL queries", () => {
     const routePath = nodePath.resolve(import.meta.dirname, "../src/routes/queue.ts");
     const source = fs.readFileSync(routePath, "utf8");
