@@ -2,7 +2,6 @@
 // this returns and judges it; nothing here judges.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import type { FileHandle } from "node:fs/promises";
 import {
   DARWIN_PROCARGS2_MAX_BYTES,
   nodeDarwinProcessFactsIo,
@@ -92,19 +91,31 @@ export function parseProcEnviron(raw: Buffer): CodexProcessEnvironment {
   return { ...(home ? { HOME: home } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
 }
 
-/** Bounded async read of a NUL-separated procfs environ file (no symlinks, hard cap = `maxBytes`), or null.
- *  Uses `fs.promises.open` so `codex_thread_id.resolve_home` yields back to the event loop instead of blocking it. */
+export interface ProcEnvironFileHandle {
+  read(buffer: Buffer, offset: number, length: number, position: number | null): Promise<{ bytesRead: number }>;
+  close(): Promise<void>;
+}
+
+export type ProcEnvironOpener = (filePath: string, flags: number) => Promise<ProcEnvironFileHandle>;
+
+const defaultOpenProcEnviron: ProcEnvironOpener = (filePath, flags) =>
+  fs.promises.open(filePath, flags);
+
+/** Bounded async read of a NUL-separated procfs environ file (no symlinks, hard cap = `maxBytes`), or null on any error
+ *  (open, read, over-cap, or close rejection). Uses `fs.promises.open` so `codex_thread_id.resolve_home` yields to the event loop. */
 export async function readProcEnvironFile(
   filePath: string,
   maxBytes: number = DARWIN_PROCARGS2_MAX_BYTES,
+  openFile: ProcEnvironOpener = defaultOpenProcEnviron,
 ): Promise<Buffer | null> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) return null;
-  let handle: FileHandle;
+  let handle: ProcEnvironFileHandle;
   try {
-    handle = await fs.promises.open(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    handle = await openFile(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   } catch {
     return null;
   }
+  let result: Buffer | null = null;
   try {
     const chunks: Buffer[] = [];
     const scratch = Buffer.allocUnsafe(64 * 1024);
@@ -114,15 +125,25 @@ export async function readProcEnvironFile(
       const { bytesRead } = await handle.read(scratch, 0, toRead, null);
       if (bytesRead <= 0) break;
       total += bytesRead;
-      if (total > maxBytes) return null;
+      if (total > maxBytes) {
+        result = null;
+        break;
+      }
       chunks.push(Buffer.from(scratch.subarray(0, bytesRead)));
     }
-    return Buffer.concat(chunks, total);
+    if (total <= maxBytes) {
+      result = Buffer.concat(chunks, total);
+    }
   } catch {
-    return null;
+    result = null;
   } finally {
-    await handle.close().catch(() => {});
+    try {
+      await handle.close();
+    } catch {
+      result = null;
+    }
   }
+  return result;
 }
 
 /** Bounded async read of `/proc/<pid>/environ` on Linux (no symlinks, hard cap = DARWIN_PROCARGS2_MAX_BYTES), or null. */
