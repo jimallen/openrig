@@ -1,3 +1,4 @@
+import { fixtureOptionalText } from "./helpers/fixture-optional-text.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-39 and OF-41: restore-check must never disagree with restore about a seat's OWN saved startup row.
 //  - OF-39: the own row names a runtime that is not the seat's. Filed as: check green, restore leaves the seat awaiting attention.
@@ -110,7 +111,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
 
   // Never looser, never stricter: red exactly when restore does not come up cleanly.
   function expectAgreement(name: string, check: { status: string; evidence: string }, restore: { outcome: Outcome; error: string | null; warned: boolean }) {
-    expect(check.status === "red", `check ${check.status}: ${check.evidence}; restore ${restore.outcome}: ${restore.error ?? "null"}`).toBe(restore.outcome !== "ok");
+    expect(check.status === "red", `check ${check.status}: ${check.evidence}; restore ${restore.outcome}: ${fixtureOptionalText(restore.error)}`).toBe(restore.outcome !== "ok");
     // And when it does come up, green and yellow are not interchangeable: yellow exactly when restore warned of the copy.
     if (restore.outcome === "ok") {
       expect(check.status, `restore warned of a replayed copy: ${String(restore.warned)}; check ${check.status}: ${check.evidence}`)
@@ -210,7 +211,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     // A seat listed with --fresh that cannot be given a usable copy is refused on its own ("Fresh start refused": the seat
     // fails, the other seats are restored); an unlisted one makes pre-restore validation refuse the whole restore.
     const wanted = mode.listed && expected === "restore-ended" ? "failed" : expected;
-    expect(restore.outcome, `${label}: ${restore.error ?? "null"}`).toBe(wanted);
+    expect(restore.outcome, `${label}: ${fixtureOptionalText(restore.error)}`).toBe(wanted);
     expectAgreement(label, check, restore);
     // Which snapshot supplied the replayed copy: restore names it in its warning, and the check must name the same one and no
     // other (the evidence starts with the snapshot checked, S1, which is not necessarily the one replayed).

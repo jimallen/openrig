@@ -1,3 +1,4 @@
+import { fixtureOptionalText } from "./helpers/fixture-optional-text.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -305,7 +306,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
     expect(node?.status, "the table's own expectation of restore").toBe("failed");
     const refusal = refusalOf(node?.error);
-    expect(refusal, `restore's error: ${node?.error ?? "undefined"}`).toContain("work-skill");
+    expect(refusal, `restore's error: ${fixtureOptionalText(node?.error)}`).toContain("work-skill");
     expect(pre.status, pre.evidence).toBe("red");
     expect(pre.evidence).toContain(refusal!);
     expect(onDisk()).toEqual(before);
@@ -360,7 +361,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
 
     expect(node?.status, JSON.stringify(node)).toBe("failed");
     const refusal = refusalOf(node?.error);
-    expect(refusal, `restore's error: ${node?.error ?? "undefined"}`).toContain("not trusted for a fresh launch");
+    expect(refusal, `restore's error: ${fixtureOptionalText(node?.error)}`).toContain("not trusted for a fresh launch");
     expect(pre.status, pre.evidence).toBe("red");
     expect(pre.evidence).toContain(refusal!);
     expect(plan.nodes.find((n) => n.logicalId === "dev.impl")!.wouldRefuse).toBe(refusal);

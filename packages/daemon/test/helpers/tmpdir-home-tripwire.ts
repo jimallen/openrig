@@ -1,3 +1,4 @@
+import { fixtureOptionalText } from "./fixture-optional-text.js";
 // OF-225: a delivery test that hands an adapter `os.tmpdir()` as its home makes the adapter write the host's
 // `<tmpdir>/.claude.json` (a trust key per case) and `<tmpdir>/.codex/config.toml`. Nothing failed, so it went on for
 // months. This is the tripwire: call it inside a `describe`, and every case in that block is judged afterwards.
@@ -54,7 +55,7 @@ export function guardTmpdirHomeFiles(): void {
     const now = statHomeFiles(os.tmpdir());
     const changed = changedHomeFiles(before, now);
     before = now; // the next case is judged against this one, so only the case that wrote is blamed, not every case after it
-    expect(changed, `"${expect.getState().currentTestName ?? "undefined"}" wrote a home-relative file into os.tmpdir() (${os.tmpdir()}); give the adapter a per-test home instead: ${changed.join("; ")}`).toEqual([]);
+    expect(changed, `"${fixtureOptionalText(expect.getState().currentTestName)}" wrote a home-relative file into os.tmpdir() (${os.tmpdir()}); give the adapter a per-test home instead: ${changed.join("; ")}`).toEqual([]);
   });
   afterAll(() => {
     if (savedTmpdir === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = savedTmpdir;
