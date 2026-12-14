@@ -7,7 +7,7 @@
 import type { Instant } from "../time-values.js";
 import { certificateFor } from "./edg-certificate.js";
 import { canonicalJson } from "./edg-hash.js";
-import { completed, fromDocument, halted, newRun, recordOf, resumedFrom, toDocument, withCertificate, withRan, withSkipped, type GraphRun } from "./edg-run.js";
+import { completed, fromDocument, halted, newRun, recordOf, resumedFrom, runMatchesGraph, toDocument, withCertificate, withRan, withSkipped, type GraphRun } from "./edg-run.js";
 import { receiptPacket, selectorContextOf } from "./edg-receipt-cap.js";
 import { decideNext } from "./edg-scheduler.js";
 import type { GraphId, GraphSpec, StepId, StepReceipt } from "./edg-types.js";
@@ -47,7 +47,7 @@ export class EdgRunner {
     try {
       if (store.read(graphId, "run") !== null) return { kind: "refused", code: "exists", message: `graph ${graphId} already has a run; resume it, or give a new graph_id` };
       store.write(graphId, "spec", canonicalJson(input));
-      return await this.attempt(spec, newRun(spec, graphId, this.ports.clock.now()));
+      return await this.attempt(graphId, spec, newRun(spec, graphId, this.ports.clock.now()));
     } finally { store.unlock(graphId); }
   }
 
@@ -60,7 +60,7 @@ export class EdgRunner {
       if (loaded.kind === "refused") return loaded;
       const { spec, run } = loaded;
       if (!spec.steps.some((s) => s.id === from)) return { kind: "refused", code: "unknown_step", message: `"${from}" is not a step of graph ${graphId}` };
-      return await this.attempt(spec, resumedFrom(spec, run, from, this.ports.clock.now()));
+      return await this.attempt(graphId, spec, resumedFrom(spec, run, from, this.ports.clock.now()));
     } finally { store.unlock(graphId); }
   }
 
@@ -81,17 +81,19 @@ export class EdgRunner {
     let wire: unknown;
     try { wire = JSON.parse(specText) as unknown; } catch { return { kind: "refused", code: "spec_changed", message: `the stored spec of graph ${graphId} is not JSON` }; }
     const checked = validateGraph(wire);
-    if (!checked.ok || checked.spec.graphHash !== run.graphHash) {
-      return { kind: "refused", code: "spec_changed", message: `the stored spec of graph ${graphId} no longer has the hash its run recorded; it is not resumed` };
+    if (!checked.ok || checked.spec.graphHash !== run.graphHash || (checked.spec.graphId !== undefined && checked.spec.graphId !== graphId)) {
+      return { kind: "refused", code: "spec_changed", message: `the stored spec of graph ${graphId} no longer matches its stored run; it is not resumed` };
     }
+    const match = runMatchesGraph(run, graphId, checked.spec);
+    if (!match.ok) return { kind: "refused", code: "unreadable_run", message: `${match.reason}; it is not resumed` };
     return { kind: "loaded", spec: checked.spec, run };
   }
 
-  private async attempt(spec: GraphSpec, start: GraphRun): Promise<RunnerResult> {
+  private async attempt(graphId: GraphId, spec: GraphSpec, start: GraphRun): Promise<RunnerResult> {
     const { store, clock } = this.ports;
     let run = start;
     let receiptsThisAttempt = 0;
-    const save = (): void => { store.write(run.graphId, "run", toDocument(run)); };
+    const save = (): void => { store.write(graphId, "run", toDocument(run)); };
     save();
     for (;;) {
       const decision = decideNext(spec, run);
@@ -123,7 +125,7 @@ export class EdgRunner {
       const afterReceipt = receiptsThisAttempt > 0;
       const observed = await Promise.all(prepared.map(async (p) => {
         const step = stepOf(spec, p.step);
-        const spill = store.spillTarget(run.graphId, step.id, run.attempt);
+        const spill = store.spillTarget(graphId, step.id, run.attempt);
         if (!p.cwd.ok) throw new Error("unreachable: refused cwd handled above");
         const seen = await this.ports.executor.execute({
           argv: step.argv, cwd: p.cwd.cwd,
@@ -148,7 +150,7 @@ export class EdgRunner {
       save();
     }
     save();
-    return { kind: "finished", graphId: run.graphId, run, packet: receiptPacket(spec, run) };
+    return { kind: "finished", graphId, run, packet: receiptPacket(spec, run) };
   }
 }
 
