@@ -55,14 +55,14 @@ describe("POST /api/review/freeze", () => {
   let gatherer: ReviewGatherer;
   let identity: { enforce: boolean; answer: unknown } | undefined;
 
-  function insertApproveAudit(sliceId: string) {
+  function insertApproveAudit(sliceId: string, scopePath: string) {
     db.prepare(
       `INSERT INTO mission_control_actions (action_id, action_verb, qitem_id, actor_session, acted_at, audit_notes_json)
        VALUES (?, 'approve', NULL, 'approver@host', ?, ?)`,
     ).run(
       `act-${sliceId}`,
       NOW,
-      JSON.stringify({ kind: "scope-approval", scope_tier: "slice", scope_id: sliceId, scope_path: `x/${sliceId}`, approval_scope: "delivery", on_behalf_of: null }),
+      JSON.stringify({ kind: "scope-approval", scope_tier: "slice", scope_id: sliceId, scope_path: scopePath, missions_root: realpathSync(ws.root), approval_scope: "delivery", on_behalf_of: null }),
     );
   }
 
@@ -106,7 +106,7 @@ describe("POST /api/review/freeze", () => {
       approvedBy: "founder-delegate@host",
       approvedAt: NOW,
     });
-    insertApproveAudit(`OPR.T.${name}`);
+    insertApproveAudit(`OPR.T.${name}`, `release-t/slices/${name}`);
     return dir;
   }
 
@@ -136,7 +136,7 @@ describe("POST /api/review/freeze", () => {
   it("freezes a duplicate slice only under the named mission", async () => {
     for (const mission of ["one", "two"]) {
       const dir = writeFixtureSlice(ws, mission, "shared", { id: `OPR.${mission}`, approvedBy: "founder@host", approvedAt: NOW });
-      insertApproveAudit(`OPR.${mission}`);
+      insertApproveAudit(`OPR.${mission}`, `${mission}/slices/shared`);
       writeFullGateSet(dir, "shared", "cand");
     }
     const response = await app.request("/api/review/freeze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "slice", name: "shared", mission: "two", actor: "approver@host" }) });

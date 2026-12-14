@@ -20,7 +20,7 @@ function insert(row: { id: string; verb?: string; qitem?: string | null; actor?:
      VALUES (?, ?, ?, ?, ?, ?, ?, '{"s":"before"}', '{"s":"after"}', ?)`,
   ).run(row.id, row.verb ?? "annotate", row.qitem === undefined ? "q-1" : row.qitem, row.actor ?? "op@host", row.at, row.reason ?? null, row.annotation ?? null, row.notes ? JSON.stringify(row.notes) : null);
 }
-const approvalNotes = (scopeId: string, approvalScope: "spec" | "delivery") => ({ kind: "scope-approval", scope_tier: "slice", scope_id: scopeId, scope_path: `x/${scopeId}`, approval_scope: approvalScope, on_behalf_of: null });
+const approvalNotes = (scopeId: string, approvalScope: "spec" | "delivery") => ({ kind: "scope-approval", scope_tier: "slice", scope_id: scopeId, scope_path: `x/${scopeId}`, missions_root: "/missions", approval_scope: approvalScope, on_behalf_of: null });
 
 beforeEach(() => {
   db = createDb();
@@ -60,28 +60,46 @@ describe("actions on queue items: oldest first and newest first", () => {
 });
 
 describe("has the operator approved this slice's spec or delivery", () => {
+  it("rejects an approval from another missions root", () => {
+    insert({ id: "other-root", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: approvalNotes("OPR.T.26", "spec") });
+    const question = { approvalScope: "spec" as const, sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/other-missions", scopePath: "x/OPR.T.26" };
+    expect(port.hasApprovalRecorded(question)).toBe(false);
+    expect(port.hasApprovalRecorded({ ...question, missionsRoot: "/missions" })).toBe(true);
+  });
+
+  it("rejects records with missing or non-string root or path", () => {
+    const valid = approvalNotes("OPR.T.26", "spec");
+    const question = { approvalScope: "spec" as const, sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" };
+    for (const [id, notes] of Object.entries({ missingRoot: { ...valid, missions_root: undefined }, missingPath: { ...valid, scope_path: undefined }, rootNumber: { ...valid, missions_root: 1 }, pathNumber: { ...valid, scope_path: 1 } })) {
+      insert({ id, verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes });
+    }
+    expect(port.hasApprovalRecorded(question)).toBe(false);
+    insert({ id: "complete", verb: "approve", qitem: null, at: "2026-07-02T00:00:00.000Z", notes: valid });
+    expect(port.hasApprovalRecorded(question)).toBe(true);
+  });
+
   it("true for an approve action noting the scope and the slice's id; false for the other scope", () => {
     insert({ id: "ap1", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: approvalNotes("OPR.T.26", "spec") });
-    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(true);
-    expect(port.hasApprovalRecorded({ approvalScope: "delivery", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(false);
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" })).toBe(true);
+    expect(port.hasApprovalRecorded({ approvalScope: "delivery", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" })).toBe(false);
   });
 
   it("false for another slice's id, and for an action that is not an approve", () => {
     insert({ id: "ap2", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: approvalNotes("OPR.T.99", "spec") });
     insert({ id: "an1", verb: "annotate", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: approvalNotes("OPR.T.26", "delivery") });
-    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(false);
-    expect(port.hasApprovalRecorded({ approvalScope: "delivery", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(false);
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" })).toBe(false);
+    expect(port.hasApprovalRecorded({ approvalScope: "delivery", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" })).toBe(false);
   });
 
   it("a slice with no id is matched by its name as the scope id, never by an empty scope id", () => {
     insert({ id: "ap3", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: approvalNotes("", "spec") });
-    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: null, sliceName: "26-locks" })).toBe(false);
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: null, sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/26-locks" })).toBe(false);
     insert({ id: "ap4", verb: "approve", qitem: null, at: "2026-07-02T00:00:00.000Z", notes: approvalNotes("26-locks", "spec") });
-    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: null, sliceName: "26-locks" })).toBe(true);
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: null, sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/26-locks" })).toBe(true);
   });
 
   it("matches the complete scope identity", () => {
-    const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample" };
+    const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample", missionsRoot: "/missions", scopePath: "x/sample" };
     const notes = (id: string) => approvalNotes(id, "spec");
     expect(approvalRecordMatches(question, "approve", notes("sample"))).toBe(true);
     expect(approvalRecordMatches(question, "approve", notes("sample-other"))).toBe(false);
@@ -92,19 +110,20 @@ describe("has the operator approved this slice's spec or delivery", () => {
     insert({ id: "formatted", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: approvalNotes("OPR.T.26", "spec") });
     db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?")
       .run(JSON.stringify(approvalNotes("OPR.T.26", "spec"), null, 2), "formatted");
-    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(true);
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" })).toBe(true);
   });
 
   it("treats an unreadable approval note as unverified", () => {
     insert({ id: "unreadable", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z" });
     db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?").run("{", "unreadable");
-    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(false);
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" })).toBe(false);
   });
 
-  it("matches the structured scope id independently of its path", () => {
+  it("matches the structured scope id and its exact path", () => {
     insert({ id: "ap5", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: { ...approvalNotes("OPR.T.26", "spec"), scope_path: "x/26-locks" } });
-    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(true);
-    expect(port.hasApprovalRecorded({ approvalScope: "delivery", sliceId: "OPR.T.26", sliceName: "26-locks" })).toBe(false);
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/26-locks" })).toBe(true);
+    expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" })).toBe(false);
+    expect(port.hasApprovalRecorded({ approvalScope: "delivery", sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/26-locks" })).toBe(false);
   });
 });
 
@@ -116,7 +135,7 @@ describe("a database with no action log", () => {
     const bare = createDb();
     try {
       const absent = new SqliteMissionControlAuditSearch(bare);
-      expect(() => absent.hasApprovalRecorded({ approvalScope: "spec", sliceId: "x", sliceName: "y" })).toThrow();
+      expect(() => absent.hasApprovalRecorded({ approvalScope: "spec", sliceId: "x", sliceName: "y", missionsRoot: "/missions", scopePath: "x/x" })).toThrow();
       expect(absent.actionsOnQitemsOldestFirst(["q-1"])).toEqual([]);
       expect(absent.actionsOnQitemsNewestFirst(["q-1"])).toEqual([]);
     } finally {

@@ -828,7 +828,12 @@ export class ReviewGatherer {
     // An action log that is absent or unreadable has recorded no approval: the port throws and the answer is false, as the missing table answered before.
     const auditRowPresent = (approvalScope: "spec" | "delivery"): boolean => {
       try {
-        return this.actionQuestions.hasApprovalRecorded({ approvalScope, sliceId, sliceName: slice.name });
+        // The indexer discovers either root/slice or root/mission/slices/slice.
+        const sliceRoot = slice.missionId === null ? path.dirname(slice.slicePath)
+          : path.dirname(path.dirname(path.dirname(slice.slicePath)));
+        const missionsRoot = this.files.realPath(sliceRoot);
+        const scopePath = path.relative(sliceRoot, slice.slicePath).split(path.sep).join("/");
+        return this.actionQuestions.hasApprovalRecorded({ approvalScope, sliceId, sliceName: slice.name, missionsRoot, scopePath });
       } catch {
         return false;
       }

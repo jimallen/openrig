@@ -99,6 +99,8 @@ export interface ApprovalRecordedQuestion {
   /** The slice's id, or null when it has none (then its name stands in for the id). */
   sliceId: string | null;
   sliceName: string;
+  missionsRoot: string;
+  scopePath: string;
 }
 
 /** An approval applies only to the exact structured slice identity and scope that the operator recorded. */
@@ -107,7 +109,8 @@ export function approvalRecordMatches(question: ApprovalRecordedQuestion, action
   if (actionVerb !== "approve" || !targetId || notes === null || typeof notes !== "object" || Array.isArray(notes)) return false;
   const record = notes as Record<string, unknown>;
   return record["kind"] === "scope-approval" && record["scope_tier"] === "slice"
-    && record["approval_scope"] === question.approvalScope && record["scope_id"] === targetId;
+    && record["approval_scope"] === question.approvalScope && record["scope_id"] === targetId
+    && record["missions_root"] === question.missionsRoot && record["scope_path"] === question.scopePath;
 }
 
 /** One operator action as the readers see it: the columns the timeline and the decisions need, in the domain's words. */

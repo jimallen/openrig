@@ -309,7 +309,7 @@ describe("GET /api/review/*", () => {
     db.prepare(
       `INSERT INTO mission_control_actions (action_id, action_verb, actor_session, acted_at, audit_notes_json)
        VALUES ('act-1', 'approve', 'planner@rig', '2026-07-03T00:00:00.000Z', ?)`,
-    ).run(JSON.stringify({ kind: "scope-approval", scope_tier: "slice", scope_id: "OPR.T.26", scope_path: "release-t/slices/26-locks", approval_scope: "spec", on_behalf_of: null }));
+    ).run(JSON.stringify({ kind: "scope-approval", scope_tier: "slice", scope_id: "OPR.T.26", scope_path: "release-t/slices/26-locks", missions_root: fs.realpathSync(ws.root), approval_scope: "spec", on_behalf_of: null }));
 
     const body = await readJson(await app.request("/api/review/slice/26-locks"));
     expect(body.plan.lock).toEqual({ by: "planner@rig", at: "2026-07-03T00:00:00.000Z", auditVerified: true });
@@ -320,6 +320,26 @@ describe("GET /api/review/*", () => {
       { name: "drawer mockup", path: "mockups/drawer.png", kind: "mockup" },
     ]);
     expect(body.plan.concise.media).toContainEqual({ kind: "image", src: "mockups/drawer.png", caption: "mockups/drawer.png" });
+  });
+
+  it("verifies a stamp only against the matching root and scope path", async () => {
+    const otherRoot = path.join(ws.root, "other-root");
+    const other: FixtureWorkspace = {
+      root: otherRoot,
+      missionDir: (mission) => path.join(otherRoot, mission),
+      sliceDir: (mission, slice) => path.join(otherRoot, mission, "slices", slice),
+    };
+    const slice = { id: "OPR.T.28", intent: "i", prd: { miniReqs: ["m"] },
+      specApprovedBy: "planner@rig", specApprovedAt: "2026-07-03T00:00:00.000Z" };
+    writeFixtureSlice(ws, "release-t", "28-lock", slice);
+    writeFixtureSlice(other, "release-t", "28-lock", slice);
+    const notes = { kind: "scope-approval", scope_tier: "slice", scope_id: "OPR.T.28", scope_path: "release-t/slices/28-lock", missions_root: fs.realpathSync(other.root), approval_scope: "spec" };
+    const insert = db.prepare(`INSERT INTO mission_control_actions (action_id, action_verb, actor_session, acted_at, audit_notes_json)
+      VALUES (?, 'approve', 'planner@rig', '2026-07-03T00:00:00.000Z', ?)`);
+    insert.run("other-root", JSON.stringify(notes));
+    expect((await readJson(await app.request("/api/review/slice/28-lock"))).plan.lock).toMatchObject({ auditVerified: false });
+    insert.run("correct-root", JSON.stringify({ ...notes, missions_root: fs.realpathSync(ws.root) }));
+    expect((await readJson(await app.request("/api/review/slice/28-lock"))).plan.lock).toMatchObject({ auditVerified: true });
   });
 
   it("a database with no action log has recorded no approval: the stamps render UNVERIFIED and the page still composes (the log's absence is not an error)", async () => {
