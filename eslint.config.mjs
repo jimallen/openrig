@@ -14,11 +14,15 @@ import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-/** Files a package tsconfig covers, linted with type information (each through its nearest tsconfig.json). */
+/** Files a tsconfig covers, linted with type information (each through its nearest tsconfig.json). TypeScript module files (.mts,
+ *  .cts) included (workspaces-5773m): scripts/ and packages/cli/scripts/ hold declaration files for their .mjs scripts, each folder with
+ *  its own narrow tsconfig.json. scripts/eslint-typed-files.test.mjs fails when a tracked .mts/.cts file falls outside this set. */
 export const TYPED_FILES = [
-  "packages/{daemon,cli,ui,tui}/src/**/*.{ts,tsx}",
-  "packages/{daemon,cli,ui,tui}/test/**/*.{ts,tsx}",
-  "packages/ui/twin/**/*.{ts,tsx}",
+  "packages/{daemon,cli,ui,tui}/src/**/*.{ts,tsx,mts,cts}",
+  "packages/{daemon,cli,ui,tui}/test/**/*.{ts,tsx,mts,cts}",
+  "packages/ui/twin/**/*.{ts,tsx,mts,cts}",
+  "packages/cli/scripts/**/*.{mts,cts}",
+  "scripts/**/*.{mts,cts}",
 ];
 
 export default defineConfig(

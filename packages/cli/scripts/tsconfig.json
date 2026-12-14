@@ -1,0 +1,18 @@
+{
+  "//": "workspaces-5773m: the type-check and typed-lint project for packages/cli/scripts's TypeScript module files (.mts, .cts), and nothing else. typescript-eslint's project service opens the nearest tsconfig.json, so without this file they had no project it could find; scripts/run-typechecks.mjs runs it in every lint and merge gate. noEmit: nothing is built from it. types: [] keeps @types packages out of the program (the files declare their own types).",
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "lib": [
+      "ES2022"
+    ],
+    "types": []
+  },
+  "include": [
+    "**/*.mts",
+    "**/*.cts"
+  ]
+}

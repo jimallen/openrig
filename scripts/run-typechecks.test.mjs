@@ -32,16 +32,16 @@ test("resolveConcurrency parses CLI flag, env var, and rejects bad CLI values", 
   assert.throws(() => resolveConcurrency(["--concurrency", "9"], {}), /1\.\.8/);
 });
 
-test("buildTypecheckJobs includes daemon-tests first plus all 4 package tsconfigs and 3 test tsconfigs", () => {
+test("buildTypecheckJobs includes daemon-tests first plus all 4 package tsconfigs, 3 test tsconfigs and the 2 .mts projects (5773m)", () => {
   const projects = parseProjectArgs(["--concurrency", "3", ...DEFAULT_PROJECTS]);
   assert.deepEqual(projects, DEFAULT_PROJECTS);
   const jobs = buildTypecheckJobs(projects, "/tsc");
-  assert.equal(jobs.length, 8);
+  assert.equal(jobs.length, 10);
   assert.equal(jobs[0].name, "daemon-tests");
   assert.deepEqual(jobs[0].args, ["scripts/check-daemon-test-types.mjs"]);
   assert.deepEqual(
     jobs.map((j) => j.name),
-    ["daemon-tests", "daemon", "ui", "cli", "tui", "ui-tests", "tui-tests", "cli-tests"],
+    ["daemon-tests", "daemon", "ui", "cli", "tui", "ui-tests", "tui-tests", "cli-tests", "scripts-mts", "cli-scripts-mts"],
   );
   for (const job of jobs.slice(1)) {
     assert.ok(job.args.includes("--noEmit"), `${job.name} must run --noEmit`);
@@ -78,7 +78,7 @@ test("runJobsWithinConcurrency runs every job once, never exceeds limit, and col
   );
 });
 
-test("worstExitCode and main return non-zero on any failing project and 0 only when all 8 pass (M3a)", async () => {
+test("worstExitCode and main return non-zero on any failing project and 0 only when all 10 pass (M3a)", async () => {
   assert.equal(worstExitCode({ a: 0, b: 0 }), 0);
   assert.equal(worstExitCode({ a: 0, b: 2, c: 1 }), 2);
   assert.equal(worstExitCode({ a: -1 }), 1);
@@ -103,7 +103,7 @@ test("worstExitCode and main return non-zero on any failing project and 0 only w
     },
   });
   assert.equal(rcFail, 2, "M3a: partial failure in main() must return non-zero");
-  assert.equal(seen.length, 8, "all 8 projects still run to completion");
+  assert.equal(seen.length, 10, "all 10 projects still run to completion");
   assert.ok(logsFail.some((l) => /typecheck: FAIL/.test(l)));
 });
 

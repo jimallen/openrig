@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// workspaces-uhju: runs OpenRig's 8 read-only typecheck projects in parallel after
+// workspaces-uhju: runs OpenRig's 10 read-only typecheck projects (two added by workspaces-5773m) in parallel after
 // `typecheck:prep` (or `npm run build`) has emitted packages/daemon/dist.
 //
 // Every project runs to completion so a failure in one still reports the others;
@@ -24,6 +24,9 @@ export const TEST_TYPECHECK_PROJECTS = [
   { name: "ui-tests", project: "packages/ui/test/tsconfig.json" },
   { name: "tui-tests", project: "packages/tui/test/tsconfig.json" },
   { name: "cli-tests", project: "packages/cli/test/tsconfig.json" },
+  // workspaces-5773m: the declaration files beside the .mjs scripts (.mts), each folder's own narrow project.
+  { name: "scripts-mts", project: "scripts/tsconfig.json" },
+  { name: "cli-scripts-mts", project: "packages/cli/scripts/tsconfig.json" },
 ];
 
 /** Parse a bounded concurrency in 1..MAX_CONCURRENCY from CLI or env. */
