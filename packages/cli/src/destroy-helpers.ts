@@ -171,8 +171,8 @@ export function buildBackupPath(targetPath: string, exists: (path: string) => bo
   const base = `${targetPath}.backup-${stamp}`;
   if (!exists(base)) return base;
   let suffix = 2;
-  while (exists(`${base}-${suffix}`)) suffix += 1;
-  return `${base}-${suffix}`;
+  while (exists(`${base}-${String(suffix)}`)) suffix += 1;
+  return `${base}-${String(suffix)}`;
 }
 
 function listManagedSessionNamesAt(dbPath: string, attachmentType: ManagedAttachmentType): string[] {
@@ -357,7 +357,7 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
           try {
             deps.killProcess(listenerPid);
           } catch (err) {
-            warnings.push(`Failed to terminate listener pid ${listenerPid}: ${err instanceof Error ? err.message : String(err)}`);
+            warnings.push(`Failed to terminate listener pid ${String(listenerPid)}: ${err instanceof Error ? err.message : String(err)}`);
           }
           for (let attempt = 0; attempt < 20; attempt += 1) {
             const inspected = await deps.inspectListener(plan.daemonHost, plan.daemonPort);
@@ -372,10 +372,10 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
             await deps.sleep(100);
           }
         } else {
-          warnings.push(`OpenRig responded on port ${plan.daemonPort}, but no listener pid was found.`);
+          warnings.push(`OpenRig responded on port ${String(plan.daemonPort)}, but no listener pid was found.`);
         }
       } else if (before.kind === "other_http") {
-        warnings.push(`Port ${plan.daemonPort} is occupied by a live non-OpenRig HTTP listener. State was left untouched.`);
+        warnings.push(`Port ${String(plan.daemonPort)} is occupied by a live non-OpenRig HTTP listener. State was left untouched.`);
       }
 
       const after = await deps.inspectListener(plan.daemonHost, plan.daemonPort);
@@ -488,7 +488,7 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
     // with nothing left to say which terminals were ours. Stop here, state untouched, so the run can be repeated.
     if (hcUnconfirmed.length > 0) {
       warnings.push(
-        `Could not confirm ${hcUnconfirmed.length} hc seat${hcUnconfirmed.length === 1 ? "" : "s"} ended (${hcUnconfirmed.join(", ")}): the hc core was unreachable, did not answer, or the seat did not finish. State was left untouched. Start the core and repeat, or use --state to leave seats alone.`
+        `Could not confirm ${String(hcUnconfirmed.length)} hc seat${hcUnconfirmed.length === 1 ? "" : "s"} ended (${hcUnconfirmed.join(", ")}): the hc core was unreachable, did not answer, or the seat did not finish. State was left untouched. Start the core and repeat, or use --state to leave seats alone.`
       );
     }
     for (const seat of hcRefused) {
@@ -496,7 +496,7 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
     }
     if (tmuxUnended.length > 0) {
       warnings.push(
-        `${tmuxUnended.length} seat${tmuxUnended.length === 1 ? " is" : "s are"} still bound to tmux (${tmuxUnended.join(", ")}) and this build runs no tmux, so ${tmuxUnended.length === 1 ? "it was" : "they were"} not ended. State was left untouched. End ${tmuxUnended.length === 1 ? "it" : "them"} with the tmux of the host that started ${tmuxUnended.length === 1 ? "it" : "them"}, or use --state to leave seats alone.`
+        `${String(tmuxUnended.length)} seat${tmuxUnended.length === 1 ? " is" : "s are"} still bound to tmux (${tmuxUnended.join(", ")}) and this build runs no tmux, so ${tmuxUnended.length === 1 ? "it was" : "they were"} not ended. State was left untouched. End ${tmuxUnended.length === 1 ? "it" : "them"} with the tmux of the host that started ${tmuxUnended.length === 1 ? "it" : "them"}, or use --state to leave seats alone.`
       );
     }
     // A refused seat is alive: deleting the state that names it would orphan it, as an unconfirmed one would be.
@@ -609,7 +609,7 @@ export const claimDatabaseWithoutWaiting: (dbPath: string) => DatabaseOwnership 
 
 export function findListeningPidWithLsof(port: number): number | null {
   try {
-    const output = execFileSync("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"], { encoding: "utf-8" }).trim();
+    const output = execFileSync("lsof", ["-ti", `tcp:${String(port)}`, "-sTCP:LISTEN"], { encoding: "utf-8" }).trim();
     if (!output) return null;
     const first = output.split(/\s+/)[0]?.trim();
     if (!first) return null;

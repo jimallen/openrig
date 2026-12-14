@@ -44,7 +44,7 @@ export function compactShow(preview: Row): { item: Row; emptyOmitted: string[] }
 }
 
 export function showEmptyNotice(emptyOmitted: string[], fullCommand: string): string {
-  return `… ${emptyOmitted.length} empty field${emptyOmitted.length === 1 ? "" : "s"} not shown; full record: ${fullCommand}`;
+  return `… ${String(emptyOmitted.length)} empty field${emptyOmitted.length === 1 ? "" : "s"} not shown; full record: ${fullCommand}`;
 }
 
 /** How many of the latest transitions the compact log shows. */
@@ -68,5 +68,5 @@ export function compactTransitions(log: Row[], shown: number = TRANSITIONS_SHOWN
 }
 
 export function transitionsNotice(earlier: number, total: number, fullCommand: string): string {
-  return `${earlier} earlier transition${earlier === 1 ? "" : "s"} not shown (${total} in all; the latest disposition is kept); full log: ${fullCommand}`;
+  return `${String(earlier)} earlier transition${earlier === 1 ? "" : "s"} not shown (${String(total)} in all; the latest disposition is kept); full log: ${fullCommand}`;
 }

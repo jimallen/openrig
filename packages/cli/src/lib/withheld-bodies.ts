@@ -29,7 +29,7 @@ export function withheldBodiesIn(body: unknown): { rows: number; seats: string[]
 export function warnWithheldBodies(kind: string, body: unknown): void {
   const { rows, seats } = withheldBodiesIn(body);
   if (rows === 0) return;
-  const what = rows === 1 ? `The body of 1 ${kind} was` : `The bodies of ${rows} ${kind.replace(/entry$/, "entries")} were`;
+  const what = rows === 1 ? `The body of 1 ${kind} was` : `The bodies of ${String(rows)} ${kind.replace(/entry$/, "entries")} were`;
   console.error(`${what} withheld: bodies are shown only to ${seats.join(", ")}. ` +
     `Run the command as that seat (its OPENRIG_SESSION_NAME) to read them.`);
 }

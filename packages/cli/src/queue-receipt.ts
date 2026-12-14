@@ -230,7 +230,7 @@ function fullRead(id: string, ctx: ReceiptContext, onHost: boolean): { command: 
 function footer(omitted: string[], commands: string[], verb: WriteVerb): string {
   const bodies = omitted.filter((p) => p === "body" || p.endsWith(".body")).length;
   const others = omitted.length - bodies;
-  const what = [bodies > 1 ? "bodies" : bodies === 1 ? "body" : "", others > 0 ? `${others} ${bodies ? "other " : ""}field${others === 1 ? "" : "s"}` : ""]
+  const what = [bodies > 1 ? "bodies" : bodies === 1 ? "body" : "", others > 0 ? `${String(others)} ${bodies ? "other " : ""}field${others === 1 ? "" : "s"}` : ""]
     .filter(Boolean).join(" and ") || "nothing";
   return `receipt: ${what} not shown (output.compact); full ${commands.length > 1 ? "rows" : "row"}: ${commands.join(" · ")}, or add --full to the ${verb}`;
 }

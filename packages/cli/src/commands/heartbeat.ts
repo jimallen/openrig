@@ -499,10 +499,10 @@ function readPositiveInt(value: string | undefined, fallback: number): number {
 }
 
 function formatAge(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3_600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3_600)}h${Math.floor((seconds % 3_600) / 60)}m`;
-  return `${Math.floor(seconds / 86_400)}d${Math.floor((seconds % 86_400) / 3_600)}h`;
+  if (seconds < 60) return `${String(seconds)}s`;
+  if (seconds < 3_600) return `${String(Math.floor(seconds / 60))}m`;
+  if (seconds < 86_400) return `${String(Math.floor(seconds / 3_600))}h${String(Math.floor((seconds % 3_600) / 60))}m`;
+  return `${String(Math.floor(seconds / 86_400))}d${String(Math.floor((seconds % 86_400) / 3_600))}h`;
 }
 
 function printHumanHeartbeat(result: HeartbeatResult): void {
@@ -511,7 +511,7 @@ function printHumanHeartbeat(result: HeartbeatResult): void {
     : "WORKFLOW EXECUTION HEARTBEAT - all rigs";
   console.log(title);
   console.log(
-    `items: ${result.summary.total} | proven-active: ${result.summary.provenActive} | checked-out: ${result.summary.checkedOut} | stalled: ${result.summary.stalled} | unproven: ${result.summary.unproven} | blocked: ${result.summary.blocked} | parked: ${result.summary.parked} | done: ${result.summary.done}`,
+    `items: ${String(result.summary.total)} | proven-active: ${String(result.summary.provenActive)} | checked-out: ${String(result.summary.checkedOut)} | stalled: ${String(result.summary.stalled)} | unproven: ${String(result.summary.unproven)} | blocked: ${String(result.summary.blocked)} | parked: ${String(result.summary.parked)} | done: ${String(result.summary.done)}`,
   );
   if (result.items.length === 0) {
     console.log("No workflow queue items found.");
@@ -529,7 +529,7 @@ function printHumanHeartbeat(result: HeartbeatResult): void {
 
   if (result.nudgeResults) {
     console.log("");
-    console.log(`Nudges: ${result.nudgeResults.length}`);
+    console.log(`Nudges: ${String(result.nudgeResults.length)}`);
     for (const nudge of result.nudgeResults) {
       console.log(`  ${nudge.session}: ${nudge.ok ? "sent" : "failed"} ${nudge.message}`);
     }

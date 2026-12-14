@@ -173,17 +173,17 @@ function terminalDeliveryResult(
     "held-local-inbox": "It is held in the operator's local inbox: the queue row is the delivery, the operator reads it in the inbox panel, and no wake was typed into any pane.",
     "failed": `The wake failed (${wakeResult}).`,
     "indeterminate": `Terminal receipt unconfirmed (${wakeResult}).`,
-    "still-pending": waitedMs === null ? "No terminal receipt was recorded before the claim." : `No terminal receipt was recorded within ${waitedMs}ms.`,
+    "still-pending": waitedMs === null ? "No terminal receipt was recorded before the claim." : `No terminal receipt was recorded within ${String(waitedMs)}ms.`,
     "not-requested": "No terminal wake was requested (--no-nudge).",
   };
   const claimText = claim.observed
     ? `Claimed at ${claimedAt}${pickupState ? ` (pickup ${pickupState})` : ""}. A claim shows the seat took the item; it does not prove the body was read.`
-    : waitedMs === null ? "No claim observed yet." : `No claim observed within ${waitedMs}ms.`;
+    : waitedMs === null ? "No claim observed yet." : `No claim observed within ${String(waitedMs)}ms.`;
   const gatewaySide = gatewayAlsoPosts(row);
   const gateway = gatewaySide ? gatewayReceiptOf(row) : null;
   const slackText = gateway === null ? ""
     : gateway.outcome === "posted" ? " Slack receipt: posted."
-    : gateway.outcome === "still-pending" ? (waitedMs === null ? " No Slack receipt yet." : ` No Slack receipt within ${waitedMs}ms.`)
+    : gateway.outcome === "still-pending" ? (waitedMs === null ? " No Slack receipt yet." : ` No Slack receipt within ${String(waitedMs)}ms.`)
     : ` Slack delivery ${gateway.outcome}${gateway.detail ? `: ${gateway.detail}` : ""}.`;
   const gatewayFailed = gateway !== null && gateway.connectorAccepted === false;
   const notFailed = !claim.observed && !gatewayFailed && isKnownUnconfirmed(wakeResult, outcome) ? " This is not a failed handoff." : "";
@@ -248,7 +248,7 @@ export async function waitForDeliveryOutcome(
           row,
           hintLine !== null
             ? `delivery receipt could not be read: ${formatHumanRefusal(payload, response.status)}`
-            : `delivery receipt could not be read: receipt lookup returned HTTP ${response.status}`,
+            : `delivery receipt could not be read: receipt lookup returned HTTP ${String(response.status)}`,
         );
         const rec = asPlainRecord(payload);
         const rawError = rec && typeof rec["error"] === "string" && rec["error"].trim() !== "" ? rec["error"] : undefined;
@@ -293,7 +293,7 @@ export async function waitForDeliveryOutcome(
           ...gateway,
           outcome: "still-pending",
           connectorAccepted: null,
-          detail: `no terminal connector receipt within ${timeoutMs}ms; the durable qitem remains intact`,
+          detail: `no terminal connector receipt within ${String(timeoutMs)}ms; the durable qitem remains intact`,
           nextAction: `rig queue show ${qitemId} --json`,
         };
       }
@@ -1551,7 +1551,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         if (bodyTruncated) {
           // workspaces-13ru: in --json the line goes to stderr, so a reader that takes only `.body` (or pipes stdout
           // through jq) still sees that the body was cut; stdout stays one JSON document.
-          const marker = `… (bounded preview — complete body is ${bodyBytes} bytes; full record ${view.fullJsonBytes} JSON bytes: ${fullCommand})`;
+          const marker = `… (bounded preview — complete body is ${String(bodyBytes)} bytes; full record ${String(view.fullJsonBytes)} JSON bytes: ${fullCommand})`;
           if (json) console.error(marker); else console.log(marker);
         }
         if (compact && compact.emptyOmitted.length > 0) {
@@ -1565,7 +1565,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .command("transitions <qitemId>")
     .description("Show the append-only transition log for a qitem")
     .option("--json", "JSON output for agents")
-    .option("--full", `The whole log, as today, even when output.compact is on (compact shows the latest transitions, ${TRANSITIONS_SHOWN} in all, always including the current disposition)`)
+    .option("--full", `The whole log, as today, even when output.compact is on (compact shows the latest transitions, ${String(TRANSITIONS_SHOWN)} in all, always including the current disposition)`)
     .action(async (qitemId: string, opts: { json?: boolean; full?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {

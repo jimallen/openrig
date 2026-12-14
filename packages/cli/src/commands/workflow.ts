@@ -706,7 +706,7 @@ Examples:
         const unresolved = (body.failures ?? []).filter((failure) => failure.status === "unresolved");
         printOutcomeSummary(opts.json ?? false, res.status, {
           what: `Inspected instance ${instanceId} (read-only; no state changed)`,
-          state: `status = ${status}; ${frontierRows.length} frontier packet(s); ${unresolved.length} unresolved failure(s); trail rows = ${trailLen}`,
+          state: `status = ${status}; ${String(frontierRows.length)} frontier packet(s); ${String(unresolved.length)} unresolved failure(s); trail rows = ${String(trailLen)}`,
           next: frontierRows.length === 1 && frontierRows[0]?.targetedAction !== "indeterminate"
             ? `The frontier owner advances packet ${frontierRows[0]!.packetId}: ${renderProjectAction(instanceId, frontierRows[0]!)}`
             : frontierRows.length > 1 || unresolved.length > 0
@@ -907,7 +907,7 @@ Examples:
         printResult(opts.json ?? false, res.data, res.status);
         const body = res.data ?? {};
         printOutcomeSummary(opts.json ?? false, res.status, {
-          what: `Redrove instance ${instanceId} from step ${body.stepId ?? "?"} (redrive #${body.resumeCount ?? "?"}; packet ${body.newPacketId ?? "?"} → ${body.ownerSession ?? "?"}; ${body.exceptionItemsClosed ?? 0} exception item(s) resolved)`,
+          what: `Redrove instance ${instanceId} from step ${body.stepId ?? "?"} (redrive #${String(body.resumeCount ?? "?")}; packet ${body.newPacketId ?? "?"} → ${body.ownerSession ?? "?"}; ${String(body.exceptionItemsClosed ?? 0)} exception item(s) resolved)`,
           state: `instance ${instanceId} = active, rebound to ${body.stepId ?? "?"}; completed steps untouched; fresh max_hops window`,
           next: `The owner advances via: rig workflow project --instance ${instanceId} --current-packet ${body.newPacketId ?? "<packet>"} --exit <exit> --actor-session ${body.ownerSession ?? "<owner>"}`,
         });
@@ -931,7 +931,7 @@ Examples:
         printResult(opts.json ?? false, res.data, res.status);
         printOutcomeSummary(opts.json ?? false, res.status, {
           what: `Aborted workflow ${instanceId}`,
-          state: `${res.data?.status ?? "unknown"}; closed ${res.data?.closedPacketIds?.length ?? 0} live packet(s)`,
+          state: `${res.data?.status ?? "unknown"}; closed ${String(res.data?.closedPacketIds?.length ?? 0)} live packet(s)`,
           next: `Inspect: rig workflow trace ${instanceId}`,
         });
       });

@@ -233,9 +233,9 @@ export function workspaceCommand(depsOverride?: WorkspaceDeps): Command {
 function renderHumanReport(r: ValidationReport): void {
   console.log(`workspace root: ${r.root}`);
   console.log(`workspace kind: ${r.workspaceKind ?? "(none — kind-agnostic structural check)"}`);
-  console.log(`files walked:   ${r.totalFiles}`);
-  console.log(`with frontmatter: ${r.filesWithFrontmatter}`);
-  console.log(`gaps:           ${r.gapCount}`);
+  console.log(`files walked:   ${String(r.totalFiles)}`);
+  console.log(`with frontmatter: ${String(r.filesWithFrontmatter)}`);
+  console.log(`gaps:           ${String(r.gapCount)}`);
   if (r.gapCount === 0) {
     console.log("\n  no gaps — canon is clean against v0 contract.");
     return;
@@ -287,7 +287,7 @@ function statusIcon(status: DoctorCheckResult["status"]): string {
 
 export function renderHumanDoctorReport(report: DoctorReport): void {
   console.log(`workspace doctor — ${report.workspaceRoot}`);
-  console.log(`  summary: ${report.summary.ok} ok, ${report.summary.warn} warn, ${report.summary.fail} fail`);
+  console.log(`  summary: ${String(report.summary.ok)} ok, ${String(report.summary.warn)} warn, ${String(report.summary.fail)} fail`);
   console.log("");
 
   const byName = new Map(report.checks.map((c) => [c.check, c]));

@@ -135,7 +135,7 @@ Exit codes:
       // delay above 2^31-1 ms after 1ms, so validate the milliseconds before any call.
       const timeoutMs = opts.wakeTimeout ? Math.round(Math.max(1, Number(opts.wakeTimeout)) * 1000) : undefined;
       if (timeoutMs !== undefined && !(timeoutMs <= MAX_WAKE_TIMEOUT_MS)) {
-        console.error(`--wake-timeout must be a number of seconds from 1 to ${Math.floor(MAX_WAKE_TIMEOUT_MS / 1000)}; got '${opts.wakeTimeout}'`);
+        console.error(`--wake-timeout must be a number of seconds from 1 to ${String(Math.floor(MAX_WAKE_TIMEOUT_MS / 1000))}; got '${opts.wakeTimeout}'`);
         process.exitCode = 1;
         return;
       }
@@ -165,7 +165,7 @@ Exit codes:
           return;
         }
         if (isDaemonResponseError(res)) {
-          console.error(`Failed to resolve seat (HTTP ${res.status}). Check daemon status with: rig status`);
+          console.error(`Failed to resolve seat (HTTP ${String(res.status)}). Check daemon status with: rig status`);
           printRefusalHint(res.data);
           process.exitCode = 2;
           return;
@@ -176,7 +176,7 @@ Exit codes:
           if (resolution.known && resolution.known.length > 0) {
             console.error("Known tenures for this seat (newest first):");
             for (const t of resolution.known) {
-              console.error(`  gen ${t.generation}: session ${t.sessionId}${t.tokenPresent ? "" : " (no resume token)"}  ${t.createdAt}`);
+              console.error(`  gen ${String(t.generation)}: session ${String(t.sessionId)}${t.tokenPresent ? "" : " (no resume token)"}  ${t.createdAt}`);
             }
           }
           process.exitCode = 2;
@@ -236,8 +236,8 @@ Exit codes:
       const record = asPlainRecord(payload);
       const errorToken = typeof record?.["error"] === "string" ? record["error"].trim() : "";
       console.error(errorToken && refusalHintLine(payload) !== null
-        ? `Failed to query rig (HTTP ${res.status}): ${errorToken}`
-        : `Failed to query rig (HTTP ${res.status}). Check daemon status with: rig status`);
+        ? `Failed to query rig (HTTP ${String(res.status)}): ${errorToken}`
+        : `Failed to query rig (HTTP ${String(res.status)}). Check daemon status with: rig status`);
       printRefusalHint(payload);
       process.exitCode = 2;
       return;
@@ -255,13 +255,13 @@ Exit codes:
     console.log("");
 
     if (result.rig) {
-      console.log(`Rig: ${result.rig.name}  [${result.rig.status}]  ${result.rig.runningCount}/${result.rig.nodeCount} nodes  uptime: ${result.rig.uptime ?? "—"}`);
+      console.log(`Rig: ${result.rig.name}  [${result.rig.status}]  ${String(result.rig.runningCount)}/${String(result.rig.nodeCount)} nodes  uptime: ${result.rig.uptime ?? "—"}`);
     } else {
       console.log(`Rig: ${rig}  [not found]`);
     }
 
     if (result.seat) {
-      console.log(`Seat: ${result.seat.name}  (${result.seat.generations} generation(s) searched)`);
+      console.log(`Seat: ${result.seat.name}  (${String(result.seat.generations)} generation(s) searched)`);
       if (result.seat.advisory) {
         console.log(`  ⚠ ${result.seat.advisory}`);
       }
@@ -285,8 +285,8 @@ Exit codes:
 
     if (result.evidence.excerpts.length > 0) {
       const heading = result.evidence.backend === "structured"
-        ? `Structured Answer (${result.evidence.excerpts.length} items):`
-        : `Transcript Evidence (${result.evidence.excerpts.length} matches):`;
+        ? `Structured Answer (${String(result.evidence.excerpts.length)} items):`
+        : `Transcript Evidence (${String(result.evidence.excerpts.length)} matches):`;
       console.log(heading);
       for (const excerpt of result.evidence.excerpts) {
         console.log(`  - ${excerpt}`);
@@ -297,7 +297,7 @@ Exit codes:
       if (result.evidence.excerpts.length > 0) {
         console.log("");
       }
-      console.log(`Chat Evidence (${result.evidence.chatExcerpts.length} matches):`);
+      console.log(`Chat Evidence (${String(result.evidence.chatExcerpts.length)} matches):`);
       for (const excerpt of result.evidence.chatExcerpts) {
         console.log(`  - ${excerpt}`);
       }

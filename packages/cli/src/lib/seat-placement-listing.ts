@@ -27,6 +27,6 @@ export function formatSeatPlacement(view: SeatPlacementView, all: boolean): { li
       : "this host's app does not show it";
     lines.push(`${s.sessionName}  ${s.state.toUpperCase()}  ${detail}`);
   }
-  lines.push(`${view.seats.length} seat(s): ${view.seats.length - unplaced.length - unknown.length} placed, ${unplaced.length} unplaced, ${unknown.length} unknown`);
+  lines.push(`${String(view.seats.length)} seat(s): ${String(view.seats.length - unplaced.length - unknown.length)} placed, ${String(unplaced.length)} unplaced, ${String(unknown.length)} unknown`);
   return { lines, exitCode: unplaced.length > 0 ? 1 : unknown.length > 0 ? 2 : 0 };
 }

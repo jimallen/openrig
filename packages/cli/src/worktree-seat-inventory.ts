@@ -50,7 +50,7 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
           lastRefusalBody = dataRecord;
         }
         if (hint !== null || response.status !== 200 || dataRecord === null) {
-          const error = `seat inventory unavailable (HTTP ${response.status})`;
+          const error = `seat inventory unavailable (HTTP ${String(response.status)})`;
           return { ok: false, error: hint === null ? error : `${error}\n${hint}` };
         }
         if (!Array.isArray(dataRecord["sessions"]) || !dataRecord["sessions"].every((x: unknown) => typeof x === "string")

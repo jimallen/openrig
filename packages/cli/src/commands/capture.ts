@@ -82,7 +82,7 @@ function renderCapture(data: Record<string, unknown>): void {
   const note = (r: { omittedLines?: unknown; sessionName?: unknown; lines?: unknown }): void => {
     const omitted = r.omittedLines;
     if (typeof omitted === "number" && omitted > 0) {
-      console.error(`[rig capture: ${r.sessionName as string | undefined}: ${omitted} earlier line${omitted === 1 ? "" : "s"} not shown; last ${r.lines as number | undefined} shown; activity unknown: rig ps --nodes]`);
+      console.error(`[rig capture: ${r.sessionName as string | undefined}: ${String(omitted)} earlier line${omitted === 1 ? "" : "s"} not shown; last ${r.lines as number | undefined} shown; activity unknown: rig ps --nodes]`);
     }
   };
 
@@ -216,7 +216,7 @@ Supported notes:
 
       if (isDaemonResponseError(res) || refusalHintLine(res.data) !== null) {
         const error = res.data["error"] as string | undefined;
-        console.error(error ?? `Capture failed (HTTP ${res.status})`);
+        console.error(error ?? `Capture failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         // MH-4 §4 loud-failure hint: 3-part-shaped target, unregistered suffix.
         if (crossHostHint) console.error(`hint: ${crossHostHint}`);

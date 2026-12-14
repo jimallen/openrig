@@ -152,7 +152,7 @@ async function fetchTextOrThrow(url: string, what: string): Promise<{ text: stri
   } catch (err) {
     throw new Error(`Could not reach ${what} at ${url}: ${(err as Error).message}`, { cause: err });
   }
-  if (!res.ok) throw new Error(`Could not fetch ${what} at ${url}: HTTP ${res.status} ${res.statusText}`.trim());
+  if (!res.ok) throw new Error(`Could not fetch ${what} at ${url}: HTTP ${String(res.status)} ${res.statusText}`.trim());
   // res.url is the FINAL url after any redirects — declared files must resolve
   // relative to it, not the caller's original spelling (r2 MEDIUM-1).
   return { text: await res.text(), finalUrl: res.url || url };
@@ -276,11 +276,11 @@ async function resolvePack(client: DaemonClient, nameOrRef: string): Promise<Con
     if (res.status === 200) return res.data;
     if (res.status === 404) throw new Error(`Context pack '${nameOrRef}' not found in library. Run 'rig context list' to see what's available.`);
     if (res.status === 400) throw new Error(res.data?.message ?? `Unsafe context pack ref '${nameOrRef}'.`);
-    throw new Error(`Daemon returned HTTP ${res.status} for /api/context-packs/library/by-ref`);
+    throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/context-packs/library/by-ref`);
   }
   const res = await client.get<ContextPackEntryWire[]>("/api/context-packs/library");
   throwIfGuidedRefusal(res);
-  if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status} for /api/context-packs/library`);
+  if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/context-packs/library`);
   const entries = res.data ?? [];
   const exactRef = entries.find((entry) => entry.relativePath === nameOrRef);
   if (exactRef) return exactRef;
@@ -573,11 +573,11 @@ Examples:
         });
         throwIfGuidedRefusal(res);
         if (res.status !== 201) {
-          throw new Error(res.data.message ?? res.data.error ?? `Daemon returned HTTP ${res.status}`);
+          throw new Error(res.data.message ?? res.data.error ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         console.log(
-          `Composed ${res.data.files?.length ?? opts.from.length} file(s) -> ${res.data.ref} ` +
-          `(${res.data.bytes ?? 0} bytes, ~${res.data.estimatedTokens ?? 0} tokens).`,
+          `Composed ${String(res.data.files?.length ?? opts.from.length)} file(s) -> ${res.data.ref} ` +
+          `(${String(res.data.bytes ?? 0)} bytes, ~${String(res.data.estimatedTokens ?? 0)} tokens).`,
         );
       } catch (err) {
         handleContextError(err, false);
@@ -592,7 +592,7 @@ Examples:
         const client = await getClient();
         const res = await client.get<ContextPackEntryWire[]>("/api/context-packs/library");
         throwIfGuidedRefusal(res);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const entries = res.data ?? [];
         if (opts.json) {
           console.log(JSON.stringify(entries, null, 2));
@@ -626,8 +626,8 @@ Examples:
         console.log(`Name:        ${entry.name}`);
         console.log(`Version:     ${entry.version}`);
         console.log(`Source:      ${entry.sourceType} (${entry.sourcePath})`);
-        console.log(`Files:       ${entry.files.length}`);
-        console.log(`Tokens (~):  ${entry.derivedEstimatedTokens}${entry.manifestEstimatedTokens !== null ? ` (manifest: ${entry.manifestEstimatedTokens})` : ""}`);
+        console.log(`Files:       ${String(entry.files.length)}`);
+        console.log(`Tokens (~):  ${String(entry.derivedEstimatedTokens)}${entry.manifestEstimatedTokens !== null ? ` (manifest: ${String(entry.manifestEstimatedTokens)})` : ""}`);
         if (entry.purpose) {
           console.log("");
           console.log("Purpose:");
@@ -635,8 +635,8 @@ Examples:
         }
         console.log("");
         for (const f of entry.files) {
-          const sizeStr = f.bytes === null ? "(missing)" : `${f.bytes}B`;
-          const tokenStr = f.estimatedTokens === null ? "—" : `~${f.estimatedTokens} tokens`;
+          const sizeStr = f.bytes === null ? "(missing)" : `${String(f.bytes)}B`;
+          const tokenStr = f.estimatedTokens === null ? "—" : `~${String(f.estimatedTokens)} tokens`;
           console.log(`  ${f.path.padEnd(40)} role=${f.role.padEnd(20)} ${sizeStr.padEnd(12)} ${tokenStr}`);
           if (f.summary) console.log(`    ${f.summary}`);
         }
@@ -655,19 +655,19 @@ Examples:
         const entry = await resolvePack(client, nameOrRef);
         const res = await client.get<PreviewWire>(`/api/context-packs/library/by-ref/preview?ref=${encodeURIComponent(entry.relativePath)}`);
         throwIfGuidedRefusal(res);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const preview = res.data;
         if (opts.json) {
           console.log(JSON.stringify(preview, null, 2));
           return;
         }
         if (preview.missingFiles.length > 0) {
-          console.error(`Warning: ${preview.missingFiles.length} file(s) referenced by manifest are missing on disk:`);
+          console.error(`Warning: ${String(preview.missingFiles.length)} file(s) referenced by manifest are missing on disk:`);
           for (const m of preview.missingFiles) console.error(`  - ${m.path} (role: ${m.role})`);
           console.error("");
         }
         console.log(`# Preview: ${preview.name} v${preview.version}`);
-        console.log(`# Bundle: ${preview.bundleBytes} bytes (~${preview.estimatedTokens} tokens), ${preview.files.length} files`);
+        console.log(`# Bundle: ${String(preview.bundleBytes)} bytes (~${String(preview.estimatedTokens)} tokens), ${String(preview.files.length)} files`);
         console.log("# ---");
         console.log(preview.bundleText);
       } catch (err) {
@@ -698,7 +698,7 @@ Examples:
           );
           throwIfGuidedRefusal(res);
           if (res.status !== 200) {
-            throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status} for resolve-address`);
+            throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for resolve-address`);
           }
           if (opts.json) console.log(JSON.stringify(res.data, null, 2));
           else console.log(res.data.text);
@@ -716,21 +716,21 @@ Examples:
             );
             throwIfGuidedRefusal(res);
             if (res.status !== 200) {
-              throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status} for resolve-address`);
+              throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for resolve-address`);
             }
             if (opts.json) console.log(JSON.stringify(res.data, null, 2));
             else process.stdout.write(res.data.text ?? "");
             return;
           }
           if (exact.status === 400) throw new Error(exact.data?.message ?? `Unsafe context pack ref '${nameOrRef}'.`);
-          if (exact.status !== 200) throw new Error(`Daemon returned HTTP ${exact.status} for /api/context-packs/library/by-ref`);
+          if (exact.status !== 200) throw new Error(`Daemon returned HTTP ${String(exact.status)} for /api/context-packs/library/by-ref`);
           entry = exact.data;
         } else {
           entry = await resolvePack(client, nameOrRef);
         }
         const res = await client.get<PreviewWire>(`/api/context-packs/library/by-ref/preview?ref=${encodeURIComponent(entry.relativePath)}`);
         throwIfGuidedRefusal(res);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const bundle = res.data;
         if (opts.json) {
           console.log(JSON.stringify(bundle, null, 2));
@@ -738,7 +738,7 @@ Examples:
         }
         // Warnings go to stderr so stdout is exactly the served bundle bytes.
         if (bundle.missingFiles.length > 0) {
-          console.error(`Warning: ${bundle.missingFiles.length} file(s) referenced by manifest are missing on disk.`);
+          console.error(`Warning: ${String(bundle.missingFiles.length)} file(s) referenced by manifest are missing on disk.`);
           for (const m of bundle.missingFiles) console.error(`  - ${m.path} (role: ${m.role})`);
         }
         console.log(bundle.bundleText);
@@ -809,7 +809,7 @@ Examples:
         }>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
-          throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status} for by-ref/profile`);
+          throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for by-ref/profile`);
         }
         const profile = res.data;
         if (opts.json) {
@@ -820,7 +820,7 @@ Examples:
           console.error(`PROFILE ${profile.profileId}`);
           for (const phase of profile.phases ?? []) {
             const sources = phase.sources ? ` [${phase.sources.join(", ")}]` : "";
-            console.error(`PHASE ${phase.id} (${phase.kind}${sources}, ~${phase.estimatedTokens} tokens)`);
+            console.error(`PHASE ${phase.id} (${phase.kind}${sources}, ~${String(phase.estimatedTokens)} tokens)`);
           }
         }
         // Warnings and the budget report ride stderr so stdout is exactly the
@@ -829,8 +829,8 @@ Examples:
         for (const w of profile.provenanceWarnings ?? []) console.error(`PROVENANCE ${w}`);
         if (profile.budget) {
           console.error(
-            `BUDGET: over by ~${profile.budget.overageTokens} tokens (limit ${profile.budget.limitTokens}); ` +
-            `drop candidates in order: ${profile.budget.dropCandidates.map((d) => `${d.atomId} (${d.priority}, ~${d.estimatedTokens})`).join(", ")}`,
+            `BUDGET: over by ~${String(profile.budget.overageTokens)} tokens (limit ${String(profile.budget.limitTokens)}); ` +
+            `drop candidates in order: ${profile.budget.dropCandidates.map((d) => `${d.atomId} (${d.priority}, ~${String(d.estimatedTokens)})`).join(", ")}`,
           );
         }
         for (const p of profile.pieces ?? []) {
@@ -840,7 +840,7 @@ Examples:
           // touched.
           const escaped = (p as { provenance?: { escapesRoot?: boolean } }).provenance?.escapesRoot ? " !ESCAPED-ROOT" : "";
           const written = p.writtenAt ? ` written ${p.writtenAt}` : "";
-          console.log(`=== ${p.atomId} [${p.sourceKind}${escaped}] ${p.address} (~${p.estimatedTokens} tokens)${written}`);
+          console.log(`=== ${p.atomId} [${p.sourceKind}${escaped}] ${p.address} (~${String(p.estimatedTokens)} tokens)${written}`);
           console.log(p.text);
           console.log("");
         }
@@ -878,11 +878,11 @@ Examples:
         for (const f of validateRecapContract(content)) {
           console.error(f.kind === "no-decisions-section"
             ? "ADVISORY no-decisions-section: the authoring contract asks for decisions WITH rationale — conclusions alone are the lossy handoff shape."
-            : `ADVISORY nonstandard-unverified-marker (line ${f.line}): use the canonical 'UNVERIFIED:' form so uncertain facts stay findable.`);
+            : `ADVISORY nonstandard-unverified-marker (line ${String(f.line)}): use the canonical 'UNVERIFIED:' form so uncertain facts stay findable.`);
         }
         writeSeatRecap({ seatDir, content });
         const chain = listRecapChain(seatDir);
-        console.log(`Recap written: ${join(seatDir, "RECAP.md")}${chain.length > 0 ? ` (${chain.length} superseded predecessor${chain.length === 1 ? "" : "s"} retained)` : ""}`);
+        console.log(`Recap written: ${join(seatDir, "RECAP.md")}${chain.length > 0 ? ` (${String(chain.length)} superseded predecessor${chain.length === 1 ? "" : "s"} retained)` : ""}`);
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;
@@ -899,15 +899,15 @@ Examples:
           "/api/context-packs/library/sync",
         );
         throwIfGuidedRefusal(res);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const data = res.data;
         if (opts.json) {
           console.log(JSON.stringify(data, null, 2));
           return;
         }
-        console.log(`Indexed ${data.count} context pack(s).`);
+        console.log(`Indexed ${String(data.count)} context pack(s).`);
         if (data.errors.length > 0) {
-          console.log(`Encountered ${data.errors.length} parse error(s):`);
+          console.log(`Encountered ${String(data.errors.length)} parse error(s):`);
           for (const e of data.errors) console.log(`  - ${e.source}: ${e.error}`);
         }
       } catch (err) {
@@ -958,7 +958,7 @@ Examples:
           const client = await getClient();
           const res = await client.get<EscapingAtomAudit>("/api/context-packs/library/escaping-atoms");
           throwIfGuidedRefusal(res);
-          if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+          if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
           audit = res.data;
         }
 
@@ -967,9 +967,9 @@ Examples:
           return;
         }
         console.log(
-          `Checked ${audit.scannedPacks} pack(s), ${audit.scannedAtoms} library atom(s), ` +
-          `${audit.scannedFiles} declared file(s): ${audit.escapingAtomCount} escaping atom(s), ` +
-          `${audit.escapingFileCount} escaping file(s).`,
+          `Checked ${String(audit.scannedPacks)} pack(s), ${String(audit.scannedAtoms)} library atom(s), ` +
+          `${String(audit.scannedFiles)} declared file(s): ${String(audit.escapingAtomCount)} escaping atom(s), ` +
+          `${String(audit.escapingFileCount)} escaping file(s).`,
         );
         if (audit.escapingAtoms.length > 0) {
           console.log("");
@@ -991,7 +991,7 @@ Examples:
         }
         if (audit.errors.length > 0) {
           console.log("");
-          console.log(`Encountered ${audit.errors.length} scan error(s):`);
+          console.log(`Encountered ${String(audit.errors.length)} scan error(s):`);
           for (const e of audit.errors) console.log(`  - ${e.source}: ${e.error}`);
         }
       } catch (err) {
@@ -1071,7 +1071,7 @@ Examples:
             process.exitCode = code === 0 ? 1 : code;
             return;
           }
-          if (!opts.json) console.log(`Installed at ${targetDir}; daemon sync refused (HTTP ${syncRes.status}).`);
+          if (!opts.json) console.log(`Installed at ${targetDir}; daemon sync refused (HTTP ${String(syncRes.status)}).`);
           console.error(formatHumanRefusal(syncRes.data, syncRes.status));
           printRefusalHint(syncRes.data);
           const code = daemonResponseExitCode(syncRes);
@@ -1080,8 +1080,8 @@ Examples:
         }
         if (syncRes.status !== 200) {
           // Install succeeded; sync failed → still surface install path.
-          if (opts.json) console.log(JSON.stringify({ installedAt: targetDir, syncError: `HTTP ${syncRes.status}` }, null, 2));
-          else console.log(`Installed at ${targetDir}; daemon sync failed (HTTP ${syncRes.status}). Run 'rig context sync' manually.`);
+          if (opts.json) console.log(JSON.stringify({ installedAt: targetDir, syncError: `HTTP ${String(syncRes.status)}` }, null, 2));
+          else console.log(`Installed at ${targetDir}; daemon sync failed (HTTP ${String(syncRes.status)}). Run 'rig context sync' manually.`);
           return;
         }
         const syncError = syncRes.data.errors?.find((e) => e.source === targetDir);
@@ -1094,7 +1094,7 @@ Examples:
         if (opts.json) {
           console.log(JSON.stringify({ installedAt: targetDir, count: syncRes.data.count, ...(gitSelection ? { gitSource: gitSelection } : {}) }, null, 2));
         } else {
-          console.log(`Installed at ${targetDir}. Library now has ${syncRes.data.count} context pack(s).`);
+          console.log(`Installed at ${targetDir}. Library now has ${String(syncRes.data.count)} context pack(s).`);
           if (gitSelection) console.log(`Git ${gitSelection.revision} from ${gitSelection.checkout}; inspect/update with rig context source.`);
         }
       } catch (err) {
@@ -1135,7 +1135,7 @@ Examples:
               process.exitCode = code === 0 ? 1 : code;
               return;
             }
-            if (sync.status !== 200) throw new Error(`Selection updated, but library sync failed (HTTP ${sync.status}); run rig context sync.`);
+            if (sync.status !== 200) throw new Error(`Selection updated, but library sync failed (HTTP ${String(sync.status)}); run rig context sync.`);
             if (!sync.data.entries.some((candidate) => resolve(candidate.sourcePath) === resolve(entry.sourcePath))) throw new Error(`Selection retained, but the daemon cannot serve it: ${sync.data.errors?.map((error) => error.error).join("; ") || "check context root and ref precedence"}`);
           }
           // Structured output keeps checkout/selected bytes/consumption distinct
@@ -1167,13 +1167,13 @@ Examples:
         }>(`/api/context-packs/library/by-ref?ref=${encodeURIComponent(ref)}`);
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
-          throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status}`);
+          throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
           return;
         }
-        console.log(`Removed context pack '${res.data.ref}'.${typeof res.data.count === "number" ? ` Library now has ${res.data.count} context pack(s).` : ""}`);
+        console.log(`Removed context pack '${res.data.ref}'.${typeof res.data.count === "number" ? ` Library now has ${String(res.data.count)} context pack(s).` : ""}`);
       } catch (err) {
         handleContextError(err, opts.json);
       }

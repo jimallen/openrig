@@ -230,7 +230,7 @@ Examples:
             ?? res.data.message
             ?? res.data.error
             ?? res.data.result?.node.error
-            ?? `Grow failed (HTTP ${res.status})`;
+            ?? `Grow failed (HTTP ${String(res.status)})`;
           const node = res.data.result?.node ?? {
             logicalId: `${pod}.${member.id}`,
             status: "failed" as const,

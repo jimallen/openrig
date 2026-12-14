@@ -59,7 +59,7 @@ export function preflightCommand(depsOverride?: PreflightCommandDeps): Command {
         console.log("\nAll checks passed. Ready to run.");
       } else {
         const failCount = result.checks.filter((c) => !c.ok).length;
-        console.log(`\n${failCount} check(s) failed. Fix the issues above and run rig preflight again.`);
+        console.log(`\n${String(failCount)} check(s) failed. Fix the issues above and run rig preflight again.`);
         process.exitCode = 1;
       }
     });

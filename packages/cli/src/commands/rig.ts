@@ -42,7 +42,7 @@ function reportSpecFailure(rigId: string, status: number, body: unknown): void {
     return;
   }
   const detail = typeof parsed === "object" && parsed !== null && "error" in parsed ? String(parsed.error) : String(body);
-  console.error(`Failed to show rig ${rigId} (HTTP ${status}): ${detail}`);
+  console.error(`Failed to show rig ${rigId} (HTTP ${String(status)}): ${detail}`);
   printRefusalHint(parsed);
 }
 
@@ -254,17 +254,17 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         return;
       }
       if (footprintAudit.seatFootprints.length > 0) {
-        console.log(`Estimated boot prefix footprint (offline, bytes/4, soft budget ${footprintAudit.softBudgetTokens} tokens):`);
+        console.log(`Estimated boot prefix footprint (offline, bytes/4, soft budget ${String(footprintAudit.softBudgetTokens)} tokens):`);
         for (const f of footprintAudit.seatFootprints) {
           const mcpText = f.mcpUnbounded || f.mcpEstimatedTokens === null ? "unbounded" : String(f.mcpEstimatedTokens);
-          console.log(`  - ${f.logicalId} (${f.runtime}): ~${f.totalEstimatedTokens} tokens (culture=${f.cultureTokens}, startup=${f.guidanceAndStartupTokens}, skills=${f.skillsMetadataTokens}, mcp=${mcpText} [${f.mcpNote}])`);
+          console.log(`  - ${f.logicalId} (${f.runtime}): ~${String(f.totalEstimatedTokens)} tokens (culture=${String(f.cultureTokens)}, startup=${String(f.guidanceAndStartupTokens)}, skills=${String(f.skillsMetadataTokens)}, mcp=${mcpText} [${f.mcpNote}])`);
         }
       }
       if (result.clean) {
         console.log(`Spec audit clean: ${filePath}`);
         return;
       }
-      console.log(`Spec audit: ${findings.length} advisory findings for ${filePath}`);
+      console.log(`Spec audit: ${String(findings.length)} advisory findings for ${filePath}`);
       for (const finding of findings) {
         console.log(`  - ${finding.message}\n    Typical fix: ${finding.typicalFix}`);
       }
@@ -370,7 +370,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       }
 
       if (isDaemonResponseError(res)) {
-        console.error(`Preflight failed (HTTP ${res.status}). Check your spec and rig-root path.`);
+        console.error(`Preflight failed (HTTP ${String(res.status)}). Check your spec and rig-root path.`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
@@ -389,7 +389,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         console.log("Estimated boot prefix footprint (bytes/4, heuristic):");
         for (const f of data.seatFootprints) {
           const mcpText = f.mcpUnbounded || f.mcpEstimatedTokens === null ? "unbounded" : String(f.mcpEstimatedTokens);
-          console.log(`  - ${f.logicalId} (${f.runtime}): ~${f.totalEstimatedTokens} tokens (culture=${f.cultureTokens}, startup=${f.guidanceAndStartupTokens}, skills=${f.skillsMetadataTokens}, mcp=${mcpText} [${f.mcpNote}])`);
+          console.log(`  - ${f.logicalId} (${f.runtime}): ~${String(f.totalEstimatedTokens)} tokens (culture=${String(f.cultureTokens)}, startup=${String(f.guidanceAndStartupTokens)}, skills=${String(f.skillsMetadataTokens)}, mcp=${mcpText} [${f.mcpNote}])`);
         }
       }
       if (data.ready) {

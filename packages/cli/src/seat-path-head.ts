@@ -43,12 +43,12 @@ export function buildSeatPathHeadCheck(processes: SeatProcess[] | null, openrigH
   const seatsWord = seats.size === 1 ? "seat" : "seats";
   const stale = [...seats].filter(([, current]) => !current).map(([session]) => session).sort();
   if (stale.length === 0) {
-    return { name, status: "pass", message: `${seats.size} ${seatsWord} of ${home} on this host ${seats.size === 1 ? "has" : "have"} the seat PATH head (seat-bin, then rig-bin).` };
+    return { name, status: "pass", message: `${String(seats.size)} ${seatsWord} of ${home} on this host ${seats.size === 1 ? "has" : "have"} the seat PATH head (seat-bin, then rig-bin).` };
   }
   return {
     name,
     status: "warn",
-    message: `${stale.length} of ${seats.size} ${seatsWord} of ${home} on this host ${stale.length === 1 ? "was" : "were"} launched before the seat PATH head, so the git worktree shim `
+    message: `${String(stale.length)} of ${String(seats.size)} ${seatsWord} of ${home} on this host ${stale.length === 1 ? "was" : "were"} launched before the seat PATH head, so the git worktree shim `
       + `does not apply to them: ${stale.join(", ")}. A running seat keeps the PATH it started with; relaunch to adopt.`,
   };
 }

@@ -142,7 +142,7 @@ Precedence: CLI flag > environment variable > config file > default`)
           } else {
             for (const key of VALID_KEYS) {
               const r = all[key];
-              console.log(formatRow(key, `${r.value}  (source: ${r.source})`));
+              console.log(formatRow(key, `${String(r.value)}  (source: ${r.source})`));
             }
           }
           return;
@@ -156,7 +156,7 @@ Precedence: CLI flag > environment variable > config file > default`)
           const all = summarizeSettings(store);
           for (const key of VALID_KEYS) {
             const r = all[key];
-            console.log(formatRow(key, `${r.value}  (source: ${r.source})`));
+            console.log(formatRow(key, `${String(r.value)}  (source: ${r.source})`));
           }
         }
       } catch (err) {
@@ -178,7 +178,7 @@ Precedence: CLI flag > environment variable > config file > default`)
         }
         if (opts.showSource) {
           const r = store.resolveWithSource(key);
-          console.log(`${r.value}\t(source: ${r.source})`);
+          console.log(`${String(r.value)}\t(source: ${r.source})`);
           return;
         }
         console.log(String(store.get(key)));
@@ -195,7 +195,7 @@ Precedence: CLI flag > environment variable > config file > default`)
     .action(async (key: string, value: string) => {
       try {
         store.set(key, value);
-        console.log(`${key} = ${store.get(key)}`);
+        console.log(`${key} = ${String(store.get(key))}`);
         if (key === "simulators.claim_dirs") for (const w of claimDirWarnings(value)) console.error(w);
         // SWEEP-c: boot-only key + running daemon = stale-until-restart; say so loudly.
         if (isBootOnlyKey(key) && (await probeDaemonRunning())) {
@@ -214,7 +214,7 @@ Precedence: CLI flag > environment variable > config file > default`)
       try {
         store.reset(key);
         if (key) {
-          console.log(`${key} reset to default (${store.get(key)}).`);
+          console.log(`${key} reset to default (${String(store.get(key))}).`);
         } else {
           console.log("Config reset to defaults.");
         }

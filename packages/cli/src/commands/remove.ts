@@ -66,7 +66,7 @@ export function removeCommand(depsOverride?: StatusDeps): Command {
       }
 
       if (isDaemonResponseError(res)) {
-        console.error(res.data["error"] ?? `Remove failed (HTTP ${res.status})`);
+        console.error(res.data["error"] ?? `Remove failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
@@ -78,11 +78,11 @@ export function removeCommand(depsOverride?: StatusDeps): Command {
       console.log(`Removed node ${logicalId} from rig ${removedRigId} (${sessionsKilled} session killed)`);
       const pendingMessageIds = Array.isArray(res.data["pendingMessageIds"]) ? res.data["pendingMessageIds"] as string[] : [];
       if (pendingMessageIds.length > 0) {
-        console.log(`${pendingMessageIds.length} message(s) were still open for ${logicalId}: ${pendingMessageIds.join(", ")}. They end undeliverable on the next pump pass and go back to their senders where a queue can reach them; otherwise each ends on its row with its text kept.`);
+        console.log(`${String(pendingMessageIds.length)} message(s) were still open for ${logicalId}: ${pendingMessageIds.join(", ")}. They end undeliverable on the next pump pass and go back to their senders where a queue can reach them; otherwise each ends on its row with its text kept.`);
       }
       const heldMessageIds = Array.isArray(res.data["heldMessageIds"]) ? res.data["heldMessageIds"] as string[] : [];
       if (heldMessageIds.length > 0) {
-        console.log(`${heldMessageIds.length} message(s) held by the typing guard for ${logicalId}: ${heldMessageIds.join(", ")}. They end undeliverable on the same terms.`);
+        console.log(`${String(heldMessageIds.length)} message(s) held by the typing guard for ${logicalId}: ${heldMessageIds.join(", ")}. They end undeliverable on the same terms.`);
       }
       if (Array.isArray(res.data["warnings"])) {
         for (const warning of res.data["warnings"] as unknown[]) console.log(`Warning: ${String(warning)}`);

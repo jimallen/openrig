@@ -342,7 +342,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           },
           getDeps(),
         );
-        console.log(`Daemon started on port ${state.port} (pid ${state.pid})`);
+        console.log(`Daemon started on port ${String(state.port)} (pid ${String(state.pid)})`);
 
         // V0.3.1 slice 05 forward-fix #3 architectural — --wait-for-kernel
         // post-bind polling. Kernel boot is fire-and-forget after the
@@ -354,14 +354,14 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           const timeoutMs = opts.waitForKernelMs && /^\d+$/.test(opts.waitForKernelMs)
             ? parseInt(opts.waitForKernelMs, 10)
             : 60_000;
-          const baseUrl = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}`;
+          const baseUrl = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${String(state.port)}`;
           const result = await waitForKernelReady(baseUrl, timeoutMs);
           if (result.ok) {
             console.log(`Kernel ${result.kernelState}; variant=${result.variant ?? "(none)"}`);
           } else {
             // Honest 3-part error per banked discipline.
             console.error(
-              `Error: kernel did not reach ready / partial_ready within ${timeoutMs}ms.\n` +
+              `Error: kernel did not reach ready / partial_ready within ${String(timeoutMs)}ms.\n` +
                 `Reason: kernel_state=${result.kernelState ?? "unknown"}` +
                 (result.detail ? `; ${result.detail}` : "") +
                 "\n" +
@@ -456,7 +456,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         console.log(JSON.stringify(summary));
         return;
       }
-      const pidSuffix = status.pid !== undefined ? ` (pid ${status.pid})` : "";
+      const pidSuffix = status.pid !== undefined ? ` (pid ${String(status.pid)})` : "";
       switch (status.state) {
         case "running":
           if (printHumanHealthRefusal(status)) {
@@ -472,7 +472,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
                 : "healthz failed";
             console.log(`Daemon running on port ${status.port}${pidSuffix} — process present but UNHEALTHY: ${cause}`);
             if (status.schema) {
-              console.log(`  schema: ${status.schema.version ?? "none"} (${status.schema.appliedCount} applied)`);
+              console.log(`  schema: ${status.schema.version ?? "none"} (${String(status.schema.appliedCount)} applied)`);
             }
             if (status.eventLoop) {
               const el = status.eventLoop;
@@ -487,7 +487,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           } else {
             console.log(`Daemon running on port ${status.port}${pidSuffix}`);
             if (status.schema) {
-              console.log(`  schema: ${status.schema.version ?? "none"} (${status.schema.appliedCount} applied)`);
+              console.log(`  schema: ${status.schema.version ?? "none"} (${String(status.schema.appliedCount)} applied)`);
             }
           }
           break;

@@ -106,7 +106,7 @@ export function writeRuntimeRecord(file: string, text: string): void {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") return;
   }
-  const temp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  const temp = `${file}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;
   const fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
   try {
     writeSync(fd, text);

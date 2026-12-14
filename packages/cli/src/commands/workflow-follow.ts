@@ -296,7 +296,7 @@ export async function followInstance(
       }
       if (reconnectsLeft > 0) {
         reconnectsLeft -= 1;
-        io.err(`stream dropped — reconnecting (${maxReconnects - reconnectsLeft}/${maxReconnects})`);
+        io.err(`stream dropped — reconnecting (${String(maxReconnects - reconnectsLeft)}/${String(maxReconnects)})`);
         try {
           const retry = await fetchWithTimeout(streamFetch, sseUrl, {
             headers: streamHeaders,
@@ -314,7 +314,7 @@ export async function followInstance(
         continue;
       }
     // 4. Poll fallback — announced, never silent (the chatroom rule).
-    io.err(`stream unavailable — degrading to poll fallback every ${Math.round(pollIntervalMs / 1000)}s`);
+    io.err(`stream unavailable — degrading to poll fallback every ${String(Math.round(pollIntervalMs / 1000))}s`);
     while (true) {
       await io.sleep(pollIntervalMs);
       const poll = await fetchSnapshot(client, instanceId);

@@ -24,6 +24,6 @@ export function formatSeatRepresentation(view: SeatRepresentationView, all: bool
       : "no open task names this seat";
     lines.push(`${s.sessionName}  ${s.state.toUpperCase()}  ${detail}`);
   }
-  lines.push(`${view.seats.length} seat(s): ${view.seats.length - unrepresented.length - unknown.length} represented, ${unrepresented.length} unrepresented, ${unknown.length} unknown`);
+  lines.push(`${String(view.seats.length)} seat(s): ${String(view.seats.length - unrepresented.length - unknown.length)} represented, ${String(unrepresented.length)} unrepresented, ${String(unknown.length)} unknown`);
   return { lines, exitCode: unrepresented.length > 0 ? 1 : unknown.length > 0 ? 2 : 0 };
 }

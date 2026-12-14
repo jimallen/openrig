@@ -25,7 +25,7 @@ export class DaemonStartupPendingError extends Error {
 
   constructor(supervisorPid: number, ceilingMs: number) {
     super(
-      `Daemon is still starting: The launchd job did not publish a healthy daemon descended from its supervisor within ${Math.round(ceilingMs / 1000)}s (supervisor pid ${supervisorPid} still alive). Do not start a second daemon; check progress with 'rig daemon status' or inspect launchd and daemon logs.`,
+      `Daemon is still starting: The launchd job did not publish a healthy daemon descended from its supervisor within ${String(Math.round(ceilingMs / 1000))}s (supervisor pid ${String(supervisorPid)} still alive). Do not start a second daemon; check progress with 'rig daemon status' or inspect launchd and daemon logs.`,
     );
     this.name = "DaemonStartupPendingError";
     this.supervisorPid = supervisorPid;
@@ -115,7 +115,7 @@ export async function waitForLaunchdDaemon(
     }
     if (!ports.isAlive(supervisorPid)) {
       throw new Error(
-        `The launchd job did not publish a healthy daemon descended from its supervisor (supervisor pid ${supervisorPid} exited before publishing a healthy daemon); inspect launchd and daemon logs.`,
+        `The launchd job did not publish a healthy daemon descended from its supervisor (supervisor pid ${String(supervisorPid)} exited before publishing a healthy daemon); inspect launchd and daemon logs.`,
       );
     }
     const remaining = deadline - ports.now();
@@ -125,7 +125,7 @@ export async function waitForLaunchdDaemon(
 
   if (!ports.isAlive(supervisorPid)) {
     throw new Error(
-      `The launchd job did not publish a healthy daemon descended from its supervisor (supervisor pid ${supervisorPid} exited before publishing a healthy daemon); inspect launchd and daemon logs.`,
+      `The launchd job did not publish a healthy daemon descended from its supervisor (supervisor pid ${String(supervisorPid)} exited before publishing a healthy daemon); inspect launchd and daemon logs.`,
     );
   }
   throw new DaemonStartupPendingError(supervisorPid, ceilingMs);

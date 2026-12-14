@@ -74,7 +74,7 @@ async function probeCwds(opts: GcOptions): Promise<{ result: CwdProbeResult | nu
 async function patchEquivalent(home: string, targetSha: string, head: string | null): Promise<Read<boolean>> {
   if (head === null) return { ok: false, error: "HEAD is unknown" };
   const cherry = await git(["cherry", targetSha, head], home);
-  if (cherry.code !== 0 || cherry.stderr.trim() !== "") return { ok: false, error: cherry.stderr.trim() || `git cherry exited ${cherry.code}` };
+  if (cherry.code !== 0 || cherry.stderr.trim() !== "") return { ok: false, error: cherry.stderr.trim() || `git cherry exited ${String(cherry.code)}` };
   return { ok: true, value: !cherry.stdout.split("\n").some((line) => line.startsWith("+")) };
 }
 
@@ -87,7 +87,7 @@ async function reachableFromSurvivingRef(home: string, wt: ListedWorktree): Prom
   }
   // Run from the main checkout: the refs it lists are the shared ones and the main checkout's own, never this tree's per-worktree refs.
   const refs = await git(["for-each-ref", "--contains", wt.head, "--count=1", "--format=%(refname)"], home);
-  if (refs.code !== 0 || refs.stderr.trim() !== "") return { ok: false, error: refs.stderr.trim() || `git for-each-ref exited ${refs.code}` };
+  if (refs.code !== 0 || refs.stderr.trim() !== "") return { ok: false, error: refs.stderr.trim() || `git for-each-ref exited ${String(refs.code)}` };
   return { ok: true, value: refs.stdout.trim() !== "" };
 }
 
@@ -96,7 +96,7 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
   const report: GcRepoReport = { repo, mainWorktree: null, into: null, intoSha: null, error: null, worktrees: [] };
   const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], repo);
   if (common.code !== 0) {
-    report.error = `not a readable git repository: ${common.stderr.trim() || `git exited ${common.code}`}`;
+    report.error = `not a readable git repository: ${common.stderr.trim() || `git exited ${String(common.code)}`}`;
     return report;
   }
   const commonDir = await realpathOr(common.stdout.trim());
@@ -105,7 +105,7 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
 
   const listWorktrees = async (cwd: string): Promise<Read<ListedWorktree[]>> => {
     const list = await git(["worktree", "list", "--porcelain"], cwd);
-    return list.code === 0 ? { ok: true, value: parseWorktreeList(list.stdout) } : { ok: false, error: `git worktree list failed: ${list.stderr.trim() || `exit ${list.code}`}` };
+    return list.code === 0 ? { ok: true, value: parseWorktreeList(list.stdout) } : { ok: false, error: `git worktree list failed: ${list.stderr.trim() || `exit ${String(list.code)}`}` };
   };
   const first = await listWorktrees(repo);
   if (!first.ok) {
@@ -167,7 +167,7 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
     remover: {
       remove: async (tree) => {
         const rm = await git(["worktree", "remove", tree.registeredPath], home); // never --force
-        return rm.code === 0 ? { ok: true, value: undefined } : { ok: false, error: rm.stderr.trim() || `git worktree remove exited ${rm.code}` };
+        return rm.code === 0 ? { ok: true, value: undefined } : { ok: false, error: rm.stderr.trim() || `git worktree remove exited ${String(rm.code)}` };
       },
     },
   };
@@ -226,7 +226,7 @@ export function renderGcReport(report: GcRunReport): string {
     }
   }
   lines.push("", report.apply
-    ? `removed ${removed}, kept ${kept}. Branches were left in place.`
-    : `${removable} would be removed, ${kept} kept. Re-run without --dry-run to remove.`);
+    ? `removed ${String(removed)}, kept ${String(kept)}. Branches were left in place.`
+    : `${String(removable)} would be removed, ${String(kept)} kept. Re-run without --dry-run to remove.`);
   return lines.join("\n");
 }

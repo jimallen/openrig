@@ -102,7 +102,7 @@ export async function localBundleClient(deps: StatusDeps, host?: string): Promis
   const healthPayload = decodeRefusalPayload(health.data);
   if (isGuidedRedirect(health) || refusalHintLine(healthPayload) !== null) {
     const record = asPlainRecord(healthPayload) ?? {
-      error: `HTTP ${health.status}`,
+      error: `HTTP ${String(health.status)}`,
       what_to_do: (refusalHintLine(healthPayload) ?? "").replace(/^what to do:\s*/, ""),
     };
     throw new GuidedHealthRefusalError(record, BUNDLE_LOCALITY_HELP);

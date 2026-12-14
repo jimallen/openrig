@@ -75,7 +75,7 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
       const tailLines = parseInt(opts.tail ?? "50", 10);
       const apiPath = useGrep
         ? `/api/transcripts/${encodeURIComponent(session)}/grep?pattern=${encodeURIComponent(opts.grep!)}`
-        : `/api/transcripts/${encodeURIComponent(session)}/tail?lines=${isNaN(tailLines) ? 50 : tailLines}`;
+        : `/api/transcripts/${encodeURIComponent(session)}/tail?lines=${String(isNaN(tailLines) ? 50 : tailLines)}`;
 
       // --- Cross-host path (CLI-direct GET to the remote daemon's shipped
       // transcript routes — the SAME paths the local path builds, origin
@@ -112,7 +112,7 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
 
       if (isDaemonResponseError(res)) {
         const error = res.data["error"] as string | undefined;
-        console.error(error ?? `Transcript request failed (HTTP ${res.status})`);
+        console.error(error ?? `Transcript request failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         // MH-4 §4 loud-failure hint: 3-part-shaped target, unregistered suffix.
         if (crossHostHint) console.error(`hint: ${crossHostHint}`);
@@ -216,7 +216,7 @@ const THIN_TRANSCRIPT_LINES = 5;
 
 function emitThinTranscriptHint(printed: number): void {
   console.error(
-    `note: only ${printed} line(s) captured. For a CLAUDE seat this usually means the ` +
+    `note: only ${String(printed)} line(s) captured. For a CLAUDE seat this usually means the ` +
       `fullscreen renderer (alternate screen emits no scrollback). OpenRig launches Claude ` +
       `seats with CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 by default; a thin transcript means ` +
       `the seat predates that or has OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it.`,

@@ -36,12 +36,12 @@ function verdictWord(parked: boolean | "indeterminate"): string {
 
 function renderSeat(d: SeatDiagnosis): void {
   console.log(`${d.sessionName}: ${verdictWord(d.parked)} — ${d.reason}`);
-  console.log(`  activity: ${d.activity.value}${d.activity.needsInput.count > 0 ? ` (needs-input x${d.activity.needsInput.count}: ${d.activity.needsInput.reason})` : ""} [decided by ${d.activity.decidedBy ?? "nothing — unknown"}; confidence ${d.confidence.activity}]`);
-  console.log(`  obligations: ${d.obligations.openCount} open, ${d.obligations.heldCount} held [${d.obligations.scope}; ${d.obligations.complete ? "complete" : `MAY BE TRUNCATED at ${d.obligations.limit}`}]`);
+  console.log(`  activity: ${d.activity.value}${d.activity.needsInput.count > 0 ? ` (needs-input x${String(d.activity.needsInput.count)}: ${d.activity.needsInput.reason})` : ""} [decided by ${d.activity.decidedBy ?? "nothing — unknown"}; confidence ${d.confidence.activity}]`);
+  console.log(`  obligations: ${String(d.obligations.openCount)} open, ${String(d.obligations.heldCount)} held [${d.obligations.scope}; ${d.obligations.complete ? "complete" : `MAY BE TRUNCATED at ${String(d.obligations.limit)}`}]`);
   for (const item of d.obligations.items.slice(0, 10)) {
     console.log(`    - ${item.state} ${item.qitemId}${item.summary ? ` — ${item.summary}` : ""}`);
   }
-  if (d.obligations.items.length > 10) console.log(`    … and ${d.obligations.items.length - 10} more`);
+  if (d.obligations.items.length > 10) console.log(`    … and ${String(d.obligations.items.length - 10)} more`);
   for (const item of d.obligations.held ?? []) {
     const wake = item.wake;
     const wakeText = wake

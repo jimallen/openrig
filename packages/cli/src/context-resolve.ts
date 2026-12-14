@@ -58,7 +58,7 @@ export async function resolveContextRef(client: Pick<DaemonClient, "get">, ref: 
     `/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`,
   );
   if (refusalHintLine(res.data) !== null) {
-    throw new ContextRefusal(`Daemon returned HTTP ${res.status} resolving context ref '${ref}'.`, res.data, res.status);
+    throw new ContextRefusal(`Daemon returned HTTP ${String(res.status)} resolving context ref '${ref}'.`, res.data, res.status);
   }
   if (res.status === 404) {
     throw new Error(`Context pack '${ref}' not found in library. Run 'rig context list' to see the available refs.`);
@@ -67,13 +67,13 @@ export async function resolveContextRef(client: Pick<DaemonClient, "get">, ref: 
     throw new Error(res.data?.message ?? `Unsafe context ref '${ref}'.`);
   }
   if (res.status !== 200) {
-    throw new Error(`Daemon returned HTTP ${res.status} resolving context ref '${ref}'.`);
+    throw new Error(`Daemon returned HTTP ${String(res.status)} resolving context ref '${ref}'.`);
   }
   // All-or-nothing: a missing/unreadable member aborts before any delivery.
   const missing = res.data.missingFiles ?? [];
   if (missing.length > 0) {
     throw new Error(
-      `Context pack '${ref}' has ${missing.length} missing/unreadable member(s): ${missing.map((m) => m.path).join(", ")}. ` +
+      `Context pack '${ref}' has ${String(missing.length)} missing/unreadable member(s): ${missing.map((m) => m.path).join(", ")}. ` +
         `Fix the pack (or its files) and re-run — a delivery carries the whole context or none.`,
     );
   }
@@ -87,5 +87,5 @@ export async function resolveContextRef(client: Pick<DaemonClient, "get">, ref: 
 export function walkSizedWarning(resolved: ResolvedContext, seat?: string): string | null {
   if (resolved.bytes <= WALK_SIZED_THRESHOLD_BYTES) return null;
   const target = seat ?? "<seat>";
-  return `context '${resolved.ref}' is ${resolved.bytes} bytes — this is walk-sized. Consider ${setOff(`rig walk ${seat === undefined ? target : shellWord(seat)} --through ${shellPath(resolved.ref)}`)} to pace it instead of one paste.`;
+  return `context '${resolved.ref}' is ${String(resolved.bytes)} bytes — this is walk-sized. Consider ${setOff(`rig walk ${seat === undefined ? target : shellWord(seat)} --through ${shellPath(resolved.ref)}`)} to pace it instead of one paste.`;
 }

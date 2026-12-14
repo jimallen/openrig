@@ -394,7 +394,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
           return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' not found` }) }], isError: true as const };
         }
         if (matches.length > 1) {
-          return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' is ambiguous — ${matches.length} rigs share that name` }) }], isError: true as const };
+          return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' is ambiguous — ${String(matches.length)} rigs share that name` }) }], isError: true as const };
         }
 
         const rigId = matches[0]!.id;
@@ -433,7 +433,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
           return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' not found` }) }], isError: true as const };
         }
         if (matches.length > 1) {
-          return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' is ambiguous — ${matches.length} rigs share that name` }) }], isError: true as const };
+          return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' is ambiguous — ${String(matches.length)} rigs share that name` }) }], isError: true as const };
         }
 
         const rigId = matches[0]!.id;

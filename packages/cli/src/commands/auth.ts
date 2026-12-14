@@ -60,10 +60,10 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
       console.log(`codex_home_present: ${r.codexHomePresent ? "yes" : "no"}`);
       console.log(`active_auth_present: ${r.activeAuthPresent ? "yes" : "no"}`);
       console.log(`active_auth_mode: ${r.activeAuthMode ?? "n/a"}`);
-      console.log(`active_auth_mode_safe: ${r.activeAuthModeSafe}`);
-      console.log(`saved_profiles: ${r.profileCount}`);
+      console.log(`active_auth_mode_safe: ${String(r.activeAuthModeSafe)}`);
+      console.log(`saved_profiles: ${String(r.profileCount)}`);
       console.log(`login_status: ${r.loginStatus}`);
-      console.log(`server_refresh_verified: ${r.serverRefreshVerified}`);
+      console.log(`server_refresh_verified: ${String(r.serverRefreshVerified)}`);
       console.log("login_status is a local Codex check. A saved profile or copied auth.json can be stale; this command cannot prove the server will accept its refresh token.");
     });
 
@@ -164,12 +164,12 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
       const r = authSeatsReport(paths());
       console.log(`registry_present: ${r.registryPresent ? "yes" : "no"}`);
       console.log(`registry_mode: ${r.registryMode ?? "n/a"}`);
-      console.log(`registry_mode_safe: ${r.registryModeSafe}`);
+      console.log(`registry_mode_safe: ${String(r.registryModeSafe)}`);
       if (r.refused) console.log(`registry_refused: ${r.refused}`);
-      console.log(`total_seats: ${r.total}`);
-      console.log(`known_profiles: ${r.known}`);
-      console.log(`unknown_profiles: ${r.unknown}`);
-      console.log(`malformed_rows: ${r.malformed}`);
+      console.log(`total_seats: ${String(r.total)}`);
+      console.log(`known_profiles: ${String(r.known)}`);
+      console.log(`unknown_profiles: ${String(r.unknown)}`);
+      console.log(`malformed_rows: ${String(r.malformed)}`);
       console.log(`# ${SEAT_REGISTRY_DISCLAIMER}`);
     });
 

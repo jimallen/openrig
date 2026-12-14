@@ -42,7 +42,7 @@ export function planMissionMembershipAdd(
     fail(`Mission composition already contains ${ref}.`);
   }
   if (loaded.members.some((member) => member.order === order)) {
-    fail(`Mission composition already contains order ${order}.`);
+    fail(`Mission composition already contains order ${String(order)}.`);
   }
   const members = [...loaded.members, { ref, order, active: true }]
     .sort((a, b) => a.order - b.order);
@@ -79,7 +79,7 @@ export async function appendMissionMembership(
     }
   }
   throw new ScopeCliError({
-    fact: `Could not verify membership for ${ref} after ${attempts} attempts.`,
+    fact: `Could not verify membership for ${ref} after ${String(attempts)} attempts.`,
     consequence: "The complete slice scaffold was kept on disk; this create did not report success.",
     action: "Inspect mission.yaml, then run a later slice create to repair unfinished registration.",
   });
@@ -145,7 +145,7 @@ export function applyMissionCompositionEdits(edits: MissionCompositionEdit[]): v
   const applied: MissionCompositionEdit[] = [];
   try {
     for (const edit of unique) {
-      const temporary = `${edit.manifestPath}.openrig-${process.pid}-${randomUUID()}.tmp`;
+      const temporary = `${edit.manifestPath}.openrig-${String(process.pid)}-${randomUUID()}.tmp`;
       fs.writeFileSync(temporary, edit.updated, { encoding: "utf8", mode: fs.statSync(edit.manifestPath).mode });
       staged.push({ edit, temporary });
     }

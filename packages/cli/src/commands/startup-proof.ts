@@ -155,13 +155,13 @@ export async function submitStartupProof(
     const message = parsedRecord && "error" in parsedRecord
       ? String(parsedRecord["error"])
       : text;
-    throw new StartupProofRefusalError(`startup_proof rejected: ${res.status} ${message}`, parsed);
+    throw new StartupProofRefusalError(`startup_proof rejected: ${String(res.status)} ${message}`, parsed);
   }
   if (!res.ok) {
     const message = parsedRecord && "error" in parsedRecord
       ? String(parsedRecord["error"])
       : text;
-    throw new Error(`startup_proof rejected: ${res.status} ${message}`);
+    throw new Error(`startup_proof rejected: ${String(res.status)} ${message}`);
   }
   return parsed as StartupProofSubmitResult;
 }

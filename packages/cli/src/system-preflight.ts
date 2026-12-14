@@ -244,9 +244,9 @@ export class SystemPreflight {
         checks.push({
           name: "port_available",
           ok: false,
-          error: `Port ${effectivePort} is already in use on ${effectiveHost}.`,
+          error: `Port ${String(effectivePort)} is already in use on ${effectiveHost}.`,
           reason: "The daemon cannot bind to a port that is already occupied.",
-          fix: `Run rig config set daemon.port ${effectivePort + 1} and retry, or find the existing process with lsof -nP -iTCP:${effectivePort} -sTCP:LISTEN.`,
+          fix: `Run rig config set daemon.port ${String(effectivePort + 1)} and retry, or find the existing process with lsof -nP -iTCP:${String(effectivePort)} -sTCP:LISTEN.`,
         });
       }
     }

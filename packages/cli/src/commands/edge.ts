@@ -31,7 +31,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
       return null;
     }
     if (resolution.kind === "ambiguous") {
-      console.error(`'${rigHandle}' matches ${resolution.ids.length} rigs (${resolution.ids.join(", ")}). Nothing was changed. Pass the rig id.`);
+      console.error(`'${rigHandle}' matches ${String(resolution.ids.length)} rigs (${resolution.ids.join(", ")}). Nothing was changed. Pass the rig id.`);
       return null;
     }
     return { client, rigId: resolution.kind === "resolved" ? resolution.id : rigHandle };
@@ -62,7 +62,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));
       if (isDaemonResponseError(res) || !res.data.ok) {
         if (!opts.json) {
-          console.error(res.data.message ?? res.data.error ?? `Edge add failed (HTTP ${res.status})`);
+          console.error(res.data.message ?? res.data.error ?? `Edge add failed (HTTP ${String(res.status)})`);
           printRefusalHint(res.data);
         }
         process.exitCode = 1;
@@ -90,7 +90,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));
       if (isDaemonResponseError(res) || !res.data.ok) {
         if (!opts.json) {
-          console.error(res.data.message ?? res.data.error ?? `Edge list failed (HTTP ${res.status})`);
+          console.error(res.data.message ?? res.data.error ?? `Edge list failed (HTTP ${String(res.status)})`);
           printRefusalHint(res.data);
         }
         process.exitCode = 1;

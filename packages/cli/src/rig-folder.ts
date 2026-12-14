@@ -69,7 +69,7 @@ export async function inferRigFromFolder(client: Pick<DaemonClient, "get">, fold
   let rigs: SummaryEntry[];
   try {
     const res = await client.get<SummaryEntry[]>("/api/rigs/summary?includeArchived=true");
-    if (res.status !== 200 || !Array.isArray(res.data)) return { kind: "unavailable", error: `the rig list could not be read (HTTP ${res.status})`, ...(refusalHintLine(res.data) !== null ? { refusalBody: res.data, status: res.status } : {}) };
+    if (res.status !== 200 || !Array.isArray(res.data)) return { kind: "unavailable", error: `the rig list could not be read (HTTP ${String(res.status)})`, ...(refusalHintLine(res.data) !== null ? { refusalBody: res.data, status: res.status } : {}) };
     rigs = res.data.filter((r) => r.archivedAt == null);
   } catch (err) {
     return { kind: "unavailable", error: `the rig list could not be read: ${(err as Error).message}` };
@@ -79,7 +79,7 @@ export async function inferRigFromFolder(client: Pick<DaemonClient, "get">, fold
     let nodes: InventoryEntry[];
     try {
       const res = await client.get<InventoryEntry[]>(`/api/rigs/${encodeURIComponent(rig.id)}/nodes`);
-      if (res.status !== 200 || !Array.isArray(res.data)) return { kind: "unavailable", error: `the seats of rig ${rig.name} (${rig.id}) could not be read (HTTP ${res.status})`, ...(refusalHintLine(res.data) !== null ? { refusalBody: res.data, status: res.status } : {}) };
+      if (res.status !== 200 || !Array.isArray(res.data)) return { kind: "unavailable", error: `the seats of rig ${rig.name} (${rig.id}) could not be read (HTTP ${String(res.status)})`, ...(refusalHintLine(res.data) !== null ? { refusalBody: res.data, status: res.status } : {}) };
       nodes = res.data;
     } catch (err) {
       return { kind: "unavailable", error: `the seats of rig ${rig.name} (${rig.id}) could not be read: ${(err as Error).message}` };

@@ -18,7 +18,7 @@ export async function sharedTuiTarget(client: SharedTuiClient = new DaemonClient
   const rigs = await client.get<{ rigId: string; rigName?: string; name?: string }[]>("/api/ps");
   const rigsHint = refusalHintLine(rigs.data);
   if (rigs.status >= 400 || rigsHint !== null) {
-    throw new Error(`Cannot read rigs (HTTP ${rigs.status}); run rig status.${rigsHint ? `\n${rigsHint}` : ""}`);
+    throw new Error(`Cannot read rigs (HTTP ${String(rigs.status)}); run rig status.${rigsHint ? `\n${rigsHint}` : ""}`);
   }
   const kernels = rigs.data.filter((r) => (r.rigName ?? r.name) === "kernel");
   if (kernels.length > 1) throw new Error("Multiple kernels are registered. Inspect rig ps and reconcile the intended binding before shared attachment.");
@@ -30,7 +30,7 @@ export async function sharedTuiTarget(client: SharedTuiClient = new DaemonClient
   }[]>(`/api/rigs/${encodeURIComponent(kernel.rigId)}/nodes`);
   const nodesHint = refusalHintLine(nodes.data);
   if (nodes.status >= 400 || nodesHint !== null) {
-    throw new Error(`Cannot read kernel terminals (HTTP ${nodes.status}); run rig status.${nodesHint ? `\n${nodesHint}` : ""}`);
+    throw new Error(`Cannot read kernel terminals (HTTP ${String(nodes.status)}); run rig status.${nodesHint ? `\n${nodesHint}` : ""}`);
   }
   const terminal = nodes.data.find((n) => n.logicalId === "operator.human" && n.runtime === "terminal");
   if (!terminal?.canonicalSessionName || !terminal.tmuxAttachCommand) {
@@ -70,7 +70,7 @@ export async function resolveSharedTerminal(seat: string, deps: SharedAttachDeps
   }
   const addresses = terminals.map((t) => t.address).filter((a): a is string => typeof a === "string" && a.length > 0);
   if (addresses.length === 0) throw new Error(`No live hc terminal carries the label ${SEAT_LABEL}=${seat}. Inspect rig ps --nodes --rig kernel; restore the existing terminal rather than launching another kernel.`);
-  if (addresses.length > 1) throw new Error(`${addresses.length} hc terminals carry the label ${SEAT_LABEL}=${seat} (${addresses.join(", ")}); attach one by hand with hc attach <address>.`);
+  if (addresses.length > 1) throw new Error(`${String(addresses.length)} hc terminals carry the label ${SEAT_LABEL}=${seat} (${addresses.join(", ")}); attach one by hand with hc attach <address>.`);
   return addresses[0]!;
 }
 

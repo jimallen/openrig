@@ -65,7 +65,7 @@ function diagnosisPreview(entry: DiagnosisEntry) {
   if (entry.finding.ceremony) {
     result.finding.ceremony = { ...entry.finding.ceremony,
       workflowReceipts: entry.finding.ceremony.workflowReceipts.map((receipt, index) => {
-        const envelope = without(receipt, ["evidence"], `finding.ceremony.workflowReceipts[${index}].`);
+        const envelope = without(receipt, ["evidence"], `finding.ceremony.workflowReceipts[${String(index)}].`);
         const evidence = receipt.evidence;
         // These are the existing cut/acceptance identity spellings, not a verdict on the receipt.
         const identity = evidence && typeof evidence === "object" && !Array.isArray(evidence)
@@ -77,7 +77,7 @@ function diagnosisPreview(entry: DiagnosisEntry) {
       }),
     };
   }
-  result.authority = entry.authority.map((ref, index) => without(ref, ["content"], `authority[${index}].`));
+  result.authority = entry.authority.map((ref, index) => without(ref, ["content"], `authority[${String(index)}].`));
   return { ...result, readView: readView(entry, `rig health diagnosis show ${shellQuote(entry.row.qitemId)} --full --json`, omitted) };
 }
 
@@ -206,7 +206,7 @@ function responseError(status: number, data: unknown): HealthCliError {
   return {
     schema: HEALTH_ERROR_SCHEMA,
     error: "health_query_failed",
-    message: `The daemon rejected the health query (HTTP ${status}).`,
+    message: `The daemon rejected the health query (HTTP ${String(status)}).`,
     nextInspection: "rig health --help",
     details: data,
   };
@@ -291,7 +291,7 @@ function scopeLabel(scope: HealthScope): string {
 
 function renderList(projection: HealthListProjection): void {
   const evaluated = projection.evaluatedAt ?? "unavailable";
-  console.log(`Fleet health — evaluated=${evaluated} findings=${projection.total} limit=${projection.limit}`);
+  console.log(`Fleet health — evaluated=${evaluated} findings=${String(projection.total)} limit=${String(projection.limit)}`);
   for (const c of projection.coverage ?? []) {
     if (c.status === "notice") {
       const prefix = c.source === "seat-conversation-size" ? "" : "WAITING: ";
@@ -303,7 +303,7 @@ function renderList(projection: HealthListProjection): void {
       console.log(`UNAVAILABLE: ${c.source}: ${c.reason}. This source was not assessed; the result is partial.`);
       continue;
     }
-    console.log(`PARTIAL: ${c.source} evaluated ${c.evaluated} of ${c.total} ${c.unit} (limit ${c.limit}; ${c.omitted} omitted; order: ${c.order}). Omitted ${c.unit} were not evaluated and are not healthy.`);
+    console.log(`PARTIAL: ${c.source} evaluated ${String(c.evaluated)} of ${String(c.total)} ${c.unit} (limit ${String(c.limit)}; ${String(c.omitted)} omitted; order: ${c.order}). Omitted ${c.unit} were not evaluated and are not healthy.`);
   }
   if (projection.records.length === 0) {
     console.log("No health findings match this bounded query. This is not a healthy assertion.");
@@ -317,7 +317,7 @@ function renderList(projection: HealthListProjection): void {
     if (record.operatingPosture) console.log(`  Operating posture: ${record.operatingPosture.posture} (${record.operatingPosture.source}); phase=${record.operatingPosture.context?.phase.value ?? "unknown"}`);
   }
   if (projection.truncated) {
-    console.log(`Truncated at ${projection.limit} of ${projection.total}; narrow the scope or raise --limit (maximum 200).`);
+    console.log(`Truncated at ${String(projection.limit)} of ${String(projection.total)}; narrow the scope or raise --limit (maximum 200).`);
   }
 }
 
@@ -327,8 +327,8 @@ function renderExplanation(record: HealthRecord): void {
   console.log(`  Scope:       ${scopeLabel(record.scope)}`);
   console.log(`  Outcome:     ${record.severity} / ${record.status} / ${record.confidence} confidence`);
   console.log(`  Observed:    ${record.startedAt ?? "unavailable"} → ${record.lastObservedAt ?? "unavailable"}`);
-  console.log(`  Window:      ${record.window.startedAt} → ${record.window.endedAt}; source=${record.window.source}; limit=${record.window.limit}; retention=${record.window.retentionSeconds}s`);
-  console.log(`  Freshness:   ${record.freshness.state}; evaluated=${record.freshness.evaluatedAt}; newest=${record.freshness.newestSourceAt ?? "unavailable"}; max-age=${record.freshness.maxAgeSeconds}s; age=${record.freshness.ageSeconds ?? "unavailable"}s`);
+  console.log(`  Window:      ${record.window.startedAt} → ${record.window.endedAt}; source=${record.window.source}; limit=${String(record.window.limit)}; retention=${String(record.window.retentionSeconds)}s`);
+  console.log(`  Freshness:   ${record.freshness.state}; evaluated=${record.freshness.evaluatedAt}; newest=${record.freshness.newestSourceAt ?? "unavailable"}; max-age=${String(record.freshness.maxAgeSeconds)}s; age=${String(record.freshness.ageSeconds ?? "unavailable")}s`);
   if (record.indeterminateReason) console.log(`  Indeterminate: ${record.indeterminateReason}`);
   console.log(`  Rule:        ${record.threshold}`);
   console.log(`  Policy:      ${record.policyVersion ?? "not reported by source"}`);
@@ -500,7 +500,7 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
           for (const ref of entry.authority) console.log(`  ${ref.role ?? "Authority"} (${ref.state}): ${ref.path}${ref.selectedBy ? " selected by " + ref.selectedBy : ""}${ref.reason ? " — " + ref.reason : ""}`);
           if (occurrenceRead) {
             const view = diagnosisPreview(entry).readView;
-            console.log(`  Evidence preview; full record ${view.fullJsonBytes} JSON bytes: ${view.fullCommand}`);
+            console.log(`  Evidence preview; full record ${String(view.fullJsonBytes)} JSON bytes: ${view.fullCommand}`);
           } else console.log(`  ${entry.packet.instructions}`);
         }
       }

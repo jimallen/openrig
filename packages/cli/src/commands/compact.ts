@@ -91,7 +91,7 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
 
     if (isDaemonResponseError(res)) {
       const error = res.data["error"] as string | undefined;
-      console.error(error ?? `Manual compaction failed (HTTP ${res.status})`);
+      console.error(error ?? `Manual compaction failed (HTTP ${String(res.status)})`);
       printRefusalHint(res.data);
       process.exitCode = isDaemonServerError(res) ? 2 : 1;
       return;

@@ -91,7 +91,7 @@ export async function daemonHumanReadiness(entityId: string): Promise<HumanReadi
     }
     if (response.status !== 200) {
       const detail = [response.data?.error, response.data?.message].filter((value) => typeof value === "string").join(": ");
-      throw new Error(`HTTP ${response.status}: ${detail || "readiness request refused"}`);
+      throw new Error(`HTTP ${String(response.status)}: ${detail || "readiness request refused"}`);
     }
     const readiness = response.data?.readiness;
     if (response.data?.ok !== true || !readiness
@@ -132,14 +132,14 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
     let limit = 1000;
     for (let attempt = 0; attempt < 6; attempt++) {
       const res = await client.get<{ qitemId?: string; state?: string; summary?: string | null }[]>(
-        `/api/queue/list?destinationSession=${encodeURIComponent(address)}&state=pending,in-progress,blocked&limit=${limit}&compact=1`,
+        `/api/queue/list?destinationSession=${encodeURIComponent(address)}&state=pending,in-progress,blocked&limit=${String(limit)}&compact=1`,
       );
       if (isGuidedRedirect(res) || isDaemonRefusal(res)) {
         const hints = refusalHintLines(res.data);
         throw new Error(hints.length > 0 ? `${formatHumanRefusal(res.data, res.status)}\n${hints.join("\n")}` : formatHumanRefusal(res.data, res.status));
       }
       if (res.status !== 200) {
-        throw new Error(`HTTP ${res.status}: queue enumeration refused`);
+        throw new Error(`HTTP ${String(res.status)}: queue enumeration refused`);
       }
       if (!Array.isArray(res.data)) {
         throw new Error("HTTP 200: malformed queue enumeration response");
@@ -157,7 +157,7 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
       }
       limit *= 4;
     }
-    return { ok: false, error: `queue enumeration for ${address} saturated every window up to ${limit / 4} rows — completeness unproven` };
+    return { ok: false, error: `queue enumeration for ${address} saturated every window up to ${String(limit / 4)} rows — completeness unproven` };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }
@@ -287,7 +287,7 @@ Example:
       if (res.humans.length === 0) { console.log("no human configured yet — register one: rig gateway human add <entityId> --display-name … --binding … --delivery-class …"); return; }
       for (const h of humans) {
         const inbound = h.bindings.inboundResolvable ? "" : "  [outbound-only]";
-        console.log(`${h.entityId}  "${h.displayName}"  class=${h.deliveryClass}  ${h.away ? "away" : "available"}  bindings=${h.bindings.count} (primary ${h.bindings.primary.kind}:${h.bindings.primary.connectorRef})  delivery=${h.deliveryReadiness.state}${inbound}`);
+        console.log(`${h.entityId}  "${h.displayName}"  class=${h.deliveryClass}  ${h.away ? "away" : "available"}  bindings=${String(h.bindings.count)} (primary ${h.bindings.primary.kind}:${h.bindings.primary.connectorRef})  delivery=${h.deliveryReadiness.state}${inbound}`);
         if (!h.deliveryReadiness.ready) console.log(`  delivery: ${h.deliveryReadiness.reason}${h.deliveryReadiness.nextAction ? `; next: ${h.deliveryReadiness.nextAction}` : ""}`);
       }
       if (res.advisory) console.log(`advisory: ${res.advisory}`);
@@ -316,9 +316,9 @@ Example:
       console.log(`${r.entityId} (${r.address}) — "${r.displayName}"`);
       console.log(`  fragment: ${r.fragmentPath}`);
       console.log(`  delivery-class: ${r.prefs.deliveryClass.value} (${r.prefs.deliveryClass.source})`);
-      console.log(`  away: ${r.prefs.away.value} (${r.prefs.away.source})`);
+      console.log(`  away: ${String(r.prefs.away.value)} (${r.prefs.away.source})`);
       r.connectorBindings.forEach((b, i) => {
-        console.log(`  binding.${i}: ${b.kind}:${b.connectorRef} role=${b.role}${b.handle ? ` handle=${b.handle}` : " [outbound-only]"}`);
+        console.log(`  binding.${String(i)}: ${b.kind}:${b.connectorRef} role=${b.role}${b.handle ? ` handle=${b.handle}` : " [outbound-only]"}`);
       });
       console.log(`  delivery-readiness: ${r.deliveryReadiness.state} (${r.deliveryReadiness.reason})`);
       if (r.deliveryReadiness.nextAction) console.log(`  next: ${r.deliveryReadiness.nextAction}`);

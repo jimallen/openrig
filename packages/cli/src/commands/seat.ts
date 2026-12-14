@@ -188,7 +188,7 @@ function printHuman(status: SeatStatusResponse): void {
   console.log(`Current occupant: ${display(status.current_occupant)}`);
   if (status.typingGuard) {
     const g = status.typingGuard;
-    console.log(`Typing guard: ${g.effective ? "on" : "off"}${g.pending ? ` (activation pending; requested ${g.desired ? "on" : "off"})` : ""}; ${g.heldCount} retained`);
+    console.log(`Typing guard: ${g.effective ? "on" : "off"}${g.pending ? ` (activation pending; requested ${g.desired ? "on" : "off"})` : ""}; ${String(g.heldCount)} retained`);
     console.log("Automatic input pauses while on, including writing lifecycle. Disabling does not replay held messages.");
   }
   console.log(`Session: ${display(status.session_status, "unknown")}`);
@@ -275,7 +275,7 @@ function printHumanHandoverResult(result: SeatHandoverMutationResult): void {
   } else if (result.sourceOutcome?.mode === "rebuild") {
     const outcome = result.sourceOutcome;
     if (outcome.primedArtifacts.length > 0) {
-      console.log(`Rebuild primed from ${outcome.primedArtifacts.length} durable artifact${outcome.primedArtifacts.length === 1 ? "" : "s"}:`);
+      console.log(`Rebuild primed from ${String(outcome.primedArtifacts.length)} durable artifact${outcome.primedArtifacts.length === 1 ? "" : "s"}:`);
       for (const artifact of outcome.primedArtifacts) console.log(`  - ${artifact.address} — ${artifact.label}`);
     }
     for (const gap of outcome.gaps) console.log(`  ! declared but missing on disk: ${gap}`);
@@ -330,12 +330,12 @@ function handOverLines(handOver: LaunchHandOverReport | undefined): string[] {
   const sinceFrom = handOver.sinceSource === "hand_over_since" ? `--hand-over-since${overridden}`
     : handOver.sinceSource === "handover_file" ? `when ${handOver.handoverFile ?? "the seat's handover file"} was last written`
     : "when this launch began; pass --hand-over-since <your check's time> to reach further back";
-  const lines = [`Messages handed to the fresh occupant (taken since ${handOver.since}, ${sinceFrom}): ${handOver.carried.length} re-delivered, ${handOver.reissued.length} sent again.`];
+  const lines = [`Messages handed to the fresh occupant (taken since ${handOver.since}, ${sinceFrom}): ${String(handOver.carried.length)} re-delivered, ${String(handOver.reissued.length)} sent again.`];
   if (handOver.notHandedOver.length > 0) lines.push(`Not handed over (this seat has no message pump): ${handOver.notHandedOver.join(", ")}.`);
   if (handOver.skipped) lines.push(`Nothing handed over: ${handOver.skipped}.`);
   const stale = handOver.staleHandoverFile;
   if (stale) {
-    lines.push(`Not used: ${stale.path} was last written at ${stale.writtenAt}, more than a day before this launch. ${stale.wouldCarry} ${stale.wouldCarry === 1 ? "message" : "messages"} the old occupant took since then ${stale.wouldCarry === 1 ? "was" : "were"} not re-delivered; to re-deliver them (this relaunches the seat again): ${stale.command}`);
+    lines.push(`Not used: ${stale.path} was last written at ${stale.writtenAt}, more than a day before this launch. ${String(stale.wouldCarry)} ${stale.wouldCarry === 1 ? "message" : "messages"} the old occupant took since then ${stale.wouldCarry === 1 ? "was" : "were"} not re-delivered; to re-deliver them (this relaunches the seat again): ${stale.command}`);
   }
   return lines;
 }
@@ -682,7 +682,7 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
         else {
-          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat queued failed (HTTP ${result.status})`);
+          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat queued failed (HTTP ${String(result.status)})`);
           printRefusalHint(result.data);
         }
         process.exitCode = isDaemonServerError(result) ? 2 : 1;
@@ -717,7 +717,7 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
         else {
-          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unrepresented failed (HTTP ${result.status})`);
+          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unrepresented failed (HTTP ${String(result.status)})`);
           printRefusalHint(result.data);
         }
         process.exitCode = 2;
@@ -752,7 +752,7 @@ Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
         else {
-          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unplaced failed (HTTP ${result.status})`);
+          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unplaced failed (HTTP ${String(result.status)})`);
           printRefusalHint(result.data);
         }
         process.exitCode = 2;
@@ -836,7 +836,7 @@ Examples:
 
       if (isDaemonResponseError(res)) {
         const error = res.data as SeatStatusError;
-        printSeatError(error, `Seat status failed (HTTP ${res.status})`);
+        printSeatError(error, `Seat status failed (HTTP ${String(res.status)})`);
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
@@ -932,7 +932,7 @@ rig seat handover, THEN retarget the view. Examples:
       }
 
       if (isDaemonResponseError(res)) {
-        printSeatError(res.data as SeatStatusError, `Seat switch-client failed (HTTP ${res.status})`);
+        printSeatError(res.data as SeatStatusError, `Seat switch-client failed (HTTP ${String(res.status)})`);
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
@@ -1077,7 +1077,7 @@ identity remains unverified; a version number alone cannot clear it.
           guidance: `Inspect its current state: rig seat status ${shellQuote(seat)}`,
         }
         : res.data;
-      printSeatError(error, `Seat ${path} failed (HTTP ${res.status})`);
+      printSeatError(error, `Seat ${path} failed (HTTP ${String(res.status)})`);
       // workspaces-o9o.94 review (verify-sec): a fresh launch that fails after stopping the old occupant has already
       // handed its messages over, and its answer says so; the operator sees which since was used then too.
       for (const line of handOverLines(res.data["handOver"] as LaunchHandOverReport | undefined)) console.error(line);
@@ -1349,7 +1349,7 @@ Examples:
         return;
       }
       if (isDaemonResponseError(res)) {
-        printSeatError(res.data, `Seat effort failed (HTTP ${res.status})`);
+        printSeatError(res.data, `Seat effort failed (HTTP ${String(res.status)})`);
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
@@ -1469,7 +1469,7 @@ Examples:
             if (blocker.guidance) console.log(blocker.guidance);
           }
           const startup = data["startup"] as { projectionCount: number; fileCount: number; actionCount: number; source?: StartupSourceReport };
-          console.log(`Startup: ${startup.projectionCount} projections, ${startup.fileCount} files, ${startup.actionCount} actions.`);
+          console.log(`Startup: ${String(startup.projectionCount)} projections, ${String(startup.fileCount)} files, ${String(startup.actionCount)} actions.`);
           if (startup.source) console.log(describeStartupSource(startup.source));
           for (const sibling of data["siblings"] as { logicalId: string }[]) console.log(`Sibling ${sibling.logicalId}: unchanged.`);
           return;
@@ -1478,7 +1478,7 @@ Examples:
         const superseded = data["supersededSessionIds"] as string[] | undefined;
         console.log(`Fresh occupant ready: ${s?.logicalId}@${s?.rigName} (${String(data["sessionName"])}).`);
         console.log(`Generation: ${String(data["generation"])}; model: ${displayScalar(data["model"], "none")}.`);
-        console.log(`Startup policy: ${String(data["startupPolicyHash"])}; superseded sessions: ${superseded?.length ?? 0}.`);
+        console.log(`Startup policy: ${String(data["startupPolicyHash"])}; superseded sessions: ${String(superseded?.length ?? 0)}.`);
         const source = data["startupSource"] as StartupSourceReport | undefined;
         if (source) console.log(describeStartupSource(source));
         for (const line of handOverLines(data["handOver"] as LaunchHandOverReport | undefined)) console.log(line);
@@ -1576,7 +1576,7 @@ Examples:
         await runLifecycleVerb("restart-verify", seat, { expectAccount: opts.expectAccount }, opts, (data) => {
           console.log(`${String(data["outcome"])}: ${String(data["message"])}`);
           const turn = data["toolTurn"] as { completed: number; errors: number; state: string };
-          console.log(`Tool turn since the restart: ${turn.state}, ${turn.completed} completed, ${turn.errors} errors.`);
+          console.log(`Tool turn since the restart: ${turn.state}, ${String(turn.completed)} completed, ${String(turn.errors)} errors.`);
           console.log(`Account evidence: ${(data["accountEvidence"] as { detail: string }).detail}`);
         });
         return;
@@ -1848,7 +1848,7 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
   }
 
   if (isDaemonResponseError(res)) {
-    printSeatError(res.data as SeatStatusError, `Seat handover failed (HTTP ${res.status})`);
+    printSeatError(res.data as SeatStatusError, `Seat handover failed (HTTP ${String(res.status)})`);
     process.exitCode = isDaemonServerError(res) ? 2 : 1;
     return;
   }
@@ -1935,7 +1935,7 @@ function printRestartReport(data: Record<string, unknown>): void {
   const activity = data["activity"] as { state: string; detail: string };
   console.log(`Activity: ${activity.state}. ${activity.detail}`);
   const children = data["childProcesses"] as { pid: number; name: string }[];
-  if (children.length > 0) console.log(`Child processes (stopped with Codex): ${children.map((child) => `${child.name} ${child.pid}`).join(", ")}.`);
+  if (children.length > 0) console.log(`Child processes (stopped with Codex): ${children.map((child) => `${child.name} ${String(child.pid)}`).join(", ")}.`);
   const settings = data["settings"] as { note?: string } | undefined;
   if (settings?.note) console.log(`Settings: ${settings.note}`);
   console.log(`Codex home: ${String(data["codexHome"])}.`);

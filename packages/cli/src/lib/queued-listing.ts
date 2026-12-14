@@ -60,12 +60,12 @@ export function formatQueuedListing(view: QueuedListingView): string[] {
       ? `${view.seat}: seat unknown on this host; no messages are queued under that name. Check the name with rig ps --nodes.`
       : `${view.seat}: nothing queued.`];
   }
-  const lines = [`${view.seat}${unknown}: ${view.total} queued, in delivery order (the first goes next)`];
+  const lines = [`${view.seat}${unknown}: ${String(view.total)} queued, in delivery order (the first goes next)`];
   for (const item of items) {
-    lines.push(`  ${item.id}  from ${item.sender}  ${item.recordedAt}  ${item.state}, ${item.attempts} attempt(s)${why(item)}${label(item)}`);
+    lines.push(`  ${item.id}  from ${item.sender}  ${item.recordedAt}  ${item.state}, ${String(item.attempts)} attempt(s)${why(item)}${label(item)}`);
     lines.push(`    ${item.preview}`);
   }
-  if (view.total > items.length) lines.push(`Showing ${items.length} of ${view.total}; pass --limit to see more.`);
+  if (view.total > items.length) lines.push(`Showing ${String(items.length)} of ${String(view.total)}; pass --limit to see more.`);
   lines.push(`Previews are redacted (${view.redaction ?? "transcript"} policy). End one that will never arrive: rig seat cancel-message <seat> <id> --reason <text>`);
   return lines;
 }

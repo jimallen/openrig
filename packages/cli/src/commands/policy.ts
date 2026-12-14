@@ -82,7 +82,7 @@ function collectRefSites(doc: Record<string, unknown>): SpecRefSite[] {
     members.forEach((member, mi) => {
       if (member && typeof member === "object" && Object.prototype.hasOwnProperty.call(member, "permission_policy")) {
         const id = [pod["id"], member["id"]].filter(Boolean).join(".");
-        sites.push({ site: `pods[${pi}].members[${mi}]${id ? ` (${id})` : ""}`, ref: member["permission_policy"] });
+        sites.push({ site: `pods[${String(pi)}].members[${String(mi)}]${id ? ` (${id})` : ""}`, ref: member["permission_policy"] });
       }
     });
   });
@@ -110,7 +110,7 @@ function describeAttachment(a: ResolvedPolicyAttachment): string {
     a.resolvedTarget ? `target=${a.resolvedTarget}` : null,
     a.surface ? `surface=${a.surface}` : null,
     `launch_posture=${a.launchPosture}`,
-    `content_resolved=${a.contentResolved}`,
+    `content_resolved=${String(a.contentResolved)}`,
   ].filter(Boolean);
   const advisory = a.origin === "custom" && !a.contentResolved
     ? " — UNRESOLVED custom content: the advisory FLOOR applies until the policy spec reads + validates"
@@ -176,7 +176,7 @@ function registerPermissionCommands(cmd: Command): void {
           for (const c of custom) {
             console.log("invalid" in c
               ? `  ${c.site.padEnd(28)} ${formatRef(c.ref)} — INVALID: ${c.invalid}`
-              : `  ${c.site.padEnd(28)} ${c.ref} → ${c.resolvedTarget} (surface=${c.surface ?? "?"}, launch_posture=${c.launchPosture}, content_resolved=${c.contentResolved})`);
+              : `  ${c.site.padEnd(28)} ${c.ref} → ${c.resolvedTarget} (surface=${c.surface ?? "?"}, launch_posture=${c.launchPosture}, content_resolved=${String(c.contentResolved)})`);
           }
         }
         if (specError) console.error(specError);

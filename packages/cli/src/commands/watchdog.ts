@@ -237,7 +237,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
         const limit = opts.limit ?? (opts.full ? undefined : 100);
         if (limit !== undefined && byState.length > limit) {
           console.error(
-            `Showing ${limit} of ${byState.length} matching watchdog jobs; ` +
+            `Showing ${String(limit)} of ${String(byState.length)} matching watchdog jobs; ` +
             "use --full for every active job or --all --full for complete history.",
           );
         }

@@ -46,7 +46,7 @@ Examples:
     if (handleEnvGuidedRefusal(summaries, json)) return null;
     if (isDaemonResponseError(summaries)) {
       const error = !Array.isArray(summaries.data) ? summaries.data?.error : undefined;
-      throw new Error(error ?? `Failed to list rigs (HTTP ${summaries.status})`);
+      throw new Error(error ?? `Failed to list rigs (HTTP ${String(summaries.status)})`);
     }
     if (!Array.isArray(summaries.data)) throw new Error("The daemon returned an invalid rig summary.");
     const match = summaries.data.find((r) => r.name === rigRef || r.id === rigRef);
@@ -75,7 +75,7 @@ Examples:
 
       if (isDaemonResponseError(res)) {
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
-        else console.error(res.data?.["error"] ?? `Failed to get service status (HTTP ${res.status})`);
+        else console.error(res.data?.["error"] ?? `Failed to get service status (HTTP ${String(res.status)})`);
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
@@ -138,7 +138,7 @@ Examples:
       if (handleEnvGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res) || !res.data.ok) {
-        console.error(res.data.error ?? `Failed to get logs (HTTP ${res.status})`);
+        console.error(res.data.error ?? `Failed to get logs (HTTP ${String(res.status)})`);
         process.exitCode = 1;
         return;
       }
@@ -170,7 +170,7 @@ Examples:
       if (handleEnvGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res) || !res.data.ok) {
-        console.error(res.data.error ?? `Failed to stop services (HTTP ${res.status})`);
+        console.error(res.data.error ?? `Failed to stop services (HTTP ${String(res.status)})`);
         process.exitCode = 1;
         return;
       }

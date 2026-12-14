@@ -146,7 +146,7 @@ function readProjectWorlds(entries: unknown[], systemRefs: Set<string>, warnings
   const worlds: SystemWorldContextSelection[] = [];
   const listed = new Set(systemRefs);
   entries.forEach((entry, index) => {
-    const label = `project.yaml install.worlds[${index}]`;
+    const label = `project.yaml install.worlds[${String(index)}]`;
     let selection: SystemWorldContextSelection;
     try {
       selection = parseContextSelection(entry, label);

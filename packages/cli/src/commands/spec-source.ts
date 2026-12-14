@@ -60,7 +60,7 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
     if (resolution.kind === "resolved") return resolution.id;
     if (resolution.kind === "passthrough") return resolution.handle;
     const message = resolution.kind === "ambiguous"
-      ? `'${resolution.name}' matches ${resolution.ids.length} rigs; re-run with one id: ${resolution.ids.join(", ")}`
+      ? `'${resolution.name}' matches ${String(resolution.ids.length)} rigs; re-run with one id: ${resolution.ids.join(", ")}`
       : `No rig found matching '${resolution.handle}'. List rigs with ${setOff("rig ps")}.`;
     if (json) console.log(JSON.stringify({ ok: false, error: message })); else console.error(`Error: ${message}`);
     process.exitCode = 2;
@@ -96,7 +96,7 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
         return;
       }
       if (isDaemonResponseError(res)) {
-        console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${res.status})`);
+        console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${String(res.status)})`);
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
@@ -174,7 +174,7 @@ Examples:
         return;
       }
       if (isDaemonResponseError(res)) {
-        console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${res.status})`);
+        console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${String(res.status)})`);
         const mismatches = res.data.mismatches;
         if (Array.isArray(mismatches)) for (const m of mismatches) console.error(`  - ${String(m)}`);
         printRefusalHint(res.data);

@@ -171,7 +171,7 @@ export function setProgressRow(
   }
   if (matches.length > 1) {
     throw new ScopeCliError({
-      fact: `${matches.length} rows match the text "${text}" (ambiguous).`,
+      fact: `${String(matches.length)} rows match the text "${text}" (ambiguous).`,
       consequence: "v0 refuses to guess which row to update; nothing was changed.",
       action: "Make the row text unique, then retry.",
     });

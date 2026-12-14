@@ -679,7 +679,7 @@ export class ConfigStore {
       return { [warningKey]: warning, [criticalKey]: critical };
     }
     process.stderr.write(
-      `[openrig-config] context-pressure policy rejected: warning (${warning.value}) must be less than critical (${critical.value}); falling back to 95/99 defaults\n`,
+      `[openrig-config] context-pressure policy rejected: warning (${String(warning.value)}) must be less than critical (${String(critical.value)}); falling back to 95/99 defaults\n`,
     );
     return {
       [warningKey]: { value: 95, source: "default", defaultValue: 95 },
@@ -762,7 +762,7 @@ export class ConfigStore {
       const critical = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])
         ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot)) as number;
       if (warning >= critical) {
-        throw new Error(`Invalid context-pressure policy: warning (${warning}) must be less than critical (${critical})`);
+        throw new Error(`Invalid context-pressure policy: warning (${String(warning)}) must be less than critical (${String(critical)})`);
       }
     }
     mkdirSync(dirname(this.configPath), { recursive: true });
@@ -820,7 +820,7 @@ export class ConfigStore {
         const critical = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])
           ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot)) as number;
         if (warning >= critical) {
-          throw new Error(`Invalid context-pressure policy: warning (${warning}) must be less than critical (${critical})`);
+          throw new Error(`Invalid context-pressure policy: warning (${String(warning)}) must be less than critical (${String(critical)})`);
         }
       }
     }

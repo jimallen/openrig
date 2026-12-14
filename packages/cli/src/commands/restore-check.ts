@@ -72,8 +72,8 @@ function fixtureLeakResult(leak: FixtureLeak): RestoreCheckResult {
   const realHome = join(homedir(), ".openrig");
   const evidence =
     `restore-check ran under a fixture-scoped OPENRIG_HOME (${leak.fixtureHome}) whose daemon ` +
-    `target diverges (${leak.source} = ${typeof leak.target === "string" ? displayHostUrl(leak.target) : leak.target}). The real default home is ${realHome} ` +
-    `(daemon.port ${DEFAULT_DAEMON_PORT}). The real kernel was NOT probed — this is a leaked ` +
+    `target diverges (${leak.source} = ${String(typeof leak.target === "string" ? displayHostUrl(leak.target) : leak.target)}). The real default home is ${realHome} ` +
+    `(daemon.port ${String(DEFAULT_DAEMON_PORT)}). The real kernel was NOT probed — this is a leaked ` +
     `test fixture, not a host-down condition.`;
   const remediation =
     `Unset the leaked OPENRIG_HOME / OPENRIG_PORT / OPENRIG_URL (or re-target to ${realHome}), ` +
@@ -369,24 +369,24 @@ Examples:
             checks: [{
               check: "probe.error",
               status: "red",
-              evidence: `Daemon returned HTTP ${response.status}`,
+              evidence: `Daemon returned HTTP ${String(response.status)}`,
               remediation: "Check daemon logs with: rig daemon logs",
             }],
             repairPacket: [{
               step: 1,
               command: "Check daemon logs with: rig daemon logs",
-              rationale: `Daemon returned HTTP ${response.status}`,
+              rationale: `Daemon returned HTTP ${String(response.status)}`,
               safe: true,
               blocking: true,
             }],
             recovery: {
               status: "unknown",
-              summary: `Recovery status could not be inspected because daemon returned HTTP ${response.status}.`,
+              summary: `Recovery status could not be inspected because daemon returned HTTP ${String(response.status)}.`,
               actions: [],
               blocked: [],
               unknown: [{
                 scope: "host",
-                reason: `Daemon returned HTTP ${response.status}`,
+                reason: `Daemon returned HTTP ${String(response.status)}`,
               }],
             },
           });
@@ -428,7 +428,7 @@ Examples:
 function printHuman(result: RestoreCheckResult): void {
   const verdictLabel = result.verdict.replace(/_/g, " ").toUpperCase();
   console.log(`RESTORE CHECK — ${verdictLabel}`);
-  console.log(`${result.counts.green} green | ${result.counts.yellow} yellow | ${result.counts.red} red`);
+  console.log(`${String(result.counts.green)} green | ${String(result.counts.yellow)} yellow | ${String(result.counts.red)} red`);
   const readinessLabel = result.readiness.status.replace(/_/g, " ");
   console.log(`READINESS: ${readinessLabel} (${result.readiness.reason})`);
   console.log(`CONTINUITY: ${result.continuity.status.replace(/_/g, " ")}`);
@@ -453,7 +453,7 @@ function printHuman(result: RestoreCheckResult): void {
     for (const rig of result.rigs) {
       console.log(
         `${rig.rigName.slice(0, 24).padEnd(24)} ${rig.status.padEnd(16)} ` +
-        `${`${rig.runningReadyNodes}/${rig.expectedNodes}`.padEnd(9)} ${String(rig.blockedNodes).padEnd(8)} ${rig.caveatNodes}`
+        `${`${String(rig.runningReadyNodes)}/${String(rig.expectedNodes)}`.padEnd(9)} ${String(rig.blockedNodes).padEnd(8)} ${String(rig.caveatNodes)}`
       );
     }
   }
@@ -471,7 +471,7 @@ function printHuman(result: RestoreCheckResult): void {
     const blockers = result.repairPacket.filter((s) => s.blocking).length;
     const caveats = result.repairPacket.filter((s) => !s.blocking).length;
     console.log();
-    console.log(`Repair steps: ${result.repairPacket.length} (${blockers} blocking, ${caveats} caveats)`);
+    console.log(`Repair steps: ${String(result.repairPacket.length)} (${String(blockers)} blocking, ${String(caveats)} caveats)`);
     if (blockers > 0) {
       console.log("Resolve blocking steps before restoring.");
     }
@@ -487,15 +487,15 @@ function printHuman(result: RestoreCheckResult): void {
 function printCompact(result: RestoreCheckResult): void {
   const verdictLabel = result.verdict.replace(/_/g, " ").toUpperCase();
   console.log(`RESTORE CHECK — ${verdictLabel}`);
-  console.log(`${result.counts.green} green | ${result.counts.yellow} yellow | ${result.counts.red} red`);
+  console.log(`${String(result.counts.green)} green | ${String(result.counts.yellow)} yellow | ${String(result.counts.red)} red`);
   const readinessLabel = result.readiness.status.replace(/_/g, " ");
   console.log(`READINESS: ${readinessLabel}`);
   // FR-8: ready-confidence breakdown by class (the 5 real-enum classes).
   if (result.classCounts) {
     const cc = result.classCounts;
     console.log(
-      `CLASSES: ${cc.ready} ready | ${cc.ready_with_caveats} ready_with_caveats | ` +
-      `${cc.not_ready} not_ready | ${cc.attention_required} attention_required | ${cc.unknown} unknown`
+      `CLASSES: ${String(cc.ready)} ready | ${String(cc.ready_with_caveats)} ready_with_caveats | ` +
+      `${String(cc.not_ready)} not_ready | ${String(cc.attention_required)} attention_required | ${String(cc.unknown)} unknown`
     );
   }
 
@@ -505,7 +505,7 @@ function printCompact(result: RestoreCheckResult): void {
     for (const rig of result.rigs) {
       console.log(
         `${rig.rigName.slice(0, 24).padEnd(24)} ${rig.status.padEnd(18)} ` +
-        `${`${rig.runningReadyNodes}/${rig.expectedNodes}`.padEnd(9)} ${String(rig.blockedNodes).padEnd(8)} ${rig.caveatNodes}`
+        `${`${String(rig.runningReadyNodes)}/${String(rig.expectedNodes)}`.padEnd(9)} ${String(rig.blockedNodes).padEnd(8)} ${String(rig.caveatNodes)}`
       );
     }
   }

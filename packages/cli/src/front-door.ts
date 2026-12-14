@@ -127,7 +127,7 @@ export async function probeFrontDoor(input: {
   try {
     const res = await client.get(path, { timeoutMs: 1500 });
     if (res.status < 200 || res.status >= 300) {
-      return { state: "diagnostic", diagnostic: transportDiagnostic("response", `daemon returned HTTP ${res.status}`) };
+      return { state: "diagnostic", diagnostic: transportDiagnostic("response", `daemon returned HTTP ${String(res.status)}`) };
     }
     if (!identityQuery) return { state: "ready" };
     const identity = (res.data as { identity?: { runtime?: string; agentRef?: string } } | null)?.identity;

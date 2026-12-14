@@ -58,7 +58,7 @@ export function unarchiveCommand(depsOverride?: StatusDeps): Command {
         return;
       }
       if (isDaemonResponseError(res)) {
-        console.error(`Unarchive failed (HTTP ${res.status}).`);
+        console.error(`Unarchive failed (HTTP ${String(res.status)}).`);
         printRefusalHint(res.data);
         process.exitCode = 2;
         return;

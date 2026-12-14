@@ -168,7 +168,7 @@ async function fetchSourceTranscriptViaDaemon(
   }
   if (isDaemonResponseError(response) || !response.data) {
     throw new Error(
-      `daemon transcript fetch failed: HTTP ${response.status}: ${
+      `daemon transcript fetch failed: HTTP ${String(response.status)}: ${
         typeof response.data === "object" && response.data !== null
           ? JSON.stringify(response.data)
           : "(no body)"
@@ -370,12 +370,12 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
 
         // Per Quality Lesson v9: log only metadata, NOT transcript content.
         console.log(`packet: ${result.targetDir}`);
-        console.log(`files: ${result.files.length}`);
+        console.log(`files: ${String(result.files.length)}`);
         for (const f of result.files) {
           console.log(`  - ${f}`);
         }
-        console.log(`messages: ${structured.messageCount}`);
-        console.log(`omitted-classes: ${Object.entries(structured.omittedCounts).filter(([, v]) => v > 0).map(([k, v]) => `${k}=${v}`).join(",") || "(none)"}`);
+        console.log(`messages: ${String(structured.messageCount)}`);
+        console.log(`omitted-classes: ${Object.entries(structured.omittedCounts).filter(([, v]) => v > 0).map(([k, v]) => `${k}=${String(v)}`).join(",") || "(none)"}`);
       } catch (err) {
         if (err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         reportFailure((err as Error).message);
@@ -448,7 +448,7 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
       const hasFullTranscriptKey = Object.prototype.hasOwnProperty.call(summary, "full_transcript");
       if (existsSync(transcriptPath)) {
         const sz = statSync(transcriptPath).size;
-        console.log(`transcript.md: ${sz} bytes`);
+        console.log(`transcript.md: ${String(sz)} bytes`);
         if (!hasFullTranscriptKey) {
           console.log("(parity warning: transcript.md present but full_transcript summary key absent)");
         }
@@ -534,7 +534,7 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
         if (errors.length === 0) {
           console.log(`valid: packet at ${dir} passed all checks.`);
         } else {
-          console.log(`${valid ? "valid (with warnings)" : "invalid"}: ${errors.length} issue(s) at ${dir}`);
+          console.log(`${valid ? "valid (with warnings)" : "invalid"}: ${String(errors.length)} issue(s) at ${dir}`);
           for (const e of errors) {
             const tag = e.severity === "warning" ? "WARNING" : "ERROR";
             console.log(`  [${tag}] ${e.field}: ${e.rule} (value: ${e.value})`);

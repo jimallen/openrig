@@ -31,11 +31,11 @@ function formatSnapshotAge(snapshotAt: string | null): string {
   const diffMs = now - then;
   const diffMin = Math.floor(diffMs / 60_000);
   if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return `${String(diffMin)}m ago`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return `${String(diffHr)}h ago`;
   const diffDay = Math.floor(diffHr / 24);
-  return `${diffDay}d ago`;
+  return `${String(diffDay)}d ago`;
 }
 
 function handleStatusGuidedRefusal(response: { status: number; data: unknown }): boolean {
@@ -134,13 +134,13 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
     try {
       const resolved = new ConfigStore().resolveWithSource("workspace.root");
       const origin = resolved.source === "default" ? "default" : `override via ${resolved.source}`;
-      console.log(`Workspace root: ${resolved.value} (${origin})`);
+      console.log(`Workspace root: ${String(resolved.value)} (${origin})`);
     } catch {
       // config resolution unavailable - omit rather than guess.
     }
 
     if (summaryRes.status !== 200) {
-      console.error(`Failed to fetch rig summary (HTTP ${summaryRes.status})`);
+      console.error(`Failed to fetch rig summary (HTTP ${String(summaryRes.status)})`);
       printRefusalHint(summaryRes.data);
       process.exitCode = 1;
       return;
@@ -150,10 +150,10 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
     if (rigs.length === 0) {
       console.log("No rigs");
     } else {
-      console.log(`${rigs.length} rig(s):`);
+      console.log(`${String(rigs.length)} rig(s):`);
       for (const rig of rigs) {
         const snap = formatSnapshotAge(rig.latestSnapshotAt);
-        console.log(`  ${rig.name}  ${rig.nodeCount} node(s)  snapshot: ${snap}`);
+        console.log(`  ${rig.name}  ${String(rig.nodeCount)} node(s)  snapshot: ${snap}`);
       }
     }
 

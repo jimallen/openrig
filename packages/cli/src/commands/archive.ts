@@ -76,7 +76,7 @@ export function archiveCommand(depsOverride?: StatusDeps): Command {
         return;
       }
       if (isDaemonResponseError(res)) {
-        console.error(`Archive failed (HTTP ${res.status}).`);
+        console.error(`Archive failed (HTTP ${String(res.status)}).`);
         printRefusalHint(res.data);
         process.exitCode = 2;
         return;

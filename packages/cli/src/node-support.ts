@@ -51,6 +51,6 @@ export function classifyNodeVersion(version: string): NodeSupport {
   return {
     major,
     kind: "untested",
-    message: `Node ${major} is untested with OpenRig. Supported: Node.js ${AND} (even LTS).`,
+    message: `Node ${String(major)} is untested with OpenRig. Supported: Node.js ${AND} (even LTS).`,
   };
 }

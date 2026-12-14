@@ -108,7 +108,7 @@ export function createCommand(depsOverride?: StatusDeps): Command {
           ?? res.data.message
           ?? res.data.error
           ?? node?.error
-          ?? `Create failed (HTTP ${res.status})`;
+          ?? `Create failed (HTTP ${String(res.status)})`;
         console.error(detail);
         printRefusalHint(res.data);
       }

@@ -239,7 +239,7 @@ initial record is explicitly reported as unverified delivery.`)
         // workspaces-o9o.82: a suffix read names the piece by digest, so the daemon can mark the record whose RAW text it is.
         const readRecord = async (sinceBytes?: number, pieceDigest?: string): Promise<{ status: number; data: RecordRead }> =>
           client.get<RecordRead>(sinceBytes === undefined ? recordPath
-            : `${recordPath}?sinceBytes=${sinceBytes}${pieceDigest ? `&pieceSha256=${pieceDigest}` : ""}`);
+            : `${recordPath}?sinceBytes=${String(sinceBytes)}${pieceDigest ? `&pieceSha256=${pieceDigest}` : ""}`);
 
         // One pre-walk record probe decides the mode. No record (unsupported runtime / no sidecar /
         // a daemon without the route) → legacy delivery with a NAMED advisory: unverified is
@@ -253,12 +253,12 @@ initial record is explicitly reported as unverified delivery.`)
         if (handleWalkGuidedRefusal(preProbe, Boolean(opts.json))) return;
         const verifiable = preProbe.status === 200 && typeof preProbe.data.generationId === "string";
         if (!verifiable) {
-          console.error(`walk: consumption unverified for ${seat} — ${preProbe.data.message ?? preProbe.data.error ?? `generation record unavailable (HTTP ${preProbe.status})`}. Pieces are delivered without per-piece effect verification.`);
+          console.error(`walk: consumption unverified for ${seat} — ${preProbe.data.message ?? preProbe.data.error ?? `generation record unavailable (HTTP ${String(preProbe.status)})`}. Pieces are delivered without per-piece effect verification.`);
           printRefusalHint(preProbe.data);
         }
 
         const failPiece = (i: number, label: string, why: string): void => {
-          console.error(`walk aborted at piece ${i + 1}/${pieces.length} (${label}): ${why}`);
+          console.error(`walk aborted at piece ${String(i + 1)}/${String(pieces.length)} (${label}): ${why}`);
           if (profileIdentity) {
             console.log(JSON.stringify({ seat, delivered: profileIdentity.slice(0, i), expected: profileIdentity, aborted: profileIdentity[i] }));
           }
@@ -281,7 +281,7 @@ initial record is explicitly reported as unverified delivery.`)
             const pre = await readRecord();
             if (handleWalkGuidedRefusal(pre, Boolean(opts.json), piecePartial(i))) return;
             if (pre.status !== 200 || typeof pre.data.generationId !== "string") {
-              failPiece(i, piece.label, `the seat's generation record became unreadable before the send (${pre.data.message ?? pre.data.error ?? `HTTP ${pre.status}`}).`);
+              failPiece(i, piece.label, `the seat's generation record became unreadable before the send (${pre.data.message ?? pre.data.error ?? `HTTP ${String(pre.status)}`}).`);
               return;
             }
             if (pre.data.generationId !== preProbe.data.generationId) {
@@ -326,12 +326,12 @@ initial record is explicitly reported as unverified delivery.`)
                 failPiece(i, piece.label, `delivery unconfirmed (${(res.data?.["reason"] as string | undefined) ?? "outcome unknown"}) with no way to reconcile by effect (no generation record); not re-sending.`);
                 return;
               }
-              console.error(`walk: piece ${i + 1}/${pieces.length} delivery unconfirmed (${(res.data?.["reason"] as string | undefined) ?? "outcome unknown"}) — reconciling by effect, not re-sending.`);
+              console.error(`walk: piece ${String(i + 1)}/${String(pieces.length)} delivery unconfirmed (${(res.data?.["reason"] as string | undefined) ?? "outcome unknown"}) — reconciling by effect, not re-sending.`);
               sendOutcome = "staged-suspect";
             } else if (isDaemonResponseError(res)) {
               if (res.data?.["reason"] === "submit_failed") sendOutcome = "staged-suspect";
               else {
-                failPiece(i, piece.label, (res.data?.["error"] as string | undefined) ?? `HTTP ${res.status}`);
+                failPiece(i, piece.label, (res.data?.["error"] as string | undefined) ?? `HTTP ${String(res.status)}`);
                 printRefusalHint(res.data);
                 return;
               }
@@ -341,7 +341,7 @@ initial record is explicitly reported as unverified delivery.`)
               failPiece(i, piece.label, `transport error with no way to reconcile by effect (no generation record): ${(err as Error).message}`);
               return;
             }
-            console.error(`walk: piece ${i + 1}/${pieces.length} transport error (${(err as Error).message}) — reconciling by effect, not re-sending.`);
+            console.error(`walk: piece ${String(i + 1)}/${String(pieces.length)} transport error (${(err as Error).message}) — reconciling by effect, not re-sending.`);
             sendOutcome = "staged-suspect";
           }
 
@@ -354,7 +354,7 @@ initial record is explicitly reported as unverified delivery.`)
                 if (isGuidedRedirect(rec) || refusalHintLine(recPayload) !== null) {
                   throw new GuidedWalkRefusalError(rec.status, recPayload, piecePartial(i));
                 }
-                if (rec.status !== 200) throw new Error(`Generation record became unavailable: ${rec.data.message ?? rec.data.error ?? rec.status}. Consumption is unverified.`);
+                if (rec.status !== 200) throw new Error(`Generation record became unavailable: ${String(rec.data.message ?? rec.data.error ?? rec.status)}. Consumption is unverified.`);
                 if (rec.status === 200 && typeof rec.data.generationId === "string") {
                   if (rec.data.generationId !== preGen) return "generation-rolled";
                   if ((rec.data.totalBytes ?? -1) < preLen) return "generation-rolled";
@@ -392,7 +392,7 @@ initial record is explicitly reported as unverified delivery.`)
                 }, { timeoutMs: transportSendBudgetMs() });
                 if (handleWalkGuidedRefusal(enter, Boolean(opts.json), piecePartial(i))) return;
                 if (isDaemonResponseError(enter)) {
-                  failPiece(i, piece.label, `typed but not consumed; the single submit retry was refused (${(enter.data?.["error"] as string | undefined) ?? `HTTP ${enter.status}`}).`);
+                  failPiece(i, piece.label, `typed but not consumed; the single submit retry was refused (${(enter.data?.["error"] as string | undefined) ?? `HTTP ${String(enter.status)}`}).`);
                   return;
                 }
                 verdict = await pollConsumed();
@@ -415,7 +415,7 @@ initial record is explicitly reported as unverified delivery.`)
               const rec = await readRecord(preLen, pieceSha256(piece.content));
               if (handleWalkGuidedRefusal(rec, Boolean(opts.json), piecePartial(i))) return;
               if (rec.status !== 200) {
-                failPiece(i, piece.label, `generation record became unavailable while waiting for turn closure: ${rec.data.message ?? rec.data.error ?? rec.status}.`);
+                failPiece(i, piece.label, `generation record became unavailable while waiting for turn closure: ${String(rec.data.message ?? rec.data.error ?? rec.status)}.`);
                 return;
               }
               if (rec.status === 200 && typeof rec.data.generationId === "string") {
@@ -426,14 +426,14 @@ initial record is explicitly reported as unverified delivery.`)
                 if (analyzeWalkSuffix(rec.data.suffix ?? "", piece.content, { serverMatched: rec.data.pieceMatching === true }).turnClosed) break;
               }
               if (Date.now() >= turnDeadline) {
-                failPiece(i, piece.label, `consumed, but the seat's turn did not CLOSE within ${turnTimeoutMs}ms — refusing to send the next piece into an open turn (it would be queued, never a distinct user turn).`);
+                failPiece(i, piece.label, `consumed, but the seat's turn did not CLOSE within ${String(turnTimeoutMs)}ms — refusing to send the next piece into an open turn (it would be queued, never a distinct user turn).`);
                 return;
               }
               await sleep(consumePollMs);
             }
           }
 
-          if (!opts.json) console.log(`[${i + 1}/${pieces.length}] ${verifiable ? "consumed" : "sent"} ${piece.label} → ${seat}`);
+          if (!opts.json) console.log(`[${String(i + 1)}/${String(pieces.length)}] ${verifiable ? "consumed" : "sent"} ${piece.label} → ${seat}`);
           // Pace BETWEEN pieces only — never a trailing pause after the last.
           if (i < pieces.length - 1) await sleep(paceMs);
         }
@@ -442,7 +442,7 @@ initial record is explicitly reported as unverified delivery.`)
             ? { seat, delivered: profileIdentity, paceMs, consumptionVerified: verifiable }
             : { seat, pieces: pieces.length, paceMs, consumptionVerified: verifiable }));
         } else {
-          console.log(`Walked ${seat} through ${pieces.length} piece(s)${verifiable ? ", each consumption-verified by effect" : " (consumption unverified — no generation record)"}.`);
+          console.log(`Walked ${seat} through ${String(pieces.length)} piece(s)${verifiable ? ", each consumption-verified by effect" : " (consumption unverified — no generation record)"}.`);
         }
       } catch (err) {
         if (handleWalkGuidedRefusalError(err, Boolean(opts.json))) return;
@@ -489,7 +489,7 @@ initial record is explicitly reported as unverified delivery.`)
       throw new GuidedWalkRefusalError(res.status, profilePayload);
     }
     if (res.status !== 200) {
-      throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status} composing the profile.`);
+      throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} composing the profile.`);
     }
     // A skipped piece (a post-compaction compose with no seat recap) is reported, never silent.
     for (const w of res.data.warnings ?? []) console.error(`WARNING ${w}`);
@@ -516,7 +516,7 @@ initial record is explicitly reported as unverified delivery.`)
       throw new Error(res.data?.message ?? `Unsafe context ref '${ref}'.`);
     }
     if (res.status !== 200) {
-      throw new Error(`Daemon returned HTTP ${res.status} resolving ref '${ref}'.`);
+      throw new Error(`Daemon returned HTTP ${String(res.status)} resolving ref '${ref}'.`);
     }
     // One abort contract for both input forms: a missing/unreadable member is
     // known up-front (reported here before the first send), so — exactly like a
@@ -525,7 +525,7 @@ initial record is explicitly reported as unverified delivery.`)
     const missing = res.data.missingFiles ?? [];
     if (missing.length > 0) {
       throw new Error(
-        `Context pack '${ref}' has ${missing.length} missing/unreadable member(s): ${missing.map((m) => m.path).join(", ")}. ` +
+        `Context pack '${ref}' has ${String(missing.length)} missing/unreadable member(s): ${missing.map((m) => m.path).join(", ")}. ` +
           `A walk delivers every member or none — fix the pack (or its files) and re-run. Nothing was sent.`,
       );
     }

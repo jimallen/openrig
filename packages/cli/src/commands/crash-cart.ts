@@ -90,11 +90,11 @@ export function crashCartDaemonTarget(
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
 ): { openrigUrl: string; fetch: (url: string, init?: { signal?: AbortSignal }) => Promise<Response> } {
   const target = resolveHomeDaemon({
-    recordedUrl: recorded ? `http://${formatDaemonHostForUrl(recorded.host ?? DEFAULT_HOST)}:${recorded.port}` : undefined,
+    recordedUrl: recorded ? `http://${formatDaemonHostForUrl(recorded.host ?? DEFAULT_HOST)}:${String(recorded.port)}` : undefined,
   });
   const openrigUrl = target.kind === "none"
     ? NO_HOME_DAEMON_URL
-    : target.kind === "configured" ? `http://${formatDaemonHostForUrl(target.host)}:${target.port}` : target.url;
+    : target.kind === "configured" ? `http://${formatDaemonHostForUrl(target.host)}:${String(target.port)}` : target.url;
   // workspaces-095g (ob79.12 F2): apply guidedRedirectPolicy so a guided 3xx on /healthz stops
   // and surfaces as a refusal instead of following Location and falsely reporting state:"up".
   const policyFetch = redirectPolicyFetch(
@@ -131,12 +131,12 @@ async function realEmitWithGuidance(): Promise<{ result: CrashCartEmit; guidance
       const state = cc.readDaemonJson(home);
       const pidState = state
         ? cc.isProcessAlive(state.pid)
-          ? `alive (pid ${state.pid})`
-          : `dead (pid ${state.pid})`
+          ? `alive (pid ${String(state.pid)})`
+          : `dead (pid ${String(state.pid)})`
         : "no daemon.json";
       // workspaces-o9o.181: always the resolved address (above); no fallback of its own.
       const url = `${openrigUrl.replace(/\/$/, "")}/healthz`;
-      const status = probe.status === undefined ? "" : ` (HTTP ${probe.status})`;
+      const status = probe.status === undefined ? "" : ` (HTTP ${String(probe.status)})`;
       return Promise.resolve({ pidState, probeResult: probe.result, failedSignal: `healthz ${probe.result}${status} at ${displayHostUrl(url)}`, ...(probe.guidance ? { guidance: probe.guidance } : {}) });
     },
     loadDiscovery: async () => {

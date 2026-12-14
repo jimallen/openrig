@@ -191,7 +191,7 @@ refuses and lists them; name the rig instead.`);
           return;
         }
         if (inferred.kind === "several") {
-          refuse(`${inferred.folder} is inside ${inferred.candidates.length} rigs' project folders: ${listed(inferred.candidates)}.`,
+          refuse(`${inferred.folder} is inside ${String(inferred.candidates.length)} rigs' project folders: ${listed(inferred.candidates)}.`,
             "Refusing to tear down: the folder does not say which rig.",
             `Name the rig, e.g. ${inferred.candidates.map((r) => setOff(`rig down ${shellWord(r.id)}`)).join("  |  ")}`, inferred.candidates);
           return;
@@ -212,7 +212,7 @@ refuses and lists them; name the rig instead.`);
       }
 
       if (resolution.kind === "ambiguous") {
-        const fact = `'${resolution.name}' matches ${resolution.ids.length} rigs.`;
+        const fact = `'${resolution.name}' matches ${String(resolution.ids.length)} rigs.`;
         const consequence = "Refusing to tear down: an ambiguous name could destroy the wrong rig.";
         const action = `Re-run with the specific id, e.g. ${resolution.ids.map((id) => setOff(`rig down ${shellWord(id)}`)).join("  |  ")}`;
         if (opts.json) {
@@ -296,7 +296,7 @@ refuses and lists them; name the rig instead.`);
       // HTTP error
       if (isDaemonResponseError(res) || refusalHintLine(res.data) !== null) {
         const errMsg = (res.data as { error: string }).error ?? "unknown error";
-        console.error(`Down failed: ${errMsg} (HTTP ${res.status}). Check rig ID with ${setOff("rig ps")}.`);
+        console.error(`Down failed: ${errMsg} (HTTP ${String(res.status)}). Check rig ID with ${setOff("rig ps")}.`);
         printRefusalHint(res.data);
         process.exitCode = 2;
         return;
@@ -307,7 +307,7 @@ refuses and lists them; name the rig instead.`);
 
       // Exit code: errors first, then deleted, then alreadyStopped
       if (result.errors.length > 0) {
-        console.log(`Rig ${rigId}: ${result.sessionsKilled} session(s) killed`);
+        console.log(`Rig ${rigId}: ${String(result.sessionsKilled)} session(s) killed`);
         if (result.deleted) console.log("Rig deleted");
         if (result.snapshotId) console.log(`Snapshot: ${result.snapshotId}`);
         for (const e of result.errors) console.error(`  warning: ${e}`);
@@ -316,7 +316,7 @@ refuses and lists them; name the rig instead.`);
       }
 
       if (result.deleted) {
-        console.log(`Rig ${rigId} deleted. ${result.sessionsKilled} session(s) killed.`);
+        console.log(`Rig ${rigId} deleted. ${String(result.sessionsKilled)} session(s) killed.`);
         if (result.snapshotId) console.log(`Snapshot: ${result.snapshotId}`);
         return;
       }
@@ -328,7 +328,7 @@ refuses and lists them; name the rig instead.`);
       }
 
       // Clean stop with post-command handoff
-      console.log(`Rig ${rigId} stopped. ${result.sessionsKilled} session(s) killed.`);
+      console.log(`Rig ${rigId} stopped. ${String(result.sessionsKilled)} session(s) killed.`);
       if (result.snapshotId) {
         console.log(`Snapshot: ${result.snapshotId}`);
         // Post-command handoff: how to restore (check for duplicate names)

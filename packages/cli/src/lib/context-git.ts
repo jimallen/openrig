@@ -30,7 +30,7 @@ function git(checkout: string, args: string[], extraEnv: NodeJS.ProcessEnv = {})
     const status = (err as { status?: number }).status;
     const rawStderr = (err as { stderr?: unknown }).stderr;
     const stderr = typeof rawStderr === "string" ? rawStderr : rawStderr instanceof Uint8Array ? Buffer.from(rawStderr).toString("utf8") : "";
-    throw Object.assign(new Error(`git ${args[0]} failed${status == null ? " or timed out" : ` (exit ${status})`}. Checkout retained at ${checkout}; inspect with Git using your existing credentials.`), {
+    throw Object.assign(new Error(`git ${args[0]} failed${status == null ? " or timed out" : ` (exit ${String(status)})`}. Checkout retained at ${checkout}; inspect with Git using your existing credentials.`), {
       shallowUnsupported: /^(?:fatal: )?(?:dumb http transport does not support shallow capabilities|Server does not support shallow (?:clients|requests))\s*$/m.test(stderr),
     });
   }
@@ -83,7 +83,7 @@ function discoverPack(checkout: string, selected?: string): string {
     }
   };
   walk(join(checkout, ".openrig", "context-packs"));
-  if (candidates.length !== 1) throw new Error(`Select a pack with --pack <relative-path>. Discovered ${candidates.length}: ${candidates.join(", ") || "none"}. Checkout retained at ${checkout}.`);
+  if (candidates.length !== 1) throw new Error(`Select a pack with --pack <relative-path>. Discovered ${String(candidates.length)}: ${candidates.join(", ") || "none"}. Checkout retained at ${checkout}.`);
   return candidates[0]!;
 }
 

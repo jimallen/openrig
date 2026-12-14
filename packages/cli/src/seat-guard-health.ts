@@ -73,12 +73,12 @@ export function buildSeatGuardCheck(
   if (seats.size === 0) return { name, status: "skipped", message: `Seat guard not checked: no Claude seat of ${home} on this host carries the guard.` };
   const down = [...seats].filter(([, missing]) => missing.length > 0).sort(([a], [b]) => a.localeCompare(b));
   if (down.length === 0) {
-    return { name, status: "pass", message: `${seats.size} Claude ${seats.size === 1 ? "seat" : "seats"} of ${home} on this host can run the seat guard (its node and script are there).` };
+    return { name, status: "pass", message: `${String(seats.size)} Claude ${seats.size === 1 ? "seat" : "seats"} of ${home} on this host can run the seat guard (its node and script are there).` };
   }
   return {
     name,
     status: "warn",
-    message: `seat guard unavailable on ${down.length} of ${seats.size} Claude ${seats.size === 1 ? "seat" : "seats"} of ${home}: `
+    message: `seat guard unavailable on ${String(down.length)} of ${String(seats.size)} Claude ${seats.size === 1 ? "seat" : "seats"} of ${home}: `
       + down.map(([session, missing]) => `${session} (missing: ${[...new Set(missing)].join(", ")})`).join("; ")
       + ". While it is down, every kill command and every rig body with a substitution is refused. Relaunch or restore the seat.",
   };

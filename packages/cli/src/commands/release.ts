@@ -52,7 +52,7 @@ Notes:
         const launched = Array.isArray(res.data["launchedLogicalIds"])
           ? (res.data["launchedLogicalIds"] as unknown[]).filter((value): value is string => typeof value === "string")
           : [];
-        console.error(res.data["error"] ?? `Release failed (HTTP ${res.status})`);
+        console.error(res.data["error"] ?? `Release failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         if (launched.length > 0) {
           console.error(`Launched nodes: ${launched.join(", ")}`);
@@ -66,7 +66,7 @@ Notes:
       const status = res.data["status"];
 
       if (status === "partial") {
-        console.error(`Partially released ${released.length} claimed session(s) from rig ${rigId}`);
+        console.error(`Partially released ${String(released.length)} claimed session(s) from rig ${rigId}`);
         for (const entry of failed) {
           console.error(`  ${entry["logicalId"] as string}: ${entry["error"] as string}`);
         }
@@ -74,18 +74,18 @@ Notes:
         return;
       }
 
-      console.log(`Released ${released.length} claimed session(s) from rig ${rigId}${opts.delete ? " and deleted the rig record" : ""}`);
+      console.log(`Released ${String(released.length)} claimed session(s) from rig ${rigId}${opts.delete ? " and deleted the rig record" : ""}`);
       for (const entry of released) {
         console.log(`  ${entry["logicalId"] as string} <- ${entry["sessionName"] as string}`);
       }
       // OF-211: a deleted rig has no seat left for a successor, so its open messages go back to their senders where a queue can reach them (a removed seat's wait instead, `rig remove`).
       const pendingMessageIds = Array.isArray(res.data["pendingMessageIds"]) ? res.data["pendingMessageIds"] as string[] : [];
       if (pendingMessageIds.length > 0) {
-        console.log(`${pendingMessageIds.length} message(s) were still open for the seats of rig ${rigId}: ${pendingMessageIds.join(", ")}. The rig record is deleted, so no seat is left to take them: each goes back to its sender where a queue can reach the sender (a seat of a rig that exists); otherwise it ends on its row, text kept, and nobody is told.`);
+        console.log(`${String(pendingMessageIds.length)} message(s) were still open for the seats of rig ${rigId}: ${pendingMessageIds.join(", ")}. The rig record is deleted, so no seat is left to take them: each goes back to its sender where a queue can reach the sender (a seat of a rig that exists); otherwise it ends on its row, text kept, and nobody is told.`);
       }
       const heldMessageIds = Array.isArray(res.data["heldMessageIds"]) ? res.data["heldMessageIds"] as string[] : [];
       if (heldMessageIds.length > 0) {
-        console.log(`${heldMessageIds.length} message(s) held by the typing guard for the seats of rig ${rigId}: ${heldMessageIds.join(", ")}. They are returned or kept on the same terms.`);
+        console.log(`${String(heldMessageIds.length)} message(s) held by the typing guard for the seats of rig ${rigId}: ${heldMessageIds.join(", ")}. They are returned or kept on the same terms.`);
       }
     });
 

@@ -118,21 +118,21 @@ export function validateContextPackManifestForInstall(manifestPath: string): voi
   for (let i = 0; i < files.length; i++) {
     const entry: unknown = files[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      throw new Error(`manifest at ${manifestPath} has malformed entry at files[${i}]`);
+      throw new Error(`manifest at ${manifestPath} has malformed entry at files[${String(i)}]`);
     }
     const file = entry as Record<string, unknown>;
     const relPath = file["path"];
     if (typeof relPath !== "string" || relPath.length === 0) {
-      throw new Error(`manifest at ${manifestPath} files[${i}] missing 'path' (string)`);
+      throw new Error(`manifest at ${manifestPath} files[${String(i)}] missing 'path' (string)`);
     }
     if (relPath.split(/[\\/]/).includes("..") || isAbsolute(relPath) || relPath.startsWith("\\")) {
-      throw new Error(`manifest at ${manifestPath} files[${i}].path '${relPath}' must be a relative path inside the pack (no '..' segments, no leading '/')`);
+      throw new Error(`manifest at ${manifestPath} files[${String(i)}].path '${relPath}' must be a relative path inside the pack (no '..' segments, no leading '/')`);
     }
     if (!ALLOWED_CONTEXT_PACK_SUFFIXES.has(extname(relPath))) {
-      throw new Error(`manifest at ${manifestPath} files[${i}].path '${relPath}' has an unsupported suffix; allowed: ${Array.from(ALLOWED_CONTEXT_PACK_SUFFIXES).join(", ")}`);
+      throw new Error(`manifest at ${manifestPath} files[${String(i)}].path '${relPath}' has an unsupported suffix; allowed: ${Array.from(ALLOWED_CONTEXT_PACK_SUFFIXES).join(", ")}`);
     }
     if (typeof file["role"] !== "string" || file["role"].length === 0) {
-      throw new Error(`manifest at ${manifestPath} files[${i}] missing 'role' (string)`);
+      throw new Error(`manifest at ${manifestPath} files[${String(i)}] missing 'role' (string)`);
     }
   }
 }

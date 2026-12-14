@@ -274,8 +274,8 @@ export function boundPeers(data: Record<string, unknown>, bound: number, allPeer
   const ordered = [0, 1, 2].flatMap((t) => peers.filter((peer) => tier(peer) === t));
   const shown = ordered.slice(0, bound);
   const omitted = peers.length - shown.length;
-  const note = `peers = ${shown.length} of this rig's ${peers.length} (roster excluding self; edge peers first, then your pod, then roster order; `
-    + `bound output.whoami_peers=${bound}); ${omitted} not shown; all: ${allPeersCommand}; `
+  const note = `peers = ${String(shown.length)} of this rig's ${String(peers.length)} (roster excluding self; edge peers first, then your pod, then roster order; `
+    + `bound output.whoami_peers=${String(bound)}); ${String(omitted)} not shown; all: ${allPeersCommand}; `
     + "edges = directional relationships (always complete); use `rig ps --nodes` for node inventory including self + live state";
   return { peers: shown, omitted, note };
 }
@@ -533,7 +533,7 @@ left out. --all-peers lists every one (today's compact output).`)
 
       if (isDaemonResponseError(res)) {
         const error = res.data["error"] as string | undefined;
-        console.error(error ?? `Whoami failed (HTTP ${res.status})`);
+        console.error(error ?? `Whoami failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
@@ -693,7 +693,7 @@ async function runHttpWhoami(
       return;
     }
     if (infoStep !== "none") {
-      const message = `Remote /api/info returned HTTP ${infoRes.status}`;
+      const message = `Remote /api/info returned HTTP ${String(infoRes.status)}`;
       emitCrossHostError(host.id, infoStep, message, opts.json);
       process.exitCode = 1;
       return;
@@ -708,7 +708,7 @@ async function runHttpWhoami(
       return;
     }
     if (psStep !== "none") {
-      const message = `Remote /api/ps returned HTTP ${psRes.status}`;
+      const message = `Remote /api/ps returned HTTP ${String(psRes.status)}`;
       emitCrossHostError(host.id, psStep, message, opts.json);
       process.exitCode = 1;
       return;
@@ -792,7 +792,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
             host: id,
             ok: false,
             failedStep: infoStep === "none" ? "remote-daemon-refused" : infoStep,
-            error: `HTTP ${infoRes.status}${infoErr ? ` (${infoErr})` : ""}${infoHint ? `; ${infoHint}` : ""}`,
+            error: `HTTP ${String(infoRes.status)}${infoErr ? ` (${infoErr})` : ""}${infoHint ? `; ${infoHint}` : ""}`,
             refusal: (isGuidedRedirect(infoRes) || infoHint !== null) ? infoPayload : undefined,
           };
         }
@@ -807,7 +807,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
             host: id,
             ok: false,
             failedStep: psStep === "none" ? "remote-daemon-refused" : psStep,
-            error: `HTTP ${psRes.status}${psErr ? ` (${psErr})` : ""}${psHint ? `; ${psHint}` : ""}`,
+            error: `HTTP ${String(psRes.status)}${psErr ? ` (${psErr})` : ""}${psHint ? `; ${psHint}` : ""}`,
             refusal: (isGuidedRedirect(psRes) || psHint !== null) ? psPayload : undefined,
           };
         }

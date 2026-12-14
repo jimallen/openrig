@@ -238,7 +238,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     }
     if (isDaemonResponseOk(res)) return false;
     const p = (res.data ?? {}) as { error?: unknown; errors?: unknown };
-    console.error(p.errors ?? p.error ?? `${label} failed (HTTP ${res.status})`);
+    console.error(p.errors ?? p.error ?? `${label} failed (HTTP ${String(res.status)})`);
     process.exitCode = isDaemonServerError(res) ? 2 : 1;
     return true;
   }
@@ -246,7 +246,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
   function minutesAgo(asOf: string, now: string): string {
     const delta = Date.parse(now) - Date.parse(asOf);
     if (Number.isNaN(delta)) return "unknown age";
-    return `${Math.max(0, Math.round(delta / 60000))}m ago`;
+    return `${String(Math.max(0, Math.round(delta / 60000)))}m ago`;
   }
 
   // The locked §3 human `provider status` projection: account rows, first-class binding anomaly
@@ -281,7 +281,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
 
     if (signals.length) {
       const freshest = signals.reduce((a, b) => (a.asOf >= b.asOf ? a : b));
-      console.log(`SIGNALS (${signals.length}; freshest ${minutesAgo(freshest.asOf, readAsOf)})`);
+      console.log(`SIGNALS (${String(signals.length)}; freshest ${minutesAgo(freshest.asOf, readAsOf)})`);
     } else {
       console.log("SIGNALS: none");
     }
@@ -299,7 +299,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         const state = r.state;
         const label = state === "explicit_unknown" ? "unknown" : state;
         const wins = (r.windows ?? [])
-          .map((w) => `${w.window} ${w.usedPercent ?? "?"}%`).join(", ");
+          .map((w) => `${w.window} ${String(w.usedPercent ?? "?")}%`).join(", ");
         let line = `  ${r.provider}  ${label}`;
         if (state === "limited" && r.resetsAt) line += `  until ${r.resetsAt}`;
         if (state === "explicit_unknown" && r.unknownReason) line += `  (${r.unknownReason})`;
@@ -364,7 +364,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
 
   function windowName(w: UsageWindowRow): string {
     const mins = w.durationMins;
-    const label = mins === 300 ? "5h" : mins === 10080 ? "weekly" : typeof mins === "number" ? `${mins} min` : null;
+    const label = mins === 300 ? "5h" : mins === 10080 ? "weekly" : typeof mins === "number" ? `${String(mins)} min` : null;
     return label ? `${label} (${w.window})` : String(w.window);
   }
 
@@ -391,7 +391,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
       return;
     }
     // Identity first; for Codex the email is a label.
-    const labels = [identityLabel(id), `bucket ${id.limitId}`, id.email ?? "email not reported", id.planType, id.subscriptionType, `seats ${r.seats ?? "unknown"}`]
+    const labels = [identityLabel(id), `bucket ${id.limitId}`, id.email ?? "email not reported", id.planType, id.subscriptionType, `seats ${String(r.seats ?? "unknown")}`]
       .filter((x) => x !== null && x !== undefined);
     // Not from the latest read: say only that. A later read proves no other account (an unresolved read
     // may be this same login), so the label names the read, not an account.
@@ -403,7 +403,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     const unresolved = r.unresolved;
     if (unresolved) {
       const dropped = Number(unresolved.droppedReads ?? 0);
-      console.log(`${pad}  not matched to, merged with or replacing any other row; kept from the ${unresolved.keptReads} most recent unresolved reads${dropped > 0 ? ` (${dropped} older dropped)` : ""}`);
+      console.log(`${pad}  not matched to, merged with or replacing any other row; kept from the ${unresolved.keptReads} most recent unresolved reads${dropped > 0 ? ` (${String(dropped)} older dropped)` : ""}`);
     }
     for (const w of r.windows ?? []) {
       const left = w.remainingPercent === null ? "?% left" : `${w.remainingPercent}% left`;
@@ -412,7 +412,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
       const seat = w.seatSession ? ` by seat ${w.seatSession}` : "";
       console.log(`${pad}  ${windowName(w)}  ${left}  ${level}  resets ${w.resetsAt ?? "unknown"}  observed ${w.observedAt}${seat} (${fresh})`);
       for (const d of w.disagreeingSeats ?? []) {
-        console.log(`${pad}    seat ${d.seatSession} reports ${Math.max(0, 100 - Number(d.usedPercent))}% left  resets ${d.resetsAt ?? "unknown"}  observed ${d.observedAt}`);
+        console.log(`${pad}    seat ${d.seatSession} reports ${String(Math.max(0, 100 - Number(d.usedPercent)))}% left  resets ${d.resetsAt ?? "unknown"}  observed ${d.observedAt}`);
       }
     }
     if ((r.windows ?? []).length === 0 && r.unavailableReason) console.log(`${pad}  ${r.unavailableReason}`);
@@ -453,8 +453,8 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
       const hosts = [...new Set(obs.map((o) => String(o.hostId)))];
       const first = obs[0]?.row ?? {};
       const id = first.identity ?? null;
-      const linkage = g.linkage === "same" ? `the same allowance on ${hosts.length} hosts: ${hosts.join(", ")}`
-        : g.linkage === "conflict" ? `the same allowance on ${hosts.length} hosts, disagreeing: ${hosts.join(", ")}`
+      const linkage = g.linkage === "same" ? `the same allowance on ${String(hosts.length)} hosts: ${hosts.join(", ")}`
+        : g.linkage === "conflict" ? `the same allowance on ${String(hosts.length)} hosts, disagreeing: ${hosts.join(", ")}`
           : g.linkage === "single" ? `observed on ${hosts[0]}`
             : `linkage unknown; observed on ${hosts.join(", ")}`;
       const identity = id ? `${identityLabel(id)} · bucket ${id.limitId}` : "not read yet";

@@ -94,12 +94,12 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         }
         process.exitCode = 1;
       } else if (isDaemonResponseError(res)) {
-        console.error(`Restore failed: ${(res.data as { error?: string }).error ?? "unknown error"} (HTTP ${res.status}). Check daemon logs or try a different snapshot.`);
+        console.error(`Restore failed: ${(res.data as { error?: string }).error ?? "unknown error"} (HTTP ${String(res.status)}). Check daemon logs or try a different snapshot.`);
         printRefusalHint(res.data);
         process.exitCode = 1;
       } else if (res.data.attemptId !== undefined) {
         // L3 success path: route returned 202 immediately after restore.started.
-        console.log(`Restore attempt id: ${res.data.attemptId}`);
+        console.log(`Restore attempt id: ${String(res.data.attemptId)}`);
         console.log(`Status: ${res.data.status ?? "started"}`);
         console.log("Daemon is restoring per-node in the background; follow progress with 'rig ps --nodes' or 'rig restore-check'.");
         console.log(`Read the completed attempt and its startup warnings with ${setOff(`rig restore status ${shellWord(String(res.data.attemptId))} --rig ${shellWord(rigId)}`)}.`);
@@ -163,7 +163,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         if (opts.json && res.status === 403) {
           console.log(JSON.stringify(res.data, null, 2));
         } else {
-          console.error(res.data.error ?? `Restore attempt status failed (HTTP ${res.status})`);
+          console.error(res.data.error ?? `Restore attempt status failed (HTTP ${String(res.status)})`);
           printRefusalHint(res.data);
         }
         process.exitCode = 1;
@@ -173,7 +173,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         console.log(JSON.stringify(res.data, null, 2));
         return;
       }
-      console.log(`Restore attempt ${res.data.attemptId ?? attemptId}`);
+      console.log(`Restore attempt ${String(res.data.attemptId ?? attemptId)}`);
       if (res.data.snapshotSelection) {
         console.log(`Snapshot: ${res.data.snapshotSelection.snapshotId} (${res.data.snapshotSelection.kind}, ${res.data.snapshotSelection.mode})`);
         console.log(`Selection: ${res.data.snapshotSelection.rationale}`);
@@ -181,7 +181,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
       console.log(`Original verdict: ${res.data.originalResult?.rigResult ?? "unknown"}`);
       for (const warning of res.data.originalResult?.warnings ?? []) console.warn(`Original attempt warning: ${warning}`);
       console.log(`Current intended-set verdict: ${res.data.currentIntendedSetVerdict ?? "unknown"}`);
-      console.log(`Intended: ${res.data.intendedRoster?.length ?? 0}; excluded historical: ${res.data.excludedNodes?.length ?? 0}; unresolved: ${res.data.unresolvedIntendedSeats?.length ?? 0}`);
+      console.log(`Intended: ${String(res.data.intendedRoster?.length ?? 0)}; excluded historical: ${String(res.data.excludedNodes?.length ?? 0)}; unresolved: ${String(res.data.unresolvedIntendedSeats?.length ?? 0)}`);
       for (const node of res.data.unresolvedIntendedSeats ?? []) console.log(`  ${node.logicalId}: ${node.status}`);
     });
 
