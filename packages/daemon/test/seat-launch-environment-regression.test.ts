@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { fixturePath } from "./helpers/fixture-path.js";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -317,7 +318,7 @@ it("J: a tmux pane read that never exits is killed by the time the launch has fa
   // so only a SIGKILL ends it: a hung tmux is not trusted to honour a gentler signal.
   f.exe(path.join(fakeBin, "tmux"), `#!/bin/sh\necho $$ >> ${shellQuote(pidFile)}\ntrap '' TERM\nexec sleep 600\n`);
   const savedPath = process.env["PATH"];
-  process.env["PATH"] = `${fakeBin}:${savedPath ?? "undefined"}`;
+  process.env["PATH"] = fixturePath(fakeBin, ":", savedPath);
   let pids: number[] = [];
   try {
     const tmux = new TmuxAdapter(execCommand, undefined, execArgvCommand);

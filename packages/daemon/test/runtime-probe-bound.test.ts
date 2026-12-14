@@ -4,6 +4,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 // its version/help probes through it when given one. Fake binaries only; nothing real is started.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { requiredFixturePid } from "./helpers/required-fixture-pid.js";
+import { fixturePath } from "./helpers/fixture-path.js";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -491,7 +492,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
     db.close();
     process.env["PATH"] = restorePath;
   });
-  const onPath = (dir: string) => { process.env["PATH"] = `${dir}${path.delimiter}${restorePath ?? "undefined"}`; };
+  const onPath = (dir: string) => { process.env["PATH"] = fixturePath(dir, path.delimiter, restorePath); };
   const verifier = (bound = fakeProbeBoundMs()) => new RuntimeVerifier({ exec: vi.fn(() => Promise.reject(new Error("exec must not run the probes"))), verifications: new SqliteRuntimeVerifications(db), probeExec: boundedProbeExec(bound, 300) });
 
   it("a healthy probe is unchanged: verified with its version, one start", async () => {

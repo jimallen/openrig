@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { fixturePath } from "./helpers/fixture-path.js";
 import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
 import {
   hasProcFs, identityOf, ownedDefaultSocket, ownedTmuxServer, procStartedAtMs, processAlive, reapWhenOwnerDies, sameProcess, startedWithin,
@@ -574,7 +575,7 @@ esac
     const realPath = process.env["PATH"];
     const realPs = execFileSync("sh", ["-c", "command -v ps"], { encoding: "utf8" }).trim();
     cleanups.push(() => { process.env["PATH"] = realPath; });
-    process.env["PATH"] = `${shimDir}:${realPath ?? "undefined"}`;
+    process.env["PATH"] = fixturePath(shimDir, ":", realPath);
     const startOf = (ps: string) => execFileSync(ps, ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8" }).trim();
     const truth = startOf(realPs);
     expect(startOf("ps"), "positive control: the helper's ps is the stand-in, and it names an earlier start than the real one").not.toBe(truth);
@@ -935,7 +936,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
       const dir = tempDir();
       fs.writeFileSync(path.join(dir, "ps"), `#!/bin/sh\ncase "$*" in *ppid=*"-p ${String(failPid)}") exit 1 ;; esac\nexec ${realPs} "$@"\n`, { mode: 0o755 });
       const saved = process.env["PATH"];
-      process.env["PATH"] = `${dir}:${saved ?? "undefined"}`;
+      process.env["PATH"] = fixturePath(dir, ":", saved);
       try { return reapWhenOwnerDies({ ...targets, environ: [fixtureEntry()], startSource: "ps" }); } finally { process.env["PATH"] = saved; }
     };
     it("the owner's chain", () => {
