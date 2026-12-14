@@ -79,6 +79,17 @@ function exceptionRows(db: Database.Database): Record<string, unknown>[] {
     .all() as Record<string, unknown>[];
 }
 
+function requiredNextQitemId<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("next queue item missing");
+  return value;
+}
+
+it("refuses a missing next queue item in the exception fixture", () => {
+  expect(() => requiredNextQitemId(undefined)).toThrow("next queue item missing");
+  expect(() => requiredNextQitemId(null)).toThrow("next queue item missing");
+  expect(requiredNextQitemId("q1")).toBe("q1");
+});
+
 describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
   let db: Database.Database;
   let queueRepo: ComposedQueueRepository;
@@ -308,8 +319,8 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     const tags = String(item["tags"]);
     expect(tags).toContain("exception:human_gate_trip");
     expect(tags).toContain("step:review");
-    if (r.nextQitemId === undefined || r.nextQitemId === null) throw new Error("next queue item missing");
-    expect(tags).toContain(`occurrence:${r.nextQitemId}`);
+    const nextQitemId = requiredNextQitemId(r.nextQitemId);
+    expect(tags).toContain(`occurrence:${nextQitemId}`);
     expect(tags).toContain(`instance:${inst.instance.instanceId}`);
     // attention via the park leg (blocked_on human@host)
     expect(item["state"]).toBe("blocked");

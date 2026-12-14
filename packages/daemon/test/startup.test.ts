@@ -100,6 +100,15 @@ function statusesBySession(db: { prepare: (sql: string) => { all: () => unknown[
 }
 
 describe("createDaemon startup composition", () => {
+  function requiredOpenrigHome(value: string | undefined): string {
+    if (value === undefined) throw new Error("daemon OPENRIG_HOME missing");
+    return value;
+  }
+
+  it("refuses a missing daemon OPENRIG_HOME in the launch fixture", () => {
+    expect(() => requiredOpenrigHome(undefined)).toThrow("daemon OPENRIG_HOME missing");
+    expect(requiredOpenrigHome("/fixture")).toBe("/fixture");
+  });
   // V0.3.1 slice 05 kernel-rig-as-default — startup tests construct
   // the daemon without booting the kernel rig. The kernel-boot path
   // is exercised separately in kernel-boot.test.ts (unit) +
@@ -701,8 +710,7 @@ describe("createDaemon startup composition", () => {
       // home under the daemon-projected OPENRIG_HOME — that override IS the
       // identity fix (a shared home freezes the first launcher's env into
       // the shared app-server).
-      const openrigHome = result.deps.sessionEnv?.["OPENRIG_HOME"];
-      if (openrigHome === undefined) throw new Error("daemon OPENRIG_HOME missing");
+      const openrigHome = requiredOpenrigHome(result.deps.sessionEnv?.["OPENRIG_HOME"]);
       const seatHome = path.join(
         openrigHome,
         "codex-seats",
