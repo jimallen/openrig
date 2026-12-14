@@ -338,6 +338,8 @@ export function mockTmuxAdapterMembers() {
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     startPipePane: vi.fn(() => Promise.resolve({ ok: true as const })),
     setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+    markSeatIdentity: vi.fn(() => Promise.resolve()),
+    clearSeatIdentity: vi.fn(() => Promise.resolve()),
     getSessionOption: vi.fn(() => Promise.resolve(null)),
   } satisfies Partial<TmuxAdapter>;
   const adapter = mockShellCommand(stubOf<TmuxAdapter>(members));

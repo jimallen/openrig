@@ -48,6 +48,7 @@ function spyTmux(overrides?: Partial<TmuxAdapter>) {
     startPipePane: record("startPipePane", () => Promise.resolve({ ok: true as const })),
     stopPipePane: record("stopPipePane", () => Promise.resolve({ ok: true as const })),
     setSessionOption: record("setSessionOption", () => Promise.resolve({ ok: true as const })),
+    markSeatIdentity: record("markSeatIdentity", () => Promise.resolve()),
     getSessionOption: record("getSessionOption", () => Promise.resolve(null)),
     getPanePid: record("getPanePid", () => Promise.resolve(4242)),
     getPaneCommand: record("getPaneCommand", () => Promise.resolve("zsh")),
@@ -119,6 +120,8 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const nodes = setup.rigRepo.getRig(rig.id)!.nodes;
     expect(nodes).toHaveLength(1);
     expect(nodes[0]!.id).toBe(node.id);
+    // The adopted session is marked with its seat through the domain verb (43k2.55); which tmux options carry it is the adapter's.
+    expect(tmuxCalls["markSeatIdentity"]).toEqual([[sessionName, { nodeId: node.id, sessionName, rigId: rig.id, rigName: rig.name, logicalId: "infra.server" }]]);
   });
 
   it("a re-adopted process keeps the Claude home it was launched on: the new row carries it, so readers of its files look there", async () => {

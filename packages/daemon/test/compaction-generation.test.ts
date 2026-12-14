@@ -82,6 +82,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     listPanes: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%1" })])),
     getPaneCommand: vi.fn(() => Promise.resolve("claude")),
     setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+    markSeatIdentity: vi.fn(() => Promise.resolve()),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn((_: string, text: string) => { writes.push(text); return Promise.resolve({ ok: true as const }); }),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
