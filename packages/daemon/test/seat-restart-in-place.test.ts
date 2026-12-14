@@ -1659,14 +1659,14 @@ describe("workspaces-6a84: a macOS Codex seat restarts in place through KERN_PRO
       const pid = Number(args[2]);
       return Promise.resolve(DEFAULT_PROCARGS2[pid] === undefined
         ? { code: 1, stdout: "", stderr: "", error: null }
-        : { code: 0, stdout: `p${pid}\nfcwd\nn/work\n`, stderr: "", error: null });
+        : { code: 0, stdout: `p${String(pid)}\nfcwd\nn/work\n`, stderr: "", error: null });
     };
     const procArgs2: DarwinProcessFactsIo["procArgs2"] = (pid) => {
       if (fixture.procArgs2 && pid in fixture.procArgs2) return Promise.resolve(fixture.procArgs2[pid] ?? null);
       return Promise.resolve(DEFAULT_PROCARGS2[pid] ?? null);
     };
     const processIdentity: DarwinProcessFactsIo["processIdentity"] = (pid) => {
-      const seq = fixture.identities?.[pid] ?? [`${pid}:501:1797265180:100`, `${pid}:501:1797265180:100`];
+      const seq = fixture.identities?.[pid] ?? [`${String(pid)}:501:1797265180:100`, `${String(pid)}:501:1797265180:100`];
       const idx = identityIndex.get(pid) ?? 0;
       identityIndex.set(pid, idx + 1);
       return Promise.resolve(seq[Math.min(idx, seq.length - 1)] ?? null);

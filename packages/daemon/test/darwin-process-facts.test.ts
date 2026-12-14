@@ -1,3 +1,5 @@
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
+import { fixtureOptionalText } from "./helpers/fixture-optional-text.js";
 // workspaces-6a84: the macOS reader of a running Codex's cwd, Codex home and executable through sysctl KERN_PROCARGS2,
 // proc_pidinfo(PROC_PIDTBSDINFO), lsof, and proc_pidpath (replacing workspaces-dsco's ps -E parse).
 import { spawn, type ChildProcess } from "node:child_process";
@@ -23,7 +25,7 @@ import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const PID = 4242;
-const IDENTITY = `${PID}:501:1797265180:152901`;
+const IDENTITY = `${String(PID)}:501:1797265180:152901`;
 const ok = (stdout: string): CommandRun => ({ code: 0, stdout, stderr: "", error: null });
 
 interface EncodedProcArgs2Options {
@@ -90,20 +92,20 @@ function io(f: Fixture = {}, calls: string[] = []): DarwinProcessFactsIo {
   return {
     run: (command, args) => {
       calls.push(`${command} ${args.join(" ")}`);
-      return Promise.resolve(f.lsof ?? ok(`p${PID}\nfcwd\nn/Users/jim/work\n`));
+      return Promise.resolve(f.lsof ?? ok(`p${String(PID)}\nfcwd\nn/Users/jim/work\n`));
     },
     procArgs2: (pid) => {
-      calls.push(`procArgs2 ${pid}`);
+      calls.push(`procArgs2 ${String(pid)}`);
       return Promise.resolve(f.procArgs2 === undefined ? encodeKernProcArgs2() : f.procArgs2);
     },
     processIdentity: (pid) => {
-      calls.push(`processIdentity ${pid}`);
+      calls.push(`processIdentity ${String(pid)}`);
       const next = identities[Math.min(identityIndex, identities.length - 1)] ?? null;
       identityIndex += 1;
       return Promise.resolve(next);
     },
     executablePath: (pid) => {
-      calls.push(`executablePath ${pid}`);
+      calls.push(`executablePath ${String(pid)}`);
       return Promise.resolve(f.exe === undefined ? "/opt/homebrew/bin/codex" : f.exe);
     },
   };
@@ -139,7 +141,7 @@ describe("workspaces-6a84: parseKernProcArgs2 synthetic buffer parser", () => {
         alignNuls,
         env: ["HOME=/Users/jim", "CODEX_HOME=/Users/jim/.codex"],
       });
-      expect(parseKernProcArgs2(raw), `alignNuls=${alignNuls}`).toEqual({
+      expect(parseKernProcArgs2(raw), `alignNuls=${String(alignNuls)}`).toEqual({
         env: { HOME: "/Users/jim", CODEX_HOME: "/Users/jim/.codex" },
         apiKeyEnvNames: [],
       });
@@ -175,7 +177,7 @@ describe("workspaces-6a84: parseKernProcArgs2 synthetic buffer parser", () => {
     });
     // Every prefix up to and including `base` lacks the terminating NUL of envp[].
     for (let cut = 0; cut <= base.length; cut += 1) {
-      expect(parseKernProcArgs2(base.subarray(0, cut)), `truncated at byte ${cut}/${base.length}`).toBeNull();
+      expect(parseKernProcArgs2(base.subarray(0, cut)), `truncated at byte ${String(cut)}/${String(base.length)}`).toBeNull();
     }
     // Adding the single envp-list NUL terminator makes it valid.
     const valid = Buffer.concat([base, Buffer.from([0])]);
@@ -255,11 +257,11 @@ describe("workspaces-6a84: readDarwinProcessFacts orchestration and PID-reuse pr
       apiKeyEnvNames: ["OPENAI_API_KEY"],
     });
     expect(calls).toEqual([
-      `processIdentity ${PID}`,
-      `procArgs2 ${PID}`,
-      `lsof -a -p ${PID} -d cwd -Fpn`,
-      `executablePath ${PID}`,
-      `processIdentity ${PID}`,
+      `processIdentity ${String(PID)}`,
+      `procArgs2 ${String(PID)}`,
+      `lsof -a -p ${String(PID)} -d cwd -Fpn`,
+      `executablePath ${String(PID)}`,
+      `processIdentity ${String(PID)}`,
     ]);
   });
 
@@ -270,8 +272,8 @@ describe("workspaces-6a84: readDarwinProcessFacts orchestration and PID-reuse pr
   it.each<[string, Fixture]>([
     ["processIdentity before is unreadable (dead or different uid)", { identities: [null, IDENTITY] }],
     ["processIdentity after is unreadable (process exited mid-read)", { identities: [IDENTITY, null] }],
-    ["processIdentity changes between before and after (PID reused!)", { identities: [IDENTITY, `${PID}:501:1797265181:000001`] }],
-    ["processIdentity changes uid between before and after", { identities: [IDENTITY, `${PID}:502:1797265180:152901`] }],
+    ["processIdentity changes between before and after (PID reused!)", { identities: [IDENTITY, `${String(PID)}:501:1797265181:000001`] }],
+    ["processIdentity changes uid between before and after", { identities: [IDENTITY, `${String(PID)}:502:1797265180:152901`] }],
     ["procArgs2 returns null (another uid's process or sysctl failure)", { procArgs2: null }],
     ["procArgs2 buffer is truncated", { procArgs2: encodeKernProcArgs2({ omitEnvTerminator: true }) }],
     ["lsof fails", { lsof: { code: 1, stdout: "", stderr: "", error: null } }],
@@ -279,9 +281,9 @@ describe("workspaces-6a84: readDarwinProcessFacts orchestration and PID-reuse pr
     ["lsof names no cwd", { lsof: ok(`p${String(PID)}\nfcwd\n`) }],
     ["lsof names a relative cwd", { lsof: ok(`p${String(PID)}\nfcwd\nnwork\n`) }],
     ["lsof answers for another pid", { lsof: ok(`p1\nfcwd\nn/Users/jim/work\n`) }],
-    ["lsof answers for two pids", { lsof: ok(`p${PID}\nfcwd\nn/Users/jim/work\np1\nfcwd\nn/\n`) }],
-    ["lsof prints a line that is not a field", { lsof: ok(`p${PID}\n\nn/Users/jim/work\n`) }],
-    ["lsof exits non-zero though it printed a cwd", { lsof: { code: 1, stdout: `p${PID}\nfcwd\nn/Users/jim/work\n`, stderr: "", error: null } }],
+    ["lsof answers for two pids", { lsof: ok(`p${String(PID)}\nfcwd\nn/Users/jim/work\np1\nfcwd\nn/\n`) }],
+    ["lsof prints a line that is not a field", { lsof: ok(`p${String(PID)}\n\nn/Users/jim/work\n`) }],
+    ["lsof exits non-zero though it printed a cwd", { lsof: { code: 1, stdout: `p${String(PID)}\nfcwd\nn/Users/jim/work\n`, stderr: "", error: null } }],
   ])("refuses (null) when %s", async (_what, fixture) => {
     expect(await readDarwinProcessFacts(PID, io(fixture))).toBeNull();
   });
@@ -289,7 +291,7 @@ describe("workspaces-6a84: readDarwinProcessFacts orchestration and PID-reuse pr
   it("fails fast without reading KERN_PROCARGS2 or lsof when processIdentity before is null", async () => {
     const calls: string[] = [];
     expect(await readDarwinProcessFacts(PID, io({ identities: [null, null] }, calls))).toBeNull();
-    expect(calls).toEqual([`processIdentity ${PID}`]);
+    expect(calls).toEqual([`processIdentity ${String(PID)}`]);
   });
 
   it("refuses a pid outside [1, 2147483647] or non-integer without running anything", async () => {
@@ -348,7 +350,7 @@ describe("workspaces-6a84: never logs stdout or env bytes (secret hygiene)", () 
       });
       return {
         ...adapter,
-        run: () => Promise.resolve(ok(`p${PID}\nfcwd\nn/Users/jim/work\n`)),
+        run: () => Promise.resolve(ok(`p${String(PID)}\nfcwd\nn/Users/jim/work\n`)),
         executablePath: () => Promise.resolve("/opt/homebrew/bin/codex"),
       };
     };
@@ -468,7 +470,7 @@ async function spawnReadyChild(
     });
     child.once("exit", (code, signal) => {
       clearTimeout(timer);
-      reject(new Error(`spawned child exited early: code=${code} signal=${signal}`));
+      reject(new Error(`spawned child exited early: code=${fixtureNumberText(code)} signal=${fixtureOptionalText(signal)}`));
     });
   });
   return child;
