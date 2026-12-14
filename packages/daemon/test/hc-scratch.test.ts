@@ -12,6 +12,8 @@ import {
 import { resolveHcSocket } from "../src/adapters/hc-client.js";
 import { canSweepEnviron, hasProcFs, identityOf, pidsWithEnv, sameProcess, waitGone } from "./helpers/orphan-reaper.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
+import { registerPrivateHcRoot } from "./helpers/private-hc-target.js";
 
 const HC = findHc();
 const PATH = process.env["PATH"] ?? "";
@@ -29,12 +31,21 @@ it("refuses to build a fake-core script without a child pid", () => {
 it("reports missing and signalled private-core executables truthfully", () => {
   const root = mkdtempSync(join(tmpdir(), "hc-missing-bin-"));
   dirs.push(root);
-  const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), PATH };
-  expect(() => hcServerUntilUp(join(root, "missing-hc"), env, "start"))
-    .toThrow(/failed \(exit null, attempt 1\)/);
+  registerPrivateHcRoot(root);
+  const runtime = join(root, "runtime");
+  mkdirSync(runtime);
+  const guardedEnv = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), XDG_RUNTIME_DIR: runtime, HC_SESSION: `scratch-fixture-${String(process.pid)}`, PATH };
   const killed = join(root, "signalled-hc");
   writeFileSync(killed, "#!/bin/sh\nkill -TERM $$\n", { mode: 0o755 });
-  expect(() => hcServerUntilUp(killed, env, "start")).toThrow(/failed \(exit SIGTERM, attempt 1\)/);
+  const guard = new PrivateCoreGuard(guardedEnv, root, "hc-scratch-failed-executable", killed);
+  guard.arm();
+  try {
+    expect(() => hcServerUntilUp(join(root, "missing-hc"), guardedEnv, "start"))
+      .toThrow(/failed \(exit null, attempt 1\)/);
+    expect(() => hcServerUntilUp(killed, guardedEnv, "start")).toThrow(/failed \(exit SIGTERM, attempt 1\)/);
+  } finally {
+    expect(guard.releaseWhenStopped()).toBe(true);
+  }
 });
 
 it("reports a signalled scratch startup and removes its isolated root", () => {
