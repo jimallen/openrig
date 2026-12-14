@@ -4,6 +4,7 @@ import { TMUX_CLIENT_ENV_KEYS } from "../src/adapters/tmux-server.js";
 // `claude auth status` reports on a refresh; the identity reader against a fake `claude`; and LOW-4 (rows a later
 // read superseded age to stale).
 import { describe, it, expect, vi } from "vitest";
+import { requiredFixturePid } from "./helpers/required-fixture-pid.js";
 import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
 import os from "node:os";
 import path from "node:path";
@@ -302,8 +303,7 @@ describe("claudeAuthStatusReader against a fake claude", () => {
       const [p] = fake.procs();
       expect(p, name).toBeDefined();
       if (p === undefined) throw new Error("auth process record missing");
-      const [childPid] = p.pids;
-      if (childPid === undefined) throw new Error("auth child pid missing");
+      const childPid = requiredFixturePid(p.pids[0], "auth child pid missing");
       expect(exists(childPid), `${name}: auth status child ${String(childPid)} unreaped`).toBe(false);
       expect(await leftAfterReapBound(p), `${name}: pids ${p.pids.join(",")} group ${String(p.pgid)}`).toEqual([]);
     }

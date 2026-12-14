@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { requiredFixturePid } from "./helpers/required-fixture-pid.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { escapeSweepField } from "../src/domain/worktree-sweep.js";
 import { createDaemon } from "../src/startup.js";
@@ -58,8 +59,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const gitDir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir").trim();
       if (marked) writeFileSync(path.join(gitDir, "openrig-owner"), `node=${node.id}\nsession=build-removed@7ph1-private\n`);
       child = spawn(process.execPath, ["-e", "process.stdout.write(require('node:fs').readFileSync('/proc/self/comm', 'utf8')); setTimeout(() => {}, 60000)", "--", "--token=fixture-not-a-secret"], { cwd: tree, stdio: ["ignore", "pipe", "ignore"] });
-      const childPid = child.pid;
-      if (childPid === undefined) throw new Error("fixture child did not start");
+      const childPid = requiredFixturePid(child.pid, "fixture child did not start");
       let childCommand = "";
       child.stdout!.setEncoding("utf8");
       child.stdout!.on("data", (text: string) => { childCommand += text; });

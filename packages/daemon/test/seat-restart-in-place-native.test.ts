@@ -26,6 +26,7 @@ import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-per
 import { hostOfAdapter } from "./helpers/host-environment.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { describe, it, expect, afterAll } from "vitest";
+import { requiredFixturePid } from "./helpers/required-fixture-pid.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -224,8 +225,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const dirs = [nodePath.join(root, "shared-one"), nodePath.join(root, "shared-two")];
     const { seat, pane, post } = await setup("shell_backed", { running: { networkOverride: true, daemonOptOut: true, addDirs: dirs } });
     const shellBefore = await panePid(pane);
-    const [oldStub] = stubPids();
-    if (oldStub === undefined) throw new Error("original stub pid missing");
+    const oldStub = requiredFixturePid(stubPids()[0], "original stub pid missing");
 
     const plan = await post("restart-plan");
     expect(plan.status, JSON.stringify(plan.body)).toBe(200);
@@ -321,8 +321,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
 
   it("security review N1: a Codex running without --no-daemon is not restarted in place on hc, and nothing is stopped", async () => {
     const { pane, post } = await setup("shell_backed", { withoutDaemonFlag: true });
-    const [oldStub] = stubPids();
-    if (oldStub === undefined) throw new Error("original stub pid missing");
+    const oldStub = requiredFixturePid(stubPids()[0], "original stub pid missing");
     expect(fs.readFileSync(`/proc/${String(oldStub)}/cmdline`, "utf8").split("\0"), "the fixture really started it without the flag").not.toContain("--no-daemon");
     const result = await post("restart", { reason: "native harness N1" });
     expect(result.status, JSON.stringify(result.body)).toBe(409);

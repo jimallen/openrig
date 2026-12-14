@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, it } from "vitest";
+import { requiredFixturePid } from "../../helpers/required-fixture-pid.js";
 import { stopAndRelease } from "../../helpers/fixture-cleanup.js";
 import { armFixtureDirGuard, type FixtureDirGuard } from "../../helpers/fixture-dir-guard.js";
 import { hasProcFs, startToken } from "../../helpers/orphan-reaper.js";
@@ -38,8 +39,7 @@ it("a fixture directory whose child only its ids file proves", async () => {
   const guard = armFixtureDirGuard(dir);
   guards.set(dir, guard);
   const child = spawn(process.execPath, ["-e", TERM_PROOF], { stdio: "ignore", detached: true });
-  const childPid = child.pid;
-  if (childPid === undefined) throw new Error("fixture child did not start");
+  const childPid = requiredFixturePid(child.pid, "fixture child did not start");
   child.unref();
   let token = "";
   for (let i = 0; i < 100 && token === ""; i++) {

@@ -3,6 +3,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 // before it listens): boundedProbeExec ends the probe's process group after its bound, and RuntimeVerifier runs
 // its version/help probes through it when given one. Fake binaries only; nothing real is started.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { requiredFixturePid } from "./helpers/required-fixture-pid.js";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -249,8 +250,9 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
     const [s] = starts(fake.log);
     expect(s, `the fake recorded its start within the ${String(bound)} ms bound`).toBeDefined();
     if (s === undefined) throw new Error("probe start record missing");
-    const [probePid, childPid] = s.pids;
-    if (probePid === undefined || childPid === undefined) throw new Error("probe process ids missing");
+    const [firstPid, secondPid] = s.pids;
+    const probePid = requiredFixturePid(firstPid, "probe process ids missing");
+    const childPid = requiredFixturePid(secondPid, "probe process ids missing");
     // The probe itself is gone (killed, and reaped by the runner's bounded wait); its descendant survives, as on Windows.
     expect(exists(probePid), `probe ${String(probePid)}`).toBe(false);
     expect(exists(childPid), `descendant ${String(childPid)}`).toBe(true);
@@ -415,8 +417,7 @@ describe("a row that fails before its own last lines still leaves nothing behind
     // A process that does not name the directory: only its record could select it.
     const other = spawn("sleep", ["60"], { stdio: "ignore" });
     const exited: Promise<string | null> = new Promise((resolve) => other.once("exit", (_code, signal) => resolve(signal)));
-    const otherPid = other.pid;
-    if (otherPid === undefined) throw new Error("fixture process did not start");
+    const otherPid = requiredFixturePid(other.pid, "fixture process did not start");
     const token = realToken(otherPid);
     expect(token, "positive control: its start token is readable").not.toBe("");
     fs.writeFileSync(path.join(dir, "ids"), `${String(otherPid)} ${token}\n`);
