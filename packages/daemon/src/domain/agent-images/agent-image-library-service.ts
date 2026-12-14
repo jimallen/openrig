@@ -293,7 +293,7 @@ export class AgentImageLibraryService {
     const targets = decision.force ? protections : evictable;
     const deleted: string[] = [];
     const errors: { imageId: string; error: string; message: string; details: Record<string, unknown> | null }[] = [];
-    const tried = new Set<string>();
+    const tried: Set<string> = new Set();
     for (const target of targets) {
       if (tried.has(target.imageId)) continue;
       tried.add(target.imageId);
