@@ -403,14 +403,14 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   private readonly preLaunchAlternate: Map<string, boolean | null> = new Map();
   private readonly freshManaged: Map<string, {nodeId: NodeId; pane: string}> = new Map();
 
-  /** Only the private probes use this door: the metadata probe and `rig doctor`'s seat-shell probe. Success proves allocation,
-   * never authority over a pre-existing or registry-managed target. */
   /** SessionLifecycle: tmux takes letters, digits, `_` and `-` in a session name word; every other run becomes one `-`, and none leads or trails
    *  (workspaces-43k2.69: moved here from the resume-metadata refresher, which built its probe session's name with it). */
   sessionNameFrom(label: string): string {
     return label.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
   }
 
+  /** Only the private probes use this door: the metadata probe and `rig doctor`'s seat-shell probe. Success proves allocation,
+   * never authority over a pre-existing or registry-managed target. */
   async createProbeSession(name: string, cwd?: string): Promise<TmuxResult> {
     if (this.deliveryGuard?.maybeTarget(name)) return { ok: false, code: "guard_target_managed", message: "A probe cannot reuse a managed seat." };
     // #188: the create itself reports the new session's id and creation time, the only identity a rollback
