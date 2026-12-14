@@ -81,8 +81,8 @@ export interface ExecStep {
   readonly timeoutMs: number;
 }
 
-/** A graph the validator accepted. Immutable; its hash binds every run of it. */
-export interface GraphSpec {
+/** The fields of an accepted graph. */
+export interface GraphSpecBody {
   readonly version: typeof EDG_SPEC_VERSION;
   readonly graphId?: GraphId;
   readonly label?: string;
@@ -92,6 +92,10 @@ export interface GraphSpec {
   /** sha256 over the canonical JSON of everything above (INV-GRAPH-HASH). */
   readonly graphHash: string;
 }
+
+/** A graph the validator accepted. Immutable; its hash binds every run of it. Branded: validateGraph is its only constructor, so a graph
+ *  that skipped the invariants cannot be handed to a run (a plain object literal does not type as a GraphSpec). */
+export type GraphSpec = GraphSpecBody & { readonly __edgValidatedGraph: unique symbol };
 
 /** How a step's attempt ended, as observed. A non-zero exit is an outcome like any other; the guards decide what follows. */
 export type StepOutcome =

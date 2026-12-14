@@ -39,10 +39,6 @@ function jsonFieldOf(receipt: StepReceipt | undefined, path: readonly string[]):
   return value;
 }
 
-function scalarEquals(a: unknown, b: GuardScalar): boolean {
-  return a === b;
-}
-
 export function evaluateGuard(guard: EdgGuard, view: GuardView): boolean {
   switch (guard.op) {
     case "always": return true;
@@ -52,8 +48,9 @@ export function evaluateGuard(guard: EdgGuard, view: GuardView): boolean {
     case "stdout_matches": { const r = view.receiptOf(guard.step); return r !== undefined && new RegExp(guard.regex).test(lastBytes(r.stdoutTail, guard.maxBytes)); }
     case "stderr_matches": { const r = view.receiptOf(guard.step); return r !== undefined && new RegExp(guard.regex).test(lastBytes(r.stderrTail, guard.maxBytes)); }
     case "stdout_not_matches": { const r = view.receiptOf(guard.step); return r !== undefined && !new RegExp(guard.regex).test(lastBytes(r.stdoutTail, guard.maxBytes)); }
-    case "json_field_eq": { const v = jsonFieldOf(view.receiptOf(guard.step), guard.path); return v !== undefined && scalarEquals(v, guard.value); }
-    case "json_field_in": { const v = jsonFieldOf(view.receiptOf(guard.step), guard.path); return v !== undefined && guard.values.some((x) => scalarEquals(v, x)); }
+    // Strict equality: "0" is not 0, and an absent field (undefined) never equals null.
+    case "json_field_eq": { const v = jsonFieldOf(view.receiptOf(guard.step), guard.path); return v !== undefined && v === guard.value; }
+    case "json_field_in": { const v = jsonFieldOf(view.receiptOf(guard.step), guard.path); return v !== undefined && guard.values.includes(v as GuardScalar); }
     case "and": return guard.guards.every((g) => evaluateGuard(g, view));
     case "or": return guard.guards.some((g) => evaluateGuard(g, view));
     case "not": return !evaluateGuard(guard.guard, view);

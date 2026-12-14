@@ -15,7 +15,7 @@
 import { canonicalHash } from "./edg-hash.js";
 import {
   EDG_LIMITS, EDG_SPEC_VERSION, ENV_NAME_PATTERN, GRAPH_ID_PATTERN, STEP_ID_PATTERN,
-  type ConflictPolicy, type EdgGuard, type ExecStep, type GraphId, type GraphLimits, type GraphSpec, type GuardScalar, type StepId,
+  type ConflictPolicy, type EdgGuard, type ExecStep, type GraphId, type GraphLimits, type GraphSpec, type GraphSpecBody, type GuardScalar, type StepId,
 } from "./edg-types.js";
 
 export type EdgRefusalCode =
@@ -307,13 +307,14 @@ export function validateGraph(input: unknown): GraphValidation {
   }
   if (r.list.length > 0) return { ok: false, refusals: r.list };
 
-  const body: Omit<GraphSpec, "graphHash"> = {
+  const body: Omit<GraphSpecBody, "graphHash"> = {
     version: EDG_SPEC_VERSION,
     ...(typeof graphIdRaw === "string" ? { graphId: graphIdRaw as GraphId } : {}),
     ...(typeof labelRaw === "string" ? { label: labelRaw } : {}),
     limits, conflictPolicy, steps,
   };
-  return { ok: true, spec: { ...body, graphHash: canonicalHash(body) } };
+  const spec = { ...body, graphHash: canonicalHash(body) } as GraphSpec;  // the brand is minted here and nowhere else
+  return { ok: true, spec };
 }
 
 function usesAllDeps(guard: EdgGuard): boolean {

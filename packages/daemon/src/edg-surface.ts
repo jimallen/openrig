@@ -4,7 +4,7 @@ export {
   EDG_LIMITS, EDG_SPEC_VERSION, GRAPH_ID_PATTERN, STEP_ID_PATTERN,
   canonicalHash, canonicalJson, evaluateGuard, lastBytes, validateGraph,
   type Clock, type ConfinedCwd, type ConflictPolicy, type EdgGuard, type EdgRefusal, type EdgRefusalCode, type ExecStep, type GraphId,
-  type GraphLimits, type GraphSpec, type GraphStore, type GraphValidation, type GuardScalar, type GuardView, type RunIdSource,
+  type GraphLimits, type GraphSpec, type GraphSpecBody, type GraphStore, type GraphValidation, type GuardScalar, type GuardView, type RunIdSource,
   type SpillTarget, type StepExecution, type StepExecutor, type StepId, type StepObservation, type StepOutcome, type StepReceipt,
   type StepSelector, type WorkingDirectory,
 } from "./domain/edg/ports.js";

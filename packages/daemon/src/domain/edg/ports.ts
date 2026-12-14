@@ -67,7 +67,7 @@ export interface Clock { now(): Instant }
 
 export interface RunIdSource { mint(): GraphId }
 
-export type { ConflictPolicy, EdgGuard, ExecStep, GraphId, GraphLimits, GraphSpec, GuardScalar, StepId, StepOutcome, StepReceipt } from "./edg-types.js";
+export type { ConflictPolicy, EdgGuard, ExecStep, GraphId, GraphLimits, GraphSpec, GraphSpecBody, GuardScalar, StepId, StepOutcome, StepReceipt } from "./edg-types.js";
 export { EDG_LIMITS, EDG_SPEC_VERSION, GRAPH_ID_PATTERN, STEP_ID_PATTERN } from "./edg-types.js";
 export { validateGraph, type EdgRefusal, type EdgRefusalCode, type GraphValidation } from "./edg-validator.js";
 export { evaluateGuard, lastBytes, type GuardView } from "./edg-guards.js";
