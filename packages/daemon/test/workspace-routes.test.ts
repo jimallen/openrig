@@ -15,6 +15,7 @@ import * as path from "node:path";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import type { FileIo } from "../src/domain/files/files-ports.js";
 import { workspaceRoutes } from "../src/routes/workspace.js";
+import { deriveWorkspaceDefault } from "../src/domain/user-settings/settings-store.js";
 
 let dir: string;
 let app: Hono<{ Variables: { fileIo: FileIo } }>;
@@ -127,6 +128,10 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
           default:
             return { value: "", source: "default", defaultValue: "" };
         }
+      },
+      // 43k2.62: the doctor asks which slices folder a request means; a named workspace's own default, else the resolved key.
+      resolveSlicesRootFor(named?: string) {
+        return named ? deriveWorkspaceDefault("workspace.slices_root", named) : path.join(doctorDir, "missions");
       },
     };
 

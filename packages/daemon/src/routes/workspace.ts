@@ -114,16 +114,13 @@ export function workspaceRoutes(): Hono {
           ? "env"
           : (daemonResolved.source);
 
-      // 43k2.62 (F425): where a workspace's slices live is the settings
-      // store's rule (env, an explicit config value, a legacy default
-      // meaning the default, then `<workspaceRoot>/missions`). For an
-      // alternate workspace the store is asked for that workspace; the
-      // route derives nothing itself.
-      const slicesRoot = store.resolveOne(
-        "workspace.slices_root",
-        undefined,
-        typeof body.workspaceRoot === "string" && body.workspaceRoot.length > 0 ? body.workspaceRoot : undefined,
-      ).value as string;
+      // 43k2.62: which slices folder is checked is the settings store's
+      // rule: a named workspace's own folder ahead of a configured or env
+      // workspace.slices_root (exec-cos ruling, r2); the route derives
+      // nothing itself.
+      const slicesRoot = store.resolveSlicesRootFor(
+        typeof body.workspaceRoot === "string" ? body.workspaceRoot : undefined,
+      );
       const defaultSlicesRoot = deriveWorkspaceDefault("workspace.slices_root", workspaceUnderCheck);
 
       // FR-5e A2 — files.allowlist CLI-side env overlay. When the

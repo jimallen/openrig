@@ -4,8 +4,9 @@
 // routes translate its answer to a 409 and decide nothing (their 409s stay pinned in slices-routes, review-routes, review-freeze).
 //
 // F425: where the slices of a workspace live is the settings store's answer (workspace.slices_root: env, then an explicit
-// config value, a legacy default meaning the default, then <workspaceRoot>/missions). The workspace doctor, asked to check an
-// alternate workspace, must use that same answer for it, not a second derivation of its own.
+// config value, a legacy default meaning the default, then <workspaceRoot>/missions). r2 ruling (exec-cos 2026-12-14 08:14Z):
+// an explicitly named workspace wins, everywhere: its own default folder, ahead of a configured or env slices_root, which
+// describes the default workspace. The doctor and the CLI give one answer for the same inputs.
 
 import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
@@ -24,6 +25,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
+import { resolveMissionsRoot } from "../../cli/src/lib/scope/scope-fs.js";
 
 function memoryConfig(config: Record<string, unknown>): SettingsFile {
   const content = JSON.stringify(config);
@@ -76,20 +78,6 @@ afterEach(() => {
 });
 
 describe("43k2.62 F425: the doctor checks the slices root the settings store resolves for the workspace under check", () => {
-  it("an explicitly configured workspace.slices_root is the folder checked for an alternate workspace", async () => {
-    const store = new SettingsStore(memoryConfig({ workspace: { root: daemonRoot, slicesRoot: configured } }), "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK);
-    const owned = store.resolveOne("workspace.slices_root", undefined, altRoot).value;
-    expect(owned).toBe(configured);
-    expect(await doctorSlicesRoot(store, altRoot)).toBe(owned);
-  });
-
-  it("an OPENRIG_WORKSPACE_SLICES_ROOT override is the folder checked for an alternate workspace", async () => {
-    const store = new SettingsStore(memoryConfig({ workspace: { root: daemonRoot } }), "/mem/.openrig", { OPENRIG_WORKSPACE_SLICES_ROOT: configured }, NOOP_DIAGNOSTIC_SINK);
-    const owned = store.resolveOne("workspace.slices_root", undefined, altRoot).value;
-    expect(owned).toBe(configured);
-    expect(await doctorSlicesRoot(store, altRoot)).toBe(owned);
-  });
-
   it("unset, the alternate workspace's missions folder is checked (the default, unchanged)", async () => {
     const store = new SettingsStore(memoryConfig({ workspace: { root: daemonRoot } }), "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK);
     expect(await doctorSlicesRoot(store, altRoot)).toBe(path.join(altRoot, "missions"));
@@ -101,13 +89,16 @@ describe("43k2.62 F425: the doctor checks the slices root the settings store res
   });
 
   // 43k2.62 r2: the hint's "is this the default folder" is the store's default for the workspace under check, not the daemon's.
-  it("an absent default folder of an alternate workspace gets the init-workspace hint; an absent configured folder does not", async () => {
+  it("an absent default folder of an alternate workspace gets the init-workspace hint, a configured one too; an absent configured folder does not", async () => {
     const unset = new SettingsStore(memoryConfig({ workspace: { root: daemonRoot } }), "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK);
     const absentDefault = await doctorMissionsCheck(unset, altRoot);
     expect(absentDefault?.status).toBe("fail");
     expect(absentDefault?.fixHint).toContain("rig config init-workspace");
     const set = new SettingsStore(memoryConfig({ workspace: { root: daemonRoot, slicesRoot: configured } }), "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK);
-    const absentConfigured = await doctorMissionsCheck(set, altRoot);
+    const namedOverConfigured = await doctorMissionsCheck(set, altRoot);
+    expect(namedOverConfigured?.status).toBe("fail");
+    expect(namedOverConfigured?.fixHint).toContain("rig config init-workspace");
+    const absentConfigured = await doctorMissionsCheck(set, "");
     expect(absentConfigured?.status).toBe("fail");
     expect(absentConfigured?.fixHint).toContain("unset workspace.slices_root");
   });
@@ -115,6 +106,45 @@ describe("43k2.62 F425: the doctor checks the slices root the settings store res
   it("without an alternate workspace, the daemon's own resolved slices root is checked (unchanged)", async () => {
     const store = new SettingsStore(memoryConfig({ workspace: { root: daemonRoot, slicesRoot: configured } }), "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK);
     expect(await doctorSlicesRoot(store, "")).toBe(configured);
+  });
+});
+
+// r2 ruling (exec-cos 08:14Z): flag, then env, then config, then default. The same inputs go to the doctor route and to the
+// CLI's resolveMissionsRoot (rig scope/proof), and both must name the same folder.
+describe("43k2.62 r2 ruling: an explicitly named workspace wins, and the doctor and the CLI agree", () => {
+  const KEYS = ["OPENRIG_WORK_ROOT", "OPENRIG_WORKSPACE_ROOT", "OPENRIG_WORKSPACE_SLICES_ROOT", "OPENRIG_SLICES_ROOT", "RIGGED_SLICES_ROOT"] as const;
+  const saved: Map<string, string | undefined> = new Map();
+  beforeEach(() => { for (const key of KEYS) { saved.set(key, process.env[key]); Reflect.deleteProperty(process.env, key); } });
+  afterEach(() => {
+    for (const key of KEYS) {
+      const value = saved.get(key);
+      if (value === undefined) Reflect.deleteProperty(process.env, key); else process.env[key] = value;
+    }
+  });
+
+  interface Case { named: boolean; config: boolean; env: boolean; expect: "named" | "configured" | "env" | "default" }
+  it.each<[string, Case]>([
+    ["no flag, configured", { named: false, config: true, env: false, expect: "configured" }],
+    ["flag, configured", { named: true, config: true, env: false, expect: "named" }],
+    ["flag, env", { named: true, config: false, env: true, expect: "named" }],
+    ["no flag, env", { named: false, config: false, env: true, expect: "env" }],
+    ["no flag, no config", { named: false, config: false, env: false, expect: "default" }],
+  ])("%s", async (_label, c) => {
+    const envFolder = path.join(daemonRoot, "env-slices");
+    for (const dir of [configured, envFolder, path.join(daemonRoot, "missions"), path.join(altRoot, "missions")]) fs.mkdirSync(dir, { recursive: true });
+    const config = { workspace: { root: daemonRoot, ...(c.config ? { slicesRoot: configured } : {}) } };
+    const env: Record<string, string> = c.env ? { OPENRIG_WORKSPACE_SLICES_ROOT: envFolder } : {};
+    const expected = { named: path.join(altRoot, "missions"), configured, env: envFolder, default: path.join(daemonRoot, "missions") }[c.expect];
+
+    const store = new SettingsStore(memoryConfig(config), "/mem/.openrig", env, NOOP_DIAGNOSTIC_SINK);
+    const doctor = await doctorSlicesRoot(store, c.named ? altRoot : "");
+
+    const configPath = path.join(daemonRoot, "cli-config.json");
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    Object.assign(process.env, env);
+    const cli = resolveMissionsRoot({ override: c.named ? altRoot : null, configPath, strictOverride: true });
+
+    expect({ doctor, cli }).toEqual({ doctor: expected, cli: expected });
   });
 });
 

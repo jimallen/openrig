@@ -1145,6 +1145,14 @@ export class SettingsStore implements SettingsReader {
     return out;
   }
 
+  /** The slices folder a request means (43k2.62, exec-cos ruling 2026-12-14): an explicitly named workspace's own default
+   *  folder, ahead of workspace.slices_root from env or config, which describes the default workspace; with none named,
+   *  the resolved workspace.slices_root. Flag, then env, then config, then default: the CLI's resolveMissionsRoot agrees. */
+  resolveSlicesRootFor(namedWorkspace?: string): string {
+    if (namedWorkspace !== undefined && namedWorkspace.length > 0) return deriveWorkspaceDefault("workspace.slices_root", namedWorkspace);
+    return this.resolveOne("workspace.slices_root").value as string;
+  }
+
   /** Where the slice index reads: the resolved workspace.slices_root, and the other folders a workspace's slices may still be
    *  in (the default <workspace.root>/missions and the legacy default <workspace.root>/slices) where they differ from it. */
   resolveSliceRoots(): { slicesRoot: string; otherSliceRoots: string[] } {

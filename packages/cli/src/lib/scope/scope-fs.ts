@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import { ConfigStore } from "../../config-store.js";
+import { ConfigStore, deriveWorkspaceDefault } from "../../config-store.js";
 
 import type {
   MissionInfo,
@@ -227,7 +227,7 @@ export function resolveMissionsRoot(opts: {
   const fromOverride = fromFlag ?? process.env["OPENRIG_WORK_ROOT"];
   if (fromOverride) {
     const candidate = path.isAbsolute(fromOverride) ? fromOverride : path.resolve(cwd, fromOverride);
-    const missions = path.join(candidate, "missions");
+    const missions = deriveWorkspaceDefault("workspace.slices_root", candidate);
     if (fs.existsSync(missions) && fs.statSync(missions).isDirectory()) return missions;
     if (path.basename(candidate) === "missions" && fs.existsSync(candidate)) return candidate;
     if (opts.strictOverride) {
