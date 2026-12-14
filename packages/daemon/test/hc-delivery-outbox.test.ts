@@ -59,7 +59,8 @@ describe("the vocabulary", () => {
   it("an unconfirmed send is the transport's two typed reasons, never a word in the error text (43k2.54)", () => {
     for (const reason of ["delivery_outcome_unknown", "waiting_on_person"]) expect(isUnconfirmedHcSend({ ok: false, reason })).toBe(true);
     for (const reason of ["send_failed", "session_missing", "not_waiting_on_personnel", "xdelivery_outcome_unknown", "wait_for_idle_timeout", undefined, ""]) {
-      expect(isUnconfirmedHcSend({ ok: false, ...(reason === undefined ? {} : { reason }), error: "Delivery to 'timeout-x' is not confirmed: delivery_outcome_unknown, ETIMEDOUT" })).toBe(false);
+      const failed = { ok: false, ...(reason === undefined ? {} : { reason }), error: "Delivery to 'timeout-x' is not confirmed: delivery_outcome_unknown, ETIMEDOUT" };
+      expect(isUnconfirmedHcSend(failed)).toBe(false);
     }
   });
 
