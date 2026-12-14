@@ -3,6 +3,7 @@
 // require that nothing proven to be the directory's remains, and that what is not proven (a reused pid's record, a process that started
 // before the owner, a selection over the cap) is left alone.
 import { afterEach, describe, expect, it } from "vitest";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -106,7 +107,7 @@ describe("a fixture directory's owner-death guard (workspaces-2l5)", () => {
     while (!ready) {
       const line = lines.find((l) => l.includes('"ready"'));
       if (line) ready = JSON.parse(line) as Ready;
-      else if (worker.exitCode !== null || bound.expired()) throw waitTimedOut(`worker not ready (exit ${worker.exitCode === null ? "null" : String(worker.exitCode)}); stderr: ${stderr}`, bound);
+      else if (worker.exitCode !== null || bound.expired()) throw waitTimedOut(`worker not ready (exit ${fixtureNumberText(worker.exitCode)}); stderr: ${stderr}`, bound);
       else await sleep(25);
     }
     expect(ready.dir, "the worker armed the directory the row made").toBe(workerDir);

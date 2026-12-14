@@ -1,6 +1,7 @@
 // workspaces-s4jl: the database-ownership lock. A daemon holds `<db>.owner` exclusively for its life; anything that would move or remove
 // the database claims the same lock first. These rows drive the real adapter, with a second process where the question is another process.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { once } from "node:events";
 import fs, { chmodSync, existsSync, linkSync, readFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -83,7 +84,7 @@ setInterval(() => {}, 1 << 30);`;
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
   const kind: Promise<string> = new Promise((resolve, reject) => {
     child.stdout.once("data", (chunk) => resolve(String(chunk).trim()));
-    child.once("exit", (code) => reject(new Error(`claiming child exited (${code === null ? "null" : String(code)}) before answering: ${stderr}`)));
+    child.once("exit", (code) => reject(new Error(`claiming child exited (${fixtureNumberText(code)}) before answering: ${stderr}`)));
   });
   return { child, kind };
 }

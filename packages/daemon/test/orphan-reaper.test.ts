@@ -6,6 +6,7 @@
 // process's environment except the explicitly Linux-only rows. Nothing here touches another process, a default tmux
 // socket, a real daemon or ~/.openrig.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
@@ -383,7 +384,7 @@ describe.skipIf(!hasTmux)("a bare hermetic scaffold arms its own watchdog (OF-17
         const m = /READY (\S+) (\d+) (\d+)/.exec(out);
         if (m) resolve([m[1]!, Number(m[2]), Number(m[3])]);
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${code === null ? "null" : String(code)} before READY`)));
+      child.once("exit", (code) => reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)));
     });
     cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
     const server = identity(serverPid);
@@ -526,7 +527,7 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
         const m = /READY (\S+) (\S+) (\d+)/.exec(out);
         if (m) { root = m[1]!; hcRoot = m[2]!; hcPid = Number(m[3]); resolve(); }
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${code === null ? "null" : String(code)} before READY`)));
+      child.once("exit", (code) => reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)));
     });
     cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
     // The killed runner's hc core is stopped by the guard, which keeps its root as evidence (hc-scratch.ts): this test is the one
@@ -1052,7 +1053,7 @@ describe("a run stopped as a whole tree still reaps what left the tree (workspac
         const m = /READY (\d+)/.exec(out);
         if (m) resolve(Number(m[1]));
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${code === null ? "null" : String(code)} before READY`)));
+      child.once("exit", (code) => reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)));
     });
     const victim = identity(victimPid);
     cleanups.push(() => { if (sameProcess(victim)) { try { process.kill(victim.pid, "SIGKILL"); } catch { /* gone */ } } });

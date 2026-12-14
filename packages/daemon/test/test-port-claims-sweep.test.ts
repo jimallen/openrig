@@ -3,6 +3,7 @@
 // private folder (the claims folder is resolved from TMPDIR when the helper loads), and asserts that before anything is swept: no row
 // ever sweeps the shared <tmpdir>/openrig-test-ports.
 import { spawnSync } from "node:child_process";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -30,7 +31,7 @@ if (!h.TEST_PORT_CLAIMS_DIR.startsWith(${JSON.stringify(tmp + "/")})) { console.
 const out = await (async () => { ${body} })();
 console.log(JSON.stringify(out ?? null));`;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, TMPDIR: tmp }, encoding: "utf8" });
-  if (run.status !== 0) throw new Error(`child failed (${run.status === null ? "null" : String(run.status)}): ${run.stderr}`);
+  if (run.status !== 0) throw new Error(`child failed (${fixtureNumberText(run.status)}): ${run.stderr}`);
   return JSON.parse(run.stdout.trim().split("\n").pop()!);
 }
 

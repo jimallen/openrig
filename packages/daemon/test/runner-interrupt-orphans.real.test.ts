@@ -6,6 +6,7 @@
 // fixtures/runner-interrupt/core-hang.fixture.ts, records every process that run made, interrupts it, and requires every
 // one of them gone. Linux only: it reads /proc (stat, cmdline, environ; never the fd directory).
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -118,7 +119,7 @@ async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = fal
   const runnerProc: Proc = runnerLive ? brief(runnerLive) : { pid: runner.pid ?? -1, start: "", comm: "", args: "" };
   const row: Row = { runner, runnerProc, metaEntry: `RI_META=${metaFile}`, recorded: runnerLive ? [runnerProc] : [], scratch };
   rows.push(row);
-  if (!runnerLive) throw new Error(`the inner run did not start (pid ${runner.pid === undefined ? "undefined" : String(runner.pid)})`);
+  if (!runnerLive) throw new Error(`the inner run did not start (pid ${fixtureNumberText(runner.pid)})`);
   let out = "";
   runner.stdout.setEncoding("utf8").on("data", (c: string) => { out += c; });
   runner.stderr.setEncoding("utf8").on("data", (c: string) => { out += c; });
@@ -133,7 +134,7 @@ async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = fal
     }
     if (runner.exitCode !== null || runner.signalCode !== null || bound.expired()) {
       if (runner.exitCode === null && runner.signalCode === null) row.recorded = runProcesses(runner.pid!, row.runtimeDir);
-      throw waitTimedOut(`the inner run never got ready (exit ${runner.exitCode === null ? "null" : String(runner.exitCode)})`, bound, out.slice(-2000));
+      throw waitTimedOut(`the inner run never got ready (exit ${fixtureNumberText(runner.exitCode)})`, bound, out.slice(-2000));
     }
     await sleep(50);
   }

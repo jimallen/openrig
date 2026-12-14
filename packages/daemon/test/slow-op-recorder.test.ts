@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -238,7 +239,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
         });
         child.once("exit", (code) => {
           clearTimeout(timeout);
-          reject(new Error(`child exited before callback (code=${code === null ? "null" : String(code)}): ${stderr}`));
+          reject(new Error(`child exited before callback (code=${fixtureNumberText(code)}): ${stderr}`));
         });
       });
       expect(callbackEvidence).toEqual({ isMainThread: true, threadId: 0 });

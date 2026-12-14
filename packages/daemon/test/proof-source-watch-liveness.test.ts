@@ -8,6 +8,7 @@
 // touched. Linux only (inotify), and the shim needs a C compiler.
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -49,7 +50,7 @@ function observe(missions: string, failAfter: number, lateDir?: string): { state
     cwd: path.join(import.meta.dirname, ".."),
     env: { ...process.env, LD_PRELOAD: shim, FAIL_AFTER: String(failAfter) },
   });
-  if (r.status !== 0) throw new Error(`child failed (${r.status === null ? "null" : String(r.status)}): ${r.stderr}`);
+  if (r.status !== 0) throw new Error(`child failed (${fixtureNumberText(r.status)}): ${r.stderr}`);
   return JSON.parse(r.stdout.trim().split("\n").at(-1)!) as { state: string; revision: string; cause?: string; logs: string[] };
 }
 

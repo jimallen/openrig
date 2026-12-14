@@ -1,4 +1,5 @@
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -83,7 +84,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
         while ((getLastCaptureAt(sessionName) ?? 0) <= before) {
           if (laterCapture.expired()) {
             const lastCapture = getLastCaptureAt(sessionName);
-            throw waitTimedOut("the surviving seat was not captured again after the failed kill", laterCapture, `last capture at ${lastCapture === undefined ? "undefined" : String(lastCapture)}, before ${String(before)}`);
+            throw waitTimedOut("the surviving seat was not captured again after the failed kill", laterCapture, `last capture at ${fixtureNumberText(lastCapture)}, before ${String(before)}`);
           }
           await new Promise((resolve) => setTimeout(resolve, 10));
         }

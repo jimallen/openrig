@@ -5,6 +5,7 @@
 // the wrappers and nesting a model reaches for next, and the parse-failure policy.
 
 import { spawnSync } from "node:child_process";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
@@ -534,7 +535,7 @@ describe("OF-251 differential: the verdict against what a real bash does (fake r
       rmSync(log, { force: true });
       const r = spawnSync("bash", ["-c", cmd], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: work }, cwd: work, input: "", encoding: "utf8", timeout: 20_000 });
       const landed = existsSync(log) && readFileSync(log, "utf8").includes("PWXN");
-      expect(landed, `oracle (bash ${r.status === null ? "null" : String(r.status)}, ${r.stderr.slice(0, 120)})`).toBe(row.lands);
+      expect(landed, `oracle (bash ${fixtureNumberText(r.status)}, ${r.stderr.slice(0, 120)})`).toBe(row.lands);
       expect(guard.check(cmd).block).toBe(row.lands);
     });
   }

@@ -5,6 +5,7 @@
 // it, and the guard must reap the child. Control: the same run with a stop that succeeds disarms the guard, so the child is left
 // (and afterAll removes the directory): the reaping is the armed guard's, not something else in the run.
 import { spawn, type ChildProcess } from "node:child_process";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -47,7 +48,7 @@ async function innerRun(mode: "fail" | "pass"): Promise<{ code: number | null; o
     if (bound.expired()) throw waitTimedOut(`the inner vitest run did not end; output: ${output.slice(-2000)}`, bound);
     await sleep(50);
   }
-  if (!fs.existsSync(reportPath)) throw new Error(`the inner run wrote no report; exit ${runner.exitCode === null ? "null" : String(runner.exitCode)}; output: ${output.slice(-2000)}`);
+  if (!fs.existsSync(reportPath)) throw new Error(`the inner run wrote no report; exit ${fixtureNumberText(runner.exitCode)}; output: ${output.slice(-2000)}`);
   const report = JSON.parse(fs.readFileSync(reportPath, "utf8")) as Report;
   owned.push({ pid: report.child, token: report.token }, { pid: report.guard, token: report.guardToken });
   const errorPath = `${reportPath}.error`;

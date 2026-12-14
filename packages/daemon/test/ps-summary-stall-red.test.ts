@@ -10,6 +10,7 @@
 // the spawned child is always TERM/KILL'd and its listener proven closed on every
 // path. Regression-pin semantics / N=24 / event vector / 250ms budget are frozen.
 import { describe, it, expect, vi } from "vitest";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import type Database from "better-sqlite3";
 import { spawn, type ChildProcess } from "node:child_process";
 import { performance } from "node:perf_hooks";
@@ -214,7 +215,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
           const m = /READY (\d+)/.exec(out);
           if (m) { clearTimeout(to); resolve(Number(m[1])); }
         });
-        child!.on("exit", (code) => { clearTimeout(to); reject(new Error(`child exited ${code === null ? "null" : String(code)} before READY; stderr=${err}`)); });
+        child!.on("exit", (code) => { clearTimeout(to); reject(new Error(`child exited ${fixtureNumberText(code)} before READY; stderr=${err}`)); });
       });
       base = `http://127.0.0.1:${String(port)}`;
 

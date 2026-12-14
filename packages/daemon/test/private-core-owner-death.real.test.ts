@@ -5,6 +5,7 @@
 // SIGKILL. This is that repro as a test: a worker starts a core through one helper, runs a terminal program, is killed, and
 // every process of that core must be gone within the watchdog's bound.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { processTable } from "./helpers/process-table.js";
 import { existsSync, readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -100,7 +101,7 @@ async function startWorker(helper: "test" | "helpers"): Promise<{ worker: ChildP
     const failed = messages.find((m) => m.type === "error");
     if (failed) throw new Error(`worker failed: ${failed.error ?? "undefined"}; stderr: ${stderr}`);
     if (meta && messages.some((m) => m.type === "ready")) return { worker, meta };
-    if (worker.exitCode !== null || bound.expired()) throw waitTimedOut(`worker not ready (exit ${worker.exitCode === null ? "null" : String(worker.exitCode)}); stderr: ${stderr}`, bound);
+    if (worker.exitCode !== null || bound.expired()) throw waitTimedOut(`worker not ready (exit ${fixtureNumberText(worker.exitCode)}); stderr: ${stderr}`, bound);
     await sleep(25);
   }
 }

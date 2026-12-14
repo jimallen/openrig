@@ -15,6 +15,7 @@
  * would be selected by that directory's own cleanup, and counted by every row that lists the processes naming it.
  */
 import { spawnSync } from "node:child_process";
+import { fixtureNumberText } from "./fixture-number-text.js";
 import { ancestorsOf, hasProcFs, startToken, WATCHDOG_LAUNCHER, WATCHDOG_SELECTION_CAP } from "./orphan-reaper.js";
 
 export const FIXTURE_GUARD_STOP_PASSES = 20;
@@ -126,7 +127,7 @@ export function armFixtureDirGuard(dir: string, options: FixtureDirGuardOptions 
   });
   const pid = Number(launched.stdout?.trim());
   if (launched.status !== 0 || !Number.isInteger(pid) || pid <= 0) {
-    throw new Error(`fixture guard: could not start the watchdog (launcher exit ${launched.status === null ? "null" : String(launched.status)}${launched.error ? `, ${launched.error.message}` : ""})`);
+    throw new Error(`fixture guard: could not start the watchdog (launcher exit ${fixtureNumberText(launched.status)}${launched.error ? `, ${launched.error.message}` : ""})`);
   }
   const armedToken = startToken(pid, source);
   return {

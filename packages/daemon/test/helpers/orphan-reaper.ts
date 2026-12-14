@@ -1,4 +1,5 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { fixtureNumberText } from "./fixture-number-text.js";
 import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
@@ -399,7 +400,7 @@ export function reapWhenOwnerDies(targets: OrphanReaperTargets): { disarm: () =>
   });
   const pid = Number(launched.stdout?.trim());
   if (launched.status !== 0 || !Number.isInteger(pid) || pid <= 0) {
-    throw new Error(`could not start the orphan reaper (launcher exit ${launched.status === null ? "null" : String(launched.status)}${launched.error ? `, ${launched.error.message}` : ""})`);
+    throw new Error(`could not start the orphan reaper (launcher exit ${fixtureNumberText(launched.status)}${launched.error ? `, ${launched.error.message}` : ""})`);
   }
   return {
     pid,
