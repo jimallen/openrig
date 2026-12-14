@@ -6,7 +6,7 @@ import type Database from "better-sqlite3";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
-import type { WorkflowInstanceStore } from "../domain/workflow/workflow-instance-store.js";
+import { requireWorkflowInstanceVersion, type WorkflowInstanceStore } from "../domain/workflow/workflow-instance-store.js";
 import {
   disarmAllWorkflowKeepalives,
   disarmWorkflowKeepalive,
@@ -88,7 +88,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
       }
 
       this.instanceStore.updateFrontier(instance.instanceId, [created.qitemId], commit.initialStatus, {
-        expectedVersion: instance.version,
+        expectedVersion: requireWorkflowInstanceVersion(instance),
       });
 
       if (this.watchdogJobsRepo) {

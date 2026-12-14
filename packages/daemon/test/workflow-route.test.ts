@@ -215,6 +215,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
   it("the observable contract: owner changed, step UNCHANGED, honest handoff closure (no forged completion), provenance durable, version bumped, hop count NOT bumped", async () => {
     const { instanceId, entryPacket } = await instantiate();
     const before = runtime.instanceStore.getByIdOrThrow(instanceId);
+    if (typeof before.version !== "number") throw new Error("expected a readable version");
     const routed = await runtime.route({
       instanceId,
       toSession: "producer2@rig",
@@ -315,6 +316,8 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
   it("concurrency: the version guard serializes — a stale-versioned frontier write after route conflicts", async () => {
     const { instanceId } = await instantiate();
     const stale = runtime.instanceStore.getByIdOrThrow(instanceId);
+    const staleVersion = stale.version;
+    if (typeof staleVersion !== "number") throw new Error("expected a readable version");
     await runtime.route({ instanceId, toSession: "producer2@rig", actorSession: "orch@rig" });
     // A writer holding the PRE-route version loses (the WF-1 guard —
     // same mechanism the projector rides; true same-instant commits are
@@ -322,7 +325,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     // the stale-read simulation is the faithful race, arch-blessed).
     expect(() =>
       runtime.instanceStore.updateFrontier(instanceId, [mintQitemId("qitem-fake")], "active", {
-        expectedVersion: stale.version,
+        expectedVersion: staleVersion,
       }),
     ).toThrow(/instance_version_conflict|version/);
   });

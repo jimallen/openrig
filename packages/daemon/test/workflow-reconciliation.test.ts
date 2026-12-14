@@ -107,6 +107,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
   }
   const apply = (id: string, key?: string) => {
     const v = inspectGraph(instanceStoreOf(db), id, runtime.specCache, nodeLifecycleFiles);
+    if (v.expectedVersion === undefined) throw new Error("revision version unavailable");
     return { instanceId: id, expectedVersion: v.expectedVersion, expectedDigest: v.proposedDigest!, operationKey: key ?? v.operationKey!, actorSession: "owner@rig", reason: "Preserve work and revise future delivery" };
   };
   const unchanged = () => ({
@@ -115,6 +116,28 @@ describe("one preserved running graph and recoverable revision decision", () => 
     trails: db.prepare("SELECT * FROM workflow_step_trails ORDER BY trail_id").all(),
     frontier: db.prepare("SELECT * FROM workflow_frontier_bindings ORDER BY packet_id").all(),
     sends: [...sends],
+  });
+
+  it.each([["blob", Buffer.from("malformed-version")], ["text", "abc"], ["real", 1.5]])("withholds the revision command for a %s stored version", async (_kind, raw) => {
+    const run = await progressed();
+    plan.sdlc.catalog.address = "installed.md"; save();
+    const valid = inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache, nodeLifecycleFiles);
+    if (typeof run.version !== "number" || typeof valid.proposedDigest !== "string" || typeof valid.operationKey !== "string") throw new Error("expected a valid revision");
+    expect(valid.expectedVersion).toBe(run.version);
+    expect(valid.applyCommand).toBe(`rig workflow revise ${run.instanceId} --apply --expected-version ${String(run.version)} --expected-digest ${valid.proposedDigest} --operation-key ${valid.operationKey} --actor-session <you> --reason <decision>`);
+    db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(raw, run.instanceId);
+    const before = db.serialize();
+    const view = inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache, nodeLifecycleFiles);
+    expect(view).toMatchObject({ status: "unavailable", compatible: false });
+    expect(view.reasons).toContain(`Workflow instance ${run.instanceId} has an unreadable stored version; repair it before revision.`);
+    expect(view).not.toHaveProperty("expectedVersion");
+    expect(view).not.toHaveProperty("operationKey");
+    expect(view).not.toHaveProperty("applyCommand");
+    const app: Hono<{ Variables: { workflowRuntime: WorkflowRuntime } }> = new Hono(); app.use("*", async (c, next) => { c.set("workflowRuntime", runtime); await next(); }); app.route("/api/workflow", workflowRoutes());
+    const response = await app.request("/api/workflow/" + run.instanceId + "/revision");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(view);
+    expect(db.serialize()).toEqual(before);
   });
 
   it("distinguishes catalog-only bytes, shares cached read-only CLI/TUI comparison and preserves completed receipt", async () => {

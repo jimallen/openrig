@@ -45,7 +45,7 @@ interface InstanceRow {
   last_continuation_decision_json: string | null;
   completed_at: string | null;
   /** OPR.0.4.6.WF1 FR-5 — optimistic-concurrency version (migration 049). Optional at the row layer: legacy fixtures without the migration read undefined and map to 0. */
-  version?: number;
+  version?: unknown;
   /** OPR.0.4.6.WF5 FR-4 (migration 051) — optional at the row layer like version: legacy fixtures map to 0. */
   resume_count?: number;
   hops_baseline?: number;
@@ -215,7 +215,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       const current = this.findById(input.instanceId);
       if (!current) return { outcome: "not_found" };
       if (current.version !== input.expectedVersion) {
-        return { outcome: "version_conflict", actualVersion: current.version };
+        return { outcome: "version_conflict", actualVersion: typeof current.version === "number" ? current.version : null };
       }
 
       const existingSpec = specs.findByNameVersion(input.generatedSpec.write.name, input.generatedSpec.write.version);
@@ -235,7 +235,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
         input.binding,
       );
       if (!revised) {
-        return { outcome: "version_conflict", actualVersion: current.version };
+        return { outcome: "version_conflict", actualVersion: typeof current.version === "number" ? current.version : null };
       }
 
       if (!existingSpec) {
@@ -572,7 +572,9 @@ function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowIn
     fallbackSynthesis: row.fallback_synthesis,
     lastContinuationDecision,
     completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at),
-    version: row.version ?? 0,
+    version: row.version === undefined ? 0
+      : typeof row.version === "number" && Number.isSafeInteger(row.version) ? row.version
+      : { kind: "unavailable", reason: "stored value is not an integer" },
     resumeCount: row.resume_count ?? 0,
     hopsBaseline: row.hops_baseline ?? 0,
     boundRig: row.bound_rig ?? null,

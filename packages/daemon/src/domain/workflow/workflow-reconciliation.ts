@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isIdentityProvenance, type IdentityProvenance } from "../identity-provenance.js";
 import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest, type ProjectLifecycleFiles } from "./project-lifecycle-compiler.js";
-import { WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instance-store.js";
+import { WorkflowInstanceStore, WorkflowInstanceError, requireWorkflowInstanceVersion } from "./workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 import type { WorkflowInstance, WorkflowSpec } from "./workflow-types.js";
@@ -33,7 +33,7 @@ export interface GraphReconciliation {
   nextAction: string;
   applyCommand?: string;
   operationKey?: string;
-  expectedVersion: number;
+  expectedVersion?: number;
 }
 
 const canonical = (v: unknown): string => JSON.stringify(v, (_key, value: unknown): unknown =>
@@ -91,7 +91,7 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
   const view: GraphReconciliation = {
     status: "unbound", adopted: null, boundDigest: instance.compiledInputDigest, proposedDigest: null,
     boundVersion: instance.workflowVersion, proposedVersion: null, compatible: false,
-    expectedVersion: instance.version, changes: [], reasons: [],
+    ...(typeof instance.version === "number" ? { expectedVersion: instance.version } : {}), changes: [], reasons: [],
     composition: {
       mode,
       explanation: mode === "legacy-slices"
@@ -102,6 +102,11 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
     },
     nextAction: "rig workflow trace " + instance.instanceId,
   };
+  if (typeof instance.version !== "number") {
+    view.status = "unavailable";
+    view.reasons.push(`Workflow instance ${instance.instanceId} has an unreadable stored version; repair it before revision.`);
+    return { view };
+  }
   if (!binding || !instance.lifecycleOperationKey) {
     view.reasons.push("This is not a manifest-bound lifecycle. Inspect its authored spec; lifecycle revision does not migrate arbitrary workflows.");
     return { view };
@@ -248,7 +253,8 @@ export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: Wor
     return { ...prior, replayed: true };
   }
   const instance = store.getByIdOrThrow(input.instanceId);
-  if (instance.version !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instance.version });
+  const instanceVersion = requireWorkflowInstanceVersion(instance);
+  if (instanceVersion !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instanceVersion });
   const { view, compilation } = proposal(store, specCache, instance, files, true);
   if (view.proposedDigest !== input.expectedDigest) fail("Authored input changed since inspection. Inspect the new proposal before applying it.", { expectedDigest: input.expectedDigest, actualDigest: view.proposedDigest });
   if (!view.compatible || view.adopted || !compilation?.workflowSpec) {
@@ -272,7 +278,7 @@ export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: Wor
   const committed = store.commitLifecycleRevision({
     instanceId: instance.instanceId,
     operationKey: input.operationKey,
-    expectedVersion: instance.version,
+    expectedVersion: instanceVersion,
     workflowVersion: workflowSpec.version,
     compiledInputDigest: compilation.compiledInputDigest,
     binding: nextBinding,

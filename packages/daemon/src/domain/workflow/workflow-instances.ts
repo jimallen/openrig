@@ -116,7 +116,7 @@ export type CommitLifecycleRevisionOutcome =
   | { outcome: "committed"; event: PersistedEvent; instance: StoredWorkflowInstance }
   | { outcome: "concurrent_operation" }
   | { outcome: "not_found" }
-  | { outcome: "version_conflict"; actualVersion: number }
+  | { outcome: "version_conflict"; actualVersion: number | null }
   | { outcome: "spec_identity_collision"; cachedSourcePath: string; cachedSourceHash: string };
 
 export interface WorkflowInstances {

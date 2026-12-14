@@ -429,6 +429,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
     it("a MAPPED failed exit routes to the branch target in the same txn: next qitem created, instance ACTIVE on the target, trail + decision record the branch", async () => {
       const { instanceId, entryQitemId } = await startBranched();
       const before = runtime.instanceStore.getByIdOrThrow(instanceId);
+      if (typeof before.version !== "number") throw new Error("expected a readable version");
       const result = await runtime.project({
         instanceId,
         currentPacketId: mintQitemId(entryQitemId),

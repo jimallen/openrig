@@ -202,6 +202,9 @@ export interface WorkflowSpec {
 
 export type WorkflowInstanceStatus = "active" | "waiting" | "completed" | "failed" | "aborted";
 
+/** A damaged stored version cannot be used as an optimistic concurrency token. */
+export type WorkflowInstanceVersion = number | { kind: "unavailable"; reason: "stored value is not an integer" };
+
 export interface WorkflowInstance {
   instanceId: string;
   workflowName: string;
@@ -236,7 +239,7 @@ export interface WorkflowInstance {
    * zero rows and throws `instance_version_conflict` (whole txn rolls
    * back). Absorbed waiting-replays bump NOTHING (zero writes).
    */
-  version: number;
+  version: WorkflowInstanceVersion;
   /**
    * OPR.0.4.6.WF5 FR-4 (migration 051): the recorded redrive count —
    * a first-class fact (the Step Functions redriveCount shape), never

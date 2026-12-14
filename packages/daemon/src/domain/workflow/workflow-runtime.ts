@@ -28,6 +28,7 @@ import type { WorkflowRuntimeCommitter } from "./workflow-runtime-committer.js";
 import {
   WorkflowInstanceStore,
   WorkflowInstanceError,
+  requireWorkflowInstanceVersion,
 } from "./workflow-instance-store.js";
 import { resolveExceptionRoute, type ExceptionRoute } from "./workflow-exception-router.js";
 import type { WorkflowHumanDestination } from "./workflow-human-destination.js";
@@ -1095,7 +1096,7 @@ export class WorkflowRuntime {
           identityProvenance: input.identityProvenance ?? null,
           reason: input.reason,
           closedAt,
-          expectedVersion: instance.version,
+          expectedVersion: requireWorkflowInstanceVersion(instance),
           packets,
           event: {
             type: "workflow.failed",
@@ -1249,7 +1250,7 @@ export class WorkflowRuntime {
         instanceId: instance.instanceId,
         actorSession: input.actorSession,
         identityProvenance: input.identityProvenance ?? null,
-        expectedVersion: instance.version,
+        expectedVersion: requireWorkflowInstanceVersion(instance),
         redrivePacket: {
           qitemId: redrivePacketId,
           sourceSession: input.actorSession,
@@ -1415,7 +1416,7 @@ export class WorkflowRuntime {
         instanceId: instance.instanceId,
         actorSession: input.actorSession,
         identityProvenance: input.identityProvenance ?? null,
-        expectedVersion: instance.version,
+        expectedVersion: requireWorkflowInstanceVersion(instance),
         redrivePacket: {
           qitemId: redrivePacketId,
           sourceSession: input.actorSession,
@@ -1611,7 +1612,7 @@ export class WorkflowRuntime {
         actorSession: input.actorSession,
         identityProvenance: input.identityProvenance ?? null,
         toSession: input.toSession,
-        expectedVersion: instance.version,
+        expectedVersion: requireWorkflowInstanceVersion(instance),
         instanceStatus: instance.status,
         closeOldPacket: {
           transitionNote: `workflow route: ${input.actorSession} re-routed step ${selectedStepId ?? "?"} from ${fromSession} to ${input.toSession}${input.reason ? ` — ${input.reason}` : ""}`,

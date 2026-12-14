@@ -268,6 +268,7 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
 
     // Writer A reads the instance state...
     const staleRead = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
+    if (typeof staleRead.version !== "number") throw new Error("expected a readable version");
 
     // ...writer B commits an advance first (waiting park bumps version).
     await runtime.project({

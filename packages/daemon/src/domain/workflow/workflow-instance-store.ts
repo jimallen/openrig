@@ -58,6 +58,12 @@ export class WorkflowInstanceError extends Error {
   }
 }
 
+/** Guard every write that uses the saved version as a concurrency token. */
+export function requireWorkflowInstanceVersion(instance: WorkflowInstance): number {
+  if (typeof instance.version === "number") return instance.version;
+  throw new WorkflowInstanceError("instance_version_conflict", `Workflow instance ${instance.instanceId} has an unreadable stored version; repair it before writing.`, { instanceId: instance.instanceId });
+}
+
 /** The caller's `currentStepId` option as the port's change: absent or "preserve" keeps the step, "clear" empties it, any other text replaces it. */
 function currentStepChange(option: string | undefined): FrontierChange["currentStep"] {
   if (option === undefined || option === "preserve") return "preserve";
@@ -335,8 +341,8 @@ export class WorkflowInstanceStore {
         `workflow instance ${instanceId} advanced concurrently: expected version ${expectedLabel}, actual ${actualLabel} — the losing writer's transaction rolls back whole; re-read and re-project against current state`,
         {
           instanceId,
-          expectedVersion: opts.expectedVersion,
-          actualVersion: current?.version ?? null,
+          expectedVersion: typeof expectedVersion === "number" ? expectedVersion : undefined,
+          actualVersion: typeof actualVersion === "number" ? actualVersion : null,
         },
       );
     }
