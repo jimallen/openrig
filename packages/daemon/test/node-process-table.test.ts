@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DarwinProcessFactsIo } from "../src/adapters/darwin-process-facts.js";
-import { createNodeProcessTable, parseProcEnviron } from "../src/adapters/node-process-table.js";
+import { createNodeProcessTable, parseProcEnviron, readProcEnvironFile } from "../src/adapters/node-process-table.js";
+import { homeResolverOf } from "../src/domain/codex-thread-id.js";
 import { listNativeProcesses, ProcessTableUnavailableError } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, type ProcessTableFormat } from "../src/domain/process-table.js";
@@ -103,7 +104,7 @@ describe("the node ProcessTable", () => {
 
     const linuxTable = createNodeProcessTable({
       platform: "linux",
-      readProcEnviron: (pid) => (pid === 4242 ? raw : null),
+      readProcEnviron: (pid) => Promise.resolve(pid === 4242 ? raw : null),
     });
     expect(await linuxTable.homeOf(4242)).toBe("/home/a b");
     expect(await linuxTable.codexEnvironmentOf(4242)).toEqual({ HOME: "/home/a b", CODEX_HOME: "/home/a b/BAR=2/.codex" });
@@ -119,6 +120,49 @@ describe("the node ProcessTable", () => {
 
     const otherTable = createNodeProcessTable({ platform: "win32" });
     expect(await otherTable.codexEnvironmentOf(4242)).toBeUndefined();
+  });
+
+  it("readProcEnvironFile reads asynchronously (yields to event loop), enforces O_NOFOLLOW, and enforces maxBytes cap", async () => {
+    const settlesWithinMicrotasks = async (pending: Promise<unknown>): Promise<boolean> => {
+      let settled = false;
+      void pending.then(() => { settled = true; }, () => { settled = true; });
+      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+      return settled;
+    };
+
+    const envFile = path.join(scratch, "environ");
+    const payload = Buffer.from("HOME=/home/async user\0CODEX_HOME=/home/async user/.codex\0", "utf8");
+    fs.writeFileSync(envFile, payload);
+
+    // 1. Direct async event-loop yield discriminator (same property as list-processes-async.test.ts F1).
+    const directPending = readProcEnvironFile(envFile);
+    expect(await settlesWithinMicrotasks(directPending)).toBe(false);
+    const directBuf = await directPending;
+    expect(directBuf).not.toBeNull();
+    expect(parseProcEnviron(directBuf!)).toEqual({
+      HOME: "/home/async user",
+      CODEX_HOME: "/home/async user/.codex",
+    });
+
+    // 2. Through homeResolverOf(createNodeProcessTable({ platform: "linux" })): yields back to event loop.
+    const linuxTable = createNodeProcessTable({
+      platform: "linux",
+      readProcEnviron: () => readProcEnvironFile(envFile),
+    });
+    const resolverPending = Promise.resolve(homeResolverOf(linuxTable)(4242));
+    expect(await settlesWithinMicrotasks(resolverPending)).toBe(false);
+    expect(await resolverPending).toBe("/home/async user");
+
+    // 3. O_NOFOLLOW rejects symlinks cleanly (returns null).
+    const linkFile = path.join(scratch, "environ-link");
+    fs.symlinkSync(envFile, linkFile);
+    expect(await readProcEnvironFile(linkFile)).toBeNull();
+
+    // 4. Exact byte cap succeeds; maxBytes + 1 fails closed to null; missing file returns null.
+    expect(await readProcEnvironFile(envFile, payload.length)).toEqual(payload);
+    expect(await readProcEnvironFile(envFile, payload.length - 1)).toBeNull();
+    expect(await readProcEnvironFile(path.join(scratch, "missing-environ"))).toBeNull();
+    expect(await readProcEnvironFile(envFile, -1)).toBeNull();
   });
 
   it("real child process on this host: argv CODEX_HOME=/spoof/argv never overrides real NUL-separated env", async () => {
