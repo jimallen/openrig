@@ -237,7 +237,8 @@ describe("resolveIdentityVerifiedCodexThread / resolveIdentityVerifiedCodexRecor
   it("no live thread passes its own reason through and reads no rollout", async () => {
     const rolloutOf = vi.fn(() => "/rollout.jsonl");
     const out = await resolveIdentityVerifiedCodexRecord(input, { ...deps, readThreadIdByPid: () => undefined }, now, rolloutOf);
-    expect(!out.ok && out.reason).toContain("yielded no thread id");
+    // The reason names the bound pane, as the generation-record route's 409 message always has (it is passed through verbatim).
+    expect(out).toEqual({ ok: false, reason: "live codex process under %7 yielded no thread id from its logs" });
     expect(rolloutOf).not.toHaveBeenCalled();
   });
 

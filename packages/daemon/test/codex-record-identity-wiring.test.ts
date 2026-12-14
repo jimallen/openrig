@@ -28,13 +28,14 @@ import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js
 import { parseSqliteUtcMs } from "../src/domain/sqlite-time.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const THREAD = "019b0000-0000-7000-8000-0000f412wire";
 const MODEL = "gpt-f412-wired";
 const ENV_KEYS = ["OPENRIG_HOME", "OPENRIG_DB", "OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_NO_KERNEL", "CODEX_HOME"] as const;
 
 type EffectiveModelRead = { ok: true; model: string } | { ok: false; reason: string };
-type CodexSeat = { nodeId: NodeId; sessionName: string; runtime: string; generation: string | null };
+interface CodexSeat { nodeId: NodeId; sessionName: string; runtime: string; generation: string | null }
 
 let scratch: string;
 let deps: AppDeps;
@@ -44,7 +45,8 @@ const savedEnv: Map<string, string | undefined> = new Map();
 
 /** Waits until the pane's child, the process named codex, shows in the process table. */
 async function codexChildOf(parent: number): Promise<number> {
-  for (let i = 0; i < 100; i++) {
+  const bound = waitBound(100 * 50);
+  for (let i = 0; i < bound.attempts(100); i++) {
     for (const entry of fs.readdirSync("/proc")) {
       if (!/^\d+$/.test(entry)) continue;
       try {
@@ -55,7 +57,7 @@ async function codexChildOf(parent: number): Promise<number> {
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error(`no codex child under ${String(parent)}`);
+  throw waitTimedOut(`no codex child under ${String(parent)}`, bound);
 }
 
 beforeAll(async () => {
