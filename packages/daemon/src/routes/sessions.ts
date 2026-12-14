@@ -15,10 +15,9 @@ import {
 } from "../domain/node-inventory.js";
 import { convergeOp } from "../domain/topology/topology-converge.js";
 import { launchStatusIsRunning } from "../domain/launch-status.js";
-import { resolveLiveCodexThreadId } from "../domain/model-divergence/current-generation-record.js";
+import { resolveIdentityVerifiedCodexThread } from "../domain/model-divergence/current-generation-record.js";
 import { redactedRecordView } from "../domain/generation-record-view.js";
 import { createHash } from "node:crypto";
-import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { resolveNodeReference } from "../domain/node-reference.js";
@@ -619,34 +618,32 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
   let transcriptPath: string | null;
   let sessionId: string | null;
   if (runtime === "codex") {
-    const binding = sessionRecords.bindingOf(context!.nodeId);
-    const identity = checkedGenerationIdentity(seatInventoryOf(c), registry, context!.nodeId);
-    const boundPane = registeredPaneOf(binding);
-    if (!occupant || !binding || !boundPane || binding.tmuxSession !== sessionName
-      || identity?.verdict !== "verified" || identity.sessionName !== sessionName
-      || identity.registeredPane !== boundPane
-      || !(Date.parse(identity.observedAt.text) >= parseSqliteUtcMs(occupant.bootAt.text))) {
-      return c.json({ error: "record_identity_unverified", message: `No verified current occupant/pane binding for '${sessionName}'.` }, 409);
-    }
+    // 43k2.59 F412: the record-identity rule is the domain's (resolveIdentityVerifiedCodexThread); this route translates its inputs and
+    // says each refusal as a 409.
+    const nodeId = context!.nodeId;
+    const binding = sessionRecords.bindingOf(nodeId);
+    const identity = checkedGenerationIdentity(seatInventoryOf(c), registry, nodeId);
+    const getPanePid = async (pane: string): Promise<number | null> => (await tmuxAdapter?.getPanePid?.(pane)) ?? null;
     try {
-      const pid = await tmuxAdapter?.getPanePid?.(boundPane);
-      if (!pid || pid !== identity.observedPid) {
-        return c.json({ error: "record_identity_unverified", message: `The bound pane for '${sessionName}' no longer matches its verified occupant.` }, 409);
-      }
-      const live = await resolveLiveCodexThreadId(boundPane, {
-        getPanePid: () => Promise.resolve(pid),
+      const thread = await resolveIdentityVerifiedCodexThread({
+        sessionName: mintSessionName(sessionName),
+        generation: occupant?.generationUuid ?? null,
+        occupantBootAt: occupant?.bootAt.text ?? null,
+        binding: binding ? { tmuxSession: binding.tmuxSession, tmuxPane: registeredPaneOf(binding) } : null,
+        identity: identity ? { verdict: identity.verdict, sessionName: identity.sessionName, observedAt: identity.observedAt.text,
+          evidence: { registeredPane: identity.registeredPane, observedPid: identity.observedPid } } : null,
+      }, {
+        getPanePid,
         listProcesses: () => c.get("generationCensus").list(),
         readThreadIdByPid: (nativePid, startedAt) => startedAt
           ? c.get("generationThreadIds").resolve(nativePid, startedAt) : undefined,
+      }, {
+        generation: () => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
+        pane: () => registeredPaneOf(sessionRecords.bindingOf(nodeId)),
       });
-      if (!live.ok) return c.json({ error: "record_identity_unverified", message: live.reason }, 409);
-      sessionId = live.id;
+      if (!thread.ok) return c.json({ error: "record_identity_unverified", message: thread.reason }, 409);
+      sessionId = thread.id;
       transcriptPath = store.readCodexTranscriptPath(sessionId);
-      if (sessionRecords.currentTenureOf(context!.nodeId)?.generationUuid !== occupant.generationUuid
-        || registeredPaneOf(sessionRecords.bindingOf(context!.nodeId)) !== boundPane
-        || await tmuxAdapter.getPanePid?.(boundPane) !== pid) {
-        return c.json({ error: "record_identity_unverified", message: `The occupant binding changed while resolving '${sessionName}'.` }, 409);
-      }
     } catch (err) {
       return c.json({ error: "record_identity_unverified", message: `Cannot resolve '${sessionName}': ${(err as Error).message}` }, 409);
     }

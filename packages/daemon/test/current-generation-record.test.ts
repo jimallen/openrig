@@ -8,8 +8,10 @@ import { join } from "node:path";
 import {
   paneClaudeSessionIdArgument,
   resolveIdentityVerifiedClaudeRecord,
-  resolveLiveCodexRecord,
+  resolveIdentityVerifiedCodexRecord,
+  resolveIdentityVerifiedCodexThread,
   resolveLiveCodexThreadId,
+  type CodexOccupantRecordInput,
   type ProcessRow,
 } from "../src/domain/model-divergence/current-generation-record.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -176,24 +178,79 @@ describe("resolveLiveCodexThreadId", () => {
   });
 });
 
-describe("resolveLiveCodexRecord (workspaces-43k2.59 F412)", () => {
+describe("resolveIdentityVerifiedCodexThread / resolveIdentityVerifiedCodexRecord (workspaces-43k2.59 F412)", () => {
   const seat = mintSessionName("cx@r");
-  it("answers the live thread's rollout, read for that thread and seat", async () => {
+  const UNVERIFIED = "No verified current occupant/pane binding for 'cx@r'.";
+  const PID_DRIFT = "The bound pane for 'cx@r' no longer matches its verified occupant.";
+  const CHANGED = "The occupant binding changed while resolving 'cx@r'.";
+  // boot_at is a zone-less SQLite UTC stamp; the identity is observed a minute after it.
+  const input: CodexOccupantRecordInput = {
+    sessionName: seat,
+    generation: "gen-1",
+    occupantBootAt: "2026-12-14 03:00:00",
+    binding: { tmuxSession: seat, tmuxPane: "%7" },
+    identity: { verdict: "verified", sessionName: "cx@r", observedAt: "2026-12-14T03:01:00.000Z", evidence: { registeredPane: "%7", observedPid: 10 } },
+  };
+  const now = { generation: () => "gen-1", pane: () => "%7" };
+
+  it("answers the live thread of a verified occupant on its canonical pane, and its rollout read for that thread and seat", async () => {
+    expect(await resolveIdentityVerifiedCodexThread(input, deps, now)).toEqual({ ok: true, id: "thread-live-123" });
     const rolloutOf = vi.fn(() => "/rollout.jsonl");
-    expect(await resolveLiveCodexRecord(seat, deps, rolloutOf)).toEqual({ ok: true, id: "thread-live-123", path: "/rollout.jsonl" });
+    expect(await resolveIdentityVerifiedCodexRecord(input, deps, now, rolloutOf)).toEqual({ ok: true, id: "thread-live-123", path: "/rollout.jsonl" });
     expect(rolloutOf).toHaveBeenCalledWith("thread-live-123", seat);
   });
 
-  it("a live thread with no readable rollout is a NAMED no-answer", async () => {
-    const out = await resolveLiveCodexRecord(seat, deps, () => null);
-    expect(out).toEqual({ ok: false, reason: "live thread thread-l… has no readable rollout" });
+  it.each([
+    ["no current occupant generation", { generation: null }],
+    ["an unknown occupant boot time", { occupantBootAt: null }],
+    ["no binding", { binding: null }],
+    ["a binding with no pane", { binding: { tmuxSession: seat, tmuxPane: null } }],
+    ["a binding for another session", { binding: { tmuxSession: mintSessionName("other@r"), tmuxPane: "%7" } }],
+    ["no identity", { identity: null }],
+    ["an identity that is not verified", { identity: { ...input.identity!, verdict: "mismatch" } }],
+    ["an identity for another session", { identity: { ...input.identity!, sessionName: "other@r" } }],
+    ["an identity for another pane", { identity: { ...input.identity!, evidence: { registeredPane: "%8", observedPid: 10 } } }],
+    ["an identity observed before the occupant booted", { identity: { ...input.identity!, observedAt: "2026-12-14T02:59:00.000Z" } }],
+    ["an identity with an unreadable observation time", { identity: { ...input.identity!, observedAt: "not a time" } }],
+  ] as const)("refuses %s, and never reads the pane", async (_label, change) => {
+    const getPanePid = vi.fn(() => Promise.resolve(10));
+    expect(await resolveIdentityVerifiedCodexThread({ ...input, ...change }, { ...deps, getPanePid }, now)).toEqual({ ok: false, reason: UNVERIFIED });
+    expect(getPanePid).not.toHaveBeenCalled();
+  });
+
+  it("an identity observed exactly at boot is accepted (the bound is inclusive)", async () => {
+    const atBoot = { ...input, identity: { ...input.identity!, observedAt: "2026-12-14T03:00:00.000Z" } };
+    expect(await resolveIdentityVerifiedCodexThread(atBoot, deps, now)).toEqual({ ok: true, id: "thread-live-123" });
+  });
+
+  it("refuses a pane with no live pid, or one whose pid is not the identity's", async () => {
+    expect(await resolveIdentityVerifiedCodexThread(input, { ...deps, getPanePid: () => Promise.resolve(null) }, now)).toEqual({ ok: false, reason: PID_DRIFT });
+    expect(await resolveIdentityVerifiedCodexThread(input, { ...deps, getPanePid: () => Promise.resolve(11) }, now)).toEqual({ ok: false, reason: PID_DRIFT });
+  });
+
+  it("joins the live thread through the canonical pane, never the session name", async () => {
+    const getPanePid = vi.fn(() => Promise.resolve(10));
+    await resolveIdentityVerifiedCodexThread(input, { ...deps, getPanePid }, now);
+    expect(getPanePid.mock.calls.map((call: unknown[]) => call[0])).toEqual(["%7", "%7"]);
   });
 
   it("no live thread passes its own reason through and reads no rollout", async () => {
     const rolloutOf = vi.fn(() => "/rollout.jsonl");
-    const out = await resolveLiveCodexRecord(seat, { ...deps, readThreadIdByPid: () => undefined }, rolloutOf);
+    const out = await resolveIdentityVerifiedCodexRecord(input, { ...deps, readThreadIdByPid: () => undefined }, now, rolloutOf);
     expect(!out.ok && out.reason).toContain("yielded no thread id");
     expect(rolloutOf).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the occupant, the binding or the pane pid changed while resolving", async () => {
+    expect(await resolveIdentityVerifiedCodexThread(input, deps, { ...now, generation: () => "gen-2" })).toEqual({ ok: false, reason: CHANGED });
+    expect(await resolveIdentityVerifiedCodexThread(input, deps, { ...now, pane: () => "%9" })).toEqual({ ok: false, reason: CHANGED });
+    let calls = 0;
+    const drifting = () => Promise.resolve(++calls === 1 ? 10 : 12);
+    expect(await resolveIdentityVerifiedCodexThread(input, { ...deps, getPanePid: drifting }, now)).toEqual({ ok: false, reason: CHANGED });
+  });
+
+  it("a verified thread with no readable rollout is a NAMED no-answer", async () => {
+    expect(await resolveIdentityVerifiedCodexRecord(input, deps, now, () => null)).toEqual({ ok: false, reason: "live thread thread-l… has no readable rollout" });
   });
 });
 

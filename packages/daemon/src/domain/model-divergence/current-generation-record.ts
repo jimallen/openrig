@@ -240,15 +240,60 @@ export type CodexRecordSelection =
   | { ok: true; id: string; path: string }
   | { ok: false; reason: string };
 
-/** The live Codex occupant's record: the thread its own pid's logs join to (resolveLiveCodexThreadId), and that thread's rollout. A live
- *  thread with no readable rollout is no answer. workspaces-43k2.59 F412: the composition root used to hold this rule itself. */
-export async function resolveLiveCodexRecord(
-  sessionName: SessionName,
+/** The seat's current occupant and the identity evidence for it: the same facts the Claude resolver joins, without a sidecar (Codex has
+ *  none; its record is joined through the live process instead). */
+export type CodexOccupantRecordInput = Omit<ClaudeOccupantRecordInput, "sidecar">;
+
+/** The occupant as it stands now, re-read once the thread is resolved: an occupant or a binding that changed meanwhile is no answer. */
+export interface CodexOccupantNow {
+  generation(): string | null;
+  pane(): string | null;
+}
+
+/**
+ * The thread of a Codex seat's CURRENT occupant (workspaces-43k2.59 F412): only after the occupant is joined to its canonical pane
+ * binding, that pane holds a verified identity for this seat observed after the occupant booted, and the pane's pid is still the one
+ * the identity observed. The thread is then the one the pane's live codex process logs (resolveLiveCodexThreadId), and the occupant
+ * and binding are re-read: if either changed while resolving, there is no answer. The generation-record route and the
+ * model-divergence monitor both read a Codex record through this rule; each says the refusal in its own way.
+ */
+export async function resolveIdentityVerifiedCodexThread(
+  input: CodexOccupantRecordInput,
   deps: CurrentGenerationDeps,
+  now: CodexOccupantNow,
+): Promise<CurrentRecordResolution> {
+  const name = input.sessionName;
+  const bootAtMs = input.occupantBootAt ? parseSqliteUtcMs(input.occupantBootAt) : Number.NaN;
+  const { binding, identity } = input;
+  const pane = binding?.tmuxPane ?? null;
+  if (!input.generation || !binding || !pane || binding.tmuxSession !== name
+    || identity?.verdict !== "verified" || identity.sessionName !== name
+    || identity.evidence.registeredPane !== pane
+    || !(Date.parse(identity.observedAt) >= bootAtMs)) {
+    return { ok: false, reason: `No verified current occupant/pane binding for '${name}'.` };
+  }
+  const pid = await deps.getPanePid(pane);
+  if (!pid || pid !== identity.evidence.observedPid) {
+    return { ok: false, reason: `The bound pane for '${name}' no longer matches its verified occupant.` };
+  }
+  const live = await resolveLiveCodexThreadId(pane, { ...deps, getPanePid: () => Promise.resolve(pid) });
+  if (!live.ok) return live;
+  if (now.generation() !== input.generation || now.pane() !== pane || await deps.getPanePid(pane) !== pid) {
+    return { ok: false, reason: `The occupant binding changed while resolving '${name}'.` };
+  }
+  return live;
+}
+
+/** The current Codex occupant's record: its identity-verified thread (resolveIdentityVerifiedCodexThread) and that thread's rollout.
+ *  A thread with no readable rollout is no answer. */
+export async function resolveIdentityVerifiedCodexRecord(
+  input: CodexOccupantRecordInput,
+  deps: CurrentGenerationDeps,
+  now: CodexOccupantNow,
   rolloutOf: (threadId: string, sessionName: SessionName) => string | null,
 ): Promise<CodexRecordSelection> {
-  const live = await resolveLiveCodexThreadId(sessionName, deps);
-  if (!live.ok) return live;
-  const path = rolloutOf(live.id, sessionName);
-  return path ? { ok: true, id: live.id, path } : { ok: false, reason: `live thread ${live.id.slice(0, 8)}… has no readable rollout` };
+  const thread = await resolveIdentityVerifiedCodexThread(input, deps, now);
+  if (!thread.ok) return thread;
+  const path = rolloutOf(thread.id, input.sessionName);
+  return path ? { ok: true, id: thread.id, path } : { ok: false, reason: `live thread ${thread.id.slice(0, 8)}… has no readable rollout` };
 }
