@@ -45,7 +45,7 @@ function everyFile(dir: string): string[] {
 }
 
 /** Files that hold no code the census could read. */
-const NON_CODE = /\.(md|ya?ml|json|txt|base64|css)$|(^|[/.])(LICENSE|VENDORED)$/; // a license or vendoring note, also as <name>.LICENSE
+const NON_CODE = /\.(md|ya?ml|jsonl?|txt|base64|css)$|(^|[/.])(LICENSE|VENDORED)$/; // a license or vendoring note, also as <name>.LICENSE
 /** Code in another language, read by hand (verify-sec, part 2 #3): none deletes recursively. */
 const OTHER_LANGUAGE: Record<string, string> = {
   "daemon/test/fixtures/__init__.py": "package marker; deletes nothing",
