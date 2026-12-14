@@ -105,6 +105,13 @@ const fileOps: TmuxFileOps = {
 };
 
 describe("#188 snapshot refresh probe cleanup", () => {
+  it("reports a missing target for each target-dependent fake tmux command", async () => {
+    const tmux = new FakeTmux();
+    for (const command of ["tmux list-panes", "tmux if-shell -F", "tmux kill-session"]) {
+      await expect(tmux.exec(command)).rejects.toThrow("can't find session: undefined");
+    }
+  });
+
   let db: Database.Database;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
