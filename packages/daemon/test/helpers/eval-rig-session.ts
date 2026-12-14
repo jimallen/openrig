@@ -77,8 +77,7 @@ function defaultExec(rigBin: string): RigExec {
   return (args: string[]) =>
     new Promise((resolvePromise, reject) => {
       execFile(rigBin, args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-        const [command] = args;
-        if (err) reject(new Error(`${rigBin} ${command ?? "undefined"} failed: ${err.message}${stderr ? ` — ${stderr.slice(0, 400)}` : ""}`));
+        if (err) reject(new Error(`${rigBin} ${args.slice(0, 1).join("")} failed: ${err.message}${stderr ? ` — ${stderr.slice(0, 400)}` : ""}`));
         else resolvePromise(stdout);
       });
     });
