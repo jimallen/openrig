@@ -1331,6 +1331,49 @@ describe("Bundle API routes", () => {
     expect(body.resolutions.length).toBeGreaterThanOrEqual(2);
   });
 
+  it.each(["/api/up", "/api/bootstrap/plan"])("legacy bundle plan through %s retains the local bootstrap policy", async (route) => {
+    const bundlePath = await writeBundleArchive(tmpDir, "legacy-local", null);
+    Object.assign(setup.upRouter, { fs: {
+      exists: fs.existsSync, readFile: (file: string) => fs.readFileSync(file, "utf8"),
+      readHead: (file: string, bytes: number) => fs.readFileSync(file).subarray(0, bytes),
+    } });
+    const rig = setup.rigRepo.createRig("test-rig");
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code" });
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev@test-rig"));
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
+    const contextOf = vi.spyOn(setup.bootstrapOrchestrator.bundleInstallFacts, "contextOf");
+    const res = await app.request(route, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: bundlePath, sourceKind: "rig_bundle", plan: true }),
+    });
+    const body = await jsonBody(res);
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.status).toBe("planned");
+    expect(contextOf).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("legacy bundle plan with running namesake force=%s keeps the documented early check", async (force) => {
+    const bundlePath = await writeBundleArchive(tmpDir, "legacy-force", null);
+    const rig = setup.rigRepo.createRig("test-rig");
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code" });
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev@test-rig"));
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
+    const contextOf = vi.spyOn(setup.bootstrapOrchestrator.bundleInstallFacts, "contextOf");
+    const res = await app.request("/api/bundles/install", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bundlePath, plan: true, force }),
+    });
+    const body = await jsonBody(res);
+    expect(res.status).toBe(force ? 200 : 400);
+    if (force) {
+      expect(body.status).toBe("planned");
+      expect(contextOf).not.toHaveBeenCalled();
+    } else {
+      expect(body.error).toBe("Bundle install conflict check failed");
+      expect(contextOf).toHaveBeenCalledOnce();
+      expect(body.conflicts).toEqual([expect.objectContaining({ kind: "rig_name_collision", bundleRigName: "test-rig" })]);
+    }
+  });
+
   it("POST /api/bundles/install with force=true bypasses the conflict check on a name collision", async () => {
     const { specPath } = seedPackage();
     const bundlePath = path.join(tmpDir, "conflict-force.rigbundle");

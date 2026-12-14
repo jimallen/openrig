@@ -48,6 +48,7 @@ bootstrapRoutes.post("/plan", async (c) => {
   try {
     const result = await bootstrapOrchestrator.bootstrap({
       mode: "plan",
+      bundleInstallPolicy: "local_bootstrap",
       sourceRef,
       cwdOverride,
       skipVersionCheck: body["skipVersionCheck"] === true,
@@ -91,6 +92,7 @@ bootstrapRoutes.post("/apply", async (c) => {
     try {
       result = await bootstrapOrchestrator.bootstrap({
         mode: "apply",
+        bundleInstallPolicy: "local_bootstrap",
         sourceRef,
         sourceKind,
         cwdOverride,

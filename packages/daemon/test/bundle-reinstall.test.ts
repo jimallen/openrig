@@ -247,6 +247,37 @@ describe("bundle reinstall through both public routes", () => {
     expect(createSessionSpy).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["/api/bundles/install", true, 400], ["/api/up", true, 200],
+    ["/api/bundles/install", false, 400], ["/api/up", false, 409],
+  ] as const)("%s plan=%s preserves its running-namesake behavior without writing", async (route, plan, status) => {
+    const running = seed("workshop", true);
+    const result = await install(route, await bundle("workshop"), undefined, plan);
+    expect(result.status).toBe(status);
+    if (route === "/api/bundles/install") expect(result.body.error).toBe("Bundle install conflict check failed");
+    else if (plan) expect(result.body.status).toBe("planned");
+    else expect(result.body.code).toBe("rig_name_running");
+    expect(result.body.bundleInstall.existing).toContainEqual(expect.objectContaining({ rigId: running.id, state: "running" }));
+    expect(fs.existsSync(result.target)).toBe(false);
+    expect(createSessionSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("bundle install with force plan=%s keeps the v2 pre-write guard", async (plan) => {
+    seed("workshop", true);
+    const archive = await bundle("workshop");
+    const target = path.join(root, "target");
+    const response = await setup.app.request("/api/bundles/install", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bundlePath: archive, targetRoot: target, plan, force: true }),
+    });
+    const body = await response.json() as InstallResponseBody;
+    expect(response.status).toBe(plan ? 200 : 409);
+    if (plan) expect(body.status).toBe("planned");
+    else expect(body.code).toBe("rig_name_running");
+    expect(fs.existsSync(target)).toBe(false);
+    expect(createSessionSpy).not.toHaveBeenCalled();
+  });
+
   it("a8va: the bootstrap path takes the installed teams from the BundleInstallFacts port, not the database", async () => {
     // No rig is stored under this name: only the port reports the running team, so a reader of the database finds none.
     const portRig = { rigId: "rig-from-port", name: "workshop", state: "running" as const, source: "port-source", version: null };

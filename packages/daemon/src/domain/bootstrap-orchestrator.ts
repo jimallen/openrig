@@ -1,7 +1,7 @@
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
-import { type BundleInstallFacts, type PackageInstallService, type FsOps, resolvePackage, type ResolveResult, type LegacyBundleSourceResolver as BundleSourceResolver, type BundleResolvedSource, type PodBundleSourceResolver, type BundleIo, normalizeCompatibilityBlock, parsePodBundleManifest, checkBundleCompatibility, type CompatibilityFailure, routingFailureWarnings, bundleRoutingFailed, type BundleContentRouting, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/ports.js";
+import { type BundleInstallFacts, type PackageInstallService, type FsOps, resolvePackage, type ResolveResult, type LegacyBundleSourceResolver as BundleSourceResolver, type BundleResolvedSource, type PodBundleSourceResolver, type BundleIo, normalizeCompatibilityBlock, parsePodBundleManifest, checkBundleCompatibility, type CompatibilityFailure, routingFailureWarnings, bundleRoutingFailed, type BundleContentRouting, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext, type BundleInstallPolicy, type BundleConflict, earlyBundleConflict, needsEarlyBundleConflictCheck, refuseRunningPodBundleBeforeWrite } from "./bundle/ports.js";
 import type { RigRepository } from "./rig-repository.js";
-import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff, type RunningNameFacts } from "./running-name-guard.js";
+import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff, type RunningNameFacts, type LifecycleHeld } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
 import { applyProjectRig, prepareProjectRigWorkspaces, PROJECT_RIG_WORKSPACES, flatSpecProjectRigError, type ProjectRigFiles } from "./project-rig.js";
@@ -59,6 +59,8 @@ export interface BootstrapOptions {
   skipVersionCheck?: boolean;
   /** The calling CLI's version, when the client sends it; absent, the bundle's minimum CLI version is not judged. */
   cliVersion?: string | undefined;
+  /** The entry path determines which bundle checks precede bootstrap. */
+  bundleInstallPolicy?: BundleInstallPolicy;
   /** HarnessTax 3B.1 (U7): declared configuration choice (`--preset`/`--seat`/`--runtime`) applied in memory
    *  against `<specDir>/configurations.yaml` so `specDir`, `spec_source_path`, `cwd`, and `project_rig` stay exact. */
   configuration?: DeclaredConfigurationChoice;
@@ -179,6 +181,22 @@ export class BootstrapOrchestrator {
     this.bundleInstallFacts = deps.bundleInstallFacts;
   }
 
+  /** Evaluate the named entry path's early running-team check before a run is started. */
+  bundleConflictPrecheck(input: {
+    policy: BundleInstallPolicy; force: boolean; rigName: string; offered: BundleInstallContext["offered"];
+    factsAvailable: boolean; lifecycleHeld: () => LifecycleHeld | undefined;
+  }): { error: string; status: "not_attempted"; detail: string; bundleInstall: BundleInstallContext; conflicts: BundleConflict[]; resolutions: string[] } | null {
+    if (!needsEarlyBundleConflictCheck(input.policy, input.force, input.factsAvailable)) return null;
+    const context = this.bundleInstallFacts.contextOf(input.rigName, input.offered, input.lifecycleHeld());
+    const report = earlyBundleConflict(input.rigName, context);
+    if (report === null) return null;
+    return {
+      error: "Bundle install conflict check failed", status: "not_attempted",
+      detail: bundleInstallContextLines(context).slice(0, context.existing.length + 1).join("\n"),
+      bundleInstall: context, conflicts: report.conflicts, resolutions: context.resolutions,
+    };
+  }
+
   /** Route a bundle's declared skills, plugins, workflow specs, context packs and agent images. Never throws. */
   async routeBundleContents(bundlePath: string): Promise<BundleContentRouting> {
     try {
@@ -294,7 +312,7 @@ export class BootstrapOrchestrator {
             let goneRigIds: ReadonlySet<string> = new Set();
             if (context.existing.length > 0) {
               const lines = bundleInstallContextLines(context);
-              if (mode === "apply" && context.existing.some(rig => rig.state === "running")) {
+              if (refuseRunningPodBundleBeforeWrite(opts.bundleInstallPolicy ?? "local_bootstrap", mode, context)) {
                 const message = [...lines, "No bundle files were written and no team was created or launched."].join("\n");
                 stages.push({ stage: "import_rig", status: "failed", detail: { code: "rig_name_running", message } });
                 return { runId: run.id, status: "failed", stages, errors: [message], warnings, bundleInstall: context };

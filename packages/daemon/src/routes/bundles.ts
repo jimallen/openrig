@@ -14,8 +14,6 @@ import { decideBundleCreateRequest, decideBundleCreateSpec, decideLegacyBundleCo
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, normalizePreconditionsBlock } from "../domain/bundle/bundle-types.js";
 import type { BundleProvenance, BundleCompatibility } from "../domain/bundle/bundle-types.js";
-import { detectBundleConflicts } from "../domain/bundle/bundle-conflict-detector.js";
-import { bundleInstallContextLines } from "../domain/bundle/bundle-install-context.js";
 import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { BundleAuditReader, BundleAuditWriter, type BundleAuditRecord } from "../domain/bundle/bundle-audit.js";
@@ -646,40 +644,22 @@ bundleRoutes.post("/install", async (c) => {
     }
   }
 
-  // Item 3 / slice-05 Checkpoint 4.2: install-time conflict check
-  // Runs AFTER the compat check + BEFORE bootstrap delegation. Mismatch
-  // returns a 400 with the 3-part error shape (error + conflicts[] +
-  // resolutions[]). Operator override via --force (request body force=true).
-  // The check fails CLOSED on extraction failure (handled above) and
-  // fail-OPEN on missing rig name in the bundle (no rig name to compare).
-  if (!force && installMeta && rigRepo) {
-    const context = bootstrapOrchestrator.bundleInstallFacts.contextOf(installMeta.rigName ?? "", {
+  const conflict = bootstrapOrchestrator.bundleConflictPrecheck({
+    policy: "bundle_install", force, rigName: installMeta.rigName ?? "", factsAvailable: rigRepo !== undefined && rigRepo !== null,
+    offered: {
       name: typeof installMeta.bundleManifest.name === "string" ? installMeta.bundleManifest.name : (installMeta.rigName ?? ""),
       version: typeof installMeta.bundleManifest.version === "string" ? installMeta.bundleManifest.version : null,
       source: bundlePath,
-    }, lifecycleHeldOf(tmuxAdapter));
-    const runningRigs = context.existing.filter(rig => rig.state === "running");
-    const report = detectBundleConflicts({
-      bundleRigName: installMeta.rigName ?? "",
-      runningRigs,
-    });
-    if (report.hasConflicts) {
-      return c.json({
-        error: "Bundle install conflict check failed",
-        status: "not_attempted",
-        detail: bundleInstallContextLines(context).slice(0, context.existing.length + 1).join("\n"),
-        bundleInstall: context,
-        conflicts: report.conflicts,
-        resolutions: context.resolutions,
-      }, 400);
-    }
-  }
+    },
+    lifecycleHeld: () => lifecycleHeldOf(tmuxAdapter),
+  });
+  if (conflict !== null) return c.json(conflict, 400);
 
   if (plan) {
     // Plan mode: no run lifecycle
     try {
       const result = await bootstrapOrchestrator.bootstrap({
-        mode: "plan", sourceRef: bundlePath, sourceKind: "rig_bundle", cwdOverride, skipVersionCheck, cliVersion: clientCliVersion,
+        mode: "plan", sourceRef: bundlePath, sourceKind: "rig_bundle", bundleInstallPolicy: "bundle_install", cwdOverride, skipVersionCheck, cliVersion: clientCliVersion,
       });
       // The orchestrator settled the run and published its outcome (workspaces-43k2.43).
       if (result.status === "planned") return c.json(result, 200);
@@ -696,7 +676,7 @@ bundleRoutes.post("/install", async (c) => {
 
   try {
     const result = await bootstrapOrchestrator.bootstrap({
-      mode: "apply", sourceRef: bundlePath, sourceKind: "rig_bundle",
+      mode: "apply", sourceRef: bundlePath, sourceKind: "rig_bundle", bundleInstallPolicy: "bundle_install",
       autoApprove, nonInterruptive, targetRoot, cwdOverride, runId: run.id, skipVersionCheck, cliVersion: clientCliVersion,
     });
 

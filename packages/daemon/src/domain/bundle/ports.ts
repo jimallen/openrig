@@ -31,3 +31,7 @@ export type { PackageRepository } from "./package-repository.js";
 export { resolvePackage } from "./package-resolve-helper.js";
 export type { ResolveResult } from "./package-resolve-helper.js";
 export type { FsOps, ResolvedPackage } from "./package-resolver.js";
+
+export { earlyBundleConflict, needsEarlyBundleConflictCheck, refuseRunningPodBundleBeforeWrite } from "./bundle-install-policy.js";
+export type { BundleInstallPolicy } from "./bundle-install-policy.js";
+export type { BundleConflict } from "./bundle-conflict-detector.js";
