@@ -674,6 +674,7 @@ describe("workspaces-dlno.5 F1: a withdrawn rig.yaml skill_sources skill leaves 
       const first = await resumeOnce();
       expect(first.ok, JSON.stringify(first)).toBe(true);
       expect(fs.existsSync(house)).toBe(true);
+      expect(manifestPaths(seat.explicitSkillsManifestPath)).toEqual(["house-doctrine/SKILL.md", "lessons/SKILL.md"]);
       const others = seedOtherWriters(seat.skillsDir);
 
       redeclare(f.rigYamlPath, 'skill_sources:\n  - "../../skills-b"\n');
@@ -682,11 +683,13 @@ describe("workspaces-dlno.5 F1: a withdrawn rig.yaml skill_sources skill leaves 
       expect(fs.existsSync(beta)).toBe(true);
       expect(fs.existsSync(house)).toBe(false);
       expect(fs.existsSync(path.join(seat.skillsDir, "lessons"))).toBe(false);
+      expect(manifestPaths(seat.explicitSkillsManifestPath)).toEqual(["beta/SKILL.md"]);
 
       redeclare(f.rigYamlPath, "");
       const third = await resumeOnce();
       expect(third.ok, JSON.stringify(third)).toBe(true);
       expect(fs.existsSync(path.join(seat.skillsDir, "beta"))).toBe(false);
+      expect(manifestPaths(seat.explicitSkillsManifestPath)).toEqual([]);
       expect(fs.readdirSync(seat.skillsDir).sort()).toEqual(["house-doctrine", "persona-skill"]);
       expect(fs.readFileSync(others.unmanaged, "utf8")).toBe("operator notes\n");
       expect(fs.readFileSync(others.persona, "utf8")).toBe("# Persona skill\n");

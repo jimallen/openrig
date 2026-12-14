@@ -1369,10 +1369,6 @@ function pruneEmptyAgySkillDirs(fsOps: AgyAmbientReadFsOps, seat: AgySeatPaths, 
   }
 }
 
-/** Read-only preflight for Option 3B explicit agy skill projection (workspaces-dlno.5 + workspaces-2j5m).
- *  Validates every declared source root, skill entry, symlink containment (h07j), single hard-link
- *  descriptor check (nlink === 1), file-count / byte / depth caps, and target path without writing; and, for an existing seat,
- *  that the projector's own record is readable and that no file it would now withdraw has become a link (dlno.5 F1). */
 /** dlno.5 F1: an empty declaration on a seat that holds no record has nothing to reconcile. Decided this way only for fs ops
  *  with no lstat, which cannot check links at all; with lstat the full checks run, so a record that is a link (dangling or
  *  not) or sits under one still refuses. A record that exists is never skipped, and nothing is written or deleted here. */
@@ -1384,6 +1380,10 @@ function agyExplicitSkillsHaveNothingToReconcile(
   return sources.length === 0 && !fsOps.lstat && !fsOps.exists(seat.explicitSkillsManifestPath);
 }
 
+/** Read-only preflight for Option 3B explicit agy skill projection (workspaces-dlno.5 + workspaces-2j5m).
+ *  Validates every declared source root, skill entry, symlink containment (h07j), single hard-link
+ *  descriptor check (nlink === 1), file-count / byte / depth caps, and target path without writing; and, for an existing seat,
+ *  that the projector's own record is readable and that no file it would now withdraw has become a link (dlno.5 F1). */
 export function preflightAgyExplicitSkills(
   fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir" | "guardedRead" | "readFile" | "exists">,
   stateRoot: string,
