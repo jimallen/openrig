@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import type { GraphId } from "@openrig/daemon/edg";
 import { EdgFileStore } from "../src/adapters/edg-file-store.js";
@@ -457,5 +458,111 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
     const errJson = JSON.parse(out) as { ok: boolean; error: { code: string } };
     expect(errJson.ok).toBe(false);
     expect(typeof errJson.error.code).toBe("string");
+  });
+
+  it("exercises the real readBoundedStdin stream limit: >1 MiB exits 3 with nothing written, just under 1 MiB succeeds", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-u4-real-stdin-"));
+    const originalStdin = Object.getOwnPropertyDescriptor(process, "stdin");
+    expect(originalStdin).toBeDefined();
+
+    const makeSizedValidYaml = (targetBytes: number, graphId: string): Buffer => {
+      const header = [
+        "version: 1",
+        `graph_id: ${graphId}`,
+        "nodes:",
+        "  - id: step1",
+        "    kind: exec",
+        `    argv: [${JSON.stringify(process.execPath)}, "-e", "process.exit(0)"]`,
+        "# ",
+      ].join("\n");
+      const headerBytes = Buffer.byteLength(header, "utf8");
+      const padLen = targetBytes - headerBytes - 1;
+      expect(padLen).toBeGreaterThan(0);
+      const buf = Buffer.from(`${header}${"x".repeat(padLen)}\n`, "utf8");
+      expect(buf.length).toBe(targetBytes);
+      return buf;
+    };
+
+    const runWithRealStdin = async (
+      args: readonly string[],
+      opts: { openRigHome: string; cwd: string },
+      payload: Buffer,
+    ): Promise<{ res: RunCapture; stream: PassThrough; bytesFed: number }> => {
+      const stream = new PassThrough({ autoDestroy: false });
+      Object.defineProperty(process, "stdin", {
+        value: stream,
+        configurable: true,
+        enumerable: true,
+      });
+      try {
+        const chunkSize = 64 * 1024;
+        let offset = 0;
+        const pump = (): void => {
+          if (stream.destroyed) return;
+          if (offset >= payload.length) {
+            stream.end();
+            return;
+          }
+          const end = Math.min(offset + chunkSize, payload.length);
+          stream.write(payload.subarray(offset, end));
+          offset = end;
+          setImmediate(pump);
+        };
+        setImmediate(pump);
+        const res = await runGraphCli(args, { openRigHome: opts.openRigHome, cwd: opts.cwd });
+        return { res, stream, bytesFed: offset };
+      } finally {
+        Object.defineProperty(process, "stdin", originalStdin!);
+      }
+    };
+
+    try {
+      const overHome = join(dir, "home-over");
+      const underHome = join(dir, "home-under");
+      const work = join(dir, "work");
+      mkdirSync(work, { recursive: true });
+
+      // Over 1 MiB (valid YAML padded beyond GRAPH_INPUT_MAX_BYTES with trailing chunks):
+      // readBoundedStdin must abort mid-stream before EOF, destroy stdin, exit 3, and write nothing.
+      const overPayload = makeSizedValidYaml(GRAPH_INPUT_MAX_BYTES + 128 * 1024, "stdin-over-cap");
+      const { res: overRes, stream: overStream, bytesFed: overBytesFed } = await runWithRealStdin(
+        ["run", "--stdin", "--json"],
+        { openRigHome: overHome, cwd: work },
+        overPayload,
+      );
+      expect(overRes.exitCode, overRes.stderr).toBe(3);
+      const overParsed = JSON.parse(overRes.stdout) as { ok: boolean; code: string; message: string };
+      expect(overParsed.ok).toBe(false);
+      expect(overParsed.code).toBe("invalid_input");
+      expect(overParsed.message).toContain(`exceeds ${String(GRAPH_INPUT_MAX_BYTES)} byte limit`);
+      expect(overStream.destroyed).toBe(true);
+      expect(overStream.readableEnded).toBe(false);
+      expect(overBytesFed).toBeLessThan(overPayload.length);
+      expect(existsSync(join(overHome, "graphs"))).toBe(false);
+      expect(overStream.listenerCount("data")).toBe(0);
+      expect(overStream.listenerCount("end")).toBe(0);
+      expect(overStream.listenerCount("error")).toBe(0);
+
+      // Just under 1 MiB (valid YAML padded to GRAPH_INPUT_MAX_BYTES - 1): succeeds and runs cleanly.
+      const underPayload = makeSizedValidYaml(GRAPH_INPUT_MAX_BYTES - 1, "stdin-under-cap");
+      const { res: underRes, stream: underStream, bytesFed: underBytesFed } = await runWithRealStdin(
+        ["run", "--stdin", "--json"],
+        { openRigHome: underHome, cwd: work },
+        underPayload,
+      );
+      expect(underRes.exitCode, underRes.stderr).toBe(0);
+      const underParsed = JSON.parse(underRes.stdout) as { ok: boolean; status: string; graphId: string };
+      expect(underParsed.ok).toBe(true);
+      expect(underParsed.status).toBe("complete");
+      expect(underParsed.graphId).toBe("stdin-under-cap");
+      expect(underBytesFed).toBe(underPayload.length);
+      expect(underStream.readableEnded).toBe(true);
+      expect(existsSync(join(underHome, "graphs", "stdin-under-cap", "run.json"))).toBe(true);
+      expect(underStream.listenerCount("data")).toBe(0);
+      expect(underStream.listenerCount("end")).toBe(0);
+      expect(underStream.listenerCount("error")).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
