@@ -203,6 +203,11 @@ describe("the hops", () => {
     store.claimAttempts([store.headOf(SEAT)!], 0);
   });
 
+  it("reports and records an absent terminal in the fixture client", async () => {
+    await expect(client.call("terminal.read")).rejects.toThrow("no such terminal: undefined");
+    expect(terminalsRead).toEqual(["terminal.read:undefined"]);
+  });
+
   describe("the marker", () => {
     it("refuses to construct fixture markers when the stored nonce is missing", () => {
       db.prepare("UPDATE outbox_entries SET native_nonce = NULL WHERE outbox_id = ?").run(ID);
