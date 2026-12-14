@@ -11,7 +11,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { agySeatPaths } from "../src/adapters/agy-protocol.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
-import { resolveRigSkillSourceDirs } from "../src/domain/rig-skill-sources.js";
+import { isRigSkillSourcesError, resolveRigSkillSourceDirs, rigSkillSourcesErrors } from "../src/domain/rig-skill-sources.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -239,6 +239,19 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
     if (!absInside.ok) expect(absInside.error).toMatch(/absolute/i);
   });
 
+  it("N1: every error rigSkillSourcesErrors produces is recognised as a skill_sources error, and no other schema error is", () => {
+    const bad: unknown[] = ["x", Array.from({ length: 1000 }, () => "a"), [1], [""], [" a"], ["a\u0001"], ["a".repeat(5000)], ["/abs"], ["a", "a"], ["../x/../y"]];
+    const produced = bad.flatMap((raw) => rigSkillSourcesErrors(raw));
+    expect(produced.length).toBeGreaterThan(0);
+    expect(produced.filter((e) => !isRigSkillSourcesError(e))).toEqual([]);
+    const other = RigSpecSchema.validate({ version: "0.2", name: "r", pods: "nope" });
+    expect(other.valid).toBe(false);
+    if (!other.valid) {
+      expect(other.errors.length).toBeGreaterThan(0);
+      expect(other.errors.filter((e) => isRigSkillSourcesError(e))).toEqual([]);
+    }
+  });
+
   it("F1a end-to-end: rig.yaml declaring an absolute skill_sources path (e.g. ambient ~/.gemini/config/skills) is refused in preflight and launch and never copied", async () => {
     const f = buildReleaseFixture();
     try {
@@ -271,6 +284,8 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
         { name: f.sessionName },
       );
       expect(preflight.ok).toBe(false);
+      // N1: refused because the schema's own skill_sources error was read, not degraded to a warning with env sources.
+      if (!preflight.ok) expect(preflight.error).toMatch(/Refused: .*skill_sources\[0\]: .*absolute/);
 
       const launched = await adapter.launchHarness(
         {

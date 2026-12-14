@@ -1123,7 +1123,7 @@ function collectValidatedAgySkillFiles(
         continue;
       }
 
-      const visitedRealDirs = new Set<string>([skillRealDir]);
+      const visitedRealDirs: Set<string> = new Set([skillRealDir]);
       const walk = (nominalDir: string, relPrefix: string, depth: number): void => {
         for (const entry of [...fsOps.readdir!(nominalDir)].sort()) {
           if (!isSafeAgySkillName(entry)) {
@@ -1229,7 +1229,7 @@ export function projectAgyExplicitSkills(
   const validatedFiles = collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources, limits);
   if (validatedFiles.length === 0) return { projected: [] };
   const guardedRead = fsOps.guardedRead!;
-  const verifiedWrites: Array<{ skillName: string; targetPath: string; bytes: Uint8Array }> = [];
+  const verifiedWrites: { skillName: string; targetPath: string; bytes: Uint8Array }[] = [];
   let copiedBytes = 0;
   for (const item of validatedFiles) {
     const bytes = readAgySkillFileOnFd(guardedRead, item, limits, copiedBytes);
@@ -1240,7 +1240,7 @@ export function projectAgyExplicitSkills(
       bytes,
     });
   }
-  const projectedSkills = new Set<string>();
+  const projectedSkills: Set<string> = new Set();
   for (const entry of verifiedWrites) {
     writeConfinedBytes(fsOps, stateRoot, entry.targetPath, entry.bytes, 0o600);
     projectedSkills.add(entry.skillName);

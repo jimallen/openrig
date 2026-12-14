@@ -128,7 +128,9 @@ export type TrustedSeatSpecRead =
   | { ok: true; specPath: string; specSha256: string; operator: boolean; raw: Record<string, unknown>; spec: RigSpec; matchedHost: string | null; pod?: RigSpecPod; member?: RigSpecPodMember;
       /** True when `member` is the base member of a surge seat (`<member><N>`, see surge-seat.ts), not the seat's own declaration. */
       surge?: boolean }
-  | { ok: false; kind: TrustedSeatSpecFailureKind; message: string };
+  | { ok: false; kind: TrustedSeatSpecFailureKind; message: string;
+      /** The schema's own errors, present only when the spec was read and failed `RigSpecSchema.validate`. */
+      validationErrors?: readonly string[] };
 
 /**
  * The one trusted read of a rig spec file on behalf of a seat (OF-283 shares it between `set-mcp` and `apply-spec`): the
@@ -176,9 +178,9 @@ export function readTrustedSeatSpec(input: {
   if (!specSource) {
     return { ok: false, kind: "unrecorded", message: "This rig has no recorded spec source (it was launched before OpenRig recorded one, or from text). Name the reviewed spec file with --spec <file>, or relaunch the rig from its spec file." };
   }
-  const unavailable = (detail: string): TrustedSeatSpecRead => operator
-    ? { ok: false, kind: "file_unavailable", message: `The spec file ${specSource} cannot be used for ${input.purpose}: ${detail}` }
-    : { ok: false, kind: "unavailable", message: `This rig's spec source ${specSource} cannot be read for ${input.purpose}: ${detail}` };
+  const unavailable = (detail: string, validationErrors?: readonly string[]): TrustedSeatSpecRead => operator
+    ? { ok: false, kind: "file_unavailable", message: `The spec file ${specSource} cannot be used for ${input.purpose}: ${detail}`, ...(validationErrors ? { validationErrors } : {}) }
+    : { ok: false, kind: "unavailable", message: `This rig's spec source ${specSource} cannot be read for ${input.purpose}: ${detail}`, ...(validationErrors ? { validationErrors } : {}) };
   if (!nodePath.isAbsolute(specSource)) return unavailable("it is not an absolute path.");
   // The operator-named file decides what runs, and a seat chooses the path it sends, so it must lie under a
   // trusted spec root (Jim, 2026-10-20, "Allow-list": re-check F1, R1, R2), compared by identity, with one link,
@@ -233,7 +235,7 @@ export function readTrustedSeatSpec(input: {
   let raw: unknown;
   try { raw = RigSpecCodec.parse(yaml); } catch (err) { return unavailable(`it no longer parses (${(err as Error).message}).`); }
   const validation = RigSpecSchema.validate(raw);
-  if (!validation.valid) return unavailable(`it no longer validates (${validation.errors.join("; ")}).`);
+  if (!validation.valid) return unavailable(`it no longer validates (${validation.errors.join("; ")}).`, validation.errors);
   const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, input.hostSelector ?? {});
   if (!resolved.ok) {
     return {

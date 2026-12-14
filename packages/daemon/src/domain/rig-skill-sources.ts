@@ -34,6 +34,14 @@ function isAbsoluteSkillSourceEntry(entry: string): boolean {
     || /^[A-Za-z]:[\\/]/.test(entry);
 }
 
+/**
+ * True for an error `rigSkillSourcesErrors` produced: each one names the field first (`skill_sources:` or `skill_sources[<i>]:`),
+ * and `RigSpecSchema.validate` forwards them unchanged. Judged on the schema's error list, never on a wrapper's wording.
+ */
+export function isRigSkillSourcesError(error: string): boolean {
+  return error.startsWith("skill_sources:") || /^skill_sources\[\d+\]:/.test(error);
+}
+
 /** Validate top-level `skill_sources` in rig.yaml (empty array = valid; relative paths only — absolute paths refused). */
 export function rigSkillSourcesErrors(raw: unknown): string[] {
   if (raw === undefined || raw === null) return [];
@@ -44,7 +52,7 @@ export function rigSkillSourcesErrors(raw: unknown): string[] {
     return [`skill_sources: at most ${MAX_RIG_SKILL_SOURCES} entries are allowed`];
   }
   const errors: string[] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const items: readonly unknown[] = raw;
   for (let i = 0; i < items.length; i++) {
     const entry = items[i];
@@ -117,7 +125,7 @@ export function resolveRigSkillSourceDirs(
   const realBase = realOrSame(fs, nodePath.resolve(realSpecDir));
   const confinementRoot = specTreeRoot(fs, realBase) ?? realBase;
   const sources: AgyExplicitSkillSource[] = [];
-  const seenRoots = new Set<string>();
+  const seenRoots: Set<string> = new Set();
 
   for (const entry of declared) {
     if (typeof entry !== "string" || entry.trim().length === 0 || entry !== entry.trim() || holdsControlCharacter(entry)) {
@@ -153,7 +161,7 @@ function mergeSkillSources(
   envSources?: readonly AgyExplicitSkillSource[],
 ): AgyExplicitSkillSource[] {
   const out: AgyExplicitSkillSource[] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const src of [...rigSources, ...(envSources ?? [])]) {
     if (seen.has(src.sourceRoot)) continue;
     seen.add(src.sourceRoot);
@@ -202,7 +210,7 @@ export function resolveSeatRigSkillSources(input: {
     if (read.kind === "unrecorded") {
       return { ok: true, sources: mergeSkillSources([], envSources) };
     }
-    if (read.kind === "unavailable" && read.message.includes("it no longer validates") && /skill_sources[[:]/.test(read.message)) {
+    if (read.kind === "unavailable" && read.validationErrors?.some(isRigSkillSourcesError) === true) {
       return { ok: false, error: `Refused: ${read.message}` };
     }
     return {

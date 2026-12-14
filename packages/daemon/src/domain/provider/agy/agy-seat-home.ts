@@ -85,8 +85,8 @@ export interface AgyExplicitSkillSource {
  * closed in preflight (and again on opened copy descriptors) against runaway trees.
  */
 export const AGY_EXPLICIT_SKILLS_MAX_FILES = 2_000;
-export const AGY_EXPLICIT_SKILLS_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
-export const AGY_EXPLICIT_SKILLS_MAX_FILE_BYTES = 1 * 1024 * 1024;
+export const AGY_EXPLICIT_SKILLS_MAX_TOTAL_BYTES: number = 16 * 1024 * 1024;
+export const AGY_EXPLICIT_SKILLS_MAX_FILE_BYTES: number = 1 * 1024 * 1024;
 export const AGY_EXPLICIT_SKILLS_MAX_DEPTH = 12;
 
 export interface AgyExplicitSkillLimits {
@@ -134,7 +134,7 @@ export function validateAgyExplicitSkillSource(
     return { ok: false, error: `Refused: explicit agy skill source root "${root}" must not contain ".." traversal segments` };
   }
   if (source.skillNames !== undefined) {
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     const deduped: string[] = [];
     for (const name of source.skillNames) {
       if (typeof name !== "string" || !isSafeAgySkillName(name)) {

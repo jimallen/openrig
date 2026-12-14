@@ -441,7 +441,8 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     expect(fs.existsSync(path.join(seatToctou.skillsDir, "house-doctrine", "SKILL.md"))).toBe(false);
 
     // Fail-closed when guardedRead is omitted for explicit skill sources
-    const unguardedOps: AgyAdapterFsOps = { ...baseOps, guardedRead: undefined };
+    const { guardedRead: omittedGuard, ...unguardedOps } = baseOps;
+    expect(omittedGuard).toBeDefined();
     const unguardedPreflight = preflightAgyExplicitSkills(unguardedOps, f.stateRoot, seatToctou, [{ sourceRoot: toctouRoot }]);
     expect(unguardedPreflight.ok).toBe(false);
     if (!unguardedPreflight.ok) expect(unguardedPreflight.error).toMatch(/guardedRead/i);

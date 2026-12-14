@@ -105,8 +105,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   private daemonHome: string | undefined;
   private daemonXdgConfigHome: string | undefined;
   private platform: string;
-  private perSeatHome?: boolean;
-  private explicitSkillSources?: readonly AgyExplicitSkillSource[] | AgyExplicitSkillSourceResolver;
+  private perSeatHome: boolean | undefined;
+  private explicitSkillSources: readonly AgyExplicitSkillSource[] | AgyExplicitSkillSourceResolver | undefined;
   private nodeExecPath: string;
   private binary: string | undefined;
   private sleep: (ms: number) => Promise<void>;
