@@ -1,7 +1,13 @@
 // workspaces-pocg.3 step 4: the node implementation of the domain's ProcessTable port (domain/process-table.ts): `ps`, /proc and osascript. The domain parses what
 // this returns and judges it; nothing here judges.
-import { execFile, spawn } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import {
+  DARWIN_PROCARGS2_MAX_BYTES,
+  nodeDarwinProcessFactsIo,
+  readDarwinProcessEnv,
+  type DarwinProcessFactsIo,
+} from "./darwin-process-facts.js";
 import { readNativeExecutablePaths } from "./node-process-executable.js";
 import { runAsyncSite } from "../domain/sync-site-wrap.js";
 import {
@@ -9,7 +15,7 @@ import {
 } from "../domain/process-table.js";
 import { ProcessTableScanGate } from "../domain/process-table-scan-gate.js";
 
-const execFileAsync = promisify(execFile);
+const MAX_PID = 2_147_483_647;
 
 /** Runs `ps` with `args` and returns all it prints, read as a stream with no buffer smaller than `maxBytes`
  *  (default PROCESS_TABLE_MAX_BYTES). Rejects with ProcessTableTooLargeError past the bound (and stops `ps` at once),
@@ -69,42 +75,80 @@ export function readProcessTable(
   });
 }
 
-/** The environment of process `pid` as `ps eww` prints it (BSD, macOS and procps-ng 4.0.4 on Linux, measured 43k2.68), or undefined. */
-async function environmentLineOf(pid: number): Promise<string | undefined> {
+/** Parse a NUL-separated Linux `/proc/<pid>/environ` buffer into `{ HOME, CODEX_HOME }` only (workspaces-6jp3o). */
+export function parseProcEnviron(raw: Buffer): CodexProcessEnvironment {
+  let home: string | undefined;
+  let codexHome: string | undefined;
+  for (const entry of raw.toString("utf8").split("\0")) {
+    const eq = entry.indexOf("=");
+    if (eq <= 0) continue;
+    const key = entry.slice(0, eq);
+    const value = entry.slice(eq + 1);
+    if (!value) continue;
+    if (key === "HOME") home = value;
+    else if (key === "CODEX_HOME") codexHome = value;
+  }
+  return { ...(home ? { HOME: home } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
+}
+
+/** Bounded read of `/proc/<pid>/environ` on Linux (no symlinks, hard cap = DARWIN_PROCARGS2_MAX_BYTES), or null. */
+function readLinuxProcEnviron(pid: number): Buffer | null {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_PID) return null;
+  let fd: number;
   try {
-    // BSD/macOS `ps` supports `eww` to expose the full process environment.
-    // If OpenRig grows a Linux daemon target, this likely needs a /proc-based path.
-    const output = (await runAsyncSite("codex_thread_id.resolve_home", async () => {
-      // A finite bound: a hung `ps` must not leave the caller pending (workspaces-o9o.67); a timeout reads as unknown.
-      const { stdout } = await execFileAsync("ps", ["eww", "-p", String(pid), "-o", "command="], { encoding: "utf-8", timeout: 5_000, killSignal: "SIGKILL" });
-      return stdout;
-    })).trim();
-    return output || undefined;
+    fd = fs.openSync(`/proc/${String(pid)}/environ`, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   } catch {
-    return undefined;
+    return null;
+  }
+  try {
+    const chunks: Buffer[] = [];
+    const scratch = Buffer.allocUnsafe(64 * 1024);
+    let total = 0;
+    for (;;) {
+      const n = fs.readSync(fd, scratch, 0, scratch.length, null);
+      if (n === 0) break;
+      total += n;
+      if (total > DARWIN_PROCARGS2_MAX_BYTES) return null;
+      chunks.push(Buffer.from(scratch.subarray(0, n)));
+    }
+    return Buffer.concat(chunks, total);
+  } catch {
+    return null;
+  } finally {
+    fs.closeSync(fd);
   }
 }
 
-/** One variable's value from a `ps eww` line. ps prints values unquoted and whitespace can belong to one, so a value ends at the next
- *  assignment rather than at the first space. */
-function environmentValue(line: string, name: string): string | undefined {
-  const match = new RegExp(`(?:^|\\s)${name}=(.*?)(?=\\s[A-Za-z_][A-Za-z0-9_]*=|$)`).exec(line);
-  return match?.[1] || undefined;
+export interface NodeProcessTableOptions {
+  platform?: NodeJS.Platform;
+  darwin?: DarwinProcessFactsIo;
+  readProcEnviron?: (pid: number) => Buffer | null;
 }
 
-/** The HOME of process `pid`, read from `ps eww`. */
-async function resolveHomeDirByPid(pid: number): Promise<string | undefined> {
-  const line = await environmentLineOf(pid);
-  return line === undefined ? undefined : environmentValue(line, "HOME");
-}
-
-/** The HOME and CODEX_HOME of process `pid`, from one `ps eww` read. */
-async function codexEnvironmentOf(pid: number): Promise<CodexProcessEnvironment | undefined> {
-  const line = await environmentLineOf(pid);
-  if (line === undefined) return undefined;
-  const home = environmentValue(line, "HOME");
-  const codexHome = environmentValue(line, "CODEX_HOME");
-  return { ...(home ? { HOME: home } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
+/** The HOME and CODEX_HOME of process `pid`, read from NUL-separated kernel environment sources (KERN_PROCARGS2 on macOS,
+ *  `/proc/<pid>/environ` on Linux; workspaces-6jp3o). Never parses space-delimited `ps eww` (spoofable via argv). */
+async function readCodexEnvironment(
+  pid: number,
+  platform: NodeJS.Platform,
+  darwinIo: DarwinProcessFactsIo,
+  readProcEnviron: (pid: number) => Buffer | null,
+): Promise<CodexProcessEnvironment | undefined> {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_PID) return undefined;
+  return runAsyncSite("codex_thread_id.resolve_home", async () => {
+    if (platform === "darwin") {
+      const facts = await readDarwinProcessEnv(pid, darwinIo);
+      if (!facts) return undefined;
+      return {
+        ...(facts.env.HOME ? { HOME: facts.env.HOME } : {}),
+        ...(facts.env.CODEX_HOME ? { CODEX_HOME: facts.env.CODEX_HOME } : {}),
+      };
+    }
+    if (platform === "linux") {
+      const raw = readProcEnviron(pid);
+      return raw === null ? undefined : parseProcEnviron(raw);
+    }
+    return undefined;
+  });
 }
 
 const SNAPSHOT_COLUMNS: Record<"lineage" | "start-times" | "memory-watch", string> = {
@@ -128,12 +172,15 @@ function scanOf(format: ProcessTableFormat): Promise<string> {
 
 /** The host's process table. Every snapshot goes through one ProcessTableScanGate, held by this table and by nothing else (no module state): build ONE
  *  per host, in the composition root, and hand it to every reader (workspaces-dd32: readers that each spawned their own `ps` piled up under load). */
-export function createNodeProcessTable(): ProcessTable {
+export function createNodeProcessTable(options: NodeProcessTableOptions = {}): ProcessTable {
+  const platform = options.platform ?? process.platform;
+  const darwinIo = options.darwin ?? nodeDarwinProcessFactsIo();
+  const readProcEnviron = options.readProcEnviron ?? readLinuxProcEnviron;
   const gate = new ProcessTableScanGate();
   return {
     snapshot: (format) => gate.read(format, () => scanOf(format)),
-    homeOf: resolveHomeDirByPid,
-    codexEnvironmentOf,
+    homeOf: async (pid) => (await readCodexEnvironment(pid, platform, darwinIo, readProcEnviron))?.HOME,
+    codexEnvironmentOf: (pid) => readCodexEnvironment(pid, platform, darwinIo, readProcEnviron),
     executablePathsOf: (pids) => readNativeExecutablePaths([...pids]),
   };
 }

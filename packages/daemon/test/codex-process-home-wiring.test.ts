@@ -43,7 +43,7 @@ beforeAll(async () => {
   const seatHome = path.join(scratch, "home", "codex-seats", "cx@r");
   fs.mkdirSync(processHome, { recursive: true });
   fs.mkdirSync(seatHome, { recursive: true });
-  seat = spawn("/bin/sleep", ["120"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: processHome, CODEX_HOME: seatHome } });
+  seat = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120_000)"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: processHome, CODEX_HOME: seatHome } });
   if (seat.pid === undefined) throw new Error("the seat process did not start");
   pid = seat.pid;
   startedAt = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).trim();

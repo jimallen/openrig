@@ -33,7 +33,7 @@ beforeAll(() => {
   const seatHome = path.join(scratch, "codex-seats", "cx@r");  // the seat's own CODEX_HOME
   fs.mkdirSync(processHome, { recursive: true });
   fs.mkdirSync(seatHome, { recursive: true });
-  seat = spawn("/bin/sleep", ["120"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: processHome, CODEX_HOME: seatHome } });
+  seat = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120_000)"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: processHome, CODEX_HOME: seatHome } });
   if (seat.pid === undefined) throw new Error("the seat process did not start");
   pid = seat.pid;
   startedAt = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).trim();
@@ -59,7 +59,7 @@ describe("43k2.68: the thread of a Codex process is read in that process's own C
   it("positive control: a process with no CODEX_HOME, its records in its HOME/.codex, resolves (the fixture and the real table work)", async () => {
     const home = path.join(scratch, "legacy-home");
     fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
-    const legacy = spawn("/bin/sleep", ["120"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: home } });
+    const legacy = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120_000)"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: home } });
     try {
       const legacyPid = legacy.pid!;
       const legacyStart = execFileSync("ps", ["-o", "lstart=", "-p", String(legacyPid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).trim();
@@ -131,7 +131,7 @@ describe("43k2.68: the runtime adapter's fresh-launch capture reads the process'
     const shared = path.join(scratch, "f1-shared-home");
     fs.mkdirSync(ownHome, { recursive: true });
     fs.mkdirSync(shared, { recursive: true });
-    const early = spawn("/bin/sleep", ["120"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: path.join(scratch, "operator-home"), CODEX_HOME: ownHome } });
+    const early = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120_000)"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: path.join(scratch, "operator-home"), CODEX_HOME: ownHome } });
     try {
       const earlyPid = early.pid;
       if (earlyPid === undefined) throw new Error("the process did not start");
