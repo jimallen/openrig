@@ -91,6 +91,7 @@ import { rigModeCommand, type RigModeDeps } from "./commands/rig-mode.js";
 import { specSourceCommand } from "./commands/spec-source.js";
 import { policyCommand } from "./commands/policy.js";
 import { startupProofCommand, type StartupProofDeps } from "./commands/startup-proof.js";
+import { graphCommand, type GraphDeps } from "./commands/graph.js";
 import type { LifecycleDeps } from "./daemon-lifecycle.js";
 import { CLI_VERSION } from "./version.js";
 
@@ -160,6 +161,7 @@ export interface ProgramDeps {
   rigModeDeps?: RigModeDeps;
   specSourceDeps?: StatusDeps;
   startupProofDeps?: StartupProofDeps;
+  graphDeps?: GraphDeps;
   healthDeps?: HealthDeps;
   dbDeps?: DbCommandDeps;
   startDeps?: StartDeps;
@@ -267,6 +269,8 @@ export function createProgram(depsOverride?: ProgramDeps): Command {
   program.addCommand(scopeCommand());
   // OPR.0.4.4.19 FR-8 — rig proof: the C1 proof-drop write path.
   program.addCommand(proofCommand());
+  // workspaces-q0ygw.1.4 (EDG U4) — rig graph run/resume/inspect/validate.
+  program.addCommand(graphCommand(depsOverride?.graphDeps));
 
   return program;
 }
