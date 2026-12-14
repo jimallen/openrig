@@ -3411,19 +3411,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // the flush rides the same named substrate; restart-durable by the same
     // SQLite schedule; a daemon down across a window flushes on the next tick).
     {
-      const ensureDigestJob = (window: "4h" | "daily", intervalSeconds: number) => {
-        watchdogJobsRepoInstance.ensureAutoRegistration({
-          policy: "delivery-digest-flush",
-          targetSession: `delivery-digest-${window}@kernel`,
-          registeredBySession: "daemon@kernel",
-          intervalSeconds,
-          activeWakeIntervalSeconds: null,
-          scanIntervalSeconds: null,
-          specYaml: `policy: delivery-digest-flush\ntarget:\n  session: delivery-digest-${window}@kernel\ncontext:\n  window: ${window}\n`,
-        });
-      };
-      ensureDigestJob("4h", 4 * 60 * 60);
-      ensureDigestJob("daily", 24 * 60 * 60);
+      const { ensureDeliveryDigestSchedule } = await import("./domain/policies/delivery-digest-schedule.js");
+      ensureDeliveryDigestSchedule(watchdogJobsRepoInstance);
     }
 
     // B8 / slice-07 A3 — the MODEL-DIVERGENCE MONITOR: cause-agnostic effective-vs-pinned

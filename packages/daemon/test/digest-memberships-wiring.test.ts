@@ -16,6 +16,16 @@ function descendants(root: ts.Node): ts.Node[] {
 }
 
 describe("digest membership boundary wiring", () => {
+  it("installs the domain-owned digest schedule through the watchdog job port", () => {
+    const source = parse("../src/startup.ts");
+    const calls = descendants(source).filter((node) => ts.isCallExpression(node)
+      && ts.isIdentifier(node.expression) && node.expression.text === "ensureDeliveryDigestSchedule");
+    expect(calls).toHaveLength(1);
+    const call = calls[0];
+    if (!call || !ts.isCallExpression(call)) throw new Error("missing digest schedule installation");
+    expect(call.arguments.map((arg) => arg.getText(source))).toEqual(["watchdogJobsRepoInstance"]);
+  });
+
   it("wires the policy to Gateway's reader over the same home and buffer files", () => {
     const source = parse("../src/startup.ts");
     const calls = descendants(source).filter((node) => ts.isCallExpression(node)
