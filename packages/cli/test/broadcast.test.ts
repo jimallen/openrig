@@ -49,7 +49,18 @@ describe("Broadcast CLI", () => {
               ],
             }));
           } else
-          if (parsed.rig === "fail-rig") {
+          if (parsed.rig === "unknown-rig") {
+            // 43k2.54: a recipient whose send threw after the write began (session-transport's typed delivery_outcome_unknown).
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({
+              total: 2, sent: 1, failed: 1,
+              results: [
+                { ok: true, sessionName: "dev-impl@unknown-rig" },
+                { ok: false, sessionName: "dev-qa@unknown-rig", reason: "delivery_outcome_unknown", error: "The delivery failed after the attempt began; input may have landed." },
+              ],
+            }));
+          } else
+                    if (parsed.rig === "fail-rig") {
             // Partial failure
             res.writeHead(200, { "Content-Type": "application/json" });
             res.end(JSON.stringify({
@@ -128,6 +139,17 @@ describe("Broadcast CLI", () => {
     expect(output).toContain("Advisory:");
     expect(output).toMatch(/no way of knowing who sent/i);
     expect(output).toMatch(/sign/i);
+  });
+
+  it("43k2.54: a recipient whose outcome is unknown is never counted sent: its line carries 'may have landed', exit 1", async () => {
+    const { logs, exitCode } = await captureLogs(async () => {
+      await makeCmd().parseAsync(["node", "rig", "broadcast", "--rig", "unknown-rig", "hello"]);
+    });
+    const output = logs.join("\n");
+    expect(output).toContain("dev-qa@unknown-rig: FAILED — The delivery failed after the attempt began; input may have landed.");
+    expect(output).not.toContain("dev-qa@unknown-rig: sent");
+    expect(output).toContain("1/2 delivered");
+    expect(exitCode).toBe(1);
   });
 
   it("broadcast --rig prints per-target summary", async () => {

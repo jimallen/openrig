@@ -160,6 +160,15 @@ export function isGuidedSuccess(response: { status: number; data: unknown }): bo
   return response.status >= 200 && response.status < 300 && isDaemonRefusal(response);
 }
 
+/** 43k2.54: a send the daemon accepted but cannot confirm (HTTP 2xx whose body says `ok: false`: `delivery_outcome_unknown`,
+ *  `waiting_on_person`). Never success: the text may have landed, so the caller reports it unconfirmed and never resends.
+ *  A retained answer is its own outcome, handled before this. */
+export function isUnconfirmedAcceptance(response: { status: number; data: unknown }): boolean {
+  if (response.status < 200 || response.status >= 300) return false;
+  const payload = decodeRefusalPayload(response.data);
+  return typeof payload === "object" && payload !== null && Reflect.get(payload, "ok") === false && Reflect.get(payload, "outcome") !== "retained";
+}
+
 /** A refusal already explained at the shared spec-resolution boundary. */
 export class DaemonRefusalError extends Error {}
 

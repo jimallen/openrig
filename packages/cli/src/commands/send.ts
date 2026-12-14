@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, transportErrorMayHaveArrived } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, isUnconfirmedAcceptance, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -696,6 +696,15 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         return;
       }
 
+      // 43k2.54 F1: the daemon accepted the send but cannot say whether it landed (HTTP 202, ok false). Not "Sent to", not exit 0:
+      // the unconfirmed verdict, and exit 1 as every other unconfirmed delivery.
+      if (isUnconfirmedAcceptance(res)) {
+        if (opts.json) console.log(JSON.stringify(res.data));
+        else console.log(unconfirmedAcceptanceLine(res.data, session));
+        process.exitCode = 1;
+        return;
+      }
+
       // effect truth — no path may report sent/delivered from the transport
       // return alone when --verify asked for consumption.
       let effect: EffectCheck | undefined;
@@ -871,6 +880,8 @@ function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
       const enter = await client.post<Record<string, unknown>>("/api/transport/send", guardedEnterBody(session, identity), transportRequestOptions(waitForIdleMs));
       const body = bodyOf(enter.data);
       const hint = refusalHintLine(body);
+      // 43k2.54 F1: an Enter the daemon accepted without confirming is unanswered (it may have pressed Enter), never accepted.
+      if (hint === null && isUnconfirmedAcceptance(enter)) return { kind: "unanswered", detail: (body["error"] as string | undefined) ?? `HTTP ${enter.status}` };
       if (hint !== null || isDaemonResponseError(enter)) {
         return {
           kind: "refused",
@@ -895,8 +906,10 @@ function httpHostPaneEffectTransport(hostId: string, deps: RemoteHostDeps): Pane
       const r = await runRemoteHttpOp(hostId, "POST", "/api/transport/send", guardedEnterBody(session, identity), deps, { timeoutMs: transportSendBudgetMs(waitForIdleMs) });
       const body = bodyOf(r.data);
       const hint = refusalHintLine(body);
-      if (r.ok && hint === null) return { kind: "accepted" };
       const detail = (body["error"] as string | undefined) ?? r.error ?? r.failedStep;
+      // 43k2.54 F1: an Enter the remote accepted without confirming is unanswered, as one whose request may have arrived.
+      if (r.ok && hint === null && isUnconfirmedAcceptance({ status: r.status ?? 200, data: r.data })) return { kind: "unanswered", detail };
+      if (r.ok && hint === null) return { kind: "accepted" };
       if (r.outcomeUnknown === true && hint === null) return { kind: "unanswered", detail };
       return {
         kind: "refused",
@@ -967,6 +980,14 @@ async function classifyDeliveryEffect(
  *  (`--host`), never this host's seat of the same name (workspaces-fr8q). */
 function paneCaptureCommand(session: string, hostId?: string): string {
   return setOff(`rig capture ${shellWord(session)}${hostId === undefined ? "" : ` --host ${shellWord(hostId)}`}`);
+}
+
+/** 43k2.54 F1: the one wording of a send the daemon accepted without confirming it landed, in the unconfirmed-delivery form. */
+function unconfirmedAcceptanceLine(data: Record<string, unknown>, session: string, hostId?: string): string {
+  const reason = typeof data["reason"] === "string" ? data["reason"] : "outcome unknown";
+  const error = typeof data["error"] === "string" ? `: ${data["error"]}` : "";
+  return `Delivery UNCONFIRMED — the daemon accepted the send but cannot confirm it landed (${reason}${error}); `
+    + `inspect ${paneCaptureCommand(session, hostId)} before any resend.`;
 }
 
 /** Renders an EffectCheck on the human surface — shared wording across the
@@ -1387,6 +1408,8 @@ async function runHttpHostSend(
   // A send that may have reached the remote is unconfirmed, not unreachable: it may have been delivered, and a
   // resend without checking risks a duplicate.
   const unconfirmed = !result.ok && result.outcomeUnknown === true;
+  // 43k2.54 F1: the remote accepted the send but cannot say whether it landed (HTTP 202, ok false): unconfirmed, never "Sent to".
+  const acceptedUnconfirmed = result.ok && isUnconfirmedAcceptance({ status: result.status ?? 200, data: result.data });
   const ack = result.data as Record<string, unknown> | undefined;
   const urgencyUnconfirmed = opts.urgent === true && result.ok && (ack?.["urgency"] !== "urgent" || ack["messageId"] !== deliveryId);
   const shown = unconfirmed ? { ...result, failedStep: "remote-outcome-unknown" as const } : result;
@@ -1399,7 +1422,7 @@ async function runHttpHostSend(
   // workspaces-pna8: the pane-effect check runs on the remote seat, on the local path's gate (a delivered --verify send,
   // not one the remote retained), BEFORE any output, so the human and JSON encoders render the same effect truth.
   let effect: EffectCheck | undefined;
-  if (opts.verify && result.ok && data["outcome"] !== "retained") {
+  if (opts.verify && result.ok && !acceptedUnconfirmed && data["outcome"] !== "retained") {
     effect = await classifyDeliveryEffect(httpHostPaneEffectTransport(host.id, deps), session, stagedIdentityFor(text, outboundText), waitForIdleMs, data["promptInteraction"], opts.dangerouslyInteract);
   }
   // pna8 review F1 (verify-qa): with --verify, an effect the check could not establish (the capture unreadable, refused or
@@ -1410,6 +1433,21 @@ async function runHttpHostSend(
   const unresolved = effectUnresolved(effect) || effectUnconfirmed;
 
   if (opts.json && printJsonRefusal(result.data)) return;
+  if (acceptedUnconfirmed) {
+    if (opts.json) {
+      console.log(JSON.stringify({
+        cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },
+        result: { ...result, ok: false },
+        error: { fact: typeof data["reason"] === "string" ? data["reason"] : "outcome unknown", ...unconfirmedGuidance },
+        ...(binding ? { binding } : {}),
+      }));
+    } else {
+      console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
+      console.log(unconfirmedAcceptanceLine(data, session, host.id));
+    }
+    process.exitCode = 1;
+    return;
+  }
   if (opts.json) {
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },

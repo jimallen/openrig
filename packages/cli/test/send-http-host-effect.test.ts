@@ -45,11 +45,14 @@ function remote(): { calls: Call[]; deps: SendDeps } {
       if (session === "refused-submit") return { status: 409, data: { error: "fixture: submit refused" } };
       if (session === "guided-refused-submit") return { status: 403, data: { error: "outside_tailnet", what_to_do: "fixture: admit guarded submit" } };
       if (session === "unanswered-submit") throw new DaemonTimeoutError("request timed out after 45000ms");
+      // 43k2.54 F1: the remote accepted the Enter but cannot say whether it landed (HTTP 202, ok false).
+      if (session === "unknown-submit") return { status: 202, data: { ok: false, sessionName: session, reason: "delivery_outcome_unknown", error: "fixture: input may have landed" } };
       return { status: 200, data: { ok: true, sessionName: session } };
     }
     if (call.path === "/api/transport/send") {
       const promptInteraction = session === "prompt-enter-sent" ? "enter-sent" : session === "prompt-unverified" ? "unverified" : undefined;
       if (session === "rendered-unconfirmed") return { status: 200, data: { ok: true, sessionName: session, verified: false, outcome: "rendered-unconfirmed" } };
+      if (session === "unknown-outcome") return { status: 202, data: { ok: false, sessionName: session, reason: "delivery_outcome_unknown", error: "fixture: input may have landed" } };
       return { status: 200, data: { ok: true, sessionName: session, verified: true, outcome: "delivered", ...(promptInteraction ? { promptInteraction } : {}) } };
     }
     throw new Error(`no fixture for ${call.url} ${call.path}`);
@@ -157,6 +160,16 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
     const env = envelope(json.stdout);
     expect(resultOf(env).data).toMatchObject({ ok: false, outcome: "submit-unconfirmed" });
     expect(env["effectCheck"]).toMatchObject({ remedy: "submit-unanswered" });
+    expect(json.exitCode).toBe(1);
+  });
+
+  it("43k2.54 F1: an Enter the remote accepted without confirming (HTTP 202, ok false) is unanswered, never cleared; exit 1", async () => {
+    const human = await run(remote().deps, ["unknown-submit", "hello there", "--verify"]);
+    expect(human.stdout).not.toMatch(/^Sent to/m);
+    expect(human.stdout).toContain("Submitted to unknown-submit, unconfirmed");
+    expect(human.exitCode).toBe(1);
+    const json = await run(remote().deps, ["unknown-submit", "hello there", "--verify", "--json"]);
+    expect(envelope(json.stdout)["effectCheck"]).toMatchObject({ remedy: "submit-unanswered", detail: "fixture: input may have landed" });
     expect(json.exitCode).toBe(1);
   });
 
@@ -301,5 +314,24 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
     const r = remote();
     await run(r.deps, ["still-staged", "hello there", "--verify", "--dangerously-interact", "--reason", "fixture: answer a prompt"]);
     expect(r.calls.map((c) => c.path)).toEqual(["/api/transport/send"]);
+  });
+});
+
+describe("43k2.54 F1: an http host send the remote accepted without confirming (HTTP 202, ok false)", () => {
+  it("human: no Sent to, the unconfirmed verdict naming the remote pane, exit 1, and no pane check or Enter", async () => {
+    const r = remote();
+    const out = await run(r.deps, ["unknown-outcome", "hello", "--verify"]);
+    expect(out.stdout).not.toMatch(/^Sent to/m);
+    expect(out.stdout).toContain("Delivery UNCONFIRMED — the daemon accepted the send but cannot confirm it landed (delivery_outcome_unknown: fixture: input may have landed); inspect 'rig capture unknown-outcome --host vps-b' before any resend.");
+    expect(out.exitCode).toBe(1);
+    expect(r.calls.map((c) => c.path)).toEqual(["/api/transport/send"]);
+  });
+
+  it("--json: result ok false with the remote's reason, the unconfirmed guidance, exit 1", async () => {
+    const out = await run(remote().deps, ["unknown-outcome", "hello", "--json"]);
+    const env = envelope(out.stdout);
+    expect(resultOf(env)).toMatchObject({ ok: false, data: { ok: false, reason: "delivery_outcome_unknown" } });
+    expect(env["error"]).toMatchObject({ fact: "delivery_outcome_unknown", consequence: expect.stringContaining("UNCONFIRMED") });
+    expect(out.exitCode).toBe(1);
   });
 });

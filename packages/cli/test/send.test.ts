@@ -130,7 +130,17 @@ describe("Send CLI", () => {
           lastBroadcastBody = parsed;
           const sessions: string[] = parsed.sessions
             ?? ["seat-a@my-rig", "seat-b@my-rig"]; // pod/rig/global resolve to a fixed pair
-          if (parsed.text === "partial") {
+          if (parsed.text === "unknown-outcome") {
+            // 43k2.54: one recipient's send threw after the write began (delivery_outcome_unknown).
+            const results = [
+              { ok: true, sessionName: sessions[0] },
+              { ok: false, sessionName: sessions[1], reason: "delivery_outcome_unknown", error: "The delivery failed after the attempt began; input may have landed." },
+            ];
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ total: 2, sent: 1, failed: 1, results }));
+            return;
+          }
+                    if (parsed.text === "partial") {
             const results = [
               { ok: true, sessionName: sessions[0] },
               { ok: false, sessionName: sessions[1], error: "target needs input" },
@@ -217,6 +227,10 @@ describe("Send CLI", () => {
           } else if (parsed.session === "dead-session") {
             res.writeHead(502, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: false, sessionName: "dead-session", reason: "submit_failed", outcome: "failed", error: "Text is visible in 'dead-session' but was not submitted (Enter failed)." }));
+          } else if (parsed.session === "unknown-outcome") {
+            // 43k2.54 F1: the daemon's honest "accepted, outcome unknown" (routes/transport.ts statusMap: 202).
+            res.writeHead(202, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: false, sessionName: "unknown-outcome", reason: "delivery_outcome_unknown", error: "The delivery failed after the attempt began; input may have landed." }));
           } else if (parsed.session === "busy-session") {
             res.writeHead(409, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: false, sessionName: "busy-session", reason: "mid_work", error: "Target pane appears mid-task. Use force: true to send anyway." }));
@@ -612,6 +626,35 @@ describe("Send CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "send", "busy-session", "hello"]);
     });
     expect(logs.join("\n")).toContain("mid-task");
+    expect(exitCode).toBe(1);
+  });
+
+  it("43k2.54: a fan-out recipient whose outcome is unknown is never counted sent: its line carries 'may have landed', exit 1", async () => {
+    const { logs, exitCode } = await captureLogs(async () => {
+      await makeCmd().parseAsync(["node", "rig", "send", "--rig", "my-rig", "unknown-outcome"]);
+    });
+    const output = logs.join("\n");
+    expect(output).toContain("seat-b@my-rig: FAILED — The delivery failed after the attempt began; input may have landed.");
+    expect(output).not.toContain("seat-b@my-rig: sent");
+    expect(exitCode).toBe(1);
+  });
+
+  // 43k2.54 F1: a 202 whose body says ok false is never success: no "Sent to", the unconfirmed verdict, exit 1.
+  it("an accepted send whose outcome is unknown (HTTP 202, ok false) prints the unconfirmed verdict, not 'Sent to', and exits 1", async () => {
+    const { stdout, stderr, exitCode } = await captureChannels(async () => {
+      await makeCmd().parseAsync(["node", "rig", "send", "unknown-outcome", "hello"]);
+    });
+    const output = [...stdout, ...stderr].join("\n");
+    expect(output).not.toContain("Sent to");
+    expect(stdout).toEqual(["Delivery UNCONFIRMED — the daemon accepted the send but cannot confirm it landed (delivery_outcome_unknown: The delivery failed after the attempt began; input may have landed.); inspect 'rig capture unknown-outcome' before any resend."]);
+    expect(exitCode).toBe(1);
+  });
+
+  it("--json: the same 202 ok-false answer is printed as the daemon gave it and exits 1", async () => {
+    const { stdout, exitCode } = await captureChannels(async () => {
+      await makeCmd().parseAsync(["node", "rig", "send", "unknown-outcome", "hello", "--json"]);
+    });
+    expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
     expect(exitCode).toBe(1);
   });
 

@@ -536,6 +536,43 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     expect(errLogs.join("\n")).toMatch(/consumption unverified/i); // named, never silent
   });
 
+  // 43k2.54 F1: HTTP 202 with ok false is the daemon's "accepted, outcome unknown". It is the timeout's case, never "ok".
+  const UNKNOWN_OUTCOME = { status: 202, data: { ok: false, reason: "delivery_outcome_unknown", error: "fixture: input may have landed" } };
+
+  it("43k2.54 F1 — an unknown outcome with no generation record stops the walk at that piece: not counted ok, piece 2 never sent", async () => {
+    const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
+    w.sendBehavior = (b) => (typeof b["text"] === "string" ? UNKNOWN_OUTCOME : { status: 200, data: { ok: true } });
+    const deps = consumptionDeps(w);
+    const inner = deps.clientFactory("http://fixture");
+    deps.clientFactory = () => asDaemonClient({
+      get: async (path: string) => path.includes("/generation-record")
+        ? { status: 409, data: { error: "unsupported_runtime", message: "no generation record for this seat" } }
+        : inner.get(path),
+      post: async (path: string, body: unknown) => inner.post(path, body),
+    });
+    const { errLogs, exitCode } = await captureLogs(async () => {
+      await makeCmd(deps).parseAsync(walkArgs);
+    });
+    expect(exitCode).toBe(1);
+    const pieceSends = w.sends.filter((s) => s.path === "/api/transport/send" && s.body["text"] !== undefined);
+    expect(pieceSends).toHaveLength(1);
+    expect(errLogs.join("\n")).toMatch(/delivery unconfirmed \(delivery_outcome_unknown\) with no way to reconcile by effect/);
+  });
+
+  it("43k2.54 F1 — an unknown outcome with a generation record reconciles by effect: no re-send, never 'send reported success'", async () => {
+    const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
+    w.sendBehavior = (b) => (typeof b["text"] === "string" ? UNKNOWN_OUTCOME : { status: 200, data: { ok: true } });
+    const { errLogs, exitCode } = await captureLogs(async () => {
+      await makeCmd(consumptionDeps(w)).parseAsync(walkArgs);
+    });
+    expect(exitCode).toBe(1);
+    const pieceSends = w.sends.filter((s) => s.path === "/api/transport/send" && s.body["text"] !== undefined);
+    expect(pieceSends).toHaveLength(1);
+    const err = errLogs.join("\n");
+    expect(err).toMatch(/piece 1\/2 delivery unconfirmed \(delivery_outcome_unknown\) — reconciling by effect, not re-sending/);
+    expect(err).not.toMatch(/send reported success/);
+  });
+
   // ROUND-2 (r2 R1 HIGH-2, row 66e74676, CLI half): on a token-configured daemon the verified
   // path must WORK — every walk transport/record call carries the terminal auth headers (the
   // same chokepoint `rig capture` uses), instead of silently degrading or 401ing.

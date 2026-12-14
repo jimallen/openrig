@@ -18,6 +18,7 @@ import {
   isDaemonResponseError,
   isDaemonServerError,
   isGuidedRedirect,
+  isUnconfirmedAcceptance,
   printHumanHealthRefusal,
   printJsonRefusal,
   printRefusalHint,
@@ -318,7 +319,16 @@ initial record is explicitly reported as unverified delivery.`)
               process.exitCode = isDaemonServerError(res) ? 2 : 1;
               return;
             }
-            if (isDaemonResponseError(res)) {
+            // 43k2.54 F1: accepted but unconfirmed (HTTP 202, ok false) is the timeout's case, not "ok": the piece may have
+            // landed, so it is reconciled by effect, never re-sent; with no generation record to reconcile by, the walk stops.
+            if (isUnconfirmedAcceptance(res)) {
+              if (!verifiable) {
+                failPiece(i, piece.label, `delivery unconfirmed (${(res.data?.["reason"] as string | undefined) ?? "outcome unknown"}) with no way to reconcile by effect (no generation record); not re-sending.`);
+                return;
+              }
+              console.error(`walk: piece ${i + 1}/${pieces.length} delivery unconfirmed (${(res.data?.["reason"] as string | undefined) ?? "outcome unknown"}) — reconciling by effect, not re-sending.`);
+              sendOutcome = "staged-suspect";
+            } else if (isDaemonResponseError(res)) {
               if (res.data?.["reason"] === "submit_failed") sendOutcome = "staged-suspect";
               else {
                 failPiece(i, piece.label, (res.data?.["error"] as string | undefined) ?? `HTTP ${res.status}`);

@@ -549,6 +549,19 @@ describe("MCP Server", () => {
     await cleanup();
   });
 
+  // 43k2.54: the daemon's "accepted, outcome unknown" (HTTP 202, ok false) is a tool error, never a success result.
+  it("rig_send: an HTTP 202 ok-false answer (delivery_outcome_unknown) is isError with the daemon's body", async () => {
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
+      status: 202,
+      data: { ok: false, sessionName: "dev-impl@my-rig", reason: "delivery_outcome_unknown", error: "The delivery failed after the attempt began; input may have landed." },
+    })));
+    await setup({ post: postFn });
+    const result = await mcpClient.callTool({ name: "rig_send", arguments: { session: "dev-impl@my-rig", text: "hello" } });
+    expect(result.isError).toBe(true);
+    expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+    await cleanup();
+  });
+
   it("rig_send with waitForIdleSeconds extends request timeout", async () => {
     const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 200,

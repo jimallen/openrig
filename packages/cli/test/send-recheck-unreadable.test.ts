@@ -61,6 +61,8 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
             submits.push(session);
             // workspaces-b36y review N7: the one guarded Enter is refused, so the text stays staged.
             if (session === "refused-submit") return reply(409, { error: "fixture: submit refused" });
+            // 43k2.54 F1: the daemon accepted the Enter but cannot say whether it landed (HTTP 202, ok false).
+            if (session === "unknown-submit") return reply(202, { ok: false, sessionName: session, reason: "delivery_outcome_unknown", error: "fixture: input may have landed" });
             return reply(200, { ok: true, sessionName: session });
           }
           return reply(200, { ok: true, sessionName: session, verified: true, outcome: "delivered" });
@@ -142,6 +144,17 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(envelopeOf(json.stdout)).toMatchObject({ ok: false, outcome: "capture-refused" });
     expect(json.exitCode).toBe(1);
   });
+  it("43k2.54 F1: an Enter the daemon accepted without confirming (HTTP 202, ok false) is unanswered, never cleared; exit 1", async () => {
+    const human = await run(["unknown-submit", "hello there", "--verify"]);
+    expect(human.stdout.join("\n")).not.toMatch(/^Sent to/m);
+    expect(human.stdout.join("\n")).not.toMatch(CLEARED_CLAIM);
+    expect(human.stdout.join("\n")).toContain("Submitted to unknown-submit, unconfirmed");
+    expect(human.exitCode).toBe(1);
+    const json = await run(["unknown-submit", "hello there", "--verify", "--json"]);
+    expect(envelopeOf(json.stdout)["effectCheck"]).toMatchObject({ remedy: "submit-unanswered", detail: "fixture: input may have landed" });
+    expect(json.exitCode).toBe(1);
+  });
+
   it("keeps the transport outcome for an unguided initial capture failure", async () => {
     const human = await run(["unguided-initial-503", "hello there", "--verify"]);
     expect(human.stdout.join("\n")).toContain("Sent to unguided-initial-503");
