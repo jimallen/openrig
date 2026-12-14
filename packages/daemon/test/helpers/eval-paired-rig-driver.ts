@@ -11,6 +11,7 @@
  */
 
 import { execFile, type ExecFileException } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +20,7 @@ import { validateAgentSpecFromYaml, validateRigSpecFromYaml } from "../../src/do
 import type { TaskTokenSeatRef, TaskTokenWindow } from "./eval-ledger.js";
 import {
   createLiveIsolatedRigArmRunner,
+  resolvePiOperatorLoginConfig,
   type LiveIsolatedRigArmDeps,
   type PairedArmLedgerRegistry,
 } from "./eval-paired-live-arm.js";
@@ -187,6 +189,45 @@ export interface PairedScratchRigSpecInput {
   readonly pinnedModel: string;
   readonly includeEdgSkill: boolean;
   readonly edgSkillRef: string;
+  /**
+   * When true on a `pi` runtime arm, declares `pi: { link_operator_models: true }`.
+   * Must only be true when the private daemon's `pi.operator_login_dir` is configured AND
+   * contains a regular `models.json` file; defaults to `false` so hosts without `models.json`
+   * (or without `pi.operator_login_dir`) are never refused by `linkPiOperatorLogin`.
+   */
+  readonly linkOperatorModels?: boolean;
+}
+
+/** Maximum scratch rig name length; preserves the full `-${armId}-r${repetition}` suffix. */
+export const MAX_PAIRED_RIG_NAME_LEN = 48;
+
+/**
+ * Builds a collision-free scratch rig name (`<= 48` chars) that ALWAYS preserves the full
+ * `-${armId}-r${repetition}` suffix even for long `caseId`s. When truncation is needed,
+ * a 6-hex-char SHA-256 tag of the full `caseId` keeps distinct long IDs collision-free.
+ */
+export function buildPairedScratchRigName(
+  caseId: string,
+  armId: string,
+  repetition: number,
+): string {
+  const prefix = "paired-";
+  const suffix = `-${armId}-r${repetition}`;
+  const maxSlugLen = Math.max(1, MAX_PAIRED_RIG_NAME_LEN - prefix.length - suffix.length);
+  const cleaned = caseId.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "case";
+  let slug: string;
+  if (cleaned.length <= maxSlugLen) {
+    slug = cleaned;
+  } else {
+    const tag = createHash("sha256").update(caseId).digest("hex").slice(0, 6);
+    if (maxSlugLen >= tag.length + 2) {
+      const head = cleaned.slice(0, maxSlugLen - tag.length - 1).replace(/-+$/g, "") || "c";
+      slug = `${head}-${tag}`;
+    } else {
+      slug = tag.slice(0, maxSlugLen);
+    }
+  }
+  return `${prefix}${slug}${suffix}`;
 }
 
 /**
@@ -196,7 +237,7 @@ export interface PairedScratchRigSpecInput {
  * the ONLY difference between arms is whether the companion `agent.yaml` declares `edgSkillRef`.
  */
 export function buildPairedScratchRigYaml(input: PairedScratchRigSpecInput): string {
-  const piLines = input.runtime === "pi"
+  const piLines = input.runtime === "pi" && input.linkOperatorModels === true
     ? [
         `        pi:`,
         `          link_operator_models: true`,
@@ -272,6 +313,8 @@ export function buildPairedScratchAgentYaml(input: {
 
 export interface LiveArmRunContext {
   readonly request: PairedArmExecutionRequest;
+  /** Canonical scratch rig name (`<= 48` chars, preserving `-${armId}-r${repetition}`). */
+  readonly rigName: string;
   readonly workspaceDir: string;
   readonly rigYaml: string;
   /** Path to the materialized `rig.yaml` inside the arm's isolated temp spec directory. */
@@ -279,6 +322,8 @@ export interface LiveArmRunContext {
   /** Companion `agent.yaml` materialized beside `rig.yaml` (varies ONLY `edgSkillRef` between arms). */
   readonly agentYaml: string;
   readonly openrigHome: string;
+  /** Resolved operator Pi login folder (`pi.operator_login_dir`) to configure on the private daemon (symlink-only). */
+  readonly piOperatorLoginDir?: string;
 }
 
 export interface LiveArmRunOutput {
@@ -316,6 +361,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
   private readonly fixtureReposRoot: string;
   private readonly edgSkillRef: string;
   private readonly sharedSkillsRoot: string;
+  private readonly liveArmDeps: LiveIsolatedRigArmDeps | undefined;
   private readonly runIsolatedRigArm: (ctx: LiveArmRunContext) => Promise<LiveArmRunOutput>;
   private readonly execFile: ExecFileFn | undefined;
 
@@ -326,6 +372,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
       throw new Error(`RigPairedArmDriver: unsafe edgSkillRef "${this.edgSkillRef}"`);
     }
     this.sharedSkillsRoot = deps.sharedSkillsRoot ?? DEFAULT_SHARED_SKILLS_ROOT;
+    this.liveArmDeps = deps.liveArmDeps;
     this.runIsolatedRigArm = deps.runIsolatedRigArm
       ?? createLiveIsolatedRigArmRunner({
         ...(deps.ledgerLocator ? { ledgerLocator: deps.ledgerLocator } : {}),
@@ -364,7 +411,15 @@ export class RigPairedArmDriver implements PairedArmDriver {
       cpSync(sourceFixtureDir, workspaceDir, { recursive: true });
       mkdirSync(agentDir, { recursive: true });
 
-      const rigName = `paired-${safeCaseId}-${request.arm.id}-r${request.repetition}`.slice(0, 48);
+      const rigName = buildPairedScratchRigName(request.caseId, request.arm.id, request.repetition);
+      const piLogin = request.runtime === "pi"
+        ? resolvePiOperatorLoginConfig({
+            isolateUserHome: this.liveArmDeps?.isolateUserHome ?? false,
+            ...(this.liveArmDeps?.piOperatorLoginDir !== undefined
+              ? { explicitOperatorDir: this.liveArmDeps.piOperatorLoginDir }
+              : {}),
+          })
+        : { operatorLoginDir: undefined, linkOperatorModels: false };
       const rigYaml = buildPairedScratchRigYaml({
         rigName,
         workspaceDir,
@@ -372,6 +427,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
         pinnedModel: request.pinnedModel,
         includeEdgSkill: request.arm.includeEdgSkill,
         edgSkillRef: this.edgSkillRef,
+        linkOperatorModels: piLogin.linkOperatorModels,
       });
       const agentYaml = buildPairedScratchAgentYaml({
         includeEdgSkill: request.arm.includeEdgSkill,
@@ -392,11 +448,13 @@ export class RigPairedArmDriver implements PairedArmDriver {
 
       const runOut = await this.runIsolatedRigArm({
         request,
+        rigName,
         workspaceDir,
         rigYaml,
         rigSpecPath,
         agentYaml,
         openrigHome,
+        ...(piLogin.operatorLoginDir !== undefined ? { piOperatorLoginDir: piLogin.operatorLoginDir } : {}),
       });
 
       const acceptance = runOut.error !== null

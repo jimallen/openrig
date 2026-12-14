@@ -11,36 +11,168 @@
  *      teardown) driven against a fake runtime across `claude-code`, `codex`, and `pi` with ZERO
  *      model tokens spent, plus failure-path teardown and env/symlink isolation checks.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { Command } from "commander";
+import { describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
+import type { DaemonClient } from "../../cli/src/client.js";
+import { psCommand, type PsDeps } from "../../cli/src/commands/ps.js";
+import { sendCommand, type SendDeps } from "../../cli/src/commands/send.js";
+import { NodeSettingsFile, STDERR_DIAGNOSTIC_SINK } from "../src/adapters/node-settings-file.js";
+import { linkPiOperatorLogin } from "../src/adapters/pi-operator-login.js";
+import { hcAttachCommand, tmuxAttachCommand } from "../src/adapters/tmux-server.js";
 import { runFromDocument, runToDocument, type GraphId, type GraphRun, type StepId } from "../src/domain/edg/ports.js";
 import { codexSeatHomePath } from "../src/domain/provider/ports.js";
 import { validateAgentSpecFromYaml, validateRigSpecFromYaml } from "../src/domain/spec-validation-service.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { runPairedEvalCli } from "./helpers/eval-paired-cli.js";
 import {
   buildPrivateArmDaemonEnv,
+  canonicalPairedSeatSessionName,
   collectEdgGraphFacts,
   createLiveIsolatedRigArmRunner,
   DynamicPrivatePiLedger,
   PairedArmLedgerRegistry,
+  parseSeatActivityStateFromPs,
+  parseSeatSessionNameFromPs,
+  resolvePiOperatorLoginConfig,
   resolvePrivateArmLedgerPaths,
+  writePrivatePiDaemonConfig,
   type LiveArmDaemonHandle,
 } from "./helpers/eval-paired-live-arm.js";
 import type { PairedEvalReport } from "./helpers/eval-paired-report.js";
 import {
   buildPairedScratchAgentYaml,
+  buildPairedScratchRigName,
   buildPairedScratchRigYaml,
   DEFAULT_EDG_SKILL_REF,
+  MAX_PAIRED_RIG_NAME_LEN,
   RigPairedArmDriver,
 } from "./helpers/eval-paired-rig-driver.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const U7A_FIXTURES_DIR = path.resolve(HERE, "../../test-system/evals/fixtures/usage");
+
+/** Runs the REAL `psCommand` from `packages/cli/src/commands/ps.ts` against an in-memory rig/node list. */
+async function invokeRealPsCommand(
+  args: readonly string[],
+  backing: {
+    readonly rigs: readonly { readonly rigId: string; readonly name: string; readonly rigName: string }[];
+    readonly nodesByRigId: Readonly<Record<string, readonly Record<string, unknown>[]>>;
+  },
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const stdoutLines: string[] = [];
+  const stderrLines: string[] = [];
+  const prevExit = process.exitCode;
+  process.exitCode = undefined;
+  vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:1");
+  const client = {
+    baseUrl: "http://127.0.0.1:1",
+    get: <T = unknown>(reqPath: string): Promise<{ status: number; data: T }> => {
+      if (reqPath === "/api/ps" || reqPath.startsWith("/api/ps?")) {
+        return Promise.resolve({
+          status: 200,
+          data: backing.rigs.map((r) => ({
+            rigId: r.rigId,
+            name: r.name,
+            rigName: r.rigName,
+            nodeCount: backing.nodesByRigId[r.rigId]?.length ?? 0,
+            runningCount: backing.nodesByRigId[r.rigId]?.length ?? 0,
+            status: "running",
+            lifecycleState: "running",
+            uptime: "1s",
+            latestSnapshot: null,
+          })) as T,
+        });
+      }
+      const match = /^\/api\/rigs\/([^/]+)\/nodes/.exec(reqPath);
+      if (match?.[1]) {
+        const rid = decodeURIComponent(match[1]);
+        return Promise.resolve({
+          status: 200,
+          data: (backing.nodesByRigId[rid] ?? []) as T,
+        });
+      }
+      return Promise.resolve({ status: 404, data: { error: `unexpected path: ${reqPath}` } as T });
+    },
+  };
+  const deps = stubOf<PsDeps>({
+    clientFactory: () => stubOf<DaemonClient>(client),
+    hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [] } }),
+    lifecycleDeps: stubOf<NonNullable<PsDeps["lifecycleDeps"]>>({
+      fetch: () => Promise.resolve(stubOf<Response>({ ok: true, json: () => Promise.resolve({ status: "ok", selfHostId: "test-host" }) })),
+      readFile: () => null,
+      exists: () => false,
+      isProcessAlive: () => false,
+      spawn: () => { throw new Error("No lifecycle allowed"); },
+      kill: () => { throw new Error("No lifecycle allowed"); },
+    }),
+  });
+  const logSpy = vi.spyOn(console, "log").mockImplementation((...a) => { stdoutLines.push(a.join(" ")); });
+  const errSpy = vi.spyOn(console, "error").mockImplementation((...a) => { stderrLines.push(a.join(" ")); });
+  try {
+    await new Command().addCommand(psCommand(deps)).parseAsync(["node", "rig", ...args]);
+    return { code: typeof process.exitCode === "number" ? process.exitCode : 0, stdout: stdoutLines.join("\n"), stderr: stderrLines.join("\n") };
+  } finally {
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+    vi.unstubAllEnvs();
+    process.exitCode = prevExit;
+  }
+}
+
+/** Runs the REAL `sendCommand` from `packages/cli/src/commands/send.ts` and returns captured POST /api/transport/send calls. */
+async function invokeRealSendCommand(
+  args: readonly string[],
+): Promise<{ code: number; calls: { path: string; body: Record<string, unknown> }[]; stdout: string; stderr: string }> {
+  const calls: { path: string; body: Record<string, unknown> }[] = [];
+  const stdoutLines: string[] = [];
+  const stderrLines: string[] = [];
+  const prevExit = process.exitCode;
+  process.exitCode = undefined;
+  vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:1");
+  const client = {
+    baseUrl: "http://127.0.0.1:1",
+    post: <T = unknown>(reqPath: string, body: unknown): Promise<{ status: number; data: T }> => {
+      const rec = (body ?? {}) as Record<string, unknown>;
+      calls.push({ path: reqPath, body: rec });
+      return Promise.resolve({ status: 200, data: { ok: true, sent: true, outcome: "sent" } as T });
+    },
+  };
+  const deps = stubOf<SendDeps>({
+    clientFactory: () => stubOf<DaemonClient>(client),
+    hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [] } }),
+    lifecycleDeps: stubOf<NonNullable<SendDeps["lifecycleDeps"]>>({
+      fetch: () => Promise.resolve(stubOf<Response>({ ok: true, json: () => Promise.resolve({ selfHostId: "test-host" }) })),
+      readFile: () => null,
+      exists: () => false,
+      isProcessAlive: () => false,
+      spawn: () => { throw new Error("No lifecycle allowed"); },
+      kill: () => { throw new Error("No lifecycle allowed"); },
+    }),
+  });
+  const logSpy = vi.spyOn(console, "log").mockImplementation((...a) => { stdoutLines.push(a.join(" ")); });
+  const errSpy = vi.spyOn(console, "error").mockImplementation((...a) => { stderrLines.push(a.join(" ")); });
+  try {
+    await new Command().addCommand(sendCommand(deps)).parseAsync(["node", "rig", ...args]);
+    return {
+      code: typeof process.exitCode === "number" ? process.exitCode : 0,
+      calls,
+      stdout: stdoutLines.join("\n"),
+      stderr: stderrLines.join("\n"),
+    };
+  } finally {
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+    vi.unstubAllEnvs();
+    process.exitCode = prevExit;
+  }
+}
 
 function sampleEdgRunDocument(opts: {
   readonly graphId: string;
@@ -202,7 +334,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
     }
   });
 
-  it("(3) buildPairedScratchRigYaml emits version 0.2 pods/members YAML validated by the real OpenRig validator across all 3 runtimes", () => {
+  it("(3) buildPairedScratchRigYaml emits version 0.2 pods/members YAML validated by the real OpenRig validator, omits link_operator_models unless explicitly enabled, and buildPairedScratchRigName preserves -rN for long case IDs (N1)", () => {
     const cases = [
       { runtime: "claude-code" as const, model: "claude-opus-5-5" },
       { runtime: "codex" as const, model: "gpt-6.1-terra" },
@@ -224,12 +356,64 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       expect(yaml).toContain("pods:");
       expect(yaml).toContain("members:");
       expect(yaml).toContain(`model: ${JSON.stringify(c.model)}`);
-      if (c.runtime === "pi") {
-        expect(yaml).toContain("link_operator_models: true");
-      } else {
-        expect(yaml).not.toContain("link_operator_models");
-      }
+      // Default omits link_operator_models so hosts without models.json (or without pi.operator_login_dir) are never refused.
+      expect(yaml).not.toContain("link_operator_models");
     }
+
+    // Opt-in linkOperatorModels: true emits pi.link_operator_models ONLY for pi (validated by real OpenRig validator).
+    const piWithModels = buildPairedScratchRigYaml({
+      rigName: "paired-pi-models-r1",
+      workspaceDir: "/tmp/paired-ws",
+      runtime: "pi",
+      pinnedModel: "ollamacloud/glm-5.2",
+      includeEdgSkill: true,
+      edgSkillRef: DEFAULT_EDG_SKILL_REF,
+      linkOperatorModels: true,
+    });
+    expect(validateRigSpecFromYaml(piWithModels).valid).toBe(true);
+    expect(piWithModels).toContain("link_operator_models: true");
+
+    const codexIgnoringPiFlag = buildPairedScratchRigYaml({
+      rigName: "paired-codex-r1",
+      workspaceDir: "/tmp/paired-ws",
+      runtime: "codex",
+      pinnedModel: "gpt-6.1-terra",
+      includeEdgSkill: false,
+      edgSkillRef: DEFAULT_EDG_SKILL_REF,
+      linkOperatorModels: true,
+    });
+    expect(codexIgnoringPiFlag).not.toContain("link_operator_models");
+
+    // N1 pin: long case IDs (60+ chars) never drop -${armId}-r${rep} and never collide across repetitions or shared prefixes.
+    const longIdA = "edg-very-long-paired-evaluation-case-identifier-prefix-alpha-001";
+    const longIdB = "edg-very-long-paired-evaluation-case-identifier-prefix-bravo-002";
+    const names = [
+      buildPairedScratchRigName(longIdA, "edg_off", 1),
+      buildPairedScratchRigName(longIdA, "edg_off", 2),
+      buildPairedScratchRigName(longIdA, "edg_on", 1),
+      buildPairedScratchRigName(longIdA, "edg_off", 10),
+      buildPairedScratchRigName(longIdB, "edg_off", 1),
+    ];
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) {
+      expect(n.length).toBeLessThanOrEqual(MAX_PAIRED_RIG_NAME_LEN);
+      expect(
+        validateRigSpecFromYaml(
+          buildPairedScratchRigYaml({
+            rigName: n,
+            workspaceDir: "/tmp/paired-ws",
+            runtime: "codex",
+            pinnedModel: "gpt-6.1-terra",
+            includeEdgSkill: false,
+            edgSkillRef: DEFAULT_EDG_SKILL_REF,
+          }),
+        ).valid,
+      ).toBe(true);
+    }
+    expect(names[0]!.endsWith("-edg_off-r1")).toBe(true);
+    expect(names[1]!.endsWith("-edg_off-r2")).toBe(true);
+    expect(names[2]!.endsWith("-edg_on-r1")).toBe(true);
+    expect(names[3]!.endsWith("-edg_off-r10")).toBe(true);
 
     // Invalid model token (leading dash / whitespace) fails real validator inside buildPairedScratchRigYaml.
     expect(() =>
@@ -295,6 +479,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
 
       interface ActiveRigState {
         readonly rigId: string;
+        readonly rigName: string;
         readonly sessionName: string;
         readonly runtime: string;
         readonly includeEdgSkill: boolean;
@@ -303,6 +488,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         psAfterSend: number;
       }
       const activeByHome: Map<string, ActiveRigState> = new Map();
+      let rigUlidCounter = 0;
 
       const fakeStartDaemon = (
         openrigHome: string,
@@ -334,7 +520,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         });
       };
 
-      const fakeExecRig = (
+      const fakeExecRig = async (
         args: readonly string[],
         env: Readonly<Record<string, string | undefined>>,
         cwd: string,
@@ -354,11 +540,18 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           const skillMdPath = path.join(path.dirname(specPath), "agent", "skills", "core", "rig-graph", "SKILL.md");
           expect(existsSync(skillMdPath)).toBe(includeEdgSkill);
 
-          const sessionName = `eval-builder@${rigName}`;
+          // Real /api/up returns a ULID rigId (distinct from rigName) AND real tmuxAttachCommand / hcAttachCommand!
+          rigUlidCounter += 1;
+          const rigId = `01ARZ3NDEKTSV4RRFFQ69G5F${String(rigUlidCounter).padStart(2, "0")}`;
+          const sessionName = canonicalPairedSeatSessionName(rigName);
+          const attachCommand = rigUlidCounter % 2 === 0
+            ? hcAttachCommand(sessionName)
+            : tmuxAttachCommand(sessionName);
           currentKey = `${runtime}:${includeEdgSkill ? "edg_on" : "edg_off"}`;
           currentClockStep = 0;
           activeByHome.set(home, {
-            rigId: rigName,
+            rigId,
+            rigName,
             sessionName,
             runtime,
             includeEdgSkill,
@@ -366,37 +559,62 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
             promptSent: false,
             psAfterSend: 0,
           });
-          return Promise.resolve({
+          return {
             code: 0,
-            stdout: JSON.stringify({ status: "completed", rigId: rigName, attachCommand: `tmux attach -t ${sessionName}` }),
+            stdout: JSON.stringify({ status: "completed", rigId, attachCommand }),
             stderr: "",
-          });
+          };
         }
         if (cmd === "whoami") {
-          return Promise.resolve({
+          return {
             code: 0,
             stdout: JSON.stringify({ identity: { occupantGeneration: "gen-u7f-1" } }),
             stderr: "",
-          });
+          };
         }
         if (cmd === "ps") {
+          // Drive the REAL psCommand from packages/cli/src/commands/ps.ts!
           const st = activeByHome.get(home)!;
-          let activity = "idle";
+          let activityState: "running" | "idle" = "idle";
           if (st.promptSent) {
             st.psAfterSend += 1;
-            activity = st.psAfterSend === 1 ? "working" : "idle-at-prompt";
+            activityState = st.psAfterSend === 1 ? "running" : "idle";
           }
-          return Promise.resolve({
-            code: 0,
-            stdout: JSON.stringify({
-              nodes: [{ canonicalSessionName: st.sessionName, agentActivity: activity }],
-            }),
-            stderr: "",
+          return invokeRealPsCommand(args, {
+            rigs: [{ rigId: st.rigId, name: st.rigName, rigName: st.rigName }],
+            nodesByRigId: {
+              [st.rigId]: [
+                {
+                  rigId: st.rigId,
+                  rigName: st.rigName,
+                  logicalId: "eval.builder",
+                  podId: "eval",
+                  canonicalSessionName: st.sessionName,
+                  nodeKind: "agent",
+                  runtime: st.runtime,
+                  model: null,
+                  sessionStatus: "running",
+                  startupStatus: "ready",
+                  restoreOutcome: "fresh",
+                  lifecycleState: "running",
+                  tmuxAttachCommand: tmuxAttachCommand(st.sessionName),
+                  resumeCommand: null,
+                  latestError: null,
+                  hasAssignedWork: false,
+                  assignedWorkCount: 0,
+                  pendingWorkCount: 0,
+                  agentActivity: { state: activityState },
+                },
+              ],
+            },
           });
         }
         if (cmd === "send") {
+          // N2: must pass `--` after `--raw` before `<session> <prompt>`.
           expect(args[1]).toBe("--raw");
+          expect(args[2]).toBe("--");
           const st = activeByHome.get(home)!;
+          expect(args[3]).toBe(st.sessionName);
           st.promptSent = true;
           // Fake runtime solves the task inside the arm's isolated workspace copy.
           mkdirSync(path.join(cwd, "artifacts"), { recursive: true });
@@ -433,13 +651,15 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
               "utf8",
             );
           }
-          return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+          return { code: 0, stdout: "", stderr: "" };
         }
         if (cmd === "down") {
+          const st = activeByHome.get(home)!;
+          expect(args[1]).toBe(st.rigId);
           tornDownRigs.push(args[1]!);
-          return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+          return { code: 0, stdout: "", stderr: "" };
         }
-        return Promise.resolve({ code: 1, stdout: "", stderr: `unexpected rig cmd: ${cmd}` });
+        return { code: 1, stdout: "", stderr: `unexpected rig cmd: ${cmd}` };
       };
 
       const fakeNow = (): Date => {
@@ -648,70 +868,377 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       // Mid-arm failure after `rig up` MUST still invoke `rig down` and `daemon.stop()`.
       let downCalledWith: string | null = null;
       let daemonStopped = false;
-      const runner = createLiveIsolatedRigArmRunner({
-        startDaemon: (openrigHome) => {
-          mkdirSync(openrigHome, { recursive: true });
-          return Promise.resolve({
-            port: 42_001,
-            baseUrl: "http://127.0.0.1:42001",
-            env: buildPrivateArmDaemonEnv(openrigHome, 42_001, { isolateUserHome: true }),
-            stop() {
-              daemonStopped = true;
-              return Promise.resolve();
-            },
-          });
-        },
-        execRig: (args) => {
-          if (args[0] === "up") {
+      const failRigId = "01ARZ3NDEKTSV4RRFFQ69G5F99";
+      const failRigName = buildPairedScratchRigName("fail-case", "edg_off", 1);
+      const failSession = canonicalPairedSeatSessionName(failRigName);
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const runner = createLiveIsolatedRigArmRunner({
+          startDaemon: (openrigHome) => {
+            mkdirSync(openrigHome, { recursive: true });
             return Promise.resolve({
-              code: 0,
-              stdout: JSON.stringify({ status: "completed", rigId: "rig-fail-1", attachCommand: "tmux attach -t eval-builder@rig-fail-1" }),
-              stderr: "",
+              port: 42_001,
+              baseUrl: "http://127.0.0.1:42001",
+              env: buildPrivateArmDaemonEnv(openrigHome, 42_001, { isolateUserHome: true }),
+              stop() {
+                daemonStopped = true;
+                return Promise.resolve();
+              },
             });
-          }
-          if (args[0] === "whoami") {
-            return Promise.resolve({ code: 0, stdout: JSON.stringify({ identity: { occupantGeneration: "g1" } }), stderr: "" });
-          }
-          if (args[0] === "ps") {
-            return Promise.resolve({
-              code: 0,
-              stdout: JSON.stringify({ nodes: [{ canonicalSessionName: "eval-builder@rig-fail-1", agentActivity: "idle" }] }),
-              stderr: "",
-            });
-          }
-          if (args[0] === "send") {
-            return Promise.resolve({ code: 1, stdout: "", stderr: "transport error" });
-          }
-          if (args[0] === "down") {
-            downCalledWith = args[1]!;
-            return Promise.resolve({ code: 0, stdout: "", stderr: "" });
-          }
-          return Promise.resolve({ code: 1, stdout: "", stderr: "unexpected" });
+          },
+          execRig: async (args) => {
+            if (args[0] === "up") {
+              return {
+                code: 0,
+                stdout: JSON.stringify({ status: "completed", rigId: failRigId, attachCommand: hcAttachCommand(failSession) }),
+                stderr: "",
+              };
+            }
+            if (args[0] === "whoami") {
+              return { code: 0, stdout: JSON.stringify({ identity: { occupantGeneration: "g1" } }), stderr: "" };
+            }
+            if (args[0] === "ps") {
+              return invokeRealPsCommand(args, {
+                rigs: [{ rigId: failRigId, name: failRigName, rigName: failRigName }],
+                nodesByRigId: {
+                  [failRigId]: [{
+                    rigId: failRigId,
+                    rigName: failRigName,
+                    logicalId: "eval.builder",
+                    podId: "eval",
+                    canonicalSessionName: failSession,
+                    nodeKind: "agent",
+                    runtime: "codex",
+                    model: null,
+                    sessionStatus: "running",
+                    startupStatus: "ready",
+                    restoreOutcome: "fresh",
+                    lifecycleState: "running",
+                    tmuxAttachCommand: hcAttachCommand(failSession),
+                    resumeCommand: null,
+                    latestError: null,
+                    hasAssignedWork: false,
+                    assignedWorkCount: 0,
+                    pendingWorkCount: 0,
+                    agentActivity: { state: "idle" },
+                  }],
+                },
+              });
+            }
+            if (args[0] === "send") {
+              expect(args.slice(0, 4)).toEqual(["send", "--raw", "--", failSession]);
+              return { code: 1, stdout: "", stderr: "transport error" };
+            }
+            if (args[0] === "down") {
+              downCalledWith = args[1]!;
+              return { code: 0, stdout: "", stderr: "" };
+            }
+            return { code: 1, stdout: "", stderr: "unexpected" };
+          },
+          sleep: () => Promise.resolve(),
+          pollMs: 1,
+          bootTimeoutMs: 2_000,
+          turnTimeoutMs: 2_000,
+        });
+
+        const driver = new RigPairedArmDriver({ fixtureReposRoot: tmp, runIsolatedRigArm: runner });
+        const res = await driver.executeArm({
+          caseId: "fail-case",
+          prompt: "do work",
+          fixtureRepo: "repo",
+          runtime: "codex",
+          pinnedModel: "gpt-6.1-terra",
+          arm: { id: "edg_off", includeEdgSkill: false },
+          repetition: 1,
+          orderIndex: 0,
+          acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+        });
+        await res.dispose?.();
+
+        expect(res.error).toContain("rig send failed");
+        expect(res.acceptance.pass).toBe(false);
+        expect(downCalledWith).toBe(failRigId);
+        expect(daemonStopped).toBe(true);
+      } finally {
+        errSpy.mockRestore();
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("verify-qa F1/F3/N2 real-producer pins: real psCommand (rigName filter, object agentActivity.state running/needs_input/idle), real tmuxAttachCommand & hcAttachCommand, and real sendCommand (--raw -- leading-dash prompt)", async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "u7f-real-producers-"));
+    try {
+      const rigIdUlid = "01ARZ3NDEKTSV4RRFFQ69G5F88";
+      const rigName = buildPairedScratchRigName("producer-pin", "edg_off", 1);
+      const sessionName = canonicalPairedSeatSessionName(rigName);
+
+      // F1a: real psCommand --rig filters on rigName, NEVER ULID rigId.
+      const makePsBacking = (state: "running" | "needs_input" | "idle" | "unknown") => ({
+        rigs: [{ rigId: rigIdUlid, name: rigName, rigName }],
+        nodesByRigId: {
+          [rigIdUlid]: [{
+            rigId: rigIdUlid,
+            rigName,
+            logicalId: "eval.builder",
+            podId: "eval",
+            canonicalSessionName: sessionName,
+            nodeKind: "agent",
+            runtime: "codex",
+            model: "gpt-6.1-terra",
+            sessionStatus: "running",
+            startupStatus: "ready",
+            restoreOutcome: "fresh",
+            lifecycleState: "running",
+            tmuxAttachCommand: tmuxAttachCommand(sessionName),
+            resumeCommand: null,
+            latestError: null,
+            hasAssignedWork: false,
+            assignedWorkCount: 0,
+            pendingWorkCount: 0,
+            agentActivity: { state },
+          }],
         },
-        sleep: () => Promise.resolve(),
-        pollMs: 1,
-        bootTimeoutMs: 2_000,
-        turnTimeoutMs: 2_000,
       });
 
-      const driver = new RigPairedArmDriver({ fixtureReposRoot: tmp, runIsolatedRigArm: runner });
-      const res = await driver.executeArm({
-        caseId: "fail-case",
-        prompt: "do work",
-        fixtureRepo: "repo",
-        runtime: "codex",
-        pinnedModel: "gpt-6.1-terra",
-        arm: { id: "edg_off", includeEdgSkill: false },
-        repetition: 1,
-        orderIndex: 0,
-        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
-      });
-      await res.dispose?.();
+      const byUlid = await invokeRealPsCommand(["ps", "--nodes", "--rig", rigIdUlid, "--json"], makePsBacking("idle"));
+      expect(byUlid.code).toBe(0);
+      expect(JSON.parse(byUlid.stdout)).toEqual([]);
+      expect(parseSeatSessionNameFromPs(byUlid.stdout, rigName)).toBeNull();
+      expect(parseSeatActivityStateFromPs(byUlid.stdout, sessionName)).toBeNull();
 
-      expect(res.error).toContain("rig send failed");
-      expect(res.acceptance.pass).toBe(false);
-      expect(downCalledWith).toBe("rig-fail-1");
-      expect(daemonStopped).toBe(true);
+      // F1b & F1c: real psCommand returns top-level array with object agentActivity.state ("running"|"needs_input"|"idle"|"unknown").
+      for (const state of ["running", "needs_input", "idle", "unknown"] as const) {
+        const res = await invokeRealPsCommand(["ps", "--nodes", "--rig", rigName, "--json"], makePsBacking(state));
+        expect(res.code).toBe(0);
+        const rows = JSON.parse(res.stdout) as { canonicalSessionName: string; agentActivity: { state: string } }[];
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.agentActivity).toEqual({ state });
+        expect(parseSeatSessionNameFromPs(res.stdout, rigName)).toBe(sessionName);
+        expect(parseSeatActivityStateFromPs(res.stdout, sessionName)).toBe(state);
+      }
+
+      // F3: real tmuxAttachCommand (`attach -t \=name`) AND real hcAttachCommand (`hc attach -- s-...`, no `-t`) both succeed,
+      // and waitForSeatIdle waits through needs_input -> running -> idle (never settling on needs_input).
+      const repoDir = path.join(tmp, "repo");
+      mkdirSync(repoDir, { recursive: true });
+      const dashPrompt = "--- leading dashes --help --raw";
+      for (const attachKind of ["tmux", "hc"] as const) {
+        const attachCmd = attachKind === "tmux" ? tmuxAttachCommand(sessionName) : hcAttachCommand(sessionName);
+        if (attachKind === "tmux") expect(attachCmd).toContain("\\=");
+        if (attachKind === "hc") expect(attachCmd).not.toContain("-t");
+
+        let sent = false;
+        let psPolls = 0;
+        const turnStates: ("needs_input" | "running" | "idle")[] = ["needs_input", "running", "idle", "idle"];
+        let turnIdx = 0;
+        let capturedSendArgs: readonly string[] = [];
+
+        const runner = createLiveIsolatedRigArmRunner({
+          startDaemon: (openrigHome) => {
+            mkdirSync(openrigHome, { recursive: true });
+            return Promise.resolve({
+              port: 42_100,
+              baseUrl: "http://127.0.0.1:42100",
+              env: buildPrivateArmDaemonEnv(openrigHome, 42_100, { isolateUserHome: true }),
+              stop: () => Promise.resolve(),
+            });
+          },
+          execRig: async (args) => {
+            if (args[0] === "up") {
+              return {
+                code: 0,
+                stdout: JSON.stringify({ status: "completed", rigId: rigIdUlid, attachCommand: attachCmd }),
+                stderr: "",
+              };
+            }
+            if (args[0] === "whoami") {
+              return { code: 0, stdout: JSON.stringify({ identity: { occupantGeneration: "g-f3" } }), stderr: "" };
+            }
+            if (args[0] === "ps") {
+              psPolls += 1;
+              // Verify --rig receives rigName (NOT ULID rigId).
+              expect(args).toEqual(["ps", "--nodes", "--rig", rigName, "--json"]);
+              // On hc path, simulate empty discovery ps right after `rig up` to pin canonical fallback too.
+              if (attachKind === "hc" && psPolls === 1) {
+                return { code: 0, stdout: "[]", stderr: "" };
+              }
+              const state = !sent ? "idle" : turnStates[Math.min(turnIdx++, turnStates.length - 1)]!;
+              return invokeRealPsCommand(args, makePsBacking(state));
+            }
+            if (args[0] === "send") {
+              capturedSendArgs = [...args];
+              sent = true;
+              return { code: 0, stdout: "", stderr: "" };
+            }
+            if (args[0] === "down") {
+              expect(args[1]).toBe(rigIdUlid);
+              return { code: 0, stdout: "", stderr: "" };
+            }
+            return { code: 1, stdout: "", stderr: "unexpected" };
+          },
+          sleep: () => Promise.resolve(),
+          pollMs: 1,
+          stableIdlePolls: 2,
+          bootTimeoutMs: 2_000,
+          turnTimeoutMs: 2_000,
+        });
+
+        const driver = new RigPairedArmDriver({ fixtureReposRoot: tmp, runIsolatedRigArm: runner });
+        const out = await driver.executeArm({
+          caseId: "producer-pin",
+          prompt: dashPrompt,
+          fixtureRepo: "repo",
+          runtime: "codex",
+          pinnedModel: "gpt-6.1-terra",
+          arm: { id: "edg_off", includeEdgSkill: false },
+          repetition: 1,
+          orderIndex: 0,
+          acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+        });
+        await out.dispose?.();
+
+        expect(out.error).toBeNull();
+        expect(out.seat.sessionName).toBe(sessionName);
+        expect(turnIdx).toBe(4); // waited past needs_input + running + 2 stable idle polls
+        expect(capturedSendArgs).toEqual(["send", "--raw", "--", sessionName, dashPrompt]);
+      }
+
+      // N2: real sendCommand parses `send --raw -- <session> "--- leading dashes --help --raw"` verbatim as body text (unwrapped).
+      const realSend = await invokeRealSendCommand(["send", "--raw", "--", sessionName, dashPrompt]);
+      expect(realSend.code).toBe(0);
+      expect(realSend.calls).toHaveLength(1);
+      expect(realSend.calls[0]!.path).toBe("/api/transport/send");
+      expect(realSend.calls[0]!.body["session"]).toBe(sessionName);
+      expect(realSend.calls[0]!.body["text"]).toBe(dashPrompt);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("verify-qa F2 real-producer pin: private Pi daemon config.json resolves pi.operator_login_dir + usage.pi_cost_facts via real SettingsStore and real linkPiOperatorLogin links symlinks across Sparky (auth-only) and stu (auth+models) layouts", async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "u7f-pi-login-"));
+    try {
+      // Sparky layout: auth.json ONLY (0600), no models.json.
+      const sparkyOpDir = path.join(tmp, "op-sparky");
+      mkdirSync(sparkyOpDir, { recursive: true });
+      const sparkyAuth = path.join(sparkyOpDir, "auth.json");
+      writeFileSync(sparkyAuth, '{"provider":"test"}\n', "utf8");
+      chmodSync(sparkyAuth, 0o600);
+
+      // stu layout: auth.json + models.json (both 0600).
+      const stuOpDir = path.join(tmp, "op-stu");
+      mkdirSync(stuOpDir, { recursive: true });
+      const stuAuth = path.join(stuOpDir, "auth.json");
+      const stuModels = path.join(stuOpDir, "models.json");
+      writeFileSync(stuAuth, '{"provider":"test"}\n', "utf8");
+      writeFileSync(stuModels, '{"providers":{}}\n', "utf8");
+      chmodSync(stuAuth, 0o600);
+      chmodSync(stuModels, 0o600);
+
+      // 1. Sparky layout: linkOperatorModels MUST be false; config.json resolves pi.operator_login_dir + usage.pi_cost_facts;
+      //    real linkPiOperatorLogin links auth.json as a symlink and succeeds.
+      const sparkyCfg = resolvePiOperatorLoginConfig({ isolateUserHome: false, explicitOperatorDir: sparkyOpDir });
+      expect(sparkyCfg).toEqual({ operatorLoginDir: sparkyOpDir, linkOperatorModels: false });
+
+      const sparkyHome = path.join(tmp, "private-sparky");
+      const sparkyConfigPath = writePrivatePiDaemonConfig(sparkyHome, sparkyCfg.operatorLoginDir);
+      const sparkyStore = new SettingsStore(new NodeSettingsFile(sparkyConfigPath), sparkyHome, {}, STDERR_DIAGNOSTIC_SINK);
+      expect(sparkyStore.resolveOne("usage.pi_cost_facts").value).toBe(true);
+      expect(sparkyStore.resolveOne("pi.operator_login_dir").value).toBe(sparkyOpDir);
+
+      const sparkyStateRoot = path.join(sparkyHome, "state", "pi");
+      const sparkyAgentDir = path.join(sparkyStateRoot, "eval-builder@paired-pi-r1", "agent");
+      mkdirSync(sparkyAgentDir, { recursive: true });
+      const sparkyLink = linkPiOperatorLogin({
+        stateRoot: sparkyStateRoot,
+        agentDir: sparkyAgentDir,
+        sessionName: "eval-builder@paired-pi-r1",
+        operatorDir: sparkyStore.resolveOne("pi.operator_login_dir").value as string,
+        linkModels: sparkyCfg.linkOperatorModels,
+      });
+      expect(sparkyLink.ok, sparkyLink.ok ? "" : sparkyLink.error).toBe(true);
+      expect(lstatSync(path.join(sparkyAgentDir, "auth.json")).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(path.join(sparkyAgentDir, "auth.json"))).toBe(sparkyAuth);
+      expect(existsSync(path.join(sparkyAgentDir, "models.json"))).toBe(false);
+
+      // 2. stu layout: linkOperatorModels MUST be true; real linkPiOperatorLogin links BOTH auth.json and models.json as symlinks.
+      const stuCfg = resolvePiOperatorLoginConfig({ isolateUserHome: false, explicitOperatorDir: stuOpDir });
+      expect(stuCfg).toEqual({ operatorLoginDir: stuOpDir, linkOperatorModels: true });
+
+      const stuHome = path.join(tmp, "private-stu");
+      const stuConfigPath = writePrivatePiDaemonConfig(stuHome, stuCfg.operatorLoginDir);
+      const stuStore = new SettingsStore(new NodeSettingsFile(stuConfigPath), stuHome, {}, STDERR_DIAGNOSTIC_SINK);
+      expect(stuStore.resolveOne("usage.pi_cost_facts").value).toBe(true);
+      expect(stuStore.resolveOne("pi.operator_login_dir").value).toBe(stuOpDir);
+
+      const stuStateRoot = path.join(stuHome, "state", "pi");
+      const stuAgentDir = path.join(stuStateRoot, "eval-builder@paired-pi-r1", "agent");
+      mkdirSync(stuAgentDir, { recursive: true });
+      const stuLink = linkPiOperatorLogin({
+        stateRoot: stuStateRoot,
+        agentDir: stuAgentDir,
+        sessionName: "eval-builder@paired-pi-r1",
+        operatorDir: stuStore.resolveOne("pi.operator_login_dir").value as string,
+        linkModels: stuCfg.linkOperatorModels,
+      });
+      expect(stuLink.ok, stuLink.ok ? "" : stuLink.error).toBe(true);
+      expect(lstatSync(path.join(stuAgentDir, "auth.json")).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(path.join(stuAgentDir, "auth.json"))).toBe(stuAuth);
+      expect(lstatSync(path.join(stuAgentDir, "models.json")).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(path.join(stuAgentDir, "models.json"))).toBe(stuModels);
+
+      // 3. Negative control (exact F2 refusal): linkModels=true without operator_login_dir refuses launch loudly.
+      const refused = linkPiOperatorLogin({
+        stateRoot: stuStateRoot,
+        agentDir: stuAgentDir,
+        sessionName: "eval-builder@paired-pi-r1",
+        operatorDir: undefined,
+        linkModels: true,
+      });
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) expect(refused.error).toContain("pi.operator_login_dir");
+
+      // 4. End-to-end RigPairedArmDriver propagation: rigYaml link_operator_models matches resolved piOperatorLoginDir.
+      const repoDir = path.join(tmp, "repo");
+      mkdirSync(repoDir, { recursive: true });
+      for (const layout of [
+        { dir: sparkyOpDir, expectLinkModels: false },
+        { dir: stuOpDir, expectLinkModels: true },
+      ]) {
+        let seenRigYaml = "";
+        let seenOpDir: string | undefined;
+        const driver = new RigPairedArmDriver({
+          fixtureReposRoot: tmp,
+          liveArmDeps: { piOperatorLoginDir: layout.dir },
+          runIsolatedRigArm(ctx) {
+            seenRigYaml = ctx.rigYaml;
+            seenOpDir = ctx.piOperatorLoginDir;
+            return Promise.resolve({
+              seat: { runtime: "pi", sessionName: canonicalPairedSeatSessionName(ctx.rigName) },
+              window: { startIso: "2026-12-14T12:00:00.000Z", endIso: "2026-12-14T12:00:05.000Z" },
+              wallClockMs: 5_000,
+              graphFacts: null,
+              error: null,
+            });
+          },
+        });
+        const out = await driver.executeArm({
+          caseId: "pi-login-prop",
+          prompt: "verify",
+          fixtureRepo: "repo",
+          runtime: "pi",
+          pinnedModel: "ollamacloud/glm-5.2",
+          arm: { id: "edg_off", includeEdgSkill: false },
+          repetition: 1,
+          orderIndex: 0,
+          acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+        });
+        await out.dispose?.();
+        expect(seenOpDir).toBe(layout.dir);
+        expect(seenRigYaml.includes("link_operator_models: true")).toBe(layout.expectLinkModels);
+      }
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
