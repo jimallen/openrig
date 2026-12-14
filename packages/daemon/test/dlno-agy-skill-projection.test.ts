@@ -695,6 +695,24 @@ describe("workspaces-dlno.5 F1: explicit skill reconciliation is bounded by the 
     fs.symlinkSync(path.join(outside, "SKILL.md"), seat.explicitSkillsManifestPath);
     expect(() => projectAgyExplicitSkills(fsOps, f.stateRoot, seat, [])).toThrow(/manifest .* is a symlink, not a regular file/);
     expect(fs.existsSync(path.join(seat.skillsDir, "house-doctrine", "SKILL.md"))).toBe(true);
+    fs.unlinkSync(seat.explicitSkillsManifestPath);
+    fs.symlinkSync(path.join(outside, "absent.json"), seat.explicitSkillsManifestPath);
+    expect(preflightAgyExplicitSkills(fsOps, f.stateRoot, seat, []).ok).toBe(false);
+    expect(() => projectAgyExplicitSkills(fsOps, f.stateRoot, seat, [])).toThrow(/manifest .* is a symlink, not a regular file/);
+    expect(fs.existsSync(path.join(seat.skillsDir, "house-doctrine", "SKILL.md"))).toBe(true);
+  });
+
+  it("fs ops with no lstat: an empty declaration with no record is a no-op, and an existing record still refuses", () => {
+    const { f, seat, declared } = reconcileFixture();
+    const noLstat = { ...makeRealFsOps() };
+    delete noLstat.lstat;
+    expect(preflightAgyExplicitSkills(noLstat, f.stateRoot, seat, []).ok).toBe(true);
+    expect(projectAgyExplicitSkills(noLstat, f.stateRoot, seat, [])).toEqual({ projected: [], removed: [] });
+    expect(fs.existsSync(seat.explicitSkillsManifestPath)).toBe(false);
+    projectAgyExplicitSkills(makeRealFsOps(), f.stateRoot, seat, declared);
+    expect(preflightAgyExplicitSkills(noLstat, f.stateRoot, seat, []).ok).toBe(false);
+    expect(() => projectAgyExplicitSkills(noLstat, f.stateRoot, seat, [])).toThrow(/lstat is required/);
+    expect(fs.existsSync(path.join(seat.skillsDir, "house-doctrine", "SKILL.md"))).toBe(true);
   });
 
   it("records a file before writing it, so a failure part-way through never leaves a projected file unrecorded", () => {
