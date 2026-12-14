@@ -8,7 +8,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { AgyResumeAdapter } from "../src/adapters/agy-resume.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps, type AgyTmuxSurface } from "../src/adapters/agy-runtime-adapter.js";
-import { agySeatPaths, copyAgyConversationIntoSeatHome, type AgyLstatKind } from "../src/adapters/agy-protocol.js";
+import { agySeatPaths, buildAgyLaunchState, copyAgyConversationIntoSeatHome, type AgyLstatKind } from "../src/adapters/agy-protocol.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import { FilePathSafetyError, PathSafety, type AllowlistRoot } from "../src/domain/files/path-safety.js";
@@ -560,7 +560,7 @@ describe("workspaces-dlno.6: per-seat agy conversations are kept across relaunch
 
   function seatConversationFiles(seatHome: string): Map<string, string> {
     const cli = path.join(seatHome, ".gemini", "antigravity-cli");
-    const out = new Map<string, string>();
+    const out: Map<string, string> = new Map();
     const walk = (dir: string): void => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
@@ -646,5 +646,22 @@ describe("workspaces-dlno.6: per-seat agy conversations are kept across relaunch
     const relToHome = path.relative(f.openrigHome, file);
     expect(codeOf(() => safety.resolveFile("home", relToHome))).toBe("path_protected");
     expect(codeOf(() => safety.resolvePath("home", relToHome))).toBe("path_protected");
+  });
+
+  it("N1 (verify-qa): readTranscriptPath hands back a per-seat brain transcript path, under the seat HOME, unchanged", () => {
+    const f = createFixture();
+    const { runtime } = adapters(f);
+    const session = "build-impl@openrig";
+    const seat = agySeatPaths(f.stateRoot, session);
+    const brainTranscript = path.join(seat.homeDir, ".gemini", "antigravity-cli", "brain", cid, ".system_generated", "logs", "transcript.jsonl");
+    writeFileDeep(brainTranscript, '{"step":1}\n');
+    const nowMs = Date.now();
+    writeFileDeep(seat.launchPath, JSON.stringify(buildAgyLaunchState("launch-n1", session, nowMs)));
+    writeFileDeep(seat.statusPath, JSON.stringify({
+      version: 1, sessionName: session, launchId: "launch-n1", ready: true, conversationId: cid, transcriptPath: brainTranscript,
+      updatedAt: new Date(nowMs).toISOString(), statusUpdatedAt: nowMs,
+    }));
+    expect(runtime.readTranscriptPath(session)).toBe(brainTranscript);
+    expect(brainTranscript.startsWith(`${seat.homeDir}${path.sep}`)).toBe(true);
   });
 });
