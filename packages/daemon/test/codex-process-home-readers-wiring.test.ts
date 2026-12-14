@@ -43,7 +43,6 @@ let scratch: string;
 let deps: AppDeps;
 let db: Database.Database;
 let pane: ChildProcess;
-let seatHome: string | undefined;
 const savedEnv: Map<string, string | undefined> = new Map();
 
 /** Waits until the pane's child, the process named codex, shows in the process table. */
@@ -72,8 +71,7 @@ beforeAll(async () => {
   fs.mkdirSync(sharedHome);
   // The seat home under the instance home the daemon captured at import (openrig-compat's eager OPENRIG_HOME: the hermetic per-worker
   // fixture home), which is where the composed context store looks for it.
-  seatHome = codexSeatHomePath(OPENRIG_HOME, SEAT);
-  const codexHome = seatHome;
+  const codexHome = codexSeatHomePath(OPENRIG_HOME, SEAT);
   fs.mkdirSync(codexHome, { recursive: true });
   const operatorHome = path.join(scratch, "operator-home");
   fs.mkdirSync(operatorHome);
@@ -119,8 +117,7 @@ afterAll(() => {
   db?.close();
   if (pane?.pid !== undefined && pane.exitCode === null) pane.kill("SIGKILL");
   restoreDaemonFixtureEnvironment(savedEnv);
-  fs.rmSync(scratch, { recursive: true, force: true });
-  if (seatHome?.includes("codex-seats")) fs.rmSync(seatHome, { recursive: true, force: true });  // only the seat home this file made
+  fs.rmSync(scratch, { recursive: true, force: true });  // the seat home is inside the hermetic fixture home, which the setup removes
 });
 
 /** Reach the monitor's private deps, as startup-wiring-pins.test.ts does. */
