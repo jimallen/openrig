@@ -629,6 +629,22 @@ describe("Send CLI", () => {
     expect(exitCode).toBe(1);
   });
 
+  it("43k2.54 r2: a 409 mid_work refusal reads as refused, never as an unconfirmed delivery", async () => {
+    const { stdout, stderr, exitCode } = await captureChannels(async () => {
+      await makeCmd().parseAsync(["node", "rig", "send", "busy-session", "hello"]);
+    });
+    // Refused: the daemon's own refusal text on stderr, nothing on stdout. An unconfirmed verdict would print on stdout and
+    // say the text may have landed, which is false for a refusal: nothing was pasted.
+    expect({ stdout, stderr, exitCode }).toEqual({
+      stdout: [],
+      stderr: ["Target pane appears mid-task. Use force: true to send anyway."],
+      exitCode: 1,
+    });
+    const all = [...stdout, ...stderr].join("\n");
+    expect(all).not.toContain("Delivery UNCONFIRMED");
+    expect(all).not.toContain("may have landed");
+  });
+
   it("43k2.54: a fan-out recipient whose outcome is unknown is never counted sent: its line carries 'may have landed', exit 1", async () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "--rig", "my-rig", "unknown-outcome"]);
