@@ -307,11 +307,11 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
 
   // workspaces-42t: a target that is the root, the home directory or an ancestor of it is refused before anything is touched.
   const home = (deps.homeDir ?? homedir)();
-  const judgedPaths: string[] = [];
+  const judgedTargets: { target: DestroyTarget; physical: string }[] = [];
   for (const target of plan.targets) {
     const judgment = judgeDestroyTarget(target.path, home);
     if (judgment.reason !== null || judgment.physical === null) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): ${judgment.reason ?? "its path could not be safely resolved"}. Check OPENRIG_HOME and the configured database and transcripts paths.`);
-    judgedPaths.push(judgment.physical);
+    judgedTargets.push({ target, physical: judgment.physical });
   }
 
   // The seats could not be listed: stop before the daemon is touched, so the run can be repeated as it was.
@@ -525,10 +525,10 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
     // Narrow the accepted o9o.17 same-user swap window: every target is judged again after the last await and before the first
     // move or removal, in one pass, so a target that fails leaves every target in place. A swap after this pass still needs
     // descriptor-relative OS operations, which Node does not expose here.
-    for (const [index, target] of plan.targets.entries()) {
+    for (const { target, physical: originalPhysical } of judgedTargets) {
       const judgment = judgeDestroyTarget(target.path, home);
       if (judgment.reason !== null || judgment.physical === null) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): ${judgment.reason ?? "its path could not be safely resolved"}. Nothing was moved or removed.`);
-      if (judgment.physical !== judgedPaths[index]) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): its OS-resolved location changed from ${judgedPaths[index]} to ${judgment.physical}. Nothing was moved or removed.`);
+      if (judgment.physical !== originalPhysical) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): its OS-resolved location changed from ${originalPhysical} to ${judgment.physical}. Nothing was moved or removed.`);
     }
 
     for (const target of plan.targets) {
@@ -593,7 +593,10 @@ export function findOpenFileHoldersWithLsof(paths: string[], scope: "files" | "t
   const pids = [...new Set((run.stdout ?? "").split(/\s+/).filter(Boolean).map((p) => Number.parseInt(p, 10)).filter((p) => Number.isInteger(p) && p > 0))];
   if (scope === "tree" && pids.length > 0) return { kind: "found", pids };
   if (run.error) return { kind: "unavailable", reason: run.error.message };
-  if (run.signal !== null || (run.status !== 0 && run.status !== 1)) return { kind: "unavailable", reason: `lsof ended with ${run.signal ?? `status ${run.status}`}` };
+  if (run.signal !== null || (run.status !== 0 && run.status !== 1)) {
+    const detail = run.signal !== null ? run.signal : run.status !== null ? `status ${String(run.status)}` : "unknown status";
+    return { kind: "unavailable", reason: `lsof ended with ${detail}` };
+  }
   if (scope === "tree" && run.stderr.trim()) return { kind: "unavailable", reason: run.stderr.trim() };
   return { kind: "found", pids };
 }

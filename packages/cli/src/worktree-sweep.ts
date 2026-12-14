@@ -328,7 +328,7 @@ export function renderSweepReport(report: SweepReport): string {
   let kept = 0;
   let freeableKiB = 0;
   for (const repo of report.repos) {
-    lines.push("", `${repo.repo}${repo.into ? `  (merged = ancestor of ${repo.into} @ ${repo.intoSha?.slice(0, 8)})` : ""}`);
+    lines.push("", `${repo.repo}${repo.into ? `  (merged = ancestor of ${repo.into}${repo.intoSha ? ` @ ${repo.intoSha.slice(0, 8)}` : ""})` : ""}`);
     if (repo.error) {
       lines.push(`  SKIPPED: ${repo.error}`);
       for (const p of repo.unassessedProcesses ?? []) lines.push(`         - ${formatWorktreeProcess(p)} (check start time and parent before stopping)`);

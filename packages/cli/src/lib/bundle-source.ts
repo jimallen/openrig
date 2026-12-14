@@ -274,7 +274,7 @@ export function bundleIdentityLines(data: Record<string, unknown>): string[] {
   if (source) lines.push(`Source: ${source.canonicalUrl}`, `Commit: ${source.resolvedCommit}`);
   if (typeof data["configurationId"] === "string") lines.push(`Configuration: ${data["configurationId"]}`);
   const digest = data["packageDigest"] as { value?: string; coverage?: string } | undefined;
-  if (digest?.value) lines.push(`Package SHA-256: ${digest.value}`, `Coverage: ${digest.coverage}; packaged files only; excludes bundle.yaml, ignored junk and file modes; not host-resolved resources or execution.`);
+  if (digest?.value) lines.push(`Package SHA-256: ${digest.value}`, `Coverage: ${digest.coverage ?? "unknown"}; packaged files only; excludes bundle.yaml, ignored junk and file modes; not host-resolved resources or execution.`);
   const assembler = data["assembler"] as { openrigVersion?: string; commit?: string } | undefined;
   if (assembler?.openrigVersion) lines.push(`Assembler: OpenRig ${assembler.openrigVersion}${assembler.commit ? ` (${assembler.commit})` : ""}`);
   if (typeof data["archiveHash"] === "string") lines.push(`Archive SHA-256: ${data["archiveHash"]}`);

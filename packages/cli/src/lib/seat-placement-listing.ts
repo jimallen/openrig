@@ -21,7 +21,7 @@ export function formatSeatPlacement(view: SeatPlacementView, all: boolean): { li
   const lines: string[] = [];
   for (const s of view.seats) {
     if (s.state === "placed" && !all) continue;
-    const detail = s.state === "placed" ? `${s.space} / ${s.tab}`
+    const detail = s.state === "placed" ? `${s.space ?? "unknown"} / ${s.tab ?? "unknown"}`
       : s.state === "unknown" ? (s.reason ?? "")
       : s.shownIn ? `this host's app shows it outside its rig's space, in ${s.shownIn.space} / ${s.shownIn.tab}`
       : "this host's app does not show it";

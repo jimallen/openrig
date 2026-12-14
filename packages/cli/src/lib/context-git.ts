@@ -18,7 +18,7 @@ interface Selection {
   selectedAt: string;
 }
 
-function git(checkout: string, args: string[], extraEnv: NodeJS.ProcessEnv = {}): string {
+function git(checkout: string, args: [string, ...string[]], extraEnv: NodeJS.ProcessEnv = {}): string {
   try {
     return execFileSync("git", ["-C", checkout, ...args], {
       encoding: "utf8", timeout: 60_000, maxBuffer: 4 * 1024 * 1024,
@@ -36,7 +36,7 @@ function git(checkout: string, args: string[], extraEnv: NodeJS.ProcessEnv = {})
   }
 }
 
-function optionalGit(checkout: string, args: string[]): string | null {
+function optionalGit(checkout: string, args: [string, ...string[]]): string | null {
   try { return git(checkout, args); } catch { return null; }
 }
 
