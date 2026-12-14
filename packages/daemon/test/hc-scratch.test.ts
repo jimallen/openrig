@@ -27,6 +27,14 @@ it("reports missing and signalled private-core executables truthfully", () => {
   expect(() => hcServerUntilUp(killed, env, "start")).toThrow(/failed \(exit SIGTERM, attempt 1\)/);
 });
 
+it("reports a signalled scratch startup and removes its isolated root", () => {
+  const base = tmpBase();
+  const fake = join(base, "signalled-hc");
+  writeFileSync(fake, '#!/bin/sh\nif [ "$1 $2" = "server start" ]; then kill -TERM $$; fi\nexit 0\n', { mode: 0o755 });
+  expect(() => startHcScratch({ baseDir: base, hcBin: fake, baseEnv: { PATH } })).toThrow(/`hc server start` exited null/);
+  expect(readdirSync(base)).toEqual(["signalled-hc"]);
+});
+
 const scratches: HcScratch[] = [];
 const dirs: string[] = [];
 afterEach(() => {
