@@ -189,14 +189,15 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
     if (keyHere) return c.json(keyHere, 400);
     const legacy = (reason: string, unbound = false) => c.json({ outcome: "far_legacy", reason, ...(unbound ? { binding: "far_unbound" } : {}) });
     const far = opts?.far;
-    const farFallback = farSendFallback({ pumpAvailable: !!(handOff && far?.selfHost), textPumpable: isPumpableText(text) && Buffer.byteLength(text) <= MESSAGE_MAX_BYTES });
-    if (farFallback === "pump_off" || !handOff || !far?.selfHost) return legacy("this daemon's message pump is off");
+    const selfHost = handOff && far ? far.selfHost : null;
+    const farFallback = farSendFallback({ pumpAvailable: !!selfHost, textPumpable: isPumpableText(text) && Buffer.byteLength(text) <= MESSAGE_MAX_BYTES });
+    if (farFallback === "pump_off" || !handOff || !far || !selfHost) return legacy("this daemon's message pump is off");
     if (farFallback === "text_unpumpable") return legacy("this text cannot be carried by the pump");
     const sender = transportSenderSession(c);
     const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
     const attributedSender = sender ?? formatNonSeatSender({
       label: envelopeLabelFromEnveloped(text) ?? operatorSeatName(c),
-      host: opts?.hosts?.nameFor(far.selfHost) ?? far.selfHost,
+      host: opts?.hosts?.nameFor(selfHost) ?? selfHost,
       osUser: localOsUser(transport),
       isKnownSeat,
     });
