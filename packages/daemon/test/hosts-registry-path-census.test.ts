@@ -56,7 +56,7 @@ export function literalViolations(rel: string, text: string): string[] {
   for (const m of withoutComments(text).matchAll(/(["'`])([^"'`\n]*hosts?\.ya?ml[^"'`\n]*)\1/g)) {
     const text = must(m[2]);
     if (/\s/.test(text)) continue; // prose (a message that names the file), not a path
-    if (text === ".hosts.yaml.tmp-${process.pid}") continue; // the writer's temp file beside the registry
+    if (text === ".hosts.yaml.tmp-${String(process.pid)}") continue; // the writer's temp file beside the registry
     if (text !== "hosts.yaml") out.push(`${rel}: literal ${m[0]} is not exactly "hosts.yaml"`);
   }
   return out;
@@ -117,8 +117,8 @@ describe("every place that names the hosts registry file names the instance's (w
     expect(literalViolations("x.ts", 'const p = getDefaultOpenRigPath("host.yaml");')).toHaveLength(1);
     expect(literalViolations("x.ts", 'const p = getDefaultOpenRigPath("hosts.yml");')).toHaveLength(1);
     expect(literalViolations("x.ts", 'const p = getDefaultOpenRigPath("hosts.yaml"); // "/other/hosts.yaml"')).toEqual([]);
-    expect(literalViolations("x.ts", 'const why = "no hosts.yaml: this host only"; const t = `.hosts.yaml.tmp-${process.pid}`;')).toEqual([]);
-    expect(literalViolations("x.ts", "const t = `/elsewhere/.hosts.yaml.tmp-${process.pid}`;")).toHaveLength(1);
+    expect(literalViolations("x.ts", 'const why = "no hosts.yaml: this host only"; const t = `.hosts.yaml.tmp-${String(process.pid)}`;')).toEqual([]);
+    expect(literalViolations("x.ts", "const t = `/elsewhere/.hosts.yaml.tmp-${String(process.pid)}`;")).toHaveLength(1);
     expect(callViolations("x.ts", 'loadHostRegistry(nodeCredentialFileReader, "/nonexistent/hosts.yaml");')).toHaveLength(1);
     expect(callViolations("x.ts", "loadHostRegistry(nodeCredentialFileReader);")).toHaveLength(1);
     expect(callViolations("x.ts", 'addHostEntry(nodeCredentialFileReader, { id: "a", transport: "ssh" }, "/x");')).toHaveLength(1);

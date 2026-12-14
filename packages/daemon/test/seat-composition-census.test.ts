@@ -249,7 +249,7 @@ describe("seat composition census", () => {
       'packages/daemon/src/domain/rig-lifecycle-service.ts:3603f948cf59f97c#1',
       // Human-readable logical seat references in conversation-size health notices.
       'packages/daemon/src/domain/seat-conversation-health.ts:36ef204b3064542a#1',
-      'packages/daemon/src/domain/seat-conversation-health.ts:b308cde873b9ca6c#1',
+      'packages/daemon/src/domain/seat-conversation-health.ts:92f7711c387ec5c4#1',
       'packages/daemon/src/domain/seat-destination.ts:b0a519f9bd32a736#1',
       'packages/daemon/src/domain/seat-handover-service.ts:78da6d228168064e#1',
       'packages/daemon/src/domain/seat-handover-service.ts:3118052ef629913f#1',

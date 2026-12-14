@@ -78,7 +78,7 @@ function canonicalAddress(address) {
   const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
   if (!mapped) return normalized;
   const a = Number.parseInt(mapped[1], 16), b = Number.parseInt(mapped[2], 16);
-  return `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`;
+  return `${String(a >> 8)}.${String(a & 255)}.${String(b >> 8)}.${String(b & 255)}`;
 }
 function procEndpoint(value, byteOrder) {
   const match = /^([0-9a-fA-F]{8}|[0-9a-fA-F]{32}):([0-9a-fA-F]{4})$/.exec(value);
@@ -88,7 +88,11 @@ function procEndpoint(value, byteOrder) {
     const octets = word.match(/.{2}/g);
     return byteOrder === "LE" ? octets.reverse() : octets;
   });
-  const address = bytes.length === 4 ? bytes.map((part) => Number.parseInt(part, 16)).join(".") : Array.from({ length: 8 }, (_, i) => `${bytes[i * 2]}${bytes[i * 2 + 1]}`).join(":");
+  const address = bytes.length === 4 ? bytes.map((part) => Number.parseInt(part, 16)).join(".") : Array.from({ length: 8 }, (_, i) => {
+    const high = bytes[i * 2], low = bytes[i * 2 + 1];
+    if (high === void 0 || low === void 0) throw new Error("Invalid proc socket endpoint");
+    return `${high}${low}`;
+  }).join(":");
   return { address: canonicalAddress(address), port: Number.parseInt(match[2], 16) };
 }
 function procEstablished(tables, byteOrder = endianness()) {
@@ -256,12 +260,12 @@ const localConnectionOwnership = connectionOwnership({
   inspectDarwin: (peer, timeoutMs) => {
     const host = isIP(peer.address) === 6 ? `[${peer.address}]` : peer.address;
     const effectiveTimeout = timeoutMs === void 0 ? DARWIN_LSOF_DEFAULT_TIMEOUT_MS : Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs)));
-    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${String(peer.port)}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   },
   listDarwinListeners: (port, timeoutMs) => {
     const effectiveTimeout = Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs ?? DARWIN_LSOF_DEFAULT_TIMEOUT_MS)));
-    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP:${String(port)}`, "-sTCP:LISTEN", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   }
 });
@@ -327,8 +331,8 @@ function safeCredentialFetch(transport = globalThis.fetch, protection, options) 
 }
 function attemptsDetail(timing) {
   if (!timing) return "";
-  const counts = timing.reasonCounts ? Object.entries(timing.reasonCounts).map(([reason, n]) => `${reason} ${n}`).join(", ") : "";
-  const listener = timing.listener === void 0 ? "" : timing.listener.kind === "unavailable" ? `; listening socket owner unavailable (${timing.listener.reason})` : timing.listener.listeners.length === 0 ? "; no listening socket found on that port" : `; listening socket: ${timing.listener.listeners.map((l) => `${l.address}:${l.port} uid ${l.uid}${l.pid === void 0 ? "" : ` pid ${l.pid}`}`).join(", ")}`;
+  const counts = timing.reasonCounts ? Object.entries(timing.reasonCounts).map(([reason, n]) => `${reason} ${String(n)}`).join(", ") : "";
+  const listener = timing.listener === void 0 ? "" : timing.listener.kind === "unavailable" ? `; listening socket owner unavailable (${timing.listener.reason})` : timing.listener.listeners.length === 0 ? "; no listening socket found on that port" : `; listening socket: ${timing.listener.listeners.map((l) => `${l.address}:${String(l.port)} uid ${String(l.uid)}${l.pid === void 0 ? "" : ` pid ${String(l.pid)}`}`).join(", ")}`;
   return `${counts ? `; attempts by reason: ${counts}` : ""}${listener}`;
 }
 function withheldNextStep(reason) {
@@ -352,10 +356,10 @@ const PeerUidUnverifiedError = class extends Error {
   listener;
   /** workspaces-clkz / workspaces-ng4h: why it was withheld, where the credential came from, and how long verification tried. */
   constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source, timing) {
-    const tried = timing ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)` : "";
+    const tried = timing ? `; tried ${String(timing.attempts)} attempt${timing.attempts === 1 ? "" : "s"} over ${String(timing.elapsedMs)}ms (budget ${String(timing.budgetMs)}ms)` : "";
     const detail = `${reason}${source ? `; source: ${source}` : ""}${tried}${attemptsDetail(timing)}`;
     const redirect = afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : "";
-    const message = reason === "no-matching-socket" && timing ? `The daemon at ${origin} did not accept this connection within ${Math.round(timing.elapsedMs / 100) / 10} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}` : reason === "inspection-timeout" && timing ? `The socket inspection timed out, so it could not be verified that the daemon at ${origin} runs as this user (${detail}); the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}` : `Could not verify that the daemon at ${origin} runs as this user (${detail}), so the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`;
+    const message = reason === "no-matching-socket" && timing ? `The daemon at ${origin} did not accept this connection within ${String(Math.round(timing.elapsedMs / 100) / 10)} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}` : reason === "inspection-timeout" && timing ? `The socket inspection timed out, so it could not be verified that the daemon at ${origin} runs as this user (${detail}); the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}` : `Could not verify that the daemon at ${origin} runs as this user (${detail}), so the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`;
     super(message);
     this.reason = reason;
     this.source = source;
@@ -682,7 +686,7 @@ function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBu
     let retryTimer;
     let connectTimer = setTimeout(() => {
       close();
-      reject(new TypeError("fetch failed", { cause: Object.assign(new Error(`connect timed out after ${connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS}ms`), { code: "UND_ERR_CONNECT_TIMEOUT" }) }));
+      reject(new TypeError("fetch failed", { cause: Object.assign(new Error(`connect timed out after ${String(connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS)}ms`), { code: "UND_ERR_CONNECT_TIMEOUT" }) }));
     }, connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS);
     connectTimer.unref?.();
     const close = () => {

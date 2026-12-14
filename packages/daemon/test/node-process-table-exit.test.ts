@@ -1,11 +1,13 @@
-import { ChildProcess, spawn } from "node:child_process";
+import { ChildProcess } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
 import { readProcessTable } from "../src/adapters/node-process-table.js";
 
+const mocks = vi.hoisted(() => ({ spawn: vi.fn() }));
+
 vi.mock("node:child_process", async (importOriginal) => ({
   ...await importOriginal<typeof import("node:child_process")>(),
-  spawn: vi.fn(),
+  spawn: mocks.spawn,
 }));
 
 afterEach(() => vi.resetAllMocks());
@@ -22,7 +24,7 @@ it.each([
   const child = Object.assign(new ChildProcess(), {
     stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: vi.fn(() => true),
   });
-  vi.mocked(spawn).mockReturnValueOnce(child);
+  mocks.spawn.mockReturnValueOnce(child);
   const result = readProcessTable(["-A"]);
   child.emit("close", code, signal);
   await expect(result).rejects.toThrow(message);
