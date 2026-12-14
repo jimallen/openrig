@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   earlyBundleConflict,
+  legacyBundleInstallContext,
   needsEarlyBundleConflictCheck,
   refuseLegacyBundleBeforeInstall,
   refuseRunningPodBundleBeforeWrite,
@@ -57,5 +58,21 @@ describe("bundle install entry policies", () => {
     expect(refuseLegacyBundleBeforeInstall(policy, mode, stoppedContext)).toBe(expectedStopped);
     expect(refuseLegacyBundleBeforeInstall(policy, mode, mixedContext)).toBe(expectedRunning);
     expect(refuseLegacyBundleBeforeInstall(policy, mode, { ...context, existing: [] })).toBeNull();
+  });
+
+  it("legacyBundleInstallContext produces truthful v1 resolutions without suggesting stop-and-retry replacement", () => {
+    const running = legacyBundleInstallContext("team", context);
+    expect(running.resolutions[1]).toContain("cannot replace a stopped team");
+    expect(running.resolutions[1]).toContain("'rig down existing'");
+    expect(running.resolutions[1]).toContain("'rig archive existing'");
+    expect(running.resolutions.join("\n")).not.toMatch(/replace the stopped team/i);
+
+    const stopped = legacyBundleInstallContext("team", { ...context, existing: [{ ...context.existing[0]!, state: "stopped" }] });
+    expect(stopped.resolutions[0]).toContain("'rig up --existing existing'");
+    expect(stopped.resolutions[1]).toContain("'rig archive existing'");
+    expect(stopped.resolutions[1]).not.toContain("rig down");
+    expect(stopped.resolutions.join("\n")).not.toMatch(/replace the stopped team/i);
+
+    expect(legacyBundleInstallContext("team", { ...context, existing: [] }).resolutions).toEqual(context.resolutions);
   });
 });

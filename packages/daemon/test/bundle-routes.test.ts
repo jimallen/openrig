@@ -1425,6 +1425,19 @@ describe("Bundle API routes", () => {
       expect((body as { code?: string }).code).toBe(expectedCode);
       expect(body.stages.some((s) => s.stage === "install_packages")).toBe(false);
       expect(body.stages.some((s) => s.stage === "execute_external_installs")).toBe(false);
+      const bundleInstall = (body as { bundleInstall?: { resolutions: string[] } }).bundleInstall;
+      expect(bundleInstall?.resolutions).toBeDefined();
+      const resolutionsText = bundleInstall!.resolutions.join("\n");
+      expect(resolutionsText).toContain("cannot replace a stopped team");
+      expect(resolutionsText).toContain(`'rig archive ${rig.id}'`);
+      expect(resolutionsText).not.toMatch(/replace the stopped team/i);
+      if (existingState === "running") {
+        expect(resolutionsText).toContain(`'rig down ${rig.id}'`);
+        expect(body.error).toContain(`'rig archive ${rig.id}'`);
+        expect(body.error).not.toMatch(/replace the stopped team/i);
+      } else {
+        expect(resolutionsText).not.toContain("rig down");
+      }
     },
   );
 
