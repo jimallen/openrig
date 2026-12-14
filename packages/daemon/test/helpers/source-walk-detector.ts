@@ -118,11 +118,11 @@ export class FileWalkModel {
   readonly sites: Site[] = [];
   readonly calls: ts.CallExpression[] = [];
   /** Declarations whose value carries a `src` path. */
-  readonly tainted = new Set<Declaration>();
+  readonly tainted: Set<Declaration> = new Set();
   /** Local test-helper imports: the helper file to its imported bindings (local name to exported name). */
-  readonly helperImports = new Map<string, Map<string, string>>();
-  private readonly scopes = new Map<ts.Node, Map<string, Declaration>>();
-  private readonly refs = new Map<ts.Node, { literal: boolean; decls: Declaration[] }>();
+  readonly helperImports: Map<string, Map<string, string>> = new Map();
+  private readonly scopes: Map<ts.Node, Map<string, Declaration>> = new Map();
+  private readonly refs: Map<ts.Node, { literal: boolean; decls: Declaration[] }> = new Map();
 
   constructor(fileName: string, source: string) {
     this.fileName = fileName;
@@ -135,7 +135,7 @@ export class FileWalkModel {
   private scopeOf(node: ts.Node): Map<string, Declaration> | undefined {
     const cached = this.scopes.get(node);
     if (cached) return cached;
-    const out = new Map<string, Declaration>();
+    const out: Map<string, Declaration> = new Map();
     const statements = (api.isSourceFile(node) || api.isBlock(node) || api.isModuleBlock(node) || api.isCaseClause(node) || api.isDefaultClause(node)) ? node.statements : undefined;
     if (statements) {
       for (const stmt of statements) {
@@ -217,7 +217,7 @@ export class FileWalkModel {
       if (!spec.startsWith("./helpers/")) continue;
       const bindings = stmt.importClause?.namedBindings;
       if (!bindings || !api.isNamedImports(bindings)) continue;
-      const names = new Map<string, string>();
+      const names: Map<string, string> = new Map();
       for (const e of bindings.elements) if (!e.isTypeOnly) names.set(e.name.text, (e.propertyName ?? e.name).text);
       if (names.size > 0) this.helperImports.set(path.resolve(path.dirname(this.fileName), spec.replace(/\.js$/, ".ts")), names);
     }
@@ -240,7 +240,7 @@ export class FileWalkModel {
     const cached = this.refs.get(node);
     if (cached) return cached;
     let literal = false;
-    const decls = new Set<Declaration>();
+    const decls: Set<Declaration> = new Set();
     const visit = (n: ts.Node): void => {
       if (!literal && literalTexts(n).some((t) => SRC_PATH.test(t)) && !isModuleSpecifier(n)) literal = true;
       if (api.isIdentifier(n) && isReference(n)) {
@@ -262,7 +262,7 @@ export class FileWalkModel {
   }
 
   private taintBinding(name: ts.BindingName, decl: Declaration): boolean {
-    const out = new Map<string, Declaration>();
+    const out: Map<string, Declaration> = new Map();
     bindingDeclarations(name, decl, out);
     let changed = false;
     for (const d of out.values()) if (this.taint(d)) changed = true;
@@ -272,7 +272,7 @@ export class FileWalkModel {
   /** Spread taint to a fixpoint: declarations, loop variables, callback parameters, and called functions' parameters. */
   private propagate(): void {
     const decls: ts.VariableDeclaration[] = [];
-    const loops: Array<ts.ForOfStatement | ts.ForInStatement> = [];
+    const loops: (ts.ForOfStatement | ts.ForInStatement)[] = [];
     const visit = (n: ts.Node): void => {
       if (api.isVariableDeclaration(n) && n.initializer && !isFunctionNode(n.initializer)) decls.push(n);
       if (api.isForOfStatement(n) || api.isForInStatement(n)) loops.push(n);
@@ -315,8 +315,8 @@ export class FileWalkModel {
 
   /** How each exported name walks, following calls between this file's top-level declarations. */
   exportWalks(): Map<string, ExportWalk> {
-    const top = new Map<string, ts.Node>();
-    const exported = new Set<string>();
+    const top: Map<string, ts.Node> = new Map();
+    const exported: Set<string> = new Set();
     for (const stmt of this.sf.statements) {
       const isExported = api.canHaveModifiers(stmt) && (api.getModifiers(stmt) ?? []).some((m) => m.kind === api.SyntaxKind.ExportKeyword);
       if (api.isFunctionDeclaration(stmt) && stmt.name) {
@@ -330,7 +330,7 @@ export class FileWalkModel {
         }
       }
     }
-    const memo = new Map<string, ExportWalk | null>();
+    const memo: Map<string, ExportWalk | null> = new Map();
     const walkOf = (name: string, stack: Set<string>): ExportWalk | null => {
       if (memo.has(name)) return memo.get(name) ?? null;
       const body = top.get(name);
@@ -356,7 +356,7 @@ export class FileWalkModel {
       memo.set(name, result);
       return result;
     };
-    const out = new Map<string, ExportWalk>();
+    const out: Map<string, ExportWalk> = new Map();
     for (const name of exported) {
       const w = walkOf(name, new Set());
       if (w) out.set(name, w);
@@ -371,7 +371,7 @@ function defaultRead(file: string): string | undefined {
 
 /** Reads each local helper's export walks once. */
 export class HelperWalks {
-  private readonly cache = new Map<string, Map<string, ExportWalk>>();
+  private readonly cache: Map<string, Map<string, ExportWalk>> = new Map();
   private readonly read: (file: string) => string | undefined;
   constructor(read: (file: string) => string | undefined = defaultRead) { this.read = read; }
   of(file: string): Map<string, ExportWalk> {
