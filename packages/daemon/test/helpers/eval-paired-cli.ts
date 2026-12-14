@@ -13,6 +13,11 @@ import { ClaudeTranscriptLedger } from "./eval-ledger-claude.js";
 import { CodexRolloutLedger } from "./eval-ledger-codex.js";
 import { PiUsageLedger, type PiUsageEntryRow } from "./eval-ledger-pi.js";
 import { FakePairedArmDriver, type FakePairedArmFixture } from "./eval-paired-fake-driver.js";
+import {
+  DynamicPrivatePiLedger,
+  PairedArmLedgerRegistry,
+  type LiveIsolatedRigArmDeps,
+} from "./eval-paired-live-arm.js";
 import { renderPairedMarkdownReport, type PairedEvalReport } from "./eval-paired-report.js";
 import { RigPairedArmDriver } from "./eval-paired-rig-driver.js";
 import {
@@ -130,6 +135,8 @@ export async function runPairedEvalCli(
   defaults: {
     readonly defaultCasesDir: string;
     readonly defaultFixtureReposRoot: string;
+    /** Optional live-arm runner overrides (used by fake-runtime wiring tests; production uses defaults). */
+    readonly liveArmDeps?: LiveIsolatedRigArmDeps;
   },
 ): Promise<PairedCliResult> {
   let providerName: string;
@@ -199,19 +206,21 @@ export async function runPairedEvalCli(
   let pinnedModels: Partial<Record<PairedEvalRuntime, string>>;
 
   if (providerName === "rig") {
-    const rigDriver = new RigPairedArmDriver({ fixtureReposRoot });
-    if (!rigDriver.isWired) {
-      return refused(
-        "[REFUSED] --paired --provider rig is not wired yet (awaits U4 `rig graph` + U6 skill merge); "
-          + "run --paired --provider fake for CI/end-to-end verification.",
-      );
-    }
-    driver = rigDriver;
+    const ledgerRegistry = defaults.liveArmDeps?.ledgerLocator ?? new PairedArmLedgerRegistry();
+    driver = new RigPairedArmDriver({
+      fixtureReposRoot,
+      ledgerLocator: ledgerRegistry,
+      ...(defaults.liveArmDeps ? { liveArmDeps: defaults.liveArmDeps } : {}),
+    });
     pinnedModels = cliModels;
     ledger = new CompositeTaskTokenLedger({
-      "claude-code": new ClaudeTranscriptLedger({}),
-      codex: new CodexRolloutLedger({}),
-      pi: new PiUsageLedger({ kind: "jsonl" }),
+      "claude-code": new ClaudeTranscriptLedger({
+        resolveRecordPath: (seat) => ledgerRegistry.get(seat.sessionName)?.claudeTranscriptPath ?? null,
+      }),
+      codex: new CodexRolloutLedger({
+        resolveRecordPath: (seat) => ledgerRegistry.get(seat.sessionName)?.codexRolloutPath ?? null,
+      }),
+      pi: new DynamicPrivatePiLedger(ledgerRegistry),
     });
   } else if (providerName === "fake") {
     if (!fixturesPath) {
