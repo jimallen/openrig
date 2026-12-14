@@ -26,6 +26,18 @@ describe("the runner's ledger lines", () => {
   ])("%#", (outcome, lines) => {
     expect(outcomeLines(outcome)).toEqual(lines);
   });
+
+  it("preserves diagnostics when optional result details are absent", () => {
+    expect(outcomeLines({ kind: "result", result: { scenario: "b", verdict: "HEALTHY_ONLY" } })).toEqual([
+      "[HEALTHY-ONLY] b", "  seed NOT RUN at step undefined (class undefined): undefined",
+    ]);
+    expect(outcomeLines({ kind: "result", result: { scenario: "c", verdict: "NOT_RUN" } })).toEqual([
+      "[NOT RUN] c", "  undefined: undefined",
+    ]);
+    expect(outcomeLines({ kind: "result", result: { scenario: "e", verdict: "FAIL" } })).toEqual([
+      "[FAIL] e", "  step undefined: undefined",
+    ]);
+  });
 });
 
 // workspaces-o9o.132 review (verify-qa): a teardown failure after a run that returned keeps that run's whole result: a NOT_RUN keeps its

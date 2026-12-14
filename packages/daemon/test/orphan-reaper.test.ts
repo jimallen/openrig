@@ -162,6 +162,19 @@ describe("owned tmux sockets", () => {
     expect(calls(log)).toContain(`-S ${socket} display-message -p #{pid}`);
   });
 
+  it("reports a missing tmux executable as an unknown null exit", async () => {
+    const dir = tempDir();
+    await expect(tmuxServerPid(path.join(dir, "tmux.sock"), { ...process.env, PATH: dir }))
+      .rejects.toThrow(/exit null: spawn tmux ENOENT/);
+  });
+
+  it("reports a tmux client killed by a signal as unknown", async () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, "tmux"), "#!/bin/sh\nkill -TERM $$\n", { mode: 0o755 });
+    await expect(tmuxServerPid(path.join(dir, "tmux.sock"), { ...process.env, PATH: dir }))
+      .rejects.toThrow(/exit SIGTERM:/);
+  });
+
   it.skipIf(!hasTmux)("ownedDefaultSocket follows tmux's own rule for a server started with TMUX_TMPDIR, and that server stops", async () => {
     const dir = tempDir();
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, TMUX_TMPDIR: dir };
