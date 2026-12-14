@@ -1363,10 +1363,12 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   }
 
   private async readThreadIdFromLogs(pid: number): Promise<string | undefined> {
-    // 43k2.68: a launched seat's codex records into its own CODEX_HOME (its seat home), which no candidate below names. Read there first.
+    // 43k2.68: a launched seat's codex records into its own CODEX_HOME (its seat home), which no candidate below names. A KNOWN own home
+    // is the only home read (verify-qa F1): this read has no start-time gate, so a miss there (normal while Codex is still starting) must
+    // stay a miss, never fall through to another home where an earlier process with the same pid left a record. The candidates below
+    // are read only when the process's own home is unknown.
     const own = this.resolveCodexHomeByPid ? await this.resolveCodexHomeByPid(pid) : undefined;
-    const fromOwn = own ? readCodexThreadIdFromCandidateHomes(pid, [], { accountHomeDir: () => os.userInfo().homedir }, sqliteCodexThreadLogStore, (path) => this.fs.exists(path), own) : undefined;
-    if (fromOwn) return fromOwn;
+    if (own) return readCodexThreadIdFromCandidateHomes(pid, [], { accountHomeDir: () => os.userInfo().homedir }, sqliteCodexThreadLogStore, (path) => this.fs.exists(path), own);
     return readCodexThreadIdFromCandidateHomes(
       pid,
       this.codexHome ? [] : [await this.resolveHomeDirByPid(pid), this.fs.homedir, os.homedir()],

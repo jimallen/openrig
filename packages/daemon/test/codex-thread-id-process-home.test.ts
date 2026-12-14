@@ -123,4 +123,37 @@ describe("43k2.68: the runtime adapter's fresh-launch capture reads the process'
     });
     expect(await adapter["readThreadIdFromLogs"](pid)).toBe(THREAD);
   });
+
+  it("F1: a known own home is authoritative: while it holds no record yet, a stale record for the pid in the shared home is never read", async () => {
+    // A seat process early in its start: its own CODEX_HOME exists but Codex has logged nothing there. The adapter's configured (shared)
+    // home holds a complete record for the same pid, left by an earlier process: the adapter's read has no start-time gate.
+    const ownHome = path.join(scratch, "f1-own-home");
+    const shared = path.join(scratch, "f1-shared-home");
+    fs.mkdirSync(ownHome, { recursive: true });
+    fs.mkdirSync(shared, { recursive: true });
+    const early = spawn("/bin/sleep", ["120"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: path.join(scratch, "operator-home"), CODEX_HOME: ownHome } });
+    try {
+      const earlyPid = early.pid;
+      if (earlyPid === undefined) throw new Error("the process did not start");
+      const stale = "stale-shared-thread";
+      const logs = new Database(path.join(shared, "logs_1.sqlite"));
+      logs.exec("CREATE TABLE logs (id INTEGER PRIMARY KEY, ts INTEGER, ts_nanos INTEGER, process_uuid TEXT, thread_id TEXT)");
+      logs.prepare("INSERT INTO logs (ts, ts_nanos, process_uuid, thread_id) VALUES (?, 0, ?, ?)").run(1, `pid:${String(earlyPid)}:old`, stale);
+      logs.close();
+      const state = new Database(path.join(shared, "state_5.sqlite"));
+      state.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, source TEXT, rollout_path TEXT)");
+      state.prepare("INSERT INTO threads (id, source, rollout_path) VALUES (?, 'cli', ?)").run(stale, path.join(shared, "rollout.jsonl"));
+      state.close();
+      const table = createNodeProcessTable();
+      const fsOps = { homedir: path.join(scratch, "daemon-home"), readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: () => undefined, exists: fs.existsSync, mkdirp: () => undefined };
+      // Control: with no own home known (no resolver), the configured home is read, and the fixture's stale record is what it finds.
+      const legacy = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), fsOps, codexHome: shared, resolveHomeDirByPid: homeResolverOf(table) });
+      expect(await legacy["readThreadIdFromLogs"](earlyPid)).toBe(stale);
+      const adapter = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), fsOps, codexHome: shared, resolveHomeDirByPid: homeResolverOf(table),
+        resolveCodexHomeByPid: codexHomeResolverOf(table) });
+      expect(await adapter["readThreadIdFromLogs"](earlyPid)).toBeUndefined();
+    } finally {
+      if (early.exitCode === null) early.kill("SIGKILL");
+    }
+  });
 });

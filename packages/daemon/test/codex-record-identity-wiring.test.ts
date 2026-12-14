@@ -41,6 +41,7 @@ let scratch: string;
 let deps: AppDeps;
 let db: Database.Database;
 let pane: ChildProcess;
+let codexChild: number | undefined;
 const savedEnv: Map<string, string | undefined> = new Map();
 
 /** Waits until the pane's child, the process named codex, shows in the process table. */
@@ -58,6 +59,17 @@ async function codexChildOf(parent: number): Promise<number> {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw waitTimedOut(`no codex child under ${String(parent)}`, bound);
+}
+
+/** Ends the pane's codex child, and only it: still the pane's child, still named codex (a reused pid is left alone). The shell's
+ *  SIGKILL alone would orphan it. */
+function killCodexChild(parent: number | undefined, child: number | undefined): void {
+  if (parent === undefined || child === undefined) return;
+  try {
+    const stat = fs.readFileSync(`/proc/${String(child)}/stat`, "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    if (Number(fields[1]) === parent && stat.includes("(codex)")) process.kill(child, "SIGKILL");
+  } catch { /* already gone */ }
 }
 
 beforeAll(async () => {
@@ -81,6 +93,7 @@ beforeAll(async () => {
   const panePid = pane.pid;
   if (panePid === undefined) throw new Error("the pane did not start");
   const codexPid = await codexChildOf(panePid);
+  codexChild = codexPid;
 
   // Codex's own records: the logs row joins the codex pid to the thread (logged after the process started), the state row names its rollout.
   const rollout = path.join(codexHome, "rollout-f412.jsonl");
@@ -105,6 +118,7 @@ beforeAll(async () => {
 afterAll(() => {
   deps?.modelDivergenceMonitor?.stop();
   db?.close();
+  killCodexChild(pane?.pid, codexChild);
   if (pane?.pid !== undefined && pane.exitCode === null) pane.kill("SIGKILL");
   restoreDaemonFixtureEnvironment(savedEnv);
   fs.rmSync(scratch, { recursive: true, force: true });
