@@ -48,6 +48,9 @@ const noted = (hop: LastHop): LastHop => ({
   },
 });
 let inbox: ClaudeNativeInbox | undefined;
+// Record entry into daemon boot once static ESM/tsx imports finish so hopSaw's waitBound.observe() sees genuine
+// boot progress without masking a child that stalls before its first hop line (matching message-pump-census-daemon.ts, workspaces-9bd48).
+note("starting");
 const daemon = await createDaemon({
   dbPath: db,
   onClaudeInboxReady: (ready) => { inbox = ready; },

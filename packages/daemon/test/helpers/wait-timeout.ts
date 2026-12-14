@@ -31,10 +31,29 @@ export const WAIT_CEILING_SCALE = 10;
 /** The ceiling of a wait made inside a vitest test ends this much before the test's own timeout, so the wait gives up with its evidence instead of vitest ending the test with a bare "Test timed out". */
 export const WAIT_CEILING_MARGIN_MS = 1_000;
 
+/** The 1-minute OS load average EWMA time constant (60 s) and minimum elapsed window (5 s, matching the kernel sample tick) for rising-load inversion (workspaces-9bd48). */
+export const LOAD1_EWMA_TAU_MS = 60_000;
+export const LOAD1_EWMA_MIN_ELAPSED_MS = 5_000;
+
 /** workspaces-o9o.174 part 3 (CoS ruling): load1/cores clamped to [1, 4]. At or below one runnable task per core the bound is unchanged. */
 export function loadScale(reading: LoadReading): number {
   const ratio = reading.cores > 0 ? reading.load1 / reading.cores : 1;
   return Math.min(MAX_LOAD_SCALE, Math.max(1, Number.isFinite(ratio) ? ratio : 1));
+}
+
+/**
+ * workspaces-9bd48: invert the 60 s EWMA of `os.loadavg()[0]` when load rises sharply during a wait (for example,
+ * when a parallel suite starts right after a serial stage). Since L(t) = L0 * exp(-dt/tau) + R * (1 - exp(-dt/tau)),
+ * a sudden jump to instantaneous load R leaves L(t) lagging far behind R for the first 20-40 s. Solving for
+ * R = L1 + (L1 - L0) / (exp(dt/tau) - 1) recovers the real contention over [startedAt, now] without inflating flat or
+ * falling load (L1 <= L0 returns `current`) and without amplifying sub-sample noise (dt < 5 s returns `current`).
+ */
+export function effectiveRisingLoad(start: LoadReading, current: LoadReading, elapsedMs: number): LoadReading {
+  if (elapsedMs < LOAD1_EWMA_MIN_ELAPSED_MS || !(current.load1 > start.load1)) return current;
+  const decay = Math.expm1(elapsedMs / LOAD1_EWMA_TAU_MS);
+  if (!(decay > 0)) return current;
+  const implied = current.load1 + (current.load1 - start.load1) / decay;
+  return { load1: Number.isFinite(implied) ? implied : current.load1, cores: current.cores };
 }
 
 /**
@@ -121,8 +140,9 @@ class WaitBound {
     const p = progress.get(this)!;
     if (now >= this.ceiling) return true;
     if (now < p.lastChangeAt + p.windowMs) return false;
-    // The window looks over. The load may have risen since the scale was taken: read it again and stretch the window to it (never shrink it, never past the clamp).
-    const rescaled = Math.round(this.baseMs * loadScale(p.read()));
+    // The window looks over. The load may have risen since the scale was taken: read it again, invert the 60 s EWMA lag
+    // when load is climbing over >= 5 s (workspaces-9bd48), and stretch the window to it (never shrink it, never past the clamp).
+    const rescaled = Math.round(this.baseMs * loadScale(effectiveRisingLoad(this.reading, p.read(), now - this.startedAt)));
     if (rescaled > p.windowMs) p.windowMs = rescaled;
     return now >= p.lastChangeAt + p.windowMs;
   }

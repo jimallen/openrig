@@ -16,13 +16,20 @@ function sources(dir: string): string[] {
   });
 }
 
-function constructionSites(className: string, declarationSuffix: string): { population: number; paths: string[] } {
+let cachedProgram: { files: string[]; program: ts.Program; checker: ts.TypeChecker } | undefined;
+function daemonProgram(): { files: string[]; program: ts.Program; checker: ts.TypeChecker } {
+  if (cachedProgram) return cachedProgram;
   const files = sources(sourceRoot);
   const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
   const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
   const program = ts.createProgram(parsed.fileNames, parsed.options);
-  const checker = program.getTypeChecker();
+  cachedProgram = { files, program, checker: program.getTypeChecker() };
+  return cachedProgram;
+}
+
+function constructionSites(className: string, declarationSuffix: string): { population: number; paths: string[] } {
+  const { files, program, checker } = daemonProgram();
   const paths: string[] = [];
   for (const path of files) {
     const source = program.getSourceFile(path);

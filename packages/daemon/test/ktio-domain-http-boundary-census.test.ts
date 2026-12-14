@@ -133,6 +133,9 @@ describe("workspaces-ktio: domain-wide hono and Response/Request boundary rule",
     ['export const r = Response["json"]({ ok: false });', "global:Response"],
     ['export const q = new (globalThis["Request"])("https://example.test");', "global:Request"],
     ['export const r = globalThis[`Response`].error();', "global:Response"],
+    // Lossless prefilter pins (workspaces-9bd48): identity escape and CR line continuation
+    ['export const r = globalThis["R' + String.fromCharCode(92) + 'esponse"].json({});', "global:Response"],
+    ['export const q = globalThis["R' + String.fromCharCode(92) + '\request"];', "global:Request"],
   ] as const)("forbids HTTP message construction (direct, globalThis, alias, element access): %s", (source, target) => {
     const { violations } = violationsInSource("src/domain/any-module.ts", source);
     expect(violations.map(violationKey)).toEqual([`src/domain/any-module.ts ${target} value`]);

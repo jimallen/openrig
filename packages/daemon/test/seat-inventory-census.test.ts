@@ -440,12 +440,19 @@ describe("SeatReader.identityOfAllRigs: the identity the inventory takes", () =>
 const SRC = path.join(import.meta.dirname, "..", "src");
 const TEST = import.meta.dirname;
 const OLD_NAMES = /^(getNodeInventory|getNodeInventoryForAllRigs|getNodeInventoryForRigs|getNodeDetail|getNodeInventoryWithContext|getNodeDetailWithContext|readAssignedWorkBySession)$/;
+// Lossless AST prefilter (workspaces-9bd48): every OLD_NAMES identifier contains one of these three stems or uses a \u escape.
+const mightContainOldName = (source: string): boolean =>
+  source.includes("getNodeInventory")
+  || source.includes("getNodeDetail")
+  || source.includes("readAssignedWorkBySession")
+  || source.includes("\\u");
 const tsFiles = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
   const full = path.join(dir, name);
   return name === "node_modules" ? [] : statSync(full).isDirectory() ? tsFiles(full) : name.endsWith(".ts") ? [full] : [];
 });
 /** Every identifier or property name in `source` that is one of the old names: code only (comments and strings never count). */
 function oldNameSites(source: string, file = "x.ts"): string[] {
+  if (!mightContainOldName(source)) return [];
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const hits: string[] = [];
   const visit = (n: ts.Node) => {
@@ -460,6 +467,7 @@ describe("the seat inventory census (U12d-3a)", () => {
   const sources = [...tsFiles(SRC), ...tsFiles(TEST)];
   it("the detector finds a call and a property of an old name and ignores a comment and a string (positive and negative control)", () => {
     expect(oldNameSites("const a = getNodeInventory(db, rig);\nconst b = { getNodeInventoryForRigs: 1 };")).toHaveLength(2);
+    expect(oldNameSites("const c = getNode" + String.fromCharCode(92) + "u0049nventory(db, rig);")).toHaveLength(1);
     expect(oldNameSites("// getNodeInventory(db)\nconst s = 'getNodeDetail';\nconst t = `getNodeInventory`;")).toEqual([]);
   });
   it("no code in src or test names an old inventory function (population printed)", () => {

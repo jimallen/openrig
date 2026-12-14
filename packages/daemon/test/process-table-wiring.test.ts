@@ -16,25 +16,45 @@ vi.setConfig({ testTimeout: censusTimeout(19_600) });
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? walk(nodePath.join(dir, entry.name)) : entry.isFile() && entry.name.endsWith(".ts") ? [nodePath.join(dir, entry.name)] : []);
-const files: { rel: string; source: ts.SourceFile }[] = walk(SRC).map((abs) => ({ rel: nodePath.relative(SRC, abs), source: ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true) }));
+const files: { rel: string; source: ts.SourceFile }[] = walk(SRC).map((abs) => ({ rel: nodePath.relative(SRC, abs), source: ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, false) }));
 
 interface Site { rel: string; name: string; args: string; line: number }
 
-/** Every `new <name>(...)` or `<name>(...)` (or `<x>.<name>(...)`) in src, with its argument text. */
-function sitesOf(name: string, kind: "new" | "call"): Site[] {
-  const found: Site[] = [];
+let indexedSites: Map<string, Site[]> | undefined;
+function siteIndex(): Map<string, Site[]> {
+  if (indexedSites) return indexedSites;
+  const map: Map<string, Site[]> = new Map();
   for (const { rel, source } of files) {
     const visit = (node: ts.Node): void => {
-      const isNew = ts.isNewExpression(node);
-      if ((kind === "new" ? isNew : ts.isCallExpression(node)) && (node as ts.CallExpression).expression.getText(source).split(".").pop() === name) {
-        const call = node as ts.CallExpression | ts.NewExpression;
-        found.push({ rel, name, args: (call.arguments ?? []).map((arg) => arg.getText(source)).join(", "), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 });
+      if (ts.isNewExpression(node) || ts.isCallExpression(node)) {
+        const kind = ts.isNewExpression(node) ? "new" : "call";
+        const name = node.expression.getText(source).split(".").pop();
+        if (name) {
+          const key = `${kind}:${name}`;
+          let list = map.get(key);
+          if (!list) {
+            list = [];
+            map.set(key, list);
+          }
+          list.push({
+            rel,
+            name,
+            args: (node.arguments ?? []).map((arg) => arg.getText(source)).join(", "),
+            line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+          });
+        }
       }
       ts.forEachChild(node, visit);
     };
     visit(source);
   }
-  return found;
+  indexedSites = map;
+  return map;
+}
+
+/** Every `new <name>(...)` or `<name>(...)` (or `<x>.<name>(...)`) in src, with its argument text. */
+function sitesOf(name: string, kind: "new" | "call"): Site[] {
+  return siteIndex().get(`${kind}:${name}`) ?? [];
 }
 
 describe("no module-level process-table state in src", () => {

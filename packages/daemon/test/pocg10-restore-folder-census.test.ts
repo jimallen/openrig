@@ -22,10 +22,15 @@ const MOVED = [
 ] as const;
 const OLD = new Set(MOVED.map((name) => join(DOMAIN, `${name}.js`)));
 const OLD_BASE = new Set(MOVED.map((name) => join(DOMAIN, name)));
+const SOURCE_PATH_RE = new RegExp(`(?:^|[^A-Za-z0-9_])(?:src/)?domain/(?:${MOVED.join("|")})(?:\\.(?:ts|js))?(?![A-Za-z0-9_.-])`, "gm");
+const RELATIVE_PATH_RE = /\.\.?\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+/g;
+const STRING_ESCAPE_RE = /\\[^'"\\bfnrtv]/;
+const mentionsMoved = (text: string): boolean => MOVED.some((name) => text.includes(name));
 
 /** Inspect literal module references, including import types, dynamic imports, require, and vi.mock. */
 function oldReferences(file: string, text: string): string[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  if (!mentionsMoved(text) && !STRING_ESCAPE_RE.test(text)) return [];
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false);
   const hits: string[] = [];
   function record(node: ts.Node): void {
     if (ts.isStringLiteralLike(node) && node.text.startsWith(".") && OLD.has(resolve(dirname(file), node.text))) {
@@ -52,11 +57,9 @@ function oldReferences(file: string, text: string): string[] {
 
 /** Find source-path text and relative module specifiers in any tracked text format. */
 function oldTextReferences(file: string, text: string): string[] {
-  const names = MOVED.join("|");
-  const sourcePath = new RegExp(`(?:^|[^A-Za-z0-9_])(?:src/)?domain/(?:${names})(?:\\.(?:ts|js))?(?![A-Za-z0-9_.-])`, "gm");
-  const relativePath = /\.\.?\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+/g;
-  const hits = [...text.matchAll(sourcePath)].map((match) => match[0].trim());
-  for (const match of text.matchAll(relativePath)) {
+  if (!mentionsMoved(text)) return [];
+  const hits = [...text.matchAll(SOURCE_PATH_RE)].map((match) => match[0].trim());
+  for (const match of text.matchAll(RELATIVE_PATH_RE)) {
     const target = resolve(dirname(file), match[0]);
     const base = target.replace(/\.(?:ts|js)$/, "");
     if (OLD_BASE.has(base)) hits.push(match[0]);

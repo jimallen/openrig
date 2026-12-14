@@ -67,6 +67,10 @@ function setsKillOffSwitch(sourceText: string): boolean {
   return found;
 }
 
+// Lossless AST prefilter (workspaces-9bd48): ENTRYPOINT_LITERAL requires "(src|dist)/index.(ts|js)",
+// so any TS string/template literal matching it either contains "index." or uses a non-trivial backslash escape.
+const STRING_ESCAPE_RE = /\\[^'"\\bfnrtv]/;
+
 function analyzeDaemonSpawner(file: string): {
   readonly rel: string;
   readonly entrypointLiteral: boolean;
@@ -76,6 +80,9 @@ function analyzeDaemonSpawner(file: string): {
   const rel = path.relative(REPO_ROOT, file);
   const pkg = rel.split(path.sep)[1] ?? "";
   const text = fs.readFileSync(file, "utf8");
+  if (!text.includes("index.") && !STRING_ESCAPE_RE.test(text)) {
+    return { rel, entrypointLiteral: false, spawnCalls: 0, setsKillOff: false };
+  }
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   let entrypointLiteral = false;
   let spawnCalls = 0;
@@ -94,7 +101,7 @@ function analyzeDaemonSpawner(file: string): {
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return { rel, entrypointLiteral, spawnCalls, setsKillOff: setsKillOffSwitch(text) };
+  return { rel, entrypointLiteral, spawnCalls, setsKillOff: entrypointLiteral && spawnCalls > 0 ? setsKillOffSwitch(text) : false };
 }
 
 /** Files that name a daemon entrypoint + call spawn, where no real unpinned daemon starts with kill authority. */

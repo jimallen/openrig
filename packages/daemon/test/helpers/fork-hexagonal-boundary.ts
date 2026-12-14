@@ -38,9 +38,10 @@ export type ImportForm = "import" | "import-type" | "export-from" | "import-equa
 export interface ImportEdge { specifier: string; kind: ImportKind; form: ImportForm; line: number }
 export interface UnresolvedImport { form: "dynamic-import" | "require"; line: number; text: string }
 
-/** Every module a source file loads or names, by syntax. Strings and comments are never read as imports. */
-export function scanImports(fileName: string, source: string): { edges: ImportEdge[]; unresolved: UnresolvedImport[] } {
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
+/** Lossless AST prefilter: any TS identifier or string/template literal decoding to an ASCII target word either contains the word literally or contains a backslash escape outside ordinary single-char control/quote escapes (`' " \ b f n r t v`), covering `\u`, `\x`, octal, all line continuations (`\n`/`\r`/LS/PS), and ECMA-262 NonEscapeCharacter identity escapes. */
+const STRING_ESCAPE_RE = /\\[^'"\\bfnrtv]/;
+
+function scanImportsFromSourceFile(sf: ts.SourceFile): { edges: ImportEdge[]; unresolved: UnresolvedImport[] } {
   const edges: ImportEdge[] = [];
   const unresolved: UnresolvedImport[] = [];
   const lineOf = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
@@ -82,15 +83,14 @@ export function scanImports(fileName: string, source: string): { edges: ImportEd
   return { edges, unresolved };
 }
 
-/**
- * workspaces-o9o.183: every line where a source file reaches the GLOBAL fetch as a value: a call `fetch(...)`, passing or storing
- * it (`opts.fetchImpl ?? fetch`, `{ fetch }`), and `globalThis.fetch` / `globalThis["fetch"]` (or `global`, `self`, `window`).
- * Not counted: a name in a type position (`typeof fetch` names a shape, not the I/O), a property named fetch (`deps.fetch(...)`,
- * `{ fetch: f }`, `interface X { fetch: ... }`), and a `fetch` bound in an enclosing scope (a parameter, a variable, a function,
- * a class or an import of that name), which is not the global. Read by the parser, so a string or a comment never counts.
- */
-export function scanGlobalFetch(fileName: string, source: string): number[] {
+/** Every module a source file loads or names, by syntax. Strings and comments are never read as imports. */
+export function scanImports(fileName: string, source: string): { edges: ImportEdge[]; unresolved: UnresolvedImport[] } {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
+  return scanImportsFromSourceFile(sf);
+}
+
+function scanGlobalFetchFromSourceFile(sf: ts.SourceFile, source: string): number[] {
+  if (!source.includes("fetch") && !STRING_ESCAPE_RE.test(source)) return [];
   const lines: Set<number> = new Set();
   const lineOf = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
   const visit = (node: ts.Node): void => {
@@ -103,6 +103,19 @@ export function scanGlobalFetch(fileName: string, source: string): number[] {
   };
   visit(sf);
   return [...lines].sort((a, b) => a - b);
+}
+
+/**
+ * workspaces-o9o.183: every line where a source file reaches the GLOBAL fetch as a value: a call `fetch(...)`, passing or storing
+ * it (`opts.fetchImpl ?? fetch`, `{ fetch }`), and `globalThis.fetch` / `globalThis["fetch"]` (or `global`, `self`, `window`).
+ * Not counted: a name in a type position (`typeof fetch` names a shape, not the I/O), a property named fetch (`deps.fetch(...)`,
+ * `{ fetch: f }`, `interface X { fetch: ... }`), and a `fetch` bound in an enclosing scope (a parameter, a variable, a function,
+ * a class or an import of that name), which is not the global. Read by the parser, so a string or a comment never counts.
+ */
+export function scanGlobalFetch(fileName: string, source: string): number[] {
+  if (!source.includes("fetch") && !STRING_ESCAPE_RE.test(source)) return [];
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
+  return scanGlobalFetchFromSourceFile(sf, source);
 }
 
 function isGlobalReceiver(expr: ts.Expression): boolean {
@@ -177,16 +190,10 @@ export const GLOBAL_FETCH = "global:fetch";
 export const GLOBAL_RESPONSE = "global:Response";
 export const GLOBAL_REQUEST = "global:Request";
 
-/**
- * workspaces-ktio: every line where ordinary domain code reaches or builds the global HTTP `Response` or `Request` as a value:
- * direct construction (`new Response(...)`, `Response.json(...)`, `new Request(...)`), aliasing (`const R = Response; R.json(...)`,
- * `{ Response }`, `const { Response } = globalThis`), `globalThis.Response` / `window.Response` / `self.Request` / `global.Response`,
- * and element access (`globalThis["Response"]["json"](...)`, `Response["json"](...)`, including through a local `const g = globalThis` alias).
- * Not counted: type positions (`Promise<Response>`, `Pick<Response, "body">`, `RequestInit`, `interface ...`, `type ...`), strings,
- * comments, property names (`x.Response`), and locally shadowed declarations (`class Response {}`).
- */
-export function scanHttpMessageConstruction(fileName: string, source: string): { responseLines: number[]; requestLines: number[] } {
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
+function scanHttpMessageConstructionFromSourceFile(sf: ts.SourceFile, source: string): { responseLines: number[]; requestLines: number[] } {
+  if (!source.includes("Response") && !source.includes("Request") && !STRING_ESCAPE_RE.test(source)) {
+    return { responseLines: [], requestLines: [] };
+  }
   const responseLines: Set<number> = new Set();
   const requestLines: Set<number> = new Set();
   const globalReceiverAliases: Set<string> = new Set();
@@ -240,6 +247,22 @@ export function scanHttpMessageConstruction(fileName: string, source: string): {
   };
 }
 
+/**
+ * workspaces-ktio: every line where ordinary domain code reaches or builds the global HTTP `Response` or `Request` as a value:
+ * direct construction (`new Response(...)`, `Response.json(...)`, `new Request(...)`), aliasing (`const R = Response; R.json(...)`,
+ * `{ Response }`, `const { Response } = globalThis`), `globalThis.Response` / `window.Response` / `self.Request` / `global.Response`,
+ * and element access (`globalThis["Response"]["json"](...)`, `Response["json"](...)`, including through a local `const g = globalThis` alias).
+ * Not counted: type positions (`Promise<Response>`, `Pick<Response, "body">`, `RequestInit`, `interface ...`, `type ...`), strings,
+ * comments, property names (`x.Response`), and locally shadowed declarations (`class Response {}`).
+ */
+export function scanHttpMessageConstruction(fileName: string, source: string): { responseLines: number[]; requestLines: number[] } {
+  if (!source.includes("Response") && !source.includes("Request") && !STRING_ESCAPE_RE.test(source)) {
+    return { responseLines: [], requestLines: [] };
+  }
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
+  return scanHttpMessageConstructionFromSourceFile(sf, source);
+}
+
 /** The receivers through which the global fetch is reached by name: `globalThis.fetch` and its aliases. */
 const GLOBAL_RECEIVERS: ReadonlySet<string> = new Set(["globalThis", "global", "self", "window"]);
 
@@ -278,9 +301,10 @@ export interface Violation {
 }
 export const violationKey = (v: { file: string; target: string; kind: ImportKind }): string => `${v.file} ${v.target} ${v.kind}`;
 
-/** The violations in one domain file's source. */
-export function violationsInSource(file: string, source: string): { violations: Violation[]; unresolved: UnresolvedImport[] } {
-  const { edges, unresolved } = scanImports(file, source);
+function analyzeDomainSource(file: string, source: string): { violations: Violation[]; unresolved: UnresolvedImport[]; edges: ImportEdge[] } {
+  const needsParentNodes = source.includes("fetch") || source.includes("Response") || source.includes("Request") || STRING_ESCAPE_RE.test(source);
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, needsParentNodes, scriptKind(file));
+  const { edges, unresolved } = scanImportsFromSourceFile(sf);
   const byKey: Map<string, Violation> = new Map();
   for (const edge of edges) {
     const hit = classifyEdge(file, edge.specifier);
@@ -291,12 +315,12 @@ export function violationsInSource(file: string, source: string): { violations: 
     if (!existing.forms.includes(edge.form)) existing.forms.push(edge.form);
     byKey.set(violationKey(v), existing);
   }
-  const fetchLines = scanGlobalFetch(file, source);
+  const fetchLines = scanGlobalFetchFromSourceFile(sf, source);
   if (fetchLines.length > 0) {
     const v: Violation = { file, target: GLOBAL_FETCH, kind: "value", rule: "domain-uses-global-fetch", lines: fetchLines, forms: ["global-reference"] };
     byKey.set(violationKey(v), v);
   }
-  const httpMsg = scanHttpMessageConstruction(file, source);
+  const httpMsg = scanHttpMessageConstructionFromSourceFile(sf, source);
   if (httpMsg.responseLines.length > 0) {
     const v: Violation = { file, target: GLOBAL_RESPONSE, kind: "value", rule: "domain-constructs-http-message", lines: httpMsg.responseLines, forms: ["global-reference"] };
     byKey.set(violationKey(v), v);
@@ -305,7 +329,13 @@ export function violationsInSource(file: string, source: string): { violations: 
     const v: Violation = { file, target: GLOBAL_REQUEST, kind: "value", rule: "domain-constructs-http-message", lines: httpMsg.requestLines, forms: ["global-reference"] };
     byKey.set(violationKey(v), v);
   }
-  return { violations: [...byKey.values()], unresolved };
+  return { violations: [...byKey.values()], unresolved, edges };
+}
+
+/** The violations in one domain file's source. */
+export function violationsInSource(file: string, source: string): { violations: Violation[]; unresolved: UnresolvedImport[] } {
+  const { violations, unresolved } = analyzeDomainSource(file, source);
+  return { violations, unresolved };
 }
 
 /**
@@ -366,8 +396,9 @@ export interface DomainScan {
 }
 
 export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
-  const files = listDomainFiles(daemonRoot);
-  const compiled = new Set(compiledFilesUnder("src", daemonRoot));
+  const allSrc = compiledFilesUnder("src", daemonRoot);
+  const files = allSrc.filter((f) => f.startsWith(`${DOMAIN_DIR}/`));
+  const compiled = new Set(allSrc);
   const reachedBy: Map<string, string[]> = new Map();
   const reachesOf = (module: string): string[] => {
     const known = reachedBy.get(module);
@@ -384,9 +415,9 @@ export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
   let statements = 0;
   for (const file of files) {
     const source = readFileSync(path.join(daemonRoot, file), "utf8");
-    const result = violationsInSource(file, source);
+    const result = analyzeDomainSource(file, source);
     const hops: Map<string, Violation> = new Map();
-    for (const edge of scanImports(file, source).edges) {
+    for (const edge of result.edges) {
       if (edge.kind !== "value" || !edge.specifier.startsWith(".") || classifyEdge(file, edge.specifier)) continue;
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), edge.specifier));
       const module = resolveCompiledTarget(target, compiled);
