@@ -19,7 +19,7 @@ class FakeCore {
   /** address -> reads of terminal.get left before the app's labels go (a park the app applies later). */
   stripAfter: Map<string, number> = new Map();
 
-  add(seat: string, over: Partial<Seat> = {}, address = `t${this.terminals.size + 1}`): void {
+  add(seat: string, over: Partial<Seat> = {}, address = `t${String(this.terminals.size + 1)}`): void {
     this.terminals.set(hcTerminalName(seat), {
       address, labels: { "openrig.seat": seat }, argv: [], cwd: "/", state: "live", created_ms: 0, screen: "exact", cols: 80, rows: 24, keep: false, ...over,
     });

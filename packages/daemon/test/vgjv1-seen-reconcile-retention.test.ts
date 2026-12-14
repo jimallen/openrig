@@ -117,12 +117,12 @@ describe("workspaces-vgjv.1: reconcileSeen skips durable-only historical transcr
     writeFileSync(currentTranscript, `${claudeUserLine(`live crashed hook\n[openrig-msg live-crash:${NONCE}]`)}\n`);
 
     const historicalPaths = [1, 2, 3].map((i) => {
-      const p = join(home, `historical-${i}.jsonl`);
-      writeFileSync(p, `${claudeUserLine(`old ${i}\n[openrig-msg old-${i}:${NONCE}]`)}\n`);
+      const p = join(home, `historical-${String(i)}.jsonl`);
+      writeFileSync(p, `${claudeUserLine(`old ${String(i)}\n[openrig-msg old-${String(i)}:${NONCE}]`)}\n`);
       writeSeenRecord(home, SEAT, {
-        id: `old-${i}`,
+        id: `old-${String(i)}`,
         nonce: NONCE,
-        recordedAt: `2026-12-0${i}T00:00:00.000Z`,
+        recordedAt: `2026-12-0${String(i)}T00:00:00.000Z`,
         via: "hook",
         agentPid: 1000 + i,
         transcriptPath: p,
@@ -157,12 +157,12 @@ describe("workspaces-vgjv.1: reconcileSeen skips durable-only historical transcr
     writeFileSync(currentTranscript, `${claudeUserLine("current")}\n`);
 
     const historicalPaths = [1, 2, 3].map((i) => {
-      const p = join(home, `boot-old-${i}.jsonl`);
-      writeFileSync(p, `${claudeUserLine(`old ${i}`)}\n`);
+      const p = join(home, `boot-old-${String(i)}.jsonl`);
+      writeFileSync(p, `${claudeUserLine(`old ${String(i)}`)}\n`);
       writeSeenRecord(home, SEAT, {
-        id: `boot-old-${i}`,
+        id: `boot-old-${String(i)}`,
         nonce: NONCE,
-        recordedAt: `2026-12-0${i}T00:00:00.000Z`,
+        recordedAt: `2026-12-0${String(i)}T00:00:00.000Z`,
         via: "hook",
         agentPid: 2000 + i,
         transcriptPath: p,
@@ -188,12 +188,12 @@ describe("workspaces-vgjv.1: reconcileSeen skips durable-only historical transcr
     writeFileSync(currentRollout, `${codexUserLine("current")}\n`);
 
     const oldRollouts = [1, 2].map((i) => {
-      const p = join(home, `rollout-old-${i}.jsonl`);
-      writeFileSync(p, `${codexUserLine(`old ${i}\n[openrig-msg cx-${i}:${NONCE}]`)}\n`);
+      const p = join(home, `rollout-old-${String(i)}.jsonl`);
+      writeFileSync(p, `${codexUserLine(`old ${String(i)}\n[openrig-msg cx-${String(i)}:${NONCE}]`)}\n`);
       writeSeenRecord(home, SEAT, {
-        id: `cx-${i}`,
+        id: `cx-${String(i)}`,
         nonce: NONCE,
-        recordedAt: `2026-12-0${i}T00:00:00.000Z`,
+        recordedAt: `2026-12-0${String(i)}T00:00:00.000Z`,
         via: "hook",
         agentPid: null,
         transcriptPath: p,

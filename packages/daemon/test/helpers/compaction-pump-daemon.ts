@@ -52,7 +52,7 @@ if (leaseLog && guard) {
     configurable: true, writable: true,
     value: <T>(ids: NodeId[], fn: () => Promise<T>): Promise<T> => lifecycle(ids, async () => {
       const started = performance.now();
-      try { return await fn(); } finally { appendFileSync(leaseLog, `lease ${ids.length} seat(s) held ${Math.round(performance.now() - started)} ms\n`); }
+      try { return await fn(); } finally { appendFileSync(leaseLog, `lease ${String(ids.length)} seat(s) held ${String(Math.round(performance.now() - started))} ms\n`); }
     }),
   });
 }

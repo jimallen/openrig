@@ -102,7 +102,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   });
 
   it("FOUNDER DEFAULT: the daemon config surface defaults the pickup stall threshold to 3 minutes", () => {
-    const missingConfig = `/tmp/openrig-s04-missing-${process.pid}-${Date.now()}.json`;
+    const missingConfig = `/tmp/openrig-s04-missing-${String(process.pid)}-${String(Date.now())}.json`;
     const setting = openSettingsStore(missingConfig).resolveOne(
       "queue.pickup_stall_threshold_minutes",
     );

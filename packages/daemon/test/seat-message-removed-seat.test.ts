@@ -764,7 +764,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       ["later in the same second (rebound)", "2026-01-01T12:00:00.700Z", true, true],
       ["one second after (rebound)", "2026-01-01T12:00:01.000Z", false, true],
     ])("uses whole seconds for an unbound row sent %s node creation", async (_label, at, stale, rebound) => {
-      const id = `boundary-${at}-${rebound}`;
+      const id = `boundary-${at}-${String(rebound)}`;
       send(id);
       let previous: string | null = null;
       if (rebound) {

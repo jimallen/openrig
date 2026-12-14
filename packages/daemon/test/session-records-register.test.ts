@@ -93,12 +93,12 @@ describe("registerSession", () => {
       const prepare = w.db.prepare.bind(w.db);
       vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => { if (sql.includes('PRAGMA table_info')) n += 1; return prepare(sql); });
       const records = new SqliteSessionRecords(w.db);
-      for (let i = 0; i < registrations; i += 1) records.registerSession(w.a, `dev-impl${i}@rig-r` as SessionName, { kind: "fresh" });
+      for (let i = 0; i < registrations; i += 1) records.registerSession(w.a, `dev-impl${String(i)}@rig-r` as SessionName, { kind: "fresh" });
       return n;
     };
     const one = schemaQuestions(1);
     expect(one, "positive control: a fresh registration asks the schema at least once").toBeGreaterThan(0);
-    expect(schemaQuestions(3), `PRAGMAs for 1 registration: ${one}`).toBe(one);
+    expect(schemaQuestions(3), `PRAGMAs for 1 registration: ${String(one)}`).toBe(one);
   });
 
   it("the tenure carries the reserved generation, and a resume continues its predecessor's conversation", () => {
@@ -189,8 +189,8 @@ describe("session row ids rise across the registry and the port", () => {
     const ids: string[] = [];
     for (let i = 0; i < 60; i++) {
       const seat = i % 2 === 0 ? w.a : w.b;
-      ids.push(i % 3 === 0 ? w.registry.registerSession(seat, `dev-impl@rig-r-${i}` as SessionName).id : w.records.registerSession(seat, `dev-impl@rig-r-${i}` as SessionName).id);
-      ids.push(i % 3 === 0 ? w.records.registerClaimedSession(seat, `claimed-${i}@rig-r`).id : w.registry.registerClaimedSession(seat, `claimed-${i}@rig-r`).id);
+      ids.push(i % 3 === 0 ? w.registry.registerSession(seat, `dev-impl@rig-r-${String(i)}` as SessionName).id : w.records.registerSession(seat, `dev-impl@rig-r-${String(i)}` as SessionName).id);
+      ids.push(i % 3 === 0 ? w.records.registerClaimedSession(seat, `claimed-${String(i)}@rig-r`).id : w.registry.registerClaimedSession(seat, `claimed-${String(i)}@rig-r`).id);
     }
     expect(ids).toHaveLength(120);
     expect(new Set(ids).size, "positive control: every id is distinct").toBe(120);

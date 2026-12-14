@@ -221,7 +221,7 @@ describe("one decision and bounded logging", () => {
     const g = guarded();
     for (let i = 0; i < 100; i++) await g.send({ host: "same.example" });
     expect(g.lines).toHaveLength(1);
-    for (let i = 0; i < 30; i++) await g.send({ host: `n${i}.example`, path: "/api/ps?token=SECRET" });
+    for (let i = 0; i < 30; i++) await g.send({ host: `n${String(i)}.example`, path: "/api/ps?token=SECRET" });
     expect(g.lines).toHaveLength(21);
     expect(g.lines.at(-1)).toContain("not logged");
     expect(g.lines.join("\n")).not.toContain("SECRET");

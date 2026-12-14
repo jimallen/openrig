@@ -8,7 +8,7 @@ import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 
 const rows = (text: string | null) => (text ?? "").split("\n").filter((line, i, all) => !(i === all.length - 1 && line === ""));
-const NUMBERED = (n: number) => `i=1; while [ $i -le ${n} ]; do printf 'L%04d\\n' $i; i=$((i+1)); done`;
+const NUMBERED = (n: number) => `i=1; while [ $i -le ${String(n)} ]; do printf 'L%04d\\n' $i; i=$((i+1)); done`;
 
 /** What `terminal.read` gives, measured against a private hc core: the facts HcCapture's contract rests on. */
 describe.skipIf(!HC)("HcCapture against a private hc core", () => {

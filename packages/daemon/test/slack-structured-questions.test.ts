@@ -134,9 +134,9 @@ describe("structured human questions (#193)", () => {
 
     it.each([
       ["no questions", []],
-      ["five questions", Array.from({ length: 5 }, (_, i) => ({ ...questions[0]!, id: `q${i}` }))],
+      ["five questions", Array.from({ length: 5 }, (_, i) => ({ ...questions[0]!, id: `q${String(i)}` }))],
       ["one option", [{ ...questions[0]!, options: [questions[0]!.options[0]!] }]],
-      ["five options", [{ ...questions[0]!, options: Array.from({ length: 5 }, (_, i) => ({ id: `o${i}`, label: `O${i}` })) }]],
+      ["five options", [{ ...questions[0]!, options: Array.from({ length: 5 }, (_, i) => ({ id: `o${String(i)}`, label: `O${String(i)}` })) }]],
       ["duplicate question ids", [questions[0]!, { ...questions[1]!, id: "db" }]],
       ["duplicate option ids", [{ ...questions[0]!, options: [{ id: "pg", label: "A" }, { id: "pg", label: "B" }] }]],
       ["two recommended options", [{ ...questions[0]!, options: [{ id: "a", label: "A", recommended: true }, { id: "b", label: "B", recommended: true }] }]],
@@ -293,7 +293,7 @@ describe("structured human questions (#193)", () => {
             rateLimitThreadPosts -= 1; rateLimited += 1;
             return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "ratelimited" }), { status: 429, headers: { "retry-after": "1" } }));
           }
-          posts.push(body); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
+          posts.push(body); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` }));
         }),
       });
       stops.push(() => wire.stop()); wire.startServices?.();
@@ -332,7 +332,7 @@ describe("structured human questions (#193)", () => {
     let clicks = 0;
     // A block_actions envelope, as Socket Mode delivers a button click on the root message "1.1".
     async function click(questionId: string, optionId: string, opts: { user?: string; actionTs?: string; root?: string } = {}): Promise<{ status: string; reason?: string | undefined }> {
-      const actionTs = opts.actionTs ?? `${1000 + ++clicks}.5`;
+      const actionTs = opts.actionTs ?? `${String(1000 + ++clicks)}.5`;
       const before = finals(`e-${actionTs}`).length;
       socket.onmessage?.({ data: JSON.stringify({
         envelope_id: `e-${actionTs}`, type: "interactive",
@@ -352,7 +352,7 @@ describe("structured human questions (#193)", () => {
       const item = await repo.create({ ...request, humanIntent: "decision", humanQuestions });
       const alert = async () => (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({}))
         .find((q) => q.qitemId === item.qitemId);
-      const root = `${posts.length + 1}.1`;
+      const root = `${String(posts.length + 1)}.1`;
       wire.dispatcher.dispatch("post_message", human, await alert());
       await vi.waitFor(async () => expect(await alert()).toBeUndefined());
       return { id: item.qitemId, root };

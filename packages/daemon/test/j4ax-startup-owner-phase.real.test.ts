@@ -38,7 +38,7 @@ it.skipIf(process.platform !== "linux")("logs the database claim boundary while 
     await waitFor(() => {
       const pid = spawned?.child.pid;
       if (!pid) return false;
-      const dir = `/proc/${pid}/fd`;
+      const dir = `/proc/${String(pid)}/fd`;
       try { return readdirSync(dir).some((fd) => { try { return readlinkSync(join(dir, fd)) === `${dbPath}.owner`; } catch { return false; } }); } catch { return false; }
     }, "child to open its private ownership lock");
     await new Promise((done) => setTimeout(done, 100));

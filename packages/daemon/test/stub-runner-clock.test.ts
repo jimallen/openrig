@@ -31,7 +31,7 @@ async function waitForSidecar(dir: string, timeoutMs = 8000): Promise<Record<str
         if (parsed && parsed["ready"] === true) return parsed;
       } catch { /* mid-write torn read; retry */ }
     }
-    if (bound.expired()) throw waitTimedOut(`sidecar not ready within ${timeoutMs}ms: ${p}`, bound);
+    if (bound.expired()) throw waitTimedOut(`sidecar not ready within ${String(timeoutMs)}ms: ${p}`, bound);
     await new Promise((r) => setTimeout(r, 50));
   }
 }

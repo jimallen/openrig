@@ -26,7 +26,7 @@ describe("SessionRegistry.transition / restoreStatus", () => {
 
   /** A row in `status` (with the stop intent given), placed by SQL; last_seen_at is pinned to an old stamp so a touch shows. */
   function row(status: string, intent = 0): string {
-    const id = registry.registerSession(mintNodeId("node-1"), mintSessionName(`s${++n}@r`)).id;
+    const id = registry.registerSession(mintNodeId("node-1"), mintSessionName(`s${String(++n)}@r`)).id;
     db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = ?, last_seen_at = '2001-01-01 00:00:00' WHERE id = ?").run(status, intent, id);
     return id;
   }

@@ -1262,7 +1262,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         log: vi.fn(),
         signaler: {
           reverifyAndSignal: (t, sig) => {
-            signaled.push(`${t.pid}:${sig}`);
+            signaled.push(`${String(t.pid)}:${sig}`);
             return Promise.resolve({ pid: t.pid, signal: sig, result: "signaled" });
           },
           isStillSameProcess: () => Promise.resolve("exited"),

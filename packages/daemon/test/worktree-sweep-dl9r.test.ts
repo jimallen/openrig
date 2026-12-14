@@ -163,7 +163,7 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       "2026-12-06T00:00:00.000Z",
       "note",
     );
-    expect(truncatedRendered.body).toContain(`… and 2 more row(s) not shown (cap ${SWEEP_ROWS_MAX}).`);
+    expect(truncatedRendered.body).toContain(`… and 2 more row(s) not shown (cap ${String(SWEEP_ROWS_MAX)}).`);
     expect(extractSweepNoticeKey(truncatedRendered.body)).toBeNull();
     listing = truncatedListing;
     closedBodiesByRecipient.set("exec-cos@eztrack", [truncatedRendered.body]);

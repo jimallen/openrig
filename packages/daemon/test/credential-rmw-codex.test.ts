@@ -139,7 +139,7 @@ describe("the Codex seat home: hook-trust mirror, identity scans and the profile
     const seatKey = path.join(fs.realpathSync(seatHome), "config.toml");
     const victim = path.join(tmp, "victim.txt");
     fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
-    fs.symlinkSync(victim, `${config}.openrig-${process.pid}-${sha(seatKey).slice(0, 8)}`);
+    fs.symlinkSync(victim, `${config}.openrig-${String(process.pid)}-${sha(seatKey).slice(0, 8)}`);
     await launch();
     expect(fs.readFileSync(victim, "utf-8")).toBe("keep me\n");
     expect(fs.readFileSync(config, "utf-8")).toContain(`${seatKey}:stop:0:0`);  // the trust was still mirrored

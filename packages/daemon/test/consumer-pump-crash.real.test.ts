@@ -87,13 +87,13 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     writeFileSync(join(dir, "seat.log"), "");
     writeFileSync(join(dir, "hop.log"), "");
     const n = ++serial;
-    const seat = `dev${n}@consumer-rig-${n}`;
+    const seat = `dev${String(n)}@consumer-rig-${String(n)}`;
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
-    const rig = rigs.createRig(`consumer-rig-${n}`);
-    const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "claude-code" });
+    const rig = rigs.createRig(`consumer-rig-${String(n)}`);
+    const node = rigs.addNode(rig.id, mintLogicalId(`dev${String(n)}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat });

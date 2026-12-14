@@ -37,7 +37,7 @@ async function waitFor(pred: () => boolean, timeoutMs = 15_000): Promise<void> {
   const bound = waitBound(timeoutMs);
   while (true) {
     if (pred()) return;
-    if (bound.expired()) throw waitTimedOut(`condition not met within ${timeoutMs}ms`, bound);
+    if (bound.expired()) throw waitTimedOut(`condition not met within ${String(timeoutMs)}ms`, bound);
     await new Promise((r) => setTimeout(r, 50));
   }
 }
@@ -56,7 +56,7 @@ describe("stub-runner FULL determinism pin (PRD §5, R3)", () => {
   });
 
   async function runOnce(port: number, sink: { run: number; body: Record<string, unknown> }[], run: number): Promise<RunResult> {
-    const dir = mkdtempSync(join(tmpdir(), `stub-det-${run}-`));
+    const dir = mkdtempSync(join(tmpdir(), `stub-det-${String(run)}-`));
     dirs.push(dir);
     const home = join(dir, ".openrig");
     mkdirSync(join(dir, ".openrig", "stub"), { recursive: true });
@@ -68,7 +68,7 @@ describe("stub-runner FULL determinism pin (PRD §5, R3)", () => {
       { env: {
         ...process.env,
         OPENRIG_HOME: home,
-        OPENRIG_URL: `http://127.0.0.1:${port}`,
+        OPENRIG_URL: `http://127.0.0.1:${String(port)}`,
         OPENRIG_ACTIVITY_HOOK_TOKEN: "det-token",
         OPENRIG_NODE_ID: "det-node",
         OPENRIG_TEST_CLOCK_NOW: INJECTED_ISO,

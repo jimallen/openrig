@@ -132,12 +132,12 @@ export async function runValidatedScenario(
         return fail(scenario.scenario, i, `action \`up\` was expected to fail and exited 0: ${output}`, deps);
       }
       if (!output.includes(expectedFailure)) {
-        return fail(scenario.scenario, i, `action \`up\` failed (exit ${res.code}) as expected, but its output does not contain ${JSON.stringify(expectedFailure)}: ${output}`, deps);
+        return fail(scenario.scenario, i, `action \`up\` failed (exit ${String(res.code)}) as expected, but its output does not contain ${JSON.stringify(expectedFailure)}: ${output}`, deps);
       }
       continue;
     }
     if (res.code !== 0) {
-      return fail(scenario.scenario, i, `action \`${verb}\` failed (exit ${res.code}): ${res.stderr || res.stdout}`, deps);
+      return fail(scenario.scenario, i, `action \`${verb}\` failed (exit ${String(res.code)}): ${res.stderr || res.stdout}`, deps);
     }
   }
 

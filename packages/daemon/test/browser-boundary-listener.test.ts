@@ -77,7 +77,7 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
 
   it("actual Node headers: accepted names reach the inert handler once each; others never", async () => {
     const before = handled;
-    for (const host of [`127.0.0.1:${port}`, `localhost:${port}`, `box-1.local:${port}`, `${SELF}:${port}`, `openrig-vm:${port}`]) {
+    for (const host of [`127.0.0.1:${String(port)}`, `localhost:${String(port)}`, `box-1.local:${String(port)}`, `${SELF}:${String(port)}`, `openrig-vm:${String(port)}`]) {
       expect((await raw(port, { Host: host })).status, host).toBe(200);
     }
     expect(handled - before).toBe(5);
@@ -85,22 +85,22 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
     // @hono/node-server 1.x answered 400 to LOCALHOST before the app ran; 2.x passes both forms to the app, and the
     // boundary, which compares a name lowercased with one trailing dot removed, accepts both as localhost and records it.
     const d0 = decisions.length;
-    const upper = await raw(port, { Host: `LOCALHOST:${port}` });
-    const dotted = await raw(port, { Host: `localhost.:${port}` });
-    console.log(`ADAPTER-HOST-FORM LOCALHOST -> ${upper.status}; localhost. -> ${dotted.status}`);
+    const upper = await raw(port, { Host: `LOCALHOST:${String(port)}` });
+    const dotted = await raw(port, { Host: `localhost.:${String(port)}` });
+    console.log(`ADAPTER-HOST-FORM LOCALHOST -> ${String(upper.status)}; localhost. -> ${String(dotted.status)}`);
     expect(upper.status).toBe(200);
     expect(dotted.status).toBe(200);
     expect(decisions.slice(d0)).toEqual(["allow", "allow"]);
     expect(handled - before).toBe(7);
     // An unknown name stays refused in any case and with a trailing dot.
-    for (const host of [`evil.example:${port}`, `EVIL.EXAMPLE:${port}`, `evil.example.:${port}`, `Evil.Example.:${port}`, `other-vm.taile8a08.ts.net:${port}`]) {
+    for (const host of [`evil.example:${String(port)}`, `EVIL.EXAMPLE:${String(port)}`, `evil.example.:${String(port)}`, `Evil.Example.:${String(port)}`, `other-vm.taile8a08.ts.net:${String(port)}`]) {
       const r = await raw(port, { Host: host });
       expect(r.status, host).toBe(403);
       expect((JSON.parse(r.body) as { code: string }).code).toBe("untrusted_host");
     }
-    for (const host of ["a b", `x@y:${port}`]) {
+    for (const host of ["a b", `x@y:${String(port)}`]) {
       const r = await raw(port, { Host: host });
-      console.log(`MALFORMED-HOST-FORM ${JSON.stringify(host)} -> ${r.status} ${r.body.slice(0, 80)}`);
+      console.log(`MALFORMED-HOST-FORM ${JSON.stringify(host)} -> ${String(r.status)} ${r.body.slice(0, 80)}`);
       expect(r.status, host).not.toBe(200);
     }
     expect(handled - before).toBe(7);
@@ -108,15 +108,15 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
 
   it("IPv6 loopback listener: [::1] Host is accepted", async () => {
     if (!v6) { console.log("IPV6-LISTENER: unavailable on this host (control not run)"); return; }
-    const r = await raw(v6.port, { Host: `[::1]:${v6.port}` }, "/api/ping", "::1");
+    const r = await raw(v6.port, { Host: `[::1]:${String(v6.port)}` }, "/api/ping", "::1");
     expect(r.status).toBe(200);
   });
 
   it("records what the real listener does with duplicate, missing and HTTP/1.0 Host forms", async () => {
-    const dup = await rawSocket(port, `GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nHost: evil.example\r\nConnection: close\r\n\r\n`);
+    const dup = await rawSocket(port, `GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:${String(port)}\r\nHost: evil.example\r\nConnection: close\r\n\r\n`);
     const missing11 = await rawSocket(port, "GET /api/ping HTTP/1.1\r\nConnection: close\r\n\r\n");
     const http10 = await rawSocket(port, "GET /api/ping HTTP/1.0\r\n\r\n");
-    const dupOrigin = await rawSocket(port, `GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nOrigin: http://evil.example\r\nConnection: close\r\n\r\n`);
+    const dupOrigin = await rawSocket(port, `GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:${String(port)}\r\nOrigin: http://127.0.0.1:${String(port)}\r\nOrigin: http://evil.example\r\nConnection: close\r\n\r\n`);
     console.log(`LISTENER-FORMS duplicateHost=[${dup}] missingHost11=[${missing11}] http10NoHost=[${http10}] duplicateOrigin=[${dupOrigin}]`);
     expect(dup).not.toMatch(/ 200 /);
     expect(dupOrigin).not.toMatch(/ 200 /);
@@ -126,21 +126,21 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
     const attempt = (origin: string | undefined, host?: string) => new Promise<{ opened: boolean; status?: number | undefined }>((resolve) => {
       const headers: Record<string, string> = {};
       if (host) headers["Host"] = host;
-      const sock = new WebSocket(`ws://127.0.0.1:${port}/api/terminal/s1`, { headers, ...(origin ? { origin } : {}) });
+      const sock = new WebSocket(`ws://127.0.0.1:${String(port)}/api/terminal/s1`, { headers, ...(origin ? { origin } : {}) });
       sock.on("open", () => { sock.close(); resolve({ opened: true }); });
       sock.on("unexpected-response", (_req, res) => { resolve({ opened: false, status: res.statusCode }); });
       sock.on("error", () => resolve({ opened: false }));
     });
     const d0 = decisions.length;
     const o0 = opened;
-    expect(await attempt(`http://127.0.0.1:${port}`)).toEqual({ opened: true });
+    expect(await attempt(`http://127.0.0.1:${String(port)}`)).toEqual({ opened: true });
     await new Promise((r) => setTimeout(r, 50));
     expect(decisions.length - d0).toBe(1);
     expect(opened - o0).toBe(1);
     const d1 = decisions.length;
     expect(await attempt("http://evil.example")).toEqual({ opened: false, status: 403 });
-    expect(await attempt(undefined, `evil.example:${port}`)).toEqual({ opened: false, status: 403 });
-    expect(await attempt(`http://localhost:5173`, `localhost:${port}`)).toEqual({ opened: false, status: 403 });
+    expect(await attempt(undefined, `evil.example:${String(port)}`)).toEqual({ opened: false, status: 403 });
+    expect(await attempt(`http://localhost:5173`, `localhost:${String(port)}`)).toEqual({ opened: false, status: 403 });
     await new Promise((r) => setTimeout(r, 50));
     expect(decisions.length - d1).toBe(3);
     expect(opened - o0).toBe(1);
@@ -158,15 +158,15 @@ describe("real request constructors against the real route table on a real liste
   afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
 
   it("CLI DaemonClient (no Origin) reaches /api/ps by IP and localhost", async () => {
-    for (const base of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
+    for (const base of [`http://127.0.0.1:${String(port)}`, `http://localhost:${String(port)}`]) {
       const res = await new CliDaemonClient(base).get<unknown[]>("/api/ps?includeArchived=true");
       expect(res.status, base).toBe(200);
     }
   });
 
   it("records whether Node fetch honours an explicit Host header (needed to present an unlisted name without DNS)", async () => {
-    const res = await new CliDaemonClient(`http://127.0.0.1:${port}`).get<{ code?: string; error?: string }>("/api/ps", { headers: { Host: "unlisted.example" } });
-    console.log(`CLI-HOST-OVERRIDE status=${res.status} code=${(res.data as { code?: string })?.code ?? "-"}`);
+    const res = await new CliDaemonClient(`http://127.0.0.1:${String(port)}`).get<{ code?: string; error?: string }>("/api/ps", { headers: { Host: "unlisted.example" } });
+    console.log(`CLI-HOST-OVERRIDE status=${String(res.status)} code=${(res.data as { code?: string })?.code ?? "-"}`);
     if (res.status === 403) {
       expect(res.data.code).toBe("untrusted_host");
       expect(res.data.error).toContain("OPENRIG_ALLOWED_HOSTS");
@@ -174,16 +174,16 @@ describe("real request constructors against the real route table on a real liste
   });
 
   it("TUI client read path carries the refusal sentence; normal reads pass", async () => {
-    const ok = new TuiDaemonClient(stubOf<NonNullable<ConstructorParameters<typeof TuiDaemonClient>[0]>>({ baseUrl: `http://127.0.0.1:${port}` }));
+    const ok = new TuiDaemonClient(stubOf<NonNullable<ConstructorParameters<typeof TuiDaemonClient>[0]>>({ baseUrl: `http://127.0.0.1:${String(port)}` }));
     await expect(ok.healthFindings(5)).resolves.toBeDefined();
-    const named = new TuiDaemonClient(stubOf<NonNullable<ConstructorParameters<typeof TuiDaemonClient>[0]>>({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example" } }));
+    const named = new TuiDaemonClient(stubOf<NonNullable<ConstructorParameters<typeof TuiDaemonClient>[0]>>({ baseUrl: `http://127.0.0.1:${String(port)}`, headers: { Host: "unlisted.example" } }));
     const err = await named.healthFindings(5).then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)));
     console.log(`TUI-READ-REFUSAL ${err ?? "no refusal (Host override not honoured)"}`);
     if (err) expect(err).toContain("OPENRIG_ALLOWED_HOSTS");
   });
 
   it("daemon-to-daemon remoteJsonRequest (no Origin) reaches the daemon by IP and localhost", async () => {
-    for (const url of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
+    for (const url of [`http://127.0.0.1:${String(port)}`, `http://localhost:${String(port)}`]) {
       const r = await remoteJsonRequest({ id: "peer", transport: "http", url }, "/api/ps", { method: "GET", timeoutMs: 3000 });
       expect(r.ok, url).toBe(true);
     }

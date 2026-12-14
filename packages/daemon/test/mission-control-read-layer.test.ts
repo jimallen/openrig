@@ -194,7 +194,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
       const created = await queueRepo.create({
         sourceSession: "src@rig",
         destinationSession: "agent@rig",
-        body: `ship ${i}`,
+        body: `ship ${String(i)}`,
       });
       queueRepo.update({
         qitemId: created.qitemId,
@@ -251,8 +251,8 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     for (let i = 1; i <= 60; i++) {
       streamStore.emit({
         streamItemId: `stream-${String(i).padStart(3, "0")}`,
-        sourceSession: `discovery-${i}@rig`,
-        body: `observation ${i}`,
+        sourceSession: `discovery-${String(i)}@rig`,
+        body: `observation ${String(i)}`,
       });
     }
     const result = await readLayer.readView("recent-observations");

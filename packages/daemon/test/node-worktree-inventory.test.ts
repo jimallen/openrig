@@ -256,9 +256,9 @@ describe("node worktree inventory: a real repo", () => {
       if (active > maxActive) maxActive = active;
       await new Promise((resolve) => setTimeout(resolve, (16 - n) * 4));
       active--;
-      return `item-${n}`;
+      return `item-${String(n)}`;
     });
-    expect(ordered).toEqual(items.map((n) => `item-${n}`));
+    expect(ordered).toEqual(items.map((n) => `item-${String(n)}`));
     expect(maxActive).toBeLessThanOrEqual(4);
     expect(active).toBe(0);
 

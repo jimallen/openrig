@@ -160,7 +160,7 @@ export class FakeFileIo implements FileIo {
   }
 
   private newTemp(target: string): string {
-    const tempPath = `${target.slice(0, target.lastIndexOf("/"))}/.openrig-write-fake-${this.serial++}`;
+    const tempPath = `${target.slice(0, target.lastIndexOf("/"))}/.openrig-write-fake-${String(this.serial++)}`;
     this.everCreatedTemps.push(tempPath);
     this.entries.set(tempPath, { kind: "file", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new Uint8Array(), mtime: instantOf(new Date(this.clock)), mode: 0o600 });
     return tempPath;

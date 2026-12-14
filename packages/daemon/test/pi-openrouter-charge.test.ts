@@ -205,13 +205,13 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     const missingStatus: GenerationReply = { status: 404, body: null };
     Reflect.set(missingStatus, "status", null);
     const cases: [string, (id: string, n: number) => GenerationReply, string][] = [
-      ["never found", () => ({ status: 404, body: null }), `not available after ${OPENROUTER_CHARGE_MAX_ATTEMPTS} lookups (last: HTTP 404)`],
+      ["never found", () => ({ status: 404, body: null }), `not available after ${String(OPENROUTER_CHARGE_MAX_ATTEMPTS)} lookups (last: HTTP 404)`],
       ["refused", () => ({ status: 401, body: null }), "the generating key can't read this generation (HTTP 401)"],
       ["malformed", () => ({ status: 200, body: { data: { id: "gen-x-1", total_cost: "free" } } }), "malformed reply: no total_cost"],
       ["not JSON", () => ({ status: 200, body: null }), "malformed reply"],
       ["another generation", () => generation("gen-other", 0.5), "the reply names a different generation"],
-      ["network down", () => ({ error: "network" }), `not available after ${OPENROUTER_CHARGE_MAX_ATTEMPTS} lookups (last: network)`],
-      ["missing status", () => missingStatus, `not available after ${OPENROUTER_CHARGE_MAX_ATTEMPTS} lookups (last: HTTP status not reported)`],
+      ["network down", () => ({ error: "network" }), `not available after ${String(OPENROUTER_CHARGE_MAX_ATTEMPTS)} lookups (last: network)`],
+      ["missing status", () => missingStatus, `not available after ${String(OPENROUTER_CHARGE_MAX_ATTEMPTS)} lookups (last: HTTP status not reported)`],
     ];
     for (const [, replies, reason] of cases) {
       const p = pipeline({ replies });
@@ -258,7 +258,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     const cases: [Parameters<typeof pipeline>[0], string][] = [
       [{ extensions: () => "present" }, `a Pi extension was configured when observed at ${at(0)}, and Pi keeps what it loaded until it restarts or reloads`],
       [{ extensions: () => "unknown" }, `Pi's extension configuration couldn't be checked when observed at ${at(0)}, and Pi keeps what it loaded until it restarts or reloads`],
-      [{ fingerprint: (() => { let n = 0; return () => `v${n++}`; })() }, "Pi's credential or extension files changed around the request"],
+      [{ fingerprint: (() => { let n = 0; return () => `v${String(n++)}`; })() }, "Pi's credential or extension files changed around the request"],
     ];
     for (const [opts, reason] of cases) {
       const p = pipeline(opts);
@@ -325,7 +325,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
           : field === "extensions" ? { extensions: () => (isBad() ? "unknown" : "none") }
           : { source: () => (isBad() ? { kind: "unknown" } : MANAGED) });
         for (const n of [1, 2, 3, 4, 5]) {
-          await p.refresh(Array.from({ length: n }, (_, k) => turn(`a${k + 1}`, k + 2, { cost: 0.01, responseId: `gen-x-${k + 1}` })));
+          await p.refresh(Array.from({ length: n }, (_, k) => turn(`a${String(k + 1)}`, k + 2, { cost: 0.01, responseId: `gen-x-${String(k + 1)}` })));
         }
         expect(p.lookups).toEqual([]);
         expect(p.charge().requests.unavailable.count).toBe(5);

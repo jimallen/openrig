@@ -180,7 +180,7 @@ function createCodexLogsDb(homeDir: string, pid: number, threadId: string, dbNam
     ).run(
       1,
       1,
-      `pid:${pid}:test-process`,
+      `pid:${String(pid)}:test-process`,
       threadId
     );
   } finally {

@@ -659,7 +659,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       let n = 0;
       for (const bad of [join(root, "opt", "missing.toml"), "relative.toml", join(root, "opt")]) {
         withArgs(["--config", bad]);
-        const s = seat(`bad${n++}`);
+        const s = seat(`bad${String(n++)}`);
         const result = await on(s);
         expect(result).toMatchObject({ ok: false, code: "mcp_server_unusable" });
         expect((result as { message: string }).message).toContain(`the config file argument ${bad} is not an absolute path to an existing regular file`);

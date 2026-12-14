@@ -106,7 +106,7 @@ export function projectSurface(
   if (plucked.length === 0 && nonEmptyInput) {
     throw new ProjectionError(
       `${surface}: projection { ${spec.join ? `join: ${JSON.stringify(spec.join)}` : `pluck: "${spec.pluck}"`}${spec.path ? `, path: "${spec.path}"` : ""} } extracted NOTHING ` +
-        `from a non-empty surface (${items.length} item(s)). An empty projection from real data cannot be equality ` +
+        `from a non-empty surface (${String(items.length)} item(s)). An empty projection from real data cannot be equality ` +
         `evidence — two surfaces both extracting nothing compare equal and prove nothing. Check the declared field ` +
         `against the surface's actual shape.`,
     );

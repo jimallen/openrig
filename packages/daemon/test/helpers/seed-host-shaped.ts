@@ -154,8 +154,8 @@ export function seedHostShaped(db: Database.Database): HostShape {
     const mkNodes = (rigIds: string[], perRig: number[]) => {
       rigIds.forEach((rid, ri) => {
         for (let k = 0; k < perRig[ri]!; k++) {
-          const nid = `node-${rid}-${k}`;
-          insNode.run(nid, rid, `n${k}`, "claude", BASE_TS);
+          const nid = `node-${rid}-${String(k)}`;
+          insNode.run(nid, rid, `n${String(k)}`, "claude", BASE_TS);
           nodeByRig.get(rid)!.push(nid);
           allNodeIds.push(nid);
           const sname = `sess-${nid}`;

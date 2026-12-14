@@ -131,7 +131,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     const processes = trees.map((t, i) => ({ pid: i + 100, ppid: 1, startedAt: "time", cwd: t.path, command: "sleep" }));
     const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees, rigWorktreeEntries: [] }, none, { ok: true, cwds: processes.map((p) => p.cwd), processes })] };
     const body = renderSweep(report, "test", "time", "footer").body;
-    for (const p of processes) expect(body).toContain(`pid ${p.pid} parent`);
+    for (const p of processes) expect(body).toContain(`pid ${String(p.pid)} parent`);
   });
   it("control characters, C1, DEL, bidi controls and the column bar are escaped; a long field is cut", () => {
     expect(escapeSweepField("a\x1b[31mb\nc\x7f\x85|d‮e")).toBe("a\\x1b[31mb\\x0ac\\x7f\\x85\\x7cd\\u{202e}e");
@@ -162,9 +162,9 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     expect(rows).toHaveLength(SWEEP_ROWS_MAX);
     expect(rows[0]).toContain("| STRAY |");
     expect(rows[1]).toContain("| DIRTY |");
-    expect(r.body).toContain(`… and 7 more row(s) not shown (cap ${SWEEP_ROWS_MAX}).`);
+    expect(r.body).toContain(`… and 7 more row(s) not shown (cap ${String(SWEEP_ROWS_MAX)}).`);
     expect(r.body).not.toContain("/r/.rig-worktrees/live ");
-    expect(r.summary).toBe(`openrig: worktree sweep after daemon start: ${SWEEP_ROWS_MAX + 7} to look at (stray 1, dirty 1, unknown owner ${SWEEP_ROWS_MAX + 5}), 1 held by a live seat`);
+    expect(r.summary).toBe(`openrig: worktree sweep after daemon start: ${String(SWEEP_ROWS_MAX + 7)} to look at (stray 1, dirty 1, unknown owner ${String(SWEEP_ROWS_MAX + 5)}), 1 held by a live seat`);
     // The fingerprint holds every row, the hidden ones too.
     expect(r.fingerprint.split("\n")).toHaveLength(SWEEP_ROWS_MAX + 7);
   });

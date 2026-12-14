@@ -26,7 +26,7 @@ async function waitForFile(p: string, timeoutMs = 12_000): Promise<void> {
   const bound = waitBound(timeoutMs);
   while (true) {
     if (existsSync(p)) return;
-    if (bound.expired()) throw waitTimedOut(`file not produced within ${timeoutMs}ms: ${p}`, bound);
+    if (bound.expired()) throw waitTimedOut(`file not produced within ${String(timeoutMs)}ms: ${p}`, bound);
     await new Promise((r) => setTimeout(r, 50));
   }
 }

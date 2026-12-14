@@ -25,7 +25,7 @@ describe("SessionRegistry.transitionStartup", () => {
   afterEach(() => { vi.restoreAllMocks(); if (db.open) db.close(); });
 
   function row(startup: string): string {
-    const id = registry.registerSession(mintNodeId("node-1"), mintSessionName(`s${++n}@r`)).id;
+    const id = registry.registerSession(mintNodeId("node-1"), mintSessionName(`s${String(++n)}@r`)).id;
     db.prepare("UPDATE sessions SET startup_status = ?, startup_completed_at = NULL WHERE id = ?").run(startup, id);
     return id;
   }

@@ -127,7 +127,7 @@ describe("the Runtime value object", () => {
 // The census that keeps the two spellings from coming back: every source file of the daemon, by a positional predicate.
 describe("no second spelling of the runtime outside runtime.ts (workspaces-pocg.5)", () => {
   const OUTSIDE = SOURCES.filter((file) => file.path !== join("domain", "runtime.ts"));
-  const hits = (pattern: RegExp) => OUTSIDE.flatMap((file) => file.text.split("\n").flatMap((line, index) => (pattern.test(line) ? [`${file.path}:${index + 1}: ${line.trim().slice(0, 100)}`] : [])));
+  const hits = (pattern: RegExp) => OUTSIDE.flatMap((file) => file.text.split("\n").flatMap((line, index) => (pattern.test(line) ? [`${file.path}:${String(index + 1)}: ${line.trim().slice(0, 100)}`] : [])));
 
   it("the population is the daemon's whole source (positive control for every zero below)", () => {
     expect(SOURCES.length).toBeGreaterThan(500);
@@ -157,7 +157,7 @@ describe("no second spelling of the runtime outside runtime.ts (workspaces-pocg.
     expect(hits(CONVERT_FROM_VENDOR)).toEqual([]);
   });
   const lineHas = (...patterns: RegExp[]) => (line: string) => patterns.every((pattern) => pattern.test(line));
-  const hitsWhere = (test: (line: string) => boolean) => OUTSIDE.flatMap((file) => file.text.split("\n").flatMap((line, index) => (test(line) ? [`${file.path}:${index + 1}: ${line.trim().slice(0, 110)}`] : [])));
+  const hitsWhere = (test: (line: string) => boolean) => OUTSIDE.flatMap((file) => file.text.split("\n").flatMap((line, index) => (test(line) ? [`${file.path}:${String(index + 1)}: ${line.trim().slice(0, 110)}`] : [])));
   it("no line writes the runtime spelling and the vendor spelling together (the shape verify-qa2 found at four sites)", () => {
     // a runtime literal ("claude-code") and the vendor spelling ("claude" in quotes, not part of "claude-code") on one line
     const bothSpellings = lineHas(BOTH_SPELLINGS, /"claude"/);

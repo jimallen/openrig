@@ -70,7 +70,7 @@ describe("explicit prompt answer delivery", () => {
     tmux.getPaneCommand = () => Promise.resolve(null);
     tmux.getPanePid = () => Promise.resolve(null);
     tmux.capturePaneContent = () => Promise.resolve(state.capture !== undefined ? state.capture
-      : mode === "choice" ? `Choose a harmless colour (${state.selected.length + 1})\n${marker} 1. Blue\n  2. Green\n  3. No`
+      : mode === "choice" ? `Choose a harmless colour (${String(state.selected.length + 1)})\n${marker} 1. Blue\n  2. Green\n  3. No`
       // Composer/footer shapes from retained idle captures; answers are inserted
       // synthetically. This proves parsing, not native typed-answer consumption.
       : runtime === "codex" ? `› ${state.input}\n\n  test-model · ~/example`

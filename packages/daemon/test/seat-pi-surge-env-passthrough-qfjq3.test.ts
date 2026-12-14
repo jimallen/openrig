@@ -392,7 +392,7 @@ describe("workspaces-qfjq.3: Pi surge env_passthrough inheritance and runtime-sw
     expect(dup.json).toMatchObject({ ok: false, code: "invalid_env_passthrough" });
 
     const tooMany = await postJson(setup.app, `/api/seat/set-env-passthrough/${encodeURIComponent("verify-qa2@eztrack")}`, {
-      envPassthrough: Array.from({ length: PI_ENV_PASSTHROUGH_MAX + 1 }, (_, i) => `VAR_${i}`),
+      envPassthrough: Array.from({ length: PI_ENV_PASSTHROUGH_MAX + 1 }, (_, i) => `VAR_${String(i)}`),
       reason: "too many",
       operator: "exec-cos@eztrack",
     });

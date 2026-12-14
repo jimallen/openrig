@@ -120,7 +120,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       s.accept("m1"); daemon(s); await state(s, "m1", "received");
       const marker = `[openrig-msg m1:${String(s.read("m1")["native_nonce"])}]`;
       const hook = (prompt: string) => spawnSync(process.execPath, [RELAY], { input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt, session_id: "s-1", transcript_path: join(s.dir, "rollout.jsonl") }), encoding: "utf8",
-        env: { PATH: core.env["PATH"], HOME: core.env["HOME"], OPENRIG_SESSION_NAME: s.name, OPENRIG_RUNTIME: "codex", OPENRIG_HOME: HOME, OPENRIG_URL: `http://127.0.0.1:${s.qport}`, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN } });
+        env: { PATH: core.env["PATH"], HOME: core.env["HOME"], OPENRIG_SESSION_NAME: s.name, OPENRIG_RUNTIME: "codex", OPENRIG_HOME: HOME, OPENRIG_URL: `http://127.0.0.1:${String(s.qport)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN } });
       expect(hook(`Jim here: why did you get ${marker} twice? Please stop the deploy.`).stdout).not.toContain("block");
       expect(hook(`${marker}\nthat line opened this message`).stdout).not.toContain("block");
       expect(hook(`trailing, so a real repeat\n${marker}`).stdout).toContain("block");

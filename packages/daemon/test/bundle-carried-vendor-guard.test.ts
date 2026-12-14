@@ -127,7 +127,7 @@ describe("bundle create: carried project and context pack use the guarded reader
   it("a 40 MiB project file is refused with the per-file cap, not copied", () => {
     bigFile(path.join(proj, "dump.bin"), 40 * MIB);
     expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(new RegExp(`over the ${VENDORED_FILE_MAX_BYTES}-byte limit`));
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(new RegExp(`over the ${String(VENDORED_FILE_MAX_BYTES)}-byte limit`));
     expect(fs.existsSync(path.join(staging, "project", "dump.bin"))).toBe(false);
   });
 
@@ -166,16 +166,16 @@ describe("bundle create: carried project and context pack use the guarded reader
 
   it("a 30-level doubled-symlink fan-out is refused by the entry cap (child process, 25 s timeout)", () => {
     // level i holds two links to level i+1: 2^30 paths, no cycle.
-    for (let i = 0; i <= 30; i++) fs.mkdirSync(path.join(proj, `l${i}`));
+    for (let i = 0; i <= 30; i++) fs.mkdirSync(path.join(proj, `l${String(i)}`));
     for (let i = 0; i < 30; i++) {
-      fs.symlinkSync(path.join(proj, `l${i + 1}`), path.join(proj, `l${i}`, "a"));
-      fs.symlinkSync(path.join(proj, `l${i + 1}`), path.join(proj, `l${i}`, "b"));
+      fs.symlinkSync(path.join(proj, `l${String(i + 1)}`), path.join(proj, `l${String(i)}`, "a"));
+      fs.symlinkSync(path.join(proj, `l${String(i + 1)}`), path.join(proj, `l${String(i)}`, "b"));
     }
     fs.writeFileSync(path.join(proj, "l30", "leaf.md"), "leaf\n");
     const r = child("project", proj);
     expect(r.ok).toBe(false);
     expect(r.refused).toBe(true);
-    expect(r.message).toMatch(new RegExp(`more than ${VENDORED_TREE_MAX_ENTRIES} entries`));
+    expect(r.message).toMatch(new RegExp(`more than ${String(VENDORED_TREE_MAX_ENTRIES)} entries`));
   });
 
   it.each([
@@ -271,7 +271,7 @@ describe("bundle create: carried project and context pack use the guarded reader
     expect(VENDORED_CONTEXT_PACK_MAX_BYTES).toBe(8 * MIB);
     const n = 9;
     const lines = ["name: demo-world", "version: 0.1.0", "taxonomy: world", "files:"];
-    for (let i = 0; i < n; i++) { lines.push(`  - path: craft/p${i}.md`, "    role: craft"); fs.writeFileSync(path.join(pack, "craft", `p${i}.md`), Buffer.alloc(MIB - 1, 97)); }
+    for (let i = 0; i < n; i++) { lines.push(`  - path: craft/p${String(i)}.md`, "    role: craft"); fs.writeFileSync(path.join(pack, "craft", `p${String(i)}.md`), Buffer.alloc(MIB - 1, 97)); }
     fs.writeFileSync(path.join(pack, "manifest.yaml"), lines.join("\n") + "\n");
     expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
     expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(/holds more than \d+ bytes of files/);

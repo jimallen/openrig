@@ -19,7 +19,7 @@ it("lets another event-loop turn run before a private lock sweep finishes", asyn
   const dir = mkdtempSync(join(tmpdir(), "l553-private-"));
   const root = join(dir, "locks"); mkdirSync(root);
   try {
-    for (let i = 1; i <= 40; i++) writeFileSync(join(root, `1-${i}.owner`), "");
+    for (let i = 1; i <= 40; i++) writeFileSync(join(root, `1-${String(i)}.owner`), "");
     let checked = 0;
     const hook = { beforeOpen: () => { checked += 1; } };
     const prune = createCooperativeLockPruner(() => Database, () => root, hook);
@@ -58,7 +58,7 @@ it("does not hold a candidate lock when another event-loop turn runs", async () 
       control.exec("BEGIN EXCLUSIVE");
       expect(probe(controlFile)).toBe("SQLITE_BUSY");
     } finally { control.close(); }
-    for (let i = 1; i <= 40; i++) writeFileSync(join(root, `1-${i}.owner`), "");
+    for (let i = 1; i <= 40; i++) writeFileSync(join(root, `1-${String(i)}.owner`), "");
     const observed: string[] = [];
     const prune = createCooperativeLockPruner(() => Database, () => root, {
       beforeOpen: (file) => { setImmediate(() => { observed.push(probe(file)); }); },
@@ -119,7 +119,7 @@ it("a private daemon sweeps only its private account lock root", async () => {
   const shim = join(dir, "private-user.mjs");
   mkdirSync(root, { recursive: true, mode: 0o700 });
   mkdirSync(home, { mode: 0o700 });
-  for (let i = 1; i <= 40; i++) writeFileSync(join(root, `1-${i}.owner`), "");
+  for (let i = 1; i <= 40; i++) writeFileSync(join(root, `1-${String(i)}.owner`), "");
   // Only the child sees this override. Advance its clock so the private files are older than the production grace.
   writeFileSync(shim, `import os from 'node:os'; import { syncBuiltinESMExports } from 'node:module';
 os.userInfo = () => ({ username: 'l553-private', uid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1, shell: null, homedir: ${JSON.stringify(account)} });

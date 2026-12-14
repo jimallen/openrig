@@ -106,7 +106,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
 
   /** What the real daemon (transport and node list) answers about `seat`. */
   async function ask(seat: string, evaluationTime = fixtureNow): Promise<Answers> {
-    const out = join(dir, `answers-${seat}-${evaluationTime}.json`);
+    const out = join(dir, `answers-${seat}-${String(evaluationTime)}.json`);
     const env: NodeJS.ProcessEnv = {
       ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: join(core.root, "h", "openrig"), OPENRIG_NO_KERNEL: "1",
       CODEX_HOME: codexHome, SPS_DB: db, SPS_OUT: out, SPS_SEAT: seat, SPS_RIG: rigId, SPS_FIXED_NOW: String(evaluationTime),

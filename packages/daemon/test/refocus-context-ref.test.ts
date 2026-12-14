@@ -627,7 +627,7 @@ exit 1
       const result = hook(f, { RIG_HANG: "8" });
       const elapsed = Date.now() - started;
       expect(result.status).toBe(0);
-      expect(elapsed - overhead, `the hung run took ${elapsed} ms, the same hook with instant calls ${overhead} ms`).toBeLessThan(5_000);
+      expect(elapsed - overhead, `the hung run took ${String(elapsed)} ms, the same hook with instant calls ${String(overhead)} ms`).toBeLessThan(5_000);
       expect(result.context).toContain("REFOCUS (on demand)");
       expect(result.context).toContain("TRACE GAP");
       expect(result.calls[0]).toBe("queue whoami --json");
@@ -650,7 +650,7 @@ exit 1
       });
       const elapsed = Date.now() - started;
       expect(result.status).toBe(0);
-      expect(elapsed - overhead, `the slow run took ${elapsed} ms, the same fire with instant calls ${overhead} ms`).toBeLessThan(5_000);
+      expect(elapsed - overhead, `the slow run took ${String(elapsed)} ms, the same fire with instant calls ${String(overhead)} ms`).toBeLessThan(5_000);
       expect(result.context).toContain("REFOCUS CONTENT SOURCE: OPENRIG_REFOCUS_CONTENT_REF=packs/slow-ref");
       expect(result.context).toContain("slow configured content for packs/slow-ref");
       expect(result.calls).not.toContain("config --json");

@@ -31,7 +31,7 @@ function fixture(db: Database.Database): Fixture {
   const records = new SqliteSessionRecords(db);
   let n = 0;
   const rig = rigRepo.createRig("rig");
-  return { db, rigRepo, registry, records, seat: () => rigRepo.addNode(rig.id, mintLogicalId(`seat${++n}`)).id };
+  return { db, rigRepo, registry, records, seat: () => rigRepo.addNode(rig.id, mintLogicalId(`seat${String(++n)}`)).id };
 }
 const full = (): Fixture => fixture(createFullTestDb());
 /** A database that stops before migration 121: no terminal_address column. */

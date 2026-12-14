@@ -95,7 +95,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     };
 
     for (const delay of [0, 60, 200]) {
-      it(`ack ${delay} ms after the record, the pump reading first: the agent has it`, async () => {
+      it(`ack ${String(delay)} ms after the record, the pump reading first: the agent has it`, async () => {
         const s = fixture([], "claude-code"); await s.launch(delay);
         daemon(s, "fast_hop"); await hopSaw(s, "booted"); await wait(300);
         s.accept("m1");

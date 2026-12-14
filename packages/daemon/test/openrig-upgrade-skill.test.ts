@@ -774,8 +774,8 @@ exit 7
     const libraryFile = path.join(fixture.home, "context-packs", "operator-pack", "manifest.yaml");
     const libraryFileDigest = sha256(fs.readFileSync(libraryFile));
     const libraryDirectory = path.dirname(libraryFile);
-    const libraryDirectoryRow = `operator-pack\0directory\0${fs.statSync(libraryDirectory).mode & 0o777}`;
-    const libraryFileRow = `operator-pack/manifest.yaml\0${fs.statSync(libraryFile).mode & 0o777}\0${libraryFileDigest}`;
+    const libraryDirectoryRow = `operator-pack\0directory\0${String(fs.statSync(libraryDirectory).mode & 0o777)}`;
+    const libraryFileRow = `operator-pack/manifest.yaml\0${String(fs.statSync(libraryFile).mode & 0o777)}\0${libraryFileDigest}`;
     const legacyLibraryDigest = sha256(`${libraryDirectoryRow}\n${libraryFileRow}`);
     write(fixture.home, "config.json", `${JSON.stringify({ keep: true, context: { packsRoot: path.join(fixture.home, "context-packs") } }, null, 2)}\n`);
     const originalConfig = fs.readFileSync(path.join(fixture.home, "config.json"));

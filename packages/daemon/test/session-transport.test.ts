@@ -169,7 +169,7 @@ describe("agent pane activity classifier", () => {
       "• Working (1h 09m 39s • esc to interrupt)",
       "  └ Tip: Use /title to choose what appears in your terminal's title.",
       "",
-      ...Array.from({ length: 10 }, (_, i) => `  incoming message line ${i + 1}`),
+      ...Array.from({ length: 10 }, (_, i) => `  incoming message line ${String(i + 1)}`),
       "",
       ...CODEX_0158_FOOTER,
     ].join("\n"));
@@ -183,7 +183,7 @@ describe("agent pane activity classifier", () => {
     for (const prose of ["• Working directory: /tmp/project", "• Working tree is clean."]) {
       const result = classifyPaneActivity([
         prose,
-        ...Array.from({ length: 10 }, (_, i) => `  output line ${i + 1}`),
+        ...Array.from({ length: 10 }, (_, i) => `  output line ${String(i + 1)}`),
         "",
         ...CODEX_0158_FOOTER,
       ].join("\n"));
@@ -196,7 +196,7 @@ describe("agent pane activity classifier", () => {
   it("reads a far turn-status row with a reasoning-summary header as active", () => {
     const result = classifyPaneActivity([
       "• Exploring the test fixtures (2m 03s • esc to interrupt)",
-      ...Array.from({ length: 10 }, (_, i) => `  incoming message line ${i + 1}`),
+      ...Array.from({ length: 10 }, (_, i) => `  incoming message line ${String(i + 1)}`),
       "",
       ...CODEX_0158_FOOTER,
     ].join("\n"));
@@ -208,7 +208,7 @@ describe("agent pane activity classifier", () => {
   it("still reads a bare prompt with stale Working text beyond the 8-line window as idle", () => {
     const result = classifyPaneActivity([
       "◦ Working (9m 26s • esc to interrupt)",
-      ...Array.from({ length: 10 }, (_, i) => `  output line ${i + 1}`),
+      ...Array.from({ length: 10 }, (_, i) => `  output line ${String(i + 1)}`),
       "❯ ",
     ].join("\n"));
 

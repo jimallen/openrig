@@ -22,7 +22,7 @@ async function waitFor(pred: () => boolean, timeoutMs = 12_000): Promise<void> {
   const bound = waitBound(timeoutMs);
   while (true) {
     if (pred()) return;
-    if (bound.expired()) throw waitTimedOut(`condition not met within ${timeoutMs}ms`, bound);
+    if (bound.expired()) throw waitTimedOut(`condition not met within ${String(timeoutMs)}ms`, bound);
     await new Promise((r) => setTimeout(r, 50));
   }
 }
@@ -50,10 +50,10 @@ describe("stub-runner slow_output (real-spawn observable)", () => {
     child.stdout?.on("data", (d) => { pane += String(d); });
 
     // Wait until the last chunk has rendered (proves the whole sequence reached the pane).
-    await waitFor(() => pane.includes(`slow_output chunk ${SLOW_OUTPUT_CHUNKS}/${SLOW_OUTPUT_CHUNKS}`));
+    await waitFor(() => pane.includes(`slow_output chunk ${String(SLOW_OUTPUT_CHUNKS)}/${String(SLOW_OUTPUT_CHUNKS)}`));
 
     const indices = Array.from({ length: SLOW_OUTPUT_CHUNKS }, (_, i) =>
-      pane.indexOf(`slow_output chunk ${i + 1}/${SLOW_OUTPUT_CHUNKS}`));
+      pane.indexOf(`slow_output chunk ${String(i + 1)}/${String(SLOW_OUTPUT_CHUNKS)}`));
     for (const idx of indices) expect(idx).toBeGreaterThanOrEqual(0); // every chunk present
     // Ascending order in the real pane transcript.
     for (let i = 1; i < indices.length; i++) expect(indices[i]).toBeGreaterThan(indices[i - 1]!);

@@ -433,7 +433,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
     it("3gvk: typed slice membership cap retains the latest instant across timestamp encodings", () => {
       const missionsRoot = path.join(cleanup, "missions");
       writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
-      for (let i = 0; i < 500; i++) insertQitem(db, { qitemId: `q-old-${i}`, body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00.000Z" });
+      for (let i = 0; i < 500; i++) insertQitem(db, { qitemId: `q-old-${String(i)}`, body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00.000Z" });
       insertQitem(db, { qitemId: "q-new", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01 11:00:00" });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
       const ids = indexer.get("fwx-slice")!.qitemIds;
@@ -444,7 +444,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
     it("3gvk: an item with an unreadable creation time does not displace a readable one from the membership cap", () => {
       const missionsRoot = path.join(cleanup, "missions");
       writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
-      for (let i = 0; i < 500; i++) insertQitem(db, { qitemId: `q-readable-${i}`, body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00.000Z" });
+      for (let i = 0; i < 500; i++) insertQitem(db, { qitemId: `q-readable-${String(i)}`, body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00.000Z" });
       insertQitem(db, { qitemId: "q-damaged", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "not a time" });
       const ids = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null }).get("fwx-slice")!.qitemIds;
       expect(ids).toHaveLength(500);
@@ -717,7 +717,7 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     const filler = "b".repeat(200);
     let idx = 0;
     for (let m = 0; m < 2; m++) {
-      const mission = `load-mission-${m}`;
+      const mission = `load-mission-${String(m)}`;
       for (let s = 0; s < 20; s++, idx++) {
         const slice = `ld-${String(idx).padStart(2, "0")}-topic`;
         writeSlice(path.join(missionsRoot, mission, "slices"), slice, {
@@ -730,7 +730,7 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     for (let i = 0; i < 12; i++) {
       insertQitem(db, {
         qitemId: `q-typed-${String(i).padStart(2, "0")}`,
-        body: `typed packet ${i} ${filler}`,
+        body: `typed packet ${String(i)} ${filler}`,
         tags: [`slice:${typedSlices[i]!}`],
         tsCreated: `2026-07-01T00:${String(i).padStart(2, "0")}:00.000Z`,
       });
@@ -738,7 +738,7 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     for (let i = 0; i < 48; i++) {
       insertQitem(db, {
         qitemId: `q-plain-${String(i).padStart(2, "0")}`,
-        body: `generic packet ${i} ${filler}`,
+        body: `generic packet ${String(i)} ${filler}`,
         tags: ["release:0.4.7"],
         tsCreated: `2026-07-02T00:${String(i % 60).padStart(2, "0")}:00.000Z`,
       });
@@ -1465,7 +1465,7 @@ describe("qitem-18110994 — membership build integrity + scoping", () => {
   it("R4 regression: a standalone get(X) reads NO Markdown under unrelated slice paths", () => {
     const slices = path.join(missionsRoot, "wide-mission", "slices");
     for (let i = 0; i < 6; i++) {
-      writeSlice(slices, `s-${i}-topic`, {
+      writeSlice(slices, `s-${String(i)}-topic`, {
         "README.md": "---\nstatus: active\n---\n# s\n",
         "IMPLEMENTATION-PRD.md": "---\nrail-item: PL-1\n---\n# prd\n",
         "PROGRESS.md": "---\nstatus: active\n---\n# p\n",
@@ -1484,7 +1484,7 @@ describe("qitem-18110994 — membership build integrity + scoping", () => {
     const foreign = readPaths.filter((p) => !p.includes(`${path.sep}s-0-topic${path.sep}`));
     expect(
       foreign,
-      `a standalone detail op must not read frontmatter for unrelated slices; read ${foreign.length}: ${foreign.slice(0, 3).join(", ")}`,
+      `a standalone detail op must not read frontmatter for unrelated slices; read ${String(foreign.length)}: ${foreign.slice(0, 3).join(", ")}`,
     ).toEqual([]);
   });
 

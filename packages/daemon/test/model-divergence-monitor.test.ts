@@ -65,7 +65,7 @@ describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-c
 
   it("N unresolved seats trigger EXACTLY ONE process enumeration for the whole checkOnce pass, not one per seat", async () => {
     const seats: PinnedSeat[] = Array.from({ length: 5 }, (_, i) => ({
-      ...SEAT, nodeId: mintNodeId(`n${i}`), sessionName: mintSessionName(`seat${i}@r`), generation: `g${i}`,
+      ...SEAT, nodeId: mintNodeId(`n${String(i)}`), sessionName: mintSessionName(`seat${String(i)}@r`), generation: `g${String(i)}`,
     }));
     let scans = 0;
     let reads = 0;

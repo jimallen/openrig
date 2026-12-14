@@ -96,7 +96,7 @@ function recorder(): { log: Log; handlers: ViewHandlers } {
     log,
     handlers: {
       onPaint: () => log.events.push("paint"),
-      onSize: (size) => { log.sizes.push(size); log.events.push(`size ${size.cols}x${size.rows}`); },
+      onSize: (size) => { log.sizes.push(size); log.events.push(`size ${String(size.cols)}x${String(size.rows)}`); },
       onData: (b) => { log.data.push(b.toString("latin1")); log.events.push(`data ${b.toString("latin1")}`); },
       onEnd: (end) => { log.ends.push(end); log.events.push(`end ${end.reason}`); },
     },
@@ -128,9 +128,9 @@ describe("ModeTracker", () => {
   });
 
   it("knows each alternate-screen mode and each mouse-reporting mode, and not the encodings", () => {
-    for (const mode of [47, 1047, 1049]) expect(modes(`\x1b[?${mode}h`).altScreen).toBe(true);
-    for (const mode of [9, 1000, 1001, 1002, 1003]) expect(modes(`\x1b[?${mode}h`).mouse).toBe(true);
-    for (const mode of [1005, 1006, 1015, 2004, 25]) expect(modes(`\x1b[?${mode}h`)).toEqual({ altScreen: false, mouse: false });
+    for (const mode of [47, 1047, 1049]) expect(modes(`\x1b[?${String(mode)}h`).altScreen).toBe(true);
+    for (const mode of [9, 1000, 1001, 1002, 1003]) expect(modes(`\x1b[?${String(mode)}h`).mouse).toBe(true);
+    for (const mode of [1005, 1006, 1015, 2004, 25]) expect(modes(`\x1b[?${String(mode)}h`)).toEqual({ altScreen: false, mouse: false });
   });
 
   it("reads a sequence that sets several modes", () => {
@@ -141,7 +141,7 @@ describe("ModeTracker", () => {
   it("reads a sequence split across frames at every offset", () => {
     const text = "x\x1b[?1049hy\x1b[?1000hz";
     for (let at = 1; at < text.length; at++) {
-      expect(modes(text.slice(0, at), text.slice(at)), `split at ${at}`).toEqual({ altScreen: true, mouse: true });
+      expect(modes(text.slice(0, at), text.slice(at)), `split at ${String(at)}`).toEqual({ altScreen: true, mouse: true });
     }
   });
 
@@ -582,7 +582,7 @@ describe("HcViewer.view", () => {
       const { opener, viewer, slept } = rig({ delays: [10, 20, 30] });
       const { log, handlers } = recorder();
       await viewer.view("dev@rig", handlers);
-      for (let i = 0; i < 4; i++) opener.queue.push({ reject: new HcUnavailableError(`down ${i}`) });
+      for (let i = 0; i < 4; i++) opener.queue.push({ reject: new HcUnavailableError(`down ${String(i)}`) });
       opener.attachments[0]!.end({ reason: "core_lost" });
       await expect.poll(() => log.ends).toEqual([{ reason: "unavailable", cause: "down 3" }]);
       expect(slept).toEqual([10, 20, 30]);
@@ -812,7 +812,7 @@ describe("the tmux adapter's viewer methods", () => {
   it("resizeWindow keeps the tmux adapter's argument checks and is otherwise refused by decision", async () => {
     const { opener, viewer } = rig();
     for (const [cols, rows] of [[0, 27], [-1, 27], [90.5, 27], [Number.NaN, 27], [90, 0], [90, 1.5], [90, Number.POSITIVE_INFINITY]] as const) {
-      expect(await viewer.resizeWindow("dev@rig", cols, rows), `${cols}x${rows}`).toMatchObject({ ok: false, code: "validation_error" });
+      expect(await viewer.resizeWindow("dev@rig", cols, rows), `${String(cols)}x${String(rows)}`).toMatchObject({ ok: false, code: "validation_error" });
     }
     expect(await viewer.resizeWindow("dev@rig", 90, 27)).toMatchObject({ ok: false, code: "unsupported" });
     expect(opener.asked).toEqual([]);  // nothing attached as a writer to force a size

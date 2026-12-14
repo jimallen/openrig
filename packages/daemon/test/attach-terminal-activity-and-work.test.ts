@@ -41,7 +41,7 @@ function seedNode(db: Database.Database, rigId: string, logicalId: string): stri
   return id;
 }
 function seedSession(db: Database.Database, nodeId: string, sessionName: string, status = "running"): void {
-  const id = `sess-${nodeId}-${Date.now()}-${Math.random()}`;
+  const id = `sess-${nodeId}-${String(Date.now())}-${String(Math.random())}`;
   db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, ?, ?)")
     .run(id, nodeId, sessionName, status, new Date().toISOString().replace("T", " ").slice(0, 19));
 }
@@ -51,7 +51,7 @@ function seedQitem(
   state: string,
   body = "test-body",
 ): string {
-  const id = `q-${Date.now()}-${Math.random()}`;
+  const id = `q-${String(Date.now())}-${String(Math.random())}`;
   const ts = new Date().toISOString().replace("T", " ").slice(0, 19);
   db.prepare(`
     INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, body)

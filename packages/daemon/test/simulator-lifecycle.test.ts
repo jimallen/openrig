@@ -438,7 +438,7 @@ describe("OF-208 SimulatorLifecycle", () => {
     });
     const big = (n: number, name: string): FakeDevice => ({ udid: UD(n), name, state: "Shutdown", dataPathSize: 30 * GB });
     // A real-shaped UDID per device: the claim matcher is UDID-shaped.
-    const UD = (n: number) => `0000000${n}-ABCD-4000-8000-00000000AB0${n}`.toUpperCase(); // hex letters, so a lower-case claim name differs from it
+    const UD = (n: number) => `0000000${String(n)}-ABCD-4000-8000-00000000AB0${String(n)}`.toUpperCase(); // hex letters, so a lower-case claim name differs from it
     const dirs = () => [claims, queue];
 
     it("the sweep skips a device whose UDID is a directory name in a claim dir, and erases its unclaimed sibling", async () => {
@@ -491,7 +491,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
     it("a claim dir with more than 2000 entries, or a claim-dir setting that throws, also fails closed", async () => {
       seedRig();
-      for (let i = 0; i < 2001; i++) fs.writeFileSync(path.join(queue, `f${i}`), "");
+      for (let i = 0; i < 2001; i++) fs.writeFileSync(path.join(queue, `f${String(i)}`), "");
       const fake = fakeSimctl([big(1, "qa-duo-271")]);
       const res = await make(fake, () => 20, "darwin", dirs).sweepOverCap();
       expect(fake.erased()).toEqual([]);

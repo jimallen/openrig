@@ -216,7 +216,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
         });
         child!.on("exit", (code) => { clearTimeout(to); reject(new Error(`child exited ${code} before READY; stderr=${err}`)); });
       });
-      base = `http://127.0.0.1:${port}`;
+      base = `http://127.0.0.1:${String(port)}`;
 
       // post-READY proof BEFORE the burst: child still alive + listener/diagnostic-health 200.
       expect(port).toBeGreaterThan(0);
@@ -287,10 +287,10 @@ describe("slice-04 ps/summary event-loop regression", () => {
       // Report the measured worst on every run, pass or fail (and when an earlier step threw), so each CI log
       // keeps the number. Reporting only: the assertions below are unchanged.
       const measured = health.length > 0
-        ? `${Math.max(...health.map((h) => h.ms))} ms over ${health.length} probes`
+        ? `${String(Math.max(...health.map((h) => h.ms)))} ms over ${String(health.length)} probes`
         : "no probes completed";
-      console.log(`[ps-summary D2] idle worst /healthz ${idleWorstMs.toFixed(1)} ms; worst child event-loop stall ${cpuStallMs} CPU ms; worst /healthz ${measured} (budget ${HEALTHZ_RESPONSIVENESS_BUDGET_MS} ms; `
-        + `ps 200s ${psStatuses.filter((st) => st === 200).length}/24, summary 200s ${sumStatuses.filter((st) => st === 200).length}/24)`);
+      console.log(`[ps-summary D2] idle worst /healthz ${idleWorstMs.toFixed(1)} ms; worst child event-loop stall ${String(cpuStallMs)} CPU ms; worst /healthz ${measured} (budget ${String(HEALTHZ_RESPONSIVENESS_BUDGET_MS)} ms; `
+        + `ps 200s ${String(psStatuses.filter((st) => st === 200).length)}/24, summary 200s ${String(sumStatuses.filter((st) => st === 200).length)}/24)`);
     }
 
     // Teardown is guaranteed done above; now assert (the budget pin is the LAST assertion).

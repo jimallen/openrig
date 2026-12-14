@@ -270,7 +270,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       }),
       slowThresholdMs: 250,
     });
-    for (let i = 0; i < 30; i += 1) recorder.recordMeasurement(`test.measure.${i}`, 300);
+    for (let i = 0; i < 30; i += 1) recorder.recordMeasurement(`test.measure.${String(i)}`, 300);
     recorder.recordRequest("GET /api/queue/:qitemId", 249);
     recorder.recordRequest("GET /api/queue/:qitemId", 250);
     await recorder.flush();

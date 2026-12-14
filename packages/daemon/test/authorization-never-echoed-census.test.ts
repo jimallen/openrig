@@ -76,7 +76,7 @@ describe("workspaces-1tob: the daemon never logs or echoes an Authorization head
         const headers: Record<string, string> = { authorization: `Bearer ${bearer}`, ...(r.body !== undefined ? { "content-type": "application/json" } : {}) };
         const response = await app.request(r.path, { method: r.method, headers, ...(r.body !== undefined ? { body: r.body } : {}) }, peer(r.from));
         if (response.status === 403) refused++;
-        answers.push(`${r.method} ${r.path} ${response.status} ${JSON.stringify([...response.headers.entries()])} ${await response.text()}`);
+        answers.push(`${r.method} ${r.path} ${String(response.status)} ${JSON.stringify([...response.headers.entries()])} ${await response.text()}`);
       }
     }
     // Both bearers were refused somewhere (so its refusal bodies are among those searched), and every request was answered.
@@ -85,7 +85,7 @@ describe("workspaces-1tob: the daemon never logs or echoes an Authorization head
     // Reach: the rows got a success, a refusal, a malformed-body error, a handler failure and an unknown route, so the bodies searched
     // include every error path, not only the happy one.
     const statuses = new Set(answers.map((a) => Number(a.split(" ")[2])));
-    for (const status of [200, 400, 403, 404, 500]) expect(statuses.has(status), `status ${status} reached`).toBe(true);
+    for (const status of [200, 400, 403, 404, 500]) expect(statuses.has(status), `status ${String(status)} reached`).toBe(true);
     const home = process.env["OPENRIG_HOME"] ?? "";
     const surfaces = { responses: answers.join("\n"), printed: printed.join("\n"), db: dumpDb(db), files: dumpFiles(home) };
     for (const [surface, text] of Object.entries(surfaces)) {
@@ -99,7 +99,7 @@ describe("workspaces-1tob: the daemon never logs or echoes an Authorization head
     db.prepare("INSERT INTO onetob_control (v) VALUES (?)").run(WRONG);
     expect(dumpDb(db)).toContain(WRONG);
     expect(home).not.toBe("");
-    const control = path.join(home, `onetob-control-${process.pid}`);
+    const control = path.join(home, `onetob-control-${String(process.pid)}`);
     fs.writeFileSync(control, CANARY);
     try {
       expect(dumpFiles(home)).toContain(CANARY);
@@ -210,7 +210,7 @@ describe("workspaces-1tob census: every daemon src line that reads the Authoriza
       const n = fs.readFileSync(path.join(root, file), "utf8").split("\n").filter((line) => READ.test(line)).length;
       if (n > 0) found[file] = n;
     }
-    process.stdout.write(`1tob authorization census: ${files.length} daemon src files, ${Object.values(found).reduce((a, b) => a + b, 0)} reading lines in ${Object.keys(found).length} files\n`);
+    process.stdout.write(`1tob authorization census: ${String(files.length)} daemon src files, ${String(Object.values(found).reduce((a, b) => a + b, 0))} reading lines in ${String(Object.keys(found).length)} files\n`);
     expect(files.length).toBeGreaterThan(500);
     expect(found).toEqual(Object.fromEntries(Object.entries(READERS).map(([file, r]) => [file, r.lines])));
   });

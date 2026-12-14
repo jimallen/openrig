@@ -166,8 +166,8 @@ describe("RECENT queue transition projection", () => {
       (transition_id, qitem_id, ts, state, actor_session)
       VALUES (?, ?, ?, ?, 'owner@rig-a')`);
     for (let index = 0; index < 25; index += 1) {
-      const id = `history-${index}`;
-      item(id, "rig-a", "in-progress", ["slice:history"], { summary: `  Item ${index}  ` });
+      const id = `history-${String(index)}`;
+      item(id, "rig-a", "in-progress", ["slice:history"], { summary: `  Item ${String(index)}  ` });
       // ID, not timestamp, defines the predecessor, even across storage tables.
       archived.run(index + 1, id, "2026-12-01", "pending");
       (index % 2 === 0 ? live : archived).run(index + 101, id, "2026-09-02T00:00:00.000Z", "in-progress");
@@ -180,7 +180,7 @@ describe("RECENT queue transition projection", () => {
 
     const rows = repo.listRecentTransitions("rig-a");
     expect(rows.map((row) => row.transitionId)).toEqual(Array.from({ length: 20 }, (_, i) => 106 + i));
-    expect(rows.map((row) => row.summary)).toEqual(Array.from({ length: 20 }, (_, i) => `Item ${i + 5}`));
+    expect(rows.map((row) => row.summary)).toEqual(Array.from({ length: 20 }, (_, i) => `Item ${String(i + 5)}`));
     expect(rows.every((row) => row.change === "claimed" && row.target === "history" && row.rig === "rig-a")).toBe(true);
     expect(repo.listRecentTransitions("rig-a", 1).map((row) => row.transitionId)).toEqual([125]);
     expect(repo.listRecentTransitions("rig-b").map((row) => row.transitionId)).toEqual([5000]);

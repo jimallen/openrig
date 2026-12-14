@@ -70,7 +70,7 @@ export function validateEvalCase(doc: unknown): ValidateEvalCaseResult {
     push("EXPECTED_PATTERNS_MISSING", "expectedPatterns: a non-empty array of regex sources is required", "expectedPatterns");
   } else {
     doc["expectedPatterns"].forEach((p, i) => {
-      if (!isCompilableRegex(p)) push("PATTERN_NOT_REGEX", `expectedPatterns[${i}]: not a compilable regex source`, `expectedPatterns[${i}]`);
+      if (!isCompilableRegex(p)) push("PATTERN_NOT_REGEX", `expectedPatterns[${String(i)}]: not a compilable regex source`, `expectedPatterns[${String(i)}]`);
     });
   }
 
@@ -79,7 +79,7 @@ export function validateEvalCase(doc: unknown): ValidateEvalCaseResult {
       push("FORBIDDEN_NOT_ARRAY", "forbiddenPatterns: must be an array of regex sources when present", "forbiddenPatterns");
     } else {
       doc["forbiddenPatterns"].forEach((p, i) => {
-        if (!isCompilableRegex(p)) push("PATTERN_NOT_REGEX", `forbiddenPatterns[${i}]: not a compilable regex source`, `forbiddenPatterns[${i}]`);
+        if (!isCompilableRegex(p)) push("PATTERN_NOT_REGEX", `forbiddenPatterns[${String(i)}]: not a compilable regex source`, `forbiddenPatterns[${String(i)}]`);
       });
     }
   }

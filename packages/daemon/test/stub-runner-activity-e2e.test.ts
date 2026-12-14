@@ -27,7 +27,7 @@ async function waitFor(pred: () => boolean, timeoutMs = 12_000): Promise<void> {
   const bound = waitBound(timeoutMs);
   while (true) {
     if (pred()) return;
-    if (bound.expired()) throw waitTimedOut(`condition not met within ${timeoutMs}ms`, bound);
+    if (bound.expired()) throw waitTimedOut(`condition not met within ${String(timeoutMs)}ms`, bound);
     await new Promise((r) => setTimeout(r, 50));
   }
 }
@@ -68,7 +68,7 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
       { env: {
         ...process.env,
         OPENRIG_HOME: join(dir, ".openrig"),
-        OPENRIG_URL: `http://127.0.0.1:${port}`,
+        OPENRIG_URL: `http://127.0.0.1:${String(port)}`,
         OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN,
         OPENRIG_NODE_ID: "node-xyz",
         // workspaces-mai: the launcher hands every seat its occupant generation; a hook without it resolves to unknown.

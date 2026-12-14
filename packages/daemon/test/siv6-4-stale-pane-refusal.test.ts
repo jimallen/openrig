@@ -46,7 +46,7 @@ function fakePane(afterLaunch: string[], opts: { before?: string[] } = {}) {
     unlink: (path) => { files.delete(path); return Promise.resolve(); },
     tmpName: () => `/tmp/openrig-send-4242-${String(++names).padStart(4, "0")}.sh`,
     exists: () => Promise.resolve(false),
-    bufferName: () => `openrig-send-${++names}`,
+    bufferName: () => `openrig-send-${String(++names)}`,
   };
   return { tmux: new TmuxAdapter(exec, fileOps), lines };
 }

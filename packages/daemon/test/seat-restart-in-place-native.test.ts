@@ -242,10 +242,10 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     expect(await panePid(pane), "same terminal shell").toBe(shellBefore);
     const screen = (await host().capturePaneContent(pane, 300)) ?? "";
     expect(screen, "the original's output stays in the terminal").toContain(`from pid ${oldStub}`);
-    expect(screen).toContain(`stub conversation ${TOKEN} pid ${result.body.newProcess.pid}`);
+    expect(screen).toContain(`stub conversation ${TOKEN} pid ${String(result.body.newProcess.pid)}`);
     expect((await terminalOf(seat)).address, "the seat's terminal is the same one").toBe(pane);
     // #1196 r2 F1: the replacement runs with the old process's --no-daemon, network override and add-dirs.
-    const newArgv = fs.readFileSync(`/proc/${result.body.newProcess.pid}/cmdline`, "utf8").split("\0");
+    const newArgv = fs.readFileSync(`/proc/${String(result.body.newProcess.pid)}/cmdline`, "utf8").split("\0");
     expect(newArgv).toContain("--no-daemon");
     expect(newArgv).toContain("sandbox_workspace_write.network_access=true");
     expect(newArgv.filter((_, index) => newArgv[index - 1] === "--add-dir")).toEqual(dirs);
@@ -258,11 +258,11 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const { pane, post } = await setup("shell_backed", { staged: true });
     const shell = await panePid(pane);
     const [oldStub] = stubPids();
-    const parentOf = (pid: number) => Number(fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
+    const parentOf = (pid: number) => Number(fs.readFileSync(`/proc/${String(pid)}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
     const script = parentOf(oldStub!);
     expect(script, "a staged script sits between the shell and Codex").not.toBe(shell);
     expect(parentOf(script)).toBe(shell);
-    expect(fs.readFileSync(`/proc/${script}/cmdline`, "utf8")).toMatch(/openrig-tmux-send-\d+-[0-9a-f-]+\.txt/);
+    expect(fs.readFileSync(`/proc/${String(script)}/cmdline`, "utf8")).toMatch(/openrig-tmux-send-\d+-[0-9a-f-]+\.txt/);
 
     // OF-200: the first restart types the resume into the surviving shell, and that line is a program launch now (`exec /bin/sh <script>`), so the shell is
     // REPLACED (same process, same terminal): a seat launched the old way is converted by its first restart. The second finds the staged script as the pane
@@ -271,18 +271,18 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     // Rounds 4 and 5 are the ones the second-restart bug on dash would have broken: a respawned Codex that is not the terminal's own process is read as a shell.
     for (const [round, shape] of [[1, "shell_backed"], [2, "script_backed"], [3, "direct_native"], [4, "direct_native"], [5, "direct_native"]] as const) {
       const plan = await post("restart-plan");
-      expect(plan.body, `round ${round}: ${JSON.stringify(plan.body)}`).toMatchObject({ ok: true, paneShape: shape, pane: current });
-      const result = await post("restart", { reason: `native harness staged round ${round}` });
+      expect(plan.body, `round ${String(round)}: ${JSON.stringify(plan.body)}`).toMatchObject({ ok: true, paneShape: shape, pane: current });
+      const result = await post("restart", { reason: `native harness staged round ${String(round)}` });
       expect(result.status, JSON.stringify(result.body)).toBe(200);
-      expect(result.body, `round ${round}: ${JSON.stringify(result.body)}`).toMatchObject({ outcome: "restarted_account_unverified", paneShape: shape });
+      expect(result.body, `round ${String(round)}: ${JSON.stringify(result.body)}`).toMatchObject({ outcome: "restarted_account_unverified", paneShape: shape });
       for (const pid of stubPids()) pids.add(pid);
-      expect(stubPids(), `round ${round}: only the replacement stub runs`).toEqual([result.body.newProcess.pid]);
+      expect(stubPids(), `round ${String(round)}: only the replacement stub runs`).toEqual([result.body.newProcess.pid]);
       if (shape === "shell_backed") {
         expect(result.body.pane).toBe(pane);
         expect(await panePid(pane), "same terminal process: the shell was replaced by the launch, not left above it").toBe(shell);
         expect(parentOf(result.body.newProcess.pid), "the replacement is the script's child").toBe(shell);
       } else {
-        expect(result.body.pane, `round ${round}: a respawn moves the address`).not.toBe(current);
+        expect(result.body.pane, `round ${String(round)}: a respawn moves the address`).not.toBe(current);
       }
       current = result.body.pane;
     }
@@ -291,10 +291,10 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
   it("script-backed (OF-200): a Codex launched as its terminal's program is the staged script's child; the restart stops Codex, the terminal ends, and the resume is the new terminal's program", async () => {
     const { seat, pane, post } = await setup("script_backed");
     const [oldStub] = stubPids();
-    const parentOf = (pid: number) => Number(fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
+    const parentOf = (pid: number) => Number(fs.readFileSync(`/proc/${String(pid)}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
     const script = parentOf(oldStub!);
     expect(script, "OpenRig's staged script is the terminal's own process: no login shell is above Codex").toBe((await terminalOf(seat)).pid);
-    expect(fs.readFileSync(`/proc/${script}/cmdline`, "utf8")).toMatch(/openrig-tmux-send-\d+-[0-9a-f-]+\.txt/);
+    expect(fs.readFileSync(`/proc/${String(script)}/cmdline`, "utf8")).toMatch(/openrig-tmux-send-\d+-[0-9a-f-]+\.txt/);
 
     const plan = await post("restart-plan");
     expect(plan.body, JSON.stringify(plan.body)).toMatchObject({ ok: true, planOnly: true, paneShape: "script_backed", pane, oldProcess: { pid: oldStub } });
@@ -310,7 +310,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     expect(now.address, "a respawn mints a new address; the binding follows the label").not.toBe(pane);
     expect(result.body.pane).toBe(now.address);
     const screen = (await host().capturePaneContent(seat, 300)) ?? "";
-    expect(screen).toContain(`stub conversation ${TOKEN} pid ${result.body.newProcess.pid}`);
+    expect(screen).toContain(`stub conversation ${TOKEN} pid ${String(result.body.newProcess.pid)}`);
     // The seat is reachable by the next restart: the replacement is a direct-native pane now.
     const again = await post("restart", { reason: "native harness script-backed round 2" });
     expect(again.status, JSON.stringify(again.body)).toBe(200);
@@ -417,15 +417,15 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     // command (review-r2's dash): compare with the reported process, and tie it to the terminal separately.
     const replacement = result.body.newProcess.pid;
     expect(stubPids(), "only the replacement stub runs").toEqual([replacement]);
-    const parent = Number(fs.readFileSync(`/proc/${replacement}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
+    const parent = Number(fs.readFileSync(`/proc/${String(replacement)}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
     expect([replacement, parent], "the replacement is the new terminal's root or its direct child").toContain(after);
     // The successor's screen starts clean; the original's output is kept at the old address, as a finished terminal.
     const screen = (await host().capturePaneContent(now.address, 300)) ?? "";
-    expect(screen).toContain(`stub conversation ${TOKEN} pid ${replacement}`);
-    expect(screen, "the original's output is not above the successor's").not.toContain(`from pid ${before}`);
+    expect(screen).toContain(`stub conversation ${TOKEN} pid ${String(replacement)}`);
+    expect(screen, "the original's output is not above the successor's").not.toContain(`from pid ${String(before)}`);
     const old = await scratch().client().call<HcTerminal>("terminal.get", { terminal: pane });
     expect(old.state, "the original's terminal is finished, not removed").toBe("finished");
-    expect((await host().capturePaneContent(pane, 300)) ?? "", "the original's scrollback stays readable at its old address").toContain(`from pid ${before}`);
+    expect((await host().capturePaneContent(pane, 300)) ?? "", "the original's scrollback stays readable at its old address").toContain(`from pid ${String(before)}`);
   }, 60_000);
 
   it("#1196 r2 F3: an Account line already below the cursor, untouched by the restart, is not account evidence", async () => {

@@ -10,7 +10,7 @@ import { HcHost, hcTerminalName } from "../src/adapters/hc-host.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
-const SECRET = `sv-${process.pid}-needle`;
+const SECRET = `sv-${String(process.pid)}-needle`;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The tmpdir every worker shares, read once before any row gives itself a private one (workspaces-o9o.174). */
 const SHARED_TMP = tmpdir();
@@ -52,7 +52,7 @@ import { hcServerUntilUp } from "./hc-private-core.js";
 describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
   const root = mkHcTestRoot("hci-");
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `i${process.pid}`,
+    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `i${String(process.pid)}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
@@ -86,7 +86,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
   interface Stub { seat: string; address: string; stdin: () => Buffer; winches: () => string[] }
 
   async function launch(mode: string): Promise<Stub> {
-    const seat = `stub${++n}@rig`;
+    const seat = `stub${String(++n)}@rig`;
     const address = hcTerminalName(seat);
     const stdinLog = join(root, `${address}.stdin`);
     const winchLog = join(root, `${address}.winch`);
@@ -102,7 +102,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
     };
   }
 
-  const size = async (address: string) => { const t = await client.call<HcTerminal>("terminal.get", { terminal: address }); return `${t.cols}x${t.rows}`; };
+  const size = async (address: string) => { const t = await client.call<HcTerminal>("terminal.get", { terminal: address }); return `${String(t.cols)}x${String(t.rows)}`; };
 
   describe("the framed attach channel", () => {
     it("paints first, learns the channel from the reply, and detaches on the core's answer", async () => {
@@ -325,7 +325,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
     // workspaces-o9o.174: the cleanup check below counts send scripts in the tmpdir, and a full suite's other workers stage their own
     // there; a row that read the SHARED tmpdir counted theirs and timed out (o9o.170 gate: "expected [ …(2) ] to deeply equal []").
     it("RED: a send script another test leaves in the shared tmpdir does not keep the row waiting", async () => {
-      const foreign = join(SHARED_TMP, `openrig-tmux-send-foreign-${process.pid}.txt`);
+      const foreign = join(SHARED_TMP, `openrig-tmux-send-foreign-${String(process.pid)}.txt`);
       try {
         await host.createSession("foreign@rig", root);
         const out = join(root, "foreign-out.txt");

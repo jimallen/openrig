@@ -54,7 +54,7 @@ function world() {
   /** A stored record written as a damaged or older daemon may have left it. */
   const stored = (seat: NodeId, revokedAt: string | null, reason: string | null) => {
     const id = Number(db.prepare("INSERT INTO seat_credentials (node_id, generation, digest, launch_kind, revoked_at, revoke_reason) VALUES (?, 'gen-x', ?, 'launch', ?, ?)")
-      .run(seat, `digest-${Math.random()}`, revokedAt, reason).lastInsertRowid);
+      .run(seat, `digest-${String(Math.random())}`, revokedAt, reason).lastInsertRowid);
     return id;
   };
   const row = (id: number) => db.prepare("SELECT revoked_at AS revokedAt, revoke_reason AS reason FROM seat_credentials WHERE id = ?").get(id) as { revokedAt: string | null; reason: string | null };

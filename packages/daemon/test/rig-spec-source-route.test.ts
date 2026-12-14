@@ -839,7 +839,7 @@ edges:
       const { status, body } = await refused(big);
       expect(status).toBe(409);
       expect(body.code).toBe("spec_unreadable");
-      expect(body.message).toContain(`over the ${SPEC_FILE_MAX_BYTES}-byte limit`);
+      expect(body.message).toContain(`over the ${String(SPEC_FILE_MAX_BYTES)}-byte limit`);
       nothingRecorded();
     });
 
@@ -891,9 +891,9 @@ catch (e) { console.log("REFUSED " + e.code + " " + e.message); }`;
 
     it("the adapter: a file over the size limit is refused, naming the limit; a missing file stays ENOENT; a good spec is read", async () => {
       const big = write("adapter-big/rig.yaml", GOOD + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n");
-      expect(await adapterRead(big)).toMatch(new RegExp(`^REFUSED spec_refused .*over the ${SPEC_FILE_MAX_BYTES}-byte limit`));
+      expect(await adapterRead(big)).toMatch(new RegExp(`^REFUSED spec_refused .*over the ${String(SPEC_FILE_MAX_BYTES)}-byte limit`));
       expect(await adapterRead(path.join(root, "absent.yaml"))).toMatch(/^REFUSED ENOENT /);
-      expect(await adapterRead(write("adapter-good/rig.yaml", GOOD))).toBe(`READ ${GOOD.length}`);
+      expect(await adapterRead(write("adapter-good/rig.yaml", GOOD))).toBe(`READ ${String(GOOD.length)}`);
     }, 3 * ADAPTER_READ_TEST_MS);
 
     it("show reports a recorded source that has since become oversize as unavailable, with the guard's reason", async () => {
@@ -902,7 +902,7 @@ catch (e) { console.log("REFUSED " + e.code + " " + e.message); }`;
       fs.writeFileSync(a, GOOD + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n");
       const body = await (await show()).json() as Record<string, unknown>;
       expect(body["specSource"]).toBe(a);
-      expect(String(body["unavailable"])).toContain(`over the ${SPEC_FILE_MAX_BYTES}-byte limit`);
+      expect(String(body["unavailable"])).toContain(`over the ${String(SPEC_FILE_MAX_BYTES)}-byte limit`);
     });
   });
 });

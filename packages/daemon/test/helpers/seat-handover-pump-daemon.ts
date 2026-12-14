@@ -72,14 +72,14 @@ const response = await daemon.app.request(`/api/seat/handover/${encodeURICompone
   method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ reason: "s4f real", source: "fresh", operator: "lead@system" }),
 });
-note(`route ${response.status} ${JSON.stringify(await response.json())}`);
+note(`route ${String(response.status)} ${JSON.stringify(await response.json())}`);
 // workspaces-21u5: what the seat looks like after the handover answered, as an operator sees it: its status, and the fresh-launch plan with --stop.
 if (process.env["HPD_AFTER"] === "inspect") {
   const status = await daemon.app.request(`/api/seat/status/${encodeURIComponent(seat)}`);
-  note(`status ${status.status} ${JSON.stringify(await status.json())}`);
+  note(`status ${String(status.status)} ${JSON.stringify(await status.json())}`);
   const plan = await daemon.app.request(`/api/seat/launch-plan/${encodeURIComponent(seat)}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fresh: true, stop: true, startupFrom: "stored" }),
   });
-  note(`plan ${plan.status} ${JSON.stringify(await plan.json())}`);
+  note(`plan ${String(plan.status)} ${JSON.stringify(await plan.json())}`);
 }
 setInterval(() => undefined, 60_000);

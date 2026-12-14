@@ -216,7 +216,7 @@ describe("queue unknown-write reconciliation", () => {
       await once(server, "listening");
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("missing fixture address");
-      h.networkEndpoint(`http://127.0.0.1:${address.port}`);
+      h.networkEndpoint(`http://127.0.0.1:${String(address.port)}`);
       const receipt = await h.run(verb === "create" ? [...createArgs, "--id", "qitem-http"]
         : [verb, "qitem-source", "--to", "reader@fixture", "--summary", "Retain assignment"]);
       expect(receipt.code).toBe(0); // actual HTTP response, before the client's deadline
@@ -348,7 +348,7 @@ describe("queue unknown-write reconciliation", () => {
       await once(server, "listening");
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("missing fixture address");
-      h.networkEndpoint(`http://127.0.0.1:${address.port}`);
+      h.networkEndpoint(`http://127.0.0.1:${String(address.port)}`);
       const first = await h.run([...createArgs, "--no-nudge"], json);
       expect(first.code).toBe(1);
       expect(received).toBe(1);
@@ -376,7 +376,7 @@ describe("queue unknown-write reconciliation", () => {
   // are still printed, and the action still names the daemon checks.
   it.each([true, false])("keeps daemon-down create actionable and reconcilable, and calls it not delivered (json=%s)", async (json) => {
     const port = await claimTestPort();   // a daemon that is down: nobody binds it, claimed meanwhile (workspaces-o9o.81)
-    h.networkEndpoint(`http://127.0.0.1:${port}`);
+    h.networkEndpoint(`http://127.0.0.1:${String(port)}`);
     const first = await h.run([...createArgs, "--no-nudge"], json);
     expect(first.code).toBe(1);
     expect(h.rows()).toEqual([]);

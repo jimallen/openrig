@@ -443,11 +443,11 @@ describe("the message pump", () => {
       for (const wait of [2 * MIN, 5 * MIN, 15 * MIN, 15 * MIN]) {
         w.now += wait - 1;
         await pump.tick();
-        expect(w.hop.calls, `one ms before ${wait}`).toHaveLength(attempts);
+        expect(w.hop.calls, `one ms before ${String(wait)}`).toHaveLength(attempts);
         w.now += 1;
         await pump.tick();
         attempts++;
-        expect(w.hop.calls, `at ${wait}`).toHaveLength(attempts);
+        expect(w.hop.calls, `at ${String(wait)}`).toHaveLength(attempts);
       }
     });
 

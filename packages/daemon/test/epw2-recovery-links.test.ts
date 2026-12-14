@@ -54,7 +54,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
 
   it("the readable lookup searches the link table by tag; it never walks the recovery rows", () => {
     row("source", "pending");
-    for (let i = 0; i < 50; i++) row(`closed-${i}`, "done", JSON.stringify([recoveryTag(mintQitemId(`other-${i}`))]));
+    for (let i = 0; i < 50; i++) row(`closed-${String(i)}`, "done", JSON.stringify([recoveryTag(mintQitemId(`other-${String(i)}`))]));
     const seen = preparedDuring((sql) => sql.includes("SELECT") && (sql.includes(`FROM ${LINKS}`) || sql.includes("json_each(tags) WHERE value = ?")),
       () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source")));
     expect(seen.length).toBeGreaterThan(0);
@@ -75,11 +75,11 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
 
   it("chooses the same candidates as the pre-150 statements across encodings, states, times, edits and deletes", () => {
     let seed = 11; const rnd = (): number => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-    const ids = Array.from({ length: 60 }, (_, i) => (i % 9 === 0 ? `odd"${i}\\'%_` : `qitem-${i}`));
+    const ids = Array.from({ length: 60 }, (_, i) => (i % 9 === 0 ? `odd"${String(i)}\\'%_` : `qitem-${String(i)}`));
     const encodings = [
       (t: string[]) => JSON.stringify(t),
       (t: string[]) => JSON.stringify(t).replace(/recovery/g, "\\u0072ecovery"),
-      (t: string[]) => JSON.stringify(Object.fromEntries(t.map((v, i) => [`k${i}`, v]))),
+      (t: string[]) => JSON.stringify(Object.fromEntries(t.map((v, i) => [`k${String(i)}`, v]))),
       (t: string[]) => `${JSON.stringify(t).slice(0, -1)},`,
       (t: string[]) => JSON.stringify([...t, 42, null, { nested: t[0] }, t[0]]),
       (t: string[]) => JSON.stringify(t.map((v) => v.toUpperCase())),
@@ -87,12 +87,12 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     ];
     const states = ["pending", "in-progress", "blocked", "done", "canceled"];
     const tagsFor = (i: number): string | null => {
-      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.7 ? recoveryTag(mintQitemId(ids[Math.floor(rnd() * ids.length)]!)) : `stuck-sweep:k:${i}`));
+      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.7 ? recoveryTag(mintQitemId(ids[Math.floor(rnd() * ids.length)]!)) : `stuck-sweep:k:${String(i)}`));
       return encodings[Math.floor(rnd() * encodings.length)]!(tags);
     };
-    for (let i = 0; i < 600; i++) row(`r-${i}`, states[Math.floor(rnd() * states.length)], tagsFor(i), `2026-10-0${1 + Math.floor(rnd() * 8)}T00:00:00.000Z`);
-    for (let i = 0; i < 150; i++) db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(tagsFor(1000 + i), `r-${Math.floor(rnd() * 600)}`);
-    for (let i = 0; i < 40; i++) db.prepare("DELETE FROM queue_items WHERE qitem_id = ?").run(`r-${Math.floor(rnd() * 600)}`);
+    for (let i = 0; i < 600; i++) row(`r-${String(i)}`, states[Math.floor(rnd() * states.length)], tagsFor(i), `2026-10-0${String(1 + Math.floor(rnd() * 8))}T00:00:00.000Z`);
+    for (let i = 0; i < 150; i++) db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(tagsFor(1000 + i), `r-${String(Math.floor(rnd() * 600))}`);
+    for (let i = 0; i < 40; i++) db.prepare("DELETE FROM queue_items WHERE qitem_id = ?").run(`r-${String(Math.floor(rnd() * 600))}`);
     const items = sqliteQueuePorts(db).items;
     let compared = 0;
     for (const id of [...ids, "absent"]) {
@@ -102,7 +102,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
           .map((r) => ({ qitemId: r.qitem_id, state: r.state, updatedText: r.ts_updated }));
         const actual = items.recoveryCandidatesOf(tag, readable).map((c) => ({ qitemId: String(c.qitemId), state: c.state, updatedText: c.updatedAt.text }))
           .sort((a, b) => (a.qitemId < b.qitemId ? -1 : a.qitemId > b.qitemId ? 1 : 0));
-        expect(actual, `${id} readable=${readable}`).toEqual(expected);
+        expect(actual, `${id} readable=${String(readable)}`).toEqual(expected);
         compared++;
       }
     }

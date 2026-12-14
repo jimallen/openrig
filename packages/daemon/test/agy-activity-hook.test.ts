@@ -90,7 +90,7 @@ async function startServer(
   if (!address || typeof address === "string") {
     throw new Error("Expected TCP server address");
   }
-  return { server, port: address.port, url: `http://127.0.0.1:${address.port}` };
+  return { server, port: address.port, url: `http://127.0.0.1:${String(address.port)}` };
 }
 
 function runAgyHook(opts: {
@@ -252,7 +252,7 @@ describe("workspaces-lhmu: agy-status-hook.mjs end-to-end activity ingest agains
     if (!address || typeof address === "string") {
       throw new Error("Expected TCP daemon address");
     }
-    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const baseUrl = `http://127.0.0.1:${String(address.port)}`;
 
     // Seed rig, agy node, binding, running session, and occupant tenure matching a real agy seat.
     const nowIso = new Date().toISOString();
@@ -418,8 +418,8 @@ describe("workspaces-lhmu: threat line — own-host enforcement, redirect refusa
     });
 
     const untrustedUrls = [
-      `http://user:pass@127.0.0.1:${localListener.port}`,
-      `http://127.0.0.1:${localListener.port}@evil.example.invalid`,
+      `http://user:pass@127.0.0.1:${String(localListener.port)}`,
+      `http://127.0.0.1:${String(localListener.port)}@evil.example.invalid`,
       "https://evil.example.invalid:7433",
       "http://198.51.100.1:7433",
       "http://100.64.254.254:7433",
@@ -602,7 +602,7 @@ describe("workspaces-lhmu: threat line — own-host enforcement, redirect refusa
 
     // Valid 0600 activity-endpoint.json with IPv4-mapped loopback spelling rewrites frozen 127.0.0.1:<port>
     const endpointPath = path.join(tmpHome, "activity-endpoint.json");
-    fs.writeFileSync(endpointPath, JSON.stringify({ baseUrl: `http://[::ffff:127.0.0.1]:${listener.port}` }), { mode: 0o600 });
+    fs.writeFileSync(endpointPath, JSON.stringify({ baseUrl: `http://[::ffff:127.0.0.1]:${String(listener.port)}` }), { mode: 0o600 });
 
     const okRes = await runAgyHook({
       stateRoot,
@@ -613,12 +613,12 @@ describe("workspaces-lhmu: threat line — own-host enforcement, redirect refusa
       env: {
         OPENRIG_HOME: tmpHome,
         HOME: tmpHome,
-        OPENRIG_URL: `http://127.0.0.1:${listener.port}`,
+        OPENRIG_URL: `http://127.0.0.1:${String(listener.port)}`,
         OPENRIG_NODE_ID: "node-pu-1",
       },
     });
     expect(okRes.code).toBe(0);
-    expect(seenHosts).toEqual([`[::ffff:7f00:1]:${listener.port}`]);
+    expect(seenHosts).toEqual([`[::ffff:7f00:1]:${String(listener.port)}`]);
 
     // Refuses world-readable activity-endpoint.json (0644) when OPENRIG_URL is absent
     fs.chmodSync(endpointPath, 0o644);

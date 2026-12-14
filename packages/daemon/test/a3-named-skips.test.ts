@@ -278,7 +278,7 @@ describe("stream list hintTag", () => {
   it("names at most 20 items and counts the rest", () => {
     const ids: string[] = [];
     for (let i = 0; i < 22; i += 1) {
-      const row = stream.emit({ sourceSession: "a@r", body: `x${i}`, hintTags: ["t"] });
+      const row = stream.emit({ sourceSession: "a@r", body: `x${String(i)}`, hintTags: ["t"] });
       damage(row.streamItemId, '["t"');
       ids.push(row.streamItemId);
     }
@@ -345,7 +345,7 @@ describe("named-rows helper", () => {
   beforeEach(resetNamedRowThrottle);
 
   it("namedRows spells out the first 20 and counts the rest", () => {
-    const ids = Array.from({ length: 25 }, (_, i) => `r${i}`);
+    const ids = Array.from({ length: 25 }, (_, i) => `r${String(i)}`);
     expect(namedRows(ids)).toBe(`${ids.slice(0, 20).join(", ")} and 5 more`);
     expect(namedRows(ids.slice(0, 20))).toBe(ids.slice(0, 20).join(", "));
     expect(namedRows(["a", "b"], 7)).toBe("a, b and 5 more");

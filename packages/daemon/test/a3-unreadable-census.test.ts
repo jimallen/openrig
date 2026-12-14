@@ -266,7 +266,7 @@ describe("outbox retention quota: a held row without a readable node counts towa
     outbox.record({ messageClass: "content", outboxId: id, senderSession: "a@rig", destinationSession: "b@rig", body: opts?.body ?? id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "b@rig"));
     db.prepare("UPDATE outbox_entries SET delivery_state = ?, guard_binding = ? WHERE outbox_id = ?").run(opts?.state ?? "retained", guardBinding, id);
   };
-  const fill = (nodeId: string, n: number) => { for (let i = 0; i < n; i += 1) hold(`good-${nodeId}-${i}`, binding(nodeId)); };
+  const fill = (nodeId: string, n: number) => { for (let i = 0; i < n; i += 1) hold(`good-${nodeId}-${String(i)}`, binding(nodeId)); };
   const refusal = (nodeId: string, body = "body"): OutboxHandlerError | null => {
     try { outbox.assertRetentionCapacity(mintNodeId(nodeId), body); return null; } catch (error) { return error instanceof OutboxHandlerError ? error : null; }
   };

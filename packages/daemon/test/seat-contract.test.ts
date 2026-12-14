@@ -225,7 +225,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
     it("SEAT-INV-NAME: a canonical <member>@<rig> name answers by composition (rig name, dash-form logical id), live rig before archived", () => {
       const LIVE_TEAM = rigId("RIG-TEAM"); const OLD_TEAM = rigId("RIG-TEAM-OLD");
       h.rig(LIVE_TEAM, { name: "team", archived: false }); h.rig(OLD_TEAM, { name: "team", archived: true });
-      const other = (n: number) => session(n, "running", { sessionName: sessionName(`other-${n}@x`) });
+      const other = (n: number) => session(n, "running", { sessionName: sessionName(`other-${String(n)}@x`) });
       h.seed(seatOf(seatId(OLD_TEAM, logicalId("dev.qa")), [other(1)]));
       expect(h.reader.attachmentAnswering("dev-qa@team")).toEqual({ kind: "answered", paneBound: false });
       h.seed(seatOf(seatId(LIVE_TEAM, logicalId("dev.qa")), [other(2)]));

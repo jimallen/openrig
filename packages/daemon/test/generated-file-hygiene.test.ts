@@ -342,7 +342,7 @@ describe("generated file Git hygiene", () => {
 
   it("batches index and metadata reads regardless of plugin file count", () => {
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
-    const files = Array.from({ length: 24 }, (_, i) => write(`.codex/plugins/openrig-core/file${i}`));
+    const files = Array.from({ length: 24 }, (_, i) => write(`.codex/plugins/openrig-core/file${String(i)}`));
     const beforePath = process.env["PATH"];
     if (beforePath === undefined) throw new Error("test requires PATH to locate Git");
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
@@ -369,7 +369,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
     const target = location === "current" ? repo : linked;
     write(".gitignore", "/node_modules/\n", target);
     const dependencies = path.join(target, "node_modules"); fs.mkdirSync(dependencies);
-    for (let i = 0; i < 10000; i++) fs.writeFileSync(path.join(dependencies, `${i}-${"x".repeat(210)}`), "");
+    for (let i = 0; i < 10000; i++) fs.writeFileSync(path.join(dependencies, `${String(i)}-${"x".repeat(210)}`), "");
     const unbounded = execFileSync("git", ["-C", target, "ls-files", "--cached", "--others", "-t", "-z"], { maxBuffer: 4 * 1024 * 1024 });
     expect(unbounded.length).toBeGreaterThan(2 * 1024 * 1024);
     const tracked = write("AGENTS.md"); git(repo, "add", "AGENTS.md");

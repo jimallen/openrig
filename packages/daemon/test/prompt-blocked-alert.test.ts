@@ -86,7 +86,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
         expect(pending.length).toBeGreaterThan(0);
         acceptedAtSink.push(...pending.map(d => d.decisionId));
         posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "") as Record<string, unknown>);
-        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1.${posts.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1.${String(posts.length)}` }), { status: 200, headers: { "content-type": "application/json" } }));
       }),
     });
     wires.push(wire); wire.startServices?.();
@@ -98,7 +98,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   async function refusal(count = 1, deliveryReason = `Refused: '${seat}' is at an interactive prompt (target_needs_input). No text was sent.`) {
     for (let i = 0; i < count; i++) {
-      const row = await repo.create({ sourceSession: "sender@fixture", destinationSession: seat, body: "finish the assigned work", summary: `assigned work ${i}`, nudge: false });
+      const row = await repo.create({ sourceSession: "sender@fixture", destinationSession: seat, body: "finish the assigned work", summary: `assigned work ${String(i)}`, nudge: false });
       repo.claim({ qitemId: row.qitemId, destinationSession: seat });
       episodeRows.push(row.qitemId);
     }

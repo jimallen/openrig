@@ -97,7 +97,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
   const seen = async (events: string[], mark: number): Promise<boolean> => {
     const reported = waitBound(1_000);
     while (events.length <= mark) {
-      if (reported.expired()) throw waitTimedOut("the watcher never reported the edit", reported, `${events.length} events, mark ${mark}`);
+      if (reported.expired()) throw waitTimedOut("the watcher never reported the edit", reported, `${String(events.length)} events, mark ${String(mark)}`);
       await new Promise((r) => setTimeout(r, 10));
     }
     return events.length > mark;
@@ -118,7 +118,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
         fs.mkdirSync(path.join(dir, "nested"), { recursive: true });
         const gaps = await settle(adapter, h.missions);
         const mark = events.length;
-        fs.writeFileSync(path.join(dir, "nested", "proof.md"), `proof-${i}\n`);
+        fs.writeFileSync(path.join(dir, "nested", "proof.md"), `proof-${String(i)}\n`);
         rounds.push({ gaps, editSeen: await seen(events, mark) });
       }
       expect(rounds).toEqual(Array.from({ length: 10 }, () => ({ gaps: [], editSeen: true })));
@@ -127,8 +127,8 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
 
   it("a symlink replaced with no pause, 10 times: every new target is armed and an edit to it is seen", async () => {
     const h = host();
-    const targets = Array.from({ length: 11 }, (_, i) => path.join(h.root, "outside", `target-${i}.md`));
-    for (const [i, t] of targets.entries()) fs.writeFileSync(t, `start-${i}\n`);
+    const targets = Array.from({ length: 11 }, (_, i) => path.join(h.root, "outside", `target-${String(i)}.md`));
+    for (const [i, t] of targets.entries()) fs.writeFileSync(t, `start-${String(i)}\n`);
     const link = path.join(h.missions, "proof.md");
     fs.symlinkSync(targets[0]!, link);
     const adapter = nodeSourceTreeWatcher("linux");
@@ -142,7 +142,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
         fs.symlinkSync(targets[i]!, link);
         const gaps = await settle(adapter, h.missions);
         const mark = events.length;
-        fs.appendFileSync(targets[i]!, `edit-${i}\n`);
+        fs.appendFileSync(targets[i]!, `edit-${String(i)}\n`);
         rounds.push({ gaps, editSeen: await seen(events, mark) });
       }
       expect(rounds).toEqual(Array.from({ length: 10 }, () => ({ gaps: [], editSeen: true })));
@@ -165,12 +165,12 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     syncBuiltinESMExports();
     const h = host();
     const tree = path.join(h.root, "churn");
-    for (let i = 0; i < 5; i++) fs.mkdirSync(path.join(tree, `d${i}`), { recursive: true });
+    for (let i = 0; i < 5; i++) fs.mkdirSync(path.join(tree, `d${String(i)}`), { recursive: true });
     let w: { close(): void } | undefined;
     try {
       w = nodeSourceTreeWatcher("linux").watch(tree, { recursive: true }, () => {}, () => {});
       expect(opened.size, "positive control: the root and its five directories are watched").toBe(6);
-      for (let i = 0; i < 5; i++) fs.rmSync(path.join(tree, `d${i}`), { recursive: true });
+      for (let i = 0; i < 5; i++) fs.rmSync(path.join(tree, `d${String(i)}`), { recursive: true });
       await expect.poll(() => opened.size, { timeout: 2000 }).toBe(1);
     } finally {
       w?.close();

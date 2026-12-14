@@ -42,7 +42,7 @@ function snapshotWith(sessions: { nodeId: string; resumeToken: string | null }[]
     id: "snap-1",
     rigId: RIG,
     data: partial<SnapshotData>({
-      sessions: sessions.map((s, i) => partial<Session>({ id: `sess-${i}`, nodeId: mintNodeId(s.nodeId), resumeToken: s.resumeToken, status: "detached", origin: "launched" })),
+      sessions: sessions.map((s, i) => partial<Session>({ id: `sess-${String(i)}`, nodeId: mintNodeId(s.nodeId), resumeToken: s.resumeToken, status: "detached", origin: "launched" })),
     }),
   });
 }

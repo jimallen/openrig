@@ -7,7 +7,7 @@ async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
-  return `http://127.0.0.1:${address.port}`;
+  return `http://127.0.0.1:${String(address.port)}`;
 }
 // Keep the recorded text explicit if Node supplies no method or URL.
 async function close(server: Server): Promise<void> {

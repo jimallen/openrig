@@ -238,7 +238,7 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
     const typo = await legacyRow("human-typo@kernel", LEGACY_UNROUTABLE.replace("human@kernel", "human-typo@kernel"));
     const last = await legacyRow("human@kernel", LEGACY_UNROUTABLE);
     // findUndelivered orders by ts_created; pin the order so the destination sequence is the one under test.
-    [first, typo, last].forEach((id, i) => h.db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(`2026-10-01T00:00:0${i}.000Z`, id));
+    [first, typo, last].forEach((id, i) => h.db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(`2026-10-01T00:00:0${String(i)}.000Z`, id));
     expect(h.repo.findUndelivered({}).map((u) => u.qitemId)).toEqual([typo]);
   });
 
@@ -335,7 +335,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
   }
 
   function currentEpisodeKey(qitemId: string): string {
-    return `${qitemId}:${currentEpisode(qitemId).transitionId}`;
+    return `${qitemId}:${String(currentEpisode(qitemId).transitionId)}`;
   }
 
   function ageCurrentEpisode(qitemId: string): void {
@@ -742,7 +742,7 @@ describe("GET /api/queue/:qitemId carries the owner notification level", () => {
     const owner = h.repo.transitionLog.latestOwnerNotificationForQitem(item.qitemId)!;
     h.repo.update({
       qitemId: item.qitemId, actorSession: "daemon@kernel",
-      transitionNote: `slack-owner-notification-posted notification_key=${item.qitemId}:${owner.transitionId} level=ALERT kind=unclassified message_ts=1.1 thread_ts=1.1`,
+      transitionNote: `slack-owner-notification-posted notification_key=${item.qitemId}:${String(owner.transitionId)} level=ALERT kind=unclassified message_ts=1.1 thread_ts=1.1`,
     });
     const row = await (await app.request(`/api/queue/${item.qitemId}`)).json() as Record<string, unknown>;
     expect(row).toMatchObject({ destinationClass: "pane-bound", ownerNotificationLevel: "ALERT", deliveryOutcome: "posted" });

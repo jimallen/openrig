@@ -107,7 +107,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
     ["POST /api/rigs/:id/up", (rig: { id: string; name: string }) => setup.app.request(`/api/rigs/${rig.id}/up`, { method: "POST" })],
   ] as const) {
     it(`${route}: the snapshot is captured with no copy for that seat, the sibling's copy kept, and the response warns`, async () => {
-      const { rig, impl, qa } = seed(`rehydrate-${route.length}`);
+      const { rig, impl, qa } = seed(`rehydrate-${String(route.length)}`);
 
       const res = await request(rig);
       const body = await res.json().catch(() => ({}));

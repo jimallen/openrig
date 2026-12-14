@@ -502,7 +502,7 @@ it.each([
   if (reason === "workflow_receipts_truncated") {
     t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','a@rig','2026-09-05T12:00:00Z')").run();
     const insert = t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,actor_session,prior_qitem_id) VALUES(?,'run','accept','evaluator','2026-09-05T12:00:29.500Z','done','a@rig','root')");
-    for (let i = 0; i < 201; i++) insert.run(`trail-${i}`);
+    for (let i = 0; i < 201; i++) insert.run(`trail-${String(i)}`);
   }
   if (reason === "episode_history_truncated" || reason === "diagnosis_history_truncated") {
     addFamilies(t, Array<number>(reason === "episode_history_truncated" ? 201 : 1).fill(0), "diagnosis");
@@ -514,13 +514,13 @@ it.each([
   }
   if (reason === "scope_membership_limit") {
     const slices = Array.from({ length: 201 }, (_, i) => {
-      const ref = `slices/work/member-${i}.yaml`;
+      const ref = `slices/work/member-${String(i)}.yaml`;
       writeFileSync(join(t.workspace, "missions/mission", ref), "kind: slice\n");
       return { ref, order: i };
     });
     writeFileSync(join(t.workspace, "missions/mission/mission.yaml"), JSON.stringify({ kind: "mission", composition: { slices } }));
   }
-  if (reason === "proof_directory_limit") for (let i = 0; i < 100; i++) writeFileSync(join(t.slice, "proof", `extra-${i}.md`), "proof");
+  if (reason === "proof_directory_limit") for (let i = 0; i < 100; i++) writeFileSync(join(t.slice, "proof", `extra-${String(i)}.md`), "proof");
   // Direct source access still retains the genuine error. Projection alone isolates it.
   expect(() => t.source.read()).toThrow(`health_passive_${reason}`);
   const result = t.projection.list();
@@ -627,7 +627,7 @@ it("the receipt limit counts only rows inside the exact window", async () => {
   const t = await setup();
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00.000Z')").run();
   const add = t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,prior_qitem_id,closure_reason,actor_session,closed_at) VALUES(?,'run','accept','evaluator','root','done','owner@rig',?)");
-  for (let i = 0; i < 201; i++) add.run(`a-before-${i}`, "2026-09-05T11:59:59Z");
+  for (let i = 0; i < 201; i++) add.run(`a-before-${String(i)}`, "2026-09-05T11:59:59Z");
   add.run("z-inside", "2026-09-05T12:00:30Z");
   expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["z-inside"]);
 });

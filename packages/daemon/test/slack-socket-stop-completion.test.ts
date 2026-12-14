@@ -46,7 +46,7 @@ it("settles stopped backoff and immediate-stop loops, and preserves finite-conne
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
-    const transport = slackTransportFromFetch((_url: string, init?: RequestInit) => fetch(`http://127.0.0.1:${address.port}`, init));
+    const transport = slackTransportFromFetch((_url: string, init?: RequestInit) => fetch(`http://127.0.0.1:${String(address.port)}`, init));
     for (const phase of ["backoff", "immediate", "finite"]) {
       handle = startSocketInbound("synthetic-app-token", router, { transport, ...(phase === "finite" ? { inboundMaxConnects: 1 } : {}) });
       if (phase !== "immediate") {
@@ -76,7 +76,7 @@ it("settles an already connected native WebSocket loop on repeated stop", async 
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ ok: true, url: `ws://127.0.0.1:${address.port}/socket` }));
+    res.end(JSON.stringify({ ok: true, url: `ws://127.0.0.1:${String(address.port)}/socket` }));
   });
   server.on("upgrade", (request, socket) => {
     sockets.add(socket);
@@ -99,7 +99,7 @@ it("settles an already connected native WebSocket loop on repeated stop", async 
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
     handle = startSocketInbound("synthetic-app-token", router, {
-      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${address.port}`, init)),
+      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${String(address.port)}`, init)),
     });
     await expect.poll(() => handle!.status().state).toBe("connected");
     handle.stop();
@@ -122,7 +122,7 @@ it("abandons a native WebSocket whose upgrade never answers and opens a new one"
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ ok: true, url: `ws://127.0.0.1:${address.port}/socket` }));
+    res.end(JSON.stringify({ ok: true, url: `ws://127.0.0.1:${String(address.port)}/socket` }));
   });
   // Accept the TCP connection and the upgrade request, then never answer it.
   server.on("upgrade", (_request, socket) => {
@@ -144,7 +144,7 @@ it("abandons a native WebSocket whose upgrade never answers and opens a new one"
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
     handle = startSocketInbound("synthetic-app-token", router, {
-      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${address.port}`, init)),
+      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${String(address.port)}`, init)),
       openTimeoutMs: 200,
       inboundMaxConnects: 2,
     });
@@ -169,7 +169,7 @@ it("retries when a native WebSocket handshake is refused, though Node fires no c
   const vacantAddress = { port: await claimTestPort() };   // claimed, so no other test process binds it (workspaces-o9o.81)
   const server = createServer((_req, res) => {
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ ok: true, url: `ws://127.0.0.1:${vacantAddress.port}/socket` }));
+    res.end(JSON.stringify({ ok: true, url: `ws://127.0.0.1:${String(vacantAddress.port)}/socket` }));
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -185,7 +185,7 @@ it("retries when a native WebSocket handshake is refused, though Node fires no c
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
     handle = startSocketInbound("synthetic-app-token", router, {
-      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${address.port}`, init)),
+      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${String(address.port)}`, init)),
       openTimeoutMs: 60_000, // far beyond the test: the refusal alone must end the attempt
       inboundMaxConnects: 2,
     });

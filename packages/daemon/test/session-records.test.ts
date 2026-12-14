@@ -28,7 +28,7 @@ describe("SessionRecords", () => {
 
   describe("ownerOtherThan", () => {
     function holder(status: string, origin: "claimed" | "launched", archived = false) {
-      const rig = rigRepo.createRig(`holder-${status}-${origin}-${archived}`);
+      const rig = rigRepo.createRig(`holder-${status}-${origin}-${String(archived)}`);
       const node = rigRepo.addNode(rig.id, mintLogicalId("human"));
       const row = registry.registerSession(node.id, mintSessionName("dev-shared@team"));
       db.prepare("UPDATE sessions SET status = ?, origin = ? WHERE id = ?").run(status, origin, row.id);

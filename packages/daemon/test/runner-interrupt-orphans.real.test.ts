@@ -25,13 +25,13 @@ type LiveProc = Proc & { ppid: number; pgrp: number; env: string[] };
 
 function procOf(pid: number): LiveProc | null {
   try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
     const close = stat.lastIndexOf(")");
     const fields = stat.slice(close + 2).trim().split(/\s+/);
     return {
       pid, ppid: Number(fields[1]), pgrp: Number(fields[2]), start: fields[19] ?? "", comm: stat.slice(stat.indexOf("(") + 1, close),
-      args: readFileSync(`/proc/${pid}/cmdline`).toString("utf8").split("\0").filter(Boolean).join(" "),
-      env: readFileSync(`/proc/${pid}/environ`).toString("utf8").split("\0"),
+      args: readFileSync(`/proc/${String(pid)}/cmdline`).toString("utf8").split("\0").filter(Boolean).join(" "),
+      env: readFileSync(`/proc/${String(pid)}/environ`).toString("utf8").split("\0"),
     };
   } catch {
     return null;
@@ -55,7 +55,7 @@ function runProcesses(runner: number, runtimeDir: string | undefined): Proc[] {
 
 const sameProc = (p: Proc): boolean => procOf(p.pid)?.start === p.start;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const show = (ps: Proc[]) => ps.map((p) => `${p.pid}:${p.comm}:${p.args.slice(0, 80)}`);
+const show = (ps: Proc[]) => ps.map((p) => `${String(p.pid)}:${p.comm}:${p.args.slice(0, 80)}`);
 
 interface Row {
   runner: ChildProcess; runnerProc: Proc; metaEntry: string; recorded: Proc[];

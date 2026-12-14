@@ -13,7 +13,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 const RIG = "big";
 const rows = Array.from({ length: 17 }, (_, i) => {
   const s = `seat-${String(i + 1).padStart(2, "0")}@${RIG}`;
-  return { canonicalSessionName: sessionName(s), attachmentType: "hc" as const, tmuxSession: sessionName(s), rigName: RIG, logicalId: logicalId(`pod.s${i + 1}`) };
+  return { canonicalSessionName: sessionName(s), attachmentType: "hc" as const, tmuxSession: sessionName(s), rigName: RIG, logicalId: logicalId(`pod.s${String(i + 1)}`) };
 });
 
 function appFake(): { app: AppPort; commands: { command: string; args: Record<string, unknown> }[] } {
@@ -24,9 +24,9 @@ function appFake(): { app: AppPort; commands: { command: string; args: Record<st
     commands.push({ command, args });
     const id = ++seq;
     let space = spaces.find((s) => s.id === spaceId);
-    if (!space) { space = { id: `sp${id}`, name: spaceName, tabs: [] }; spaces.push(space); }
-    space.tabs.push({ id: `tb${id}`, name: tabName, terminals: [{ terminal: `t${id}`, pane: `pn${id}` }] });
-    return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
+    if (!space) { space = { id: `sp${String(id)}`, name: spaceName, tabs: [] }; spaces.push(space); }
+    space.tabs.push({ id: `tb${String(id)}`, name: tabName, terminals: [{ terminal: `t${String(id)}`, pane: `pn${String(id)}` }] });
+    return { space: space.id, tab: `tb${String(id)}`, terminal: `t${String(id)}` };
   };
   return {
     commands,
@@ -34,7 +34,7 @@ function appFake(): { app: AppPort; commands: { command: string; args: Record<st
       layout: () => Promise.resolve({ spaces: structuredClone(spaces) }),
       openSpace: (spec) => Promise.resolve(addTab("openSpace", { ...spec }, undefined, spec.name, spec.firstTabName)),
       openTab: (spec) => Promise.resolve(addTab("openTab", { ...spec }, spec.space, "", spec.name)),
-      splitPane: (spec) => { commands.push({ command: "splitPane", args: { ...spec } }); return Promise.resolve({ pane: `pn${++seq}` }); },
+      splitPane: (spec) => { commands.push({ command: "splitPane", args: { ...spec } }); return Promise.resolve({ pane: `pn${String(++seq)}` }); },
       selectTab: (tab) => { commands.push({ command: "selectTab", args: { tab } }); return Promise.resolve(); },
       renameSpace: () => Promise.reject(new Error("not used")),
       renameTab: () => Promise.reject(new Error("not used")),

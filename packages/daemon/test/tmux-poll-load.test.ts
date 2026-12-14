@@ -39,7 +39,7 @@ function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?:
     if (argv[1] === "list-windows") {
       if (opts.gate) await opts.gate();
       if (opts.failListing?.()) throw new Error("lost server reply");
-      return windows.map((w) => `${w.active ? 1 : 0}|${w.stamp}|${w.target ?? "@1%1"}|${w.session}`).join("\n") + "\n";
+      return windows.map((w) => `${String(w.active ? 1 : 0)}|${w.stamp}|${w.target ?? "@1%1"}|${w.session}`).join("\n") + "\n";
     }
     if (argv[1] === "list-sessions") return [...new Set(windows.map((w) => w.session))].join("\n") + "\n";
     let out = "";
@@ -66,7 +66,7 @@ function dbWithRunningSeats(names: string[], runtime = "claude-code") {
     const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime });
     const sess = reg.registerSession(node.id, mintSessionName(`${n}@r`));
     forceSessionStatus(reg, sess.id, "running");
-    seedSeatBinding(reg, node.id, { tmuxSession: `${n}@r`, tmuxPane: `%${i + 1}`, attachmentType: "tmux" });
+    seedSeatBinding(reg, node.id, { tmuxSession: `${n}@r`, tmuxPane: `%${String(i + 1)}`, attachmentType: "tmux" });
     nodeIds[n] = node.id;
   });
   return { db, nodeIds };

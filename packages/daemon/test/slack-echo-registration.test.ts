@@ -50,7 +50,7 @@ describe("echo registration for every post", () => {
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       transport: slackTransportFromFetch((url) => {
         if (String(url).endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://example.invalid/socket" }));
-        if (String(url).endsWith("chat.postMessage")) { posts += 1; return Promise.resolve(reply({ ok: true, ts: `${posts}.000001` })); }
+        if (String(url).endsWith("chat.postMessage")) { posts += 1; return Promise.resolve(reply({ ok: true, ts: `${String(posts)}.000001` })); }
         return Promise.resolve(reply({ ok: true, messages: [] }));
       }),
       wsFactory: () => {

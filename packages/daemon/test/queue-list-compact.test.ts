@@ -77,10 +77,10 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
 
   it("AC-1: compact list is materially smaller than full list", () => {
     for (let i = 0; i < 20; i++) {
-      seedItem(db, `q-${i}`, {
-        source: `seat-${i % 3}@rig-a`,
-        destination: `seat-${(i + 1) % 3}@rig-a`,
-        body: `Long body for item ${i}. `.repeat(100),
+      seedItem(db, `q-${String(i)}`, {
+        source: `seat-${String(i % 3)}@rig-a`,
+        destination: `seat-${String((i + 1) % 3)}@rig-a`,
+        body: `Long body for item ${String(i)}. `.repeat(100),
         tags: ["tag-a", "tag-b", "tag-c"],
       });
     }
@@ -97,9 +97,9 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
 
   it("AC-2: --all parity — full unscoped list matches today's default", () => {
     for (let i = 0; i < 5; i++) {
-      seedItem(db, `q-${i}`, {
-        source: `seat-${i}@rig-${i}`,
-        destination: `seat-${i + 1}@rig-${i}`,
+      seedItem(db, `q-${String(i)}`, {
+        source: `seat-${String(i)}@rig-${String(i)}`,
+        destination: `seat-${String(i + 1)}@rig-${String(i)}`,
       });
     }
 
@@ -122,9 +122,9 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
 
     // 10 NEWER fleet items from other rigs (would push caller item beyond LIMIT 5)
     for (let i = 0; i < 10; i++) {
-      seedItem(db, `q-fleet-${i}`, {
-        source: `seat-${i}@other-rig`,
-        destination: `seat-${i + 1}@other-rig`,
+      seedItem(db, `q-fleet-${String(i)}`, {
+        source: `seat-${String(i)}@other-rig`,
+        destination: `seat-${String(i + 1)}@other-rig`,
         state: "pending",
         tsCreated: `2026-06-19T${String(i).padStart(2, "0")}:00:00.000Z`,
       });
@@ -317,7 +317,7 @@ describe("Slice 15 — findOverdue rig-scoped + bounded + compact (finding 2)", 
   });
 
   it("limit bounds the result set", () => {
-    for (let i = 0; i < 5; i++) seedOverdue(`q${i}`, "rig-a");
+    for (let i = 0; i < 5; i++) seedOverdue(`q${String(i)}`, "rig-a");
     expect(repo.findOverdue({ now: NOW, limit: 2 })).toHaveLength(2);
   });
 

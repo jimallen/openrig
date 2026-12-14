@@ -233,7 +233,7 @@ describe("qitem-ccf87c0d — boundToWorkflow total queue-scan load contract", ()
     for (let i = 0; i < 40; i++) {
       const dir = path.join(slicesRoot, "load-mission", "slices", `ld-${String(i).padStart(2, "0")}-topic`);
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, "README.md"), `---\nstatus: active\n---\n# t${i}\n`);
+      fs.writeFileSync(path.join(dir, "README.md"), `---\nstatus: active\n---\n# t${String(i)}\n`);
     }
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
     const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });

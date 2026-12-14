@@ -176,7 +176,7 @@ async function waitHealthy(port: number, child: ChildProcess, stderr: () => stri
   while (!bound.expired()) {
     if (exited) return "exited";
     try {
-      const res = await fetch(`http://${TEST_DAEMON_BIND_HOST}:${port}/healthz`, { signal: AbortSignal.timeout(2_000) });
+      const res = await fetch(`http://${TEST_DAEMON_BIND_HOST}:${String(port)}/healthz`, { signal: AbortSignal.timeout(2_000) });
       if (res.status === 200) return "ready";
     } catch {
       // not up yet, or something else holds the port and never answers (a lost race): the loop re-checks the child's exit
@@ -223,7 +223,7 @@ export async function spawnDaemonEntrypoint(opts: SpawnDaemonEntrypointOptions):
     // is private to this home and is reopened by the next attempt.
     if (child.exitCode === null && child.signalCode === null) await once(child, "exit");
   }
-  throw new Error(`daemon exited before ready on ${attempts} ports (EADDRINUSE each time): ${lastStderr}`);
+  throw new Error(`daemon exited before ready on ${String(attempts)} ports (EADDRINUSE each time): ${lastStderr}`);
 }
 
 /** Each test daemon's private HOME (testDaemonUserHome), removed by killIfRunning and when the daemon exits. */

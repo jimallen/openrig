@@ -266,9 +266,9 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
         `${String(siblingPid).padStart(5)} ${String(process.pid).padStart(5)}   501 R    /usr/sbin/lsof`,
       ].join("\n") + "\n";
       const psQueue = [
-        ok(`  400\n${siblingPid}\n`),
-        ok(`  400\n${siblingPid}\n`),
-        ok(`  400\n${siblingPid}\n`),
+        ok(`  400\n${String(siblingPid)}\n`),
+        ok(`  400\n${String(siblingPid)}\n`),
+        ok(`  400\n${String(siblingPid)}\n`),
         ok(psSnapshot),
       ];
       const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];

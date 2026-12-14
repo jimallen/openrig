@@ -171,7 +171,7 @@ describe("OPR.0.5.6.1 §1 — the full class matrix, one receipt per cell (AM-F2
   });
 
   for (const cell of MATRIX) {
-    it(`CELL ${cell.pref}×${cell.availability}×${cell.mode} → ${cell.outcome}${cell.deferMinutes ? ` deferred ${cell.deferMinutes}m` : ""}${cell.termination ? " +termination" : ""} [${cell.cite}]`, async () => {
+    it(`CELL ${cell.pref}×${cell.availability}×${cell.mode} → ${cell.outcome}${cell.deferMinutes ? ` deferred ${String(cell.deferMinutes)}m` : ""}${cell.termination ? " +termination" : ""} [${cell.cite}]`, async () => {
       const mod = await engine();
       expect(mod, "the delivery rules engine module must exist (RED at base: absent)").not.toBeNull();
       const decision = mod!.decideDelivery({
@@ -334,7 +334,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
       outboundIntervalMs: 60_000,
       transport: slackTransportFromFetch((_url, init) => {
         posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
-        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.000${posts.length}` }), {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.000${String(posts.length)}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
         }));
@@ -437,9 +437,9 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const rows: QueueItem[] = [];
     for (let i = 0; i < n; i++) {
       const row = await repo.create({
-        sourceSession: `seat-${i}@r`,
+        sourceSession: `seat-${String(i)}@r`,
         destinationSession: "orch-lead@v-openrig-build",
-        body: `decision ${parkNumber++}`,
+        body: `decision ${String(parkNumber++)}`,
         nudge: false,
       });
       repo.update({
@@ -447,8 +447,8 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
         actorSession: "orch-lead@v-openrig-build",
         state: "blocked",
         blockedOn: "human-founder@kernel",
-        summary: `Decision ${i}`,
-        evidenceRef: `/proof/${i}.md`,
+        summary: `Decision ${String(i)}`,
+        evidenceRef: `/proof/${String(i)}.md`,
         transitionNote: "parked",
       });
       rows.push(row);
@@ -484,7 +484,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
         // rides this fetch and must never inflate the post count.
         if (String(url).includes("chat.postMessage")) {
           posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
-          return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.9${posts.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
+          return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.9${String(posts.length)}` }), { status: 200, headers: { "content-type": "application/json" } }));
         }
         return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: [] }), { status: 200, headers: { "content-type": "application/json" } }));
       }),
@@ -1033,7 +1033,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       outboundIntervalMs: 60_000,
       transport: slackTransportFromFetch((_url, init) => {
         posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
-        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.100${posts.length}` }), {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.100${String(posts.length)}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
         }));

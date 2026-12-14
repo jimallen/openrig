@@ -508,14 +508,14 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     };
     const writes = text.flatMap((line, i) => (/this\.fs\.(writeFile|rewriteGuarded)\(configPath/.test(line) ? [i] : []));
     expect(writes.length).toBe(2);
-    for (const i of writes) expect(methodOf(i), `write at line ${i + 1}`).toMatch(/^ {2}private rewriteConfig\(/);
+    for (const i of writes) expect(methodOf(i), `write at line ${String(i + 1)}`).toMatch(/^ {2}private rewriteConfig\(/);
     const sites = text.flatMap((line, i) => (line.includes("this.rewriteConfig(configPath") ? [i] : []));
     expect(sites.length).toBe(6); // feature flag, hooks, hook trust, remove, fragment, workspace trust
     for (const i of sites) {
       let start = i;
       while (start > 0 && !/^ {2}(private |async )?[A-Za-z]+\(.*\{$/.test(text[start]!)) start--;
       const body = text.slice(start, i).join("\n");
-      expect(body, `writer at line ${i + 1}`).toMatch(/mayChangeConfig\(configPath\)|configWritePolicy\.decide\(configPath\)/);
+      expect(body, `writer at line ${String(i + 1)}`).toMatch(/mayChangeConfig\(configPath\)|configWritePolicy\.decide\(configPath\)/);
     }
   });
 

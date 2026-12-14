@@ -24,12 +24,12 @@ describe("stream intake persistence boundary", () => {
 class MemoryStreamItems implements StreamItems {
   private readonly rows: StoredStreamItem[] = [];
   emit(input: StreamEmitInput): { existing: StoredStreamItem } | { id: string; event: PersistedEvent } {
-    const id = input.streamItemId ?? `item-${this.rows.length}`;
+    const id = input.streamItemId ?? `item-${String(this.rows.length)}`;
     const existing = this.getById(id);
     if (existing) return { existing };
     const seq = this.rows.length + 1;
     const item: StoredStreamItem = {
-      streamItemId: id, tsEmitted: storedTimeOf(`2026-01-01T00:00:0${seq}.000Z`), streamSortKey: String(seq),
+      streamItemId: id, tsEmitted: storedTimeOf(`2026-01-01T00:00:0${String(seq)}.000Z`), streamSortKey: String(seq),
       sourceSession: input.sourceSession, body: input.body, format: input.format ?? "text",
       hintType: input.hintType ?? null, hintUrgency: input.hintUrgency ?? null,
       hintDestination: input.hintDestination ?? null, hintTags: input.hintTags ?? null,

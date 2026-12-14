@@ -85,14 +85,14 @@ export function createDeliveryReviewHarness(tag: string) {
     writeFileSync(join(dir, "seat.log"), "");
     writeFileSync(join(dir, "hop.log"), "");
     const id = ++serial;
-    const name = `cx${id}@dr${id}`;
+    const name = `cx${String(id)}@dr${String(id)}`;
     const db = join(dir, "d.sqlite");
     const h = createDb(db);
     migrate(h, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(h));
-    const rig = rigs.createRig(`dr${id}`);
-    const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
-    const leadRig = rigs.createRig(`lead${id}`);
+    const rig = rigs.createRig(`dr${String(id)}`);
+    const node = rigs.addNode(rig.id, mintLogicalId(`cx${String(id)}`), { role: "worker", runtime });
+    const leadRig = rigs.createRig(`lead${String(id)}`);
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "terminal" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(h));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
@@ -101,7 +101,7 @@ export function createDeliveryReviewHarness(tag: string) {
     // reopening createDb(db) (and running PRAGMA journal_mode = WAL, which takes a write lock) on every poll.
     h.pragma("busy_timeout = 30000");
     fixtureDbs.push(h);
-    const lead = `lead@lead${id}`;
+    const lead = `lead@lead${String(id)}`;
     const gateDir = join(seatGateRoot(HOME), seatGateFolder(name));
     const seen = join(gateDir, "seen");
     const address = hcTerminalName(name);
@@ -110,8 +110,8 @@ export function createDeliveryReviewHarness(tag: string) {
       seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(h)), node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress });
     };
     const launch = async (ackDelay: number | null = null) => {
-      const env = [...(ackDelay !== null ? [`NODE_OPTIONS=--require ${SHIM}`, `DELIVERY_ACK_DELAY_MS=${ackDelay}`, `DELIVERY_ACK_LOG=${join(dir, "ack.log")}`] : []),
-        `OPENRIG_SESSION_NAME=${name}`, `OPENRIG_RUNTIME=${runtime}`, `OPENRIG_HOME=${HOME}`, `OPENRIG_NODE_ID=${node.id}`, `OPENRIG_URL=http://127.0.0.1:${qport}`, `OPENRIG_ACTIVITY_HOOK_TOKEN=${TOKEN}`];
+      const env = [...(ackDelay !== null ? [`NODE_OPTIONS=--require ${SHIM}`, `DELIVERY_ACK_DELAY_MS=${String(ackDelay)}`, `DELIVERY_ACK_LOG=${join(dir, "ack.log")}`] : []),
+        `OPENRIG_SESSION_NAME=${name}`, `OPENRIG_RUNTIME=${runtime}`, `OPENRIG_HOME=${HOME}`, `OPENRIG_NODE_ID=${node.id}`, `OPENRIG_URL=http://127.0.0.1:${String(qport)}`, `OPENRIG_ACTIVITY_HOOK_TOKEN=${TOKEN}`];
       const launcher = join(dir, "openrig-tmux-send-stub");  // a real Codex seat's foreground: our launch script, with the agent its child
       writeFileSync(launcher, `/usr/bin/python3 -I ${runtime === "codex" ? codexSeat : claudeSeat} "$@"\n:\n`);
       const relayPath = relay.endsWith(".cjs") ? relay : join(dir, "relay.cjs");
@@ -154,7 +154,7 @@ export function createDeliveryReviewHarness(tag: string) {
   const http = (s: F, path: string, body?: unknown, as: string | null = s.lead) => {
     const bodyFile = join(s.dir, "req.json");
     if (body !== undefined) writeFileSync(bodyFile, JSON.stringify(body));
-    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", ...(as === null ? [] : ["-H", `x-openrig-session: ${as}`]), ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${s.qport}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
+    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", ...(as === null ? [] : ["-H", `x-openrig-session: ${as}`]), ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${String(s.qport)}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
     const at = out.lastIndexOf("\n");
     return { status: Number(out.slice(at + 1)), text: out.slice(0, at) };
   };

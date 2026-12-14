@@ -29,8 +29,8 @@ describe("balancedSplits", () => {
   it.each([1, 2, 5, 9, 16])("%i panes: every new pane is made once, after the pane it splits", (n) => {
     const made = new Set([0]);
     for (const s of balancedSplits(n)) {
-      expect(made.has(s.pane), `pane ${s.pane} exists before it is split`).toBe(true);
-      expect(made.has(s.new), `pane ${s.new} is new`).toBe(false);
+      expect(made.has(s.pane), `pane ${String(s.pane)} exists before it is split`).toBe(true);
+      expect(made.has(s.new), `pane ${String(s.new)} is new`).toBe(false);
       made.add(s.new);
     }
     expect([...made].sort((a, b) => a - b)).toEqual([...Array(n).keys()]);
@@ -60,9 +60,9 @@ function fakeApp(opts: { down?: boolean; failDo?: (command: string, args: Record
   };
   const addTab = (id: number, spaceId: string, spaceName: string, tabName: string): AppOpenedTab => {
     let space = spaces.find((s) => s.id === spaceId);
-    if (!space) { space = { id: `sp${id}`, name: spaceName, tabs: [] }; spaces.push(space); }
-    space.tabs.push({ id: `tb${id}`, name: tabName, terminals: [{ terminal: `t${id}`, pane: `pn${id}` }] });
-    return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
+    if (!space) { space = { id: `sp${String(id)}`, name: spaceName, tabs: [] }; spaces.push(space); }
+    space.tabs.push({ id: `tb${String(id)}`, name: tabName, terminals: [{ terminal: `t${String(id)}`, pane: `pn${String(id)}` }] });
+    return { space: space.id, tab: `tb${String(id)}`, terminal: `t${String(id)}` };
   };
   const app: AppPort = {
     layout() {
@@ -72,7 +72,7 @@ function fakeApp(opts: { down?: boolean; failDo?: (command: string, args: Record
     },
     openSpace: (spec) => settle(() => addTab(act("openSpace", { ...spec }), "", spec.name, spec.firstTabName)),
     openTab: (spec) => settle(() => addTab(act("openTab", { ...spec }), spec.space, "", spec.name)),
-    splitPane: (spec) => settle(() => ({ pane: `pn${act("splitPane", { ...spec })}` })),
+    splitPane: (spec) => settle(() => ({ pane: `pn${String(act("splitPane", { ...spec }))}` })),
     selectTab: (tab) => settle(() => { act("selectTab", { tab }); }),
     renameSpace: () => Promise.reject(new Error("not used by the provider")),
     renameTab: () => Promise.reject(new Error("not used by the provider")),

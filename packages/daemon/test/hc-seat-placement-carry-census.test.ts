@@ -67,7 +67,7 @@ class FakeCore extends HcClient {
       const name = String(params["name"]);
       if (this.records.some((t) => t.name === name && t.state === "live")) throw new HcError("taken", "name_taken", -32000);
       const created: HcTerminal = {
-        address: `t${this.next++}`, name, labels: { ...(params["labels"] as Record<string, string>) }, argv: params["argv"] as string[],
+        address: `t${String(this.next++)}`, name, labels: { ...(params["labels"] as Record<string, string>) }, argv: params["argv"] as string[],
         cwd: typeof params["cwd"] === "string" ? params["cwd"] : "/", state: "live", created_ms: 0, screen: "exact", cols: 80, rows: 24,
       };
       this.records.push(created);

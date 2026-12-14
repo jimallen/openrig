@@ -54,7 +54,7 @@ async function readSSEEvents(res: Response, count: number, timeoutMs = 500): Pro
   const bound = waitBound(timeoutMs);
   try {
     while (events.length < count) {
-      if (bound.expired()) throw waitTimedOut(`timed out waiting for ${count} SSE events (${events.length} so far)`, bound, JSON.stringify(events));
+      if (bound.expired()) throw waitTimedOut(`timed out waiting for ${String(count)} SSE events (${String(events.length)} so far)`, bound, JSON.stringify(events));
       const { value, done } = await readOrTimeout(reader, bound.deadline);
       if (done && !value) {
         if (bound.expired()) continue; // the read timed out: give up above

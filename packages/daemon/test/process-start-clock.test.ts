@@ -150,8 +150,8 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     state.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, source TEXT, rollout_path TEXT)");
     for (const id of ["retired-thread", "current-thread"]) state.prepare("INSERT INTO threads VALUES (?,?,?)").run(id, "cli", `${home}/${id}.jsonl`);
     const insert = logs.prepare("INSERT INTO logs (ts,ts_nanos,process_uuid,thread_id) VALUES (?,0,?,?)");
-    insert.run(RETIRED_ROW_TS, `pid:${PID}:native-process`, "retired-thread");
-    if (withCurrentRow) insert.run(CURRENT_ROW_TS, `pid:${PID}:native-process`, "current-thread");
+    insert.run(RETIRED_ROW_TS, `pid:${String(PID)}:native-process`, "retired-thread");
+    if (withCurrentRow) insert.run(CURRENT_ROW_TS, `pid:${String(PID)}:native-process`, "current-thread");
     logs.close(); state.close();
     return home;
   }

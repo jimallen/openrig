@@ -246,8 +246,8 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
   it("a symlink fan-out (every level links twice to the next, no cycle) is refused after 20,000 entries, not walked", () => {
     declareSkill();
     const depth = 16;
-    for (let i = 0; i <= depth; i++) fs.mkdirSync(path.join(root, `fan${i}`));
-    for (let i = 0; i < depth; i++) for (const n of ["a", "b"]) fs.symlinkSync(`../fan${i + 1}`, path.join(root, `fan${i}`, n));
+    for (let i = 0; i <= depth; i++) fs.mkdirSync(path.join(root, `fan${String(i)}`));
+    for (let i = 0; i < depth; i++) for (const n of ["a", "b"]) fs.symlinkSync(`../fan${String(i + 1)}`, path.join(root, `fan${String(i)}`, n));
     fs.symlinkSync("../../fan0", path.join(root, "skills", "s", "fan"));
     expect(() => consume(root, staging)).toThrow(/lists more than 20000 entries/);
   }, 20000);

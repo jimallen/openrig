@@ -33,7 +33,7 @@ describe("workspaces-m0u9: the adapter's transition queries answer the domain's 
     const insert = db.prepare("INSERT INTO queue_transitions(transition_id, qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, ?, ?, ?, NULL)");
     let next = 1;
     cases.forEach((seq, n) => {
-      const id = `qitem-parity-${n}`;
+      const id = `qitem-parity-${String(n)}`;
       let previousState: string | null = null;
       let meaningful: number | null = null;
       let returned: string | null = null;

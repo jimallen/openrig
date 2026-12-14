@@ -117,7 +117,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     ["POST /api/rigs/:id/up", async (rig, body) => setup.app.request(`/api/rigs/${rig.id}/up`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })],
   ];
   it.each(routes)("%s: --plan names the leased seat's refusal, and apply on the same state refuses that seat and starts the other", async (_route, up) => {
-    const { rig } = seed(`plan-rig-${_route.length}`);
+    const { rig } = seed(`plan-rig-${String(_route.length)}`);
     const leased = `dev-impl@${rig.name}`;
     await leases.acquire(leased, { holder: "ui-test-host", pid: process.pid });
     const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
@@ -150,7 +150,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
   // workspaces-o9o.111: leases that cannot be read are a warning apply reports and still starts the seat; the plan carries the same
   // warning on that seat, so plan and apply agree on it too.
   it.each(routes)("%s: --plan carries the unreadable-leases warning apply reports, on that seat only", async (_route, up) => {
-    const { rig } = seed(`warn-rig-${_route.length}`);
+    const { rig } = seed(`warn-rig-${String(_route.length)}`);
     const dir = nodePath.join(leaseRoot, encodeURIComponent(`dev-impl@${rig.name}`));
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(nodePath.join(dir, "broken.json"), "{}");

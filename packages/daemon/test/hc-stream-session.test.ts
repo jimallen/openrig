@@ -26,7 +26,7 @@ function makeSub(options: { withSize?: boolean; throwOnSend?: boolean } = {}): F
     close(code, reason) { sub.closed.push({ code, reason }); },
   };
   if (options.withSize !== false) {
-    sub.size = (cols, rows) => { sub.sizes.push({ cols, rows }); sub.events.push(`size ${cols}x${rows}`); };
+    sub.size = (cols, rows) => { sub.sizes.push({ cols, rows }); sub.events.push(`size ${String(cols)}x${String(rows)}`); };
   }
   return sub;
 }

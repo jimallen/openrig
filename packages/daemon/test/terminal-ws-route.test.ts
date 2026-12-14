@@ -89,15 +89,15 @@ describe("terminal WebSocket route (production path)", () => {
   it("a WS upgrade does NOT return 404 (the QA blocker regression)", async () => {
     const result = await rawUpgrade(
       `/api/terminal/test-session`,
-      { Origin: `http://127.0.0.1:${PORT}` },
+      { Origin: `http://127.0.0.1:${String(PORT)}` },
     );
-    expect(result.statusCode, `expected non-404, got ${result.statusCode}: ${result.body}`).not.toBe(404);
+    expect(result.statusCode, `expected non-404, got ${String(result.statusCode)}: ${result.body}`).not.toBe(404);
   });
 
   it("a trusted peer reaches the upgrade with no token (workspaces-06u5)", async () => {
     const result = await rawUpgrade(
       "/api/terminal/test-session",
-      { Origin: `http://127.0.0.1:${PORT}` },
+      { Origin: `http://127.0.0.1:${String(PORT)}` },
     );
     expect(result.statusCode).not.toBe(401);
   });
@@ -113,7 +113,7 @@ describe("terminal WebSocket route (production path)", () => {
   it("a leftover ?token= query is ignored: the upgrade proceeds", async () => {
     const result = await rawUpgrade(
       `/api/terminal/test-session?token=wrong`,
-      { Origin: `http://127.0.0.1:${PORT}` },
+      { Origin: `http://127.0.0.1:${String(PORT)}` },
     );
     expect(result.statusCode).not.toBe(401);
   });
@@ -184,7 +184,7 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
       "/api/terminal/test-session",
       {
         Origin: "http://rebind.attacker.com",
-        Host: `rebind.attacker.com:${NO_AUTH_PORT}`,
+        Host: `rebind.attacker.com:${String(NO_AUTH_PORT)}`,
       },
     );
     expect(result.statusCode).toBe(403);
@@ -194,7 +194,7 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
     for (const host of ["127.0.0.1", "127.0.0.2", "localhost", "[::1]"]) {
       const result = await noAuthUpgrade(
         "/api/terminal/test-session",
-        { Host: `${host}:${NO_AUTH_PORT}`, Origin: `http://${host}:${NO_AUTH_PORT}` },
+        { Host: `${host}:${String(NO_AUTH_PORT)}`, Origin: `http://${host}:${String(NO_AUTH_PORT)}` },
       );
       expect(result.statusCode).not.toBe(403);
     }
@@ -205,7 +205,7 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
       "/api/terminal/test-session",
       {
         Origin: "http://127.attacker.com",
-        Host: `127.attacker.com:${NO_AUTH_PORT}`,
+        Host: `127.attacker.com:${String(NO_AUTH_PORT)}`,
       },
     );
     expect(result.statusCode).toBe(403);
@@ -274,7 +274,7 @@ describe("terminal WebSocket input ordering", () => {
 
   it("serializes rapid text messages before calling tmux", async () => {
     textCompletions.length = 0;
-    const ws = new WebSocket(`ws://127.0.0.1:${ORDER_PORT}/api/terminal/order-test`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(ORDER_PORT)}/api/terminal/order-test`);
     await new Promise<void>((resolve, reject) => {
       ws.onopen = () => resolve();
       ws.onerror = () => reject(new Error("websocket failed to open"));
@@ -325,7 +325,7 @@ describe("terminal WebSocket lifecycle (session death)", () => {
     stopPipePaneCalls.length = 0;
 
     const closePromise: Promise<{ code: number; reason: string }> = new Promise((resolve) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${LIFECYCLE_PORT}/api/terminal/death-test`);
+      const ws = new WebSocket(`ws://127.0.0.1:${String(LIFECYCLE_PORT)}/api/terminal/death-test`);
       ws.onopen = () => {
         sessionAlive = false;
       };
@@ -389,7 +389,7 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
   });
 
   function openWs(session: string): Promise<WebSocket> {
-    const ws = new WebSocket(`ws://127.0.0.1:${BROKER_PORT}/api/terminal/${session}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(BROKER_PORT)}/api/terminal/${session}`);
     return new Promise((resolve, reject) => {
       ws.onopen = () => resolve(ws);
       ws.onerror = () => reject(new Error("ws failed to open"));
@@ -484,7 +484,7 @@ describe("terminal WebSocket detach-during-attach race", () => {
     stopPipePaneCalls.length = 0;
     capturedOutputPath = null;
 
-    const ws = new WebSocket(`ws://127.0.0.1:${RACE_PORT}/api/terminal/race-session`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(RACE_PORT)}/api/terminal/race-session`);
     // Close immediately on open - while the server's attach is still awaiting the
     // 120ms startPipePane.
     ws.onopen = () => { ws.close(); };
@@ -546,7 +546,7 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
 
   it("a text frame sent at ws-open (attach in flight) is buffered and delivered, not dropped", async () => {
     sentTexts.length = 0;
-    const ws = new WebSocket(`ws://127.0.0.1:${EARLY_PORT}/api/terminal/early-session`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(EARLY_PORT)}/api/terminal/early-session`);
     const preamble = "[review fixture] Standing contract … user message begins here: ";
     ws.onopen = () => {
       // Exactly what FocusedTerminal does: one text frame, immediately at open.
@@ -560,11 +560,11 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
 
   it("caps pre-attach buffering instead of accepting unbounded early frames", async () => {
     sentTexts.length = 0;
-    const ws = new WebSocket(`ws://127.0.0.1:${EARLY_PORT}/api/terminal/early-overflow`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(EARLY_PORT)}/api/terminal/early-overflow`);
     const closed: Promise<{ code: number }> = new Promise((resolve) => { ws.onclose = (evt) => resolve({ code: evt.code }); });
     ws.onopen = () => {
       for (let i = 0; i < 40; i++) {
-        ws.send(JSON.stringify({ type: "text", text: `early-${i}` }));
+        ws.send(JSON.stringify({ type: "text", text: `early-${String(i)}` }));
       }
     };
     const evt = await closed;
@@ -617,7 +617,7 @@ describe("terminal WebSocket attach rejection", () => {
       else localServer.once("listening", resolve);
     });
     const port = (localServer.address() as { port: number }).port;
-    const url = `ws://127.0.0.1:${port}/api/terminal/retry@rig`;
+    const url = `ws://127.0.0.1:${String(port)}/api/terminal/retry@rig`;
     const viewers: WebSocket[] = [];
     try {
       const failed = new WebSocket(url);
@@ -627,7 +627,7 @@ describe("terminal WebSocket attach rejection", () => {
       expect(closed.code).toBe(1011);
       expect(closed.reason).toBe("terminal attach failed");
       expect(sendText).not.toHaveBeenCalled();
-      expect((await fetch(`http://127.0.0.1:${port}/healthz`)).status).toBe(200);
+      expect((await fetch(`http://127.0.0.1:${String(port)}/healthz`)).status).toBe(200);
 
       fail = false;
       const retry = new WebSocket(url);

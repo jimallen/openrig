@@ -520,7 +520,7 @@ describe("round 2: linkage evidence, a partial answer, and what a host can send 
   it("F2: past its deadline the view answers with what it has, naming each host it didn't hear from; the refresh answers with the same view and every provider's legs", async () => {
     const slow = await host("slow", { slowReadMs: 400 });
     const hub = await host("hub", {
-      registry: Array.from({ length: 6 }, (_, i) => slow.entry({ id: `slow${i + 1}` })),
+      registry: Array.from({ length: 6 }, (_, i) => slow.entry({ id: `slow${String(i + 1)}` })),
       routes: { usageAcrossHosts: { viewDeadlineMs: 600 } },
     });
     const started = Date.now();
@@ -529,8 +529,8 @@ describe("round 2: linkage evidence, a partial answer, and what a host can send 
     expect(status).toBe(200);
     expect(body.hosts.map((h) => [h.hostId, h.status, h.usage, h.usageReason ?? null])).toEqual([
       ["local", "ok", "served", null],
-      ...[1, 2, 3, 4].map((i) => [`slow${i}`, "ok", "served", null]),
-      ...[5, 6].map((i) => [`slow${i}`, "unreachable", "unavailable", "not heard from within the view's 0.6 s"]),
+      ...[1, 2, 3, 4].map((i) => [`slow${String(i)}`, "ok", "served", null]),
+      ...[5, 6].map((i) => [`slow${String(i)}`, "unreachable", "unavailable", "not heard from within the view's 0.6 s"]),
     ]);
     const refreshed = await refreshVia(hub, { providers: ["codex", "claude"] });
     expect(refreshed.status).toBe(200);
@@ -652,14 +652,14 @@ describe("round 3: every rendered field checked, failures kept to their host, a 
 
   it("each rendered field class: a malformed host is unavailable with the reason; this host and a healthy one are served", async () => {
     const good = await host("good");
-    const bad = await Promise.all(cases.map(([, rewrite], i) => host(`bad${i}`, { rewrite })));
+    const bad = await Promise.all(cases.map(([, rewrite], i) => host(`bad${String(i)}`, { rewrite })));
     for (const h of [good, ...bad]) await refreshDirect(h);
     const hub = await host("hub", { registry: [good.entry(), ...bad.map((h) => h.entry())] });
     const { status, body } = await view(hub);
     expect(status).toBe(200);
     expect(body.hosts.map((h) => [h.hostId, h.usage, h.usageReason ?? null])).toEqual([
       ["local", "served", null], ["good", "served", null],
-      ...cases.map(([, , kind], i) => [`bad${i}`, "unavailable", REASON[kind as "rows" | "seats"]]),
+      ...cases.map(([, , kind], i) => [`bad${String(i)}`, "unavailable", REASON[kind as "rows" | "seats"]]),
     ]);
     // The seat that passed is served, and every healthy seat (the fixture SEAT itself) passes.
     expect(isSeat(SEAT)).toBe(true);

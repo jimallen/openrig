@@ -240,7 +240,7 @@ describe("the question methods answer what the SQL they replaced answered (one t
     });
     it(`${name}: the restore questions find an attempt, the next attempt, its completion inside the window, its reconciliations and its damaged ones`, () => {
       const { log, seed } = make();
-      const at = (n: number) => `2026-05-04T10:0${n}:00.000Z`;
+      const at = (n: number) => `2026-05-04T10:0${String(n)}:00.000Z`;
       seed({ rigId: "rig-1", nodeId: null, type: "restore.started", payload: '{"attempt":1}', createdAt: at(0) });                  // seq 1
       seed({ rigId: "rig-1", nodeId: null, type: "restore.completed", payload: '{"result":"one"}', createdAt: at(1) });              // seq 2
       seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: '{"attemptId":1,"nodeId":"n1"}', createdAt: at(2) }); // seq 3
@@ -268,7 +268,7 @@ describe("the question methods answer what the SQL they replaced answered (one t
     // ---- workspaces-4h0f E1: the questions the nine remaining single-table readers ask ------------------------------------------------------------
     it(`${name}: newest-first reads of a node's, a rig's and every rig's events of the named types, limited when asked`, () => {
       const { log, seed } = make();
-      const at = (n: number) => `2026-05-04T11:0${n}:00.000Z`;
+      const at = (n: number) => `2026-05-04T11:0${String(n)}:00.000Z`;
       seed({ rigId: "rig-1", nodeId: "n1", type: "node.startup_pending", payload: '{"a":1}', createdAt: at(0) }); // seq 1
       seed({ rigId: "rig-1", nodeId: "n2", type: "node.startup_ready", payload: '{"b":2}', createdAt: at(1) });   // seq 2
       seed({ rigId: "rig-1", nodeId: "n1", type: "node.startup_failed", payload: "{damaged", createdAt: at(2) });  // seq 3
@@ -290,7 +290,7 @@ describe("the question methods answer what the SQL they replaced answered (one t
     });
     it(`${name}: the newest completion after an attempt, and a node's own reconciliation of it, readable or damaged`, () => {
       const { log, seed } = make();
-      const at = (n: number) => `2026-05-04T12:0${n}:00.000Z`;
+      const at = (n: number) => `2026-05-04T12:0${String(n)}:00.000Z`;
       seed({ rigId: "rig-1", nodeId: null, type: "restore.started", payload: '{"attempt":1}', createdAt: at(0) });                    // seq 1
       seed({ rigId: "rig-1", nodeId: null, type: "restore.completed", payload: '{"result":"first"}', createdAt: at(1) });              // seq 2
       seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: '{"attemptId":1,"n":"a"}', createdAt: at(2) }); // seq 3

@@ -9,7 +9,7 @@ import type { BootInstantStore } from "../src/domain/process-start-clock.js";
 
 // Field 22 is 3 000 ticks (30 s) after boot. Field 2 holds spaces and parentheses, as a process may name itself.
 const statWith = (ticks: number, comm = "node (vitest 1)") =>
-  `4242 (${comm}) S 1 4242 4242 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 ${ticks} 1000000 100 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0`;
+  `4242 (${comm}) S 1 4242 4242 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 ${String(ticks)} 1000000 100 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0`;
 
 function io(opts: { uptime: () => string; stats: Record<number, string>; now: () => number }) {
   return {

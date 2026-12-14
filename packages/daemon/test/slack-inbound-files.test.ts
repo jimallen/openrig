@@ -79,7 +79,7 @@ function harness(opts?: {
     resolveByConversation: () => null,
   });
   const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
-    queue: { createQitem: (input) => { rows.push(input); return Promise.resolve(mintQitemId(`qitem-f-${rows.length}`)); } },
+    queue: { createQitem: (input) => { rows.push(input); return Promise.resolve(mintQitemId(`qitem-f-${String(rows.length)}`)); } },
     seen: new SeenStore("/s.jsonl", fs, clock),
     deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
     destination: "operator-agent@kernel",

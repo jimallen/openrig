@@ -50,7 +50,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
     const made = rows.map((state, i) => {
       const row = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`));
-      updateResumeToken(sessionRegistry, row.id, "claude_name", `seat-native-${i}`, "hook");
+      updateResumeToken(sessionRegistry, row.id, "claude_name", `seat-native-${String(i)}`, "hook");
       if (state === "superseded") sessionRegistry.markSuperseded(row.id); else forceSessionStatus(sessionRegistry, row.id, state);
       return row;
     });
@@ -83,7 +83,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
       const byName = Object.fromEntries((body.nodes ?? []).map((n) => [n.logicalId, n]));
       // The seat is named and says why; nothing was started in it.
       expect(byName["seat"]?.status).toBe("failed");
-      expect(byName["seat"]?.error ?? "").toContain(`Active-occupant ambiguity: ${candidates} candidate session rows`);
+      expect(byName["seat"]?.error ?? "").toContain(`Active-occupant ambiguity: ${String(candidates)} candidate session rows`);
       expect(byName["seat"]?.error ?? "").toContain("Seat unrecoverable until resolved");
       // The harness tmux fake cannot observe a resumed Claude pane, so a restored seat reads attention_required with that one reason.
       for (const sibling of ["cos", "arch"]) {

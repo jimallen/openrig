@@ -166,13 +166,13 @@ export async function spawnScenarioDaemon(
     if (occupied.length > 0) {
       for (const pid of occupied) foreign.add(pid);
       throw new Error(
-        `port ${port} already has a listener this helper did not start (pid ${occupied.join(", ")}); refusing to start the scenario daemon there (that process is never signalled)`,
+        `port ${String(port)} already has a listener this helper did not start (pid ${occupied.join(", ")}); refusing to start the scenario daemon there (that process is never signalled)`,
       );
     }
     const start = await cli(["daemon", "start", "--port", String(port), "--db", db, "--no-kernel"]);
     if (start.code !== 0) {
       throw new Error(
-        `scenario-local daemon failed to start (exit ${start.code}) on port ${port}: ${start.stderr || start.stdout}`,
+        `scenario-local daemon failed to start (exit ${String(start.code)}) on port ${String(port)}: ${start.stderr || start.stdout}`,
       );
     }
   };
@@ -221,7 +221,7 @@ export async function spawnScenarioDaemon(
       await startProc();
       current = discover(false);
       hcCore?.refreshOrphanGuard();
-      if (current.length === 0) throw new Error(`the daemon started on port ${port} but cannot be identified (no live process in daemon.json or listening there); refusing to continue without a reapable identity`);
+      if (current.length === 0) throw new Error(`the daemon started on port ${String(port)} but cannot be identified (no live process in daemon.json or listening there); refusing to continue without a reapable identity`);
     } catch (error) {
       // The CLI may have detached the daemon before failing or timing out: stop whatever it left, then say so.
       let holders: ProcessIdentity[];
@@ -255,7 +255,7 @@ export async function spawnScenarioDaemon(
 
   await startRecorded();
 
-  const baseUrl = `http://127.0.0.1:${port}`;
+  const baseUrl = `http://127.0.0.1:${String(port)}`;
   const readEnv: Record<string, string | undefined> = { ...scaffold.env, OPENRIG_URL: baseUrl };
 
   return {

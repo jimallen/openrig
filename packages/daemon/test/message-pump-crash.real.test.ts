@@ -89,17 +89,17 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     writeFileSync(join(dir, "seat.py"), SEAT_PROGRAM);
     writeFileSync(join(dir, "seat.log"), "");
     writeFileSync(join(dir, "hop.log"), "");
-    const seat = `dev${++serial}@pump-rig`;
+    const seat = `dev${String(++serial)}@pump-rig`;
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
-    const rig = rigs.createRig(`pump-rig-${serial}`);
-    const node = rigs.addNode(rig.id, mintLogicalId(`dev${serial}`), { role: "worker", runtime: "claude-code" });
+    const rig = rigs.createRig(`pump-rig-${String(serial)}`);
+    const node = rigs.addNode(rig.id, mintLogicalId(`dev${String(serial)}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat });
-    const leadRig = rigs.createRig(`lead-rig-${serial}`);
+    const leadRig = rigs.createRig(`lead-rig-${String(serial)}`);
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "claude-code" });
     handle.close();
     const address = hcTerminalName(seat);
@@ -107,7 +107,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("READY"), "the seat's first paint");
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
     return {
-      dir, db, seat, nodeId: node.id, lead: `lead@lead-rig-${serial}`,
+      dir, db, seat, nodeId: node.id, lead: `lead@lead-rig-${String(serial)}`,
       read: (id) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>; } finally { h.close(); } },
       seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
       accept: (id) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(id), seat, sender: "lead@pump-rig", body: `body of ${id}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, seat)); } finally { h.close(); } },

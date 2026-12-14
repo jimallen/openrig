@@ -236,7 +236,7 @@ export class UsageHost {
   private async listen(): Promise<void> {
     await new Promise<void>((resolve) => {
       this.server = serve({ fetch: this.app().fetch, hostname: "127.0.0.1", port: 0 }, (info: AddressInfo) => {
-        this.url = `http://127.0.0.1:${info.port}`;
+        this.url = `http://127.0.0.1:${String(info.port)}`;
         resolve();
       });
     });
@@ -268,7 +268,7 @@ export async function redirectingRelay(target: string): Promise<{ url: string; h
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
   const { port } = server.address() as AddressInfo;
   return {
-    url: `http://127.0.0.1:${port}`,
+    url: `http://127.0.0.1:${String(port)}`,
     hits,
     close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
   };
@@ -276,7 +276,7 @@ export async function redirectingRelay(target: string): Promise<{ url: string; h
 
 /** A loopback port that refuses connections: never bound, and claimed so no other test process's server takes it (workspaces-o9o.81). */
 export async function closedPortUrl(): Promise<string> {
-  return `http://127.0.0.1:${await claimTestPort()}`;
+  return `http://127.0.0.1:${String(await claimTestPort())}`;
 }
 
 /** The served facts a person must see, in the CLI and the TUI alike: identities, hosts, times, levels and freshness with reasons, notes, failures. */

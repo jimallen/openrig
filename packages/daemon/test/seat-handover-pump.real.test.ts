@@ -79,13 +79,13 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const n = ++serial;
     // workspaces-21u5: the inspect fixture names its seat as production does (a flat rig's canonical name), so a fresh-launch plan reads the
     // live occupant as the seat's current one rather than a historical session.
-    const seat = options.inspect ? `r00-hand-rig-${n}-dev${n}` : `dev${n}@hand-rig-${n}`;
+    const seat = options.inspect ? `r00-hand-rig-${String(n)}-dev${String(n)}` : `dev${String(n)}@hand-rig-${String(n)}`;
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
-    const rig = rigs.createRig(`hand-rig-${n}`);
-    const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
+    const rig = rigs.createRig(`hand-rig-${String(n)}`);
+    const node = rigs.addNode(rig.id, mintLogicalId(`dev${String(n)}`), { role: "worker", runtime: "stub", cwd: dir });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     const session = sessions.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessions, session.id, "running");

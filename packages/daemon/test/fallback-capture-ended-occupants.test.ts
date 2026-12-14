@@ -38,7 +38,7 @@ describe("seats whose occupant of record has ended: every reader of the current 
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
     const made = rows.map((state, i) => {
       const row = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`));
-      updateResumeToken(sessionRegistry, row.id, "claude_name", `seat-native-${i}`, "hook");
+      updateResumeToken(sessionRegistry, row.id, "claude_name", `seat-native-${String(i)}`, "hook");
       if (state === "exited*") sessionRegistry.markIntentionallyStopped(row.id);
       else if (state === "superseded") sessionRegistry.markSuperseded(row.id);
       else forceSessionStatus(sessionRegistry, row.id, state);

@@ -76,7 +76,7 @@ const startedReady = async (ids: Id[]): Promise<void> => {
 const untilGone = async (ids: Id[], withinMs: number, what: string): Promise<void> => {
   const bound = waitBound(withinMs);
   while (ids.some(same)) {
-    if (bound.expired()) throw waitTimedOut(`${what} still running: ${ids.filter(same).map((id) => `${id.pid}: ${argsOf(id.pid)}`).join("; ")}`, bound);
+    if (bound.expired()) throw waitTimedOut(`${what} still running: ${ids.filter(same).map((id) => `${String(id.pid)}: ${argsOf(id.pid)}`).join("; ")}`, bound);
     await sleep(100);
   }
 };
@@ -178,7 +178,7 @@ describe("a fixture directory's owner-death guard (workspaces-2l5)", () => {
     const wrong = own(spawn(process.execPath, ["-e", TERM_PROOF], { stdio: "ignore" }).pid);
     const right = own(spawn(process.execPath, ["-e", TERM_PROOF], { stdio: "ignore" }).pid);
     await startedReady([wrong, right]);
-    appendFileSync(path.join(dir, "ids"), `${wrong.pid} 1\n${right.pid} ${right.token}\n`);
+    appendFileSync(path.join(dir, "ids"), `${String(wrong.pid)} 1\n${String(right.pid)} ${right.token}\n`);
     guards.push(armFixtureDirGuard(dir, { ownerPid: owner.pid }));
     await killOutright(owner);
     await untilGone([right], 10_000, "the process recorded with its own token:");

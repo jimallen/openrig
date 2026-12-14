@@ -121,7 +121,7 @@ function requireSeat(surface: string, opts: ReadSurfaceOptions): string {
 async function jsonRig(args: string[], ctx: SurfaceContext): Promise<unknown> {
   const r = await runRig(args, ctx.readEnv, ctx.rigBin);
   if (r.code !== 0) {
-    throw new Error(`\`rig ${args.join(" ")}\` failed (exit ${r.code}): ${r.stderr || r.stdout}`);
+    throw new Error(`\`rig ${args.join(" ")}\` failed (exit ${String(r.code)}): ${r.stderr || r.stdout}`);
   }
   try {
     return JSON.parse(r.stdout);

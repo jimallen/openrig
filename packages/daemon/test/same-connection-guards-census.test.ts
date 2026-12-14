@@ -695,7 +695,7 @@ async function refusal(row: Row): Promise<{ message: string; code: unknown }> {
 
 describe("every same-connection guard refuses a collaborator on another connection, with its own text", () => {
   // The row's index leads its name: two rows of one `A || B` guard assert the same text, and a name must say which row failed.
-  it.each(ROWS.map((row, i) => [`#${i} ${row.site}: ${row.message ?? row.text}`.slice(0, 160), i] as const))("%s", async (_name, i) => {
+  it.each(ROWS.map((row, i) => [`#${String(i)} ${row.site}: ${row.message ?? row.text}`.slice(0, 160), i] as const))("%s", async (_name, i) => {
     const row = ROWS[i]!;
     const got = await refusal(row);
     expect(got.message).toBe(row.message ?? row.text);
@@ -963,7 +963,7 @@ function guardsInSource(source: ts.SourceFile, site: string, vocab: Vocabulary):
   visit(source);
   const unclassified: string[] = [];
   const sweep = (node: ts.Node): void => {
-    if (isQuestionCall(node, vocab.questions) && !classified.has(node)) unclassified.push(`${site}:${line(node)} ${node.getText(source).replace(/\s+/g, " ")}`);
+    if (isQuestionCall(node, vocab.questions) && !classified.has(node)) unclassified.push(`${site}:${String(line(node))} ${node.getText(source).replace(/\s+/g, " ")}`);
     ts.forEachChild(node, sweep);
   };
   sweep(source);
@@ -994,8 +994,8 @@ function rowGaps(guards: readonly Guard[], rows: readonly { site: string; text: 
   for (const g of guards) want.set(key(g), (want.get(key(g)) ?? 0) + g.questions);
   const have: Map<string, number> = new Map();
   for (const r of rows) have.set(key(r), (have.get(key(r)) ?? 0) + 1);
-  const missing = [...want].filter(([k, n]) => (have.get(k) ?? 0) < n).map(([k, n]) => `${k} (wants ${n}, has ${have.get(k) ?? 0})`);
-  const stray = [...have].filter(([k, n]) => (want.get(k) ?? 0) < n).map(([k, n]) => `${k} (has ${n}, census ${want.get(k) ?? 0})`);
+  const missing = [...want].filter(([k, n]) => (have.get(k) ?? 0) < n).map(([k, n]) => `${k} (wants ${String(n)}, has ${String(have.get(k) ?? 0)})`);
+  const stray = [...have].filter(([k, n]) => (want.get(k) ?? 0) < n).map(([k, n]) => `${k} (has ${String(n)}, census ${String(want.get(k) ?? 0)})`);
   return { missing, stray };
 }
 

@@ -74,13 +74,13 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     writeFileSync(join(dir, "one.txt"), "file one");
     writeFileSync(join(dir, "two.txt"), "file two");
     const n = ++serial;
-    const seat = `dev${n}@start-rig-${n}`;
+    const seat = `dev${String(n)}@start-rig-${String(n)}`;
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
-    const rig = rigs.createRig(`start-rig-${n}`);
-    const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
+    const rig = rigs.createRig(`start-rig-${String(n)}`);
+    const node = rigs.addNode(rig.id, mintLogicalId(`dev${String(n)}`), { role: "worker", runtime: "stub", cwd: dir });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     const session = sessions.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessions, session.id, "running");

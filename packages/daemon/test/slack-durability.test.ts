@@ -49,7 +49,7 @@ function slackDouble(opts: { timeoutFirstPost: boolean; timeoutLanded: boolean; 
         return Promise.reject(new Error("timeout after 15000ms")); // the ambiguous outcome
       }
       posted.push(text);
-      return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `${1000 + postCalls}.1` }), { status: 200, headers: { "content-type": "application/json" } }));
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `${String(1000 + postCalls)}.1` }), { status: 200, headers: { "content-type": "application/json" } }));
     }
     if (url.includes("conversations.history")) { // S10 shape-fix: the read scan is GET + query now
       if (opts.historyReadable === false) {

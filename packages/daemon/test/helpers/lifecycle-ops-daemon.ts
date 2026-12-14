@@ -314,7 +314,7 @@ try {
     const nodes: { id: string; logical: string }[] = [];
     const first = await seedSeat("lod-restore", "dev.s0", "dev-s0@lod-restore");
     seatName = "dev-s0@lod-restore"; controlNode = first.node.id; nodes.push({ id: first.node.id, logical: "dev.s0" });
-    for (let i = 1; i < SEATS; i++) { const sibling = await seedSibling(first.rig.id, `dev.s${i}`, `dev-s${i}@lod-restore`); nodes.push({ id: sibling.node.id, logical: `dev.s${i}` }); }
+    for (let i = 1; i < SEATS; i++) { const sibling = await seedSibling(first.rig.id, `dev.s${String(i)}`, `dev-s${String(i)}@lod-restore`); nodes.push({ id: sibling.node.id, logical: `dev.s${String(i)}` }); }
     await outside(() => reconciler.reconcileAll());
     const t0 = performance.now();
     const down = await post("/api/down", { rigId: first.rig.id, snapshot: true });

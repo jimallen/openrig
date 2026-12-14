@@ -71,7 +71,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     const ids: string[] = [];
     for (let i = 0; i < n; i++) {
       const id = `${prefix}-${String(i).padStart(3, "0")}`;
-      stream.emit({ streamItemId: id, sourceSession: "obs@rig", body: `observation ${i}` });
+      stream.emit({ streamItemId: id, sourceSession: "obs@rig", body: `observation ${String(i)}` });
       ids.push(id);
     }
     return ids;

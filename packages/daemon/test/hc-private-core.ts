@@ -31,7 +31,7 @@ export class PrivateCore {
     this.root = mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), `hc-${tag}-`));
     registerPrivateHcRoot(this.root);
     this.env = {
-      PATH: process.env["PATH"], HOME: join(this.root, "h"), HC_SESSION: `${tag}${process.pid}`,
+      PATH: process.env["PATH"], HOME: join(this.root, "h"), HC_SESSION: `${tag}${String(process.pid)}`,
       XDG_CONFIG_HOME: join(this.root, "c"), XDG_DATA_HOME: join(this.root, "d"), XDG_STATE_HOME: join(this.root, "s"), XDG_RUNTIME_DIR: join(this.root, "r"),
       ...extraEnv,
       TSX_DISABLE_CACHE: "1",
@@ -50,7 +50,7 @@ export class PrivateCore {
     // Measured as hc measures it (the socket plus HC_SOCKET_PATH_RESERVE), so a root hc would refuse is refused here first.
     if (!hcSocketFits(this.socketPath)) {
       rmSync(this.root, { recursive: true, force: true });
-      throw new Error(`hc private core: the socket path would be ${hcCountedSocketBytes(this.socketPath)} bytes as hc counts it (limit ${HC_SOCKET_PATH_LIMIT}): ${this.socketPath}`);
+      throw new Error(`hc private core: the socket path would be ${String(hcCountedSocketBytes(this.socketPath))} bytes as hc counts it (limit ${String(HC_SOCKET_PATH_LIMIT)}): ${this.socketPath}`);
     }
     this.client = new HcClient(this.socketPath);
   }
@@ -94,7 +94,7 @@ export class PrivateCore {
     try {
       if (existsSync("/proc/self/environ")) {
         // The session name alone is not an identity: another core made by the same test run can share it. The runtime dir is this core's own.
-        const environ = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
+        const environ = readFileSync(`/proc/${String(pid)}/environ`, "utf8").split("\0");
         return environ.includes(entry) && environ.includes(`XDG_RUNTIME_DIR=${this.env["XDG_RUNTIME_DIR"]}`);
       }
       const out = spawnSync("ps", ["-Ewwo", "command=", "-p", String(pid)], { encoding: "utf8" });

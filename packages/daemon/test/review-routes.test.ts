@@ -123,9 +123,9 @@ function makeLineageRepo(root: string): { repo: string; oldSha: string; newSha: 
   git(repo, ["config", "user.name", "Review Test"]);
   let oldSha = "";
   for (let i = 0; i < 6; i++) {
-    fs.writeFileSync(path.join(repo, "state.txt"), `state-${i}\n`);
+    fs.writeFileSync(path.join(repo, "state.txt"), `state-${String(i)}\n`);
     git(repo, ["add", "state.txt"]);
-    git(repo, ["commit", "-q", "-m", `state ${i}`]);
+    git(repo, ["commit", "-q", "-m", `state ${String(i)}`]);
     if (i === 0) {
       oldSha = git(repo, ["rev-parse", "HEAD"]);
     }

@@ -126,7 +126,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   const http = (h: Host, path: string, body?: unknown, sender?: string) => {
     const bodyFile = join(h.dir, "req.json");
     if (body !== undefined) writeFileSync(bodyFile, JSON.stringify(body));
-    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", ...(sender ? ["-H", `x-openrig-session: ${sender}`] : []), "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${h.qport}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
+    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", ...(sender ? ["-H", `x-openrig-session: ${sender}`] : []), "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${String(h.qport)}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
     const at = out.lastIndexOf("\n");
     const text = out.slice(0, at);
     let json: Record<string, unknown> = {};
@@ -136,17 +136,17 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   /** The real CLI, as a seat on the near host runs it. */
   const rigSend = (near: Host, seat: string, text: string, sender: string, extra: string[] = []) => {
     const run = spawnSync(process.execPath, ["--import", "tsx", CLI, "send", seat, text, "--host", "sparky", ...extra], { cwd: DAEMON_PACKAGE, encoding: "utf8", env: {
-      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_HOME: near.home, TMPDIR: join(core.root, "h"), OPENRIG_URL: `http://127.0.0.1:${near.qport}`, OPENRIG_SESSION_NAME: sender,
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_HOME: near.home, TMPDIR: join(core.root, "h"), OPENRIG_URL: `http://127.0.0.1:${String(near.qport)}`, OPENRIG_SESSION_NAME: sender,
     } });
     return { status: run.status, out: `${run.stdout}${run.stderr}` };
   };
 
   /** A rig with one stub Codex seat on the far host. */
   function seat(far: Host) {
-    const id = ++serial; const name = `cx${id}@xr${id}`;
+    const id = ++serial; const name = `cx${String(id)}@xr${String(id)}`;
     const nodeId = far.withDb((c) => {
-      const rigs = new RigRepository(new SqliteRigRepositoryRecords(c)); const rig = rigs.createRig(`xr${id}`);
-      const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime: "codex" });
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(c)); const rig = rigs.createRig(`xr${String(id)}`);
+      const node = rigs.addNode(rig.id, mintLogicalId(`cx${String(id)}`), { role: "worker", runtime: "codex" });
       const sessions = new SessionRegistry(new SqliteSessionRecords(c));
       forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
       seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name });
@@ -155,7 +155,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const gateDir = join(seatGateRoot(far.home), seatGateFolder(name));
     const address = hcTerminalName(name);
     const launch = async () => {
-      const env = [`OPENRIG_SESSION_NAME=${name}`, "OPENRIG_RUNTIME=codex", `OPENRIG_HOME=${far.home}`, `OPENRIG_NODE_ID=${nodeId}`, `OPENRIG_URL=http://127.0.0.1:${far.qport}`, `OPENRIG_ACTIVITY_HOOK_TOKEN=${TOKEN}`];
+      const env = [`OPENRIG_SESSION_NAME=${name}`, "OPENRIG_RUNTIME=codex", `OPENRIG_HOME=${far.home}`, `OPENRIG_NODE_ID=${nodeId}`, `OPENRIG_URL=http://127.0.0.1:${String(far.qport)}`, `OPENRIG_ACTIVITY_HOOK_TOKEN=${TOKEN}`];
       const launcher = join(far.dir, "openrig-tmux-send-stub");
       writeFileSync(launcher, `/usr/bin/python3 -I ${CODEX_SEAT} "$@"\n:\n`);
       const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, far.dir, RELAY, process.execPath, "codex"], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: far.dir });
@@ -167,12 +167,12 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   }
   const agentCopies = (far: Host, id: string) => far.lines("seat.log").filter((l) => l.startsWith(`agent ${id} `));
   const state = (h: Host, id: string, want: string, ms = 30_000) => until(() => { failed(h); return h.read(id); }, (r) => r?.["message_state"] === want, `${h.name} ${id} ${want}`, ms);
-  const sender = (near: Host) => { const lead = `lead${++serial}@lead${serial}`; near.withDb((c) => { const rigs = new RigRepository(new SqliteRigRepositoryRecords(c)); const [member, rig] = lead.split("@") as [string, string]; rigs.addNode(rigs.createRig(rig).id, mintLogicalId(member), { role: "worker", runtime: "terminal" }); }); return lead; };
+  const sender = (near: Host) => { const lead = `lead${String(++serial)}@lead${String(serial)}`; near.withDb((c) => { const rigs = new RigRepository(new SqliteRigRepositoryRecords(c)); const [member, rig] = lead.split("@") as [string, string]; rigs.addNode(rigs.createRig(rig).id, mintLogicalId(member), { role: "worker", runtime: "terminal" }); }); return lead; };
   async function pair() {
     // workspaces-tg3o: ports outside the kernel range, which the daemons bind a moment later (one from the kernel range was taken by another process listening on 0: EADDRINUSE)
     const near = host("near", await claimTestPort({ probe: probeStablePort })); const far = host("far", await claimTestPort({ probe: probeStablePort }));
-    near.registry([{ id: "sparky", url: `http://127.0.0.1:${far.qport}` }]);
-    far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}` }]);
+    near.registry([{ id: "sparky", url: `http://127.0.0.1:${String(far.qport)}` }]);
+    far.registry([{ id: "laptop", url: `http://127.0.0.1:${String(near.qport)}` }]);
     return { near, far };
   }
   const nearId = (near: Host) => String(http(near, "/healthz").json["selfHostId"]);
@@ -357,7 +357,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const s = seat(far);
     await start(far); await start(near);
     await s.launch();
-    far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}` }]);
+    far.registry([{ id: "laptop", url: `http://127.0.0.1:${String(near.qport)}` }]);
     const unnamed = rigSend(near, s.name, "from a shell", "", ["--id", "o9o16-shell-1"]);
     expect(unnamed.status).toBe(0);
     const osUser = accountUsername();
@@ -369,7 +369,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       `↩ No reply path: ${osUser} is a shell on ${id}, not a seat; no rig address answers it`,
     ]);
     // The far host learns the near host's id; the next arrival names it, read from the registry as it is now, with no restart.
-    writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${near.qport}\n    hostId: ${id}\n`);
+    writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${String(near.qport)}\n    hostId: ${id}\n`);
     expect(rigSend(near, s.name, "from a shell again", "", ["--id", "o9o16-shell-2"]).status).toBe(0);
     await state(far, crossHostMessageId(id, "o9o16-shell-2"), "received");
     const after = String(far.read(crossHostMessageId(id, "o9o16-shell-2"))?.["body"]).split("\n");
@@ -394,12 +394,12 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     writeFileSync(join(bin, "ssh"), [
       "#!/bin/sh",
       'for last; do :; done',
-      `exec /usr/bin/env -i PATH=${farBin}:${dirname(process.execPath)}:/usr/bin:/bin HOME=${join(core.root, "h")} TMPDIR=${join(core.root, "h")} OPENRIG_HOME=${far.home} OPENRIG_URL=http://127.0.0.1:${far.qport} OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME=far-operator /bin/sh -c "$last"`,
+      `exec /usr/bin/env -i PATH=${farBin}:${dirname(process.execPath)}:/usr/bin:/bin HOME=${join(core.root, "h")} TMPDIR=${join(core.root, "h")} OPENRIG_HOME=${far.home} OPENRIG_URL=http://127.0.0.1:${String(far.qport)} OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME=far-operator /bin/sh -c "$last"`,
       "",
     ].join("\n"), { mode: 0o755 });
     writeFileSync(join(near.home, "hosts.yaml"), "hosts:\n  - id: sparky\n    transport: ssh\n    target: far-box\n");
     const run = spawnSync(process.execPath, ["--import", "tsx", CLI, "send", s.name, "from a shell over ssh", "--host", "sparky", "--id", "o9o34-ssh-1"], { cwd: DAEMON_PACKAGE, encoding: "utf8", env: {
-      PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_HOME: near.home, TMPDIR: join(core.root, "h"), OPENRIG_URL: `http://127.0.0.1:${near.qport}`,
+      PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_HOME: near.home, TMPDIR: join(core.root, "h"), OPENRIG_URL: `http://127.0.0.1:${String(near.qport)}`,
       OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME: "near-operator",
       // The CLI reads this host's own id from the daemon's database, as on a real host where they share OPENRIG_HOME's db.
       OPENRIG_DB: near.db,
@@ -421,7 +421,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await start(far); await start(near);
     await s.launch(); await back.launch();
     const id = nearId(near);
-    writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${near.qport}\n    hostId: ${id}\n`);
+    writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${String(near.qport)}\n    hostId: ${id}\n`);
     expect(rigSend(near, s.name, "from a seat", lead, ["--id", "o9o16-seat-1"]).status).toBe(0);
     const farId = crossHostMessageId(id, "o9o16-seat-1");
     await state(far, farId, "received");
@@ -429,7 +429,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect([lines[0], lines[lines.length - 1]]).toEqual([`From: ${lead}@laptop`, `↩ Reply: rig send ${lead}@laptop '...'`]);
     // Run the reply line, as the far seat would: the CLI on the far host resolves the address to the near host and takes it there.
     const reply = spawnSync(process.execPath, ["--import", "tsx", CLI, "send", `${lead}@laptop`, "the answer", "--id", "o9o16-reply"], { cwd: DAEMON_PACKAGE, encoding: "utf8", env: {
-      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_HOME: far.home, TMPDIR: join(core.root, "h"), OPENRIG_URL: `http://127.0.0.1:${far.qport}`, OPENRIG_SESSION_NAME: s.name,
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_HOME: far.home, TMPDIR: join(core.root, "h"), OPENRIG_URL: `http://127.0.0.1:${String(far.qport)}`, OPENRIG_SESSION_NAME: s.name,
     } });
     const out = `${reply.stdout}${reply.stderr}`;
     expect(out).toMatch(/Held by laptop \(o9o16-reply\)|Delivered to .* on laptop \(o9o16-reply\)/);

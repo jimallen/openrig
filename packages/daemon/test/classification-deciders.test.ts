@@ -326,7 +326,7 @@ describe("ClassificationAttemptLedger decides over the facts its store reads", (
     let at = T0;
     for (let i = 0; i < 4; i += 1) {
       const a = begin(w, lease.leaseId);
-      const done = w.ledger.fail({ attemptId: a.attemptId, executionId: a.executionId, leaseId: lease.leaseId, classifierSession: "c@rig", reason: `r${i}` });
+      const done = w.ledger.fail({ attemptId: a.attemptId, executionId: a.executionId, leaseId: lease.leaseId, classifierSession: "c@rig", reason: `r${String(i)}` });
       retries.push({ status: done.status, retryAfter: done.retryAfter });
       w.tick(3_000);
       at += 3_000;

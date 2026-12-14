@@ -119,7 +119,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
   }, 120_000);
   afterAll(() => { db?.close(); core.stop(); });
 
-  it(`${N} seats: two waves, not ${N} in a row; one result and one outbox row per recipient; each seat gets the message once`, async () => {
+  it(`${String(N)} seats: two waves, not ${String(N)} in a row; one result and one outbox row per recipient; each seat gets the message once`, async () => {
     const started = Date.now();
     const res = await app.request("/api/transport/broadcast", {
       method: "POST",
@@ -130,7 +130,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     const body = await res.json() as { total: number; sent: number; failed: number; results: { ok: boolean; sessionName: string; outcome?: string; path?: string }[] };
     expect(res.status).toBe(200);
     // serial delivery measured ~5.5 s per seat (55 s here); eight at a time is two waves
-    expect(elapsed, `took ${elapsed} ms`).toBeLessThan(30_000);
+    expect(elapsed, `took ${String(elapsed)} ms`).toBeLessThan(30_000);
     expect(elapsed, "positive control: hc really did hold the sends (this is not a no-op)").toBeGreaterThan(4_500);
     expect(body).toMatchObject({ total: N, sent: N, failed: 0 });
     expect(body.results.map((r) => r.sessionName)).toEqual(SEATS);

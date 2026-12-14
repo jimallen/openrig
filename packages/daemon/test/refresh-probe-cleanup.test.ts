@@ -37,7 +37,7 @@ class FakeTmux {
 
   /** Another client creates an unrelated session. */
   create(name: string): void {
-    this.sessions.set(name, { id: `$${this.nextSession++}`, pane: `%${this.nextPane++}`, created: this.clock++ });
+    this.sessions.set(name, { id: `$${String(this.nextSession++)}`, pane: `%${String(this.nextPane++)}`, created: this.clock++ });
   }
 
   exec = (command: string): Promise<string> => {
@@ -61,7 +61,7 @@ class FakeTmux {
       this.create(name);
       const made = this.sessions.get(name)!;
       if (!command.includes(" -P")) return "";
-      return command.includes("session_created") ? `${made.id} ${made.created}\n` : `${made.id}\n`;
+      return command.includes("session_created") ? `${made.id} ${String(made.created)}\n` : `${made.id}\n`;
     }
     if (command.startsWith("tmux list-panes")) {
       if (this.listPanesFails) throw new Error("list-panes: transient failure");

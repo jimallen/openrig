@@ -590,7 +590,7 @@ describe("the hops", () => {
     it("a collapsed paste is a draft, whatever its size: no Enter, no clear, no paste on top", async () => {
       eligible = false;
       for (const lines of [2, 3]) {
-        screen = `❯ [Pasted text #1 +${lines} lines]\n──────────────\n`;
+        screen = `❯ [Pasted text #1 +${String(lines)} lines]\n──────────────\n`;
         await expect(claude().attempt(message)).resolves.toEqual({ kind: "paused", reason: "draft" });
       }
       expect(calls).toEqual([]);
@@ -791,8 +791,8 @@ describe("the hops", () => {
           const total = store.partsOf(ID)!;
           expect(total).toBeGreaterThanOrEqual(4);
           const [first] = pasted();
-          expect(first!.split("\n")[0]).toContain(`part 1 of ${total}`);
-          expect(first!.split("\n").at(-1)).toBe(`[openrig-msg m-1.part1of${total}:${nonce()}]`);
+          expect(first!.split("\n")[0]).toContain(`part 1 of ${String(total)}`);
+          expect(first!.split("\n").at(-1)).toBe(`[openrig-msg m-1.part1of${String(total)}:${nonce()}]`);
           expect(BIG.startsWith(bodyOf(first!))).toBe(true);
           expect(spooled).toEqual([]);
         });
@@ -940,8 +940,8 @@ describe("the hops", () => {
           expect(texts).toHaveLength(total);
           texts.forEach((text, i) => {
             expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT);
-            expect(text.split("\n")[0]).toContain(`part ${i + 1} of ${total}`);
-            expect(text.split("\n").at(-1)).toBe(`[openrig-msg m-1.part${i + 1}of${total}:${nonce()}]`);
+            expect(text.split("\n")[0]).toContain(`part ${String(i + 1)} of ${String(total)}`);
+            expect(text.split("\n").at(-1)).toBe(`[openrig-msg m-1.part${String(i + 1)}of${String(total)}:${nonce()}]`);
           });
           expect(texts.map((text) => bodyOf(text)).join("")).toBe(BIG);
         });
@@ -971,7 +971,7 @@ describe("the hops", () => {
           eligible = true;
           await expect(hop().attempt({ ...message, body: BIG, part: 2 })).resolves.toEqual({ kind: "sent" });
           expect(writes).toHaveLength(1);
-          expect(writes[0]!.text.split("\n").at(-1)).toBe(`[openrig-msg m-1.part2of${total}:${nonce()}]`);
+          expect(writes[0]!.text.split("\n").at(-1)).toBe(`[openrig-msg m-1.part2of${String(total)}:${nonce()}]`);
           expect(writes[0]!.text).not.toContain(BIG);
           expect(BIG.slice(part2).startsWith(bodyOf(writes[0]!.text))).toBe(true);
           expect(Buffer.byteLength(writes[0]!.text)).toBeLessThanOrEqual(PASTE_LIMIT);
@@ -1131,7 +1131,7 @@ describe("the hops", () => {
       expect(calls).toEqual(["keys:Enter"]);
     });
     it("a collapsed paste of exactly this length is a draft: a size cannot tell ours from a person's, so nothing touches it", async () => {
-      screen = `› [Pasted Content ${text().length} chars]\n${FOOTER}`;
+      screen = `› [Pasted Content ${String(text().length)} chars]\n${FOOTER}`;
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "paused", reason: "draft" });
       expect(calls).toEqual([]);
     });

@@ -42,17 +42,17 @@ function table(shape: "lineage" | "strict" | "inbox" | "foreground", bytes: numb
   const header = shape === "lineage" ? "PID PPID PGID TPGID UCOMM STARTED COMMAND\n" : shape === "strict" ? "PID PPID STARTED COMMAND\n" : "";
   const row = (pid: number): string => {
     switch (shape) {
-      case "lineage": return `${pid} 1 ${pid} -1 sleep ${STARTED} /bin/sleep ${pid} ${pad}\n`;
-      case "strict": return `${pid} 1 ${STARTED} /bin/sleep ${pid} ${pad}\n`;
-      case "inbox": return `${pid} 1 /bin/sleep ${pid} ${pad}\n`;
-      case "foreground": return `${pid} -1 sleep /bin/sleep ${pid} ${pad}\n`;
+      case "lineage": return `${String(pid)} 1 ${String(pid)} -1 sleep ${STARTED} /bin/sleep ${String(pid)} ${pad}\n`;
+      case "strict": return `${String(pid)} 1 ${STARTED} /bin/sleep ${String(pid)} ${pad}\n`;
+      case "inbox": return `${String(pid)} 1 /bin/sleep ${String(pid)} ${pad}\n`;
+      case "foreground": return `${String(pid)} -1 sleep /bin/sleep ${String(pid)} ${pad}\n`;
     }
   };
   const parts = [header];
   let size = header.length;
   let pid = 1000;
   while (size <= bytes) { const r = row(pid++); parts.push(r); size += r.length; }
-  parts.push(shape === "foreground" ? `${LAST_PID} ${LAST_PID} codex codex resume tok-1\n` : row(LAST_PID));
+  parts.push(shape === "foreground" ? `${String(LAST_PID)} ${String(LAST_PID)} codex codex resume tok-1\n` : row(LAST_PID));
   return { text: parts.join(""), rows: pid - 1000 + 1 };
 }
 
@@ -111,7 +111,7 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
     const started = Date.now();
     const err = await readProcessTable(["-A"], { maxBytes: MIB }).then(() => null, (e: unknown) => e);
     expect(err).toBeInstanceOf(lineage.ProcessTableTooLargeError);
-    expect((err as Error).message).toMatch(new RegExp(`more than ${MIB} bytes`));
+    expect((err as Error).message).toMatch(new RegExp(`more than ${String(MIB)} bytes`));
     expect(Date.now() - started).toBeLessThan(10_000);
     const psPid = Number(fs.readFileSync(pidFile, "utf8"));
     await vi.waitFor(() => expect(() => process.kill(psPid, 0)).toThrow(), { timeout: 5_000 });
@@ -127,7 +127,7 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
 
   it("decodes a multibyte command split across stream chunks intact", async () => {
     const euro = "\u20ac".repeat(4096);
-    const rows = Array.from({ length: 600 }, (_, i) => `${2000 + i} 1 ${STARTED} /bin/sleep ${euro}\n`);
+    const rows = Array.from({ length: 600 }, (_, i) => `${String(2000 + i)} 1 ${STARTED} /bin/sleep ${euro}\n`);
     installPs(`PID PPID STARTED COMMAND\n${rows.join("")}`);
     const listed = await defaultListProcessesStrict(createNodeProcessTable());
     expect(listed).toHaveLength(600);

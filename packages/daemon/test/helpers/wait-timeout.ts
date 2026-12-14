@@ -190,9 +190,9 @@ function coveredByItsTest(baseMs: number): void {
   if (!test || !(test.timeout > 0)) return;
   const worst = baseMs * MAX_LOAD_SCALE;
   if (worst > test.timeout) {
-    throw new Error(`workspaces-c2q: a wait bound of ${baseMs} ms stretches to ${worst} ms under load (x${MAX_LOAD_SCALE}), past the`
-      + ` ${test.timeout} ms timeout of its test "${test.name}": vitest would end the test before the wait could give up with its`
-      + ` evidence. Give the test a timeout of at least ${worst} ms (its timeout x MAX_LOAD_SCALE).`);
+    throw new Error(`workspaces-c2q: a wait bound of ${String(baseMs)} ms stretches to ${String(worst)} ms under load (x${String(MAX_LOAD_SCALE)}), past the`
+      + ` ${String(test.timeout)} ms timeout of its test "${test.name}": vitest would end the test before the wait could give up with its`
+      + ` evidence. Give the test a timeout of at least ${String(worst)} ms (its timeout x MAX_LOAD_SCALE).`);
   }
 }
 
@@ -208,10 +208,10 @@ export function waitTimedOut(
   const now = (at.now ?? Date.now)();
   const end = (at.read ?? hostLoad)();
   const progress = bound.changes() > 0
-    ? `; ${bound.rule()} rule: ${bound.changes()} change(s) of the observed value, the last ${now - bound.lastChangeAt()} ms before the end, absolute ceiling ${bound.ceiling - bound.startedAt} ms after the start`
+    ? `; ${bound.rule()} rule: ${String(bound.changes())} change(s) of the observed value, the last ${String(now - bound.lastChangeAt())} ms before the end, absolute ceiling ${String(bound.ceiling - bound.startedAt)} ms after the start`
     : "";
-  const evidence = `after ${now - bound.startedAt} ms (bound ${bound.baseMs} ms x ${bound.scale.toFixed(2)} = ${bound.ms} ms; `
-    + `1-minute load ${bound.reading.load1.toFixed(2)} on ${bound.reading.cores} cores at the start, ${end.load1.toFixed(2)} at the end)${progress}`;
+  const evidence = `after ${String(now - bound.startedAt)} ms (bound ${String(bound.baseMs)} ms x ${bound.scale.toFixed(2)} = ${String(bound.ms)} ms; `
+    + `1-minute load ${bound.reading.load1.toFixed(2)} on ${String(bound.reading.cores)} cores at the start, ${end.load1.toFixed(2)} at the end)${progress}`;
   return new Error(`${lead} ${evidence}${last === undefined ? "" : `; last: ${last}`}`);
 }
 

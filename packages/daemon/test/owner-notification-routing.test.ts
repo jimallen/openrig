@@ -289,7 +289,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       outboundIntervalMs: 60_000,
       transport: slackTransportFromFetch((_url, init) => {
         posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
-        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.000${posts.length}` }), {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.000${String(posts.length)}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
         }));

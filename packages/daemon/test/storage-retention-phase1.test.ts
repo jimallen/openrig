@@ -486,7 +486,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       db.prepare("INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z')").run();
       for (let i = 0; i < 6; i++) {
         db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')")
-          .run(`w${i}`, `2030-01-0${i + 1}T00:00:00.000Z`);
+          .run(`w${String(i)}`, `2030-01-0${String(i + 1)}T00:00:00.000Z`);
       }
       db.prepare("INSERT INTO usage_samples (lane, seat_session, window, source, captured_at, used_percentage) VALUES ('context', 'a@r1', NULL, 'claude', '2030-01-01T00:00:00.000Z', 10), ('provider_window', 'a@r1', 'weekly', 'anthropic', '2030-01-01T00:00:00.000Z', 20)").run();
       db.transaction(() => {
@@ -581,7 +581,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
         }
         for (let i = 0; i < 3; i++) {
           db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')")
-            .run(`qskip-${i}`, threeDaysAgo);
+            .run(`qskip-${String(i)}`, threeDaysAgo);
         }
       })();
       db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES ('audited-3d', 'j1', ?, 'skipped', 'rsi_budget_brake')").run(threeDaysAgo);
@@ -740,7 +740,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       db.prepare("INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z')").run();
       db.transaction(() => {
         for (let i = 0; i < 50; i++) {
-          db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', '2031-03-04T21:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run(`wf-${i}`);
+          db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', '2031-03-04T21:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run(`wf-${String(i)}`);
         }
         db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES ('w1', 'j1', '2030-01-01T00:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run();
         db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES ('w2', 'j1', '2031-03-02T10:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run();
@@ -784,8 +784,8 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const fresh = "2031-03-04T21:00:00.000Z";
       const stale = "2031-01-01T00:00:00.000Z";
       db.transaction(() => {
-        for (let i = 0; i < 5_000; i++) ins.run(`fresh-${i}`, fresh, "all-parked-owners-deferred", null);
-        for (let i = 0; i < 120; i++) ins.run(`stale-${i}`, stale, "all-parked-owners-deferred", null);
+        for (let i = 0; i < 5_000; i++) ins.run(`fresh-${String(i)}`, fresh, "all-parked-owners-deferred", null);
+        for (let i = 0; i < 120; i++) ins.run(`stale-${String(i)}`, stale, "all-parked-owners-deferred", null);
         ins.run("corrupt-old", stale, "all-parked-owners-deferred", "{corrupt");
       })();
 
@@ -857,7 +857,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const staleCorruptTs = "2031-01-01T00:00:00.000Z";
       const olderOrdinaryTs = "2030-12-01T00:00:00.000Z";
       db.transaction(() => {
-        for (let i = 0; i < 5_000; i++) ins.run(`corrupt-${i}`, "j1", staleCorruptTs, "all-parked-owners-deferred", "{corrupt");
+        for (let i = 0; i < 5_000; i++) ins.run(`corrupt-${String(i)}`, "j1", staleCorruptTs, "all-parked-owners-deferred", "{corrupt");
         ins.run("older-ordinary-j1", "j1", olderOrdinaryTs, "all-parked-owners-deferred", null);
         ins.run("older-ordinary-j2", "j2", olderOrdinaryTs, "all-parked-owners-deferred", null);
       })();
@@ -954,17 +954,17 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const age20dTs = "2031-02-12T22:00:00.000Z"; // > 14d general
       db.transaction(() => {
         // 50 fresh rows satisfy watchdogQuietSkipKeepPerJob=50 floor (1 of them corrupt-fresh: must NOT count as stale unreadable).
-        for (let i = 0; i < 49; i++) ins.run(`fresh-${i}`, freshTs, "all-parked-owners-deferred", null);
+        for (let i = 0; i < 49; i++) ins.run(`fresh-${String(i)}`, freshTs, "all-parked-owners-deferred", null);
         ins.run("fresh-corrupt", freshTs, "all-parked-owners-deferred", "{corrupt-fresh");
         // 600 stale corrupt skipped rows at 3d (past 24h quiet-skip cutoff, not past 14d general cutoff).
-        for (let i = 0; i < 600; i++) ins.run(`qs-corrupt-${i}`, age3dTs, "all-parked-owners-deferred", "{corrupt");
+        for (let i = 0; i < 600; i++) ins.run(`qs-corrupt-${String(i)}`, age3dTs, "all-parked-owners-deferred", "{corrupt");
         // 1 audited skipped row at 3d (must NOT be counted as unreadable).
         ins.run("qs-audited", age3dTs, "rsi_budget_brake", null);
         // 2 older ordinary skipped rows at 5d (behind all 600 corrupt rows, eligible for quiet-skip lane).
         ins.run("qs-ordinary-1", age5dTs, "all-parked-owners-deferred", null);
         ins.run("qs-ordinary-2", age5dTs, "all-parked-owners-deferred", null);
         // 3 stale corrupt rows at 20d (past both general 14d and quiet-skip 24h cutoffs).
-        for (let i = 0; i < 3; i++) ins.run(`gen-corrupt-${i}`, age20dTs, "all-parked-owners-deferred", "{corrupt");
+        for (let i = 0; i < 3; i++) ins.run(`gen-corrupt-${String(i)}`, age20dTs, "all-parked-owners-deferred", "{corrupt");
       })();
 
       let currentBatchScanned = 0;

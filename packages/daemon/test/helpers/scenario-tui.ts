@@ -131,7 +131,7 @@ export async function provisionTui(opts: ProvisionTuiOptions): Promise<Provision
       await stop();
       throw new TuiProvisioningError(
         "readiness_timeout",
-        `the control socket at ${socketPath} did not answer \`state\` within ${readinessTimeoutMs}ms (process still running)`,
+        `the control socket at ${socketPath} did not answer \`state\` within ${String(readinessTimeoutMs)}ms (process still running)`,
       );
     }
     await sleep(probeIntervalMs);

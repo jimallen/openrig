@@ -340,7 +340,7 @@ describe("the tmux broker's output file is private (workspaces-rxn)", () => {
     const spy = vi.spyOn(Date, "now").mockReturnValue(fixed);
     const victimDir = fs.mkdtempSync(nodePath.join(privateTmp, "rxn-victim-"));
     const victim = nodePath.join(victimDir, "victim.txt");
-    const planted = nodePath.join(privateTmp, `openrig-term-dev@rig-${fixed}.log`);
+    const planted = nodePath.join(privateTmp, `openrig-term-dev@rig-${String(fixed)}.log`);
     let broker: TerminalSessionBroker | null = null;
     try {
       expect(os.tmpdir()).toBe(privateTmp);  // the planted name below is where the old code would have written
@@ -769,7 +769,7 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
     // Model REAL tmux: `capture-pane -p -S -N` returns a buffer that ENDS at the live
     // bottom and contains ~N lines of history ABOVE the visible screen PLUS the screen
     // (so ~N + rows lines). L1..L200 with L200 = the live bottom row.
-    const BUF = Array.from({ length: 200 }, (_, i) => `L${i + 1}`);
+    const BUF = Array.from({ length: 200 }, (_, i) => `L${String(i + 1)}`);
     const ROWS = 3;
     const capturePaneContent = vi.fn((_n: string, n: number) => {
       const count = Math.min(BUF.length, n + ROWS); // -S -N => ~N + rows lines, bottom-anchored

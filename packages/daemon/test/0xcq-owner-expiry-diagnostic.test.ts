@@ -27,7 +27,7 @@ async function daemon(): Promise<{ base: string; requests: number[] }> {
   const server = http.createServer((_req, res) => { requests.push(Date.now()); res.end("ok"); });
   servers.push(server);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-  return { base: `http://127.0.0.1:${portOf(server)}`, requests };
+  return { base: `http://127.0.0.1:${String(portOf(server))}`, requests };
 }
 
 type Listeners = (peer: { address: string; port: number }, timeoutMs?: number) => ListenerObservation;

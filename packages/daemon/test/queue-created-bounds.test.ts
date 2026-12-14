@@ -30,7 +30,7 @@ describe("bounded queue creation-time reads", () => {
     const insert = db.prepare("INSERT INTO queue_items (qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES (?,?,?,'sender@rig','human@kernel',?,'test')");
     for (let i = 0; i < 20; i++) {
       let stamp = scenario === "same-day" ? `2026-01-01T${String(i).padStart(2, "0")}:00:00.000Z` : new Date(Date.UTC(2026, 0, 1 + i)).toISOString();
-      if (scenario === "damaged" && i >= 16) stamp = `zz-damaged-${i}`;
+      if (scenario === "damaged" && i >= 16) stamp = `zz-damaged-${String(i)}`;
       if (scenario === "sign-led" && i === 2) stamp = "+010000-01-01T00:00:00.000Z";
       if (scenario === "same-day" && i === 19) stamp = "2026-01-01 23:00:00";
       insert.run(`q-${String(i).padStart(2,"0")}`,stamp,stamp,i % 3 === 0 ? "done" : "pending");
@@ -66,9 +66,9 @@ describe("bounded queue creation-time reads", () => {
     insert.run("active", "2020-01-01T00:00:00.000Z", "2020-01-01T00:00:00.000Z", "pending");
     for (let i=0; i<12; i++) {
       let stamp = new Date(Date.UTC(2026,0,1+i)).toISOString();
-      if (scenario === "damaged" && i>=8) stamp = `zz-damaged-${i}`;
+      if (scenario === "damaged" && i>=8) stamp = `zz-damaged-${String(i)}`;
       if (scenario === "sign-led" && i===1) stamp = "+010000-01-01T00:00:00.000Z";
-      insert.run(`done-${i}`,stamp,stamp,"done");
+      insert.run(`done-${String(i)}`,stamp,stamp,"done");
     }
     const expected = db.prepare("SELECT qitem_id FROM queue_items WHERE destination_session=? OR source_session=? ORDER BY CASE WHEN state IN ('pending','in-progress','blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST,qitem_id DESC LIMIT 5").all("human@kernel","human@kernel") as {qitem_id:string}[];
     expect(repo.list({asSession:"human@kernel",limit:5}).map(row=>row.qitemId)).toEqual(expected.map(row=>row.qitem_id));

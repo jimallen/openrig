@@ -269,7 +269,7 @@ describe("the sweep of rows the core may still deliver", () => {
     function pile(n: number): string {
       const insert = h.db.prepare(`INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, ts_dispatched, delivery_state, delivery_path, ack_evidence, ack_detail, urgency)
         VALUES (?, 'planner@rig', 'reviewer@rig', 'x', ?, 'indeterminate', 'hc', 'waiting_on_person', ?, 'routine')`);
-      for (let i = 0; i < n; i++) insert.run(`old-${String(i).padStart(3, "0")}`, `2031-01-01 00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}`, JSON.stringify({ ...PENDING, seat: `seat-${i}@rig` }));
+      for (let i = 0; i < n; i++) insert.run(`old-${String(i).padStart(3, "0")}`, `2031-01-01 00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}`, JSON.stringify({ ...PENDING, seat: `seat-${String(i)}@rig` }));
       insert.run("newer", "2031-06-01 00:00:00", JSON.stringify({ ...PENDING, seat: "newer@rig" }));
       return "newer";
     }

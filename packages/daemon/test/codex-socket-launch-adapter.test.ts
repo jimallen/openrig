@@ -373,7 +373,7 @@ describe("paste: today's command, byte for byte", () => {
         resolveGitAddDirs: gitDirs([]), codexSocket: { enabled: () => true, files } });
       await adapter.launchHarness(binding(g.cwd), { name: mintSessionName(SEAT), resumeToken: "old" });
       const sent = sentOf();
-      expect(sent.includes("--remote"), `socket path of ${107 + extraBytes} bytes`).toBe(socketExpected);
+      expect(sent.includes("--remote"), `socket path of ${String(107 + extraBytes)} bytes`).toBe(socketExpected);
       expect(warn.mock.calls.some(([m]) => String(m).includes("socket_path_too_long"))).toBe(!socketExpected);
       warn.mockRestore();
     }

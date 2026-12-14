@@ -34,9 +34,9 @@ beforeEach(() => {
 function rigOf(name: string, seats: { status: string | null; startup?: StartupStatus }[]) {
   const rig = repo.createRig(name);
   seats.forEach(({ status, startup }, i) => {
-    const node = repo.addNode(rig.id, mintLogicalId(`dev.w${i}`), { runtime: "codex" });
+    const node = repo.addNode(rig.id, mintLogicalId(`dev.w${String(i)}`), { runtime: "codex" });
     if (status === null) return;
-    const session = sessions.registerSession(node.id, mintSessionName(`dev-w${i}@${name}`));
+    const session = sessions.registerSession(node.id, mintSessionName(`dev-w${String(i)}@${name}`));
     forceSessionStatus(sessions, session.id, status);
     if (startup) forceStartupStatus(sessions, session.id, startup);
   });

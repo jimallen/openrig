@@ -55,7 +55,7 @@ describe("stub-runner mid_turn_death (real-spawn death)", () => {
     const exitCode = await new Promise<number | null>((resolvePromise) => {
       child = execFile("node", ["--import", "tsx", RUNNER,
         "--session-name", SEAT, "--cwd", workDir, "--launch-id", "death-1", "--posture", "floor"],
-        { env: { ...process.env, OPENRIG_HOME: home, OPENRIG_URL: `http://127.0.0.1:${port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" } });
+        { env: { ...process.env, OPENRIG_HOME: home, OPENRIG_URL: `http://127.0.0.1:${String(port)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" } });
       child.on("exit", (code) => resolvePromise(code));
     });
 

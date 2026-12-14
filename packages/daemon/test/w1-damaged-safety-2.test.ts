@@ -135,7 +135,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
     db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = 'failed:tmux session not found' WHERE qitem_id = ?")
       .run(new Date(Date.now() - 120 * 60_000).toISOString(), baton.qitemId);
     for (let attempt = 1; attempt <= 3; attempt++) {
-      sqliteQueuePorts(db).transitions.append({ qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${attempt}/3 outcome=failed:fixture` });
+      sqliteQueuePorts(db).transitions.append({ qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(attempt)}/3 outcome=failed:fixture` });
     }
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note LIKE 'wake-attempt:%'")
       .run(new Date(Date.now() - 30 * 60_000).toISOString(), baton.qitemId);
@@ -321,8 +321,8 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   afterEach(() => db.close());
 
   async function goodIntent(n: number): Promise<string> {
-    const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: `x${n}` });
-    const handed = (await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: `reviewer-${n}@rig`, body: `y${n}` })).created;
+    const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: `x${String(n)}` });
+    const handed = (await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: `reviewer-${String(n)}@rig`, body: `y${String(n)}` })).created;
     return `wake-intent-${handed.qitemId}`;
   }
 
@@ -359,7 +359,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   });
 
   it("a transport that cannot deliver still stops the drain (damaged intents do not turn 'nothing progressed' into a loop)", async () => {
-    for (let n = 0; n < 3; n++) outbox.record({ messageClass: "content", outboxId: `wake-intent-bad-${n}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
+    for (let n = 0; n < 3; n++) outbox.record({ messageClass: "content", outboxId: `wake-intent-bad-${String(n)}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id LIKE 'wake-intent-bad-%'").run(NOT_JSON);
     await goodIntent(1);
     repo.attachTransport({ send() { return Promise.resolve({ ok: false, verified: false, error: "no tmux" }); } });
@@ -467,7 +467,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       const evidence = { tmux: true, fgProcess: "claude", resumeTokenUsed: true, paneState: "usable" };
       it.each([
         ["the payload overwritten with text that is not JSON", () => NOT_JSON],
-        ["a payload cut right after the attempt id's digits", (_r: string, _n: string, a: number) => `{"type":"restore.outcome_reconciled","attemptId":${a}`],
+        ["a payload cut right after the attempt id's digits", (_r: string, _n: string, a: number) => `{"type":"restore.outcome_reconciled","attemptId":${String(a)}`],
         ["a payload cut inside the evidence", (r: string, n: string, a: number) => {
           const whole = JSON.stringify({ type: "restore.outcome_reconciled", rigId: r, nodeId: n, attemptId: a, from: "failed", to: "operator_recovered", evidence });
           return whole.slice(0, whole.indexOf('"evidence"') + 10);
@@ -478,7 +478,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
         const damagedSeq = Number(insertEvent(db, rigId, nodeId, damaged(rigId, nodeId, attemptId)).lastInsertRowid);
         const result = await orchestrator.reconcileNodeRuntimeTruth(rigId, nodeId);
         expect(result).toMatchObject({ ok: false, code: "prior_reconciliation_unreadable" });
-        expect(result.ok ? "" : result.detail).toContain(`events row ${damagedSeq}`);
+        expect(result.ok ? "" : result.detail).toContain(`events row ${String(damagedSeq)}`);
         expect((db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n, "nothing was appended").toBe(eventsBefore + 1);
         db.close();
       });

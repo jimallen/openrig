@@ -194,7 +194,7 @@ describe("GET /api/scope/audit", () => {
       const missionName = `notes-${name}`;
       const missionDir = path.join(missionsRoot, missionName);
       fs.mkdirSync(missionDir, { recursive: true });
-      fs.writeFileSync(path.join(missionDir, "SPEC.md"), `---\nid: OPR.8.9.${name.length}\nintent: notes\n---\n# notes\n`, "utf8");
+      fs.writeFileSync(path.join(missionDir, "SPEC.md"), `---\nid: OPR.8.9.${String(name.length)}\nintent: notes\n---\n# notes\n`, "utf8");
       fs.writeFileSync(path.join(missionDir, "PROGRESS.md"), "# Progress\n", "utf8");
       for (const file of files) fs.writeFileSync(path.join(missionDir, file), file, "utf8");
 
@@ -374,7 +374,7 @@ describe("GET /api/scope/audit", () => {
       fs.mkdirSync(sliceDir, { recursive: true });
       fs.writeFileSync(
         path.join(sliceDir, "SPEC.md"),
-        validSliceReadme(`---\nid: OPR.9.8.7.${i + 1}\nstatus: ${status}\ndepends_on: []\n---`, name),
+        validSliceReadme(`---\nid: OPR.9.8.7.${String(i + 1)}\nstatus: ${status}\ndepends_on: []\n---`, name),
         "utf8",
       );
       fs.writeFileSync(path.join(sliceDir, "PROGRESS.md"), "# Progress\n", "utf8");
@@ -541,7 +541,7 @@ describe("qitem-43d69e17 — audit route total queue-scan load contract", () => 
       fs.mkdirSync(sliceDir, { recursive: true });
       fs.writeFileSync(
         path.join(sliceDir, "README.md"),
-        validSliceReadme(`---\nid: OPR.99.0.9.${i + 1}\nstatus: active\n---`, name),
+        validSliceReadme(`---\nid: OPR.99.0.9.${String(i + 1)}\nstatus: active\n---`, name),
         "utf8",
       );
       fs.writeFileSync(path.join(sliceDir, "PROGRESS.md"), "# Progress\n", "utf8");
