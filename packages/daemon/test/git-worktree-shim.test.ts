@@ -667,6 +667,7 @@ describe("git-worktree-shim", () => {
         const r = run([...unknown, outside]);
         expect(r.argv, "git did not run").toEqual([]);
         const word = unknown.find(w => w.startsWith("-") && !["--lock"].includes(w));
+        if (word === undefined) throw new Error("fixture has no unknown option");
         expect(r.stderr).toBe(`${REFUSED_OPTION}${word}: spell the option in full\n`);
         expect(r.status).toBe(128);
       });
@@ -1071,7 +1072,10 @@ describe("git-worktree-shim", () => {
         const { outside, run } = await setup();
         const r = run([...globals, "worktree", "add", outside]);
         expect(r.argv, "git did not run").toEqual([]);
-        expect(r.stderr).toBe(`openrig git shim: refusing worktree add with option ${(globals[0] ?? "").split("=")[0]}: it moves the repository; run worktree add without it\n`);
+        const [firstGlobal] = globals;
+        if (firstGlobal === undefined) throw new Error("fixture has no global option");
+        const option = firstGlobal.split("=").slice(0, 1).join("");
+        expect(r.stderr).toBe(`openrig git shim: refusing worktree add with option ${option}: it moves the repository; run worktree add without it\n`);
         expect(r.status).toBe(128);
       });
     }
@@ -1110,7 +1114,9 @@ describe("git-worktree-shim", () => {
 
     // Options after which git prints and exits: no subcommand runs, nothing to check, nothing to say.
     for (const terminal of [["-v"], ["--version"], ["-h"], ["--help"], ["--exec-path"], ["--html-path"], ["--man-path"], ["--info-path"], ["--list-cmds=main"]]) {
-      it(`'${terminal[0]}' then 'worktree add <outside>': unchanged and silent`, async () => {
+      const [terminalOption] = terminal;
+      if (terminalOption === undefined) throw new Error("fixture has no terminal option");
+      it(`'${terminalOption}' then 'worktree add <outside>': unchanged and silent`, async () => {
         const { outside, run } = await setup();
         const r = run([...terminal, "worktree", "add", outside]);
         expect(r.argv).toEqual([...terminal, "worktree", "add", outside]);
@@ -1309,9 +1315,13 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
       const lines = (await fs.readFile(path.join(admin, "openrig-owner"), "utf8")).split("\n");
       expect(lines.length, gitDir).toBe(4);
       expect(lines.slice(0, 2), gitDir).toEqual(["session=build-arch@openrig", "node=node-7f3a"]);
-      const stamp = STAMP.exec(lines[2]!);
-      expect(stamp, `${gitDir}: ${lines[2]}`).not.toBeNull();
-      const t = Date.parse(stamp![1]!);
+      const [, , stampLine] = lines;
+      if (stampLine === undefined) throw new Error("owner marker has no timestamp line");
+      const stamp = STAMP.exec(stampLine);
+      expect(stamp, `${gitDir}: ${stampLine}`).not.toBeNull();
+      const timestamp = stamp?.[1];
+      if (timestamp === undefined) throw new Error("owner marker timestamp did not match");
+      const t = Date.parse(timestamp);
       expect(t, gitDir).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
       expect(t, gitDir).toBeLessThanOrEqual(after);
       expect(lines[3], gitDir).toBe("");

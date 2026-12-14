@@ -194,7 +194,9 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const alert = alerts()[0]!;
     for (const id of episodeRows) expect(JSON.stringify(posts)).toContain(id);
     expect(acceptedAtSink).toHaveLength(1);
-    expect(notes(alert.qitemId).join("\n")).toContain(`decision_id=${acceptedAtSink[0]}`);
+    const [decisionId] = acceptedAtSink;
+    if (decisionId === undefined) throw new Error("missing accepted decision ID");
+    expect(notes(alert.qitemId).join("\n")).toContain(`decision_id=${decisionId}`);
     for (let i = 0; i < 3; i++) await tick(port); // all state is re-read from the DB
     expect(posts).toHaveLength(1);
     expect(notes(alert.qitemId).filter(n => n.startsWith("ladder-exhausted:"))).toHaveLength(1);

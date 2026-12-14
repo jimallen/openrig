@@ -308,6 +308,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     const tags = String(item["tags"]);
     expect(tags).toContain("exception:human_gate_trip");
     expect(tags).toContain("step:review");
+    if (r.nextQitemId === undefined || r.nextQitemId === null) throw new Error("next queue item missing");
     expect(tags).toContain(`occurrence:${r.nextQitemId}`);
     expect(tags).toContain(`instance:${inst.instance.instanceId}`);
     // attention via the park leg (blocked_on human@host)

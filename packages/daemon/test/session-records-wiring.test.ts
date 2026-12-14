@@ -327,9 +327,11 @@ describe("every production construction of an ownership reader hands it the sess
     }
     const builds = constructionsOf(name);
     expect(builds.map((s) => s.rel)).toEqual(["adapters/sqlite-lifecycle-b-composition.ts"]);
-    const buildOptions = optionsOf(builds[0]!);
-    expect(buildOptions, `${builds[0]!.rel}:${builds[0]!.line} new ${name}(...) takes an options object`).not.toBeNull();
-    expect(propertyValue(buildOptions!, "sessionRecords")?.getText(builds[0]!.source)).toBe("deps.sessionRecords");
+    const [build] = builds;
+    if (build === undefined) throw new Error(`missing ${name} construction`);
+    const buildOptions = optionsOf(build);
+    expect(buildOptions, `${build.rel}:${String(build.line)} new ${name}(...) takes an options object`).not.toBeNull();
+    expect(propertyValue(buildOptions!, "sessionRecords")?.getText(build.source)).toBe("deps.sessionRecords");
     const service = files.find((f) => f.rel === serviceFile)!.source.getFullText();
     expect(service).toContain("this.sessionRecords = deps.sessionRecords");
   });

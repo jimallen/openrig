@@ -73,7 +73,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
   let db: Database.Database;
   let app: Hono;
   let outbox: OutboxHandler;
-  const logOf = (seat: string) => join(core.root, "w", `${seat.split("@")[0]}.log`);
+  const logOf = (seat: string) => join(core.root, "w", `${seat.split("@").slice(0, 1).join("")}.log`);
   const typed = (seat: string) => readFileSync(logOf(seat), "utf8").split("\n").filter(Boolean).map((hex) => Buffer.from(hex, "hex").toString("latin1")).join("");
 
   beforeAll(async () => {
@@ -93,7 +93,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     for (const seat of SEATS) {
       writeFileSync(logOf(seat), "");
       await core.client.call("terminal.run", { argv: ["python3", "-I", stub, logOf(seat)], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true });
-      const node = rigRepo.addNode(rig.id, mintLogicalId(seat.split("@")[0]!), { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(seat.split("@").slice(0, 1).join("")), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(seat));
       forceSessionStatus(sessionRegistry, session.id, "running");
       seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: seat });

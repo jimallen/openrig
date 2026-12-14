@@ -136,7 +136,7 @@ export function listenerPids(port: number): number[] {
   } catch (error) {
     const e = error as { status?: number; code?: string };
     if (e.status === 1) return []; // lsof's own "nothing found"
-    throw new Error(`cannot discover the listener on port ${String(port)}: ${e.code ?? `lsof exit ${e.status}`}`, { cause: error });
+    throw new Error(`cannot discover the listener on port ${String(port)}: ${e.code ?? `lsof exit ${e.status?.toString() ?? "undefined"}`}`, { cause: error });
   }
 }
 
@@ -399,7 +399,7 @@ export function reapWhenOwnerDies(targets: OrphanReaperTargets): { disarm: () =>
   });
   const pid = Number(launched.stdout?.trim());
   if (launched.status !== 0 || !Number.isInteger(pid) || pid <= 0) {
-    throw new Error(`could not start the orphan reaper (launcher exit ${launched.status}${launched.error ? `, ${launched.error.message}` : ""})`);
+    throw new Error(`could not start the orphan reaper (launcher exit ${launched.status === null ? "null" : String(launched.status)}${launched.error ? `, ${launched.error.message}` : ""})`);
   }
   return {
     pid,
@@ -443,7 +443,9 @@ function pidsWithEnvDarwin(entry: string): number[] {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);
     if (!m) continue;
     const pid = Number(m[1]);
-    if (pid === process.pid || !` ${m[2]} `.includes(` ${entry} `)) continue;
+    const command = m[2];
+    if (command === undefined) throw new Error("process listing did not capture its command");
+    if (pid === process.pid || !` ${command} `.includes(` ${entry} `)) continue;
     if (` ${argv.get(pid) ?? ""} `.includes(` ${entry} `)) continue; // the entry is in its arguments, not its environment
     seeds.add(pid);
   }
@@ -581,7 +583,10 @@ function pidAnswer(r: TmuxCallResult, commandTimeoutMs: number): PidAnswer {
   const out = r.stdout.trim();
   if (!r.timedOut && r.code === 0 && /^\d+$/.test(out)) return { pid: Number(out) };
   if (!r.timedOut && r.code !== 0 && NO_SERVER.test(r.stderr)) return { absent: true };
-  return { unknown: r.timedOut ? `no answer within ${String(commandTimeoutMs)} ms` : `exit ${r.code ?? r.signal}: ${(r.stderr || out).split("\n")[0]}` };
+  if (r.timedOut) return { unknown: `no answer within ${String(commandTimeoutMs)} ms` };
+  const exit = r.code === null ? r.signal ?? "null" : String(r.code);
+  const firstLine = (r.stderr || out).split("\n").slice(0, 1).join("");
+  return { unknown: `exit ${exit}: ${firstLine}` };
 }
 
 const pidLookupFailed = (socket: string, last: string) =>

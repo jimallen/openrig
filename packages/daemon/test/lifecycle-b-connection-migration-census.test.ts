@@ -25,7 +25,7 @@ describe("lifecycle B connection migration", () => {
           && ["sharesConnectionWith", "isConnectionSharedBy"].includes(node.expression.name.text)) {
         const symbol = checker.getSymbolAtLocation(node.expression.name);
         if (symbol?.declarations?.some((declaration) => ["/domain/rig-records.ts", "/domain/rig-repository.ts"].some((suffix) => declaration.getSourceFile().fileName.endsWith(suffix)))) {
-          calls.push(`${path}:${source!.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`);
+          calls.push(`${path}:${String(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1)}`);
         }
       }
       ts.forEachChild(node, visit);

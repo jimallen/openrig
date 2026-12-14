@@ -1,6 +1,5 @@
 import http from "node:http";
 import { once } from "node:events";
-import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { NtfyNotificationAdapter } from "../src/adapters/notification-adapter-ntfy.js";
 
@@ -19,7 +18,9 @@ describe("ntfy native transport", () => {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     try {
-      const adapter = new NtfyNotificationAdapter({ topicUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/owned-topic` });
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("expected a TCP listener");
+      const adapter = new NtfyNotificationAdapter({ topicUrl: `http://127.0.0.1:${String(address.port)}/owned-topic` });
       const result = await adapter.send({ title: "a".repeat(500), body: "offline fixture" });
       expect(received, result.error).toHaveLength(1);
       expect(result).toMatchObject({ ok: true });

@@ -3,7 +3,6 @@
 // every other remote command keeps today's behaviour (the default cases below, beside remote-daemon-http.test.ts
 // unchanged).
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodeRemoteDaemonClient, remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
 import type { HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
@@ -13,7 +12,9 @@ async function serve(handler: http.RequestListener): Promise<HttpHostEntry> {
   const server = http.createServer(handler);
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
-  return { id: "h", transport: "http", url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("expected a TCP listener");
+  return { id: "h", transport: "http", url: `http://127.0.0.1:${String(address.port)}` };
 }
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => { s.closeAllConnections(); s.close(() => resolve()); })));

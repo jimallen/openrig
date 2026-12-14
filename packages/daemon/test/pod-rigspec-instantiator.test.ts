@@ -454,6 +454,7 @@ profiles:
       expect(reconciler).toHaveBeenCalledOnce();
       expect((reconciler.mock.results[0]?.value as { ok?: boolean } | undefined)?.ok).toBe(true);
       const owner = reconciler.mock.calls[0]![0].topologyOwner;
+      if (owner === undefined) throw new Error("reconciliation owner missing");
       expect(JSON.stringify(result)).toContain(`${owner}: skill_bundle_precedence`);
       expect(JSON.stringify(result)).toContain("the managed catalog was not changed");
       const selected = reconciler.mock.calls[0]![0].loadout.entries.find(e => e.id === "shared")!;
@@ -502,6 +503,7 @@ profiles:
       }
       expect(fs.readFileSync(nodePath.join(skills, "delegating-work/SKILL.md"), "utf8")).toBe(skill("delegating-work", "The project's own"));
       const owner = reconciler.mock.calls[0]![0].topologyOwner;
+      if (owner === undefined) throw new Error("reconciliation owner missing");
       expect(JSON.stringify(result)).toContain(`${owner}: plugin_skill_kept: delegating-work`);
     } finally { db?.close(); fs.rmSync(root, { recursive: true, force: true }); }
   });

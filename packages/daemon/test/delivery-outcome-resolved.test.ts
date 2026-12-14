@@ -39,7 +39,11 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   });
   const age = () => db.prepare("UPDATE queue_transitions SET ts = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')").run();
-  const latestKey = (id: QitemId) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(id)!.transitionId}`;
+  const latestKey = (id: QitemId) => {
+    const notification = repo.transitionLog.latestOwnerNotificationForQitem(id);
+    if (notification === null) throw new Error("missing owner notification");
+    return `${id}:${String(notification.transitionId)}`;
+  };
   async function askHuman() {
     const item = await repo.create({ sourceSession: "lead@rig", destinationSession: "human-founder@external", body: "decide?",
       summary: "decision", evidenceRef: "packages/daemon/test/delivery-outcome-resolved.test.ts", priority: "routine", humanIntent: "decision" });

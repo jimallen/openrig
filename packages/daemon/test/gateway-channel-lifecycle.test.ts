@@ -45,7 +45,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
       VALUES (?, '2026-01-01', '2026-01-01', 'author@rig', 'alex@external', 'pending', 'fixture backlog')`).run(id);
     const result = db.prepare(`INSERT INTO queue_transitions(qitem_id,ts,state,actor_session,owner_notification_level,owner_notification_kind)
       VALUES (?, '2026-01-01', 'pending', 'author@rig', 'ALERT', 'human-required')`).run(id);
-    return `${id}:${result.lastInsertRowid}`;
+    return `${id}:${String(result.lastInsertRowid)}`;
   };
   const seen = () => [...new SeenStore(join(home, "state", "slack-outbound-seen.jsonl"), nodeStateFs).load()];
   const app = new Hono();

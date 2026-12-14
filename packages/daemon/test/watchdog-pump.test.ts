@@ -186,6 +186,7 @@ describe("a condition's receipt", () => {
     const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo: repo, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(f.db, { jobsRepo: repo, historyLog, eventBus }), pumpCarries: () => true,
       deliver: (_request, source) => {
+        if (source.occurrenceId === undefined) throw new Error("missing watchdog occurrence ID");
         const id = `guard-watchdog-${source.occurrenceId}`;
         ids.push(id);
         f.accept(id, job.jobId);

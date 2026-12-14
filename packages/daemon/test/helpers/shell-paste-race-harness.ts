@@ -156,7 +156,7 @@ export function createShellPasteRaceHarness(tag: string) {
     const table: string[] = [];
     for (const offset of offsets) {
       const outcome = await race(offset, shape, shell, repaint);
-      table.push(`${shape}/${shell.split("/").pop()}${repaint ? "/repaint" : ""} kill+${String(offset)}ms: send ${outcome.sent}, canary ${String(outcome.canary)}, agent read ${String(outcome.reads)}x`);
+      table.push(`${shape}/${shell.split("/").slice(-1).join("")}${repaint ? "/repaint" : ""} kill+${String(offset)}ms: send ${outcome.sent}, canary ${String(outcome.canary)}, agent read ${String(outcome.reads)}x`);
       if (outcome.canary) hits.push(offset);
     }
     console.log(table.join("\n"));

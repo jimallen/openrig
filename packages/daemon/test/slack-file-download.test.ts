@@ -1,7 +1,6 @@
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { describe, it, expect } from "vitest";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { downloadPrivateFile } from "../src/domain/gateway/slack/slack-api.js";
 
 describe("Slack private-file download host gate", () => {
@@ -64,7 +63,9 @@ describe("Slack private-file download size bound", () => {
       });
     });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
-    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("expected a TCP listener");
+    const base = `http://127.0.0.1:${String(address.port)}`;
     // Slack-shaped URL for the host gate; the injected transport is the seam
     // that forwards to the local fixture server, keeping the real streaming
     // boundary under test.

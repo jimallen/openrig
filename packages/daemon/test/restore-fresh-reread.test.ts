@@ -986,7 +986,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     expect(node.status).toBe("failed");
     expect(node.error).toMatch(new RegExp(`^Fresh start refused: Snapshot ${foreign} belongs to another rig, not this seat's\\. `));
     // The newest copy that can be used is the one this restore's own pre-restore capture just took.
-    expect(outcome.ok && node.error).toContain(`--startup-from snapshot:${outcome.ok ? outcome.result.preRestoreSnapshotId : "?"}.`);
+    expect(outcome.ok && node.error).toContain(`--startup-from snapshot:${outcome.ok ? outcome.result.preRestoreSnapshotId ?? "null" : "?"}.`);
     expect(releaseOf(delivered.flat())).toEqual([]);
   });
 

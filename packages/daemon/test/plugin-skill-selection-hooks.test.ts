@@ -61,7 +61,9 @@ function hookReadSkillFiles(): string[] {
   const found: Set<string> = new Set();
   for (const source of sources) {
     for (const match of fs.readFileSync(nodePath.join(PLUGIN_ROOT, source), "utf8").matchAll(/skills\/([a-z0-9-]+)\/([A-Za-z0-9._/-]+\.[a-z]+)/g)) {
-      found.add(`skills/${match[1]}/${match[2]}`);
+      const [, skill, file] = match;
+      if (skill === undefined || file === undefined) throw new Error("skill path pattern did not capture its components");
+      found.add(`skills/${skill}/${file}`);
     }
   }
   return [...found].sort();

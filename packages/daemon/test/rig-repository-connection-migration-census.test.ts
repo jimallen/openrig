@@ -44,7 +44,7 @@ describe("rig repository connection migration", () => {
           && CONNECTION_METHODS.has(node.expression.name.text)) {
         const symbol = checker.getSymbolAtLocation(node.expression.name);
         if (symbol?.declarations?.some((declaration) => declaration.getSourceFile().fileName.endsWith("/domain/rig-repository.ts"))) {
-          calls.push(`${node.expression.name.text}:${source!.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`);
+          calls.push(`${node.expression.name.text}:${String(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1)}`);
         }
       }
       ts.forEachChild(node, visit);

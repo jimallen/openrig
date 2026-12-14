@@ -72,7 +72,7 @@ describe("createNodeCodexAppServer", () => {
     const answer = await createNodeCodexAppServer().converse<string>(request(), {
       start: (send) => { send({ id: 1, method: "initialize", params: {} }); },
       onResponse: () => undefined,
-      onEnd: (end) => (end.kind === "exited" ? `exited:${end.code}` : `ended:${end.kind}`),
+      onEnd: (end) => (end.kind === "exited" ? `exited:${end.code === null ? "null" : String(end.code)}` : `ended:${end.kind}`),
     });
     expect(answer).toBe("exited:3");
     expect(fs.readFileSync(path.join(scratch, "got"), "utf8").trim()).toBe('{"id":1,"method":"initialize","params":{}}');

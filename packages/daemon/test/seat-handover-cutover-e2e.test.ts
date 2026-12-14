@@ -112,6 +112,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         // the class-closing pin: a session-local automation cannot fire once its process is gone.
         const retireePid = before.pid;
         expect(retireePid, "hc reports the retiree's pid").toBeGreaterThan(1);
+        if (retireePid === undefined || retireePid === null) throw new Error("retiree pid missing");
 
         const result = await service.handover({ seatRef: SEAT, reason: "context ~85%", source: "fresh", operator: "orch@seat" });
         await sleep(500);
@@ -146,9 +147,9 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         // ghost-wake source) died with it. A regression that let the retiree survive the
         // cutover (or respawned WITHOUT terminating it first) flips this red.
         let retireeAlive = true;
-        try { execFileSync("sh", ["-c", `kill -0 ${retireePid}`], { stdio: "ignore" }); }
+        try { execFileSync("sh", ["-c", `kill -0 ${String(retireePid)}`], { stdio: "ignore" }); }
         catch { retireeAlive = false; }
-        expect(retireeAlive, `${graceful ? "graceful" : "forced"} retiree process (pid ${retireePid}) DEAD post-handover — session-local automations die with it`).toBe(false);
+        expect(retireeAlive, `${graceful ? "graceful" : "forced"} retiree process (pid ${String(retireePid)}) DEAD post-handover — session-local automations die with it`).toBe(false);
         db.close();
       }
     },

@@ -6,7 +6,6 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CRASH_PRELOAD, NONCE, RELAY, SEAT, firstStdout, hookEnv, installedRelay, marker, sessionStart, stubSeat, submit, type StubSeat } from "./helpers/stub-claude-hook.js";
@@ -25,7 +24,7 @@ const seenFiles = (s: StubSeat) => (existsSync(seenDir(s)) ? readdirSync(seenDir
 const sha = (id: string, nonce = NONCE) => createHash("sha256").update(`${id}:${nonce}`).digest("hex");
 
 function ackServer(handler: (body: string, reply: (json: string) => void) => void): Promise<{ url: string; acks: string[] }> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const acks: string[] = [];
     const server: Server = createServer((req, res) => {
       let body = "";
@@ -37,7 +36,9 @@ function ackServer(handler: (body: string, reply: (json: string) => void) => voi
     });
     server.listen(0, "127.0.0.1", () => {
       cleanups.push(() => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }));
-      resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, acks });
+      const address = server.address();
+      if (!address || typeof address === "string") { reject(new Error("expected a TCP listener")); return; }
+      resolve({ url: `http://127.0.0.1:${String(address.port)}`, acks });
     });
   });
 }

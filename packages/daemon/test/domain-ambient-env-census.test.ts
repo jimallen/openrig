@@ -192,7 +192,9 @@ const reads = (file: string) => countProcessEnvReads(readFileSync(file, "utf8"),
 
 it("normal daemon tests resolve the Codex default under a fixture home (real-Codex opt-in is the stated exception)", () => {
   if (process.env["OPENRIG_E2E_REAL_CODEX"] === "1") return;
-  expect(os.homedir()).toBe(`${process.env["OPENRIG_HOME"]}-user-home`);
+  const openrigHome = process.env["OPENRIG_HOME"];
+  if (openrigHome === undefined) throw new Error("fixture OPENRIG_HOME is missing");
+  expect(os.homedir()).toBe(`${openrigHome}-user-home`);
   expect(process.env["CODEX_HOME"]).toBeUndefined();
 });
 

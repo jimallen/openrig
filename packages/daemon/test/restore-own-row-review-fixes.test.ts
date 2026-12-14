@@ -81,10 +81,12 @@ describe("F1: a listed seat restore would refuse is never told a route that is r
     expect(listed.status).toBe("red");
     const named = new RegExp(`rig up 'team' --existing --fresh 'dev.impl' --startup-from snapshot:([0-9A-Z]+)`).exec(listed.remediation);
     expect(named, listed.remediation).toBeTruthy();
+    const snapshot = named?.[1];
+    if (snapshot === undefined) throw new Error("remediation did not name a snapshot");
     // Leaving it out is offered here: the unlisted restore would not refuse this seat.
     expect(listed.remediation).toContain(`leave ${SEAT} out of --fresh`);
-    expect([s0, s1]).toContain(named![1]);
-    const out = await h.restore.restore(s1, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }), freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: `snapshot:${named![1]}` });
+    expect([s0, s1]).toContain(snapshot);
+    const out = await h.restore.restore(s1, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }), freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: `snapshot:${snapshot}` });
     expect(out.ok && out.result.nodes.find((n) => n.logicalId === SEAT)!.status).toBe("fresh-primed");
   });
 });

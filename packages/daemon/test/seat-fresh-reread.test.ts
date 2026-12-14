@@ -280,7 +280,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     // Delivery itself is pinned in reread-skill-reconcile.test.ts.
     expect(seat.firstLaunchPlan?.entries.some((e) => e.category === "skill")).toBe(true);
     expect(projected.at(-1)?.entries.some((e) => e.category === "skill")).toBe(false);
-    expect(reconciler.mock.calls.map(([call]) => `${String(call.apply)}:${call.cwd}:${call.topologyOwner}`)).toEqual([
+    expect(reconciler.mock.calls.map(([call]) => `${String(call.apply)}:${call.cwd}:${call.topologyOwner ?? "undefined"}`)).toEqual([
       `true:${workdir}:dev-impl@team`, `false:${workdir}:dev-impl@team`, `true:${workdir}:dev-impl@team`,
     ]);
   });
@@ -586,7 +586,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(releaseOf(delivered.flat())).toEqual(["CULTURE.md:B", "guidance/role.md:B"]);
       // The surge seat's own identity: its session name, its folder, its skills owner (not dev-impl@team's).
       expect(projected.at(-1)?.cwd).toBe(surge.surgeDir);
-      const reconciles = reconciler.mock.calls.map(([call]) => `${String(call.apply)}:${call.cwd}:${call.topologyOwner}`);
+      const reconciles = reconciler.mock.calls.map(([call]) => `${String(call.apply)}:${call.cwd}:${call.topologyOwner ?? "undefined"}`);
       expect(reconciles).toContain(`true:${surge.surgeDir}:dev-impl2@team`);
       expect(reconciles.every((r) => r.endsWith(`:${surge.surgeDir}:dev-impl2@team`))).toBe(true);
       const identity = identityAction(surge.node.id);

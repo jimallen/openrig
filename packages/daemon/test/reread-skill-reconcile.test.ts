@@ -239,7 +239,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   /** The seat's projected skills as `id:body`, read from its cwd: what the next harness actually sees. */
   const onDisk = () => (fs.existsSync(skillsDir()) ? fs.readdirSync(skillsDir()) : [])
     .filter((id) => fs.existsSync(path.join(skillsDir(), id, "SKILL.md")))
-    .map((id) => `${id}:${fs.readFileSync(path.join(skillsDir(), id, "SKILL.md"), "utf-8").trim().split("\n").at(-1)}`)
+    .map((id) => `${id}:${fs.readFileSync(path.join(skillsDir(), id, "SKILL.md"), "utf-8").trim().split("\n").slice(-1).join("")}`)
     .sort();
   const manifest = () => {
     const last = reconciler.mock.results.at(-1);

@@ -214,7 +214,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
           const m = /READY (\d+)/.exec(out);
           if (m) { clearTimeout(to); resolve(Number(m[1])); }
         });
-        child!.on("exit", (code) => { clearTimeout(to); reject(new Error(`child exited ${code} before READY; stderr=${err}`)); });
+        child!.on("exit", (code) => { clearTimeout(to); reject(new Error(`child exited ${code === null ? "null" : String(code)} before READY; stderr=${err}`)); });
       });
       base = `http://127.0.0.1:${String(port)}`;
 

@@ -225,6 +225,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const { seat, pane, post } = await setup("shell_backed", { running: { networkOverride: true, daemonOptOut: true, addDirs: dirs } });
     const shellBefore = await panePid(pane);
     const [oldStub] = stubPids();
+    if (oldStub === undefined) throw new Error("original stub pid missing");
 
     const plan = await post("restart-plan");
     expect(plan.status, JSON.stringify(plan.body)).toBe(200);
@@ -241,7 +242,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     expect(result.body.newProcess.pid).not.toBe(oldStub);
     expect(await panePid(pane), "same terminal shell").toBe(shellBefore);
     const screen = (await host().capturePaneContent(pane, 300)) ?? "";
-    expect(screen, "the original's output stays in the terminal").toContain(`from pid ${oldStub}`);
+    expect(screen, "the original's output stays in the terminal").toContain(`from pid ${String(oldStub)}`);
     expect(screen).toContain(`stub conversation ${TOKEN} pid ${String(result.body.newProcess.pid)}`);
     expect((await terminalOf(seat)).address, "the seat's terminal is the same one").toBe(pane);
     // #1196 r2 F1: the replacement runs with the old process's --no-daemon, network override and add-dirs.
@@ -321,7 +322,8 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
   it("security review N1: a Codex running without --no-daemon is not restarted in place on hc, and nothing is stopped", async () => {
     const { pane, post } = await setup("shell_backed", { withoutDaemonFlag: true });
     const [oldStub] = stubPids();
-    expect(fs.readFileSync(`/proc/${oldStub}/cmdline`, "utf8").split("\0"), "the fixture really started it without the flag").not.toContain("--no-daemon");
+    if (oldStub === undefined) throw new Error("original stub pid missing");
+    expect(fs.readFileSync(`/proc/${String(oldStub)}/cmdline`, "utf8").split("\0"), "the fixture really started it without the flag").not.toContain("--no-daemon");
     const result = await post("restart", { reason: "native harness N1" });
     expect(result.status, JSON.stringify(result.body)).toBe(409);
     expect(result.body).toMatchObject({ ok: false, code: "relaunch_unavailable" });

@@ -1144,7 +1144,9 @@ describe("RestoreOrchestrator", () => {
     ["NIT-B live first, then an unreadable probe: the genuine live-seat refusal", ["live", "throw"] as ProbeAnswer[], "has live sessions", "tmux did not answer"],
     ["NIT-B unreadable first, then a live seat: the unreadable refusal (retry decides the rest)", ["throw", "live"] as ProbeAnswer[], "tmux did not answer", "has live sessions"],
   ])("%s", async (_label, answers, present, absent) => {
-    const snapId = seedRunningSeats(`mixed-${answers[0]}`, 2);
+    const [firstAnswer] = answers;
+    if (firstAnswer === undefined) throw new Error("probe fixture has no first answer");
+    const snapId = seedRunningSeats(`mixed-${firstAnswer}`, 2);
     const { tmux, calls } = scriptedTmux(answers);
     const result = await createOrchestrator({ tmux }).restore(snapId);
     expect(calls).toHaveLength(1);
@@ -5087,7 +5089,7 @@ describe("RestoreOrchestrator", () => {
       const result = mode === "full" ? await orch.restore(snapshot.id, options)
         : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("agent-a")], { adapters: options.adapters, snapshotId: snapshot.id });
       expect(start).toHaveBeenCalled();
-      if (!result.ok) throw new Error(`restore failed: ${result.code}`);
+      if (!result.ok) throw new Error(`restore failed: ${result.code ?? "undefined"}`);
       const responseNodes = "result" in result ? result.result.nodes : result.launched ?? [];
       expect(responseNodes.find((n) => n.logicalId === "agent-a")?.paneTail).toBe(tail);
       const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
@@ -5164,7 +5166,7 @@ describe("RestoreOrchestrator", () => {
     const result = mode === "full" ? await orch.restore(snapshot.id, options)
       : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("dev.impl")], { adapters: options.adapters, snapshotId: snapshot.id });
     if (runtime !== "agy") expect(sent, JSON.stringify(result)).toHaveBeenCalled();
-    if (!result.ok) throw new Error(`restore failed: ${result.code}`);
+    if (!result.ok) throw new Error(`restore failed: ${result.code ?? "undefined"}`);
     const nodes = "result" in result ? result.result.nodes : result.launched ?? [];
     const node = nodes.find((entry) => entry.logicalId === "dev.impl");
     expect(node?.error).toContain(`[check=${check}]`);
@@ -5234,7 +5236,7 @@ describe("RestoreOrchestrator", () => {
     const options = { adapters: { agy: adapter }, freshLogicalIds: [mintLogicalId("dev.impl")] };
     const result = mode === "full" ? await orch.restore(snapshot.id, options)
       : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("dev.impl")], { adapters: options.adapters, snapshotId: snapshot.id });
-    if (!result.ok) throw new Error(`restore failed: ${result.code}`);
+    if (!result.ok) throw new Error(`restore failed: ${result.code ?? "undefined"}`);
     const nodes = "result" in result ? result.result.nodes : result.launched ?? [];
     const node = nodes.find((entry) => entry.logicalId === "dev.impl");
     const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
@@ -6804,7 +6806,7 @@ describe("RestoreOrchestrator", () => {
 
       const result = await orch.launchNodeSubset(snap.rigId, [mintLogicalId("seat-a"), mintLogicalId("seat-b")], { snapshotId: snap.id });
 
-      expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
+      expect(result.ok ? null : `${result.code ?? "undefined"}: ${result.message ?? "undefined"}`).toBeNull();
       if (!result.ok) return;
       const a = result.launched!.find((n) => n.logicalId === "seat-a")!;
       const b = result.launched!.find((n) => n.logicalId === "seat-b")!;

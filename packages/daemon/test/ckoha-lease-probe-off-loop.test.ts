@@ -68,7 +68,7 @@ function clientRun(url: string): Promise<ClientResult> {
     child.stdout.on("data", (d: Buffer) => { out += d.toString(); });
     child.stderr.on("data", (d: Buffer) => { err += d.toString(); });
     child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve(clientResultOf(out)) : reject(new Error(`client exited ${code}: ${err}`))));
+    child.on("close", (code) => (code === 0 ? resolve(clientResultOf(out)) : reject(new Error(`client exited ${code === null ? "null" : String(code)}: ${err}`))));
   });
 }
 

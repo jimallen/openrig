@@ -92,7 +92,7 @@ if (argv[0] === "ls") {
       resolveLocalHc: () => scratch.hcBin,
     };
     service = new TerminalService(deps);
-    await until(() => Promise.all(SEATS.map((s) => screen(hcTerminalName(s)))), (all) => all.every((t, i) => t.includes(`MARK-${SEATS[i]}`)), "the seats' markers");
+    await until(() => Promise.all(SEATS.map(async (s) => (await screen(hcTerminalName(s))).includes(`MARK-${s}`))), (all) => all.every(Boolean), "the seats' markers");
   }, 60_000);
 
   afterAll(() => {

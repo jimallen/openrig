@@ -91,7 +91,10 @@ describe("startup consent and effect boundary", () => {
     const body = await response.json() as { seats: { runtime: string | null; freshAllowed: boolean; prerequisite?: string }[] };
     expect(body.seats[0]).toMatchObject({ runtime, freshAllowed: available });
     if (available) expect(body.seats[0]).not.toHaveProperty("prerequisite");
-    else expect(body.seats[0]?.prerequisite).toBe(`${runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.`);
+    else {
+      if (typeof runtime !== "string") throw new Error("unavailable fixture runtime missing");
+      expect(body.seats[0]?.prerequisite).toBe(`${runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.`);
+    }
   });
   // workspaces-43k2.59 F401 (mutation survivors M6, M9): the route's wiring of the shared rules, not only the rules themselves.
   it.each([

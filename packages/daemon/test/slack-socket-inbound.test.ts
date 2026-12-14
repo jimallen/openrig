@@ -40,7 +40,7 @@ function makeFakeWs() {
 const openFetch: SlackTransport = slackTransportFromFetch(() =>
   Promise.resolve(new Response(JSON.stringify({ ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } })));
 
-const envelope = (event: SlackEvent, id = `e-${event.ts}`) => JSON.stringify({ envelope_id: id, type: "events_api", payload: { event } });
+const envelope = (event: SlackEvent, id = `e-${event.ts ?? "undefined"}`) => JSON.stringify({ envelope_id: id, type: "events_api", payload: { event } });
 
 describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / ack / periodic retry (B1 + proof gap)", () => {
   it("reports a failed open as disconnected instead of leaving the connector apparently connecting", async () => {

@@ -361,8 +361,12 @@ it("confirmed policy sends one human request; suspicion, uncertainty, unavailabl
   expect(t.service.show(id).humanDelivery?.outcome).not.toBe("posted");
   const checks = t.readiness.mock.calls.length;
   await t.service.evaluate("system:health", true); expect(t.readiness).toHaveBeenCalledTimes(checks);
-  const key = `${humans[0]!.qitemId}:${t.queue.transitionLog.latestOwnerNotificationForQitem(humans[0]!.qitemId)!.transitionId}`;
-  t.queue.update({ qitemId: humans[0]!.qitemId, actorSession: "connector@fixture", transitionNote: `slack-owner-notification-transport-failed notification_key=${key} error=fixture-offline` });
+  const [human] = humans;
+  if (human === undefined) throw new Error("missing human queue item");
+  const notification = t.queue.transitionLog.latestOwnerNotificationForQitem(human.qitemId);
+  if (notification === null) throw new Error("missing owner notification");
+  const key = `${human.qitemId}:${String(notification.transitionId)}`;
+  t.queue.update({ qitemId: human.qitemId, actorSession: "connector@fixture", transitionNote: `slack-owner-notification-transport-failed notification_key=${key} error=fixture-offline` });
   expect(t.service.show(id).humanDelivery?.outcome).toBe("transport-failed");
   expect(t.projection.list().records[0]!.ceremony!.transitionIds).toHaveLength(30);
 });

@@ -552,8 +552,8 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
   it("registerSession calls ensure then coverage at status=unknown", () => {
     const seen: string[] = [];
     const registry = withObserver({
-      ensure: (nodeId, sessionName) => seen.push(`ensure:${statusAtHook(nodeId, sessionName)}`),
-      assertCoverage: (nodeId, sessionName) => seen.push(`coverage:${statusAtHook(nodeId, sessionName)}`),
+      ensure: (nodeId, sessionName) => seen.push(`ensure:${statusAtHook(nodeId, sessionName) ?? "undefined"}`),
+      assertCoverage: (nodeId, sessionName) => seen.push(`coverage:${statusAtHook(nodeId, sessionName) ?? "undefined"}`),
     });
     const session = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
     expect(session.status).toBe("unknown");
@@ -563,8 +563,8 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
   it("registerClaimedSession calls the same ensure/coverage seam at status=running", () => {
     const seen: string[] = [];
     const registry = withObserver({
-      ensure: (nodeId, sessionName) => seen.push(`ensure:${statusAtHook(nodeId, sessionName)}`),
-      assertCoverage: (nodeId, sessionName) => seen.push(`coverage:${statusAtHook(nodeId, sessionName)}`),
+      ensure: (nodeId, sessionName) => seen.push(`ensure:${statusAtHook(nodeId, sessionName) ?? "undefined"}`),
+      assertCoverage: (nodeId, sessionName) => seen.push(`coverage:${statusAtHook(nodeId, sessionName) ?? "undefined"}`),
     });
     const session = registry.registerClaimedSession(mintNodeId("node-1"), "dev-impl@test-rig");
     expect(session.status).toBe("running");

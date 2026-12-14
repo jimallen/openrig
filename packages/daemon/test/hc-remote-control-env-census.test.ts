@@ -264,7 +264,11 @@ describe("the paths that make a terminal", () => {
   const callers = (method: string): string[] => files(src).flatMap((path) => {
     const rel = relative(src, path);
     if (/^adapters\/(hc-(adapter|host|lifecycle)|tmux)\.ts$/.test(rel)) return [];
-    return [...readFileSync(path, "utf8").matchAll(new RegExp(`\\.${method}\\(([^\\n]*)`, "g"))].map((m) => `${rel}: ${m[1]}`);
+    return [...readFileSync(path, "utf8").matchAll(new RegExp(`\\.${method}\\(([^\\n]*)`, "g"))].map((m) => {
+      const [, args] = m;
+      if (args === undefined) throw new Error("caller pattern did not capture arguments");
+      return `${rel}: ${args}`;
+    });
   }).sort();
 
   it("creates a session in two places: the launcher, with the hint, and a metadata probe, which is no seat", () => {

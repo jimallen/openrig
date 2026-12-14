@@ -90,12 +90,15 @@ export class PrivateCore {
    * a real core can pass. False when unreadable.
    */
   isMine(pid: number): boolean {
-    const entry = `HC_SESSION=${this.env["HC_SESSION"]}`;
+    const session = this.env["HC_SESSION"];
+    const runtimeDir = this.env["XDG_RUNTIME_DIR"];
+    if (session === undefined || runtimeDir === undefined) return false;
+    const entry = `HC_SESSION=${session}`;
     try {
       if (existsSync("/proc/self/environ")) {
         // The session name alone is not an identity: another core made by the same test run can share it. The runtime dir is this core's own.
         const environ = readFileSync(`/proc/${String(pid)}/environ`, "utf8").split("\0");
-        return environ.includes(entry) && environ.includes(`XDG_RUNTIME_DIR=${this.env["XDG_RUNTIME_DIR"]}`);
+        return environ.includes(entry) && environ.includes(`XDG_RUNTIME_DIR=${runtimeDir}`);
       }
       const out = spawnSync("ps", ["-Ewwo", "command=", "-p", String(pid)], { encoding: "utf8" });
       if (out.status !== 0) return false;
@@ -115,6 +118,7 @@ export class PrivateCore {
     const out = spawnSync(lsof, ["-nP", "-a", "-p", String(pid), "-U", "-Fn"], { encoding: "utf8" });
     const names = out.stdout.split("\n").filter((line) => line.startsWith("n/")).map((line) => line.slice(1));
     const session = this.env["HC_SESSION"];
+    if (session === undefined) return false;
     return names.some((name) => name === this.socketPath || (dirname(name) === dirname(this.socketPath) && basename(name).startsWith(`${session}.holder.`) && name.endsWith(".sock")));
   }
 

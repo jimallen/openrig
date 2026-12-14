@@ -47,7 +47,11 @@ function fakeTmux() {
       const name = /^=(.*):$/.exec(c[c.indexOf("-t") + 1]!)?.[1];
       if (name === undefined) throw new Error("expected an exact =name: target");
       if (!sessions.has(name) || (cmds.length > 1 && fail.chained.has(name))) throw new Error(`can't find session: ${name}`);
-      if (c[0] === "display-message") { out += `${c[c.length - 1]}\n`; continue; }
+      if (c[0] === "display-message") {
+        const marker = c.at(-1);
+        if (marker === undefined) throw new Error("capture marker missing");
+        out += `${marker}\n`; continue;
+      }
       const lines = Number(c[c.indexOf("-S") + 1]!.slice(1));
       out += sessions.get(name)!.text.split("\n").slice(0, -1).slice(-lines).map((l) => l + "\n").join("");
     }
@@ -172,46 +176,52 @@ describe("batched transcript capture (#161)", () => {
 
   it("stop() during a batch: no write or liveness for the stopped session, the others are written", async () => {
     const t = fakeTmux(); const all = names(4);
+    const [first] = all;
+    if (first === undefined) throw new Error("fixture requires a first session");
     await startAll(t, all);
     for (const n of all) t.write(n, `${n} late\n`);
     t.hold();
     await advance(2000);
-    stopTranscriptRotation(all[0]!);
+    stopTranscriptRotation(first);
     t.release();
     await advance(0);
-    expect(fs.readFileSync(file(all[0]!), "utf8")).toBe(`${all[0]} output\n`);
-    expect(getLastCaptureAt(all[0]!)).toBeUndefined();
+    expect(fs.readFileSync(file(first), "utf8")).toBe(`${first} output\n`);
+    expect(getLastCaptureAt(first)).toBeUndefined();
     for (const n of all.slice(1)) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} late\n`);
   });
 
   it("a replacing start during a batch never publishes the old batch's bytes and captures after it settles", async () => {
     const t = fakeTmux(); const all = names(4);
+    const [first] = all;
+    if (first === undefined) throw new Error("fixture requires a first session");
     await startAll(t, all);
     for (const n of all) t.write(n, `${n} old\n`);
     t.hold();
     await advance(2000);
     const replaced = path.join(root, "replaced.log");
-    startTranscriptRotation(nodeTranscriptFiles(), t.adapter, all[0]!, replaced, { ...live }, resolve);
+    startTranscriptRotation(nodeTranscriptFiles(), t.adapter, first, replaced, { ...live }, resolve);
     await advance(3000);
     expect(fs.existsSync(replaced)).toBe(false);
-    t.write(all[0]!, `${all[0]} new\n`);
+    t.write(first, `${first} new\n`);
     t.release();
     await advance(0);
     expect(fs.existsSync(replaced)).toBe(false);
-    expect(fs.readFileSync(file(all[0]!), "utf8")).toBe(`${all[0]} output\n`);
+    expect(fs.readFileSync(file(first), "utf8")).toBe(`${first} output\n`);
     await advance(1000);
-    expect(fs.readFileSync(replaced, "utf8")).toBe(`${all[0]} new\n`);
+    expect(fs.readFileSync(replaced, "utf8")).toBe(`${first} new\n`);
   });
 
   it("a session the batch leaves out is read per target in the same round", async () => {
     const t = fakeTmux(); const all = names(4);
     await startAll(t, all);
-    t.fail.chained.add(all[2]!);
+    const [, , third] = all;
+    if (third === undefined) throw new Error("third session missing");
+    t.fail.chained.add(third);
     for (const n of all) t.write(n, `${n} fallback\n`);
     const before = t.calls.length;
     await advance(2000);
     const perTarget = t.calls.slice(before).filter((a) => a[1] === "capture-pane");
-    expect(perTarget.map((a) => a[a.indexOf("-t") + 1])).toEqual([`=${all[2]}:`]);
+    expect(perTarget.map((a) => a[a.indexOf("-t") + 1])).toEqual([`=${third}:`]);
     for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} fallback\n`);
   });
 
@@ -296,24 +306,26 @@ describe("batched transcript capture (#161)", () => {
   // then cost one per-target capture-pane every round, forever, for a seat that exited on its own).
   it("a session gone from tmux costs no fork: the shared listing leaves it out until it is listed again", async () => {
     const t = fakeTmux(); const all = names(5);
+    const [, second] = all;
+    if (second === undefined) throw new Error("fixture requires a second session");
     await startAll(t, all);
-    t.sessions.delete(all[1]!);
-    for (const n of all.filter((n) => n !== all[1])) t.write(n, `${n} after\n`);
+    t.sessions.delete(second);
+    for (const n of all.filter((n) => n !== second)) t.write(n, `${n} after\n`);
     let before = t.calls.length;
     await advance(2000);
     expect(t.calls.slice(before).filter((a) => a[1] !== "list-windows").map((a) => a[1])).toEqual(["display-message"]);
-    for (const n of all.filter((n) => n !== all[1])) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} after\n`);
-    for (const n of all.filter((n) => n !== all[1])) t.write(n, `${n} later\n`);
+    for (const n of all.filter((n) => n !== second)) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} after\n`);
+    for (const n of all.filter((n) => n !== second)) t.write(n, `${n} later\n`);
     before = t.calls.length;
     await advance(2000);
     const round = t.calls.slice(before).filter((a) => a[1] !== "list-windows");
     expect(round.map((a) => a[1])).toEqual(["display-message"]);
-    expect(round[0]).not.toContain(`=${all[1]}:`);
-    for (const n of all.filter((n) => n !== all[1])) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} later\n`);
+    expect(round[0]).not.toContain(`=${second}:`);
+    for (const n of all.filter((n) => n !== second)) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} later\n`);
     // Back in tmux: listed again, it is captured with the others.
-    t.add(all[1]!, `${all[1]} back\n`);
+    t.add(second, `${second} back\n`);
     await advance(2000);
-    expect(fs.readFileSync(file(all[1]!), "utf8")).toBe(`${all[1]} back\n`);
+    expect(fs.readFileSync(file(second), "utf8")).toBe(`${second} back\n`);
     for (const n of all) t.write(n, `${n} joined\n`);
     before = t.calls.length;
     await advance(2000);
@@ -342,13 +354,17 @@ describe("batched transcript capture (#161)", () => {
 
   it("a chunk that never settles holds only its own sessions: another chunk's left-out session still reads per target", async () => {
     const t = fakeTmux(); const all = names(30);
+    const [first] = all;
+    if (first === undefined) throw new Error("fixture requires a first session");
+    const [stalled] = all.slice(26);
+    if (stalled === undefined) throw new Error("fixture requires a second-chunk session");
     await startAll(t, all);
-    // all[0] is in the first chunk (0-23) and fails only inside a chain; all[26] stalls the second chunk (24-29).
-    t.fail.chained.add(all[0]!);
-    t.fail.stall.add(all[26]!);
+    // first is in the first chunk (0-23) and fails only inside a chain; all[26] stalls the second chunk (24-29).
+    t.fail.chained.add(first);
+    t.fail.stall.add(stalled);
     for (const n of all) t.write(n, `${n} split\n`);
     await advance(2000);
-    expect(t.calls.filter((a) => a[1] === "capture-pane").map((a) => a[a.indexOf("-t") + 1])).toContain(`=${all[0]}:`);
+    expect(t.calls.filter((a) => a[1] === "capture-pane").map((a) => a[a.indexOf("-t") + 1])).toContain(`=${first}:`);
     for (const n of all.slice(0, 24)) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} split\n`);
     for (const n of all.slice(24)) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} output\n`);
   });

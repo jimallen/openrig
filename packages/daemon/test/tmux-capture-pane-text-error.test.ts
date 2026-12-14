@@ -62,13 +62,15 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
   it("a killed seat is read at its last screen, not marked missing (a finished terminal stays readable)", async () => {
     const adapter = new HcAdapter(scratch.client());
     const names = await seats(adapter, "no server running on /tmp/tmux-1000/default");
+    const [first, second] = names;
+    if (first === undefined || second === undefined) throw new Error("capture seats missing");
     try {
-      await scratch.client().call("terminal.kill", { terminal: hcTerminalName(names[1]!) });
-      await expect.poll(async () => (await adapter.probeSession(names[1]!)).state, { timeout: 10_000 }).toBe("absent");
+      await scratch.client().call("terminal.kill", { terminal: hcTerminalName(second) });
+      await expect.poll(async () => (await adapter.probeSession(second)).state, { timeout: 10_000 }).toBe("absent");
       const got = await adapter.capturePanesContent(names, 20);
-      expect(got!.get(names[1]!)?.text).toContain(`${names[1]} ok`);
-      expect(got!.get(names[1]!)?.missing).toBeUndefined();
-      expect(got!.get(names[0]!)?.text).toContain("no server running");
+      expect(got!.get(second)?.text).toContain(`${second} ok`);
+      expect(got!.get(second)?.missing).toBeUndefined();
+      expect(got!.get(first)?.text).toContain("no server running");
     } finally { for (const n of names) await adapter.killSession(n).catch(() => undefined); }
   });
 
@@ -76,13 +78,15 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
     const client = new SelectiveClient(scratch.socketPath);
     const adapter = new HcAdapter(client);
     const names = await seats(adapter, "no server running on /tmp/tmux-1000/default");
+    const [, , third] = names;
+    if (third === undefined) throw new Error("third capture seat missing");
     try {
-      client.unreachableFor = hcTerminalName(names[2]!);
+      client.unreachableFor = hcTerminalName(third);
       const got = await adapter.capturePanesContent(names, 20);
-      expect(got!.has(names[2]!)).toBe(false);
-      for (const n of names.filter((x) => x !== names[2])) expect(got!.get(n)?.text, n).toBeTruthy();
+      expect(got!.has(third)).toBe(false);
+      for (const n of names.filter((x) => x !== third)) expect(got!.get(n)?.text, n).toBeTruthy();
       client.unreachableFor = null;
-      expect(await adapter.capturePaneContent(names[2]!, 20)).toContain(`${names[2]} ok`);
+      expect(await adapter.capturePaneContent(third, 20)).toContain(`${third} ok`);
     } finally { for (const n of names) await adapter.killSession(n).catch(() => undefined); }
   });
 });

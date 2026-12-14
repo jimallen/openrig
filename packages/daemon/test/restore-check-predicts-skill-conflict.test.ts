@@ -245,7 +245,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
   /** The seat's projected skills as `id:body`, read from its cwd: what the next harness actually sees. */
   const onDisk = () => (fs.existsSync(skillsDir()) ? fs.readdirSync(skillsDir()) : [])
     .filter((id) => fs.existsSync(path.join(skillsDir(), id, "SKILL.md")))
-    .map((id) => `${id}:${fs.readFileSync(path.join(skillsDir(), id, "SKILL.md"), "utf-8").trim().split("\n").at(-1)}`)
+    .map((id) => `${id}:${fs.readFileSync(path.join(skillsDir(), id, "SKILL.md"), "utf-8").trim().split("\n").slice(-1).join("")}`)
     .sort();
   const retarget = (sha: string) => { fs.unlinkSync(current); fs.symlinkSync(path.join(root, "releases", sha), current); };
 
@@ -305,7 +305,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
     expect(node?.status, "the table's own expectation of restore").toBe("failed");
     const refusal = refusalOf(node?.error);
-    expect(refusal, `restore's error: ${node?.error}`).toContain("work-skill");
+    expect(refusal, `restore's error: ${node?.error ?? "undefined"}`).toContain("work-skill");
     expect(pre.status, pre.evidence).toBe("red");
     expect(pre.evidence).toContain(refusal!);
     expect(onDisk()).toEqual(before);
@@ -360,7 +360,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
 
     expect(node?.status, JSON.stringify(node)).toBe("failed");
     const refusal = refusalOf(node?.error);
-    expect(refusal, `restore's error: ${node?.error}`).toContain("not trusted for a fresh launch");
+    expect(refusal, `restore's error: ${node?.error ?? "undefined"}`).toContain("not trusted for a fresh launch");
     expect(pre.status, pre.evidence).toBe("red");
     expect(pre.evidence).toContain(refusal!);
     expect(plan.nodes.find((n) => n.logicalId === "dev.impl")!.wouldRefuse).toBe(refusal);

@@ -93,7 +93,9 @@ setInterval(() => {}, 1000);
     try {
       if (routeServer) {
         await new Promise<void>(resolve => routeServer.listen(0, "127.0.0.1", resolve));
-        sessionEnv.OPENRIG_URL = `http://127.0.0.1:${(routeServer.address() as { port: number }).port}`;
+        const address = routeServer.address();
+        if (!address || typeof address === "string") throw new Error("expected a TCP listener");
+        sessionEnv.OPENRIG_URL = `http://127.0.0.1:${String(address.port)}`;
       }
       // The canonical reader models a shell before an interactive line editor
       // takes over. Only the owned fixture core receives input.

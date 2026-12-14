@@ -54,7 +54,7 @@ export function guardTmpdirHomeFiles(): void {
     const now = statHomeFiles(os.tmpdir());
     const changed = changedHomeFiles(before, now);
     before = now; // the next case is judged against this one, so only the case that wrote is blamed, not every case after it
-    expect(changed, `"${expect.getState().currentTestName}" wrote a home-relative file into os.tmpdir() (${os.tmpdir()}); give the adapter a per-test home instead: ${changed.join("; ")}`).toEqual([]);
+    expect(changed, `"${expect.getState().currentTestName ?? "undefined"}" wrote a home-relative file into os.tmpdir() (${os.tmpdir()}); give the adapter a per-test home instead: ${changed.join("; ")}`).toEqual([]);
   });
   afterAll(() => {
     if (savedTmpdir === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = savedTmpdir;

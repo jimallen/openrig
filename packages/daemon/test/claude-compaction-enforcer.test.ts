@@ -1370,7 +1370,10 @@ describe("ClaudeCompactionEnforcer", () => {
       const { transport, send } = makeSessionTransport();
       const callOrder: string[] = [];
       send.mockImplementation((_session: string, text: string, opts?: unknown) => {
-        callOrder.push(text.startsWith("/compact") ? `compact:${(opts as { waitForIdleMs?: number }).waitForIdleMs}` : "prep");
+        if (text.startsWith("/compact")) {
+          const wait = (opts as { waitForIdleMs?: number }).waitForIdleMs;
+          callOrder.push(`compact:${wait === undefined ? "undefined" : String(wait)}`);
+        } else callOrder.push("prep");
         return Promise.resolve({ ok: true });
       });
       const enforcer = new ClaudeCompactionEnforcer(settings, transport, { manualPrepWaitMs: 90_000 });

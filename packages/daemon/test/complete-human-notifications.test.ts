@@ -206,7 +206,9 @@ describe("complete human notifications", () => {
   it("keeps digest timing but dispatches each human request/update completely with stable identity", async () => {
     for (const humanIntent of ["decision", "update"] as const) {
       const item = await repo.create({ ...request, humanIntent, humanDetail: "Supplemental detail." });
-      const key = `${item.qitemId}:${repo.transitionLog.latestOwnerNotificationForQitem(item.qitemId)!.transitionId}`;
+      const notification = repo.transitionLog.latestOwnerNotificationForQitem(item.qitemId);
+      if (notification === null) throw new Error("missing owner notification");
+      const key = `${item.qitemId}:${String(notification.transitionId)}`;
       repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", transitionNote: `delivery-decision: digest window=4h notification_key=${key}` });
     }
     const dispatch = vi.fn<(op: string, dest: string, payload: unknown, opts?: { decisionId?: string }) => { ok: boolean }>(() => ({ ok: true }));

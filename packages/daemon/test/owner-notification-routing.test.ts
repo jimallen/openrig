@@ -277,6 +277,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
+    if (alert?.notificationKey === undefined || alert.notificationKey === null) throw new Error("alert notification key missing");
 
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
@@ -297,7 +298,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     });
     try {
       wire.startServices?.();
-      expect(wire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert)).toMatchObject({ ok: true });
+      expect(wire.dispatcher.dispatch(OUTBOUND_OP, alert.destinationSession!, alert)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(JSON.stringify(posts[0])).toContain("<@UFOUNDER>");
       expect(await ports.listHumanAlerts({ minimumLevel: "NOTICE" })).toEqual([]);
@@ -317,7 +318,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       });
       const [notice] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
       expect(notice?.ownerNotificationLevel).toBe("NOTICE");
-      expect(wire.dispatcher.dispatch(OUTBOUND_OP, notice!.destinationSession!, notice)).toMatchObject({ ok: true });
+      if (notice?.notificationKey === undefined || notice.notificationKey === null) throw new Error("notice notification key missing");
+      expect(wire.dispatcher.dispatch(OUTBOUND_OP, notice.destinationSession!, notice)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(JSON.stringify(posts[1])).not.toContain("<@UFOUNDER>");
       expect(await ports.listHumanAlerts({ minimumLevel: "NOTICE" })).toEqual([]);
@@ -326,8 +328,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         transition.transitionNote?.startsWith("slack-owner-notification-posted "),
       );
       expect(receipts).toHaveLength(2);
-      expect(receipts[0]!.transitionNote).toContain(`notification_key=${alert!.notificationKey}`);
-      expect(receipts[1]!.transitionNote).toContain(`notification_key=${notice!.notificationKey}`);
+      expect(receipts[0]!.transitionNote).toContain(`notification_key=${alert.notificationKey}`);
+      expect(receipts[1]!.transitionNote).toContain(`notification_key=${notice.notificationKey}`);
     } finally {
       wire.stop();
     }

@@ -84,7 +84,7 @@ describe("workflow spec file removal keeps versions pinned by unfinished work (#
   const write = (path: string, content: string) => { writeFileSync(path, content); touch(path); };
   const scan = () => scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null, eventBus: bus, files: nodeWorkflowFolderScannerFiles });
   const version = (v: string) => { const row = cache.getByNameVersion("wf-keep", v); return row ? { specId: row.specId, steps: row.spec.steps.length } : null; };
-  const library = () => scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null }).map((entry) => `${entry.version}@${entry.sourcePath.split("/").pop()}`).sort();
+  const library = () => scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null }).map((entry) => `${entry.version}@${entry.sourcePath.split("/").slice(-1).join("")}`).sort();
   const removedEvents = () => (db.prepare(`SELECT payload FROM events WHERE type = 'workflow_spec.removed'`).all() as { payload: string }[])
     .map((row) => (JSON.parse(row.payload) as { specVersion: string }).specVersion).sort();
 

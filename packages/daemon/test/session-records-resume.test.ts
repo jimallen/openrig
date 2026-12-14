@@ -357,8 +357,10 @@ describe("writeResumeToken", () => {
     const order = ["scrape", "adoption", "hook", "operator"] as const;
     for (let i = 0; i < order.length; i++) {
       for (let j = 0; j < order.length; j++) {
-        const r = parity((w) => put(w, "a1", { resume_type: "claude_id", resume_token: "kept", resume_provenance: order[i]! }), (w) => WRITE(w, order[j]), (w) => REG(w, order[j]));
-        expect(r.port, `stored ${order[i]} / new ${order[j]}`).toEqual(j >= i ? { written: true } : { written: false, reason: "lower_rank" });
+        const stored = order[i], incoming = order[j];
+        if (stored === undefined || incoming === undefined) throw new Error("provenance fixture missing");
+        const r = parity((w) => put(w, "a1", { resume_type: "claude_id", resume_token: "kept", resume_provenance: stored }), (w) => WRITE(w, incoming), (w) => REG(w, incoming));
+        expect(r.port, `stored ${stored} / new ${incoming}`).toEqual(j >= i ? { written: true } : { written: false, reason: "lower_rank" });
       }
     }
   });

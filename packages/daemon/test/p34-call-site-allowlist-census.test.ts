@@ -142,7 +142,11 @@ export function checkCallSites(
     if (sites === 0) {
       // A sanctioned entry that no longer holds any site is list ROT — the
       // allowlist would silently over-permit a file that stopped being a writer.
-      if (path in sanctioned) violations.push(`stale-entry:${path} (sanctioned for ${sanctioned[path]!.sites}, holds 0)`);
+      if (path in sanctioned) {
+        const entry = sanctioned[path];
+        if (entry === undefined) throw new Error(`missing sanctioned entry: ${path}`);
+        violations.push(`stale-entry:${path} (sanctioned for ${String(entry.sites)}, holds 0)`);
+      }
       continue;
     }
     examined += sites;

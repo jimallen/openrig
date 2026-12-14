@@ -28,10 +28,12 @@ afterAll(() => { for (const r of roots) rmSync(r, { recursive: true, force: true
 
 /** One private tmux server with a fresh zsh pane whose ~/.zshrc is `zshrc`; the adapter types `echo LAUNCHED > <marker>`. */
 async function launchInto(zshrc: string): Promise<{ launched: boolean; unrun: () => Promise<boolean>; screen: string }> {
+  if (ZSH === null || TMUX === null) throw new Error("zsh and tmux are required for this fixture");
+  const zshPath = ZSH, tmuxPath = TMUX;
   const root = mkdtempSync(join(tmpdir(), "sgoa-"));
   roots.push(root);
   // The shared private env (workspaces-4bq): HOME, XDG_CONFIG_HOME and TMUX_TMPDIR inside this root, checked before any tmux.
-  const env = { ...privateTmuxEnv(root, { shell: ZSH! }), LANG: "C.UTF-8" };
+  const env = { ...privateTmuxEnv(root, { shell: zshPath }), LANG: "C.UTF-8" };
   const tmp = join(root, "tmp");
   mkdirSync(tmp, { mode: 0o700 });
   writeFileSync(join(root, ".zshrc"), zshrc);
@@ -39,10 +41,10 @@ async function launchInto(zshrc: string): Promise<{ launched: boolean; unrun: ()
     execFile("/bin/sh", ["-c", cmd], { env }, (err, out, errOut) => (err ? reject(new Error(`${cmd}: ${errOut || err.message}`)) : resolve(out))));
   const session = "sgoa-seat";
   try {
-    await sh(`${TMUX} -f /dev/null new-session -d -s ${session} -x 200 -y 50 ${ZSH}`);
-    expect((await sh(`${TMUX} display-message -p -t '=${session}:' '#{pane_start_command}'`)).trim(), "the private pane runs zsh").toBe(ZSH);
+    await sh(`${tmuxPath} -f /dev/null new-session -d -s ${session} -x 200 -y 50 ${zshPath}`);
+    expect((await sh(`${tmuxPath} display-message -p -t '=${session}:' '#{pane_start_command}'`)).trim(), "the private pane runs zsh").toBe(zshPath);
     let n = 0;
-    const adapter = new TmuxAdapter((cmd) => sh(cmd.replace(/^tmux /, `${TMUX} `)), {
+    const adapter = new TmuxAdapter((cmd) => sh(cmd.replace(/^tmux /, `${tmuxPath} `)), {
       writeFile: (p, content, options) => writeFile(p, content, { encoding: "utf8", ...options }),
       unlink: (p) => unlink(p),
       exists: (p) => access(p).then(() => true, () => false),
@@ -53,11 +55,11 @@ async function launchInto(zshrc: string): Promise<{ launched: boolean; unrun: ()
     await new Promise((r) => setTimeout(r, 300)); // the shell is running its startup file, as when a launch types into a new pane
     expect(await adapter.sendShellCommand(`=${session}:`, `echo LAUNCHED > ${marker}`, undefined, { sourceInPane: true })).toEqual({ ok: true });
     for (let sample = 0; sample < SAMPLES && !existsSync(marker); sample++) await new Promise((r) => setTimeout(r, 100));
-    const screen = (await sh(`${TMUX} capture-pane -p -t '=${session}:'`)).split("\n").filter((l) => l.trim()).join(" | ");
+    const screen = (await sh(`${tmuxPath} capture-pane -p -t '=${session}:'`)).split("\n").filter((l) => l.trim()).join(" | ");
     // `unrun` reads only whether the staged script is still there, so it answers after the server is gone.
     return { launched: existsSync(marker), unrun: () => adapter.launchLinePending(`=${session}:`), screen };
   } finally {
-    await sh(`${TMUX} kill-server`).catch(() => {});
+    await sh(`${tmuxPath} kill-server`).catch(() => {});
   }
 }
 

@@ -100,8 +100,8 @@ describe("parseMarkdownSections — code-fence-protected header tree", () => {
   it.each(["```", "~~~"])("preserves %s info strings, marker matching, length and CRLF whitespace closers", (marker) => {
     const other = marker === "```" ? "~~~" : "```";
     const text = [
-      "## Actual", `${marker}${marker[0]}language`, marker, "## Too short", other,
-      "## Different marker", `${marker}${marker[0]}${marker[0]} \t`, "## Next", "prose",
+      "## Actual", `${marker}${marker.charAt(0)}language`, marker, "## Too short", other,
+      "## Different marker", `${marker}${marker.charAt(0)}${marker.charAt(0)} \t`, "## Next", "prose",
     ].join("\r\n");
     expect(parseMarkdownSections(text).map((section) => section.headerPath)).toEqual([["actual"], ["next"]]);
     expect(resolveAddress(text, ["actual"]).text).toContain("## Different marker");

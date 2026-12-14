@@ -69,7 +69,9 @@ describe("daemon startServer", () => {
   });
 
   beforeEach(() => {
-    ownershipTestRoot.value = `${process.env["OPENRIG_HOME"]}/test-db-owner`;
+    const openrigHome = process.env["OPENRIG_HOME"];
+    if (openrigHome === undefined) throw new Error("fixture OPENRIG_HOME is missing");
+    ownershipTestRoot.value = `${openrigHome}/test-db-owner`;
     signalListenersBefore = {
       SIGINT: process.listeners("SIGINT"),
       SIGTERM: process.listeners("SIGTERM"),
@@ -515,7 +517,7 @@ describe("daemon startServer", () => {
       expect(fs.existsSync(claimed.dbPath), `claimed database was deleted while its lock is still held: ${claimed.dbPath}`).toBe(true);
       const st = fs.statSync(claimed.dbPath, { bigint: true });
       expect([st.dev, st.ino]).toEqual([claimed.device, claimed.inode]);
-      liveKeys.add(`${st.dev}-${st.ino}.owner`);
+      liveKeys.add(`${st.dev.toString()}-${st.ino.toString()}.owner`);
     }
     const ownerLocks = fs.readdirSync(ownershipTestRoot.value).filter((name) => /^[0-9]+-[0-9]+\.owner$/.test(name));
     expect(ownerLocks.length).toBeGreaterThan(0);

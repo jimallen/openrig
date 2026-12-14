@@ -33,7 +33,8 @@ function fixture(seatNames = [A]) {
   const db = createFullTestDb(); databases.push(db);
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'solo-rig')").run();
   seatNames.forEach((name, i) => {
-    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, 'rig-1', ?, 'claude-code', '/tmp')").run(`n${String(i)}`, `dev.${name[4]}`);
+    if (name.length <= 4) throw new Error(`invalid fixture seat name: ${name}`);
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, 'rig-1', ?, 'claude-code', '/tmp')").run(`n${String(i)}`, `dev.${name.charAt(4)}`);
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', '2026-11-04 11:00:00')").run(`s${String(i)}`, `n${String(i)}`, name);
     db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', ?, ?)").run(`b${String(i)}`, `n${String(i)}`, name, `t${String(i + 7)}`);
   });

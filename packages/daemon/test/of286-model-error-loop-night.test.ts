@@ -80,7 +80,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
     const rows = db.prepare("SELECT qitem_id, tags, body FROM queue_items WHERE destination_session = 'exec-cos@eztrack'").all() as { qitem_id: string; tags: string; body: string }[];
     const byId = new Map(rows.map((r) => [r.qitem_id, r]));
     expect(rows.length).toBe(new Set(at.map((a) => a.id)).size);
-    return at.map((a) => { const r = byId.get(a.id)!; return `${a.t} ${r.tags.includes("state:recovered") ? "recovered" : "looping  "} ${r.body.split(" ")[0]}`; });
+    return at.map((a) => { const r = byId.get(a.id)!; return `${a.t} ${r.tags.includes("state:recovered") ? "recovered" : "looping  "} ${r.body.split(" ").slice(0, 1).join("")}`; });
   } finally { db.close(); }
 }
 

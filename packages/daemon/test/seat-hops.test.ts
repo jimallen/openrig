@@ -161,8 +161,8 @@ describe("the hops", () => {
   let terminalsRead: string[];
   const client = {
     call: <T,>(method: string, params?: { terminal?: string }): Promise<T> => Promise.resolve().then(() => {
-      terminalsRead.push(`${method}:${params?.terminal}`);
-      if (params?.terminal !== hcTerminalName(SEAT)) throw new Error(`no such terminal: ${params?.terminal}`);
+      terminalsRead.push(`${method}:${params?.terminal ?? "undefined"}`);
+      if (params?.terminal !== hcTerminalName(SEAT)) throw new Error(`no such terminal: ${params?.terminal ?? "undefined"}`);
       return (method === "terminal.get" ? { state: terminalState, cols: 80, status: { state: status }, foreground } : { text: screen }) as T;
     }),
   };
@@ -245,7 +245,7 @@ describe("the hops", () => {
       const fg = runtime === "pi" ? { pid: 1, name: "node", argv: ["node", "/lib/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT, "--launch-id", "l1"], cwd: "/w" }
         : { pid: 1, name: runtime === "codex" ? "codex" : "claude", argv: [runtime === "codex" ? "codex" : "claude"], cwd: "/w" };
       const hc = { call: <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
-        readTargets.push(`${method}:${params?.terminal}`);
+        readTargets.push(`${method}:${params?.terminal ?? "undefined"}`);
         if (method === "terminal.get") return Promise.resolve({ address: "t1", state: "live", cols: 80, status: { state: "idle" }, foreground: fg } as T);
         return Promise.resolve({ text: runtime === "codex" ? "› Ask Codex to do anything\n" : runtime === "pi" ? "[pi-runner] READY\n" : "❯ \n──────────────\n" } as T);
       } };
@@ -678,7 +678,7 @@ describe("the hops", () => {
         expect(spooled).toEqual([]);
       });
       for (const version of [2, 1, null]) {
-        it(`with no socket, before the wait it is not pasted, at gate version ${version}: paused under its own reason`, async () => {
+        it(`with no socket, before the wait it is not pasted, at gate version ${version === null ? "null" : String(version)}: paused under its own reason`, async () => {
           eligible = false;
           await expect(hop({ version }).attempt({ ...message, body: LONG })).resolves.toEqual({ kind: "paused", reason: "long_no_socket", socketRefusal: "socket_missing" });
           expect(calls).toEqual([]);
@@ -1126,7 +1126,9 @@ describe("the hops", () => {
       expect(calls).toEqual([]);
     });
     it("a staged copy showing its marker gets Enter alone", async () => {
-      screen = `› Do the thing\n  ${text().split("\n")[1]}\n${FOOTER}`;
+      const [, marker] = text().split("\n");
+      if (marker === undefined) throw new Error("fixture text has no marker");
+      screen = `› Do the thing\n  ${marker}\n${FOOTER}`;
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent" });
       expect(calls).toEqual(["keys:Enter"]);
     });
@@ -1233,7 +1235,7 @@ describe("the hops", () => {
         expect(calls[0]).toContain(`paste:${PREVIOUS_OCCUPANT_LABEL}\nOpenRig: long message`);
       });
       for (const version of [1, null]) {
-        it(`goes whole to a seat whose relay declared ${version}: a short paste there would lose the text`, async () => {
+        it(`goes whole to a seat whose relay declared ${version === null ? "null" : String(version)}: a short paste there would lose the text`, async () => {
           const body = "y".repeat(PASTE_LIMIT);
           await hop({ ...spool, declaredVersion: () => version }).attempt({ ...message, body });
           expect(calls[0]).toContain(body);

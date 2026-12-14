@@ -41,9 +41,13 @@ function slackFetch(failLeg?: "get-url" | "put" | "complete"): { transport: Slac
       const isBytes = contentType === "application/octet-stream";
       const isForm = contentType?.startsWith("application/x-www-form-urlencoded") ?? false;
       const rawBody = typeof init?.body === "string" ? init.body : "";
-      const body: unknown = isBytes
-        ? `<${(init?.body as Uint8Array).length} bytes>`
-        : isForm ? Object.fromEntries(new URLSearchParams(rawBody)) : (JSON.parse(rawBody || "{}") as unknown);
+      let body: unknown;
+      if (isBytes) {
+        if (!(init?.body instanceof Uint8Array)) throw new Error("upload body is not bytes");
+        body = `<${String(init.body.length)} bytes>`;
+      } else {
+        body = isForm ? Object.fromEntries(new URLSearchParams(rawBody)) : (JSON.parse(rawBody || "{}") as unknown);
+      }
       calls.push({ url, contentType, body });
       if (url.endsWith("files.getUploadURLExternal")) {
         if (failLeg === "get-url") return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "not_allowed" }), { status: 200, headers: { "content-type": "application/json" } }));

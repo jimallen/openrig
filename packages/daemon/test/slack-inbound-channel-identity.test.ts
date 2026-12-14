@@ -50,7 +50,7 @@ function event(channel: string): SlackEvent {
 
 function deliver(router: InboundRouter, ev: SlackEvent) {
   return handleEnvelope(
-    { envelope_id: `env-${ev.channel}`, type: "events_api", payload: { event: ev } },
+    { envelope_id: `env-${ev.channel ?? "undefined"}`, type: "events_api", payload: { event: ev } },
     () => {},
     router,
   );

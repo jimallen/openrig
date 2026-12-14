@@ -140,7 +140,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
 
   it.each(["````markdown\n```\n- [~] hidden\n~~~\n```` trailing text\n- [ ] hidden too\n````", "~~~example\n```\n~~~ trailing text\n- [~] hidden\n~~~~", "```unterminated"])("HTTP progress totals exclude fenced examples: %s", async (fence) => {
     const closed = !fence.includes("unterminated");
-    const content = `# Actual progress\n- [x] shipped\n${fence.split("\n")[0]}\n## Example heading\n- [x] example\n${fence.split("\n").slice(1).join("\n")}\n${closed ? "- [ ] actual remaining\n" : ""}`;
+    const content = `# Actual progress\n- [x] shipped\n${fence.split("\n").slice(0, 1).join("")}\n## Example heading\n- [x] example\n${fence.split("\n").slice(1).join("\n")}\n${closed ? "- [ ] actual remaining\n" : ""}`;
     writeFileSync(join(tempDir, "PROGRESS.md"), content);
     const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "fixture", canonicalPath: tempDir }] });
     const app = new Hono();

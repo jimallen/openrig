@@ -38,12 +38,14 @@ it("a fixture directory whose child only its ids file proves", async () => {
   const guard = armFixtureDirGuard(dir);
   guards.set(dir, guard);
   const child = spawn(process.execPath, ["-e", TERM_PROOF], { stdio: "ignore", detached: true });
+  const childPid = child.pid;
+  if (childPid === undefined) throw new Error("fixture child did not start");
   child.unref();
   let token = "";
   for (let i = 0; i < 100 && token === ""; i++) {
-    token = child.pid === undefined ? "" : startToken(child.pid, source);
+    token = startToken(childPid, source);
     if (token === "") await new Promise((r) => setTimeout(r, 20));
   }
-  fs.appendFileSync(path.join(dir, "ids"), `${child.pid} ${token}\n`);
-  fs.writeFileSync(report, JSON.stringify({ dir, child: child.pid, token, guard: guard.pid, guardToken: startToken(guard.pid, source) }));
+  fs.appendFileSync(path.join(dir, "ids"), `${String(childPid)} ${token}\n`);
+  fs.writeFileSync(report, JSON.stringify({ dir, child: childPid, token, guard: guard.pid, guardToken: startToken(guard.pid, source) }));
 });

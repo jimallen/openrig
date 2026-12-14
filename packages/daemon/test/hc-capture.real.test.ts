@@ -89,7 +89,7 @@ describe.skipIf(!HC)("HcCapture against a private hc core", () => {
   const CHURN = "(i=0; while :; do i=$((i+1)); printf '\\033[HROW%s ' $i; sleep 1; done) & ";
   /** The wheel events a stub full-screen app (alternate screen, mouse reporting) received: SGR mouse reports, `ESC [ <`. */
   const stub = async (seat: string, body: string) => {
-    const received = join(core.root, `${seat.split("@")[0]}-stdin`);
+    const received = join(core.root, `${seat.split("@").slice(0, 1).join("")}-stdin`);
     await core.runSeat(seat, `: > ${received}; printf '\\033[?1049h\\033[?1000h\\033[?1006h\\033[H\\033[2JROW1\\n\\033]7501;state=idle:app=t\\033\\\\'; ${body}stty raw -echo; exec cat >> ${received}`);
     await waitUntil(async () => (await capture.capturePaneScreen(seat)) ?? "", (text) => text.includes("ROW1"), `${seat} screen`);
     return () => readFileSync(received, "latin1");

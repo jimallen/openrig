@@ -1628,8 +1628,10 @@ exports:
 
     // Verify temp dir was cleaned up by the orchestrator's finally block: the one folder this run's resolver made is gone.
     expect(madeByThisRun, "the bundle was resolved through this run's resolver, once").toHaveLength(1);
-    expect(path.basename(madeByThisRun[0]!).startsWith("rigbundle-"), "it is the resolver's own temp folder").toBe(true);
-    expect(fs.existsSync(madeByThisRun[0]!), `${madeByThisRun[0]} was left behind`).toBe(false);
+    const [made] = madeByThisRun;
+    if (made === undefined) throw new Error("resolver did not make a temp folder");
+    expect(path.basename(made).startsWith("rigbundle-"), "it is the resolver's own temp folder").toBe(true);
+    expect(fs.existsSync(made), `${made} was left behind`).toBe(false);
   });
 
   // workspaces-jo8mm: a colliding v1 local .rigbundle must refuse before external installs OR package installs run,

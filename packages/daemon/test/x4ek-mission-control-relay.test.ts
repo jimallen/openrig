@@ -107,7 +107,7 @@ describe("mission-control actions across a host boundary", () => {
       body: JSON.stringify(bodyFor(target.item.qitemId)),
     });
     expect(target.peers).toEqual(["tailnet"]);
-    expect(result.status, `target status ${targetStatus}: ${await result.clone().text()}`).toBe(200);
+    expect(result.status, `target status ${targetStatus === undefined ? "undefined" : String(targetStatus)}: ${await result.clone().text()}`).toBe(200);
     // The receiver records the relayed seat of the source host, one hop away: never a local seat, never verified here.
     expect(target.db.prepare("SELECT actor_session AS actor, identity_provenance AS provenance FROM mission_control_actions").all())
       .toEqual([{ actor: "engineer@rig@source-host", provenance: "relay:v1" }]);

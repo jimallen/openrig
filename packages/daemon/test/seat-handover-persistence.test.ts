@@ -88,7 +88,9 @@ describe("handover persistence connection", () => {
       const foreignDeps = { ...deps, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(other)), launchObservations: new SqliteAppliedLaunchObservations(other), seatHandoverPersistence: make };
       expect(() => composeSeatHandoverService(foreign, partial<Parameters<typeof composeSeatHandoverService>[1]>(foreignDeps))).toThrow("SeatHandoverService: rigRepo must share the same db handle");
       mismatches.forEach((mismatch, index) => {
-        expect(() => make(mismatch)).toThrow(`SeatHandoverService: ${names[index]} must share the same db handle`);
+        const name = names[index];
+        if (name === undefined) throw new Error("missing mismatch name");
+        expect(() => make(mismatch)).toThrow(`SeatHandoverService: ${name} must share the same db handle`);
       });
     } finally {
       other.close();

@@ -229,7 +229,8 @@ export function hcServerUntilUp(hc: string, env: NodeJS.ProcessEnv, verb: "start
   const { result: r, args, attempt } = hcServerUntilUpResult((a) => spawnSync(hc, a, { env, encoding: "utf8" }), verb);
   if (r.status === 0) return;
   const said = `${r.stderr ?? ""}${r.stdout ?? ""}`.trim();
-  throw new Error(`hc ${args.join(" ")} failed (exit ${r.status ?? r.signal}, attempt ${String(attempt)}): ${said || r.error?.message || "no output"}`);
+  const exit = r.status === null ? r.signal ?? "null" : String(r.status);
+  throw new Error(`hc ${args.join(" ")} failed (exit ${exit}, attempt ${String(attempt)}): ${said || r.error?.message || "no output"}`);
 }
 
 export function mkHcTestRoot(prefix: string): string {
@@ -515,7 +516,7 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
     const started = hcServerUntilUpResult((args) => run(args, { timeoutMs: 30_000 }), "start").result;
     // A binary that cannot be run at all (spawn error) has a null status and no stderr; say so instead of throwing on the missing text.
     if (started.status !== 0) {
-      const what = started.error ? `could not run (${started.error.message})` : `exited ${started.status}`;
+      const what = started.error ? `could not run (${started.error.message})` : `exited ${started.status === null ? "null" : String(started.status)}`;
       throw new Error(`hc scratch: \`hc server start\` ${what}: ${(started.stderr ?? "").trim().slice(0, 300)}`);
     }
     if (!existsSync(socketPath)) throw new Error(`hc scratch: core started but ${socketPath} does not exist`);

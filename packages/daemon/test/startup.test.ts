@@ -701,14 +701,16 @@ describe("createDaemon startup composition", () => {
       // home under the daemon-projected OPENRIG_HOME — that override IS the
       // identity fix (a shared home freezes the first launcher's env into
       // the shared app-server).
+      const openrigHome = result.deps.sessionEnv?.["OPENRIG_HOME"];
+      if (openrigHome === undefined) throw new Error("daemon OPENRIG_HOME missing");
       const seatHome = path.join(
-        result.deps.sessionEnv!["OPENRIG_HOME"] ?? "<no-openrig-home>",
+        openrigHome,
         "codex-seats",
         "r00-gap7-default-worker",
       );
       expect(command).toContain(`-e 'CODEX_HOME=${seatHome}'`);
       // PATH carries the worktree-placement shim first (daemon-projected OPENRIG_HOME root)
-      expect(command).toContain(`-e 'PATH=${result.deps.sessionEnv!["OPENRIG_HOME"]}/rig-bin:/proof/openrig/bin:/usr/bin:/bin'`);
+      expect(command).toContain(`-e 'PATH=${openrigHome}/rig-bin:/proof/openrig/bin:/usr/bin:/bin'`);
       // The provider key reaches the seat through the credential file, never the command line.
       expect(command).not.toContain("gap7-openai-key");
       expect(credentials()).toContain("OPENAI_API_KEY 'gap7-openai-key'");

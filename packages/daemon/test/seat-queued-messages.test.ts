@@ -268,7 +268,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const insertCarry = f.db.prepare(`INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, message_state, message_id, class, lane, message_pump_owned, ts_dispatched, message_redelivery_of)
       VALUES (?, 'cos@test', 'worker@test', ?, 'pending', 'accepted', ?, 'content', 2, 1, '2031-03-04T09:00:00.000Z', ?)`);
     // The persisted provenance (migration 134), as the carry path writes it: the original's id.
-    const carry = (id: string) => insertCarry.run(id, `[OpenRig re-delivery: the previous occupant of this seat took message ${id.split(".relaunch-")[0]} at 23:06:08Z] hello`, id, id.split(".relaunch-")[0]);
+    const carry = (id: string) => insertCarry.run(id, `[OpenRig re-delivery: the previous occupant of this seat took message ${id.split(".relaunch-").slice(0, 1).join("")} at 23:06:08Z] hello`, id, id.split(".relaunch-").slice(0, 1).join(""));
     carry("cos-6045.relaunch-abcd1234");
     carry("cos-7000.relaunch-unknown"); // a seat with no tenure: o9o.7's tag is the word unknown
     f.store.accept({ messageClass: "content", id: messageId("plain.relaunch-toolongtag"), seat: "worker@test", sender: "lead@test", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));

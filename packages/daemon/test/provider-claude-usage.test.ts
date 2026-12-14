@@ -291,8 +291,11 @@ describe("claudeAuthStatusReader against a fake claude", () => {
       expect(r.ok ? "ok" : r.reason, name).toBe(outcome);
       const [p] = fake.procs();
       expect(p, name).toBeDefined();
-      expect(exists(p!.pids[0]!), `${name}: auth status child ${p!.pids[0]} unreaped`).toBe(false);
-      expect(await leftAfterReapBound(p!), `${name}: pids ${p!.pids.join(",")} group ${p!.pgid}`).toEqual([]);
+      if (p === undefined) throw new Error("auth process record missing");
+      const [childPid] = p.pids;
+      if (childPid === undefined) throw new Error("auth child pid missing");
+      expect(exists(childPid), `${name}: auth status child ${String(childPid)} unreaped`).toBe(false);
+      expect(await leftAfterReapBound(p), `${name}: pids ${p.pids.join(",")} group ${String(p.pgid)}`).toEqual([]);
     }
   }, 60_000);
 

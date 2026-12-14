@@ -59,6 +59,7 @@ describe.each(LISTERS)("%s under an inherited non-English locale", (_name, list)
   for (const locale of INHERITED_LOCALES) {
     it(`keeps every row under ${locale.name}, with a child-only C locale`, async () => {
       const envLog = installLocaleAwarePs();
+      if (scratch === undefined) throw new Error("locale fixture did not create its scratch directory");
       vi.stubEnv("LC_ALL", locale.LC_ALL);
       vi.stubEnv("LC_TIME", locale.LC_TIME);
       vi.stubEnv("LANG", locale.LANG);

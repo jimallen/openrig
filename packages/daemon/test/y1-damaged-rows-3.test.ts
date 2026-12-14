@@ -170,7 +170,9 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
     const spy = vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("NOT json_valid(tags)")) seen.push(sql); return prepare(sql); });
     try { findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, baton.qitemId); } finally { spy.mockRestore(); }
     expect(seen).toHaveLength(1);
-    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${seen[0]}`).all(recoveryTag(baton.qitemId)) as { detail: string }[]).map((r) => r.detail).join(" | ");
+    const [query] = seen;
+    if (query === undefined) throw new Error("recovery query missing");
+    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${query}`).all(recoveryTag(baton.qitemId)) as { detail: string }[]).map((r) => r.detail).join(" | ");
     expect(plan).toContain("idx_queue_items_unreadable_tags");
   });
 

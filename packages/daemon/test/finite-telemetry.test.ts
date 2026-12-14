@@ -51,7 +51,7 @@ function archive(db: Database.Database, above: number, through: number) {
 function tenures(db: Database.Database, count: number, node = "node-a") {
     const insert = db.prepare("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind,boot_at) VALUES (?,?,?,?,'fresh',?)");
     db.transaction(() => { for (let i = 1; i <= count; i++)
-        insert.run(`${node}-${i}`, node, i, `uuid-${node}-${i}`, time); })();
+        insert.run(`${node}-${String(i)}`, node, i, `uuid-${node}-${String(i)}`, time); })();
 }
 function app(db: Database.Database) {
     return new Hono().route("/api/telemetry", telemetryRoutes({ history: (queue) => new SqliteTelemetryHistoryFacts(db, queue), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), queueTransitions: () => new SqliteQueueTransitionTelemetry(db), source, nowIso: () => time }));
@@ -76,9 +76,9 @@ describe("finite telemetry history", () => {
         db.prepare("UPDATE events SET rig_id = 'rig-b', node_id = 'node-b', type = 'node.failed', created_at = '2025-02-03T04:05:06Z' WHERE seq = 2").run();
         db.prepare("UPDATE events SET rig_id = 'rig-c', type = 'node.ready', created_at = '2025-03-04T05:06:07Z' WHERE seq = 3").run();
         db.prepare("UPDATE occupant_tenures SET native_session_id_at_boot = 'native-' || generation_ordinal WHERE node_id = 'node-a'").run();
-        const oldField = (column: string, alias: string, cap = 256) => `CASE WHEN typeof(${column}) = 'text' AND octet_length(${column}) <= ${cap} THEN ${column} END AS ${alias},
+        const oldField = (column: string, alias: string, cap = 256) => `CASE WHEN typeof(${column}) = 'text' AND octet_length(${column}) <= ${String(cap)} THEN ${column} END AS ${alias},
     CASE WHEN ${column} IS NULL THEN NULL WHEN typeof(${column}) != 'text' THEN 'invalid_type'
-      WHEN octet_length(${column}) > ${cap} THEN 'oversized_field' END AS _gap_${alias}`;
+      WHEN octet_length(${column}) > ${String(cap)} THEN 'oversized_field' END AS _gap_${alias}`;
         const oldEvents = `SELECT CAST(seq AS TEXT) AS _id, ${[oldField("rig_id", "rigId"), oldField("node_id", "nodeId"), oldField("type", "type", 128), oldField("created_at", "originalTimestamp", 128)].join(",")} FROM events WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ?`;
         const oldTenures = `SELECT CAST(generation_ordinal AS TEXT) AS _id, ${[oldField("node_id", "nodeId"), oldField("generation_uuid", "generationUuid"), oldField("kind", "kind", 128), oldField("native_session_id_at_boot", "nativeSessionIdAtBoot"), oldField("boot_at", "originalTimestamp", 128)].join(",")} FROM occupant_tenures WHERE node_id = ? AND generation_ordinal < ? AND generation_ordinal <= ? ORDER BY generation_ordinal DESC LIMIT ?`;
         const facts = new SqliteTelemetryHistoryFacts(db);

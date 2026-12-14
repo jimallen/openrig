@@ -317,7 +317,7 @@ it("J: a tmux pane read that never exits is killed by the time the launch has fa
   // so only a SIGKILL ends it: a hung tmux is not trusted to honour a gentler signal.
   f.exe(path.join(fakeBin, "tmux"), `#!/bin/sh\necho $$ >> ${shellQuote(pidFile)}\ntrap '' TERM\nexec sleep 600\n`);
   const savedPath = process.env["PATH"];
-  process.env["PATH"] = `${fakeBin}:${savedPath}`;
+  process.env["PATH"] = `${fakeBin}:${savedPath ?? "undefined"}`;
   let pids: number[] = [];
   try {
     const tmux = new TmuxAdapter(execCommand, undefined, execArgvCommand);

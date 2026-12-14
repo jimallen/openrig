@@ -356,7 +356,7 @@ describe.skipIf(!hasTmux)("a bare hermetic scaffold arms its own watchdog (OF-17
         const m = /READY (\S+) (\d+) (\d+)/.exec(out);
         if (m) resolve([m[1]!, Number(m[2]), Number(m[3])]);
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${code} before READY`)));
+      child.once("exit", (code) => reject(new Error(`fixture exited ${code === null ? "null" : String(code)} before READY`)));
     });
     cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
     const server = identity(serverPid);
@@ -499,7 +499,7 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
         const m = /READY (\S+) (\S+) (\d+)/.exec(out);
         if (m) { root = m[1]!; hcRoot = m[2]!; hcPid = Number(m[3]); resolve(); }
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${code} before READY`)));
+      child.once("exit", (code) => reject(new Error(`fixture exited ${code === null ? "null" : String(code)} before READY`)));
     });
     cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
     // The killed runner's hc core is stopped by the guard, which keeps its root as evidence (hc-scratch.ts): this test is the one
@@ -561,7 +561,7 @@ esac
     const realPath = process.env["PATH"];
     const realPs = execFileSync("sh", ["-c", "command -v ps"], { encoding: "utf8" }).trim();
     cleanups.push(() => { process.env["PATH"] = realPath; });
-    process.env["PATH"] = `${shimDir}:${realPath}`;
+    process.env["PATH"] = `${shimDir}:${realPath ?? "undefined"}`;
     const startOf = (ps: string) => execFileSync(ps, ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8" }).trim();
     const truth = startOf(realPs);
     expect(startOf("ps"), "positive control: the helper's ps is the stand-in, and it names an earlier start than the real one").not.toBe(truth);
@@ -922,7 +922,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
       const dir = tempDir();
       fs.writeFileSync(path.join(dir, "ps"), `#!/bin/sh\ncase "$*" in *ppid=*"-p ${String(failPid)}") exit 1 ;; esac\nexec ${realPs} "$@"\n`, { mode: 0o755 });
       const saved = process.env["PATH"];
-      process.env["PATH"] = `${dir}:${saved}`;
+      process.env["PATH"] = `${dir}:${saved ?? "undefined"}`;
       try { return reapWhenOwnerDies({ ...targets, environ: [fixtureEntry()], startSource: "ps" }); } finally { process.env["PATH"] = saved; }
     };
     it("the owner's chain", () => {
@@ -945,6 +945,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
   it("reading a process's environment writes nothing to stderr when the file cannot be opened (missing, or unreadable), and still finds an entry in a readable one", () => {
     const def = /^envhas\(\) \{.*\}$/m.exec(WATCHDOG)?.[0];
     expect(def, "the watchdog defines envhas() on one line").toBeDefined();
+    if (def === undefined) throw new Error("watchdog envhas definition missing");
     const dir = tempDir();
     const readable = path.join(dir, "environ"), locked = path.join(dir, "locked");
     fs.writeFileSync(readable, "A=1\0B=2\0");
@@ -1024,7 +1025,7 @@ describe("a run stopped as a whole tree still reaps what left the tree (workspac
         const m = /READY (\d+)/.exec(out);
         if (m) resolve(Number(m[1]));
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${code} before READY`)));
+      child.once("exit", (code) => reject(new Error(`fixture exited ${code === null ? "null" : String(code)} before READY`)));
     });
     const victim = identity(victimPid);
     cleanups.push(() => { if (sameProcess(victim)) { try { process.kill(victim.pid, "SIGKILL"); } catch { /* gone */ } } });

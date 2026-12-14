@@ -899,9 +899,11 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "ok", removedLogicalIds: ["dev.a", "dev.b"], pendingMessageIds: ["a1", "b1"], heldMessageIds: [] });
       expect(row(db, "a1")).toMatchObject({ message_state: "accepted", message_closed_reason: null });
-      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(POD_SEATS[0]!)).toEqual({
+      const [removedSeat] = POD_SEATS;
+      if (removedSeat === undefined) throw new Error("removed seat fixture missing");
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(removedSeat)).toEqual({
         kind: "gone",
-        reason: `seat ${POD_SEATS[0]} was removed from rig eztrack`,
+        reason: `seat ${removedSeat} was removed from rig eztrack`,
         removedFromRig: "eztrack",
       });
       await pumpWith(true).tick();

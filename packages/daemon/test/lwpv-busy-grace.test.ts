@@ -34,7 +34,7 @@ function scratch(): { db: string; root: string } {
 
 function identityLock(db: string, root: string): string {
   const st = statSync(db, { bigint: true });
-  return join(root, `${st.dev}-${st.ino}.owner`);
+  return join(root, `${st.dev.toString()}-${st.ino.toString()}.owner`);
 }
 
 /** Another spelling of `db` (a hard link in another folder): its legacy locks are not `db`'s, so a claim of it meets the identity lock. */

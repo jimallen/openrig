@@ -675,13 +675,14 @@ exit 1
 
     it("derives the seat start from a canonical session name without asking rig whoami", () => {
       const f = fixture();
-      for (const [session, seat] of [
+      const fixtures: [string, string][] = [
         ["builder@demo", "rigs/demo/seats/builder"],
         ["dev46-driver2@openrig-delivery", "rigs/openrig-delivery/seats/dev46-driver2"],
         ["member@rig@x", "rigs/rig@x/seats/member"],
         ["human@some-rig", "rigs/some-rig/seats/human"],
-      ]) {
-        mkdirSync(join(f.topology, seat!), { recursive: true });
+      ];
+      for (const [session, seat] of fixtures) {
+        mkdirSync(join(f.topology, seat), { recursive: true });
         const result = topologyTrace(f, { OPENRIG_SESSION_NAME: session });
         expect(result.status, session).toBe(0);
         expect(result.stdout, session).toContain(`start: ${realpathSync(f.topology)}/${seat}\n`);

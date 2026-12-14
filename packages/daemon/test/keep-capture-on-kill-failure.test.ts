@@ -82,7 +82,8 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
         const laterCapture = waitBound(5_000);
         while ((getLastCaptureAt(sessionName) ?? 0) <= before) {
           if (laterCapture.expired()) {
-            throw waitTimedOut("the surviving seat was not captured again after the failed kill", laterCapture, `last capture at ${getLastCaptureAt(sessionName)}, before ${String(before)}`);
+            const lastCapture = getLastCaptureAt(sessionName);
+            throw waitTimedOut("the surviving seat was not captured again after the failed kill", laterCapture, `last capture at ${lastCapture === undefined ? "undefined" : String(lastCapture)}, before ${String(before)}`);
           }
           await new Promise((resolve) => setTimeout(resolve, 10));
         }

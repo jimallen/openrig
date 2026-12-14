@@ -62,10 +62,12 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
       childEnv: { ...PARENT_SESSION, ...CONFIGURATION },
     });
     scaffolds.push(scaffold);
+    const scaffoldPath = scaffold.env["PATH"];
+    if (scaffoldPath === undefined) throw new Error("scaffold PATH missing");
     if (herdrPresent) {
       // The scaffold root itself is outside the helper's keepUnder exception; it must be shimmed.
       writeFileSync(join(scaffold.root, "herdr-app"), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
-      scaffold.env["PATH"] = `${scaffold.root}:${scaffold.env["PATH"]}`;
+      scaffold.env["PATH"] = `${scaffold.root}:${scaffoldPath}`;
     } else {
       scaffold.env["PATH"] = pathWithoutHerdrApp(scaffold.env["PATH"], scaffold.root);
     }
@@ -109,7 +111,9 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
           OPENRIG_HOME: scaffold.openrigHome,
         });
         // The scenario helper may shim the daemon PATH; the seat inherits that actual PATH behind the paired CLI.
-        expect(env["PATH"]).toBe(`${scaffold.openrigHome}/rig-bin:${daemon.readEnv["PATH"]}`);
+        const daemonPath = daemon.readEnv["PATH"];
+        if (daemonPath === undefined) throw new Error("daemon PATH missing");
+        expect(env["PATH"]).toBe(`${scaffold.openrigHome}/rig-bin:${daemonPath}`);
         // The core's names are the core's own: a seat must not be told it is a terminal of some other core.
         expect(Object.keys(env).filter((k) => k === "HC_SOCKET")).toEqual([]);
       }

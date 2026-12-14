@@ -311,10 +311,18 @@ describe("startup text through the pump", () => {
     const claude = (overrides: Partial<StartupInput> = {}) => input({ adapter: adapter("claude-code"), resolvedStartupFiles: [file("/one.txt")], ...overrides });
     beforeEach(() => { db.prepare("UPDATE nodes SET runtime = 'claude-code' WHERE id = ?").run(nodeId); });
 
+    const marked = (message: SeatMessage): string => {
+      const [id] = message.ids;
+      if (id === undefined) throw new Error("fixture message has no id");
+      const nonce = store.nonceOf(id);
+      if (nonce === null) throw new Error("fixture message has no nonce");
+      return `${message.body}\n[openrig-msg ${id}:${nonce}]`;
+    };
+
     it("a staged paste gets the guarded Enter, because the hop will not touch what it cannot tell from a draft", async () => {
       let staged: string | null = null;
       // Late on purpose: a look that finds nothing yet spends no Enter.
-      onAttempt = (message) => { setTimeout(() => { staged = `${message.body}\n[openrig-msg ${message.ids[0]}:${store.nonceOf(message.ids[0])}]`; }, 700); return { kind: "sent" }; };
+      onAttempt = (message) => { setTimeout(() => { staged = marked(message); }, 700); return { kind: "sent" }; };
       capture.mockImplementation(() => Promise.resolve((staged ? composerWith(staged) : "")));
       sendKeys.mockImplementation(() => { staged = null; seen.add(attempts[0]!.ids[0]); return Promise.resolve({ ok: true }); });
       const result = await orchestrator(2_500).startNode(claude());
@@ -327,7 +335,6 @@ describe("startup text through the pump", () => {
     describe("a long text with no socket: whole, so its body is in the prompt (decision 35)", () => {
       const LONG = "L".repeat(3_000);
       beforeEach(() => { contents["/long.txt"] = LONG; });
-      const marked = (message: SeatMessage) => `${message.body}\n[openrig-msg ${message.ids[0]}:${store.nonceOf(message.ids[0])}]`;
 
       it("gets the guarded Enter on the whole text and its marker", async () => {
         let staged: string | null = null;
@@ -359,7 +366,9 @@ describe("startup text through the pump", () => {
         store.accept({ messageClass: "content", id: messageId("x"), seat: SEAT, sender: "startup@system", body: "b" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
         store.claimAttempts([store.headOf(SEAT)!], 0);
         store.markParts(messageId("x"), 1);
-        expect((tmux.messageHandOff as PumpHandOff).stagedPaste(messageId("x"), "b")).toBe(`b\n[openrig-msg x:${store.nonceOf(messageId("x"))}]`);
+        const nonce = store.nonceOf(messageId("x"));
+        if (nonce === null) throw new Error("fixture message has no nonce");
+        expect((tmux.messageHandOff as PumpHandOff).stagedPaste(messageId("x"), "b")).toBe(`b\n[openrig-msg x:${nonce}]`);
       });
       it("a socket that never comes and a paste that never lands fail the startup out loud, and the row ends", async () => {
         onAttempt = () => ({ kind: "paused", reason: "long_no_socket" });

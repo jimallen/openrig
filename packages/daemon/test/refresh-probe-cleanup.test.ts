@@ -66,7 +66,7 @@ class FakeTmux {
     if (command.startsWith("tmux list-panes")) {
       if (this.listPanesFails) throw new Error("list-panes: transient failure");
       const found = byTarget();
-      if (!found) throw new Error(`can't find session: ${target}`);
+      if (!found) throw new Error(`can't find session: ${target ?? "undefined"}`);
       return `${found[1].pane}|0|/tmp|80|24|1\n`;
     }
     if (command.startsWith("tmux display-message") && command.includes("session_id")) return `${byTarget()?.[1].id ?? ""}\n`;
@@ -75,7 +75,7 @@ class FakeTmux {
     if (command.startsWith("tmux if-shell -F")) {
       // Real tmux expands the format against the target session, then runs one branch in the same command.
       const found = byTarget();
-      if (!found) throw new Error(`can't find session: ${target}`);
+      if (!found) throw new Error(`can't find session: ${target ?? "undefined"}`);
       const wantName = /#\{==:#\{session_name\},([^}]+)\}/.exec(command)?.[1];
       const wantCreated = /#\{==:#\{session_created\},(\d+)\}/.exec(command)?.[1];
       if (found[0] === wantName && String(found[1].created) === wantCreated) { this.sessions.delete(found[0]); return ""; }
@@ -83,7 +83,7 @@ class FakeTmux {
     }
     if (command.startsWith("tmux kill-session")) {
       const found = byTarget();
-      if (!found) throw new Error(`can't find session: ${target}`);
+      if (!found) throw new Error(`can't find session: ${target ?? "undefined"}`);
       this.sessions.delete(found[0]);
       return "";
     }

@@ -120,11 +120,12 @@ describe("native resume probe", () => {
         .toBe("inconclusive");
     });
     it.each(["›", "»"])("keeps %s menus blocked with the custom footer", (prompt) => {
-      for (const [panel, code] of [
+      const panels: [string, string][] = [
         [`${prompt} 1. gpt-8-example\n  2. gpt-8-other`, "model_selection_gate"],
         [`Do you trust the contents of this directory?\n${prompt} 1. Yes, continue\n  2. No`, "trust_gate"],
         [`Hooks need review\n${prompt} 1. Trust all and continue\n  2. Cancel`, "hook_trust_gate"],
-      ]) {
+      ];
+      for (const [panel, code] of panels) {
         expect(assessNativeResumeProbe({ runtime: "codex", paneCommand: "sh",
           paneContent: `${panel}\n${reportedFooter}`,
         })).toMatchObject({ status: "inconclusive", code });

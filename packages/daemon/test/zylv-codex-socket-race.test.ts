@@ -17,7 +17,7 @@ it.each([false,true])("QA: recorded-A socket send with name switch during connec
   let result:unknown={}; if(req.method==="thread/loaded/list") result={data:["thread"],nextCursor:null};
   else if(req.method==="thread/read") result={thread:{status:{type:switchNode && n>=3 ? "busy" : "idle"},turns:[]}};
   else if(req.method==="thread/queue/list") result={data:[],nextCursor:null};
-  else if(req.method==="thread/queue/add"){writes.push(`${current}:${req.params?.input?.[0]?.text}`); result={queuedSubmission:{id:"q"}};}
+  else if(req.method==="thread/queue/add"){writes.push(`${current}:${req.params?.input?.[0]?.text ?? "undefined"}`); result={queuedSubmission:{id:"q"}};}
   socket.send(JSON.stringify({id:req.id,result}));
  });});
  await new Promise<void>(resolve=>http.listen(path,resolve));

@@ -619,6 +619,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const attempts:string[]=[];
   const engine=new WatchdogPolicyEngine({jobsRepo:jobs,historyLog:history,evaluationUnitOfWork:new SqliteWatchdogEvaluationUnitOfWork(f.db,{jobsRepo:jobs,historyLog:history,eventBus:f.bus}),resolveTargetGeneration:()=>"g1",onWakeAttempt:x=>{attempts.push(x.deliveryStatus);},
     deliver:async(request,source)=>{
+      if(source.occurrenceId===undefined)throw new Error("missing watchdog occurrence ID");
       const id=`guard-watchdog-${source.occurrenceId}`;
       const body=f.outbox.getById(id)?.body??formatWatchdogDeliveryMessage(source,request.message);
       const result=await f.transport.send(request.targetSession,body,{deliveryId:id,actorSession:"watchdog@system",auditPointer:source.jobId});

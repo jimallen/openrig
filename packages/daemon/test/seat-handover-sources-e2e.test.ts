@@ -118,7 +118,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         async launchHarness(binding, opts) {
           // Render the RECEIVED fork source into the real terminal — the pin below
           // reads it back from capture, proving the id crossed the whole path.
-          const stamp = opts?.forkSource ? `FORKED_FROM_${opts.forkSource.value}` : "NO_FORK_SOURCE";
+          const stamp = opts?.forkSource ? `FORKED_FROM_${opts.forkSource.value ?? "undefined"}` : "NO_FORK_SOURCE";
           await typeLine(binding.tmuxSession!, `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
           await sleep(150);
           return { ok: true, resumeToken: "post-fork-tok", resumeType: "codex_id" as const };

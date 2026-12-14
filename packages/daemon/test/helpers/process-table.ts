@@ -19,7 +19,7 @@ export function processTable(args: readonly string[], command = "ps"): string {
   // status is a number only when ps ran and exited: a spawn that failed (ENOENT), or a child killed by a signal, by the buffer
   // limit (ENOBUFS) or by a timeout, leaves it null. So this one test covers every way the table can be partial.
   if (r.status !== 0) {
-    const why = r.error ? `${(r.error as NodeJS.ErrnoException).code ?? ""} ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit ${r.status}`;
+    const why = r.error ? `${(r.error as NodeJS.ErrnoException).code ?? ""} ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit ${r.status === null ? "null" : String(r.status)}`;
     throw new Error(`${command} ${args.join(" ")} did not complete (${why.trim()}); a partial process table is never read`);
   }
   return r.stdout;

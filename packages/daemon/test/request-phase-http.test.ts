@@ -34,7 +34,9 @@ async function listen(app: Pick<Hono, "fetch">, observer: RequestPhaseObserver) 
   trackHttpServerResponses(server, nodeRequestListener(observer));
   server.listen(0, "127.0.0.1"); await once(server, "listening");
   cleanups.push(async () => { observer.close(); server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); });
-  return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("expected a TCP listener");
+  return `http://127.0.0.1:${String(address.port)}`;
 }
 function database(file = ":memory:") {
   const db = new Database(file, { timeout: 2000 });

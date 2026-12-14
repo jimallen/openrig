@@ -384,7 +384,8 @@ describe("openrig-core plugin — hooks (HG-2.6 + HG-2.7)", () => {
   });
 
   it("ships refocus as one core feature without a SessionStart refocus registration", () => {
-    for (const [runtime, variable] of [["claude", "CLAUDE_PLUGIN_ROOT"], ["codex", "PLUGIN_ROOT"]]) {
+    const runtimes: [string, string][] = [["claude", "CLAUDE_PLUGIN_ROOT"], ["codex", "PLUGIN_ROOT"]];
+    for (const [runtime, variable] of runtimes) {
       const content = fs.readFileSync(nodePath.join(PLUGIN_ROOT, "hooks", `${runtime}.json`), "utf-8");
       const config = JSON.parse(content) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
       const refocusEvents = Object.entries(config.hooks)

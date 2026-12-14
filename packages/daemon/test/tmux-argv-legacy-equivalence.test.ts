@@ -51,7 +51,7 @@ function respond(cmd: string, failing: string[]): string {
       // A value holding a `$` is measured (the adapter writes a scratch variable and reads it back): the scratch variable prints
       // as the value did, so the one candidate that repeats the shown text round-trips.
       const probe = /(OPENRIG_TMUX_ESCAPE_PROBE_[0-9a-f]+)/.exec(cmd);
-      if (probe) return `${probe[1]}=a$b\n`;
+      if (probe) return `${probe[0]}=a$b\n`;
       return cmd.includes("DOLLAR_KEY") ? "DOLLAR_KEY=a$b\n" : "OPENRIG_NODE_ID=n1\nCLAUDECODE=1\nHERDR_PANE_ID=p1\nANTHROPIC_API_KEY=it's\n";
     }
     case "new-session": return "%1\n";

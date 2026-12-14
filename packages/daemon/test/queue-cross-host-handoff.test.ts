@@ -23,7 +23,6 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import type { AddressInfo } from "node:net";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -449,7 +448,9 @@ it("reconciles a verified foreign successor after interrupted transport without 
   try {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("expected a TCP listener");
+    const url = `http://127.0.0.1:${String(address.port)}`;
     local = makeHarness({ registry: { hosts: [{ id: "remote", transport: "http", url }] } });
     const source = await seedSource(local.repo);
     const body = { fromSession: "worker@rig-a", toSession: "dev@rig-b", hostId: "remote", nudge: false };

@@ -641,7 +641,7 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
   it("the Pi version: a Pi that is neither 1.4.0 nor 1.8.0 (a pre-release of one included: review F1) is not refused and the log says the table needs measuring; an unreadable version is the same", async () => {
     fs.writeFileSync(seatAuth(), "{}");
     for (const version of ["1.5.0", "1.8.0-rc.1", undefined]) {
-      const r = await withFakePi(version, () => run(baseArgs(`LV-${version}`)));
+      const r = await withFakePi(version, () => run(baseArgs(`LV-${version ?? "undefined"}`)));
       expect(r.errors, String(version)).not.toMatch(/No Pi credential/);
       expect(r.logs, String(version)).toMatch(/refusal tables were measured on Pi 1\.4\.0 and 1\.8\.0 and this seat's Pi is (1\.5\.0|1\.8\.0-rc\.1|of unknown version), so the launch is not refused/);
       if (version !== undefined) expect(r.logs, version).toContain(`this seat's Pi is ${version}, so`);

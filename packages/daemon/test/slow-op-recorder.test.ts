@@ -238,7 +238,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
         });
         child.once("exit", (code) => {
           clearTimeout(timeout);
-          reject(new Error(`child exited before callback (code=${code}): ${stderr}`));
+          reject(new Error(`child exited before callback (code=${code === null ? "null" : String(code)}): ${stderr}`));
         });
       });
       expect(callbackEvidence).toEqual({ isMainThread: true, threadId: 0 });

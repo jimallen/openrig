@@ -336,7 +336,12 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
   it("R4-F1: a credential-free models.json OpenRouter entry (models only) keeps the forwarded key, and charges continue", () => {
     const files: Record<string, string> = {};
     const base = { agentDir: "/agent", cwd: "/work", env: { OPENROUTER_API_KEY: "k" }, now: () => 5,
-      statId: (f: string) => (f in files ? `id:${files[f]!.length}` : "absent"), listDir: () => [],
+      statId: (f: string) => {
+        if (!(f in files)) return "absent";
+        const content = files[f];
+        if (content === undefined) throw new Error(`missing file contents: ${f}`);
+        return `id:${String(content.length)}`;
+      }, listDir: () => [],
       readFile: (f: string) => { if (!(f in files)) throw Object.assign(new Error("missing"), { code: "ENOENT" }); return files[f]!; } };
     for (const entry of [{}, { models: [{ id: "x/y", name: "Y" }] }, { modelOverrides: { "x/y": { contextWindow: 9 } } }]) {
       files["/agent/models.json"] = JSON.stringify({ providers: { openrouter: entry } });
@@ -588,7 +593,12 @@ describe("contract pieces", () => {
     const files: Record<string, string> = {};
     const dirs: Record<string, string[]> = {};
     const base = { agentDir: "/agent", cwd: "/work", env: { OPENROUTER_API_KEY: "k" }, now: () => 5,
-      statId: (f: string) => (f in files ? `id:${files[f]!.length}` : "absent"),
+      statId: (f: string) => {
+        if (!(f in files)) return "absent";
+        const content = files[f];
+        if (content === undefined) throw new Error(`missing file contents: ${f}`);
+        return `id:${String(content.length)}`;
+      },
       listDir: (d: string) => dirs[d] ?? [],
       readFile: (f: string) => { if (!(f in files)) throw Object.assign(new Error("missing"), { code: "ENOENT" }); return files[f]!; } };
     const clean = piCredentialEvidence(base);

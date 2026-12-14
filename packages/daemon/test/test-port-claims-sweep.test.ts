@@ -30,7 +30,7 @@ if (!h.TEST_PORT_CLAIMS_DIR.startsWith(${JSON.stringify(tmp + "/")})) { console.
 const out = await (async () => { ${body} })();
 console.log(JSON.stringify(out ?? null));`;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, TMPDIR: tmp }, encoding: "utf8" });
-  if (run.status !== 0) throw new Error(`child failed (${run.status}): ${run.stderr}`);
+  if (run.status !== 0) throw new Error(`child failed (${run.status === null ? "null" : String(run.status)}): ${run.stderr}`);
   return JSON.parse(run.stdout.trim().split("\n").pop()!);
 }
 

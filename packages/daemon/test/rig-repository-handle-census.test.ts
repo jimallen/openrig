@@ -36,7 +36,7 @@ function census(program: ts.Program, root: string): Census {
   // Whether a value's type carries a RigRepository within `depth` properties: only those values are worth a contextual-type question.
   const carries: Map<string, boolean> = new Map();
   const carriesRepository = (t: ts.Type, depth: number): boolean => {
-    const key = `${(t as { id?: number }).id ?? checker.typeToString(t)}:${String(depth)}`;
+    const key = `${(t as { id?: number }).id?.toString() ?? checker.typeToString(t)}:${String(depth)}`;
     const known = carries.get(key);
     if (known !== undefined) return known;
     carries.set(key, false);

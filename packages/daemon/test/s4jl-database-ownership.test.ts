@@ -83,7 +83,7 @@ setInterval(() => {}, 1 << 30);`;
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
   const kind: Promise<string> = new Promise((resolve, reject) => {
     child.stdout.once("data", (chunk) => resolve(String(chunk).trim()));
-    child.once("exit", (code) => reject(new Error(`claiming child exited (${code}) before answering: ${stderr}`)));
+    child.once("exit", (code) => reject(new Error(`claiming child exited (${code === null ? "null" : String(code)}) before answering: ${stderr}`)));
   });
   return { child, kind };
 }
@@ -190,7 +190,7 @@ describe("workspaces-s4jl: the database-ownership lock", () => {
       expect(observed).toEqual([
         { file: `${dbPath}.owner`, timeout: 100 },
         { file: `${alias}.owner`, timeout: 70 },
-        { file: join(testOwnershipRoot(), `${identity.dev}-${identity.ino}.owner`), timeout: 40 },
+        { file: join(testOwnershipRoot(), `${identity.dev.toString()}-${identity.ino.toString()}.owner`), timeout: 40 },
       ]);
     } finally { clock.mockRestore(); }
   });

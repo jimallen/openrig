@@ -137,12 +137,10 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
     // not ids/counts — compare the exact (qitem_id, closure_target) sets so a
     // wrong host-qualified value on the right qitem (or a swap) cannot pass.
     const itemClosureTargets = items
-      .filter((r) => r.ct?.endsWith("@vps-b"))
-      .map((r) => `${r.id}:${r.ct}`)
+      .flatMap((r) => r.ct?.endsWith("@vps-b") ? [`${r.id}:${r.ct}`] : [])
       .sort();
     const transitionClosureTargets = transitions
-      .filter((t) => t.ct?.endsWith("@vps-b"))
-      .map((t) => `${t.id}:${t.ct}`)
+      .flatMap((t) => t.ct?.endsWith("@vps-b") ? [`${t.id}:${t.ct}`] : [])
       .sort();
     expect(transitionClosureTargets).toEqual(itemClosureTargets);
     expect(itemClosureTargets).toEqual(expectedClosureTargets);

@@ -58,7 +58,9 @@ async function fixture() {
       // (=name:) address the same canonical session in the fixture server.
       const name = /-t '([^']+)'/.exec(command)?.[1]?.replace(/^=/, "").replace(/:$/, "");
       if (!name || !panes.has(name)) return Promise.reject(Error("can't find session"));
-      return Promise.resolve(command.startsWith("tmux list-panes") ? `${panes.get(name)}|0|/inert|80|24|1\n` : "");
+      const pane = panes.get(name);
+      if (pane === undefined) return Promise.reject(Error("pane missing"));
+      return Promise.resolve(command.startsWith("tmux list-panes") ? `${pane}|0|/inert|80|24|1\n` : "");
     }
     return Promise.resolve("");
   }, {

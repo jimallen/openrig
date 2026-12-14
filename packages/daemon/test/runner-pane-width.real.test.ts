@@ -44,7 +44,8 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
     for (let cp = 0x20; cp <= 0x10ffff; cp++) {
       if ((cp >= 0x7f && cp <= 0x9f) || (cp >= 0xd800 && cp <= 0xdfff) || VERSION_DEPENDENT.has(cp)) continue;
       compared++;
-      if (charWidth(cp) !== widths[cp]) wrong.push(`U+${cp.toString(16).toUpperCase()}: core ${widths[cp]}, charWidth ${String(charWidth(cp))}`);
+      const width = widths[cp];
+      if (charWidth(cp) !== width) wrong.push(`U+${cp.toString(16).toUpperCase()}: core ${width === undefined ? "undefined" : String(width)}, charWidth ${String(charWidth(cp))}`);
     }
     expect(compared, "the sweep covered the whole range, less DEL, C1, surrogates and the four").toBe(0x10ffff - 0x20 + 1 - 0x21 - 0x800 - VERSION_DEPENDENT.size);
     expect(wrong.slice(0, 20), `${String(wrong.length)} code points differ`).toEqual([]);
@@ -63,7 +64,8 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
     SEQUENCES.forEach(([text, added, cluster], i) => {
       const label = Array.from(text).map((c) => c.codePointAt(0)!.toString(16)).join("+");
       expect(added, `${label}: charWidth adds the code points up`).toBe(Array.from(text).reduce((n, c) => n + charWidth(c.codePointAt(0)!), 0));
-      expect([added, cluster], `${label}: the core drew ${drawn[i]} cells`).toContain(drawn[i]);
+      const width = drawn[i];
+      expect([added, cluster], `${label}: the core drew ${width === undefined ? "undefined" : String(width)} cells`).toContain(width);
     });
   }, 90_000 * MAX_LOAD_SCALE);
 

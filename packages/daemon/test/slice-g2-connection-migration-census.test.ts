@@ -27,13 +27,13 @@ describe("workspaces-985z slice G2 connection migration", () => {
         const symbol = checker.getSymbolAtLocation(node.expression.name);
         if (symbol?.declarations?.some((declaration) =>
           ["/domain/rig-repository.ts", "/domain/rig-repository-records.ts"].some((suffix) => declaration.getSourceFile().fileName.endsWith(suffix)))) {
-          calls.push(`${path}:${source!.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`);
+          calls.push(`${path}:${String(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1)}`);
         }
         for (const arg of node.arguments) {
           const argSymbol = checker.getTypeAtLocation(arg).getSymbol();
           if (argSymbol?.declarations?.some((declaration) =>
             ["/domain/rig-repository.ts", "/domain/rig-repository-records.ts"].some((suffix) => declaration.getSourceFile().fileName.endsWith(suffix)))) {
-            calls.push(`${path}:${source!.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`);
+            calls.push(`${path}:${String(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1)}`);
           }
         }
       }

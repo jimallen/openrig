@@ -74,9 +74,9 @@ class RecordingGate implements SeatGate {
   constructor(store: MessageStore) {
     this.store = store;
   }
-  take(id: string, atIso: string): void { this.records.set(`${id}:${this.store.nonceOf(messageId(id))}`, atIso); }
+  take(id: string, atIso: string): void { this.records.set(`${id}:${this.store.nonceOf(messageId(id)) ?? "null"}`, atIso); }
   lookup(_seat: string, id: MessageId): Promise<GateLookup> {
-    const at = this.records.get(`${id}:${this.store.nonceOf(id)}`);
+    const at = this.records.get(`${id}:${this.store.nonceOf(id) ?? "null"}`);
     return Promise.resolve(at === undefined ? { kind: "not_seen" } : { kind: "seen", record: gateRecordAt(id, at, this.store.nonceOf(id)) });
   }
 }

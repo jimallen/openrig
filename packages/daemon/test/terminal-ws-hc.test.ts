@@ -142,7 +142,9 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     });
     const other = serve({ fetch: guarded.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
     if (!other.listening) await once(other, "listening");
-    const ws = new WebSocket(`ws://127.0.0.1:${(other.address() as AddressInfo).port}/api/terminal/dialog%40rig`);
+    const address = other.address();
+    if (!address || typeof address === "string") { other.close(); throw new Error("expected a TCP listener"); }
+    const ws = new WebSocket(`ws://127.0.0.1:${String(address.port)}/api/terminal/dialog%40rig`);
     try {
       await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("ws failed to open")); });
       ws.send(JSON.stringify({ type: "keys", keys: ["Enter"] }));

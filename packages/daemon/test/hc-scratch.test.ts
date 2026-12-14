@@ -160,14 +160,16 @@ describe("hc scratch asks the core to stop, against a recording stand-in for hc 
     const base = tmpBase();
     const log = join(base, "calls.log");
     const fakeCore = spawn("sleep", ["600"], { stdio: "ignore", detached: true });
+    const fakePid = fakeCore.pid;
+    if (fakePid === undefined) throw new Error("fixture core did not start");
     const bin = join(base, "hc");
     writeFileSync(bin, [
       "#!/bin/sh",
       `echo "$HC_SESSION $*" >> ${log}`,
       'case "$1 $2" in',
       '  "server start") mkdir -p "$XDG_RUNTIME_DIR/herdr-core"; : > "$XDG_RUNTIME_DIR/herdr-core/$HC_SESSION.sock" ;;',
-      `  "server status") echo '{"pid": ${fakeCore.pid}, "holders": []}' ;;`,
-      `  "server stop") kill ${fakeCore.pid}; echo '{"stopped":true}' ;;`,
+      `  "server status") echo '{"pid": ${String(fakePid)}, "holders": []}' ;;`,
+      `  "server stop") kill ${String(fakePid)}; echo '{"stopped":true}' ;;`,
       "esac", "",
     ].join("\n"));
     chmodSync(bin, 0o755);

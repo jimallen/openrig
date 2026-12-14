@@ -165,12 +165,12 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     syncBuiltinESMExports();
     const h = host();
     const tree = path.join(h.root, "churn");
-    for (let i = 0; i < 5; i++) fs.mkdirSync(path.join(tree, `d${String(i)}`), { recursive: true });
+    for (const i of ["0", "1", "2", "3", "4"]) fs.mkdirSync(path.join(tree, `d${i}`), { recursive: true });
     let w: { close(): void } | undefined;
     try {
       w = nodeSourceTreeWatcher("linux").watch(tree, { recursive: true }, () => {}, () => {});
       expect(opened.size, "positive control: the root and its five directories are watched").toBe(6);
-      for (let i = 0; i < 5; i++) fs.rmSync(path.join(tree, `d${String(i)}`), { recursive: true });
+      for (const i of ["0", "1", "2", "3", "4"]) fs.rmSync(path.join(tree, `d${i}`), { recursive: true });
       await expect.poll(() => opened.size, { timeout: 2000 }).toBe(1);
     } finally {
       w?.close();

@@ -15,8 +15,9 @@ describe("pocg.9.24 review fixes", () => {
     const db = createDb(":memory:");
     migrate(db, ALL_MIGRATIONS);
     try {
-      for (const [mission, slice] of [["release-a", "01-foreign"], ["release-b", "02-selected"]]) {
-        const dir = join(root, mission!, "slices", slice!);
+      const fixtures: [string, string][] = [["release-a", "01-foreign"], ["release-b", "02-selected"]];
+      for (const [mission, slice] of fixtures) {
+        const dir = join(root, mission, "slices", slice);
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, "SPEC.md"), `---\nid: ${slice}\nstatus: active\n---\n# Slice\n`);
       }

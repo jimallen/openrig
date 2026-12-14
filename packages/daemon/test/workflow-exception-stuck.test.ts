@@ -346,7 +346,9 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     await f.runtime.project({ instanceId, currentPacketId: packets[0]!, actorSession: "producer@rig", exit: "done" });
     const remaining = exceptionRows(db).filter((row) => row["state"] === "pending");
     expect(remaining).toHaveLength(1);
-    expect(JSON.parse(String(remaining[0]!["tags"]))).toContain(`occurrence:${packets[1]}`);
+    const [, secondPacket] = packets;
+    if (secondPacket === undefined) throw new Error("second packet missing");
+    expect(JSON.parse(String(remaining[0]!["tags"]))).toContain(`occurrence:${secondPacket}`);
     await sweep(f);
     expect(exceptionRows(db)).toHaveLength(2);
     await f.runtime.project({ instanceId, currentPacketId: packets[1]!, actorSession: "producer@rig", exit: "done" });

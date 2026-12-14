@@ -335,7 +335,9 @@ it("human escalation requires both an admitted agent disposition and ready deliv
   expect(second.qitemId).toBe(first.qitemId);
   expect(first.deliveryOutcome).not.toBe("posted");
   expect(t.queue.list({ limit: 100 })).toHaveLength(2);
-  const key = `${first.qitemId}:${t.queue.transitionLog.latestOwnerNotificationForQitem(first.qitemId)!.transitionId}`;
+  const notification = t.queue.transitionLog.latestOwnerNotificationForQitem(first.qitemId);
+  if (notification === null) throw new Error("missing owner notification");
+  const key = `${first.qitemId}:${String(notification.transitionId)}`;
   t.queue.update({ qitemId: first.qitemId, actorSession: "connector@fixture", transitionNote: `slack-owner-notification-transport-failed notification_key=${key} error=fixture-offline` });
   expect(service.show(id).humanDelivery?.outcome).toBe("transport-failed");
   t.queue.update({ qitemId: first.qitemId, actorSession: "connector@fixture", transitionNote: `slack-owner-notification-posted notification_key=${key} message_ts=fixture-1` });

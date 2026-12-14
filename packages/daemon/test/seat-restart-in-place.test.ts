@@ -219,7 +219,7 @@ function world(options: WorldOptions = {}) {
   let replacementReadsLeft = 0;   // workspaces-jx8: process-table reads until the replacement shows
   let thrown = false;
   const maybeThrow = (at: WorldOptions["throwAt"]) => {
-    if (options.throwAt === at && !thrown) { thrown = true; throw new Error(`injected failure at ${at}`); }
+    if (options.throwAt === at && !thrown) { thrown = true; throw new Error(`injected failure at ${at ?? "undefined"}`); }
   };
 
   const relaunch = (startedAt = LATER) => {
@@ -298,9 +298,9 @@ function world(options: WorldOptions = {}) {
     readPaneHold: (): Promise<PaneHoldReading | undefined> => Promise.resolve(options.remainOnExit === "unreadable" ? undefined
       : remainOnExit === "on" ? { held: true, option: "remain-on-exit", setting: remainOnExit } : { held: false, option: "remain-on-exit", setting: remainOnExit }),
     restorePaneHold: (_pane: string, value: string | null): Promise<TmuxResult> => {
-      calls.push(`restore remain-on-exit ${value}`); maybeThrow("restorePaneHold"); remainOnExit = value; return Promise.resolve({ ok: true });
+      calls.push(`restore remain-on-exit ${value ?? "null"}`); maybeThrow("restorePaneHold"); remainOnExit = value; return Promise.resolve({ ok: true });
     },
-    respawnPane: (_pane: string, command?: string, respawnOptions?: { cwd?: string }): Promise<TmuxResult> => { calls.push(`respawn ${command}`); respawnCwds.push(respawnOptions?.cwd ?? "(none)"); maybeThrow("respawnPane"); options.onRespawn?.(); relaunch(); if (options.hc) livePane = "t2"; return Promise.resolve({ ok: true }); },
+    respawnPane: (_pane: string, command?: string, respawnOptions?: { cwd?: string }): Promise<TmuxResult> => { calls.push(`respawn ${command ?? "undefined"}`); respawnCwds.push(respawnOptions?.cwd ?? "(none)"); maybeThrow("respawnPane"); options.onRespawn?.(); relaunch(); if (options.hc) livePane = "t2"; return Promise.resolve({ ok: true }); },
     capturePaneHistory: () => Promise.resolve().then(() => paneLines.join("\n")),
   });
 

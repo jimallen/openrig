@@ -5,7 +5,6 @@ import { describe, it, expect, afterEach } from "vitest";
 import { createHash } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -95,7 +94,9 @@ describe("the gate on a Codex prompt, daemon stopped", () => {
     const server = createServer((req, res) => { let b = ""; req.on("data", (c: Buffer) => { b += c.toString(); }); req.on("end", () => { posts.push(b); res.end("{}"); }); });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     cleanups.push(() => { server.closeAllConnections(); server.close(); });
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("expected a TCP listener");
+    const url = `http://127.0.0.1:${String(address.port)}`;
     const run = (prompt: string) => new Promise<string>((done) => {
       const child = spawn(process.execPath, [RELAY], { env: codexHookEnv(s, { OPENRIG_URL: url, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" }), stdio: ["pipe", "pipe", "ignore"] });
       let out = ""; child.stdout.on("data", (c: Buffer) => { out += c.toString(); });

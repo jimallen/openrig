@@ -118,7 +118,7 @@ async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = fal
   const runnerProc: Proc = runnerLive ? brief(runnerLive) : { pid: runner.pid ?? -1, start: "", comm: "", args: "" };
   const row: Row = { runner, runnerProc, metaEntry: `RI_META=${metaFile}`, recorded: runnerLive ? [runnerProc] : [], scratch };
   rows.push(row);
-  if (!runnerLive) throw new Error(`the inner run did not start (pid ${runner.pid})`);
+  if (!runnerLive) throw new Error(`the inner run did not start (pid ${runner.pid === undefined ? "undefined" : String(runner.pid)})`);
   let out = "";
   runner.stdout.setEncoding("utf8").on("data", (c: string) => { out += c; });
   runner.stderr.setEncoding("utf8").on("data", (c: string) => { out += c; });
@@ -133,7 +133,7 @@ async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = fal
     }
     if (runner.exitCode !== null || runner.signalCode !== null || bound.expired()) {
       if (runner.exitCode === null && runner.signalCode === null) row.recorded = runProcesses(runner.pid!, row.runtimeDir);
-      throw waitTimedOut(`the inner run never got ready (exit ${runner.exitCode})`, bound, out.slice(-2000));
+      throw waitTimedOut(`the inner run never got ready (exit ${runner.exitCode === null ? "null" : String(runner.exitCode)})`, bound, out.slice(-2000));
     }
     await sleep(50);
   }

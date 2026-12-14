@@ -59,7 +59,11 @@ describe("OF-56: every reader of a seat's saved sessionSource / packageRefs hono
       const expected = READERS[file]!;
       expect([...props].sort(), file).toEqual([...expected.reads].sort());
       const text = readFileSync(path.join(SRC, file), "utf8");
-      for (const prop of props) expect(text, `${file} reads Node.${prop} without ${expected.marker[prop]}`).toContain(expected.marker[prop]!);
+      for (const prop of props) {
+        const marker = expected.marker[prop];
+        if (marker === undefined) throw new Error(`missing marker for Node.${prop}`);
+        expect(text, `${file} reads Node.${prop} without ${marker}`).toContain(marker);
+      }
     }
   }, 180_000);
 });

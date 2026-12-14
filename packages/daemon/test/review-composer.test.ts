@@ -35,7 +35,7 @@ const NOW = "2026-07-04T10:00:00.000Z";
 
 function artifact(over: Partial<ProofArtifact> & { artifactType: ProofArtifact["artifactType"] }): ProofArtifact {
   return {
-    relPath: `proof/${over.artifactType}.md`,
+    relPath: `proof/${over.artifactType ?? "null"}.md`,
     slice: "s-20",
     candidateSha: "cand1234",
     verdict: null,

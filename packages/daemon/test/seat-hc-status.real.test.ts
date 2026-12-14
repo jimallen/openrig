@@ -101,7 +101,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       timeline.push({ t: Date.now() - sentAt, state: t.status?.state, status_ms: t.status_ms, turn: t.turn, live: t.state });
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
-    console.log(`OF267 first working read: status_ms=${working.status_ms} sentAt=${String(sentAt)} seenAt=${String(seenAt)} idleBefore.status_ms=${idleBefore.status_ms}`);
+    const statusText = (ms: number | null | undefined) => ms === null ? "null" : ms === undefined ? "undefined" : String(ms);
+    console.log(`OF267 first working read: status_ms=${statusText(working.status_ms)} sentAt=${String(sentAt)} seenAt=${String(seenAt)} idleBefore.status_ms=${statusText(idleBefore.status_ms)}`);
     console.log(`OF267 timeline (${String(timeline.length)} polls): ${JSON.stringify(timeline.filter((_, i) => i % 5 === 0 || i === timeline.length - 1))}`);
 
     // 1. working at every poll, the same status_ms, the terminal live, through the call and past the second tool start.

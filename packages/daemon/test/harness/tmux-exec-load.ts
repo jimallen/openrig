@@ -38,7 +38,9 @@ exec ${bin} "$@"
 `;
 writeFileSync(join(shim, "tmux"), record(join(scaffold.root, "bin", "tmux")), { mode: 0o755 });
 writeFileSync(join(shim, "ps"), record("/bin/ps"), { mode: 0o755 });
-scaffold.env["PATH"] = `${shim}:${scaffold.env["PATH"]}`;
+const scaffoldPath = scaffold.env["PATH"];
+if (scaffoldPath === undefined) throw new Error("scaffold PATH is missing");
+scaffold.env["PATH"] = `${shim}:${scaffoldPath}`;
 const tmux = (...a: string[]) => execFileSync("tmux", ["-S", scaffold.tmuxSocketPath, "-f", "/dev/null", ...a], { env: scaffold.tmuxEnv, encoding: "utf8" });
 
 const rigBin = resolve(HERE, "../../../cli/dist/bin-wrapper.js");

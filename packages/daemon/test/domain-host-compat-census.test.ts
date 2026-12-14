@@ -50,7 +50,7 @@ function unreadableLoads(text: string): string[] {
   for (const m of code.matchAll(/\b(import|require)\s*\(/g)) {
     const rest = code.slice((m.index ?? 0) + m[0].length);
     const literal = m[1] === "import" ? /^\s*["'][^"'\n]+["']\s*[,)]/ : /^\s*["'][^"'\n]+["']\s*\)/;
-    if (!literal.test(rest)) out.push(`${m[1]}( ${rest.slice(0, 40).replace(/\s+/g, " ")}`);
+    if (!literal.test(rest)) out.push(`${must(m[1])}( ${rest.slice(0, 40).replace(/\s+/g, " ")}`);
   }
   for (const m of code.matchAll(/\bcreateRequire\b/g)) out.push(`createRequire at ${String(m.index)}`);
   return out;
@@ -296,13 +296,13 @@ describe("production sites hand the domain the instance's human registry (worksp
     for (const site of SITES) {
       const text = withoutComments(readFileSync(join(SRC, site.file), "utf8"));
       const matches = [...text.matchAll(site.call)];
-      expect(matches.length, `${site.file}: ${site.call} found no site`).toBeGreaterThan(0);
+      expect(matches.length, `${site.file}: ${site.call.toString()} found no site`).toBeGreaterThan(0);
       for (const m of matches) {
         found++;
         const body = callText(text, (m.index ?? 0) + m[0].length);
         if (!body.includes(site.key)) missing.push(`${site.file}: ${m[0]} lacks ${site.key}`);
         else if (/\bnoHumanRegistry\b/.test(body)) missing.push(`${site.file}: ${m[0]} hands noHumanRegistry`);
-        else if (!site.value.test(body)) missing.push(`${site.file}: ${m[0]} binds ${site.key} to something other than ${site.value}`);
+        else if (!site.value.test(body)) missing.push(`${site.file}: ${m[0]} binds ${site.key} to something other than ${site.value.toString()}`);
       }
     }
     expect(found, "sites inspected").toBeGreaterThanOrEqual(SITES.length);

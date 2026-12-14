@@ -612,14 +612,14 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     it("an oversize swap: the gap is the item's blockId and the guard's own over-the-limit message", async () => {
       const { item, repaired } = await gapFor((real) => fs.writeFileSync(real, BIG("# SKILL\n")));
       expect(item.unresolved).toBe(true);
-      expect(repaired.gaps).toEqual([`${item.blockId}: ${item.unresolvedReason}`]);
+      expect(repaired.gaps).toEqual([`${item.blockId}: ${item.unresolvedReason ?? "undefined"}`]);
       expect(repaired.gaps[0]).toMatch(/is \d+ bytes, over the 262144-byte limit for a culture file/);
       expect(repaired.gaps[0]).not.toContain("can't be read");
     });
 
     it("a hard-linked swap: a different reason yields a different gap (the text is derived, not constant)", async () => {
       const { item, repaired } = await gapFor((real, outside) => fs.linkSync(real, nodePath.join(outside, "alias2.md")));
-      expect(repaired.gaps).toEqual([`${item.blockId}: ${item.unresolvedReason}`]);
+      expect(repaired.gaps).toEqual([`${item.blockId}: ${item.unresolvedReason ?? "undefined"}`]);
       expect(repaired.gaps[0]).toMatch(/has 2 hard links/);
       expect(repaired.gaps[0]).not.toMatch(/over the/);
     });

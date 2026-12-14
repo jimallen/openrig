@@ -44,7 +44,9 @@ function fixture() {
     expect(cmd).toMatch(/^tmux show-environment /);
     const key = Object.keys(identity).find(k => cmd.endsWith(shellQuote(k)));
     if (!key) return Promise.reject(Error("unexpected environment read"));
-    return Promise.resolve(`${key}=${identity[key]}\n`);
+    const value = identity[key];
+    if (value === undefined) return Promise.reject(Error("identity environment value missing"));
+    return Promise.resolve(`${key}=${value}\n`);
   });
   const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: path.join(root, "home"), OPENRIG_HOME: path.join(root, "instance"), OPENRIG_URL: "http://127.0.0.1:1", OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-channel-secret", ANTHROPIC_API_KEY: "synthetic-provider-secret", CODEX_HOME: "/daemon/codex" };
   const rc = path.join(root, "rc");
@@ -63,7 +65,9 @@ function fixture() {
     const server = createServer((req, res) => { res.writeHead(req.headers.authorization === "Bearer synthetic-channel-secret" ? 200 : 401); res.end(JSON.stringify({ node: req.headers.authorization === "Bearer synthetic-channel-secret" ? "node-current" : "unauthorized" })); });
     await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
     cleanup.push(() => new Promise<void>((r, reject) => server.close(e => e ? reject(e) : r())));
-    env.OPENRIG_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("expected a TCP listener");
+    env.OPENRIG_URL = `http://127.0.0.1:${String(address.port)}`;
   }
   interface ObservedEnv {
     body: { node: string };

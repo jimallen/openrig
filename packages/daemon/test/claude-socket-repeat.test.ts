@@ -81,9 +81,9 @@ describe("a Claude seat that holds a socket line through one long tool call or a
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: join(home, "pi") },
       client: {
         call: <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
-          terminalReads.push(`${method}:${params?.terminal}`);
+          terminalReads.push(`${method}:${params?.terminal ?? "undefined"}`);
           if (hcUnreadable) return Promise.reject(new Error("terminal unreadable"));
-          if (params?.terminal !== hcTerminalName(SEAT) && params?.terminal !== "t1") return Promise.reject(new Error(`no such terminal: ${params?.terminal}`));
+          if (params?.terminal !== hcTerminalName(SEAT) && params?.terminal !== "t1") return Promise.reject(new Error(`no such terminal: ${params?.terminal ?? "undefined"}`));
           return Promise.resolve((method === "terminal.get" ? { address: "t1", state: "live", status: { state: hcStatus }, foreground } : { text: "❯ \n──────────────\n" }) as T);
         },
       },

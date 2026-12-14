@@ -41,7 +41,9 @@ function fakeTmux(latencyMs: number) {
       if (argv[i] !== "display-message") continue;
       const name = argv[i + 3]!.slice(1, -1);
       if (!sessions.has(name)) throw new Error(`can't find session: ${name}`);
-      out += `${argv[i + 4]}\n${sessions.get(name)}`;
+      const marker = argv[i + 4], text = sessions.get(name);
+      if (marker === undefined || text === undefined) throw new Error("capture marker or session text missing");
+      out += `${marker}\n${text}`;
     }
     return out;
   });

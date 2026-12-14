@@ -229,8 +229,9 @@ describe("boundedProbeExec", () => {
     expect(ms).toBeLessThan(bound + 4 * 300 + overheadMs());
     const [s] = starts(fake.log);
     expect(s, `the fake recorded its start within the ${String(bound)} ms bound`).toBeDefined();
-    expect(s!.pids).toHaveLength(2);
-    expect(await leftAfterReapBound(s!), `pids ${s!.pids.join(",")} group ${s!.pgid}`).toEqual([]);
+    if (s === undefined) throw new Error("probe start record missing");
+    expect(s.pids).toHaveLength(2);
+    expect(await leftAfterReapBound(s), `pids ${s.pids.join(",")} group ${String(s.pgid)}`).toEqual([]);
   });
 });
 
@@ -247,13 +248,15 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
     expect(performance.now() - started).toBeLessThan(bound + 300 + overheadMs());
     const [s] = starts(fake.log);
     expect(s, `the fake recorded its start within the ${String(bound)} ms bound`).toBeDefined();
-    const [probePid, childPid] = s!.pids;
+    if (s === undefined) throw new Error("probe start record missing");
+    const [probePid, childPid] = s.pids;
+    if (probePid === undefined || childPid === undefined) throw new Error("probe process ids missing");
     // The probe itself is gone (killed, and reaped by the runner's bounded wait); its descendant survives, as on Windows.
-    expect(exists(probePid!), `probe ${probePid}`).toBe(false);
-    expect(exists(childPid!), `descendant ${childPid}`).toBe(true);
+    expect(exists(probePid), `probe ${String(probePid)}`).toBe(false);
+    expect(exists(childPid), `descendant ${String(childPid)}`).toBe(true);
     // The descendant is stopped through the proven-identity helper, never by signalling the recorded group number.
     expect(stopFixtureProcesses(fake.dir), "the descendant, by its recorded identity").toEqual([childPid]);
-    expect(await leftAfterReapBound(s!)).toEqual([]);
+    expect(await leftAfterReapBound(s)).toEqual([]);
   });
 
   it("a probe that prints and exits 0 while a descendant keeps its output open answers at once; the descendant is ended", async () => {
@@ -393,16 +396,17 @@ describe("a row that fails before its own last lines still leaves nothing behind
     }
     const [s] = starts(fake.log);
     expect(s, "positive control: the fake recorded its start").toBeDefined();
-    expect(s!.pids.filter(exists), "positive control: the fake and its TERM-ignoring descendant are running").toEqual(s!.pids);
-    expect(s!.pids).toContain(probe.pid);
+    if (s === undefined) throw new Error("probe start record missing");
+    expect(s.pids.filter(exists), "positive control: the fake and its TERM-ignoring descendant are running").toEqual(s.pids);
+    expect(s.pids).toContain(probe.pid);
     // The leak's case: the fake was ended before it wrote anything (here: its records removed), so only the processes' own arguments name them.
-    expect(recordedIdentities(fake.dir).map((r) => r.pid).sort(), "positive control: the fake recorded both identities at spawn").toEqual([...s!.pids].sort());
+    expect(recordedIdentities(fake.dir).map((r) => r.pid).sort(), "positive control: the fake recorded both identities at spawn").toEqual([...s.pids].sort());
     expect(recordedIdentities(fake.dir).filter((r) => realToken(r.pid) !== r.token), "each recorded token is the one startToken reads").toEqual([]);
     fs.rmSync(fake.log);
     fs.rmSync(path.join(fake.dir, "ids"));
     expect(fixtureDirs, "the fixture directory is registered for the after-row cleanup").toContain(fake.dir);
-    expect(stopFixtureProcesses(fake.dir).sort(), "it signals exactly the fake and its descendant").toEqual([...s!.pids].sort());
-    expect(await leftAfterReapBound(s!), `pids ${s!.pids.join(",")} group ${s!.pgid}`).toEqual([]);
+    expect(stopFixtureProcesses(fake.dir).sort(), "it signals exactly the fake and its descendant").toEqual([...s.pids].sort());
+    expect(await leftAfterReapBound(s), `pids ${s.pids.join(",")} group ${String(s.pgid)}`).toEqual([]);
     expect(named()).toEqual([]);
   }, 20_000 * MAX_LOAD_SCALE);
 
@@ -411,14 +415,16 @@ describe("a row that fails before its own last lines still leaves nothing behind
     // A process that does not name the directory: only its record could select it.
     const other = spawn("sleep", ["60"], { stdio: "ignore" });
     const exited: Promise<string | null> = new Promise((resolve) => other.once("exit", (_code, signal) => resolve(signal)));
-    const token = realToken(other.pid!);
+    const otherPid = other.pid;
+    if (otherPid === undefined) throw new Error("fixture process did not start");
+    const token = realToken(otherPid);
     expect(token, "positive control: its start token is readable").not.toBe("");
-    fs.writeFileSync(path.join(dir, "ids"), `${other.pid} ${token}\n`);
+    fs.writeFileSync(path.join(dir, "ids"), `${String(otherPid)} ${token}\n`);
     // An injected reader presents the recorded pid as reused: the same number, another start.
     const reused: TokenReader = (pid) => (pid === other.pid ? `${token}-reused` : realToken(pid));
     expect(stopFixtureProcesses(dir, reused), "a pid whose start identity changed is never signalled").toEqual([]);
-    expect(signalIfProven(dir, other.pid!, "SIGKILL", reused), "nor by the helper directly").toBe(false);
-    expect(exists(other.pid!), "the process the reused pid names is still running").toBe(true);
+    expect(signalIfProven(dir, otherPid, "SIGKILL", reused), "nor by the helper directly").toBe(false);
+    expect(exists(otherPid), "the process the reused pid names is still running").toBe(true);
     expect(stopFixtureProcesses(dir), "with its recorded identity it is stopped").toEqual([other.pid]);
     expect(await exited).toBe("SIGKILL");
   });
@@ -484,7 +490,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
     db.close();
     process.env["PATH"] = restorePath;
   });
-  const onPath = (dir: string) => { process.env["PATH"] = `${dir}${path.delimiter}${restorePath}`; };
+  const onPath = (dir: string) => { process.env["PATH"] = `${dir}${path.delimiter}${restorePath ?? "undefined"}`; };
   const verifier = (bound = fakeProbeBoundMs()) => new RuntimeVerifier({ exec: vi.fn(() => Promise.reject(new Error("exec must not run the probes"))), verifications: new SqliteRuntimeVerifications(db), probeExec: boundedProbeExec(bound, 300) });
 
   it("a healthy probe is unchanged: verified with its version, one start", async () => {

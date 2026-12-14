@@ -25,7 +25,7 @@ describe("rig spec connection migration", () => {
             && ["sharesConnectionWith", "isConnectionSharedBy"].includes(node.expression.name.text)) {
           const symbol = checker.getSymbolAtLocation(node.expression.name);
           if (symbol?.declarations?.some((declaration) => declaration.getSourceFile().fileName.endsWith("/domain/rig-repository.ts"))) {
-            calls.push(`${relativePath}:${source!.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`);
+            calls.push(`${relativePath}:${String(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1)}`);
           }
         }
         ts.forEachChild(node, visit);

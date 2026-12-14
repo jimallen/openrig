@@ -58,6 +58,8 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const gitDir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir").trim();
       if (marked) writeFileSync(path.join(gitDir, "openrig-owner"), `node=${node.id}\nsession=build-removed@7ph1-private\n`);
       child = spawn(process.execPath, ["-e", "process.stdout.write(require('node:fs').readFileSync('/proc/self/comm', 'utf8')); setTimeout(() => {}, 60000)", "--", "--token=fixture-not-a-secret"], { cwd: tree, stdio: ["ignore", "pipe", "ignore"] });
+      const childPid = child.pid;
+      if (childPid === undefined) throw new Error("fixture child did not start");
       let childCommand = "";
       child.stdout!.setEncoding("utf8");
       child.stdout!.on("data", (text: string) => { childCommand += text; });
@@ -68,14 +70,14 @@ describe("worktree sweep wiring (startup.ts)", () => {
       }
       childCommand = childCommand.trim();
       expect(childCommand).not.toBe("");
-      expect(readFileSync(`/proc/${child.pid}/cmdline`, "utf8")).toContain("fixture-not-a-secret");
+      expect(readFileSync(`/proc/${String(childPid)}/cmdline`, "utf8")).toContain("fixture-not-a-secret");
       const result = await deps.rigLifecycleService!.removeNode(rig.id, node.id);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(result.error);
-      expect(result.warnings?.join("\n")).toContain(`pid ${child.pid} parent ${String(process.pid)}`);
-      expect(result.warnings?.join("\n")).toContain(`stop: kill ${child.pid}`);
+      expect(result.warnings?.join("\n")).toContain(`pid ${String(childPid)} parent ${String(process.pid)}`);
+      expect(result.warnings?.join("\n")).toContain(`stop: kill ${String(childPid)}`);
       const swept = await deps.worktreeSweep!.sweepAndFile(rig.id, "private test");
-      expect(swept.rendered?.body).toContain(`pid ${child.pid} parent ${String(process.pid)}`);
+      expect(swept.rendered?.body).toContain(`pid ${String(childPid)} parent ${String(process.pid)}`);
       expect(swept.rendered?.body).toContain(`cwd ${escapeSweepField(tree)}`);
       expect(swept.rendered?.body).toContain(`command ${escapeSweepField(childCommand)};`);
       expect(swept.rendered?.body).not.toContain("fixture-not-a-secret");

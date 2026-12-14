@@ -1489,6 +1489,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       await runSweep();
       const sql = prepare.mock.calls.find(([query]) => query.includes("WITH custody_candidates"))?.[0];
       expect(sql).toBeDefined();
+      if (sql === undefined) throw new Error("custody candidate query missing");
       const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(new Date().toISOString(), "[]") as { detail: string }[];
       expect(plan.some(row => row.detail.includes("idx_queue_items_ts_updated (ts_updated>?)"))).toBe(true);
       expect(plan.some(row => row.detail.includes("(qitem_id=?)"))).toBe(true);
@@ -1631,7 +1632,11 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     return repo.create({ sourceSession: "asker@r", destinationSession, body: "Pick option A or B", summary: "A or B?",
       evidenceRef: "rig queue show qitem-fixture", humanIntent: "decision" });
   }
-  const currentKey = (id: string) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))!.transitionId}`;
+  const currentKey = (id: string) => {
+    const notification = repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id));
+    if (notification === null) throw new Error("missing owner notification");
+    return `${id}:${String(notification.transitionId)}`;
+  };
   const receipt = (id: string, kind: "posted" | "transport-failed", key = currentKey(id)) => repo.update({
     qitemId: mintQitemId(id), actorSession: "daemon@kernel",
     transitionNote: `slack-owner-notification-${kind} notification_key=${key} level=ALERT ${kind === "posted" ? "message_ts=1.2" : "detail=http-500"}`,

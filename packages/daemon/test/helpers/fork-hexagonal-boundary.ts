@@ -707,8 +707,10 @@ export function chooseUpstreamRef(explicit: string | undefined, remotes: Readonl
   const advice = `Name a commit that holds upstream's code and that this clone already has: \`--upstream ${FORK_BASE}\` (the fork base) or a local ref someone gave you. Never fetch upstream for this; the tool fetches nothing.`;
   if (explicit !== undefined) {
     const remote = Object.keys(remotes).find((name) => explicit.startsWith(`${name}/`) || explicit.startsWith(`refs/remotes/${name}/`));
-    if (remote !== undefined && isForkUrl(remotes[remote]!)) {
-      return { ok: false, message: `refusing --upstream ${explicit}: the remote ${remote} is the fork (${remotes[remote]}), so it holds the fork's own code, not upstream's. ${advice}` };
+    const remoteUrl = remote === undefined ? undefined : remotes[remote];
+    if (remote !== undefined && remoteUrl === undefined) throw new Error(`missing remote URL: ${remote}`);
+    if (remote !== undefined && remoteUrl !== undefined && isForkUrl(remoteUrl)) {
+      return { ok: false, message: `refusing --upstream ${explicit}: the remote ${remote} is the fork (${remoteUrl}), so it holds the fork's own code, not upstream's. ${advice}` };
     }
     return { ok: true, ref: explicit };
   }

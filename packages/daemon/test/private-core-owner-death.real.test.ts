@@ -43,7 +43,9 @@ function procOf(pid: number): (Proc & { env: string[]; cwd: string }) | null {
 
 /** Every process of this core: its runtime dir in the environment, or its root in the arguments or the working folder. */
 function coreProcesses(meta: WorkerMeta): Proc[] {
-  const runtime = `XDG_RUNTIME_DIR=${meta.env["XDG_RUNTIME_DIR"]}`;
+  const runtimeDir = meta.env["XDG_RUNTIME_DIR"];
+  if (runtimeDir === undefined) throw new Error("worker runtime directory missing");
+  const runtime = `XDG_RUNTIME_DIR=${runtimeDir}`;
   const found: Proc[] = [];
   for (const name of readdirSync("/proc")) {
     if (!/^\d+$/.test(name) || Number(name) === process.pid) continue;
@@ -91,9 +93,9 @@ async function startWorker(helper: "test" | "helpers"): Promise<{ worker: ChildP
     meta ??= messages.find((m) => m.type === "root");
     if (meta && !metas.includes(meta)) metas.push(meta);
     const failed = messages.find((m) => m.type === "error");
-    if (failed) throw new Error(`worker failed: ${failed.error}; stderr: ${stderr}`);
+    if (failed) throw new Error(`worker failed: ${failed.error ?? "undefined"}; stderr: ${stderr}`);
     if (meta && messages.some((m) => m.type === "ready")) return { worker, meta };
-    if (worker.exitCode !== null || bound.expired()) throw waitTimedOut(`worker not ready (exit ${worker.exitCode}); stderr: ${stderr}`, bound);
+    if (worker.exitCode !== null || bound.expired()) throw waitTimedOut(`worker not ready (exit ${worker.exitCode === null ? "null" : String(worker.exitCode)}); stderr: ${stderr}`, bound);
     await sleep(25);
   }
 }
@@ -119,8 +121,11 @@ describe.skipIf(!HC || !hasProcFs())("a private core does not outlive the test w
   }, 60_000 * MAX_LOAD_SCALE);
 
   /** Watchdogs that guard this core: the reaper's shell, named by its label, holding the core's runtime-dir entry as an argument. */
-  const watchdogs = (runtimeDir: string | undefined): number => processTable(["-eo", "args="])
-    .split("\n").filter((l) => l.includes("reaper:hc-private-core") && l.includes(`XDG_RUNTIME_DIR=${runtimeDir}`)).length;
+  const watchdogs = (runtimeDir: string | undefined): number => {
+    if (runtimeDir === undefined) throw new Error("private core runtime directory missing");
+    return processTable(["-eo", "args="])
+      .split("\n").filter((l) => l.includes("reaper:hc-private-core") && l.includes(`XDG_RUNTIME_DIR=${runtimeDir}`)).length;
+  };
 
   it.each([
     ["test", () => new TestPrivateCore("o163s")],

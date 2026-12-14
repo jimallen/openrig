@@ -409,8 +409,9 @@ describe("GET /api/scope/audit", () => {
   });
 
   it("audits the status of the duplicate slice in the requested mission", async () => {
-    for (const [mission, status] of [["one", "active"], ["two", "done"]]) {
-      const dir = path.join(missionsRoot, mission!, "slices", "shared");
+    const fixtures: [string, string][] = [["one", "active"], ["two", "done"]];
+    for (const [mission, status] of fixtures) {
+      const dir = path.join(missionsRoot, mission, "slices", "shared");
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, "README.md"), validSliceReadme(`---\nid: ${mission}\nstatus: ${status}\n---`));
       fs.writeFileSync(path.join(dir, "PROGRESS.md"), "# Progress\n");

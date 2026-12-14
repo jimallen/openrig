@@ -54,20 +54,24 @@ function runTmux(argv: string[], sessions: Sessions): string {
         : format === "#{pane_dead}" ? Number(session.dead ?? false)
         : format === "#{window_activity}" ? session.activity
         : format.includes("#{cursor_x}") ? session.cursor : session.command;
-      return `${value}\n`;
+      return `${typeof value === "number" ? String(value) : value ?? "undefined"}\n`;
     }
     case "set-option": { session.options = { ...session.options, [argv[argv.length - 2]!]: argv[argv.length - 1]! }; return ""; }
     case "show-option": return `${session.options?.[argv[argv.length - 1]!] ?? ""}\n`;
     case "respawn-pane": session.respawned = true; return "";
     case "switch-client":
     case "attach": session.viewed = true; return "";
-    case "resize-window": { session.size = `${argv[argv.indexOf("-x") + 1]}x${argv[argv.indexOf("-y") + 1]}`; return ""; }
+    case "resize-window": {
+      const x = argv[argv.indexOf("-x") + 1], y = argv[argv.indexOf("-y") + 1];
+      if (x === undefined || y === undefined) throw new Error("resize dimensions missing");
+      session.size = `${x}x${y}`; return "";
+    }
     case "detach-client": throw new Error("no current client");
     case "kill-session": { sessions.delete(name); return ""; }
     case "capture-pane": return session.screen;
     case "show-environment": return Object.entries(session.env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
     case "pipe-pane": { session.pipedTo = argv[argv.indexOf("-t") + 2]; return ""; }
-    default: throw new Error(`unexpected tmux command ${argv[1]}`);
+    default: throw new Error(`unexpected tmux command ${argv[1] ?? "undefined"}`);
   }
 }
 
