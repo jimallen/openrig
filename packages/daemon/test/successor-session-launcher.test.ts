@@ -14,6 +14,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { SuccessorSessionLauncher } from "../src/domain/successor-session-launcher.js";
+import { collectAllowlistedProviderAuthEnv } from "../src/domain/provider/provider-credential-forwarding.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxOptionDefaultsApplier } from "../src/adapters/tmux-option-defaults.js";
@@ -148,6 +149,22 @@ describe("SuccessorSessionLauncher", () => {
     });
     expect(result.ok).toBe(true);
     expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env["BEADS_ACTOR"]).toBe("operator-choice");
+  });
+
+  it("uses the filtered provider environment for the successor", async () => {
+    const filtered = collectAllowlistedProviderAuthEnv("OPENAI_API_KEY,OPENAI_API_KEY_EXTRA,openai_api_key,OTHER_SECRET", {
+      OPENAI_API_KEY: "synthetic", OPENAI_API_KEY_EXTRA: "synthetic-extra", openai_api_key: "synthetic-lower", OTHER_SECRET: "synthetic-other",
+    });
+    const result = await launcher(undefined, undefined, { sessionEnv: { OPENRIG_HOME: seatHomes, ...filtered } }).createSuccessor({
+      beforeReplacement: () => {}, node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
+      departingSessionName: mintSessionName("dev-impl@rig"),
+    });
+    expect(result.ok).toBe(true);
+    const env = respawnPane.mock.calls[0]![2]!.env;
+    expect(env).toMatchObject({ OPENAI_API_KEY: "synthetic" });
+    expect(env).not.toHaveProperty("OPENAI_API_KEY_EXTRA");
+    expect(env).not.toHaveProperty("openai_api_key");
+    expect(env).not.toHaveProperty("OTHER_SECRET");
   });
 
   // workspaces-pocg.2 group 2 (battery H7): the successor's transient launch binding names the host it runs on, from the HostEnvironment the launcher was given.

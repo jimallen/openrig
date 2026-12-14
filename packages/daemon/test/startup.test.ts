@@ -869,11 +869,13 @@ describe("createDaemon startup composition", () => {
   });
 
   it("passes only explicitly allowlisted provider auth env into launched tmux sessions", async () => {
-    vi.stubEnv("OPENRIG_RECOVERY_PROVIDER_AUTH_ENV_ALLOWLIST", "ANTHROPIC_API_KEY,CLAUDE_CODE_OAUTH_TOKEN,OPENAI_API_KEY,BOGUS_TOKEN");
+    vi.stubEnv("OPENRIG_RECOVERY_PROVIDER_AUTH_ENV_ALLOWLIST", "ANTHROPIC_API_KEY,CLAUDE_CODE_OAUTH_TOKEN,OPENAI_API_KEY,BOGUS_TOKEN,OPENAI_API_KEY_EXTRA,openai_api_key");
     vi.stubEnv("ANTHROPIC_API_KEY", "anthropic-test-key");
     vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "claude-oauth-test-token");
     vi.stubEnv("OPENAI_API_KEY", "openai-test-key");
     vi.stubEnv("BOGUS_TOKEN", "must-not-leak");
+    vi.stubEnv("OPENAI_API_KEY_EXTRA", "synthetic-extra");
+    vi.stubEnv("openai_api_key", "synthetic-lower");
     const { tmuxExec, credentials } = credentialCapturingTmux();
 
     try {
@@ -894,6 +896,8 @@ describe("createDaemon startup composition", () => {
       expect(credentials()).toContain("OPENAI_API_KEY 'openai-test-key'");
       expect(newSessionCmd).not.toContain("BOGUS_TOKEN");
       expect(credentials()).not.toContain("BOGUS_TOKEN");
+      expect(credentials()).not.toContain("OPENAI_API_KEY_EXTRA");
+      expect(credentials()).not.toContain("openai_api_key");
 
       db.close();
     } finally {
