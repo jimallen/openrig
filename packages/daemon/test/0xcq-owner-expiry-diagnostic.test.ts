@@ -50,6 +50,11 @@ async function refusal(base: string, ownership: ConnectionOwnership, budgetMs = 
   return outcome;
 }
 
+function attemptCount(error: PeerUidUnverifiedError): number {
+  if (error.attempts === undefined) throw new Error("expected refusal timing to include an attempt count");
+  return error.attempts;
+}
+
 describe("workspaces-0xcq: a no-matching-socket expiry names what happened", () => {
   it("says the daemon did not accept the connection in time, counts the attempts by reason, and names the listener's owner", async () => {
     const d = await daemon();
@@ -58,8 +63,8 @@ describe("workspaces-0xcq: a no-matching-socket expiry names what happened", () 
     expect(e.code).toBe("ERR_CREDENTIAL_OWNER_UNVERIFIED");
     expect(e.reason).toBe("no-matching-socket");
     expect(e.message).toMatch(/did not accept this connection within \d+(\.\d+)? s \(it may be busy\); nothing was sent/);
-    expect(e.message).toMatch(new RegExp(`tried ${e.attempts} attempts over \\d+ms \\(budget 400ms\\)`));
-    expect(e.message).toContain(`no-matching-socket ${e.attempts}`);
+    expect(e.message).toMatch(new RegExp(`tried ${String(attemptCount(e))} attempts over \\d+ms \\(budget 400ms\\)`));
+    expect(e.message).toContain(`no-matching-socket ${String(attemptCount(e))}`);
     expect(e.message).toContain("uid 501");
     expect(e.message).toContain("pid 75987");
     expect(e.reasonCounts).toEqual({ "no-matching-socket": e.attempts });
@@ -73,7 +78,7 @@ describe("workspaces-0xcq: a no-matching-socket expiry names what happened", () 
     const e = await refusal(d.base, owner({ ok: false, reason: "inspection-timeout" }));
     expect(e.reason).toBe("inspection-timeout");
     expect(e.message).toMatch(/socket inspection timed out/);
-    expect(e.message).toContain(`inspection-timeout ${e.attempts}`);
+    expect(e.message).toContain(`inspection-timeout ${String(attemptCount(e))}`);
     expect(d.requests).toEqual([]);
   });
 
@@ -210,7 +215,7 @@ describe("workspaces-0xcq review: the refusal names the dominant reason, not the
     const e = await refusal(d.base, owner({ ok: false, reason: "ambiguous-socket" }));
     expect(e.reason).toBe("ambiguous-socket");
     expect(e.reasonCounts).toEqual({ "ambiguous-socket": e.attempts });
-    expect(e.message).toContain(`ambiguous-socket ${e.attempts}`);
+    expect(e.message).toContain(`ambiguous-socket ${String(attemptCount(e))}`);
     expect(d.requests).toEqual([]);
   });
 

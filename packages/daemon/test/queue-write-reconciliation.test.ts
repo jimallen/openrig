@@ -196,8 +196,12 @@ describe("queue unknown-write reconciliation", () => {
     const server = createServer((req, res) => {
       const request = (async () => {
         let body = "";
-        for await (const chunk of req) body += chunk;
-        const response = await h.app.request(`http://queue.invalid${req.url}`, {
+        for await (const chunk of req) {
+          if (typeof chunk === "string") body += chunk;
+          else if (Buffer.isBuffer(chunk)) body += chunk.toString("utf8");
+          else throw new Error("unexpected HTTP request chunk");
+        }
+        const response = await h.app.request(`http://queue.invalid${req.url ?? "undefined"}`, {
           ...(req.method === undefined ? {} : { method: req.method }), headers: req.headers as Record<string, string>, body,
         });
         res.writeHead(response.status, { "content-type": "application/json" });
@@ -327,8 +331,12 @@ describe("queue unknown-write reconciliation", () => {
       void (async () => {
         received++;
         let body = "";
-        for await (const chunk of req) body += chunk;
-        const response = await h.app.request(`http://queue.invalid${req.url}`, {
+        for await (const chunk of req) {
+          if (typeof chunk === "string") body += chunk;
+          else if (Buffer.isBuffer(chunk)) body += chunk.toString("utf8");
+          else throw new Error("unexpected HTTP request chunk");
+        }
+        const response = await h.app.request(`http://queue.invalid${req.url ?? "undefined"}`, {
           ...(req.method === undefined ? {} : { method: req.method }), headers: req.headers as Record<string, string>, body,
         });
         if (received === 1) res.destroy();

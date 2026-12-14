@@ -300,7 +300,7 @@ ${over}`);
       ["probe: { prompt: only-half }", /probe/],
     ];
     for (const [line, want] of cases) {
-      const good: Record<string, string> = {
+      const good: Record<string, string> & Record<"taxonomy" | "situations" | "purpose" | "runtime" | "order" | "priority" | "probe", string> = {
         taxonomy: "taxonomy: world",
         situations: "situations: [fresh]",
         purpose: "purpose: depth",

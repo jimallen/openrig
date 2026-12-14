@@ -106,7 +106,7 @@ describe("a fixture directory's owner-death guard (workspaces-2l5)", () => {
     while (!ready) {
       const line = lines.find((l) => l.includes('"ready"'));
       if (line) ready = JSON.parse(line) as Ready;
-      else if (worker.exitCode !== null || bound.expired()) throw waitTimedOut(`worker not ready (exit ${worker.exitCode}); stderr: ${stderr}`, bound);
+      else if (worker.exitCode !== null || bound.expired()) throw waitTimedOut(`worker not ready (exit ${worker.exitCode === null ? "null" : String(worker.exitCode)}); stderr: ${stderr}`, bound);
       else await sleep(25);
     }
     expect(ready.dir, "the worker armed the directory the row made").toBe(workerDir);

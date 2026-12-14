@@ -188,7 +188,12 @@ describe("the hops", () => {
     }));
   };
   const message: SeatMessage = { ids: [ID], seat: SEAT, body: "Do the thing", messageClass: "content", lane: 2 };
-  const text = () => `Do the thing\n[openrig-msg m-1:${store.nonceOf(ID)}]`;
+  const requiredNonce = (): string => {
+    const nonce = store.nonceOf(ID);
+    if (nonce === null) throw new Error("fixture message has no nonce");
+    return nonce;
+  };
+  const text = () => `Do the thing\n[openrig-msg m-1:${requiredNonce()}]`;
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
@@ -694,7 +699,7 @@ describe("the hops", () => {
       });
       it("the limit is on what the paste would carry, marker included: one byte under still pastes", async () => {
         eligible = false;
-        const fits = "z".repeat(PASTE_LIMIT - Buffer.byteLength(`\n[openrig-msg m-1:${store.nonceOf(ID)}]`));
+        const fits = "z".repeat(PASTE_LIMIT - Buffer.byteLength(`\n[openrig-msg m-1:${requiredNonce()}]`));
         await expect(hop().attempt({ ...message, body: fits })).resolves.toEqual({ kind: "sent" });
         expect(calls[0]).toContain(fits);
         calls.length = 0;
@@ -717,7 +722,7 @@ describe("the hops", () => {
         eligible = false;
         const rest = "b".repeat(PASTE_LIMIT);
         await expect(hop().attempt(group("first", rest))).resolves.toEqual({ kind: "sent", carried: [ID] });
-        expect(calls).toEqual([`paste:first\n[openrig-msg m-1:${store.nonceOf(ID)}]`]);
+        expect(calls).toEqual([`paste:first\n[openrig-msg m-1:${requiredNonce()}]`]);
       });
       it("a group whose first row is itself long, with no socket: paused, nothing typed", async () => {
         eligible = false;
@@ -727,7 +732,7 @@ describe("the hops", () => {
       it("a blocked repeat of a group's first row is cleared by what was pasted", async () => {
         eligible = false;
         const sent = group("first", "b".repeat(PASTE_LIMIT));
-        screen = `❯ first\n  [openrig-msg m-1:${store.nonceOf(ID)}]\n──────────────\n`;
+        screen = `❯ first\n  [openrig-msg m-1:${requiredNonce()}]\n──────────────\n`;
         await hop({ version: 1 }).afterReceived(sent);  // whatever the relay declared
         expect(calls).toEqual(["keys:C-c"]);
       });
@@ -1061,7 +1066,7 @@ describe("the hops", () => {
           expect(calls[0]).not.toContain("yyy");
           calls.length = 0;
           const staged = spooledNote(null, { id: "m-1", nonce: store.nonceOf(ID)! });
-          screen = `❯ ${staged}\n  [openrig-msg m-1:${store.nonceOf(ID)}]\n──────────────\n`;
+          screen = `❯ ${staged}\n  [openrig-msg m-1:${requiredNonce()}]\n──────────────\n`;
           await on().afterReceived({ ...message, body: LONG });  // a blocked repeat is cleared by what it was, not by the body
           expect(calls).toEqual(["keys:C-c"]);
         });
@@ -1203,7 +1208,7 @@ describe("the hops", () => {
         expect(calls).toEqual([`paste:${text()}`]);
       });
       it("at the limit it goes whole; a multi-byte body is judged by its bytes", async () => {
-        const fits = "z".repeat(PASTE_LIMIT - Buffer.byteLength(`\n[openrig-msg m-1:${store.nonceOf(ID)}]`));
+        const fits = "z".repeat(PASTE_LIMIT - Buffer.byteLength(`\n[openrig-msg m-1:${requiredNonce()}]`));
         await hop().attempt({ ...message, body: fits });
         expect(calls[0]).toContain(fits);
         calls.length = 0;
@@ -1218,7 +1223,7 @@ describe("the hops", () => {
         expect(store.partsOf(ID)).toBe(3);
       });
       it("a part staged with its Enter lost gets Enter alone, and its text is still there", async () => {
-        screen = `› OpenRig: long message.\n  [openrig-msg m-1:${store.nonceOf(ID)}]\n${FOOTER}`;
+        screen = `› OpenRig: long message.\n  [openrig-msg m-1:${requiredNonce()}]\n${FOOTER}`;
         await expect(hop().attempt({ ...message, body: "y".repeat(PASTE_LIMIT) })).resolves.toEqual({ kind: "sent" });
         expect(calls).toEqual(["keys:Enter"]);
         expect(spooled).toHaveLength(1);
@@ -1253,7 +1258,7 @@ describe("the hops", () => {
         });
         it("whose first row is short goes as that row alone, so the second is the next attempt's head", async () => {
           await hop().attempt({ ...group("first"), body: `first\n${"y".repeat(PASTE_LIMIT)}`, bodies: ["first", "y".repeat(PASTE_LIMIT)] });
-          expect(calls).toEqual([`paste:first\n[openrig-msg m-1:${store.nonceOf(ID)}]`]);
+          expect(calls).toEqual([`paste:first\n[openrig-msg m-1:${requiredNonce()}]`]);
           expect(spooled).toEqual([]);
         });
         it("within the limit goes whole, one marker per row, and nothing is spooled", async () => {
@@ -1343,13 +1348,13 @@ describe("the hops", () => {
     // ended, and the pump pasted the same text again at 2, 7 and 22 minutes: each copy printed in the pane before the gate dropped it.
     describe("a message the runner already holds (OF-214)", () => {
       it("is not typed again: the pump waits under its own reason, and asks about this row's id and nonce", async () => {
-        held.add(`m-1:${store.nonceOf(ID)}`);
+        held.add(`m-1:${requiredNonce()}`);
         await expect(pi().attempt(message)).resolves.toEqual({ kind: "paused", reason: "runner_held" });
         expect(calls).toEqual([]);
         expect(asked).toEqual([{ seat: SEAT, marker: { id: "m-1", nonce: store.nonceOf(ID)! } }]);
       });
       it("goes the moment the runner no longer holds it (Pi refused it, or a restart found no trace): that resend is the answer", async () => {
-        held.add(`m-1:${store.nonceOf(ID)}`);
+        held.add(`m-1:${requiredNonce()}`);
         const hop = pi();
         await hop.attempt(message);
         held.clear();
@@ -1361,7 +1366,7 @@ describe("the hops", () => {
         await expect(pi().attempt(message)).resolves.toEqual({ kind: "sent" });
       });
       it("a stopped seat is still reported as stopped, not as held", async () => {
-        held.add(`m-1:${store.nonceOf(ID)}`);
+        held.add(`m-1:${requiredNonce()}`);
         state = null;
         await expect(pi().attempt(message)).resolves.toEqual({ kind: "paused", reason: "seat_stopped" });
       });
@@ -1370,7 +1375,7 @@ describe("the hops", () => {
         store.claimAttempts([store.headOf(SEAT)!], 0);
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = 'm-2'").run();
         const group: SeatMessage = { ...message, ids: [ID, messageId("m-2")], body: "a\nb", bodies: ["a", "b"] };
-        held.add(`m-1:${store.nonceOf(ID)}`);
+        held.add(`m-1:${requiredNonce()}`);
         await expect(pi().attempt(group)).resolves.toEqual({ kind: "sent" });
         held.add("m-2:abcdef0123456789abcdef0123456789");
         await expect(pi().attempt(group)).resolves.toEqual({ kind: "paused", reason: "runner_held" });
@@ -1391,7 +1396,7 @@ describe("the hops", () => {
   // must carry it to the seat (the pump is runtime-neutral; the typing is not).
   describe("a message for the previous occupant carries its label to the seat, on every runtime", () => {
     const labelled: SeatMessage = { ...message, body: `${PREVIOUS_OCCUPANT_LABEL} Do the thing` };
-    const labelledText = () => `${PREVIOUS_OCCUPANT_LABEL} Do the thing\n[openrig-msg m-1:${store.nonceOf(ID)}]`;
+    const labelledText = () => `${PREVIOUS_OCCUPANT_LABEL} Do the thing\n[openrig-msg m-1:${requiredNonce()}]`;
     it("Claude, by socket", async () => {
       await new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now,

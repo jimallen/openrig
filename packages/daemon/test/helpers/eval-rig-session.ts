@@ -77,7 +77,8 @@ function defaultExec(rigBin: string): RigExec {
   return (args: string[]) =>
     new Promise((resolvePromise, reject) => {
       execFile(rigBin, args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-        if (err) reject(new Error(`${rigBin} ${args[0]} failed: ${err.message}${stderr ? ` — ${stderr.slice(0, 400)}` : ""}`));
+        const [command] = args;
+        if (err) reject(new Error(`${rigBin} ${command ?? "undefined"} failed: ${err.message}${stderr ? ` — ${stderr.slice(0, 400)}` : ""}`));
         else resolvePromise(stdout);
       });
     });
@@ -409,7 +410,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
             // append-only file whose offsets are unrelated to the pre-send one. A cursor that survives a
             // generation swap is lying — refuse loud rather than slice the new file.
             if (rec.generationId !== boundGenerationId) {
-              throw new Error(`captureSince: seat '${sessionName}' generation changed mid-observation (bound '${boundGenerationId}', now '${rec.generationId}') — the observation window is void; refusing to read across the swap`);
+              throw new Error(`captureSince: seat '${sessionName}' generation changed mid-observation (bound '${boundGenerationId ?? "null"}', now '${rec.generationId}') — the observation window is void; refusing to read across the swap`);
             }
             const content = rec.content;
             // Within one generation the record is APPEND-ONLY, so the pre-send content MUST be a prefix;

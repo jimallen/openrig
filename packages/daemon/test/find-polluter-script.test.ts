@@ -13,8 +13,10 @@ function fixture(files: string[], mode = "clean", prior = false) {
  writeFileSync(join(dir, "bin", "npm"), '#!/bin/sh\nprintf "%s\\n" "$2" >> calls\ncase "$PROBE_MODE" in\n dirty) touch pollution;;\n fail) exit 7;;\nesac\n', { mode: 0o755 });
  if (prior) mkdirSync(join(dir, "pollution"));
  if (mode === "find-fail") writeFileSync(join(dir,"bin","find"),"#!/bin/sh\nexit 3\n",{mode:0o755});
+ const inheritedPath = process.env["PATH"];
+ if (inheritedPath === undefined) throw new Error("test requires PATH to run the shell tools");
  const result = spawnSync("bash", [script, "pollution", "src/*.test.ts"], {
-  cwd: dir, env: { ...process.env, PATH: join(dir, "bin")+":"+process.env["PATH"], PROBE_MODE: mode }, encoding: "utf8",
+  cwd: dir, env: { ...process.env, PATH: join(dir, "bin")+":"+inheritedPath, PROBE_MODE: mode }, encoding: "utf8",
  });
  const calls = existsSync(join(dir,"calls")) ? readFileSync(join(dir,"calls"),"utf8").trim().split("\n") : [];
  return { ...result, calls };

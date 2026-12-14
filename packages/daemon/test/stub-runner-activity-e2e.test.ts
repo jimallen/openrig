@@ -50,7 +50,7 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
     const captured: Captured[] = [];
     server = createServer((req, res) => {
       let raw = "";
-      req.on("data", (c) => { raw += c; });
+      req.on("data", (c: Buffer | string) => { raw += typeof c === "string" ? c : c.toString("utf8"); });
       req.on("end", () => {
         try { captured.push({ body: JSON.parse(raw) as Record<string, unknown>, auth: req.headers.authorization, url: req.url }); }
         catch { /* ignore non-JSON */ }

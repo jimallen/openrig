@@ -7,6 +7,8 @@ const hook = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/
 let root: string;
 let env: NodeJS.ProcessEnv;
 beforeEach(() => {
+  const inheritedPath = process.env["PATH"];
+  if (inheritedPath === undefined) throw new Error("test requires PATH to run the shell tools");
   root = mkdtempSync(join(tmpdir(), "role-refocus-"));
   mkdirSync(join(root, "bin"));
   const rig = join(root, "bin/rig");
@@ -22,7 +24,7 @@ exit 1
   const role = { state: "present", recordedAt: "2026-01-01", note: "Binding record write, not verified startup or current bytes.", files: [
     { state: "present", path: "role.md", ownerRoot: "/seat/a", absolutePath: "/seat/a/role.md", resolvedPath: "/seat/a/role.md", resolvedOwnerRoot: "/seat/a" },
   ] };
-  env = { PATH: join(root, "bin") + ":" + process.env["PATH"], HOME: root, OPENRIG_HOME: join(root, "rig"), CODEX_HOME: join(root, "codex"),
+  env = { PATH: join(root, "bin") + ":" + inheritedPath, HOME: root, OPENRIG_HOME: join(root, "rig"), CODEX_HOME: join(root, "codex"),
     CLAUDE_CONFIG_DIR: join(root, "claude"), TMPDIR: root, OPENRIG_SESSION_NAME: "a@test", OPENRIG_REFOCUS_TREES: "both",
     OPENRIG_TOPOLOGY_ROOT: root, OPENRIG_WORKSPACE_ROOT: root, PYTHON: python, CALLS: join(root, "calls"),
     ANSWER: JSON.stringify({ currentWork: { workNodePath: "/work/a" }, role }) };

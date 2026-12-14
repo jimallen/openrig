@@ -25,6 +25,7 @@ it("serves health and SQL views while the real execution route waits for Git", a
   let pending: Promise<Response> | undefined;
   const release = path.join(root, "release");
   try {
+    if (originalPath === undefined) throw new Error("test requires PATH to locate Git");
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const repo = path.join(root, "repo");
     fs.mkdirSync(repo);

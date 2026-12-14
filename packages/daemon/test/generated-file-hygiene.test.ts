@@ -344,6 +344,7 @@ describe("generated file Git hygiene", () => {
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     const files = Array.from({ length: 24 }, (_, i) => write(`.codex/plugins/openrig-core/file${i}`));
     const beforePath = process.env["PATH"];
+    if (beforePath === undefined) throw new Error("test requires PATH to locate Git");
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const bin = path.join(root, "bin"), log = path.join(root, "git-calls"); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "git"), `#!${process.execPath}
@@ -392,6 +393,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
 
   it("uses one overall Git deadline and leaves excludes unchanged when it expires", () => {
     const beforePath = process.env["PATH"];
+    if (beforePath === undefined) throw new Error("test requires PATH to locate Git");
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const bin = path.join(root, "slow-bin"); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "git"), `#!${process.execPath}

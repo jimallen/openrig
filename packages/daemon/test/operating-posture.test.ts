@@ -368,8 +368,11 @@ function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [
     sessions.registerSession(node.id, mintSessionName("dev-impl@" + rigName));
     return "dev-impl@" + rigName;
   };
-  const row = (qitemId: string, destinationSession: string, tags: string[]) =>
-    queue.create({ qitemId: mintQitemId(qitemId), sourceSession: "author@" + destinationSession.split("@")[1], destinationSession, body: "Scoped work", tags, nudge: false });
+  const row = (qitemId: string, destinationSession: string, tags: string[]) => {
+    const [, rigName] = destinationSession.split("@");
+    if (rigName === undefined) throw new Error(`expected a qualified session: ${destinationSession}`);
+    return queue.create({ qitemId: mintQitemId(qitemId), sourceSession: "author@" + rigName, destinationSession, body: "Scoped work", tags, nudge: false });
+  };
   return Promise.resolve({ home, db, service: new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles), seat, row, write });
 }
 

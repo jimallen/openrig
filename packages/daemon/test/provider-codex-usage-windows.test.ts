@@ -16,6 +16,12 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 import type { CodexAppServerConversation } from "../src/domain/provider/codex/codex-app-server-conversation.js";
 
+function requiredPath(): string {
+  const value = process.env["PATH"];
+  if (value === undefined) throw new Error("test requires PATH to run its fixture");
+  return value;
+}
+
 const T0 = "2026-10-12T20:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
 const epoch = (iso: string) => Date.parse(iso) / 1000;
@@ -267,7 +273,7 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
 describe("codexUsageReader against a fake codex app-server", () => {
   const home = () => mkTemp(path.join(os.tmpdir(), "usage-reader-home-"));
   const reader = (fake: ReturnType<typeof makeFakeCodex>, deadlineMs = 5_000) =>
-    codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env["PATH"]}`, home: home(), codexHome: fake.codexHome, deadlineMs, graceMs: 200 });
+    codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${requiredPath()}`, home: home(), codexHome: fake.codexHome, deadlineMs, graceMs: 200 });
 
   it.each([[null, null, "code unknown"], [7, null, "code 7"], [null, "SIGTERM", "SIGTERM"]] as const)(
     "reports an exited app-server with code %s and signal %s",

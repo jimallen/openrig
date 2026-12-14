@@ -261,8 +261,8 @@ export class UsageHost {
 export async function redirectingRelay(target: string): Promise<{ url: string; hits: string[]; close: () => Promise<void> }> {
   const hits: string[] = [];
   const server = http.createServer((req, res) => {
-    hits.push(`${req.method} ${req.url}`);
-    res.writeHead(307, { Location: `${target}${req.url}` });
+    hits.push(`${req.method ?? "undefined"} ${req.url ?? "undefined"}`);
+    res.writeHead(307, { Location: `${target}${req.url ?? "undefined"}` });
     res.end();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));

@@ -97,7 +97,7 @@ describe("stub-runner FULL determinism pin (PRD §5, R3)", () => {
     const live = { run: 0 };
     server = createServer((req, res) => {
       let raw = "";
-      req.on("data", (c) => { raw += c; });
+      req.on("data", (c: Buffer | string) => { raw += typeof c === "string" ? c : c.toString("utf8"); });
       req.on("end", () => {
         try { sink.push({ run: live.run, body: JSON.parse(raw) as Record<string, unknown> }); }
         catch { /* ignore non-JSON */ }

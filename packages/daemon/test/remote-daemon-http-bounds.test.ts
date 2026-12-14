@@ -53,8 +53,8 @@ describe("maxBytes", () => {
 describe("redirect", () => {
   it("manual: a 3xx comes back as an http failure and the target sees nothing; absent: followed as before", async () => {
     const seen: string[] = [];
-    const target = await serve((req, res) => { seen.push(`${req.method} ${req.url}`); json({ reached: true })(req, res); });
-    const relay = await serve((req, res) => { res.writeHead(307, { Location: `${target.url}${req.url}` }); res.end(); });
+    const target = await serve((req, res) => { seen.push(`${req.method ?? "undefined"} ${req.url ?? "undefined"}`); json({ reached: true })(req, res); });
+    const relay = await serve((req, res) => { res.writeHead(307, { Location: `${target.url}${req.url ?? "undefined"}` }); res.end(); });
     const manual = await remoteJsonRequest(relay, "/api/provider/usage/refresh", { method: "POST", body: { provider: "codex" }, timeoutMs: 2_000, redirect: "manual" });
     expect(manual).toMatchObject({ ok: false, kind: "http", status: 307 });
     expect(seen).toEqual([]);

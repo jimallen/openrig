@@ -36,7 +36,10 @@ describe("sanitizeForPane is linear and unchanged", () => {
     let changed = 0;
     for (let n = 0; n < 20_000; n++) {
       let s = ""; const len = Math.floor(next() * 50);
-      for (let i = 0; i < len; i++) s += PIECES[Math.floor(next() * PIECES.length)];
+      for (let i = 0; i < len; i++) {
+        const index = Math.floor(next() * PIECES.length);
+        s += PIECES.slice(index, index + 1).join("");
+      }
       const expected = oldSanitize(s);
       if (expected !== s) changed++;
       expect(sanitizeForPane(s), JSON.stringify(s)).toBe(expected);

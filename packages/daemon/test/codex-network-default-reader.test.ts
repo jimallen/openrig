@@ -6,6 +6,12 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { codexNetworkDefaultReader } from "../src/domain/provider/codex/codex-network-default.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 
+function requiredPath(): string {
+  const value = process.env["PATH"];
+  if (value === undefined) throw new Error("test requires PATH to run its fixture");
+  return value;
+}
+
 // #275 — the production reader against a fake `codex` on a temporary PATH. The fake speaks the
 // app-server JSON-lines exchange from the architecture review's 0.160.0 records and behaves as
 // told by mode.json beside it. No real Codex, credentials or network.
@@ -78,7 +84,7 @@ function fakeCodex(mode: Record<string, unknown>) {
   fs.writeFileSync(nodePath.join(bin, "codex"),
     `#!/bin/sh\necho $$ > "$(dirname "$0")/shell.pid"\nexec ${JSON.stringify(process.execPath)} "$(dirname "$0")/codex.js" "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(nodePath.join(bin, "mode.json"), JSON.stringify({ config: FLOOR_CONFIG, requirements: { requirements: null }, ...mode }));
-  const launchPath = `${bin}:${process.env["PATH"]}`;
+  const launchPath = `${bin}:${requiredPath()}`;
   const read = <T = unknown>(file: string): T => JSON.parse(fs.readFileSync(nodePath.join(bin, file), "utf8")) as T;
   return { bin, cwd, home, codexHome: nodePath.join(home, ".codex"), launchPath, read, exists: (file: string) => fs.existsSync(nodePath.join(bin, file)) };
 }

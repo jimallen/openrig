@@ -78,8 +78,8 @@ function otherProcess(body: string, opts: { keepAlive?: boolean } = {}): Promise
     const stop = () => { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); };
     const exited: Promise<number | null> = new Promise((resolveExit) => child.once("close", resolveExit));
     let out = "";
-    child.stdout.on("data", (c) => {
-      out += c;
+    child.stdout.on("data", (c: Buffer | string) => {
+      out += typeof c === "string" ? c : c.toString("utf8");
       if (opts.keepAlive && out.includes("\n")) done({ out: out.trim(), pid: child.pid!, code: null, exited, stop });
     });
     child.on("error", fail);

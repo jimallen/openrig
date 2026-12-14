@@ -9,6 +9,7 @@ async function listen(server: Server): Promise<string> {
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
   return `http://127.0.0.1:${address.port}`;
 }
+// Keep the recorded text explicit if Node supplies no method or URL.
 async function close(server: Server): Promise<void> {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
@@ -16,7 +17,7 @@ async function close(server: Server): Promise<void> {
 it.each(["raw", "verified"] as const)("%s transport returns a guided 302 without following", async (kind) => {
   const seen: string[] = [];
   const server = createServer((request, response) => {
-    seen.push(`${request.method} ${request.url}`);
+    seen.push(`${request.method ?? "undefined"} ${request.url ?? "undefined"}`);
     if (request.url === "/first") { response.writeHead(302, { location: "/next" }); response.end('{"what_to_do":"Connect first."}'); }
     else response.end("{}");
   });
@@ -34,7 +35,7 @@ it.each(["raw", "verified"] as const)("%s transport returns a guided 302 without
 it("inspects a subsequent redirect after credentials are stripped across origins", async () => {
   const seen: string[] = [];
   const second = createServer((request, response) => {
-    seen.push(`${request.method} ${request.url} ${request.headers.authorization ?? "none"}`);
+    seen.push(`${request.method ?? "undefined"} ${request.url ?? "undefined"} ${request.headers.authorization ?? "none"}`);
     if (request.url === "/second") { response.writeHead(302, { location: "/third" }); response.end('{"what_to_do":"Reconnect."}'); }
     else response.end("{}");
   });
@@ -79,7 +80,7 @@ it.each([301, 302, 303, 307, 308])("follows an unguided %i response with the nor
   const seen: string[] = [];
   const bodies: string[] = [];
   const server = createServer((request, response) => {
-    seen.push(`${request.method} ${request.url}`);
+    seen.push(`${request.method ?? "undefined"} ${request.url ?? "undefined"}`);
     let body = "";
     request.setEncoding("utf8");
     request.on("data", (chunk: string) => { body += chunk; });
@@ -102,7 +103,7 @@ it.each([301, 302, 303, 307, 308])("follows an unguided %i response with the nor
 it.each(["local", "safe-global", "safe-injected"] as const)("%s builder passes the redirect policy to its transport", async (kind) => {
   const requests: string[] = [];
   const server = createServer((request, response) => {
-    requests.push(`${request.method} ${request.url}`);
+    requests.push(`${request.method ?? "undefined"} ${request.url ?? "undefined"}`);
     if (request.url === "/first") { response.writeHead(302, { location: "/next" }); response.end('{"what_to_do":"Reconnect."}'); }
     else response.end("{}");
   });

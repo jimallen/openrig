@@ -47,7 +47,7 @@ async function innerRun(mode: "fail" | "pass"): Promise<{ code: number | null; o
     if (bound.expired()) throw waitTimedOut(`the inner vitest run did not end; output: ${output.slice(-2000)}`, bound);
     await sleep(50);
   }
-  if (!fs.existsSync(reportPath)) throw new Error(`the inner run wrote no report; exit ${runner.exitCode}; output: ${output.slice(-2000)}`);
+  if (!fs.existsSync(reportPath)) throw new Error(`the inner run wrote no report; exit ${runner.exitCode === null ? "null" : String(runner.exitCode)}; output: ${output.slice(-2000)}`);
   const report = JSON.parse(fs.readFileSync(reportPath, "utf8")) as Report;
   owned.push({ pid: report.child, token: report.token }, { pid: report.guard, token: report.guardToken });
   const errorPath = `${reportPath}.error`;

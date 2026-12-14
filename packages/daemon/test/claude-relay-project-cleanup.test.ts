@@ -56,7 +56,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
   const server = http.createServer((req, res) => {
     let data = "";
     req.setEncoding("utf8");
-    req.on("data", chunk => { data += chunk; });
+    req.on("data", (chunk: string) => { data += chunk; });
     req.on("end", () => {
       received.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(data) });
       res.writeHead(200).end("{}");
@@ -76,7 +76,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
     });
     let stderr = "";
     child.stdout.resume();
-    child.stderr.on("data", data => { stderr += data; });
+    child.stderr.on("data", (data: Buffer | string) => { stderr += typeof data === "string" ? data : data.toString("utf8"); });
     child.on("error", reject);
     child.on("close", code => resolve({ code, stderr }));
     child.stdin.end(JSON.stringify({ hook_event_name: "Stop" }));

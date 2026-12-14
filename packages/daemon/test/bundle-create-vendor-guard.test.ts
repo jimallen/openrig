@@ -182,7 +182,7 @@ describe("bundle create: files copied out of author folders go through the vendo
     const child = path.join(import.meta.dirname, "helpers", "bundle-create-child.ts");
     const r = spawnSync(process.execPath, ["--import", "tsx", child, tmpDir], { encoding: "utf-8", timeout: 25000, killSignal: "SIGKILL", cwd: path.join(import.meta.dirname, "..") });
     // ETIMEDOUT here is the regression: the synchronous read of a writer-less FIFO blocked.
-    expect(r.error, `child did not finish: ${r.error?.message} ${r.stderr}`).toBeUndefined();
+    expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${r.stderr}`).toBeUndefined();
     expect(r.status, r.stderr).toBe(0);
     const out = JSON.parse(r.stdout.trim().split("\n").pop()!) as { status: number; body: string };
     expect(out.status, out.body).toBe(400);

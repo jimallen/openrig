@@ -294,9 +294,10 @@ describe("plugins HTTP routes", () => {
     });
 
     it("counts bare and shared profile references without local plugin declarations", async () => {
-      for (const [name, plugin] of [["bare-user", "openrig-core"], ["shared-user", "shared:openrig-core"],
-        ["other-user", "other:openrig-core"], ["similar-user", "shared:openrig-core-extra"]]) {
-        const dir = join(env.specLibraryDir, name!);
+      const pluginFixtures: [string, string][] = [["bare-user", "openrig-core"], ["shared-user", "shared:openrig-core"],
+        ["other-user", "other:openrig-core"], ["similar-user", "shared:openrig-core-extra"]];
+      for (const [name, plugin] of pluginFixtures) {
+        const dir = join(env.specLibraryDir, name);
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, "agent.yaml"), [
           `name: ${name}`, "profiles:", "  default:", "    uses:", `      plugins: [${plugin}]`,

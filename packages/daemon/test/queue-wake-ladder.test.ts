@@ -56,6 +56,12 @@ import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
+function requiredPath(): string {
+  const value = process.env["PATH"];
+  if (value === undefined) throw new Error("test requires PATH to run its fixture");
+  return value;
+}
+
 const ladderMod = () => import("../src/domain/queue-wake-ladder.js");
 
 interface WakeCall {
@@ -1085,7 +1091,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const fake = makeFakeCodex();
     fake.setPlan({ mode: "ok", account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({ secondaryUsed: 100 }) });
     const windows = new CodexUsageWindows({
-      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${process.env["PATH"]}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${requiredPath()}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
     });
     const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
       seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),

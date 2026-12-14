@@ -296,7 +296,7 @@ describe("remote response body transport — native HTTP consumers", () => {
       const server = createServer((req, res) => {
         req.resume();
         req.on("end", () => {
-          requests.push(`${req.method} ${req.url}`);
+          requests.push(`${req.method ?? "undefined"} ${req.url ?? "undefined"}`);
           if (mode === "truncated") {
             res.writeHead(200, { "Content-Type": "application/json", "Content-Length": "200" });
             res.flushHeaders();

@@ -24,6 +24,12 @@ import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 
+function requiredPath(): string {
+  const value = process.env["PATH"];
+  if (value === undefined) throw new Error("test requires PATH to run its fixture");
+  return value;
+}
+
 const NOW = "2026-10-12T12:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(NOW) + minutes * 60_000).toISOString();
 const sample = (seatSession: string, window: "five_hour" | "weekly", usedPercent: number, sampledAt: string, resetsAt = window === "weekly" ? at(2 * 1440) : at(120)): ClaudeWindowSample =>
@@ -216,7 +222,7 @@ describe("LOW-4: a row a later read superseded ages to stale", () => {
 describe("claudeAuthStatusReader against a fake claude", () => {
   const home = () => mkTemp(path.join(os.tmpdir(), "claude-reader-home-"));
   const reader = (fake: ReturnType<typeof makeFakeClaude>, extra: { timeoutMs?: number; launchPath?: string; graceMs?: number } = {}) =>
-    claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), nodeClaudeExecutableFiles, { launchPath: extra.launchPath ?? `${fake.binDir}${path.delimiter}${process.env["PATH"]}`, home: home(), claudeConfigDir: fake.configDir,
+    claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), nodeClaudeExecutableFiles, { launchPath: extra.launchPath ?? `${fake.binDir}${path.delimiter}${requiredPath()}`, home: home(), claudeConfigDir: fake.configDir,
       timeoutMs: extra.timeoutMs ?? 5_000, graceMs: extra.graceMs ?? 500 });
 
   it("reads identity from auth status only, by absolute path, without TMUX, TMUX_PANE or seat variables", async () => {

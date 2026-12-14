@@ -32,14 +32,17 @@ function resultDetail(r: RunScenarioResult): string[] {
   switch (r.verdict) {
     case "PASS":
       return [];
-    case "HEALTHY_ONLY":
-      return [`  seed NOT RUN at step ${r.seedNotRun?.step} (class ${r.seedNotRun?.class}): ${r.seedNotRun?.reason}`];
+    case "HEALTHY_ONLY": {
+      // Preserve the existing diagnostic even for an incomplete result.
+      const seed = r.seedNotRun;
+      return [`  seed NOT RUN at step ${seed ? String(seed.step) : "undefined"} (class ${seed?.class ?? "undefined"}): ${seed?.reason ?? "undefined"}`];
+    }
     case "NOT_RUN": {
-      const where = r.notRun?.step === null || r.notRun?.step === undefined ? r.notRun?.verb : `step ${String(r.notRun.step)} (${r.notRun.verb})`;
-      return [`  ${where}: ${r.notRun?.reason}`];
+      const where = r.notRun?.step === null || r.notRun?.step === undefined ? r.notRun?.verb ?? "undefined" : `step ${String(r.notRun.step)} (${r.notRun.verb})`;
+      return [`  ${where}: ${r.notRun?.reason ?? "undefined"}`];
     }
     default:
-      return [`  step ${r.failedStep}: ${r.diff}`];
+      return [`  step ${r.failedStep === undefined ? "undefined" : String(r.failedStep)}: ${r.diff ?? "undefined"}`];
   }
 }
 

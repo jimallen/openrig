@@ -434,7 +434,7 @@ it("reconciles a verified foreign successor after interrupted transport without 
         for (const [key, value] of Object.entries(req.headers)) {
           if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
         }
-        const response = await foreign.app.fetch(new Request(`http://localhost${req.url}`, {
+        const response = await foreign.app.fetch(new Request(`http://localhost${req.url ?? "undefined"}`, {
           ...(req.method === undefined ? {} : { method: req.method }), headers,
           ...(req.method === "GET" ? {} : { body: Buffer.concat(chunks).toString("utf8") }),
         }));

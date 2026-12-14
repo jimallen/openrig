@@ -152,7 +152,10 @@ const PIECES = [
 ];
 function randomText(next: () => number): string {
   let s = ""; const len = Math.floor(next() * 60);
-  for (let i = 0; i < len; i++) s += PIECES[Math.floor(next() * PIECES.length)];
+  for (let i = 0; i < len; i++) {
+    const index = Math.floor(next() * PIECES.length);
+    s += PIECES.slice(index, index + 1).join("");
+  }
   return s;
 }
 function randomSplits(text: string, next: () => number): string[] {

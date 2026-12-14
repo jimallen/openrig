@@ -7,6 +7,12 @@ import { buildCompactCommand, buildPostCompactRestorePrompt, buildPostCompactTur
 import { createDaemon } from "../src/startup.js";
 import { PluginVendorService } from "../src/domain/plugin-vendor-service.js";
 
+function requiredPath(): string {
+  const value = process.env["PATH"];
+  if (value === undefined) throw new Error("test requires PATH to run its fixture");
+  return value;
+}
+
 interface RefocusState {
   pendingOn?: string;
   managedRestorePending?: boolean;
@@ -47,7 +53,7 @@ printf '{}'
   writeFileSync(notes, "Ordinary notes.\n");
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, OPENRIG_HOME: root,
     CLAUDE_CONFIG_DIR: join(root, ".claude"), OPENRIG_COMPACTION_OUT_ROOT: join(root, "packets"),
-    PATH: `${bin}:${process.env["PATH"]}`, OPENRIG_SESSION_NAME: "seat@test", RIGGED_HOME: undefined,
+    PATH: `${bin}:${requiredPath()}`, OPENRIG_SESSION_NAME: "seat@test", RIGGED_HOME: undefined,
     OPENRIG_REFOCUS_ENABLED: "1", OPENRIG_REFOCUS_NOW: "", OPENRIG_REFOCUS_BYTES: "2600000",
     OPENRIG_REFOCUS_CONTENT_REF: "", OPENRIG_REFOCUS_CONTENT_FILE: "", OPENRIG_REFOCUS_TREES: "work",
     OPENRIG_WORKSPACE_ROOT: root, OPENRIG_REFOCUS_WORK_NODE: root, OPENRIG_REFOCUS_DEPTH: "light",

@@ -135,7 +135,8 @@ it("crash-cart facts equal the complete original rows and order", () => {
   const addRig = db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)");
   const addNode = db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?, ?, ?)");
   const addSession = db.prepare("INSERT INTO sessions (id, node_id, session_name, status, last_seen_at, created_at, resume_last_probe_status) VALUES (?, ?, ?, ?, ?, ?, ?)");
-  for (const [id, name, node, time] of [["r1", "alpha", "n1", "2020-01-04T00:00:00Z"], ["r2", "beta", "n2", "2020-01-06 00:00:00"]]) {
+  const rigs: [string, string, string, string][] = [["r1", "alpha", "n1", "2020-01-04T00:00:00Z"], ["r2", "beta", "n2", "2020-01-06 00:00:00"]];
+  for (const [id, name, node, time] of rigs) {
     addRig.run(id, name); addNode.run(node, id, `dev.${name}`);
     addSession.run(`s-${name}`, node, `dev-${name}@${name}`, "running", time, "2020-01-01T00:00:00Z", "resumable");
   }

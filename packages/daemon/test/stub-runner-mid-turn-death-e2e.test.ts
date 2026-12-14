@@ -43,7 +43,7 @@ describe("stub-runner mid_turn_death (real-spawn death)", () => {
 
     const events: string[] = [];
     server = createServer((req, res) => {
-      let raw = ""; req.on("data", (c) => { raw += c; });
+      let raw = ""; req.on("data", (c: Buffer | string) => { raw += typeof c === "string" ? c : c.toString("utf8"); });
       req.on("end", () => {
         try { events.push(String((JSON.parse(raw) as Record<string, unknown>)["hookEvent"])); } catch { /* ignore */ }
         res.writeHead(200); res.end("{}");

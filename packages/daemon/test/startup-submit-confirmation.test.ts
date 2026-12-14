@@ -42,6 +42,12 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // A mockable wrapper is needed because native ESM namespace exports are immutable.
 vi.mock("node:crypto", async (importOriginal) => ({ ...await importOriginal<typeof import("node:crypto")>() }));
 
+// Preserve the diagnostic text for an echo captured before any submission.
+function firstSubmitted(submitted: readonly string[]): string {
+  const [first] = submitted;
+  return first ?? "undefined";
+}
+
 describe("startup prompt submission", () => {
   const dbs: ReturnType<typeof createFullTestDb>[] = [];
   afterEach(() => { vi.restoreAllMocks(); for (const db of dbs.splice(0)) db.close(); });
@@ -70,7 +76,7 @@ describe("startup prompt submission", () => {
         if (typeof lostEnters === "number" ? ++enters > lostEnters : !lostEnters.has(++enters)) { submitted.push(composer); composer = ""; }
         return Promise.resolve({ ok: true as const }); // successful tmux command can still leave input staged
       }),
-      capturePaneContent: vi.fn((_target: string, scrollback = 50): Promise<string | null> => {
+      capturePaneContent: vi.fn((_target: string, scrollback: number = 50): Promise<string | null> => {
         const screen = `Previous turn\n────────────────────\n❯ ${composer}\n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n✔ Update installed · Restart to apply\n`;
         // tmux -S includes the selected scrollback plus the visible pane (24 rows here).
         return Promise.resolve(screen.split("\n").slice(-(scrollback + 24)).join("\n"));
@@ -397,7 +403,7 @@ describe("startup prompt submission", () => {
 
   it("does not retry an old prompt echoed above the current empty composer", async () => {
     const f = fixture(0);
-    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${f.submitted[0]}\nResponse\n❯ \n────────────────────\n`));
+    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${firstSubmitted(f.submitted)}\nResponse\n❯ \n────────────────────\n`));
     expect(await f.start()).toMatchObject({ ok: true });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
   });
@@ -466,7 +472,7 @@ describe("startup prompt submission", () => {
 
   it("does not retry a stale echo with no current composer", async () => {
     const f = fixture(0);
-    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${f.submitted[0]}\nWorking…\nEsc to interrupt\n`));
+    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${firstSubmitted(f.submitted)}\nWorking…\nEsc to interrupt\n`));
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified" } });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
     expect(f.submitted).toHaveLength(1);
@@ -474,7 +480,7 @@ describe("startup prompt submission", () => {
 
   it("does not treat a matching echo ending in a rule without composer footer as staged", async () => {
     const f = fixture(0);
-    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${f.submitted[0]}\n────────────────────\nWorking… Esc to interrupt\n`));
+    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${firstSubmitted(f.submitted)}\n────────────────────\nWorking… Esc to interrupt\n`));
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified" } });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
   });

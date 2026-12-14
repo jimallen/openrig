@@ -18,7 +18,7 @@ const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: 
 function world(reconcileThrows = false) {
   const order: string[] = [];
   const reconcileSeatGate = (seat: string, thread: string | null) => {
-    order.push(`reconcile:${seat}:${thread}`);
+    order.push(`reconcile:${seat}:${thread ?? "null"}`);
     if (reconcileThrows) throw new Error("store unreadable");
   };
   const tmux = stubOf<TmuxAdapter>({

@@ -451,8 +451,9 @@ describe("OF-42 seat hook-trust copy", () => {
     await fs.writeFile(sharedConfig, managedBlock);
     await launch();
     const synced = await read();
-    const header = /^\[hooks\.state\.("[^"]*:session_start:0:0")\]$/m.exec(synced)!;
-    const spaced = synced.replace(header[0], `[ hooks.state.${header[1]} ]`);
+    const header = /^\[hooks\.state\.("[^"]*:session_start:0:0")\]$/m;
+    expect(synced).toMatch(header);
+    const spaced = synced.replace(header, (_match: string, hookId: string) => `[ hooks.state.${hookId} ]`);
     await fs.writeFile(sharedConfig, spaced);
     await launch();
     expect(await read()).toBe(spaced);

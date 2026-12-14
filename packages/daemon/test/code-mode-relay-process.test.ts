@@ -28,7 +28,7 @@ beforeEach(async () => {
   arrivals = [];
   server = createServer((req, res) => {
     let data = "";
-    req.on("data", (c) => { data += c; });
+    req.on("data", (c: Buffer | string) => { data += typeof c === "string" ? c : c.toString("utf8"); });
     req.on("end", () => {
       let body: Record<string, unknown> = {};
       try { body = JSON.parse(data) as Record<string, unknown>; } catch { /* not JSON */ }
@@ -55,7 +55,7 @@ async function runRelay(label: string, payload: Record<string, unknown>, prepare
     OPENRIG_SESSION_NAME: SESSION, OPENRIG_NODE_ID: "node-1", OPENRIG_RUNTIME: "claude-code" };
   const child = spawn(process.execPath, [RELAY], { cwd: home, env, stdio: ["pipe", "pipe", "pipe"] });
   let stdout = "";
-  child.stdout.on("data", (d) => { stdout += d; });
+  child.stdout.on("data", (d: Buffer | string) => { stdout += typeof d === "string" ? d : d.toString("utf8"); });
   const code = await new Promise<number | null>((r) => { child.on("close", (c) => r(c)); child.stdin.end(JSON.stringify(payload)); });
   let seen = 0;
   try { seen = readdirSync(join(home, "state", "seat-gates", encodeURIComponent(SESSION), "seen")).length; } catch { /* no gate record */ }

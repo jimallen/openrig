@@ -434,7 +434,12 @@ describe("explicit first-start retry after projection failure", () => {
     if (control === "resume") updateResumeToken(f.sessionRegistry, f.firstSession.id, "pi", "native-id");
     if (control === "native") f.db.prepare("UPDATE occupant_tenures SET native_session_id_at_boot = 'native-id' WHERE node_id = ?").run(f.node.id);
     if (control === "late-failure") f.db.prepare("UPDATE events SET payload = ? WHERE node_id = ? AND type = 'node.startup_failed'").run(JSON.stringify({ type: "node.startup_failed", nodeId: f.node.id, sessionId: f.firstSession.id, error: "Harness launch failed" }), f.node.id);
-    if (control === "changed-spec") f.files[`${root}/agent/agent.yaml`] += "\n# changed\n";
+    if (control === "changed-spec") {
+      const specPath = `${root}/agent/agent.yaml`;
+      const spec = f.files[specPath];
+      if (spec === undefined) throw new Error(`fixture is missing ${specPath}`);
+      f.files[specPath] = spec + "\n# changed\n";
+    }
     const changes = f.db.prepare("SELECT total_changes() AS n").get();
     const res = await f.request(
       control === "changed-member" ? { ...member, model: "different/model" } :

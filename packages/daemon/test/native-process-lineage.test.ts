@@ -157,7 +157,7 @@ describe("observeClaudePaneStartedAt", () => {
 });
 
 describe("Claude identity with inline settings in ps output", () => {
-  const settings = [
+  const settings: [string, string][] = [
     ["kernel", operationalLaunchArgs("claude-code", { kernelAuthority: true })[1]!],
     ["team", operationalLaunchArgs("claude-code", { teamPermissionDefault: true })[1]!],
     ["escaped quotes and hooks", JSON.stringify({

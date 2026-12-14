@@ -54,7 +54,7 @@ function runRelay(path: string, payload: Record<string, unknown>, asPlugin: bool
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [path], { env, cwd: project, stdio: ["pipe", "pipe", "pipe"] });
     let out = "";
-    child.stdout.on("data", (c) => { out += c; });
+    child.stdout.on("data", (c: Buffer | string) => { out += typeof c === "string" ? c : c.toString("utf8"); });
     child.on("error", fail);
     child.on("close", () => done(out));
     child.stdin.end(JSON.stringify({ session_id: "codex-session-o9o76", cwd: project, ...payload }));
@@ -86,7 +86,7 @@ beforeEach(async () => {
   arrivals = [];
   server = createServer((req, res) => {
     let data = "";
-    req.on("data", (c) => { data += c; });
+    req.on("data", (c: Buffer | string) => { data += typeof c === "string" ? c : c.toString("utf8"); });
     req.on("end", () => {
       let body: Record<string, unknown> = {};
       try { body = JSON.parse(data) as Record<string, unknown>; } catch { /* not JSON */ }

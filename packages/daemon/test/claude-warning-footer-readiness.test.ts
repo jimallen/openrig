@@ -44,11 +44,10 @@ const captures = [
 
 // Observed Claude 2.1.282 rows plus the previously supported thinking shape.
 // An empty composer remains visible mid-turn.
-const workingRows = [
-  "✻ Onioning… (2m 38s · ↓ 10.9k tokens · thought for 8s)",
-  "· Onioning… (1m 44s · ↓ 6.6k tokens)",
-  "✶ Thinking… (6s · ↑ 284 tokens · thinking)",
-];
+const timedThinking = "✻ Onioning… (2m 38s · ↓ 10.9k tokens · thought for 8s)";
+const timedWorking = "· Onioning… (1m 44s · ↓ 6.6k tokens)";
+const thinking = "✶ Thinking… (6s · ↑ 284 tokens · thinking)";
+const workingRows = [timedThinking, timedWorking, thinking];
 const workingCaptures = workingRows.flatMap((row, i) => [
   [`timed work ${String(i)} / no warning`, pane([], "❯\u00a0", row)],
   [`timed work ${String(i)} / weekly`, pane([weekly], "❯\u00a0", row)],
@@ -56,7 +55,7 @@ const workingCaptures = workingRows.flatMap((row, i) => [
   [`timed work ${String(i)} / update`, pane([update], "❯\u00a0", row)],
 ]);
 workingCaptures.push(["live status above a task list", pane([update, focus], "❯\u00a0", [
-  workingRows[0], ...Array.from({ length: 7 }, (_, i) => `  □ Pending task ${String(i + 1)}`),
+  timedThinking, ...Array.from({ length: 7 }, (_, i) => `  □ Pending task ${String(i + 1)}`),
 ].join("\n"))]);
 
 // Constructed footer substitutions/task lists; no native task-count bound is known.
@@ -67,13 +66,13 @@ const otherBars = [
   "custom mode hint",
 ];
 const incompleteBlocks = [[], [update], [update, focus], [update, focus, weekly]].map((suffix) => [
-  `${String(suffix.length)} warnings`, pane(suffix, "❯\u00a0", [workingRows[0],
+  `${String(suffix.length)} warnings`, pane(suffix, "❯\u00a0", [timedThinking,
     ...Array.from({ length: 21 }, (_, i) => `  □ Pending task ${String(i + 1)}`)].join("\n")),
 ]);
 for (const hint of otherBars) incompleteBlocks.push([
   `tall block / ${hint}`, incompleteBlocks[0]![1]!.replace(bar, hint),
 ]);
-const alternateWorking = otherBars.map(hint => [hint, pane([], "❯\u00a0", workingRows[0]).replace(bar, hint)]);
+const alternateWorking = otherBars.map(hint => [hint, pane([], "❯\u00a0", timedThinking).replace(bar, hint)]);
 
 // Constructed multiline drafts, not native captures. Indentation distinguishes
 // continuation text from the actual input box's border and first prompt column.
@@ -106,18 +105,18 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each([[], [update], [update, focus], [update, weekly]])("keeps completed work idle with suffix %j", (...trailers) => {
     const suffix = trailers as string[];
-    for (const before of ["● Ready.", "✻ Crunched for 2s", `${workingRows[0]}\n● Completed response.\n✻ Crunched for 2s`, `${workingRows[2]}\n● Ready.`]) {
+    for (const before of ["● Ready.", "✻ Crunched for 2s", `${timedThinking}\n● Completed response.\n✻ Crunched for 2s`, `${thinking}\n● Ready.`]) {
       expect(classifyPaneActivity(pane(suffix, "❯\u00a0", before)).state).toBe("agent_idle");
     }
   });
 
   it("does not infer completion when the status head is outside the scan", () => {
-    const content = pane([update], "❯\u00a0", [workingRows[0], ...Array.from({ length: 21 }, () => "  prior output")].join("\n"));
+    const content = pane([update], "❯\u00a0", [timedThinking, ...Array.from({ length: 21 }, () => "  prior output")].join("\n"));
     expect(classifyPaneActivity(content).state).toBe("unknown");
   });
 
   it.each([[update], [focus], [weekly], [update, focus], [update, focus, weekly]])("requires a complete input frame for warning-suffixed idle: %j", (...trailers) => {
-    for (const before of ["● Ready.", "✻ Crunched for 2s", `${workingRows[0]}\n● Completed response.`]) {
+    for (const before of ["● Ready.", "✻ Crunched for 2s", `${timedThinking}\n● Completed response.`]) {
       const framed = pane(trailers, "❯\u00a0", before);
       expect(classifyPaneActivity(framed).state).toBe("agent_idle");
       expect(classifyPaneActivity(framed.replaceAll(border, "")).state).toBe("unknown");
@@ -127,7 +126,7 @@ describe("Claude composer below noninteractive status warnings", () => {
   it("preserves a uniformly indented input block without mistaking its columns", () => {
     const indent = (content: string) => content.split("\n").map(line => `  ${line}`).join("\n");
     expect(classifyPaneActivity(indent(pane([update]))).state).toBe("agent_idle");
-    expect(classifyPaneActivity(indent(pane([], "❯\u00a0", workingRows[0]))).state).toBe("agent_active");
+    expect(classifyPaneActivity(indent(pane([], "❯\u00a0", timedThinking))).state).toBe("agent_active");
   });
 
   it.each(incompleteBlocks)("keeps an incomplete status block unknown: %s", async (_name, content) => {
@@ -143,22 +142,22 @@ describe("Claude composer below noninteractive status warnings", () => {
   });
 
   it.each(otherBars)("keeps completed work idle under mode hint %s", (hint) => {
-    for (const before of ["● Ready.", "✻ Crunched for 2s", `${workingRows[0]}\n● Ready.`]) {
+    for (const before of ["● Ready.", "✻ Crunched for 2s", `${timedThinking}\n● Ready.`]) {
       expect(classifyPaneActivity(pane([], "❯\u00a0", before).replace(bar, hint)).state).toBe("agent_idle");
     }
   });
 
   it.each([...otherBars, bar])("recognizes a live timer on the unframed prompt path: %s", (hint) => {
-    expect(classifyPaneActivity(`${workingRows[0]}\n❯ \n${hint}`).state).toBe("agent_active");
+    expect(classifyPaneActivity(`${timedThinking}\n❯ \n${hint}`).state).toBe("agent_active");
   });
 
   it.each([otherBars[0]!, otherBars[1]!, otherBars[2]!, bar])("keeps the unframed current block ahead of %s", (hint) => {
     for (const tasks of [0, 7, 13, 17, 18, 21]) {
-      const content = [workingRows[0], ...Array.from({ length: tasks }, (_, i) => `  □ Pending task ${String(i)}`), "❯ ", hint].join("\n");
+      const content = [timedThinking, ...Array.from({ length: tasks }, (_, i) => `  □ Pending task ${String(i)}`), "❯ ", hint].join("\n");
       expect(classifyPaneActivity(content).state).toBe(tasks <= 17 ? "agent_active" : "unknown");
     }
     // A completed/newer output ends the block; a bare prompt has no task block.
-    for (const before of ["", "● Ready.\n", "✻ Crunched for 2s\n", `${workingRows[0]}\n● Completed response.\n`]) {
+    for (const before of ["", "● Ready.\n", "✻ Crunched for 2s\n", `${timedThinking}\n● Completed response.\n`]) {
       expect(classifyPaneActivity(`${before}❯ \n${hint}`).state).toBe("agent_idle");
     }
   });
@@ -366,8 +365,8 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   });
 
   it.each([
-    ["working without warnings", pane([], "❯\u00a0", workingRows[0]), "mid-task"],
-    ["working with warnings", pane([update, focus], "❯\u00a0", workingRows[1]), "mid-task"],
+    ["working without warnings", pane([], "❯\u00a0", timedThinking), "mid-task"],
+    ["working with warnings", pane([update, focus], "❯\u00a0", timedWorking), "mid-task"],
     ["unknown activity", "unrecognized output", "activity could not be determined"],
   ])("ordinary send still proceeds with an advisory: %s", async (_name, content, advisory) => {
     const f = setup(content);
@@ -379,7 +378,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   });
 
   it("does not reinterpret the existing display-fresh idle hook branch", async () => {
-    const f = setup(pane([], "❯\u00a0", workingRows[0]), "Stop", 16_000);
+    const f = setup(pane([], "❯\u00a0", timedThinking), "Stop", 16_000);
     const result = await f.transport.send(f.name, "ordinary marker", { waitForIdleMs: 20 });
     expect(result).toMatchObject({ ok: true, sent: true, activity: { state: "idle", evidenceSource: "runtime_hook" } });
     expect(f.sendText).toHaveBeenCalledTimes(1);
@@ -402,7 +401,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   });
 
   it.each(modeBars)("#808: explicit wait leaves a draft and current work untouched: %s", async (_name, hint) => {
-    for (const content of [modePane(hint, [update, focus], "❯ unfinished message"), modePane(hint, [update, focus], "❯\u00a0", workingRows[0]),
+    for (const content of [modePane(hint, [update, focus], "❯ unfinished message"), modePane(hint, [update, focus], "❯\u00a0", timedThinking),
       modePane(hint, [update, focus], "❯\u00a0", hookRow)]) {
       const f = setup(content);
       const result = await f.transport.send(f.name, "ordinary marker", { waitForIdleMs: 20 });
@@ -437,7 +436,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   });
 
   it("workspaces-94097: ignores wall-clock Date.now() jumps when waitClock is injected", async () => {
-    const content = pane([update, focus], "❯\u00a0", workingRows[0]);
+    const content = pane([update, focus], "❯\u00a0", timedThinking);
     const f = setup(content);
     let wall = 1_000_000;
     const wallSpy = vi.spyOn(Date, "now").mockImplementation(() => { wall += 100; return wall; });
@@ -450,7 +449,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   });
 
   it("workspaces-94097: ignores wall-clock capture delay when scheduleDeadline is injected", async () => {
-    const content = pane([update, focus], "❯\u00a0", workingRows[0]);
+    const content = pane([update, focus], "❯\u00a0", timedThinking);
     let first = true;
     const f = setup(content, "SessionStart", 16_000, false, () => {
       if (first) {
@@ -464,7 +463,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   });
 
   it("workspaces-94097: still reports no_observation_in_time when the injected deadline expires before capture resolves", async () => {
-    const content = pane([update, focus], "❯\u00a0", workingRows[0]);
+    const content = pane([update, focus], "❯\u00a0", timedThinking);
     const f = setup(content, "SessionStart", 16_000, false, () => new Promise<string>(() => undefined));
     const pending = f.transport.send(f.name, "ordinary marker", { waitForIdleMs: 20 });
     await Promise.resolve();

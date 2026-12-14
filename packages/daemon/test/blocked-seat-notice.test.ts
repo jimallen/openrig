@@ -71,7 +71,7 @@ describe("blocked-seat notices (the domain)", () => {
     expect(told).toEqual([]);
   });
 
-  for (const reason of [null, "busy", "guard_held", "blocked", "draft", "runner_held", "lane_held"]) it(`a pause that ends by itself or is a person's (${reason}) tells nobody`, async () => {
+  for (const reason of [null, "busy", "guard_held", "blocked", "draft", "runner_held", "lane_held"]) it(`a pause that ends by itself or is a person's (${reason ?? "null"}) tells nobody`, async () => {
     seats = [summary({ pauseReason: reason })];
     await notices().pass();
     expect(told).toEqual([]);

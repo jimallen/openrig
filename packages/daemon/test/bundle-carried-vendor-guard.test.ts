@@ -77,7 +77,7 @@ describe("bundle create: carried project and context pack use the guarded reader
     const r = spawnSync(process.execPath, ["--import", "tsx", path.join(import.meta.dirname, "helpers", "carried-vendor-child.ts"), mode, dir, staging, ...(fifo ? [fifo] : [])],
       { encoding: "utf-8", timeout: 25000, killSignal: "SIGKILL", cwd: path.join(import.meta.dirname, "..") });
     // ETIMEDOUT is the regression: the read blocked.
-    expect(r.error, `child did not finish: ${r.error?.message} ${r.stderr}`).toBeUndefined();
+    expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${r.stderr}`).toBeUndefined();
     expect(r.status, String(r.stderr)).toBe(0);
     return JSON.parse(String(r.stdout).trim().split("\n").pop()!) as { ok: boolean; refused?: boolean; message?: string; fired: boolean };
   };

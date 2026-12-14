@@ -47,8 +47,8 @@ function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?:
     for (const a of argv.slice(1)) { if (a === ";") cmds.push([]); else cmds[cmds.length - 1]!.push(a); }
     for (const c of cmds) {
       const name = /^=(.*):$/.exec(c[c.indexOf("-t") + 1] ?? "")?.[1];
-      if (name === undefined || !windows.some((w) => w.session === name)) throw new Error(`can't find session: ${name}`);
-      out += c[0] === "display-message" ? `${c[c.length - 1]}\n` : `${name} text\n`;
+      if (name === undefined || !windows.some((w) => w.session === name)) throw new Error(`can't find session: ${name ?? "undefined"}`);
+      out += c.at(0) === "display-message" ? `${c.slice(-1).join("")}\n` : `${name} text\n`;
     }
     return out;
   });

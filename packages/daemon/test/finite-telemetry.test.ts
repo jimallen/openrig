@@ -364,6 +364,7 @@ describe("finite telemetry history", () => {
         const db = fixture();
         events(db, 2);
         const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "1" });
+        if (first.page.nextCursor === null) throw new Error("expected a cursor for the remaining event");
         for (const query of ["cursor=bad", "limit=129", "limit=0", "limit=1.5", "start=all", `cursor=${first.page.nextCursor}&nodeId=other`, "cursor=" + "a".repeat(2049)]) {
             const response = await app(db).request(`/api/telemetry/v1/events?${query}`);
             expect(response.status).toBe(400);

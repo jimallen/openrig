@@ -29,7 +29,7 @@ function raw(port: number, headers: Record<string, string>, path = "/api/ping", 
   return new Promise((resolve, reject) => {
     const req = http.request({ host: address, port, path, method: "GET", headers, setHost: !("Host" in headers) }, (res) => {
       let body = "";
-      res.on("data", (d) => { body += d; });
+      res.on("data", (d: Buffer | string) => { body += typeof d === "string" ? d : d.toString("utf8"); });
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
     });
     req.on("error", reject);

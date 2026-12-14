@@ -30,6 +30,12 @@ import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 
+function requiredPath(): string {
+  const value = process.env["PATH"];
+  if (value === undefined) throw new Error("test requires PATH to run its fixture");
+  return value;
+}
+
 const ASOF = "2026-10-13T15:00:00.000Z";
 
 const seat = (seatSession: string, runtime: string): ProviderSeat => ({ seatSession, rigName: "r", runtime, lifecycleState: "running" });
@@ -275,7 +281,7 @@ describe("seatAccounts through the provider service", () => {
     const env = { CODEX_HOME: fake.codexHome, HOME: home } as NodeJS.ProcessEnv;
     const windows = new CodexUsageWindows({
       now: () => ASOF,
-      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env["PATH"]}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${requiredPath()}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
     const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
     const svc = new ProviderServiceImpl({ ...base, usageWindows: { enabled: () => enabled, windows } });

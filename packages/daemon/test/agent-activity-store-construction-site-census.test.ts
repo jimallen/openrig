@@ -37,7 +37,8 @@ describe("AgentActivityStore — single production construction site (W2a-1)", (
           const property = options.properties.find((item): item is ts.PropertyAssignment => ts.isPropertyAssignment(item) && item.name.getText(source) === "sessions");
           const adapter = property?.initializer;
           if (adapter && ts.isNewExpression(adapter) && adapter.expression.getText(source) === "SqliteAgentActivitySessions") {
-            lookups.push(`${adapter.arguments?.[0]?.getText(source)} / ${adapter.arguments?.[1]?.getText(source)}`);
+            const [dbArgument, lookupArgument] = adapter.arguments ?? [];
+            lookups.push(`${dbArgument?.getText(source) ?? "undefined"} / ${lookupArgument?.getText(source) ?? "undefined"}`);
           } else lookups.push("<missing>");
         }
       }
@@ -68,15 +69,17 @@ describe("AgentActivityStore — single production construction site (W2a-1)", (
       sites,
       `expected exactly ONE production construction site of AgentActivityStore; got ${JSON.stringify(sites)}`,
     ).toHaveLength(1);
-    expect(
-      sites[0]?.injectsResolver,
-      `the sole construction site (${sites[0]?.file}) must inject resolveOccupantGeneration — a naked site ` +
-        `silently disables the generation gate (legacy clock-only path)`,
-    ).toBe(true);
-    expect(
-      sites[0]?.injectsMembership,
-      `the sole construction site (${sites[0]?.file}) must inject isRegisteredOccupantGeneration — ` +
-        `otherwise an uncommitted reservation can be misreported as a dead tenure`,
-    ).toBe(true);
+    for (const site of sites) {
+      expect(
+        site.injectsResolver,
+        `the sole construction site (${site.file}) must inject resolveOccupantGeneration — a naked site ` +
+          `silently disables the generation gate (legacy clock-only path)`,
+      ).toBe(true);
+      expect(
+        site.injectsMembership,
+        `the sole construction site (${site.file}) must inject isRegisteredOccupantGeneration — ` +
+          `otherwise an uncommitted reservation can be misreported as a dead tenure`,
+      ).toBe(true);
+    }
   });
 });

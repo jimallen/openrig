@@ -682,7 +682,7 @@ describe("relay process: the block answer reaches Claude's stdout", () => {
   async function runRelay(reply: unknown, seat: Record<string, string> = { OPENRIG_NODE_ID: "n1" }): Promise<{ stdout: string; acks: unknown[] }> {
     const acks: unknown[] = [];
     const server = createHttpServer((req, res) => {
-      let body = ""; req.on("data", (c) => { body += c; });
+      let body = ""; req.on("data", (c: Buffer | string) => { body += typeof c === "string" ? c : c.toString("utf8"); });
       req.on("end", () => {
         if (req.url === "/api/activity/native-ack") acks.push(JSON.parse(body));
         res.setHeader("content-type", "application/json");
@@ -695,7 +695,7 @@ describe("relay process: the block answer reaches Claude's stdout", () => {
     cleanups.push(() => { server.close(); rmSync(home, { recursive: true, force: true }); });
     const child = spawn(process.execPath, [RELAY], { env: { PATH: process.env["PATH"] ?? "", HOME: home, OPENRIG_HOME: home, OPENRIG_URL: `http://127.0.0.1:${port}`,
       OPENRIG_ACTIVITY_HOOK_TOKEN: "tok", OPENRIG_RUNTIME: "claude-code", ...seat }, stdio: ["pipe", "pipe", "pipe"] });
-    let stdout = ""; child.stdout.on("data", (c) => { stdout += c; });
+    let stdout = ""; child.stdout.on("data", (c: Buffer | string) => { stdout += typeof c === "string" ? c : c.toString("utf8"); });
     child.stdin.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt_id: "p-9", prompt: "hi\n\n[openrig-msg outbox-1:0123456789abcdef01234567]" }));
     await new Promise((r) => child.on("close", r));
     return { stdout, acks };

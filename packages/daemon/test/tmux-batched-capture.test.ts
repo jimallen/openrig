@@ -32,7 +32,12 @@ function runTmux(argv: string[], panes: Panes, vanished: Set<string> = new Set()
     const name = /^=(.*):$/.exec(target)?.[1];
     if (name === undefined) throw new Error(`expected an exact =name: target, got ${target}`);
     if (!(name in panes) || vanished.has(name)) throw Object.assign(new Error(`can't find session: ${name}`), { stdout: out });
-    out += c[0] === "display-message" ? `${c[c.length - 1]}\n` : panes[name];
+    if (c.at(0) === "display-message") out += `${c.slice(-1).join("")}\n`;
+    else {
+      const pane = panes[name];
+      if (pane === undefined) throw new Error(`missing pane content: ${name}`);
+      out += pane;
+    }
   }
   if (out.length > maxBuffer) throw new Error("stdout maxBuffer length exceeded");
   return out;
