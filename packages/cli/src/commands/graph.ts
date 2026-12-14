@@ -1,0 +1,403 @@
+// workspaces-q0ygw.1.4 (EDG U4): `rig graph run | resume | inspect | validate`.
+// Thin CLI command wiring the pure EDG core (@openrig/daemon/edg: EdgRunner, validateGraph)
+// to U3's local outbound adapters (EdgProcessExecutor, EdgFileStore, EdgWorkingDirectory).
+// Runs 100% locally in the invoking seat's process (no daemon HTTP calls).
+// Exit codes: 0 complete/valid/inspected, 2 halted, 3 invalid graph/input/syntax, 4 refused/locked/unknown.
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { Command } from "commander";
+import { ulid } from "ulid";
+import { parse as parseYaml } from "yaml";
+import {
+  EdgRunner,
+  GRAPH_ID_PATTERN,
+  STEP_ID_PATTERN,
+  validateGraph,
+  type EdgRefusal,
+  type GraphId,
+  type RunnerResult,
+  type StepId,
+  type SubstitutionCertificate,
+} from "@openrig/daemon/edg";
+import { instantOf } from "@openrig/daemon/stored-time";
+import { EdgFileStore } from "../adapters/edg-file-store.js";
+import { EdgProcessExecutor } from "../adapters/edg-process-executor.js";
+import { EdgWorkingDirectory } from "../adapters/edg-working-directory.js";
+import { getOpenRigHome } from "../openrig-compat.js";
+
+/** Maximum bytes accepted for a graph spec via --file or --stdin (1 MiB; CoS Q2 ruling). */
+export const GRAPH_INPUT_MAX_BYTES: number = 1024 * 1024;
+export const GRAPH_EXIT_COMPLETE: number = 0;
+export const GRAPH_EXIT_HALTED: number = 2;
+export const GRAPH_EXIT_INVALID: number = 3;
+export const GRAPH_EXIT_REFUSED: number = 4;
+
+export interface GraphDeps {
+  openRigHome?: () => string;
+  cwd?: () => string;
+  readFile?: (filePath: string, maxBytes: number) => string;
+  readStdin?: (maxBytes: number) => Promise<string>;
+  stdout?: (text: string) => void;
+  stderr?: (text: string) => void;
+  setExitCode?: (code: number) => void;
+  createRunner?: (openRigHome: string, cwd: string) => EdgRunner;
+}
+
+interface ResolvedGraphDeps {
+  openRigHome: () => string;
+  cwd: () => string;
+  readFile: (filePath: string, maxBytes: number) => string;
+  readStdin: (maxBytes: number) => Promise<string>;
+  stdout: (text: string) => void;
+  stderr: (text: string) => void;
+  setExitCode: (code: number) => void;
+  createRunner: (openRigHome: string, cwd: string) => EdgRunner;
+}
+
+interface InputOptions {
+  file?: string;
+  stdin?: boolean;
+  json?: boolean;
+}
+
+interface ResumeOptions {
+  from?: string;
+  json?: boolean;
+}
+
+interface InspectOptions {
+  json?: boolean;
+}
+
+type ReadWireResult =
+  | { readonly ok: true; readonly wire: unknown }
+  | { readonly ok: false; readonly code: "invalid_input" | "parse_error"; readonly message: string };
+
+export function readBoundedFile(filePath: string, maxBytes: number): string {
+  const fd = openSync(filePath, constants.O_RDONLY);
+  try {
+    if (!fstatSync(fd).isFile()) {
+      throw new Error(`graph input "${filePath}" is not a regular file`);
+    }
+    const chunks: Buffer[] = [];
+    const scratch = Buffer.allocUnsafe(64 * 1024);
+    let total = 0;
+    for (;;) {
+      const n = readSync(fd, scratch, 0, scratch.length, null);
+      if (n === 0) break;
+      total += n;
+      if (total > maxBytes) {
+        throw new Error(`graph input exceeds ${String(maxBytes)} byte limit`);
+      }
+      chunks.push(Buffer.from(scratch.subarray(0, n)));
+    }
+    return Buffer.concat(chunks, total).toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function readBoundedStdin(maxBytes: number): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const onData = (chunk: Buffer | string): void => {
+      if (settled) return;
+      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+      total += buf.length;
+      if (total > maxBytes) {
+        settled = true;
+        cleanup();
+        process.stdin.destroy();
+        reject(new Error(`graph input exceeds ${String(maxBytes)} byte limit`));
+        return;
+      }
+      chunks.push(buf);
+    };
+    const onEnd = (): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(Buffer.concat(chunks, total).toString("utf8"));
+    };
+    const onError = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+    const cleanup = (): void => {
+      process.stdin.off("data", onData);
+      process.stdin.off("end", onEnd);
+      process.stdin.off("error", onError);
+    };
+    process.stdin.on("data", onData);
+    process.stdin.on("end", onEnd);
+    process.stdin.on("error", onError);
+  });
+}
+
+function defaultCreateRunner(openRigHome: string, cwd: string): EdgRunner {
+  return new EdgRunner({
+    executor: new EdgProcessExecutor(),
+    store: new EdgFileStore(openRigHome),
+    workingDirectory: new EdgWorkingDirectory(cwd),
+    clock: { now: () => instantOf(new Date()) },
+    ids: { mint: () => ulid() as GraphId },
+  });
+}
+
+function resolveDeps(override?: GraphDeps): ResolvedGraphDeps {
+  return {
+    openRigHome: override?.openRigHome ?? getOpenRigHome,
+    cwd: override?.cwd ?? (() => process.cwd()),
+    readFile: override?.readFile ?? readBoundedFile,
+    readStdin: override?.readStdin ?? readBoundedStdin,
+    stdout: override?.stdout ?? ((text: string) => { process.stdout.write(text); }),
+    stderr: override?.stderr ?? ((text: string) => { process.stderr.write(text); }),
+    setExitCode: override?.setExitCode ?? ((code: number) => { process.exitCode = code; }),
+    createRunner: override?.createRunner ?? defaultCreateRunner,
+  };
+}
+
+function parseGraphId(raw: string): GraphId | null {
+  return GRAPH_ID_PATTERN.exec(raw)?.[0] === raw ? (raw as GraphId) : null;
+}
+
+function parseStepId(raw: string): StepId | null {
+  return STEP_ID_PATTERN.exec(raw)?.[0] === raw ? (raw as StepId) : null;
+}
+
+async function readSpecWire(opts: InputOptions, deps: ResolvedGraphDeps): Promise<ReadWireResult> {
+  const hasFile = typeof opts.file === "string" && opts.file.length > 0;
+  const hasStdin = opts.stdin === true;
+  if (hasFile === hasStdin) {
+    return { ok: false, code: "invalid_input", message: "specify exactly one of --file <path> or --stdin" };
+  }
+  let text: string;
+  try {
+    text = hasFile ? deps.readFile(opts.file!, GRAPH_INPUT_MAX_BYTES) : await deps.readStdin(GRAPH_INPUT_MAX_BYTES);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, code: "invalid_input", message };
+  }
+  if (Buffer.byteLength(text, "utf8") > GRAPH_INPUT_MAX_BYTES) {
+    return { ok: false, code: "invalid_input", message: `graph input exceeds ${String(GRAPH_INPUT_MAX_BYTES)} byte limit` };
+  }
+  try {
+    const wire: unknown = parseYaml(text, { schema: "core" });
+    return { ok: true, wire };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, code: "parse_error", message: `failed to parse graph YAML/JSON: ${message}` };
+  }
+}
+
+function formatRefusalsHuman(refusals: readonly EdgRefusal[]): string {
+  const lines = refusals.map((r) => `invalid_graph: ${r.code}${r.at ? ` at ${r.at}` : ""}: ${r.message}`);
+  return `${lines.join("\n")}\n`;
+}
+
+function formatCertificatesHuman(certificates: readonly SubstitutionCertificate[]): string {
+  if (certificates.length === 0) return "certificates (0)\n";
+  const lines = [`certificates (${String(certificates.length)}):`];
+  for (const cert of certificates) {
+    lines.push(
+      `  ${cert.stepId}: attempt ${String(cert.attempt)} selector=${cert.selectorKind} cert=${cert.certId.slice(0, 12)} receipt=${cert.receiptHash.slice(0, 12)}`,
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function emitSimpleError(
+  deps: ResolvedGraphDeps,
+  json: boolean,
+  exitCode: number,
+  code: string,
+  message: string,
+): void {
+  deps.setExitCode(exitCode);
+  if (json) {
+    deps.stdout(`${JSON.stringify({ ok: false, code, message })}\n`);
+  } else {
+    deps.stderr(`${code}: ${message}\n`);
+  }
+}
+
+function emitRunnerResult(
+  deps: ResolvedGraphDeps,
+  result: RunnerResult,
+  json: boolean,
+  mode: "execute" | "inspect",
+): void {
+  if (result.kind === "refused") {
+    if (result.code === "invalid_graph") {
+      deps.setExitCode(GRAPH_EXIT_INVALID);
+      if (json) {
+        deps.stdout(`${JSON.stringify({ ok: false, code: result.code, refusals: result.refusals })}\n`);
+      } else {
+        deps.stderr(formatRefusalsHuman(result.refusals));
+      }
+      return;
+    }
+    emitSimpleError(deps, json, GRAPH_EXIT_REFUSED, result.code, result.message);
+    return;
+  }
+
+  const exitCode = mode === "inspect"
+    ? GRAPH_EXIT_COMPLETE
+    : result.run.status === "complete"
+      ? GRAPH_EXIT_COMPLETE
+      : GRAPH_EXIT_HALTED;
+  deps.setExitCode(exitCode);
+
+  if (json) {
+    deps.stdout(
+      `${JSON.stringify({
+        ok: mode === "inspect" ? true : result.run.status === "complete",
+        graphId: result.graphId,
+        graphHash: result.run.graphHash,
+        status: result.run.status,
+        attempt: result.run.attempt,
+        halt: result.run.halt ?? null,
+        steps: result.run.steps,
+        certificates: result.run.certificates,
+        packet: result.packet,
+      })}\n`,
+    );
+    return;
+  }
+
+  if (mode === "inspect") {
+    const suffix = result.packet.endsWith("\n") ? "" : "\n";
+    deps.stdout(`${result.packet}${suffix}${formatCertificatesHuman(result.run.certificates)}`);
+    return;
+  }
+
+  // CoS Q1 ruling: run and resume print the capped receipt packet verbatim within max_output_bytes.
+  deps.stdout(result.packet);
+}
+
+export function graphCommand(depsOverride?: GraphDeps): Command {
+  const cmd = new Command("graph").description(
+    "Run, resume, inspect, or validate a local Executable Decision Graph",
+  );
+
+  cmd
+    .command("run")
+    .description("Validate and run an Executable Decision Graph from YAML or JSON")
+    .option("-f, --file <path>", "Path to a YAML or JSON graph spec file")
+    .option("--stdin", "Read the graph spec from stdin")
+    .option("--json", "Emit machine-readable JSON")
+    .action(async (opts: InputOptions) => {
+      const deps = resolveDeps(depsOverride);
+      const json = opts.json === true;
+      const input = await readSpecWire(opts, deps);
+      if (!input.ok) {
+        emitSimpleError(deps, json, GRAPH_EXIT_INVALID, input.code, input.message);
+        return;
+      }
+      // Validate before creating the runner/adapters so invalid graphs never touch OPENRIG_HOME/graphs.
+      const checked = validateGraph(input.wire);
+      if (!checked.ok) {
+        emitRunnerResult(deps, { kind: "refused", code: "invalid_graph", refusals: checked.refusals }, json, "execute");
+        return;
+      }
+      try {
+        const runner = deps.createRunner(deps.openRigHome(), deps.cwd());
+        const result = await runner.run(input.wire);
+        emitRunnerResult(deps, result, json, "execute");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        emitSimpleError(deps, json, GRAPH_EXIT_REFUSED, "store_error", message);
+      }
+    });
+
+  cmd
+    .command("resume <graph-id>")
+    .description("Resume a stored graph run from a named step and its descendants")
+    .requiredOption("--from <step-id>", "Step id to rerun along with its descendants")
+    .option("--json", "Emit machine-readable JSON")
+    .action(async (rawGraphId: string, opts: ResumeOptions) => {
+      const deps = resolveDeps(depsOverride);
+      const json = opts.json === true;
+      const graphId = parseGraphId(rawGraphId);
+      if (graphId === null) {
+        emitSimpleError(deps, json, GRAPH_EXIT_INVALID, "invalid_graph_id", `invalid graph id "${rawGraphId}"`);
+        return;
+      }
+      const rawFrom = opts.from ?? "";
+      const fromStep = parseStepId(rawFrom);
+      if (fromStep === null) {
+        emitSimpleError(deps, json, GRAPH_EXIT_INVALID, "invalid_step_id", `invalid step id "${rawFrom}"`);
+        return;
+      }
+      try {
+        const runner = deps.createRunner(deps.openRigHome(), deps.cwd());
+        const result = await runner.resume(graphId, fromStep);
+        emitRunnerResult(deps, result, json, "execute");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        emitSimpleError(deps, json, GRAPH_EXIT_REFUSED, "store_error", message);
+      }
+    });
+
+  cmd
+    .command("inspect <graph-id>")
+    .description("Inspect a stored graph run, its step argvs, and its substitution certificates")
+    .option("--json", "Emit machine-readable JSON")
+    .action((rawGraphId: string, opts: InspectOptions) => {
+      const deps = resolveDeps(depsOverride);
+      const json = opts.json === true;
+      const graphId = parseGraphId(rawGraphId);
+      if (graphId === null) {
+        emitSimpleError(deps, json, GRAPH_EXIT_INVALID, "invalid_graph_id", `invalid graph id "${rawGraphId}"`);
+        return;
+      }
+      try {
+        const runner = deps.createRunner(deps.openRigHome(), deps.cwd());
+        const result = runner.inspect(graphId);
+        emitRunnerResult(deps, result, json, "inspect");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        emitSimpleError(deps, json, GRAPH_EXIT_REFUSED, "store_error", message);
+      }
+    });
+
+  cmd
+    .command("validate")
+    .description("Validate a YAML or JSON graph spec without executing or creating a run folder")
+    .option("-f, --file <path>", "Path to a YAML or JSON graph spec file")
+    .option("--stdin", "Read the graph spec from stdin")
+    .option("--json", "Emit machine-readable JSON")
+    .action(async (opts: InputOptions) => {
+      const deps = resolveDeps(depsOverride);
+      const json = opts.json === true;
+      const input = await readSpecWire(opts, deps);
+      if (!input.ok) {
+        emitSimpleError(deps, json, GRAPH_EXIT_INVALID, input.code, input.message);
+        return;
+      }
+      const checked = validateGraph(input.wire);
+      if (!checked.ok) {
+        emitRunnerResult(deps, { kind: "refused", code: "invalid_graph", refusals: checked.refusals }, json, "execute");
+        return;
+      }
+      deps.setExitCode(GRAPH_EXIT_COMPLETE);
+      if (json) {
+        deps.stdout(
+          `${JSON.stringify({
+            ok: true,
+            graphHash: checked.spec.graphHash,
+            graphId: checked.spec.graphId ?? null,
+            stepCount: checked.spec.steps.length,
+            steps: checked.spec.steps.map((s) => ({ id: s.id, argv: s.argv })),
+          })}\n`,
+        );
+      } else {
+        deps.stdout(`valid graph: ${String(checked.spec.steps.length)} steps, hash ${checked.spec.graphHash}\n`);
+      }
+    });
+
+  return cmd;
+}
