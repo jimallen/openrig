@@ -1678,6 +1678,12 @@ describe("workspaces-6a84: a macOS Codex seat restarts in place through KERN_PRO
     return (pid) => restart.readProcess(pid);
   }
 
+  it("the Darwin process fixture reports an unknown pid as absent", async () => {
+    const read = darwin();
+    expect(await read(999)).toBeNull();
+    expect(await read(100)).not.toBeNull();
+  });
+
   it("plans the restart from the cwd lsof names and the Codex home KERN_PROCARGS2 shows", async () => {
     const w = world({ readProcess: darwin() });
     const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
