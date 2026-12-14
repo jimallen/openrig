@@ -259,6 +259,9 @@ describe("the hops", () => {
         if (method === "terminal.get") return Promise.resolve({ address: "t1", state: "live", cols: 80, status: { state: "idle" }, foreground: fg } as T);
         return Promise.resolve({ text: runtime === "codex" ? "› Ask Codex to do anything\n" : runtime === "pi" ? "[pi-runner] READY\n" : "❯ \n──────────────\n" } as T);
       } };
+      await hc.call("terminal.read");
+      expect(readTargets).toEqual(["terminal.read:undefined"]);
+      readTargets.length = 0;
       const nodeInput = { submitText: (_seat: string, _text: string, options?: { target?: unknown }) => { sentTargets.push(options?.target); return Promise.resolve({ ok: true as const }); },
         sendKeys: (_seat: string, _keys: string[], selected?: unknown) => { sentTargets.push(selected); return Promise.resolve({ ok: true as const }); } };
       const hop = runtime === "codex" ? new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput })
