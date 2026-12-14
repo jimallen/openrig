@@ -112,7 +112,7 @@ describe("FR-5 check #2 — missions folder present", () => {
   it("returns ok when default missions folder exists", () => {
     const missionsDir = path.join(dir, "missions");
     fs.mkdirSync(missionsDir);
-    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: missionsDir });
+    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: missionsDir, defaultSlicesRoot: path.join(dir, "missions") });
     expect(result.check).toBe("missions_folder_present");
     expect(result.status).toBe("ok");
     expect(result.evidence?.["slicesRoot"]).toBe(missionsDir);
@@ -122,7 +122,7 @@ describe("FR-5 check #2 — missions folder present", () => {
   // since slicesRoot equals workspaceRoot/missions.
   it("returns fail with default fix-hint when missions folder is absent (default path)", () => {
     const missing = path.join(dir, "missions");
-    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: missing });
+    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: missing, defaultSlicesRoot: path.join(dir, "missions") });
     expect(result.status).toBe("fail");
     expect(result.fixHint).toContain("rig config init-workspace");
     expect(result.evidence?.["errorCode"]).toBe("ENOENT");
@@ -131,9 +131,17 @@ describe("FR-5 check #2 — missions folder present", () => {
   // Discriminator-flip: when operator overrode slicesRoot, fix-hint
   // should NOT recommend running init-workspace (that creates the
   // default missions/ in the workspace root, not the custom path).
+  // 43k2.62 r2: "is this the default folder" is the settings store's derivation, passed in, not a path the doctor spells.
+  it("offers init-workspace for an absent folder that is the store's default, wherever that default is", () => {
+    const storeDefault = path.join(dir, "store-default");
+    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: storeDefault, defaultSlicesRoot: storeDefault });
+    expect(result.status).toBe("fail");
+    expect(result.fixHint).toContain("rig config init-workspace");
+  });
+
   it("returns fail with custom-path fix-hint when overridden slicesRoot is absent", () => {
     const custom = path.join(dir, "custom-elsewhere");
-    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: custom });
+    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: custom, defaultSlicesRoot: path.join(dir, "missions") });
     expect(result.status).toBe("fail");
     expect(result.fixHint).toContain("unset workspace.slices_root");
     expect(result.fixHint).not.toContain("rig config init-workspace");
@@ -144,7 +152,7 @@ describe("FR-5 check #2 — missions folder present", () => {
   it("returns fail when missions path is a regular file", () => {
     const filePath = path.join(dir, "missions");
     fs.writeFileSync(filePath, "");
-    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: filePath });
+    const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: filePath, defaultSlicesRoot: path.join(dir, "missions") });
     expect(result.status).toBe("fail");
     expect(result.message).toContain("not a directory");
     expect(result.evidence?.["kind"]).toBe("not_a_directory");
@@ -496,6 +504,7 @@ describe("FR-5 runWorkspaceDoctor — orchestrator", () => {
       workspaceRoot: dir,
       workspaceRootSource: "env",
       slicesRoot: missions,
+      defaultSlicesRoot: missions,
       allowlistValue: `workspace:${fs.realpathSync(dir)}`,
       allowlistSource: "default",
       daemonResolvedWorkspaceRoot: dir,
@@ -535,6 +544,7 @@ describe("FR-5 runWorkspaceDoctor — orchestrator", () => {
       workspaceRoot: dir,
       workspaceRootSource: "env",
       slicesRoot: missions,
+      defaultSlicesRoot: missions,
       allowlistValue: `workspace:${fs.realpathSync(dir)}`,
       allowlistSource: "default",
       daemonResolvedWorkspaceRoot: dir,
@@ -558,6 +568,7 @@ describe("FR-5 runWorkspaceDoctor — orchestrator", () => {
       workspaceRoot: bogus,
       workspaceRootSource: "env",
       slicesRoot: path.join(bogus, "missions"),
+      defaultSlicesRoot: path.join(bogus, "missions"),
       allowlistValue: `workspace:${fs.realpathSync(dir)}`,
       allowlistSource: "default",
       daemonResolvedWorkspaceRoot: bogus,
@@ -579,6 +590,7 @@ describe("FR-5 runWorkspaceDoctor — orchestrator", () => {
         workspaceRoot: dir,
         workspaceRootSource: "env",
         slicesRoot: missions,
+        defaultSlicesRoot: missions,
         allowlistValue: `workspace:${fs.realpathSync(dir)}`,
         allowlistSource: "default",
         daemonResolvedWorkspaceRoot: dir,
@@ -645,6 +657,7 @@ describe("OPR.0.4.4.23 check #8 — SDLC convention sections", () => {
       workspaceRoot: dir,
       workspaceRootSource: "env",
       slicesRoot: missions,
+      defaultSlicesRoot: missions,
       allowlistValue: `workspace:${fs.realpathSync(dir)}`,
       allowlistSource: "default",
       daemonResolvedWorkspaceRoot: dir,

@@ -6,4 +6,5 @@ export {
   coerceAndValidate as coerceAndValidateSetting,
   validateTypedFileValue as validateTypedSettingFileValue,
   WORKSPACE_DERIVED_KEYS as WORKSPACE_DERIVED_SETTING_KEYS,
+  deriveLegacyWorkspaceDefault,
 } from "./domain/user-settings/settings-store.js";

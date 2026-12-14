@@ -52,7 +52,7 @@ function clearEnv(): () => void {
     "OPENRIG_PORT", "OPENRIG_HOST", "OPENRIG_DB",
     "OPENRIG_TRANSCRIPTS_ENABLED", "OPENRIG_TRANSCRIPTS_PATH",
     "OPENRIG_TRANSCRIPTS_LINES", "OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS",
-    "OPENRIG_WORKSPACE_ROOT", "OPENRIG_WORKSPACE_SLICES_ROOT",
+    "OPENRIG_WORKSPACE_ROOT", "OPENRIG_WORKSPACE_SLICES_ROOT", "OPENRIG_SLICES_ROOT", "RIGGED_SLICES_ROOT",
     "OPENRIG_WORKSPACE_STEERING_PATH", "OPENRIG_WORKSPACE_FIELD_NOTES_ROOT",
     "OPENRIG_WORKSPACE_SPECS_ROOT", "OPENRIG_DOGFOOD_EVIDENCE_ROOT",
     "OPENRIG_WORKSPACE_PROJECTS_ROOT", "OPENRIG_WORKSPACE_CATALOG_PATH",
@@ -570,6 +570,24 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       expect(r.value).toBe("/from/env");
       expect(r.source).toBe("env");
     } finally {
+      delete process.env["OPENRIG_WORKSPACE_SLICES_ROOT"];
+    }
+  });
+
+  // 43k2.62 r2: rig config reads workspace.slices_root by the daemon's own env-name list, so the retired names the daemon's
+  // slice index honours are env values here too, after the typed override.
+  it("the retired OPENRIG_SLICES_ROOT and RIGGED_SLICES_ROOT set workspace.slices_root after the typed override", () => {
+    const store = new ConfigStore(configPath);
+    process.env["RIGGED_SLICES_ROOT"] = "/from/rigged";
+    try {
+      expect(store.resolveWithSource("workspace.slices_root")).toMatchObject({ value: "/from/rigged", source: "env" });
+      process.env["OPENRIG_SLICES_ROOT"] = "/from/short";
+      expect(store.resolveWithSource("workspace.slices_root")).toMatchObject({ value: "/from/short", source: "env" });
+      process.env["OPENRIG_WORKSPACE_SLICES_ROOT"] = "/from/typed";
+      expect(store.resolveWithSource("workspace.slices_root")).toMatchObject({ value: "/from/typed", source: "env" });
+    } finally {
+      delete process.env["RIGGED_SLICES_ROOT"];
+      delete process.env["OPENRIG_SLICES_ROOT"];
       delete process.env["OPENRIG_WORKSPACE_SLICES_ROOT"];
     }
   });

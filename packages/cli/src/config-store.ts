@@ -1,9 +1,9 @@
 import { OPENRIG_CONFIG_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
-import { SETTINGS_ENV_MAP, SETTINGS_KEY_TO_PATH, SETTINGS_VALID_KEYS, type SettingsValidKey } from "@openrig/daemon/settings-keys";
-import { coerceAndValidateSetting, settingsDefaultValue, validateTypedSettingFileValue, WORKSPACE_DERIVED_SETTING_KEYS } from "@openrig/daemon/settings-validation";
+import { SETTINGS_ENV_MAP, SETTINGS_KEY_TO_PATH, SETTINGS_VALID_KEYS, settingEnvNames, type SettingsValidKey } from "@openrig/daemon/settings-keys";
+import { coerceAndValidateSetting, deriveLegacyWorkspaceDefault, settingsDefaultValue, validateTypedSettingFileValue, WORKSPACE_DERIVED_SETTING_KEYS } from "@openrig/daemon/settings-validation";
 import { mkdirSync, unlinkSync, existsSync } from "node:fs";
 import { writeTextAtomically } from "./atomic-text-write.js";
-import { join, dirname } from "node:path";
+import { dirname } from "node:path";
 import {
   getDefaultOpenRigPath,
   getOpenRigHome,
@@ -361,12 +361,15 @@ export function deriveWorkspaceDefault(key: ValidKey, workspaceRoot: string): st
   return String(settingsDefaultValue(key, workspaceRoot, DEFAULT_HOME));
 }
 
-function deriveLegacyWorkspaceDefault(key: ValidKey, workspaceRoot: string): string | null {
-  switch (key) {
-    case "workspace.slices_root": return join(workspaceRoot, "slices");
-    case "workspace.steering_path": return join(workspaceRoot, "steering", "STEERING.md");
-    default: return null;
+/** The key's env override, from the daemon's list of the names that set it (primary first); a later name warns as deprecated. */
+function readSettingEnv(key: ValidKey): string | undefined {
+  const [primary, ...older] = settingEnvNames(key);
+  if (primary === undefined) return undefined;
+  for (const name of older) {
+    const value = readOpenRigEnv(primary, name);
+    if (value !== undefined) return value;
   }
+  return readOpenRigEnv(primary);
 }
 
 /** workspaces-9z6: the host's zone (TZ, else the system zone) as Intl resolves it now; UTC when it names none Intl can use. */
@@ -690,7 +693,7 @@ export class ConfigStore {
     //    override and fall through to file/default (safer-failure than
     //    crashing or accepting a bad value). Warn so the operator sees
     //    the misconfigured env on stderr.
-    const envVal = readOpenRigEnv(ENV_MAP[key].primary, ENV_MAP[key].legacy);
+    const envVal = readSettingEnv(key);
     if (envVal !== undefined && envVal !== "") {
       try {
         return { value: coerceAndValidate(key, envVal, workspaceRoot), source: "env", defaultValue };

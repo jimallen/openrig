@@ -107,6 +107,9 @@ export interface CheckMissionsFolderInput {
    *  check honors the override so a deliberate custom layout doesn't
    *  spuriously fail. */
   slicesRoot: string;
+  /** The default missions folder for this workspace, as the settings store derives it (43k2.62): the fix hint offers
+   *  `rig config init-workspace` only when the folder checked is that default. */
+  defaultSlicesRoot: string;
 }
 
 /**
@@ -118,7 +121,7 @@ export interface CheckMissionsFolderInput {
  * folder for Project UI projection.
  */
 export function checkMissionsFolder(opts: CheckMissionsFolderInput): DoctorCheck {
-  const { reader, workspaceRoot, slicesRoot } = opts;
+  const { reader, workspaceRoot, slicesRoot, defaultSlicesRoot } = opts;
   const stat = reader.facts(slicesRoot);
   if (stat.kind === "unreadable") {
     return {
@@ -128,7 +131,7 @@ export function checkMissionsFolder(opts: CheckMissionsFolderInput): DoctorCheck
         ? `missions folder '${slicesRoot}' does not exist`
         : `missions folder '${slicesRoot}' is not reachable: ${stat.message}`,
       fixHint:
-        slicesRoot === path.join(workspaceRoot, "missions")
+        slicesRoot === defaultSlicesRoot
           ? "run `rig config init-workspace` to scaffold the default missions/ folder"
           : "create the configured missions folder or unset workspace.slices_root to use the default `<workspaceRoot>/missions/`",
       evidence: { slicesRoot, workspaceRoot, errorCode: stat.code ?? "unknown" },
@@ -584,9 +587,10 @@ export interface RunDoctorInput {
    *  daemon-resolved default). */
   workspaceRoot: string;
   workspaceRootSource: WorkspaceRootSource;
-  /** Resolved missions folder per ConfigStore workspace.slices_root,
-   *  or `<workspaceRoot>/missions` when caller overrode --workspace. */
+  /** The missions folder for the workspace under check, as the settings store resolves `workspace.slices_root` for it. */
   slicesRoot: string;
+  /** That workspace's default missions folder, as the settings store derives it. */
+  defaultSlicesRoot: string;
   /** Raw files.allowlist value from SettingsStore (will be decoded
    *  via canonical decodeAllowlist). */
   allowlistValue: string;
@@ -629,6 +633,7 @@ export function runWorkspaceDoctor(input: RunDoctorInput): DoctorReport {
       reader: input.reader,
       workspaceRoot: input.workspaceRoot,
       slicesRoot: input.slicesRoot,
+      defaultSlicesRoot: input.defaultSlicesRoot,
     }),
     checkFileAllowlist({
       reader: input.reader,

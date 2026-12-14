@@ -36,6 +36,7 @@ export const SETTINGS_FIXTURE_ENV_KEYS = [
   "OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED",
   "OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS",
   "OPENRIG_SKILLS_ROOT",
+  "OPENRIG_SLICES_ROOT",
   "OPENRIG_TRANSCRIPTS_ENABLED",
   "OPENRIG_TRANSCRIPTS_LINES",
   "OPENRIG_TRANSCRIPTS_PATH",
@@ -54,6 +55,7 @@ export const SETTINGS_FIXTURE_ENV_KEYS = [
   "RIGGED_HOME",
   "RIGGED_HOST",
   "RIGGED_PORT",
+  "RIGGED_SLICES_ROOT",
   "RIGGED_TRANSCRIPTS_ENABLED",
   "RIGGED_TRANSCRIPTS_PATH",
 ] as const;
@@ -99,6 +101,7 @@ function clearKey(key: string): void {
     case "OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED": delete process.env["OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED"]; break;
     case "OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS": delete process.env["OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS"]; break;
     case "OPENRIG_SKILLS_ROOT": delete process.env["OPENRIG_SKILLS_ROOT"]; break;
+    case "OPENRIG_SLICES_ROOT": delete process.env["OPENRIG_SLICES_ROOT"]; break;
     case "OPENRIG_TRANSCRIPTS_ENABLED": delete process.env["OPENRIG_TRANSCRIPTS_ENABLED"]; break;
     case "OPENRIG_TRANSCRIPTS_LINES": delete process.env["OPENRIG_TRANSCRIPTS_LINES"]; break;
     case "OPENRIG_TRANSCRIPTS_PATH": delete process.env["OPENRIG_TRANSCRIPTS_PATH"]; break;
@@ -117,6 +120,7 @@ function clearKey(key: string): void {
     case "RIGGED_HOME": delete process.env["RIGGED_HOME"]; break;
     case "RIGGED_HOST": delete process.env["RIGGED_HOST"]; break;
     case "RIGGED_PORT": delete process.env["RIGGED_PORT"]; break;
+    case "RIGGED_SLICES_ROOT": delete process.env["RIGGED_SLICES_ROOT"]; break;
     case "RIGGED_TRANSCRIPTS_ENABLED": delete process.env["RIGGED_TRANSCRIPTS_ENABLED"]; break;
     case "RIGGED_TRANSCRIPTS_PATH": delete process.env["RIGGED_TRANSCRIPTS_PATH"]; break;
   }

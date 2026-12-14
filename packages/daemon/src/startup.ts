@@ -2866,58 +2866,37 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   // Slice Story View v0 — slice indexer + per-tab projector.
   //
-  // User Settings v0 graduates `OPENRIG_SLICES_ROOT` env-var into the
-  // typed `workspace.slices_root` setting (resolution chain: env >
-  // config-file > default `<workspace.root>/missions`). Backward-compat:
-  // operators with OPENRIG_SLICES_ROOT set continue to work because the
-  // settings store reads env in the same resolution slot. Operators
-  // setting via `rig config set workspace.slices_root <path>` or via the
-  // System drawer Settings panel UI now flow through the indexer too —
-  // closes the PRD § Scenario B requirement that wasn't wired in v0.
+  // Slices live where the settings store's one rule says (workspaces-43k2.62): `workspace.slices_root` from
+  // OPENRIG_WORKSPACE_SLICES_ROOT, then the retired names OPENRIG_SLICES_ROOT and RIGGED_SLICES_ROOT, then
+  // ~/.openrig/config.json, then `<workspace.root>/missions`. The index also reads the default and legacy
+  // (`<workspace.root>/slices`) folders where they differ, and the workspace doctor, context packs and queue ask the
+  // same store, so a daemon never serves slices from one folder while checking another.
   //
-  //   OPENRIG_SLICES_ROOT             legacy short env var (still honored
-  //                                   if set; preferred route is settings)
-  //   OPENRIG_WORKSPACE_SLICES_ROOT   typed-key env override
-  //   workspace.slices_root           typed setting in ~/.openrig/config.json
-  //   workspace.root                  cascade fallback (default ~/.openrig/workspace)
   //   OPENRIG_DOGFOOD_EVIDENCE_ROOT   legacy proof-packet relocation override
   //
   // When the resolved slicesRoot path doesn't exist on disk, the indexer
   // is still constructed but isReady() returns false — the routes return
   // a clear "slices_root_not_configured" 503 with a setup hint.
   {
-    // Prefer the legacy short env var if explicitly set (existing
-    // dogfood / test daemons rely on it). Otherwise fall back to the
-    // settings-resolved path (env > file > default cascade inside
-    // SettingsStore). The SettingsStore is constructed locally here
-    // so the slices block doesn't depend on the User Settings v0 wiring
+    // The SettingsStore is constructed locally here so the slices block doesn't depend on the User Settings v0 wiring
     // block ordering further below.
-    const legacyEnvSlicesRoot = readOpenRigEnv("OPENRIG_SLICES_ROOT", "RIGGED_SLICES_ROOT") ?? "";
-    let resolvedSlicesRoot = "";
+    let slicesRoot = "";
+    let additionalSliceRoots: string[] = [];
     let resolvedWorkspaceRoot = "";
     try {
       const { openSettingsStore: openStore } = await import("./adapters/node-settings-file.js");
-      const resolvedConfig = openStore().resolveConfig();
-      if (!legacyEnvSlicesRoot) {
-        resolvedSlicesRoot = resolvedConfig.workspaceSlicesRoot;
-      }
-      resolvedWorkspaceRoot = resolvedConfig.workspaceRoot;
+      const store = openStore();
+      ({ slicesRoot, otherSliceRoots: additionalSliceRoots } = store.resolveSliceRoots());
+      resolvedWorkspaceRoot = store.resolveConfig().workspaceRoot;
     } catch {
       // SettingsStore unavailable — keep roots empty; routes return 503.
     }
-    const slicesRoot = legacyEnvSlicesRoot || resolvedSlicesRoot;
     // `workspace.dogfood_evidence_root` was retired with the eager legacy
     // scaffold. Keep the existing proof-packet reader usable for old
     // workspaces and explicit legacy relocations without exposing a second
     // project-workspace setting.
     const resolvedDogfoodRoot = readOpenRigEnv("OPENRIG_DOGFOOD_EVIDENCE_ROOT")
       || (resolvedWorkspaceRoot ? nodePath.join(resolvedWorkspaceRoot, "dogfood-evidence") : "");
-    const additionalSliceRoots = resolvedWorkspaceRoot
-      ? [
-          nodePath.join(resolvedWorkspaceRoot, "missions"),
-          nodePath.join(resolvedWorkspaceRoot, "slices"),
-        ].filter((root) => root !== slicesRoot)
-      : [];
     // S27 (OPR.0.5.6.27) — wire the execution view once the slices root is
     // resolved; the thunk re-reads nothing (path resolution stays startup's).
     viewProjectorInstance.setExecutionDeps({

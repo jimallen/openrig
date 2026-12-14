@@ -27,6 +27,7 @@ import {
 } from "../domain/workspace/frontmatter-validator.js";
 import { WORKSPACE_KINDS, type WorkspaceKind } from "../domain/workspace/workspace-spec-types.js";
 import { fileIoOf } from "./file-io-of.js";
+import { deriveWorkspaceDefault } from "../domain/user-settings/settings-store.js";
 import {
   runWorkspaceDoctor,
   type WorkspaceRootSource,
@@ -123,6 +124,7 @@ export function workspaceRoutes(): Hono {
         undefined,
         typeof body.workspaceRoot === "string" && body.workspaceRoot.length > 0 ? body.workspaceRoot : undefined,
       ).value as string;
+      const defaultSlicesRoot = deriveWorkspaceDefault("workspace.slices_root", workspaceUnderCheck);
 
       // FR-5e A2 — files.allowlist CLI-side env overlay. When the
       // CLI sets OPENRIG_FILES_ALLOWLIST in its own shell, the
@@ -154,6 +156,7 @@ export function workspaceRoutes(): Hono {
         workspaceRoot: workspaceUnderCheck,
         workspaceRootSource,
         slicesRoot,
+        defaultSlicesRoot,
         allowlistValue,
         allowlistSource,
         daemonResolvedWorkspaceRoot: daemonResolved.value as string,

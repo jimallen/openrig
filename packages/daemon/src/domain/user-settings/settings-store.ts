@@ -321,6 +321,18 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "queue.wake_swap_grace_seconds": { primary: "OPENRIG_QUEUE_WAKE_SWAP_GRACE_SECONDS" },
 };
 
+/** Older env names a key still honours, after its primary and legacy names, in this order (43k2.62). `workspace.slices_root` was
+ *  OPENRIG_SLICES_ROOT (RIGGED_SLICES_ROOT before that) until it became a typed setting. */
+const RETIRED_ENV_NAMES: Partial<Record<SettingsValidKey, readonly string[]>> = {
+  "workspace.slices_root": ["OPENRIG_SLICES_ROOT", "RIGGED_SLICES_ROOT"],
+};
+
+/** Every env name that sets a key, highest precedence first: its primary, its legacy name, then its retired names. */
+export function settingEnvNames(key: SettingsValidKey): readonly string[] {
+  const { primary, legacy } = ENV_MAP[key];
+  return [primary, ...(legacy === undefined ? [] : [legacy]), ...(RETIRED_ENV_NAMES[key] ?? [])];
+}
+
 export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "daemon.port": ["daemon", "port"],
   "daemon.host": ["daemon", "host"],
@@ -492,12 +504,10 @@ function coerceFeedHostSubscriptionValue(key: string, raw: string): boolean {
   throw new Error(`Invalid value for ${key}: expected "true" or "false", got "${raw}"`);
 }
 
-function readEnv(env: HostEnvVars, primary: string, legacy?: string): string | undefined {
-  const p = env[primary];
-  if (p !== undefined && p !== "") return p;
-  if (legacy) {
-    const l = env[legacy];
-    if (l !== undefined && l !== "") return l;
+function readEnv(env: HostEnvVars, key: SettingsValidKey): string | undefined {
+  for (const name of settingEnvNames(key)) {
+    const value = env[name];
+    if (value !== undefined && value !== "") return value;
   }
   return undefined;
 }
@@ -523,7 +533,8 @@ function setNestedValue(obj: Record<string, unknown>, parts: string[], value: un
   current[parts[parts.length - 1]!] = value;
 }
 
-function deriveWorkspaceDefault(key: SettingsValidKey, workspaceRoot: string): string {
+/** The default a workspace-derived key takes under a workspace root (`workspace.slices_root` -> `<root>/missions`). */
+export function deriveWorkspaceDefault(key: SettingsValidKey, workspaceRoot: string): string {
   switch (key) {
     case "workspace.slices_root":      return path.join(workspaceRoot, "missions");
     case "workspace.steering_path":    return path.join(workspaceRoot, "STEERING.md");
@@ -536,7 +547,8 @@ function deriveWorkspaceDefault(key: SettingsValidKey, workspaceRoot: string): s
   }
 }
 
-function deriveLegacyWorkspaceDefault(key: SettingsValidKey, workspaceRoot: string): string | null {
+/** The value a workspace-derived key had as its default before the current one (a config file holding it means the default). */
+export function deriveLegacyWorkspaceDefault(key: SettingsValidKey, workspaceRoot: string): string | null {
   switch (key) {
     case "workspace.slices_root": return path.join(workspaceRoot, "slices");
     case "workspace.steering_path": return path.join(workspaceRoot, "steering", "STEERING.md");
@@ -1090,7 +1102,7 @@ export class SettingsStore implements SettingsReader {
     // env, drop the override + warn through the diagnostic sink so the
     // operator sees the misconfiguration. Bad env never poisons the
     // resolved value.
-    const envVal = readEnv(this.env, ENV_MAP[key].primary, ENV_MAP[key].legacy);
+    const envVal = readEnv(this.env, key);
     if (envVal !== undefined && envVal !== "") {
       try {
         return { value: coerceAndValidate(key, envVal, wr), source: "env", defaultValue };
@@ -1131,6 +1143,17 @@ export class SettingsStore implements SettingsReader {
       out[key] = this.resolveOne(key, fc, wr);
     }
     return out;
+  }
+
+  /** Where the slice index reads: the resolved workspace.slices_root, and the other folders a workspace's slices may still be
+   *  in (the default <workspace.root>/missions and the legacy default <workspace.root>/slices) where they differ from it. */
+  resolveSliceRoots(): { slicesRoot: string; otherSliceRoots: string[] } {
+    const fc = this.readConfigFile();
+    const wr = this.resolveWorkspaceRootRaw(fc);
+    const slicesRoot = this.resolveOne("workspace.slices_root", fc, wr).value as string;
+    if (!wr) return { slicesRoot, otherSliceRoots: [] };
+    const candidates = [deriveWorkspaceDefault("workspace.slices_root", wr), deriveLegacyWorkspaceDefault("workspace.slices_root", wr)];
+    return { slicesRoot, otherSliceRoots: candidates.filter((root): root is string => root !== null && root !== slicesRoot) };
   }
 
   /** Project the raw resolution into a flattened config structure for daemon consumers. */
@@ -1355,7 +1378,7 @@ export class SettingsStore implements SettingsReader {
   }
 
   private resolveWorkspaceRootRaw(fileConfig: Record<string, unknown>): string {
-    const envVal = readEnv(this.env, ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy);
+    const envVal = readEnv(this.env, "workspace.root");
     if (envVal) return envVal;
     const fileVal = getNestedValue(fileConfig, KEY_TO_PATH["workspace.root"]) as string | undefined;
     if (fileVal) return fileVal;

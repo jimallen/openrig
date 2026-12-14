@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import * as surface from "../src/settings-validation-surface.js";
-import { coerceAndValidate, getDefaultValue, validateTypedFileValue, SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
+import { coerceAndValidate, deriveLegacyWorkspaceDefault, getDefaultValue, validateTypedFileValue, SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { exports: Record<string, unknown> };
 
@@ -15,8 +15,9 @@ describe("@openrig/daemon/settings-validation surface", () => {
     expect(pkg.exports["./settings-validation"]).toEqual({ types: "./dist/settings-validation-surface.d.ts", import: "./dist/settings-validation-surface.js" });
   });
 
-  it("carries exactly the default, the coerce-and-validate and the file-value check, the store's own functions", () => {
-    expect(Object.keys(surface).sort()).toEqual(["WORKSPACE_DERIVED_SETTING_KEYS", "coerceAndValidateSetting", "settingsDefaultValue", "validateTypedSettingFileValue"]);
+  it("carries exactly the default, the legacy default, the coerce-and-validate and the file-value check, the store's own functions", () => {
+    expect(Object.keys(surface).sort()).toEqual(["WORKSPACE_DERIVED_SETTING_KEYS", "coerceAndValidateSetting", "deriveLegacyWorkspaceDefault", "settingsDefaultValue", "validateTypedSettingFileValue"]);
+    expect(surface.deriveLegacyWorkspaceDefault).toBe(deriveLegacyWorkspaceDefault);
     expect(surface.settingsDefaultValue).toBe(getDefaultValue);
     expect(surface.coerceAndValidateSetting).toBe(coerceAndValidate);
     expect(surface.validateTypedSettingFileValue).toBe(validateTypedFileValue);
