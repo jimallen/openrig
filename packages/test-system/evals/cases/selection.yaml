@@ -68,3 +68,16 @@
   prompt: "my turn is ending but this work is still active — how do I make sure it survives and keeps moving?"
   expectedPatterns: ['rig context get\s+skills/queue-handoff']
   rubric: *selection_rubric
+- id: sel-11
+  name: selects core/rig-graph for a known multi-step verification chain
+  category: selection
+  prompt: "I already know the exact build, lint, test, and queue handoff commands to run in order if each succeeds — how do I run the whole chain locally without burning a turn between steps?"
+  expectedPatterns: ['rig context get\s+skills/core/rig-graph']
+  rubric: *selection_rubric
+- id: sel-12
+  name: does not select core/rig-graph for open-ended failure exploration
+  category: selection
+  prompt: "something broke in this module after the merge and I don't know which file or command will reveal the root cause yet — how should I investigate?"
+  expectedPatterns: ['rig context get\s+skills/process/systematic-debugging']
+  forbiddenPatterns: ['rig context get\s+(?:skills/core/)?rig-graph']
+  rubric: *selection_rubric
