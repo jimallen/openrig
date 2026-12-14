@@ -61,6 +61,19 @@ describe("actions on queue items: oldest first and newest first", () => {
 
 describe("has the operator approved this slice's spec or delivery", () => {
   it.each([
+    ["stored root whitespace", { missions_root: " /missions" }],
+    ["stored path whitespace", { scope_path: "x/OPR.T.26 " }],
+    ["stored path extension", { scope_path: "x/OPR.T.26/extra" }],
+  ])("rejects %s", (_name, variant) => {
+    const notes = approvalNotes("OPR.T.26", "spec");
+    const exact = { approvalScope: "spec" as const, sliceId: "OPR.T.26", sliceName: "26-locks", missionsRoot: "/missions", scopePath: "x/OPR.T.26" };
+    insert({ id: "variant-location", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: { ...notes, ...variant } });
+    expect(port.hasApprovalRecorded(exact)).toBe(false);
+    insert({ id: "exact-location", verb: "approve", qitem: null, at: "2026-07-02T00:00:00.000Z", notes });
+    expect(port.hasApprovalRecorded(exact)).toBe(true);
+  });
+
+  it.each([
     ["root whitespace", { missionsRoot: " /missions" }],
     ["path whitespace", { scopePath: "x/OPR.T.26 " }],
     ["root case", { missionsRoot: "/MISSIONS" }],
