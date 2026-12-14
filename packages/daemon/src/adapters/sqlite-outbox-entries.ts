@@ -1157,6 +1157,8 @@ export class MessageStore implements SeatMessages {
    *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */
   accept(input: MessageAcceptInput & { freezeBody?: boolean }, target: TargetNode): AcceptedMessage {
     if (input.messageClass === "command") throw new OutboxHandlerError("command_not_pumped", "A command is confirmed by its effect and stays with its owner; the pump never carries it.");
+    // workspaces-94097: BEGIN IMMEDIATE acquires the SQLite write lock before getById's SELECT so busy_timeout is
+    // honored under concurrent writers (e.g., the delivery pump) instead of failing immediately with SQLITE_BUSY_SNAPSHOT.
     return this.db.transaction(() => {
       const existing = this.outbox.getById(input.id);
       const stored = existing ? storedIdentityOf(existing) : null;
@@ -1182,7 +1184,7 @@ export class MessageStore implements SeatMessages {
       this.db.prepare("UPDATE outbox_entries SET message_pump_owned = 1 WHERE outbox_id = ? AND message_state IN ('accepted', 'attempting')").run(input.id);
       const supersession = input.replaceKey === undefined ? null : this.supersede(input.id, input.sender, input.seat, input.replaceKey);
       return { ...toMessage(this.read(input.id)!), supersession };
-    })();
+    }).immediate();
   }
 
   /** workspaces-eb1z.1, the Supersession, inside accept's transaction: read the facts of every earlier open row in the key's scope, let the

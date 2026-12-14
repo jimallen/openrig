@@ -50,6 +50,7 @@ const freePort = (): number => claimTestPortSync();
 export function createDeliveryReviewHarness(tag: string) {
   const core = new PrivateCore(tag);
   let children: ChildProcess[] = [];
+  let fixtureDbs: ReturnType<typeof createDb>[] = [];
   const HOME = join(core.root, "h", "openrig");
 
 
@@ -72,6 +73,8 @@ export function createDeliveryReviewHarness(tag: string) {
   afterEach(() => {
     for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill("SIGKILL");
     children = [];
+    for (const db of fixtureDbs) db.close();
+    fixtureDbs = [];
   });
 
   afterAll(() => core.stop());
@@ -94,16 +97,17 @@ export function createDeliveryReviewHarness(tag: string) {
     const sessions = new SessionRegistry(new SqliteSessionRecords(h));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name });
-    h.close();
+    // workspaces-94097: keep one WAL connection per fixture with a generous busy_timeout instead of
+    // reopening createDb(db) (and running PRAGMA journal_mode = WAL, which takes a write lock) on every poll.
+    h.pragma("busy_timeout = 30000");
+    fixtureDbs.push(h);
     const lead = `lead@lead${id}`;
     const gateDir = join(seatGateRoot(HOME), seatGateFolder(name));
     const seen = join(gateDir, "seen");
     const address = hcTerminalName(name);
     const qport = freePort();
     const bindTerminal = (terminalAddress: string) => {
-      const c = createDb(db);
-      try { seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(c)), node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress }); }
-      finally { c.close(); }
+      seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(h)), node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress });
     };
     const launch = async (ackDelay: number | null = null) => {
       const env = [...(ackDelay !== null ? [`NODE_OPTIONS=--require ${SHIM}`, `DELIVERY_ACK_DELAY_MS=${ackDelay}`, `DELIVERY_ACK_LOG=${join(dir, "ack.log")}`] : []),
@@ -118,7 +122,7 @@ export function createDeliveryReviewHarness(tag: string) {
       await until(() => existsSync(join(gateDir, "gate.json")), Boolean, "the relay's declaration");
     };
     const lines = (f: string) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean);
-    const withDb = <T,>(fn: (c: ReturnType<typeof createDb>) => T): T => { const c = createDb(db); try { return fn(c); } finally { c.close(); } };
+    const withDb = <T,>(fn: (c: ReturnType<typeof createDb>) => T): T => fn(h);
     return {
       dir, db, name, lead, seen, gateDir, address, qport, rigId: rig.id, nodeId: node.id, launch, bindTerminal, withDb,
       log: () => lines("seat.log"),

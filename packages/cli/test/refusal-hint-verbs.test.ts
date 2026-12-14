@@ -41,9 +41,11 @@ const KNOWN_NON_DAEMON_API_ORIGINS: Record<string, string> = {
 };
 
 interface DaemonCallsResult { files: Set<string>; sites: Map<string, number>; matchedNonDaemonOrigins: Set<string> }
+type ProgramOriginEvaluator = (knownNonDaemonOrigins: ReadonlySet<string>) => DaemonCallsResult;
 const parsedConfigsCache: Map<string, ts.ParsedCommandLine[]> = new Map();
 const baseProgramCache: Map<string, ts.Program> = new Map();
 const programCache: Map<string, ts.Program> = new Map();
+const programEvaluatorCache: Map<string, ProgramOriginEvaluator> = new Map();
 const daemonCallsCache: Map<string, DaemonCallsResult> = new Map();
 
 /** Resolve calls by their declaration, including aliases and callback parameters. */
@@ -58,7 +60,25 @@ function daemonCalls(
   const resultKey = JSON.stringify([programKey, [...knownNonDaemonOrigins].sort()]);
   const cachedResult = daemonCallsCache.get(resultKey);
   if (cachedResult) return cachedResult;
-  const matchedNonDaemonOrigins: Set<string> = new Set();
+  let evaluate = programEvaluatorCache.get(programKey);
+  if (!evaluate) {
+    evaluate = buildProgramEvaluator(root, extraFile, overlay, programKey);
+    programEvaluatorCache.set(programKey, evaluate);
+  }
+  const result = evaluate(knownNonDaemonOrigins);
+  daemonCallsCache.set(resultKey, result);
+  return result;
+}
+
+/** Build the TypeScript program and origin-independent call graph once per (root, extraFile, overlay) key (workspaces-94097).
+ *  Synthetic fixture and single-file overlay tests scope roots and scanFiles to the target file(s) plus the three anchor
+ *  declarations while reusing baseProgram's parsed SourceFiles; full-tree production calls still scan all cli/tui src files. */
+function buildProgramEvaluator(
+  root: string,
+  extraFile: string | undefined,
+  overlay: { file: string; text: string } | undefined,
+  programKey: string,
+): ProgramOriginEvaluator {
   let parsed = parsedConfigsCache.get(root);
   if (!parsed) {
     const configs = ["packages/cli/tsconfig.json", "packages/tui/tsconfig.json"];
@@ -79,9 +99,18 @@ function daemonCalls(
     baseProgramCache.set(root, baseProgram);
     programCache.set(JSON.stringify([root, "", "", ""]), baseProgram);
   }
+  const scoped = extraFile !== undefined || overlay !== undefined;
   let program = programCache.get(programKey);
   if (!program) {
-    const rootNames = [...new Set([...parsed.flatMap((p) => p.fileNames), ...(extraFile ? [path.join(root, extraFile)] : [])])];
+    const rootNames = scoped
+      ? [...new Set([
+          ...(extraFile ? [path.join(root, extraFile)] : []),
+          ...(overlay ? [path.join(root, overlay.file)] : []),
+          path.join(root, "packages/cli/src/client.ts"),
+          path.join(root, "packages/tui/src/daemon-client.ts"),
+          path.join(root, "packages/cli/src/host-registry.ts"),
+        ])]
+      : [...new Set(parsed.flatMap((p) => p.fileNames))];
     const host = ts.createCompilerHost(parsed[0]!.options);
     const readFile = host.readFile.bind(host);
     const overlayAbs = overlay ? path.resolve(root, overlay.file) : null;
@@ -112,8 +141,18 @@ function daemonCalls(
   const httpHostEntryDecl = hostRegistryFile?.statements.find((node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === "HttpHostEntry");
   const httpHostEntrySymbol = httpHostEntryDecl ? checker.getSymbolAtLocation(httpHostEntryDecl.name) : undefined;
   const httpHostEntryType = httpHostEntrySymbol ? checker.getDeclaredTypeOfSymbol(httpHostEntrySymbol) : undefined;
+  const extraDirPrefix = extraFile !== undefined ? `${path.posix.dirname(extraFile)}/` : null;
+  const overlayRel = overlay ? overlay.file.split(path.sep).join("/") : null;
+  const scanFiles = program.getSourceFiles().filter((file) => {
+    if (file.isDeclarationFile) return false;
+    const relative = path.relative(root, file.fileName).split(path.sep).join("/");
+    if (scoped) {
+      return (extraDirPrefix !== null && relative.startsWith(extraDirPrefix)) || (overlayRel !== null && relative === overlayRel);
+    }
+    return /^packages\/(cli|tui)\/src\//.test(relative);
+  });
   const homeFetchAliases: Set<ts.Symbol> = new Set();
-  for (const file of program.getSourceFiles()) {
+  for (const file of scanFiles) {
     const collectAliases = (node: ts.Node): void => {
       if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer &&
           ts.isCallExpression(node.initializer) && ts.isPropertyAccessExpression(node.initializer.expression) &&
@@ -129,10 +168,6 @@ function daemonCalls(
   // inherits an explicitly injected fetch (or a DaemonClient homeFetch).
   const storedFetch: Set<ts.Symbol> = new Set();
   const assignments: { target: ts.Symbol; value: ts.Node }[] = [];
-  const scanFiles = program.getSourceFiles().filter((file) => {
-    const relative = path.relative(root, file.fileName).split(path.sep).join("/");
-    return /^packages\/(cli|tui)\/src\//.test(relative) || (extraFile !== undefined && relative.startsWith(`${path.posix.dirname(extraFile)}/`));
-  });
   const symbolOf = (node: ts.Node): ts.Symbol | undefined => {
     if (ts.isPropertyAccessExpression(node)) return checker.getSymbolAtLocation(node.name);
     if (ts.isIdentifier(node)) return checker.getSymbolAtLocation(node);
@@ -262,7 +297,7 @@ function daemonCalls(
       return isRemoteDaemonOp(source, declaration && ts.isFunctionDeclaration(declaration) ? declaration.name?.text : undefined);
     });
   const remoteNames = new Set(["runRemoteHttpOp"]);
-  for (const file of program.getSourceFiles()) {
+  for (const file of scanFiles) {
     for (const statement of file.statements) {
       if (ts.isImportDeclaration(statement) && statement.importClause?.namedBindings && ts.isNamedImports(statement.importClause.namedBindings)) {
         for (const entry of statement.importClause.namedBindings.elements) {
@@ -281,9 +316,8 @@ function daemonCalls(
     targets.add(to);
     edges.set(from, targets);
   };
-  for (const file of program.getSourceFiles()) {
+  for (const file of scanFiles) {
     const relative = path.relative(root, file.fileName).split(path.sep).join("/");
-    if (!/^packages\/(cli|tui)\/src\//.test(relative) && !(extraFile && relative.startsWith(`${path.posix.dirname(extraFile)}/`))) continue;
     const visit = (node: ts.Node, containing: ts.Node): void => {
       if (ts.isFunctionLike(node) && node !== containing) {
         addEdge(containing, node);
@@ -361,9 +395,9 @@ function daemonCalls(
       }
     }
   }
-  const files = new Set([...reached].map((node) => path.relative(root, node.getSourceFile().fileName).split(path.sep).join("/")));
-  const sites: Map<string, number> = new Map();
-  function recordSite(node: ts.Node, source: string, method: string): void {
+  const baseFiles = new Set([...reached].map((node) => path.relative(root, node.getSourceFile().fileName).split(path.sep).join("/")));
+  const baseSites: Map<string, number> = new Map();
+  function recordSiteInto(targetSites: Map<string, number>, node: ts.Node, source: string, method: string): void {
     let enclosing: ts.Node | undefined = node.parent;
     let name = "<module>";
     while (enclosing) {
@@ -378,7 +412,7 @@ function daemonCalls(
       enclosing = enclosing.parent;
     }
     const key = `${source}:${name}:${method}`;
-    sites.set(key, (sites.get(key) ?? 0) + 1);
+    targetSites.set(key, (targetSites.get(key) ?? 0) + 1);
   }
   for (const { node, declaration, direct, source } of calls) {
     if (!direct && !reached.has(declaration)) continue;
@@ -387,8 +421,10 @@ function daemonCalls(
       ts.isNonNullExpression(invoked) || ts.isSatisfiesExpression(invoked)) invoked = invoked.expression;
     const method = "name" in declaration ? declaration.name?.getText() ?? (ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText()) :
       ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText();
-    recordSite(node, source, method);
+    recordSiteInto(baseSites, node, source, method);
   }
+  // A reference cannot replace a call's count: that would hide the newly injected site.
+  for (const { node, method, source } of references) recordSiteInto(baseSites, node, source, `${method}#reference`);
   // Origin-provenance rule (workspaces-cw6k): relative /api paths, configured OpenRig daemon-host
   // producers, and unallowlisted literal absolute /api URLs all fail closed; only canonical origins
   // listed in KNOWN_NON_DAEMON_API_ORIGINS (or non-/api routes and opaque non-daemon params) are excluded.
@@ -725,8 +761,20 @@ function daemonCalls(
     }
     return false;
   };
+  const storedCandidates = calls.filter(({ node, direct }) => {
+    if (direct || !isStoredCallee(node.expression)) return false;
+    // An immediately returned homeFetch was already inventoried as a method
+    // call; it is not a callback stored for a later invocation.
+    if (ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) &&
+        node.expression.expression.name.text === "homeFetch") return false;
+    return true;
+  });
   type ArgVerdict = "counted" | "excluded-allowlisted" | "excluded-non-api" | "excluded-opaque" | "forwarded";
-  const classifyStaticUrl = (raw: string): "counted" | "excluded-allowlisted" | "excluded-non-api" => {
+  return (knownNonDaemonOrigins: ReadonlySet<string>): DaemonCallsResult => {
+    const files = new Set(baseFiles);
+    const sites = new Map(baseSites);
+    const matchedNonDaemonOrigins: Set<string> = new Set();
+    const classifyStaticUrl = (raw: string): "counted" | "excluded-allowlisted" | "excluded-non-api" => {
     if (isRelativeApiPrefix(raw)) return "counted";
     if (raw.startsWith("/") && !raw.startsWith("//")) return "excluded-non-api";
     if (raw.startsWith("//")) return containsApiSegment(raw) ? "counted" : "excluded-non-api";
@@ -890,32 +938,24 @@ function daemonCalls(
     }
     return "forwarded";
   };
-  for (const { node, direct, source } of calls) {
-    if (direct || !isStoredCallee(node.expression)) continue;
-    // An immediately returned homeFetch was already inventoried as a method
-    // call; it is not a callback stored for a later invocation.
-    if (ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) &&
-        node.expression.expression.name.text === "homeFetch") continue;
+  for (const { node, source } of storedCandidates) {
     const argument = node.arguments[0];
     const healthRoute = argument !== undefined && argument.getText().includes('/healthz');
     if (isClient(node)) {
       if (!healthRoute) {
-        recordSite(node, source, "fetch#stored");
+        recordSiteInto(sites, node, source, "fetch#stored");
         files.add(source);
       }
       continue;
     }
     const verdict = argument ? classifyArg(argument, node.getSourceFile()) : "forwarded";
     if (verdict === "counted" || (verdict === "forwarded" && !healthRoute && inDaemonWrapper(node))) {
-      recordSite(node, source, "fetch#stored");
+      recordSiteInto(sites, node, source, "fetch#stored");
       files.add(source);
     }
   }
-  // A reference cannot replace a call's count: that would hide the newly injected site.
-  for (const { node, method, source } of references) recordSite(node, source, `${method}#reference`);
-  const result: DaemonCallsResult = { files, sites, matchedNonDaemonOrigins };
-  daemonCallsCache.set(resultKey, result);
-  return result;
+  return { files, sites, matchedNonDaemonOrigins };
+  };
 }
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
