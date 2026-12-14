@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { approvalRecordMatches } from "../src/domain/mission-control/audit-browse.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -77,6 +78,14 @@ describe("has the operator approved this slice's spec or delivery", () => {
     expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: null, sliceName: "26-locks" })).toBe(false);
     insert({ id: "ap4", verb: "approve", qitem: null, at: "2026-07-02T00:00:00.000Z", notes: approvalNotes("26-locks", "spec") });
     expect(port.hasApprovalRecorded({ approvalScope: "spec", sliceId: null, sliceName: "26-locks" })).toBe(true);
+  });
+
+  it("matches the complete scope identity", () => {
+    const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample" };
+    const notes = (id: string) => JSON.stringify(approvalNotes(id, "spec"));
+    expect(approvalRecordMatches(question, "approve", notes("sample"))).toBe(true);
+    expect(approvalRecordMatches(question, "approve", notes("sample-other"))).toBe(false);
+    expect(approvalRecordMatches(question, "approve", notes("other-sample"))).toBe(false);
   });
 
   it("recognizes a formatted structured approval record", () => {
