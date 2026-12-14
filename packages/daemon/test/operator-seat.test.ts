@@ -2,7 +2,7 @@
 // The store hands the value back as written (measured at 72e781896: " op@kernel " from file and env), so the rule trims and treats a
 // blank as no seat; a failed read is the caller's to judge, so it throws through.
 import { describe, expect, it } from "vitest";
-import { configuredOperatorSeat, type SettingsReader } from "../src/domain/user-settings/ports.js";
+import { configuredOperatorSeat, operatorSeatOf, type SettingsReader } from "../src/domain/user-settings/ports.js";
 
 const reading = (value: unknown): SettingsReader => ({
   resolveOne: (key) => {
@@ -20,6 +20,11 @@ describe("configuredOperatorSeat", () => {
 
   it("an unset, blank or non-text setting names no seat", () => {
     for (const value of ["", "   ", "\t", 7, true, null, undefined]) expect(configuredOperatorSeat(reading(value)), String(value)).toBeNull();
+  });
+
+  it("operatorSeatOf applies the same rule to a value handed over directly (Mission Control's boot read, 43k2.65 r1 F1)", () => {
+    expect(operatorSeatOf(" op@kernel ")).toBe("op@kernel");
+    for (const value of ["", "   ", 7, null, undefined]) expect(operatorSeatOf(value), String(value)).toBeNull();
   });
 
   it("a settings read that fails throws through to the caller", () => {

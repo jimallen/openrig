@@ -23,6 +23,7 @@
 
 import { compareStoredInstants } from "../time-values.js";
 import { noHumanRegistry, type LoadResult } from "../gateway/ports.js";
+import { operatorSeatOf } from "../user-settings/ports.js";
 import { TERMINAL_QUEUE_STATES, type QueueRepository, type QueueItem, type QueueState } from "../queue-repository.js";
 import type { ViewProjector } from "../view-projector.js";
 import type { StreamStore, StreamItem } from "../stream-store.js";
@@ -132,7 +133,8 @@ export class MissionControlReadLayer {
     this.viewProjector = deps.viewProjector;
     this.streamStore = deps.streamStore;
     this.fleetCliCapability = deps.fleetCliCapability;
-    this.defaultOperatorSession = deps.defaultOperatorSession ?? "";
+    // 43k2.65 r1 F1: the setting's value under the one operator-seat rule (trimmed; a blank is no seat, so the single human answers).
+    this.defaultOperatorSession = operatorSeatOf(deps.defaultOperatorSession) ?? "";
     this.loadHumanRegistry = deps.loadHumanRegistry ?? noHumanRegistry;
   }
 

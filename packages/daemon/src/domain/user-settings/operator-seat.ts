@@ -4,7 +4,12 @@
 // unreadable setting means for it (the wake ladder's floor falls back to the row's sender, an access check fails closed).
 import type { SettingsReader } from "./settings-store.js";
 
-export function configuredOperatorSeat(settings: SettingsReader): string | null {
-  const value = settings.resolveOne("workspace.operator_seat_name").value;
+/** The seat a value of workspace.operator_seat_name names: the value trimmed, or null when it is not text or is blank. For a reader handed
+ *  the setting's value rather than the settings (Mission Control takes it from resolveConfig at boot, 43k2.65 r1 F1). */
+export function operatorSeatOf(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+export function configuredOperatorSeat(settings: SettingsReader): string | null {
+  return operatorSeatOf(settings.resolveOne("workspace.operator_seat_name").value);
 }
