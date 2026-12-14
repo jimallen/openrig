@@ -226,7 +226,7 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
       for (const [file, body] of srcFiles("cli")) {
         body.split("\n").forEach((line, i) => {
           // a registry host url passed straight to clientFactory — the remote-targeting pattern the fix routes.
-          if (/clientFactory\(\s*(host|httpHost)\.url\s*\)/.test(line)) hits.push(`${path.basename(file)}:${i + 1}`);
+          if (/clientFactory\(\s*(host|httpHost)\.url\s*\)/.test(line)) hits.push(`${path.basename(file)}:${String(i + 1)}`);
         });
       }
       expect(hits, `direct remote constructions must route through remoteDaemonClient; found: ${hits.join(", ")}`).toEqual([]);
@@ -239,7 +239,7 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
           const t = line.trim();
           if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) return; // skip comments
           // an ASSIGNMENT to the field (`x.originSelfHostId = …`), not the declaration (`originSelfHostId?: string`).
-          if (/\.originSelfHostId\s*=\s*[^=]/.test(line)) hits.push(`${path.basename(file)}:${i + 1}`);
+          if (/\.originSelfHostId\s*=\s*[^=]/.test(line)) hits.push(`${path.basename(file)}:${String(i + 1)}`);
         });
       }
       expect(hits.length, `originSelfHostId must be assigned in exactly ONE place; found: ${hits.join(", ")}`).toBe(1);

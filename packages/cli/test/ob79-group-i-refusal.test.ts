@@ -52,9 +52,9 @@ function createFixtures(home: string): Fixtures {
   const specFile = join(home, "demo-rig.yaml");
   writeFileSync(specFile, "name: demo-rig\nversion: 0.1.0\n", "utf8");
   for (const status of GUIDED_STATUSES) {
-    writeFileSync(join(home, `demo-rig-review-${status}.yaml`), "name: demo-rig\nversion: 0.1.0\n", "utf8");
-    writeFileSync(join(home, `demo-agent-review-${status}.yaml`), "name: demo-agent\nversion: 0.1.0\n", "utf8");
-    writeFileSync(join(home, `demo-rig-sync-${status}.yaml`), "name: demo-rig\nversion: 0.1.0\n", "utf8");
+    writeFileSync(join(home, `demo-rig-review-${String(status)}.yaml`), "name: demo-rig\nversion: 0.1.0\n", "utf8");
+    writeFileSync(join(home, `demo-agent-review-${String(status)}.yaml`), "name: demo-agent\nversion: 0.1.0\n", "utf8");
+    writeFileSync(join(home, `demo-rig-sync-${String(status)}.yaml`), "name: demo-rig\nversion: 0.1.0\n", "utf8");
   }
 
   const scopeWorkspace = join(home, "scope-ws");
@@ -157,28 +157,28 @@ const GROUP_I_JSON_ROWS: GroupIRow[] = [
   },
   {
     name: "specs add (rig review refuses without falling through to agent review)",
-    args: (f, status) => ["specs", "add", join(f.home, `demo-rig-review-${status}.yaml`)],
+    args: (f, status) => ["specs", "add", join(f.home, `demo-rig-review-${String(status)}.yaml`)],
     target: "POST /api/specs/review/rig",
     forbiddenAfter: ["POST /api/specs/review/agent", "POST /api/specs/library/sync"],
     verifyAfter: (f, status, label) => {
-      expect(existsSync(join(f.userSpecsRoot, `demo-rig-review-${status}.yaml`)), label).toBe(false);
+      expect(existsSync(join(f.userSpecsRoot, `demo-rig-review-${String(status)}.yaml`)), label).toBe(false);
     },
   },
   {
     name: "specs add (agent review refuses after unguided rig validation error)",
-    args: (f, status) => ["specs", "add", join(f.home, `demo-agent-review-${status}.yaml`)],
+    args: (f, status) => ["specs", "add", join(f.home, `demo-agent-review-${String(status)}.yaml`)],
     target: "POST /api/specs/review/agent",
     setup: (responses) => {
       responses["POST /api/specs/review/rig"] = { status: 400, body: { error: "not_a_rig_spec" } };
     },
     forbiddenAfter: ["POST /api/specs/library/sync"],
     verifyAfter: (f, status, label) => {
-      expect(existsSync(join(f.userSpecsRoot, `demo-agent-review-${status}.yaml`)), label).toBe(false);
+      expect(existsSync(join(f.userSpecsRoot, `demo-agent-review-${String(status)}.yaml`)), label).toBe(false);
     },
   },
   {
     name: "specs add (sync refuses after local install, preserving partial)",
-    args: (f, status) => ["specs", "add", join(f.home, `demo-rig-sync-${status}.yaml`)],
+    args: (f, status) => ["specs", "add", join(f.home, `demo-rig-sync-${String(status)}.yaml`)],
     target: "POST /api/specs/library/sync",
     setup: (responses) => {
       responses["POST /api/specs/review/rig"] = { status: 200, body: { name: "demo-rig" } };
@@ -186,10 +186,10 @@ const GROUP_I_JSON_ROWS: GroupIRow[] = [
     expectedPartial: (f, status) => ({
       name: "demo-rig",
       kind: "rig",
-      path: join(f.userSpecsRoot, `demo-rig-sync-${status}.yaml`),
+      path: join(f.userSpecsRoot, `demo-rig-sync-${String(status)}.yaml`),
     }),
     verifyAfter: (f, status, label) => {
-      expect(existsSync(join(f.userSpecsRoot, `demo-rig-sync-${status}.yaml`)), label).toBe(true);
+      expect(existsSync(join(f.userSpecsRoot, `demo-rig-sync-${String(status)}.yaml`)), label).toBe(true);
     },
   },
   {
@@ -241,7 +241,7 @@ describe("ob79.2 Wave I (Deferred Slice C): requirements, restore-check, restore
             const reqStart = daemon.requests.length;
             const result = await daemon.run(row.args(fixtures, status));
             const turnRequests = daemon.requests.slice(reqStart);
-            const label = `${row.name} HTTP ${status}`;
+            const label = `${row.name} HTTP ${String(status)}`;
 
             expect(turnRequests, label).toContain(row.target);
             for (const forbidden of row.forbiddenAfter ?? []) {
@@ -272,7 +272,7 @@ describe("ob79.2 Wave I (Deferred Slice C): requirements, restore-check, restore
       const daemon = await guidedRefusalDaemon({ responses });
       try {
         for (const status of GUIDED_STATUSES) {
-          const targetDir = join(daemon.home, `packet-${status}`);
+          const targetDir = join(daemon.home, `packet-${String(status)}`);
           const body = status === 200 || status === 201 ? { ok: true, ...GUIDED_REFUSAL } : GUIDED_REFUSAL;
           responses["GET /api/transcripts/dev%40ob79/full"] = { status, body };
           const result = await daemon.run(
@@ -280,7 +280,7 @@ describe("ob79.2 Wave I (Deferred Slice C): requirements, restore-check, restore
             undefined,
             { json: false },
           );
-          const label = `restore-packet write HTTP ${status}`;
+          const label = `restore-packet write HTTP ${String(status)}`;
           expect(daemon.requests.at(-1), label).toBe("GET /api/transcripts/dev%40ob79/full");
           expect(result.exit, label).toBe(2);
           expect(result.stderr, label).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);

@@ -184,13 +184,13 @@ describe("workspaces-glpc census, carried by workspaces-06u5: the CLI's terminal
     const uiImporters = new Set(hits.filter((h) => h.file.startsWith("packages/ui/src/") && /from\s+["'][^"']*missionControlAuth(\.js)?["']/.test(h.text)).map((h) => h.file));
     const classes = hits.map((h) => ({ ...h, kind: classify(h, uiImporters) }));
     const count = (k: string) => classes.filter((c) => c.kind === k).length;
-    console.log(`glpc census: ${files} src files under packages/*/src, ${hits.length} lines name terminalAuthHeaders: `
-      + `cli-helper-home ${count("cli-helper-home")}, ui-own-helper ${count("ui-own-helper")}, comment ${count("comment")}, `
-      + `cli-helper-outside-home ${count("cli-helper-outside-home")}`);
+    console.log(`glpc census: ${String(files)} src files under packages/*/src, ${String(hits.length)} lines name terminalAuthHeaders: `
+      + `cli-helper-home ${String(count("cli-helper-home"))}, ui-own-helper ${String(count("ui-own-helper"))}, comment ${String(count("comment"))}, `
+      + `cli-helper-outside-home ${String(count("cli-helper-outside-home"))}`);
     // Positive controls: the population is real, and the classifier sorts base's definition and a stray call as code, not comment.
     expect(files).toBeGreaterThan(1000);
     expect(classify({ file: CLI_HELPER_HOME, text: "export function terminalAuthHeaders(): Record<string, string> {" }, new Set())).toBe("cli-helper-home");
     expect(classify({ file: "packages/cli/src/commands/ask.ts", text: "headers: terminalAuthHeaders()," }, new Set())).toBe("cli-helper-outside-home");
-    expect(classes.filter((c) => c.kind === "cli-helper-home" || c.kind === "cli-helper-outside-home").map((c) => `${c.file}:${c.line}: ${c.text}`)).toEqual([]);
+    expect(classes.filter((c) => c.kind === "cli-helper-home" || c.kind === "cli-helper-outside-home").map((c) => `${c.file}:${String(c.line)}: ${c.text}`)).toEqual([]);
   });
 });

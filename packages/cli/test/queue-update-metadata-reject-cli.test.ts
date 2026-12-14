@@ -76,7 +76,7 @@ afterAll(async () => {
   db?.close();
 });
 
-function loopbackUrl(): string { return `http://127.0.0.1:${port}`; }
+function loopbackUrl(): string { return `http://127.0.0.1:${String(port)}`; }
 
 function deps(): QueueDeps {
   return {

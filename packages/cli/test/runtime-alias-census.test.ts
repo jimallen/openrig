@@ -67,7 +67,7 @@ describe("census: the CLI re-types no runtime or vendor set (workspaces-pocg.12)
     expect(sources.some((s) => s.file === "packages/cli/src/commands/plugin.ts")).toBe(true);
     const hits = sources.flatMap((s) => runtimeSetsIn(s.file, s.source));
     const unlisted = hits.filter((h) => !ALLOWED.some((a) => a.file === h.file && a.text === h.text));
-    expect(unlisted.map((h) => `${h.file}:${h.line} ${h.text}`)).toEqual([]);
+    expect(unlisted.map((h) => `${h.file}:${String(h.line)} ${h.text}`)).toEqual([]);
     for (const a of ALLOWED) expect(hits.some((h) => h.file === a.file && h.text === a.text), `${a.file} ${a.text} (${a.why})`).toBe(true);
     expect(hits).toHaveLength(3);
   });

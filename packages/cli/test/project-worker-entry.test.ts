@@ -42,7 +42,7 @@ function fixture() {
   fs.writeFileSync(mission,"---\nid: FIX.1.0\n---\nAuthored scope\n");
   fs.writeFileSync(path.join(root,"missions/not-the-id/slices/not-the-slice-id/SPEC.md"),"---\nid: FIX.1.0.1\n---\nSlice\n");
   const input: Map<string,string> = new Map([["taxonomy", `version: fixture-v1\nfields:\n${["kind","urgency","maturity","area"].map(k=>`  ${k}:\n    question: "Which ${k}?"\n    values: { chosen: meaning }`).join("\n")}\n`]]);
-  const items = [1,2].map(n=>({streamItemId:`item-${n}`,body:`text-${n}`,sortKey:`${n}`,streamSortKey:`${n}`,tsEmitted:"2026-01-01T00:00:00Z",sourceSession:"author@fixture"}));
+  const items = [1,2].map(n=>({streamItemId:`item-${String(n)}`,body:`text-${String(n)}`,sortKey:`${String(n)}`,streamSortKey:`${String(n)}`,tsEmitted:"2026-01-01T00:00:00Z",sourceSession:"author@fixture"}));
   let generation = "g1", lease: ClassifierLease | null = null;
   let oldHeartbeat = false;
   const writes: Record<string,unknown>[] = [], attempts: Map<string,ClassificationAttempt> = new Map(), done: Set<string> = new Set();

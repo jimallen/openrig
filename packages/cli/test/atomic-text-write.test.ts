@@ -114,7 +114,7 @@ it("uses the default export writer to preserve the saved spec after a partial wr
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const port = (server.address() as { port: number }).port;
-    allowFetchTarget(`http://127.0.0.1:${port}`);
+    allowFetchTarget(`http://127.0.0.1:${String(port)}`);
     fs.writeFileSync(STATE_FILE, JSON.stringify({ pid: process.pid, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }));
     fs.writeFileSync(target, original);
     const program = new Command().addCommand(exportCommand());

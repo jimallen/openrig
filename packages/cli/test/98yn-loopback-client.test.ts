@@ -27,7 +27,7 @@ it("sends a loopback write with a seat credential despite an unsafe home token a
     const seat = `orseat1_${"A".repeat(43)}`;
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", seat);
     const inspect = vi.fn(() => false);
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { connectionOwnership: { ownedByCurrentUser: inspect } });
+    const client = new DaemonClient(`http://127.0.0.1:${String(address.port)}`, { connectionOwnership: { ownedByCurrentUser: inspect } });
     expect((await client.post("/write", { value: "ok" })).status).toBe(200);
     expect(received).toEqual([{ auth: undefined, seat, body: '{"value":"ok"}' }]);
     expect(inspect).not.toHaveBeenCalled();
@@ -49,7 +49,7 @@ it("submits a loopback startup proof without inspecting the socket, and with no 
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("expected TCP listener");
-    const result = await submitStartupProof({ challengeId: "c", answer: "a" }, { env: { OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-hook-leftover" } });
+    const result = await submitStartupProof({ challengeId: "c", answer: "a" }, { env: { OPENRIG_URL: `http://127.0.0.1:${String(address.port)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-hook-leftover" } });
     expect(result.oriented).toBe("verified");
     expect(received).toEqual([undefined]);
     expect(inspect).not.toHaveBeenCalled();

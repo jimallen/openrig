@@ -49,7 +49,7 @@ async function startProbeDaemon(responses: Record<string, Answer>) {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
   const { port } = address;
-  const url = `http://127.0.0.1:${port}`;
+  const url = `http://127.0.0.1:${String(port)}`;
 
   async function writeLocalDaemonState(): Promise<void> {
     const statePath = join(home, "daemon.json");
@@ -248,7 +248,7 @@ describe("workspaces-ob79.12: guided /healthz redirect with real Location is a r
     await new Promise<void>((resolve, reject) => foreign.once("error", reject).listen(0, "127.0.0.1", resolve));
     const foreignAddr = foreign.address();
     if (!foreignAddr || typeof foreignAddr === "string") throw new Error("Expected tcp address");
-    const foreignUrl = `http://127.0.0.1:${foreignAddr.port}`;
+    const foreignUrl = `http://127.0.0.1:${String(foreignAddr.port)}`;
 
     const daemon = await startProbeDaemon({
       "GET /healthz": {
@@ -293,7 +293,7 @@ describe("workspaces-ob79.12: guided /healthz redirect with real Location is a r
     if (!addr || typeof addr === "string") throw new Error("Expected tcp address");
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
-      const res = await realDeps().fetch(`http://127.0.0.1:${addr.port}/healthz`);
+      const res = await realDeps().fetch(`http://127.0.0.1:${String(addr.port)}/healthz`);
       expect(res.ok).toBe(true);
       expect(seen).toEqual([{ method: "GET", url: "/healthz", authorization: undefined, seatCredential: undefined }]);
     } finally {

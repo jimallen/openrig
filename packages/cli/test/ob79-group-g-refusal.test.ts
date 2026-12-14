@@ -307,10 +307,10 @@ const GROUP_G_ROWS: GroupGRow[] = [
   },
   {
     name: "context add preserves installedAt on sync refusal",
-    args: ({ home, status }) => ["context", "add", join(home, "src-pack"), "--name", `pack-${status}`],
+    args: ({ home, status }) => ["context", "add", join(home, "src-pack"), "--name", `pack-${String(status)}`],
     target: "POST /api/context-packs/library/sync",
     expectPartial: (doc, { status }) => {
-      expect(String(doc["installedAt"])).toContain(`pack-${status}`);
+      expect(String(doc["installedAt"])).toContain(`pack-${String(status)}`);
     },
   },
   {
@@ -413,7 +413,7 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
             const beforeCount = daemon.requests.length;
             const result = await daemon.run(row.args(ctx));
             const seen = daemon.requests.slice(beforeCount);
-            const label = `${row.name} HTTP ${status}`;
+            const label = `${row.name} HTTP ${String(status)}`;
             expect(seen, label).toContain(row.target);
             if (row.forbidAfterTarget) {
               expect(seen, label).not.toContain(row.forbidAfterTarget);

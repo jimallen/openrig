@@ -14,7 +14,7 @@ it("only sends a caller-supplied Authorization to a connection owned by the curr
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     let own = false;
-    const url = `http://localhost.:${address.port}`;
+    const url = `http://localhost.:${String(address.port)}`;
     const client = new DaemonClient(url, { connectionOwnership: { ownedByCurrentUser: () => own } });
     const options = { headers: { Authorization: "Bearer synthetic-operator-token" } };
     await expect(client.get("/operator-probe", options)).rejects.toThrow();
@@ -43,7 +43,7 @@ it("reports a write as unknown when a later redirect fails the ownership check",
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     let checks = 0;
-    const client = new DaemonClient(`http://localhost.:${address.port}`, {
+    const client = new DaemonClient(`http://localhost.:${String(address.port)}`, {
       connectionOwnership: { ownedByCurrentUser: () => ++checks === 1 },
     });
     await expect(client.post("/first", {}, { headers: { Authorization: "Bearer synthetic-operator-token" } }))
@@ -78,7 +78,7 @@ it("refuses an unverified seat-origin POST before its body reaches the peer", as
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const client = new DaemonClient(`http://localhost.:${address.port}`, { homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port }, connectionOwnership: { ownedByCurrentUser: () => false } });
+    const client = new DaemonClient(`http://localhost.:${String(address.port)}`, { homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port }, connectionOwnership: { ownedByCurrentUser: () => false } });
     await expect(client.post("/seat-probe", { private: "synthetic-body" })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     expect(requests).toBe(0);
   } finally {

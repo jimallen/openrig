@@ -30,7 +30,7 @@ async function audit(mission: string): Promise<{ stdout: string; exitCode: numbe
   process.stdout.write = ((c: unknown) => { buf.push(String(c)); return true; });
   const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
     exitCode = typeof code === "number" ? code : Number(code ?? 0);
-    throw new Error(`__EXIT__${exitCode}`);
+    throw new Error(`__EXIT__${String(exitCode)}`);
   });
   const program = new Command();
   program.addCommand(scopeCommand());

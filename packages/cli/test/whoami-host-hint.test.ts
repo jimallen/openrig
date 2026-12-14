@@ -24,7 +24,7 @@ function lifecycle(port: number): LifecycleDeps {
   };
 }
 
-const peer = (i: number) => ({ logicalId: `ops.o${i}`, sessionName: `ops-o${i}@big`, runtime: "claude-code", podId: "ops", podNamespace: "ops", memberId: `o${i}` });
+const peer = (i: number) => ({ logicalId: `ops.o${String(i)}`, sessionName: `ops-o${String(i)}@big`, runtime: "claude-code", podId: "ops", podNamespace: "ops", memberId: `o${String(i)}` });
 const PEERS = Array.from({ length: 12 }, (_, i) => peer(i));
 const NOTE = "peers = this rig's roster excluding self (no edge filter); edges = directional relationships; use `rig ps --nodes` for node inventory including self + live state";
 

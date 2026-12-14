@@ -130,7 +130,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     JSON.parse(lines.find((l) => l.trim().startsWith("{")) ?? "{}") as Record<string, unknown>;
 
   it.each([200, 403])("initial guided %s capture reports refusal in single human and JSON sends without Enter", async (status) => {
-    const session = `guided-initial-${status}`;
+    const session = `guided-initial-${String(status)}`;
     const human = await run([session, "hello there", "--verify"]);
     const humanText = [...human.stdout, ...human.stderr].join("\n");
     expect(submits).toEqual([]);
@@ -167,7 +167,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   });
 
   it.each([200, 403])("initial guided %s capture with a cleared-looking pane remains unconfirmed", async (status) => {
-    const result = await run([`guided-initial-clear-${status}`, "hello there", "--verify", "--json"]);
+    const result = await run([`guided-initial-clear-${String(status)}`, "hello there", "--verify", "--json"]);
     expect(submits).toEqual([]);
     expect(occurrences(result.stdout.join("\n"), GUIDED200_WHAT_TO_DO)).toBe(1);
     expect(envelopeOf(result.stdout)).toMatchObject({ ok: false, verified: false, outcome: "capture-refused" });
@@ -175,7 +175,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   });
 
   it.each([200, 403])("initial guided %s capture stops a fan-out before later guarded Enter", async (status) => {
-    const session = `guided-initial-${status}`;
+    const session = `guided-initial-${String(status)}`;
     for (const json of [false, true]) {
       const result = await run(["--to", `${session},cleared-recheck`, "hello there", "--verify", ...(json ? ["--json"] : [])]);
       expect(submits).toEqual([]);

@@ -444,7 +444,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const since = w.gets.flatMap(p => { const m = /sinceBytes=(\d+)/.exec(p); return m ? [Number(m[1])] : []; });
     expect(rawSizes.length).toBeGreaterThan(0);
     expect(since.length).toBeGreaterThan(0);
-    for (const n of since) expect(rawSizes, `sinceBytes=${n}`).toContain(n);
+    for (const n of since) expect(rawSizes, `sinceBytes=${String(n)}`).toContain(n);
   });
 
   it.each(["during-send", "between-pieces"])("generation changes %s cannot produce a verified walk", async when => {

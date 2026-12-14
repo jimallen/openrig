@@ -24,7 +24,7 @@ it("loopback accepts the optional seat credential without a uid check", async ()
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
+    const client = new DaemonClient(`http://127.0.0.1:${String(address.port)}`, {
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
       connectionOwnership: { ownedByCurrentUser: () => false },
     });
@@ -51,7 +51,7 @@ it("loopback client sends without inspecting the connected socket", async () => 
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
     const observed: { local: { address: string; port: number }; peer: { address: string; port: number } }[] = [];
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
+    const client = new DaemonClient(`http://127.0.0.1:${String(address.port)}`, {
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
       connectionOwnership: { ownedByCurrentUser: (socket) => {
         expect(dataSeen).toBe(false);
@@ -88,7 +88,7 @@ it("permits exactly one matching established server socket owned by this uid", a
 it("ignores listeners and reads established server tuples from Linux IPv4 and IPv6 tables", async () => {
   const { procEstablished, canonicalAddress } = await import("../src/adapters/connection-ownership.js");
   const header = "sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode";
-  const row = (local: string, remote: string, state: string, uid: number) => `0: ${local} ${remote} ${state} 00000000:00000000 00:00000000 00000000 ${uid} 0 1`;
+  const row = (local: string, remote: string, state: string, uid: number) => `0: ${local} ${remote} ${state} 00000000:00000000 00:00000000 00000000 ${String(uid)} 0 1`;
   const table4 = [header, row("0100007F:1D09", "00000000:0000", "0A", 1000), "1: 0100007F:1D0A 0100007F:9C41 06", row("0100007F:1D09", "0100007F:9C40", "01", 1000)].join("\n");
   const table6 = [header, row("00000000000000000000000001000000:1D09", "00000000000000000000000001000000:9C40", "01", 2000)].join("\n");
   expect(procEstablished([table4, table6], "LE")).toEqual([
@@ -191,7 +191,7 @@ it("sends to a real loopback peer with the optional seat credential", async () =
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
+    const client = new DaemonClient(`http://127.0.0.1:${String(address.port)}`, { homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
     await client.get("/healthz");
     expect(credential).toBe(SEAT);
   } finally {
@@ -222,7 +222,7 @@ it("does not write an already-cancelled loopback request", async () => {
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
     const controller = new AbortController();
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
+    const client = new DaemonClient(`http://127.0.0.1:${String(address.port)}`, {
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
       connectionOwnership: { ownedByCurrentUser: () => { controller.abort(); return true; } },
     });
@@ -247,7 +247,7 @@ it("doctor reaches loopback without inspecting ownership, and sends no token (wo
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-leftover");
-    const base = `http://127.0.0.1:${address.port}`;
+    const base = `http://127.0.0.1:${String(address.port)}`;
     const input = { seatShell: false, runtimes: null };
     const inspected = vi.fn(() => false);
     await fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: inspected });
@@ -273,7 +273,7 @@ it("follows same-origin loopback redirects without ownership checks", async () =
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     let checks = 0;
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => ++checks === 1 });
-    const response = await guarded(`http://127.0.0.1:${address.port}/first`, { headers: { authorization: "Bearer synthetic-b67f" } });
+    const response = await guarded(`http://127.0.0.1:${String(address.port)}/first`, { headers: { authorization: "Bearer synthetic-b67f" } });
     expect(await response.text()).toBe("ok");
     expect(checks).toBe(0);
     expect(seen).toEqual([{ path: "/first", auth: "Bearer synthetic-b67f" }, { path: "/second", auth: "Bearer synthetic-b67f" }]);
@@ -292,13 +292,13 @@ it("does not forward the home token across a redirect to another origin", async 
   await new Promise<void>((resolve, reject) => destination.once("error", reject).listen(0, "127.0.0.1", resolve));
   const target = destination.address();
   if (!target || typeof target === "string") throw new Error("Expected destination TCP listener");
-  const source = http.createServer((_request, response) => { response.writeHead(302, { location: `http://127.0.0.1:${target.port}/` }); response.end(); });
+  const source = http.createServer((_request, response) => { response.writeHead(302, { location: `http://127.0.0.1:${String(target.port)}/` }); response.end(); });
   await new Promise<void>((resolve, reject) => source.once("error", reject).listen(0, "127.0.0.1", resolve));
   try {
     const address = source.address();
     if (!address || typeof address === "string") throw new Error("Expected source TCP listener");
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => true });
-    const response = await guarded(`http://127.0.0.1:${address.port}/`, { headers: { authorization: "Bearer synthetic-b67f", cookie: "synthetic-cookie", "proxy-authorization": "synthetic-proxy" } });
+    const response = await guarded(`http://127.0.0.1:${String(address.port)}/`, { headers: { authorization: "Bearer synthetic-b67f", cookie: "synthetic-cookie", "proxy-authorization": "synthetic-proxy" } });
     expect(await response.text()).toBe("ok");
     expect(received).toEqual({ authorization: undefined, cookie: undefined, proxyAuthorization: undefined });
   } finally {
@@ -326,7 +326,7 @@ it("preserves fetch redirect method rules for 302 and 307", async () => {
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => true });
     for (const route of ["302", "307"]) {
-      const response = await guarded(`http://127.0.0.1:${address.port}/${route}`, { method: "post", body: "payload", headers: { authorization: "Bearer synthetic-b67f" } });
+      const response = await guarded(`http://127.0.0.1:${String(address.port)}/${route}`, { method: "post", body: "payload", headers: { authorization: "Bearer synthetic-b67f" } });
       expect(await response.text()).toBe("ok");
     }
     expect(seen).toEqual([
@@ -346,7 +346,7 @@ it("checks credentials carried by a Request object", async () => {
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const input = new Request(`http://127.0.0.1:${address.port}/`, { headers: { authorization: "Bearer synthetic-b67f" } });
+    const input = new Request(`http://127.0.0.1:${String(address.port)}/`, { headers: { authorization: "Bearer synthetic-b67f" } });
     const response = await verifiedHomeFetch(fetch, { ownedByCurrentUser: () => false })(input);
     expect(await response.text()).toBe("ok");
     expect(received).toBe("Bearer synthetic-b67f");
@@ -364,7 +364,7 @@ it("honors manual and error redirect modes", async () => {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => true });
-    const url = `http://127.0.0.1:${address.port}/`;
+    const url = `http://127.0.0.1:${String(address.port)}/`;
     const headers = { authorization: "Bearer synthetic-b67f" };
     expect((await guarded(url, { headers, redirect: "manual" })).status).toBe(302);
     await expect(guarded(url, { headers, redirect: "error" })).rejects.toThrow();

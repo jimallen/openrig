@@ -49,7 +49,7 @@ async function listen(handler: Parameters<typeof createServer>[1]): Promise<stri
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("the fixture daemon did not bind TCP");
-  return `http://127.0.0.1:${address.port}`;
+  return `http://127.0.0.1:${String(address.port)}`;
 }
 
 /** A daemon that receives each request in full, records it, and drops the connection before replying. */
@@ -92,7 +92,7 @@ async function closedPort(): Promise<string> {
   if (!address || typeof address === "string") throw new Error("no port");
   server.close();
   await once(server, "close");
-  return `http://127.0.0.1:${address.port}`;
+  return `http://127.0.0.1:${String(address.port)}`;
 }
 
 /** Real fetch refuses a port on its bad-port list before connecting, with no OS code (measured, Node 22 undici: ports 1 and 9).

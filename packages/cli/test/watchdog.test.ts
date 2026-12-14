@@ -254,10 +254,10 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
 
   it("list defaults to at most 100 active compact jobs", async () => {
     const jobs = Array.from({ length: 101 }, (_, index) => ({
-      jobId: `job-${index}`,
+      jobId: `job-${String(index)}`,
       policy: "periodic-reminder",
       specYaml: `policy: periodic-reminder\nmessage: ${"x".repeat(1_000)}`,
-      targetSession: `worker-${index}@rig`,
+      targetSession: `worker-${String(index)}@rig`,
       intervalSeconds: 60,
       lastEvaluationAt: "2026-09-02T06:00:00.000Z",
       lastFireAt: null,

@@ -23,7 +23,7 @@ it("reports the kernel refusal from daemon start's readiness wait", async () => 
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   fixture.port = (server.address() as { port: number }).port;
-  allowFetchTarget(`http://127.0.0.1:${fixture.port}`);
+  allowFetchTarget(`http://127.0.0.1:${String(fixture.port)}`);
   vi.stubEnv("OPENRIG_SESSION_NAME", "");
   vi.stubEnv("RIGGED_SESSION_NAME", "");
   vi.stubEnv("OPENRIG_HC_NO_START_CORE", "1");

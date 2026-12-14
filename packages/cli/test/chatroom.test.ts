@@ -150,7 +150,7 @@ describe("Chatroom CLI", () => {
             return;
           }
           res.writeHead(200, { "Content-Type": "application/json" });
-          const urlObj = new URL(url, `http://localhost:${port}`);
+          const urlObj = new URL(url, `http://localhost:${String(port)}`);
           const senderFilter = urlObj.searchParams.get("sender");
           const afterFilter = urlObj.searchParams.get("after");
           let filtered = [...chatMessages, ...dynamicMessages];
@@ -335,7 +335,7 @@ describe("Chatroom CLI", () => {
       expect(calls).toEqual([[
         "run", "--json", "--bg", "--no-parent", "--no-notify", "--outlive-parent",
         "--name", MY_RIG_TERMINAL, "--label", "openrig.chatroom=my-rig", "--",
-        "/usr/bin/env", `OPENRIG_URL=http://127.0.0.1:${port}`, "/abs/node", "/abs/rig.js", "chatroom", "watch", "my-rig",
+        "/usr/bin/env", `OPENRIG_URL=http://127.0.0.1:${String(port)}`, "/abs/node", "/abs/rig.js", "chatroom", "watch", "my-rig",
       ]]);
       expect(logs.join("\n")).toContain(`Started watch in hc terminal: ${MY_RIG_TERMINAL}`);
       expect(logs.join("\n")).toContain(`hc attach ${MY_RIG_TERMINAL}`);
@@ -428,7 +428,7 @@ describe("Chatroom CLI", () => {
         const plain = new DaemonClient(url);
         return new Proxy(plain, {
           get: (target, prop) => {
-            if (prop === "baseUrl") return `http://user:secret@127.0.0.1:${port}`;
+            if (prop === "baseUrl") return `http://user:secret@127.0.0.1:${String(port)}`;
             const value: unknown = Reflect.get(target, prop, target);
             return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
           },
@@ -501,7 +501,7 @@ describe("Chatroom CLI", () => {
     if (command === "history" && options.some((option) => option === "--json")) {
       expect(JSON.parse(logs.join(""))).toEqual(body);
     } else {
-      expect(logs.join("\n")).toContain(body && "error" in body ? body.error : `Failed (HTTP ${status})`);
+      expect(logs.join("\n")).toContain(body && "error" in body ? body.error : `Failed (HTTP ${String(status)})`);
     }
     expect(logs.join("\n")).not.toContain("No messages.");
     expect(logs.join("\n")).not.toContain("Timed out");

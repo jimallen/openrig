@@ -99,7 +99,7 @@ describe("workspaces-ob79.8: rig start --json guided refusal and redirect policy
       const result = await daemon.run(["start", "--all"]);
       expect(daemon.requests).not.toContain("GET /redirected-kernel");
       expect(daemon.requests).not.toContain("GET /api/rigs/summary");
-      expectJsonRefusal(result, `start kernel ${status}`);
+      expectJsonRefusal(result, `start kernel ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -142,7 +142,7 @@ describe("workspaces-ob79.8: rig start --json guided refusal and redirect policy
     try {
       const result = await daemon.run(["start", "--all"]);
       expect(daemon.requests).not.toContain("GET /redirected-summary");
-      expectJsonRefusal(result, `start summary ${status}`);
+      expectJsonRefusal(result, `start summary ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -175,7 +175,7 @@ describe("workspaces-ob79.8: rig start --json guided refusal and redirect policy
     });
     try {
       const result = await daemon.run(["start", "--all"]);
-      expectJsonRefusal(result, `start restore apply ${status}`);
+      expectJsonRefusal(result, `start restore apply ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -206,7 +206,7 @@ describe("workspaces-ob79.8: rig start --json guided refusal and redirect policy
     try {
       const result = await daemon.run(["start", "--all"]);
       expect(daemon.requests.filter((r) => r === "POST /api/rigs/rig-1/up")).toHaveLength(1);
-      expectJsonRefusal(result, `start rerun summary ${status}`);
+      expectJsonRefusal(result, `start rerun summary ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -232,7 +232,7 @@ describe("workspaces-ob79.8: rig up --json guided refusal across summary, archiv
       expect(daemon.requests).not.toContain("GET /redirected-summary");
       expect(daemon.requests).not.toContain("GET /api/rigs/summary?archived=only");
       expect(daemon.requests).not.toContain("POST /api/up");
-      expectJsonRefusal(result, `up summary ${status}`);
+      expectJsonRefusal(result, `up summary ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -255,7 +255,7 @@ describe("workspaces-ob79.8: rig up --json guided refusal across summary, archiv
       const result = await daemon.run(["up", "alpha"]);
       expect(daemon.requests).not.toContain("GET /redirected-archived");
       expect(daemon.requests).not.toContain("POST /api/up");
-      expectJsonRefusal(result, `up archived summary ${status}`);
+      expectJsonRefusal(result, `up archived summary ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -272,7 +272,7 @@ describe("workspaces-ob79.8: rig up --json guided refusal across summary, archiv
       const specPath = join(daemon.home, "rig.yaml");
       await writeFile(specPath, "name: alpha\npods: []\n");
       const result = await daemon.run(["up", specPath]);
-      expectJsonRefusal(result, `up local post ${status}`);
+      expectJsonRefusal(result, `up local post ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -387,7 +387,7 @@ describe("workspaces-ob79.8: rig up --json guided refusal across summary, archiv
         const result = await installDaemon.run(["up", ghUrl], undefined, {
           env: { PATH: `${fakeBin}:${process.env["PATH"] ?? ""}` },
         });
-        expectJsonRefusal(result, `up github bundle install ${status}`);
+        expectJsonRefusal(result, `up github bundle install ${String(status)}`);
       } finally {
         await installDaemon.close();
       }
@@ -436,7 +436,7 @@ describe("workspaces-ob79.8: rig setup --json redirect policy and guided refusal
     if (!address || typeof address === "string") throw new Error("Expected loopback address");
     try {
       const doctorDeps = buildDefaultDoctorDeps(makePassingSetupDeps());
-      const res = await doctorDeps.fetch!(`http://127.0.0.1:${address.port}/healthz`);
+      const res = await doctorDeps.fetch!(`http://127.0.0.1:${String(address.port)}/healthz`);
       expect(res.status).toBe(307);
       expect(requests).toEqual(["GET /healthz"]);
     } finally {
@@ -542,7 +542,7 @@ describe("workspaces-ob79.8: guidedRedirectPolicy on startup-proof, stream watch
     const helper = await guidedRefusalDaemon();
     try {
       const result = await helper.run(["stream", "watch"], undefined, {
-        env: { OPENRIG_URL: `http://127.0.0.1:${address.port}` },
+        env: { OPENRIG_URL: `http://127.0.0.1:${String(address.port)}` },
       });
       expect(unguidedRequests).toEqual(["GET /healthz", "GET /api/stream/sse", "GET /real-sse"]);
       expect(result.exit).toBe(0);
@@ -593,7 +593,7 @@ describe("workspaces-ob79.8: send fan-out /healthz, context compose /healthz, an
         env: { OPENRIG_URL: "" },
       });
       expect(daemon.requests).toEqual(["GET /healthz"]);
-      expectJsonRefusal(result, `send fan-out healthz ${status}`);
+      expectJsonRefusal(result, `send fan-out healthz ${String(status)}`);
     } finally {
       await daemon.close();
     }

@@ -200,7 +200,7 @@ describe("Slack verify reports optional capabilities from granted scopes", () =>
         await run(slackCommand({ home, log: message => logs.push(message), transport: slackTransportFromFetch((url, init) => {
           const target = new URL(url);
           expect(target.hostname).toBe("slack.com");
-          return fetch(`http://127.0.0.1:${port}${target.pathname}${target.search}`, init);
+          return fetch(`http://127.0.0.1:${String(port)}${target.pathname}${target.search}`, init);
         }) }), json ? ["verify", "--json"] : ["verify"]);
         expect(process.exitCode).toBe(ready ? 0 : 1);
         expect(requests).toEqual(["POST /api/auth.test", "GET /api/conversations.info"]);

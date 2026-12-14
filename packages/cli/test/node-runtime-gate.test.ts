@@ -195,7 +195,7 @@ describe("the public bin wrapper runs the gate before the front door and the pro
     writeFileSync(join(root, "bin", "rig"), "");
     writeFileSync(join(root, "dist", "index.js"), [
       "const calls = (globalThis.__o9o180Calls ??= []);",
-      `export async function checkNodeRuntime() { calls.push("gate"); return ${gatePasses}; }`,
+      `export async function checkNodeRuntime() { calls.push("gate"); return ${String(gatePasses)}; }`,
       "export async function runFrontDoor() { calls.push('frontDoor'); return false; }",
       "export function createProgram() { calls.push('createProgram'); return {}; }",
       "export async function runProgram() { calls.push('runProgram'); return 0; }",

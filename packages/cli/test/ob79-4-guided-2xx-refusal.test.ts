@@ -252,7 +252,7 @@ describe("workspaces-ob79.4: guided 2xx (200 and 201) refusals in shared resolve
       expect(res.ok).toBe(false);
       expect(res.status).toBe(status);
       expect(res.failedStep).toBe("remote-command-failed");
-      expect(res.error).toBe(`HTTP ${status}`);
+      expect(res.error).toBe(`HTTP ${String(status)}`);
       expect(res.data).toEqual(GUIDED_OK);
     });
 
@@ -268,7 +268,7 @@ describe("workspaces-ob79.4: guided 2xx (200 and 201) refusals in shared resolve
       const res = await resolveRemoteRigId("ob79", "ob79", deps);
       expect(res).toEqual({
         ok: false,
-        error: `cannot resolve rig on host ob79: HTTP ${status}`,
+        error: `cannot resolve rig on host ob79: HTTP ${String(status)}`,
         refusalBody: GUIDED_OK,
       });
     });

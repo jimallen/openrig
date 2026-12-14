@@ -182,12 +182,12 @@ describe("rig start (OPR.0.3.4.1)", () => {
       const d = deps();
       d.lifecycleDeps.readFile = vi.fn((p: string) => p === STATE_FILE
         ? JSON.stringify({ pid: 123, host: rawHost, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" }) : null);
-      d.clientFactory = () => new DaemonClient(`http://127.0.0.1:${port}`);
+      d.clientFactory = () => new DaemonClient(`http://127.0.0.1:${String(port)}`);
       const program = new Command().exitOverride().addCommand(startCommand(d));
       const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => {}));
       const output = logs.join("\n");
-      if (json) expect(output).toContain(`"uiUrl":"http://127.0.0.1:${port}"`);
-      else expect(output).toContain(`UI: http://127.0.0.1:${port}`);
+      if (json) expect(output).toContain(`"uiUrl":"http://127.0.0.1:${String(port)}"`);
+      else expect(output).toContain(`UI: http://127.0.0.1:${String(port)}`);
       expect(output).not.toContain("synthetic-secret-e9nvl");
     } finally { vi.unstubAllGlobals(); }
   });
@@ -570,7 +570,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       await makeCmd().parseAsync(["node", "rig", "start", "--last"]);
     });
     const output = logs.join("\n");
-    expect(output).toContain(`http://127.0.0.1:${port}`);
+    expect(output).toContain(`http://127.0.0.1:${String(port)}`);
   });
 
   // ---- HONEST TIMEOUT ----
@@ -578,7 +578,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   it("apply-mode timeout reports in-progress/unknown + rig ps, not bare failure", async () => {
     setupCandidateRig("timeout-rig");
     // Override /api/up to throw a timeout for apply
-    const throwClient = new DaemonClient(`http://127.0.0.1:${port}`);
+    const throwClient = new DaemonClient(`http://127.0.0.1:${String(port)}`);
     const origPost = throwClient.post.bind(throwClient);
     throwClient.post = async (path: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]) => {
       const b = body as Record<string, unknown> | undefined;
@@ -605,7 +605,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
 
   it.each([false, true])("reports a refused apply as not sent (json=%s)", async (json) => {
     setupCandidateRig("refused-rig");
-    const client = new DaemonClient(`http://127.0.0.1:${port}`);
+    const client = new DaemonClient(`http://127.0.0.1:${String(port)}`);
     const original = client.post.bind(client);
     client.post = async (path, body, opts) => {
       if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.["plan"] !== true) {
@@ -627,7 +627,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
 
   it("reports a lost connection as an unknown outcome, not a timeout or unsent request", async () => {
     setupCandidateRig("unknown-rig");
-    const client = new DaemonClient(`http://127.0.0.1:${port}`);
+    const client = new DaemonClient(`http://127.0.0.1:${String(port)}`);
     const original = client.post.bind(client);
     client.post = async (path, body, opts) => {
       if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.["plan"] !== true) {
@@ -649,7 +649,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
 
   it("reports an unverified owner as not sent, not a timeout", async () => {
     setupCandidateRig("refused-rig");
-    const client = new DaemonClient(`http://127.0.0.1:${port}`);
+    const client = new DaemonClient(`http://127.0.0.1:${String(port)}`);
     const original = client.post.bind(client);
     client.post = async (path: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]) => {
       if ((/^\/api\/rigs\/[^/]+\/up$/.exec(path)) && (body as Record<string, unknown> | undefined)?.["plan"] !== true) {

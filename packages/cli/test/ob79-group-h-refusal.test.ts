@@ -215,7 +215,7 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
             const beforeCount = daemon.requests.length;
             const result = await daemon.run(row.args(daemon.home));
             const seen = daemon.requests.slice(beforeCount);
-            const label = `${row.name} HTTP ${status}`;
+            const label = `${row.name} HTTP ${String(status)}`;
             expect(seen, label).toContain(row.target);
             if (row.forbidAfterTarget) {
               expect(seen, label).not.toContain(row.forbidAfterTarget);
@@ -361,14 +361,14 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
       await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("Expected loopback listener");
-      const url = `http://127.0.0.1:${address.port}`;
+      const url = `http://127.0.0.1:${String(address.port)}`;
       try {
         for (const status of [400, 404] as const) {
           claudeStatus = status;
           const before = requests.length;
           const result = await daemon.run(["provider", "status", "--refresh"], undefined, { env: { OPENRIG_URL: url } });
           const seen = requests.slice(before);
-          const label = `bare provider status --refresh claude guided ${status}`;
+          const label = `bare provider status --refresh claude guided ${String(status)}`;
           expect(seen, label).toContain("POST /api/provider/usage/refresh");
           expect(seen, label).not.toContain("GET /api/provider/status");
           expect(result.exit, label).toBe(1);

@@ -72,7 +72,7 @@ describe("bootstrap source paths respect the daemon target", () => {
     })(); });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as AddressInfo).port;
-    daemonUrl = `http://127.0.0.1:${port}`;
+    daemonUrl = `http://127.0.0.1:${String(port)}`;
     deps = {
       lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),

@@ -75,7 +75,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
     app.route("/api/workflow", workflowRoutes());
     await new Promise<void>((resolve) => {
       server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => {
-        url = `http://127.0.0.1:${info.port}`;
+        url = `http://127.0.0.1:${String(info.port)}`;
         resolve();
       });
     });

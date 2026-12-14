@@ -50,7 +50,7 @@ describe("forwarded queue response outcomes reach the CLI", () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
       (c.set as (key: string, value: unknown) => void)("hostRegistryLoader", () => ({
-        ok: true, registry: { hosts: [{ id: "edge", transport: "http", url: `http://127.0.0.1:${address.port}` }] },
+        ok: true, registry: { hosts: [{ id: "edge", transport: "http", url: `http://127.0.0.1:${String(address.port)}` }] },
       }));
       await next();
     });

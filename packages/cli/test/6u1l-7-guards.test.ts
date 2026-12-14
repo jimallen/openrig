@@ -93,19 +93,19 @@ describe("workspaces-6u1l.7: printSeatError malformed bodies (14 changed cases +
     {
       name: "numeric message falls back instead of printing 42",
       body: { message: 42 },
-      expectedLine: (s) => `Seat effort failed (HTTP ${s})`,
+      expectedLine: (s) => `Seat effort failed (HTTP ${String(s)})`,
       forbidden: ["42"],
     },
     {
       name: "object message falls back instead of printing [object Object]",
       body: { message: { a: 1 } },
-      expectedLine: (s) => `Seat effort failed (HTTP ${s})`,
+      expectedLine: (s) => `Seat effort failed (HTTP ${String(s)})`,
       forbidden: ["[object Object]"],
     },
     {
       name: "array error falls back instead of printing x,y",
       body: { error: ["x", "y"] },
-      expectedLine: (s) => `Seat effort failed (HTTP ${s})`,
+      expectedLine: (s) => `Seat effort failed (HTTP ${String(s)})`,
       forbidden: ["x,y"],
     },
     {

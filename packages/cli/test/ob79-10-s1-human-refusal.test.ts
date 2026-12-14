@@ -204,11 +204,11 @@ describe("workspaces-ob79.10 Slice 1: queue human-mode API refusal parity", () =
       try {
         const result = await daemon.run(args, undefined, { json: false, env });
         const targetIdx = daemon.requests.indexOf(target);
-        expect(targetIdx, `${name} HTTP ${status} reached target`).toBeGreaterThanOrEqual(0);
+        expect(targetIdx, `${name} HTTP ${String(status)} reached target`).toBeGreaterThanOrEqual(0);
         for (const forbidden of forbidAfter ?? []) {
-          expect(daemon.requests.slice(targetIdx + 1), `${name} HTTP ${status} no ${forbidden}`).not.toContain(forbidden);
+          expect(daemon.requests.slice(targetIdx + 1), `${name} HTTP ${String(status)} no ${forbidden}`).not.toContain(forbidden);
         }
-        expectHumanRefusal(result, `${name} HTTP ${status}`, status >= 500 ? 2 : 1);
+        expectHumanRefusal(result, `${name} HTTP ${String(status)}`, status >= 500 ? 2 : 1);
       } finally {
         await daemon.close();
       }
@@ -247,8 +247,8 @@ describe("workspaces-ob79.10 Slice 1: stream & terminal human-mode API refusal p
       });
       try {
         const result = await daemon.run(args, undefined, { json: false });
-        expect(daemon.requests, `${name} HTTP ${status} no redirect follow`).not.toContain("GET /redirected-st");
-        expectHumanRefusal(result, `${name} HTTP ${status}`, status >= 500 ? 2 : 1);
+        expect(daemon.requests, `${name} HTTP ${String(status)} no redirect follow`).not.toContain("GET /redirected-st");
+        expectHumanRefusal(result, `${name} HTTP ${String(status)}`, status >= 500 ? 2 : 1);
       } finally {
         await daemon.close();
       }
@@ -269,7 +269,7 @@ describe("workspaces-ob79.10 Slice 1: project & project-worker human-mode API re
     });
     try {
       const result = await daemon.run(["project", "lease-show"], undefined, { json: false });
-      expectHumanRefusal(result, `project lease-show ${status}`, status >= 500 ? 2 : 1);
+      expectHumanRefusal(result, `project lease-show ${String(status)}`, status >= 500 ? 2 : 1);
     } finally {
       await daemon.close();
     }
@@ -293,7 +293,7 @@ describe("workspaces-ob79.10 Slice 1: project & project-worker human-mode API re
         { json: false },
       );
       expect(daemon.requests.some((r) => r.startsWith("GET /api/projects/eligible"))).toBe(false);
-      expectHumanRefusal(result, `project candidates ${status}`, status >= 500 ? 2 : 1);
+      expectHumanRefusal(result, `project candidates ${String(status)}`, status >= 500 ? 2 : 1);
     } finally {
       await daemon.close();
     }
@@ -351,7 +351,7 @@ describe("workspaces-ob79.10 Slice 1: project & project-worker human-mode API re
       const wakeReqs = daemon.requests.slice(reqStart);
       expect(wakeReqs).toContain("POST /api/projects/lease/acquire?expectedOccupant=gen-1");
       expect(wakeReqs.some((r) => r.includes("/api/projects/attempts/"))).toBe(false);
-      expectHumanRefusal(result, `project wake lease ${status}`, 1);
+      expectHumanRefusal(result, `project wake lease ${String(status)}`, 1);
     } finally {
       await daemon.close();
     }
@@ -403,9 +403,9 @@ describe("workspaces-ob79.10 Slice 1: rig-mode, chatroom, and slack human-mode A
       try {
         const result = await daemon.run(args, undefined, { json: false });
         for (const forbidden of forbidAfter ?? []) {
-          expect(daemon.requests, `${name} HTTP ${status} no ${forbidden}`).not.toContain(forbidden);
+          expect(daemon.requests, `${name} HTTP ${String(status)} no ${forbidden}`).not.toContain(forbidden);
         }
-        expectHumanRefusal(result, `${name} HTTP ${status}`, status >= 500 ? 2 : 1);
+        expectHumanRefusal(result, `${name} HTTP ${String(status)}`, status >= 500 ? 2 : 1);
       } finally {
         await daemon.close();
       }
@@ -437,9 +437,9 @@ describe("workspaces-ob79.10 Slice 1: rig-mode, chatroom, and slack human-mode A
       try {
         const result = await daemon.run(args, undefined, { json: false });
         for (const forbidden of forbidAfter ?? []) {
-          expect(daemon.requests, `${name} HTTP ${status} no ${forbidden}`).not.toContain(forbidden);
+          expect(daemon.requests, `${name} HTTP ${String(status)} no ${forbidden}`).not.toContain(forbidden);
         }
-        expectHumanRefusal(result, `${name} HTTP ${status}`, status >= 500 ? 2 : 1);
+        expectHumanRefusal(result, `${name} HTTP ${String(status)}`, status >= 500 ? 2 : 1);
       } finally {
         await daemon.close();
       }
@@ -463,7 +463,7 @@ describe("workspaces-ob79.10 Slice 1: rig-mode, chatroom, and slack human-mode A
       });
       try {
         const result = await daemon.run(args, undefined, { json: false });
-        expectHumanRefusal(result, `${name} HTTP ${status}`, status >= 500 ? 2 : 1, name === "slack status");
+        expectHumanRefusal(result, `${name} HTTP ${String(status)}`, status >= 500 ? 2 : 1, name === "slack status");
       } finally {
         await daemon.close();
       }
@@ -529,8 +529,8 @@ describe("workspaces-ob79.10 Slice 1: heartbeat, roster, and worktree human-mode
         const port = Number(new URL(daemon.url).port);
         await writeFile(join(daemon.home, "daemon.json"), JSON.stringify({ pid: process.pid, host: "127.0.0.1", port, db: join(daemon.home, "openrig.db") }), { mode: 0o600 });
         const result = await daemon.run(args(repo), undefined, { json: false });
-        expect(daemon.requests, `${name} HTTP ${status} reached seat-inventory`).toContain("GET /api/worktree/seat-inventory");
-        expectHumanRefusal(result, `${name} human ${status}`, 1, true);
+        expect(daemon.requests, `${name} HTTP ${String(status)} reached seat-inventory`).toContain("GET /api/worktree/seat-inventory");
+        expectHumanRefusal(result, `${name} human ${String(status)}`, 1, true);
       } finally {
         await daemon.close();
       }

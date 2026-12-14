@@ -165,7 +165,7 @@ describe("crash-cart's discovery reads a daemon.json that passes the rule (o9o.1
   const deadPort = async (): Promise<number> => claimTestPort();
   const record = (port: number) => JSON.stringify({ pid: process.pid, port, host: "127.0.0.1", db: path.join(dir, "missing.sqlite") });
   const runCart = async (port: number): Promise<{ state: string; refusal?: string; discovery?: unknown }> => {
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
     const lines: string[] = [];
     await crashCartCommand({ write: (line) => { lines.push(line); } }).parseAsync(["--json"], { from: "user" });
     expect(lines).toHaveLength(1);
@@ -176,7 +176,7 @@ describe("crash-cart's discovery reads a daemon.json that passes the rule (o9o.1
     const port = await deadPort();
     put(path.join(dir, "daemon.json"), record(port), 0o600);
     const out = await runCart(port);
-    expect(JSON.stringify(out)).toContain(`pid ${process.pid}`);
+    expect(JSON.stringify(out)).toContain(`pid ${String(process.pid)}`);
   });
 
   it("a daemon.json that is a link is refused by the rule, never used for the pid or the database", async () => {
@@ -186,7 +186,7 @@ describe("crash-cart's discovery reads a daemon.json that passes the rule (o9o.1
     const out = await runCart(port);
     expect(out.state).toBe("down");
     expect(out.refusal).toContain("symbolic link");
-    expect(out.refusal).not.toContain(`pid ${process.pid}`);
+    expect(out.refusal).not.toContain(`pid ${String(process.pid)}`);
   });
 
   it("CONTROL: with no daemon.json the cart goes on to the configured database, no refusal about the record", async () => {
@@ -200,7 +200,7 @@ describe("crash-cart's discovery reads a daemon.json that passes the rule (o9o.1
     const port = await deadPort();
     put(path.join(dir, "daemon.json"), record(port), 0o664);
     const out = await runCart(port);
-    expect(JSON.stringify(out)).toContain(`pid ${process.pid}`);
+    expect(JSON.stringify(out)).toContain(`pid ${String(process.pid)}`);
     expect(fs.statSync(path.join(dir, "daemon.json")).mode & 0o777).toBe(0o644);
   });
 });

@@ -62,7 +62,7 @@ it.each(["healthy", "unhealthy", "unverified", "stopped"] as const)(
     // A stopped daemon is a port nobody binds: claimed, so no other test process takes it (workspaces-o9o.81).
     if (mode !== "stopped") await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = mode === "stopped" ? await claimTestPort() : (server.address() as AddressInfo).port;
-    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
     const calls: string[][] = [];
     const run: DoctorDeps["run"] = async (_host, argv) => {
       calls.push([...argv]);

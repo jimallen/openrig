@@ -37,7 +37,7 @@ it("checks a 100.x home destination and sends the seat credential only on a posi
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-b67f-seat");
     vi.stubGlobal("fetch", () => Promise.reject(new Error("Unprotected transport refused by test")));
-    const url = `http://100.64.7.8:${address.port}`;
+    const url = `http://100.64.7.8:${String(address.port)}`;
     let own = false;
     let checks = 0;
     const ownership = { ownedByCurrentUser: () => { checks++; return own; } };

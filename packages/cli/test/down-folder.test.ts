@@ -36,7 +36,7 @@ beforeAll(async () => {
       const rig = rigs.find((r) => r.id === decodeURIComponent(nodes[1]!));
       if (!rig || rig.seats === "unreadable") return reply(500, { error: "unreadable" });
       if (rig.seats === "dropped") { req.socket.destroy(); return; } // the connection drops: the client's read throws
-      return reply(200, rig.seats.map((cwd, i) => ({ logicalId: `seat${i}`, nodeKind: "agent", sessionStatus: "running", cwd })));
+      return reply(200, rig.seats.map((cwd, i) => ({ logicalId: `seat${String(i)}`, nodeKind: "agent", sessionStatus: "running", cwd })));
     }
     if (url === "/api/down" && req.method === "POST") {
       const parsed = JSON.parse(body) as Record<string, unknown>;

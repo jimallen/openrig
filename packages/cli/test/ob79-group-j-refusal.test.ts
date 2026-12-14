@@ -251,7 +251,7 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
 
             const result = await daemon.run(row.args(fixtures));
             const seen = [...daemon.requests];
-            const label = `${row.name} HTTP ${status}`;
+            const label = `${row.name} HTTP ${String(status)}`;
 
             expect(seen, label).toContain(row.target);
             for (const forbidden of row.forbiddenAfter ?? []) {
@@ -310,7 +310,7 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
             responses[target] = { status, body };
             const result = await daemon.run(["whoami", "--all-hosts"]);
             const seen = [...daemon.requests];
-            const label = `whoami --all-hosts ${target} HTTP ${status}`;
+            const label = `whoami --all-hosts ${target} HTTP ${String(status)}`;
             expect(seen, label).toContain(target);
             if (target === "GET /api/info") {
               expect(seen, `${label} must not call GET /api/ps`).not.toContain("GET /api/ps");

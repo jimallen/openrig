@@ -123,7 +123,7 @@ describe.each([400, 403, 401, 302, 503])("spec installation retains refusal guid
           expect(JSON.parse(stdout.join("\n")) as unknown).toMatchObject({ ok: false, error: "refused", what_to_do: "Connect before installing specs." });
         } else {
           expect(stdout).toEqual([]);
-          expect(stderr.join("\n")).toContain(`Daemon refused the request (HTTP ${code})`);
+          expect(stderr.join("\n")).toContain(`Daemon refused the request (HTTP ${String(code)})`);
         }
         expect(stderr.join("\n").match(/Connect before installing specs\./g)).toHaveLength(1);
         expect(stderr.join("\n")).not.toContain("not a valid RigSpec");

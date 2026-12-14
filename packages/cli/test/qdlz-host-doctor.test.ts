@@ -22,7 +22,7 @@ it("host doctor reaches a loopback daemon without inspecting its owner", async (
   const priorExit = process.exitCode;
   const run = () => { const program = new Command(); program.exitOverride(); program.addCommand(hostCommand()); return program.parseAsync(["node", "rig", "host", "doctor", "peer", "--json"]); };
   try {
-    expect(addHostEntry({ id: "peer", transport: "http", url: `http://127.0.0.1:${address.port}` }).ok).toBe(true);
+    expect(addHostEntry({ id: "peer", transport: "http", url: `http://127.0.0.1:${String(address.port)}` }).ok).toBe(true);
     await run();
     expect(requests).toEqual([undefined, undefined]);
     expect(ownership).not.toHaveBeenCalled();

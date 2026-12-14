@@ -458,7 +458,7 @@ describe("rig export + import", () => {
     const program = new Command();
     program.addCommand(importCommand(deps));
     await captureLogs(() => program.parseAsync(["node", "rig", "import", "rig.yaml"]));
-    expect(usedUrls[0]).toBe(`http://127.0.0.1:${port}`);
+    expect(usedUrls[0]).toBe(`http://127.0.0.1:${String(port)}`);
   });
 
   // Test 11: createProgram: both export AND import mounted

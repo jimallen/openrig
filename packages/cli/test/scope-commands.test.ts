@@ -160,7 +160,7 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
   process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; });
   const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
     exitCode = typeof code === "number" ? code : Number(code ?? 0);
-    throw new Error(`__EXIT__${exitCode}`);
+    throw new Error(`__EXIT__${String(exitCode)}`);
   });
   const program = new Command();
   program.addCommand(scopeCommand());
@@ -1156,12 +1156,12 @@ describe("rig scope audit ordinal naming", () => {
 
   it.each([1, 98, 99, 999])("accepts the generated slice ordinal after %i in public audit", async (previous) => {
     writeFile(path.join(mission, "closed", `${String(previous).padStart(2, "0")}-existing`, "README.md"),
-      `---\nid: OPR.99.0.1.${previous}\nstatus: closed-wontfix\n---\n# Closed prior slice\n`);
+      `---\nid: OPR.99.0.1.${String(previous)}\nstatus: closed-wontfix\n---\n# Closed prior slice\n`);
     const created = await publicScope(["slice", "create", "backlog", "next"]);
     expect(created.exitCode).toBe(0);
     const payload = parseScopeJson(created.stdout);
     expect(payload.slice.name).toBe(`${String(previous + 1).padStart(2, "0")}-next`);
-    expect(payload.slice.id).toBe(`OPR.99.0.1.${previous + 1}`);
+    expect(payload.slice.id).toBe(`OPR.99.0.1.${String(previous + 1)}`);
     const audited = await publicScope(["audit", "--mission", "backlog"]);
     expect(audited.exitCode).toBe(0);
     const audit = parseScopeJson(audited.stdout);
@@ -1212,7 +1212,7 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     ] as const) {
       const missionName = `notes-${name}`;
       const missionDir = path.join(substrate.missionsRoot, missionName);
-      writeFile(path.join(missionDir, "SPEC.md"), `---\nid: OPR.8.8.${name.length}\nintent: notes\n---\n# notes\n`);
+      writeFile(path.join(missionDir, "SPEC.md"), `---\nid: OPR.8.8.${String(name.length)}\nintent: notes\n---\n# notes\n`);
       writeFile(path.join(missionDir, "PROGRESS.md"), "# Progress\n");
       for (const file of files) writeFile(path.join(missionDir, file), file);
       const result = await run(["audit", "--mission", missionName, "--json"], substrate.missionsRoot);

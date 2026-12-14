@@ -124,7 +124,7 @@ describe("rig doctor — spec vs live conformance", () => {
     process.exitCode = undefined;
     try {
       const deps = baseDeps({
-        topologyBase: `http://127.0.0.1:${port}`,
+        topologyBase: `http://127.0.0.1:${String(port)}`,
         specPath: "/specs/rig.yaml",
         readFile: (p: string) => (p === "/specs/rig.yaml" ? SPEC_3_8 : null),
         fetchHostRows: hostSpy,

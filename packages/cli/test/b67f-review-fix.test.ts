@@ -23,7 +23,7 @@ it("checks a non-loopback-classified home host before sending its seat credentia
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     // This host resolves to loopback but the policy classifies its spelling as non-loopback;
     // recordedHost makes it a permitted home destination without binding a public interface.
-    const url = `http://localhost.:${address.port}`;
+    const url = `http://localhost.:${String(address.port)}`;
     vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-b67f-seat");
     let own = false;
     const homeAddresses = { tailnetAddress: null, recordedHost: "localhost.", port: address.port };
@@ -83,7 +83,7 @@ it("rechecks a same-origin redirect for a non-loopback-classified home host", as
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     let checks = 0;
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => { checks++; return false; } });
-    const response = await guarded(`http://localhost.:${address.port}/redirect-probe`, { headers: { [SEAT_CREDENTIAL_HEADER]: "synthetic-b67f-seat" } });
+    const response = await guarded(`http://localhost.:${String(address.port)}/redirect-probe`, { headers: { [SEAT_CREDENTIAL_HEADER]: "synthetic-b67f-seat" } });
     expect(response.status).toBe(200);
     expect(checks).toBe(2);
     expect(seen).toEqual([{ path: "/redirect-probe", credential: undefined }, { path: "/redirect-final", credential: undefined }]);
@@ -100,7 +100,7 @@ it("does not use a supplied protector with global fetch unless ownership is also
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-b67f-seat");
     const protector = vi.fn((transport: typeof fetch): typeof fetch => transport);
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { protectFetch: protector, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
+    const client = new DaemonClient(`http://127.0.0.1:${String(address.port)}`, { protectFetch: protector, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
     expect((await client.get("/protected-probe")).status).toBe(200);
     expect(protector).not.toHaveBeenCalled();
   } finally {

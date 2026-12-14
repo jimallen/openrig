@@ -97,7 +97,7 @@ afterEach(() => { for (const c of children.splice(0)) c.kill("SIGKILL"); });
 
 describe.runIf(process.platform === "linux")("o9o.173: the seat's command line is read from /proc (Linux)", () => {
   it("a real process carrying OPENRIG_SESSION_NAME and a guard --settings whose script is gone is reported", async () => {
-    const session = `o9o173-${process.pid}@probe`;
+    const session = `o9o173-${String(process.pid)}@probe`;
     const json = JSON.stringify({ hooks: { PreToolUse: [claudeRigBodyGuardGroup("/gone/o9o173/rig-body-guard.cjs", { nodePath: process.execPath })] } });
     const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", "--", "--settings", json], {
       env: { ...process.env, OPENRIG_SESSION_NAME: session, OPENRIG_HOME: HOME }, stdio: "ignore",

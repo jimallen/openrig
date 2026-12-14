@@ -1019,7 +1019,7 @@ describe("M2c-CLI packet-writer atomic emission", () => {
     // Build 150 user messages (exceeds the 120 bound).
     const lines: string[] = [`{"type":"session_meta","payload":{"cwd":"/x"}}`];
     for (let i = 0; i < 150; i++) {
-      lines.push(`{"type":"response_item","payload":{"type":"message","role":"user","content":"msg ${i}"}}`);
+      lines.push(`{"type":"response_item","payload":{"type":"message","role":"user","content":"msg ${String(i)}"}}`);
     }
     const opts = buildBaselineOpts(path.join(tmpRoot, "packet-bound"));
     opts.structured = parseCodexJsonl(lines.join("\n"));

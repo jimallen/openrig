@@ -296,7 +296,7 @@ describe("workspaces-ob79.6 — additive ob79 refusal document contract", () => 
       Object.assign(env, {
         HOME: daemon.home,
         OPENRIG_HOME: daemon.home,
-        OPENRIG_URL: `http://127.0.0.1:${deadPort}`,
+        OPENRIG_URL: `http://127.0.0.1:${String(deadPort)}`,
       });
       const child = spawn(
         process.execPath,

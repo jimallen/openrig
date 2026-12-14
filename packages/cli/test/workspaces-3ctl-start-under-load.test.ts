@@ -159,7 +159,7 @@ function stubProcessKill(alivePids: Set<number>) {
   return vi.spyOn(process, "kill").mockImplementation((pid: number, signal?: string | number) => {
     if (signal === 0) {
       if (alivePids.has(pid)) return true;
-      const err: NodeJS.ErrnoException = new Error(`kill ESRCH ${pid}`);
+      const err: NodeJS.ErrnoException = new Error(`kill ESRCH ${String(pid)}`);
       err.code = "ESRCH";
       throw err;
     }
@@ -188,8 +188,8 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     const alivePids: Set<number> = new Set([supervisorPid]);
     stubProcessKill(alivePids);
     const fixture = makeLaunchdFixture(port);
-    execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${supervisorPid}\n` : "");
-    execMock.ps = (args) => (args?.[3] === String(daemonPid) ? `${supervisorPid}\n` : "1\n");
+    execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${String(supervisorPid)}\n` : "");
+    execMock.ps = (args) => (args?.[3] === String(daemonPid) ? `${String(supervisorPid)}\n` : "1\n");
     fetchMock.handler = (_url, init) => delayedJsonResponse(10, { status: "ok", pid: daemonPid }, init);
 
     const publishTimer = setTimeout(() => {
@@ -221,7 +221,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     const alivePids: Set<number> = new Set([supervisorPid]);
     stubProcessKill(alivePids);
     const fixture = makeLaunchdFixture(port);
-    execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${supervisorPid}\n` : "");
+    execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${String(supervisorPid)}\n` : "");
     execMock.ps = () => "1\n";
 
     const exitTimer = setTimeout(() => {
@@ -257,7 +257,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     const alivePids: Set<number> = new Set([supervisorPid]);
     stubProcessKill(alivePids);
     const fixture = makeLaunchdFixture(port);
-    execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${supervisorPid}\n` : "");
+    execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${String(supervisorPid)}\n` : "");
     execMock.ps = () => "1\n";
 
     try {
@@ -295,11 +295,11 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     execMock.launchctl = (args) => {
       if (args?.[0] === "kickstart") {
         fixture.writeDaemonState(daemonPid);
-        return `${supervisorPid}\n`;
+        return `${String(supervisorPid)}\n`;
       }
       return "";
     };
-    execMock.ps = (args) => (args?.[3] === String(daemonPid) ? `${supervisorPid}\n` : "1\n");
+    execMock.ps = (args) => (args?.[3] === String(daemonPid) ? `${String(supervisorPid)}\n` : "1\n");
     fetchMock.handler = (_url, init) => delayedJsonResponse(2_800, { status: "ok", pid: daemonPid }, init);
 
     try {
@@ -446,7 +446,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     execMock.launchctl = (args) => {
       if (args?.[0] === "kickstart") {
         fixture.writeDaemonState(unrelatedPid);
-        return `${supervisorPid}\n`;
+        return `${String(supervisorPid)}\n`;
       }
       return "";
     };

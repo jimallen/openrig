@@ -64,7 +64,7 @@ describe("DaemonClient", () => {
         const addr = echoServer.server.address();
         if (addr && typeof addr === "object") {
           echoServer.port = addr.port;
-          baseUrl = `http://localhost:${addr.port}`;
+          baseUrl = `http://localhost:${String(addr.port)}`;
         }
         resolve();
       });

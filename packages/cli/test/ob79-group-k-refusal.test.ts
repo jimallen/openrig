@@ -357,7 +357,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
           } else {
             responses[row.target] = { status, body: GUIDED_REFUSAL, ...(redirectHeaders ? { headers: redirectHeaders } : {}) };
           }
-          const label = `${row.name} [HTTP ${status}]`;
+          const label = `${row.name} [HTTP ${String(status)}]`;
           const r = await daemon.run(row.args(fixtures));
           expect(daemon.requests, `${label} must reach ${row.target}`).toContain(row.target);
           expect(daemon.requests, `${label} must never follow guided redirect`).not.toContain("GET /redirected-ok");
@@ -486,7 +486,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
         return;
       }
       const headers: Record<string, string> = { "content-type": "application/json" };
-      if (activeStatus === 307) headers["location"] = `http://127.0.0.1:${port}/redirected-health`;
+      if (activeStatus === 307) headers["location"] = `http://127.0.0.1:${String(port)}/redirected-health`;
       res.writeHead(activeStatus, headers);
       res.end(JSON.stringify(GUIDED_REFUSAL));
     });
@@ -542,7 +542,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
           program.exitOverride();
           program.addCommand(doctorCommand(deps));
           await program.parseAsync(["node", "rig", "doctor", "--no-seat-shell", "--json"]);
-          const label = `configuredPortCheck [HTTP ${status}]`;
+          const label = `configuredPortCheck [HTTP ${String(status)}]`;
           expect(seen, `${label} must probe /healthz`).toContain("GET /healthz");
           expect(seen, `${label} must never follow guided 307 Location`).not.toContain("GET /redirected-health");
           expect(process.exitCode, `${label} exitCode`).toBe(1);
@@ -607,10 +607,10 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
       const origExit = process.exitCode;
       try {
         const exitCode = await followInstance(client, "WF1", { json: true, io, maxReconnects: 2, pollIntervalMs: 1 });
-        expect(exitCode, `reconnect HTTP ${status}`).toBe(1);
-        expect(streamCalls, `reconnect HTTP ${status} must stop retrying after guided refusal`).toBe(2);
-        expect(traceCalls, `reconnect HTTP ${status} must not poll /trace after guided refusal`).toBe(1);
-        const lastDoc = asRecord(JSON.parse(outLines.at(-1) ?? "{}"), `reconnect HTTP ${status}`);
+        expect(exitCode, `reconnect HTTP ${String(status)}`).toBe(1);
+        expect(streamCalls, `reconnect HTTP ${String(status)} must stop retrying after guided refusal`).toBe(2);
+        expect(traceCalls, `reconnect HTTP ${String(status)} must not poll /trace after guided refusal`).toBe(1);
+        const lastDoc = asRecord(JSON.parse(outLines.at(-1) ?? "{}"), `reconnect HTTP ${String(status)}`);
         expect(lastDoc).toMatchObject({ ok: false, error: GUIDED_REFUSAL.error, what_to_do: GUIDED_REFUSAL.what_to_do });
         expect(errLines.join("\n")).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
       } finally {
@@ -645,8 +645,8 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
       const origExit = process.exitCode;
       try {
         const exitCode = await followInstance(client, "WF1", { json: true, io, maxReconnects: 0, pollIntervalMs: 1 });
-        expect(exitCode, `poll HTTP ${status}`).toBe(1);
-        const lastDoc = asRecord(JSON.parse(outLines.at(-1) ?? "{}"), `poll HTTP ${status}`);
+        expect(exitCode, `poll HTTP ${String(status)}`).toBe(1);
+        const lastDoc = asRecord(JSON.parse(outLines.at(-1) ?? "{}"), `poll HTTP ${String(status)}`);
         expect(lastDoc).toMatchObject({ ok: false, error: GUIDED_REFUSAL.error, what_to_do: GUIDED_REFUSAL.what_to_do });
         expect(errLines.join("\n")).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
       } finally {

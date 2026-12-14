@@ -43,7 +43,7 @@ describe("rig edge", () => {
         writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
         openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
       },
-      clientFactory: () => new DaemonClient(`http://127.0.0.1:${port}`),
+      clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(port)}`),
     };
   }
 

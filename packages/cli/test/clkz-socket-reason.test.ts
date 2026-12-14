@@ -19,7 +19,7 @@ it("names missing socket coordinates and sends no request", async () => {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => true });
-    await expect(guarded(`http://127.0.0.1:${address.port}/write`, { method: "POST", headers: { Authorization: "Bearer synthetic" } })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "socket-coordinates-missing" });
+    await expect(guarded(`http://127.0.0.1:${String(address.port)}/write`, { method: "POST", headers: { Authorization: "Bearer synthetic" } })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "socket-coordinates-missing" });
     expect(requests).toBe(0);
   } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
 });

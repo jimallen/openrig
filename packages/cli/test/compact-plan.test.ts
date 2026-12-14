@@ -131,7 +131,7 @@ function makeDeps(overrides?: {
   refreshStatus?: number;
   refreshThrows?: boolean;
 }): { deps: CompactPlanDeps; requestedPaths: string[]; mutationMethods: Record<string, ReturnType<typeof vi.fn>> } {
-  const rigs = (overrides?.rigNames ?? ["test-rig"]).map((name, i) => ({ rigId: `rig-${i}`, name }));
+  const rigs = (overrides?.rigNames ?? ["test-rig"]).map((name, i) => ({ rigId: `rig-${String(i)}`, name }));
   const nodesByRig = overrides?.nodesByRig ?? { "rig-0": defaultNodes() };
   const requestedPaths: string[] = [];
   const mutationMethods = {

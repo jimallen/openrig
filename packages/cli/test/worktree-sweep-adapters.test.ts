@@ -145,7 +145,7 @@ describe("z3 worktree sweep: an ignored-path scan that fails partway still names
     fs.mkdirSync(path.join(tree, "a", ".git"), { recursive: true }); // walked first: git lists ignored dirs sorted
     fs.writeFileSync(path.join(tree, "a", ".git", "HEAD"), "ref: refs/heads/main\n");
     fs.mkdirSync(path.join(tree, "build"));
-    for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(tree, "build", `o${i}.js`), "x\n");
+    for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(tree, "build", `o${String(i)}.js`), "x\n");
     const rep = (await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: false, walkEntryCap: 3, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0]!;
     const v = rep.worktrees.find((w) => w.path === tree)!;
     expect(v.outcome).toBe("kept");

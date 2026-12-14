@@ -510,7 +510,7 @@ files:
     });
     await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
     const port2 = (srv.address() as { port: number }).port;
-    return { baseUrl: `http://127.0.0.1:${port2}/`, close: () => srv.close() };
+    return { baseUrl: `http://127.0.0.1:${String(port2)}/`, close: () => srv.close() };
   }
 
   async function withContextRoot(fn: (root: string) => Promise<void>): Promise<void> {

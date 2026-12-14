@@ -241,7 +241,7 @@ describe("round 2 through the CLI", () => {
   // needs about 27 s, past the CLI's 20 s wait. The daemon answers at its 15 s deadline with what it has.
   async function nineSlowEntries(): Promise<UsageHost> {
     const slow = await host("slow", { usageWindows: false, slowReadMs: 4_500 });
-    return host("hub", { registry: Array.from({ length: 9 }, (_, i) => slow.entry({ id: `slow${i + 1}` })) });
+    return host("hub", { registry: Array.from({ length: 9 }, (_, i) => slow.entry({ id: `slow${String(i + 1)}` })) });
   }
 
   it("a registry larger than the view's deadline allows: a partial view naming the late hosts, exit 0", async () => {
@@ -252,9 +252,9 @@ describe("round 2 through the CLI", () => {
     expect(took).toBeGreaterThan(14_000);
     expect(took).toBeLessThan(20_000);
     expect([got.exitCode, got.err]).toEqual([undefined, ""]);
-    for (const i of [1, 2, 3, 4]) expect(got.out).toContain(`  slow${i}  answered · usage off: usage windows are off on this host`);
+    for (const i of [1, 2, 3, 4]) expect(got.out).toContain(`  slow${String(i)}  answered · usage off: usage windows are off on this host`);
     for (const i of [5, 6, 7, 8, 9]) {
-      expect(got.out).toContain(`  slow${i}  unreachable (not heard from within the view's 15 s) · usage unavailable: not heard from within the view's 15 s`);
+      expect(got.out).toContain(`  slow${String(i)}  unreachable (not heard from within the view's 15 s) · usage unavailable: not heard from within the view's 15 s`);
     }
   }, 40_000);
 

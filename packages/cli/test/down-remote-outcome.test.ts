@@ -42,7 +42,7 @@ describe("remote down operation outcomes", () => {
     app.route("/api/down", downRoutes);
     server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
     if (!server.listening) await new Promise<void>(resolve => server.once("listening", resolve));
-    url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    url = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
   });
 
   afterAll(async () => {

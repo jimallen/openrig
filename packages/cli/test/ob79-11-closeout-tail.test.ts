@@ -55,7 +55,7 @@ describe("workspaces-ob79.11: 1A∩1B overlap files human /healthz + guided-2xx 
     try {
       const result = await daemon.run(["compact", "dev@ob79"], undefined, { json: false });
       expect(daemon.requests).toEqual(["GET /healthz"]);
-      expectHumanRefusal(result, `compact healthz ${status}`);
+      expectHumanRefusal(result, `compact healthz ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -97,7 +97,7 @@ describe("workspaces-ob79.11: 1A∩1B overlap files human /healthz + guided-2xx 
     try {
       const result = await daemon.run(["context", "list"], undefined, { json: false });
       expect(daemon.requests).toEqual(["GET /healthz"]);
-      expectHumanRefusal(result, `context list healthz ${status}`);
+      expectHumanRefusal(result, `context list healthz ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -118,7 +118,7 @@ describe("workspaces-ob79.11: 1A∩1B overlap files human /healthz + guided-2xx 
     try {
       const result = await daemon.run(["start", "--all"], undefined, { json: false });
       expect(daemon.requests).toEqual(["GET /healthz"]);
-      expectHumanRefusal(result, `start healthz ${status}`);
+      expectHumanRefusal(result, `start healthz ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -138,7 +138,7 @@ describe("workspaces-ob79.11: 1A∩1B overlap files human /healthz + guided-2xx 
         env: { OPENRIG_URL: "" },
       });
       expect(daemon.requests).toEqual(["GET /healthz"]);
-      expectHumanRefusal(result, `send single healthz ${status}`);
+      expectHumanRefusal(result, `send single healthz ${String(status)}`);
     } finally {
       await daemon.close();
     }
@@ -158,7 +158,7 @@ describe("workspaces-ob79.11: 1A∩1B overlap files human /healthz + guided-2xx 
         env: { OPENRIG_URL: "" },
       });
       expect(daemon.requests).toEqual(["GET /healthz"]);
-      expectHumanRefusal(result, `send fanout healthz ${status}`);
+      expectHumanRefusal(result, `send fanout healthz ${String(status)}`);
     } finally {
       await daemon.close();
     }

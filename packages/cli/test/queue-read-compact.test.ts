@@ -69,7 +69,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
       expect(empties.items).toBeGreaterThan(10);
       expect(out.readView.omittedFields[0]!.path).toBe("body (after preview)");
       expect(out.readView.complete).toBe(false);
-      expect(errors.join("\n")).toContain(`${empties.items} empty fields not shown;`);
+      expect(errors.join("\n")).toContain(`${String(empties.items)} empty fields not shown;`);
       expect(errors.join("\n"), "workspaces-13ru: the cut body is named beside the empty fields").toContain("bounded preview — complete body is");
       expect(errors.join("\n")).toContain(`rig queue show '${ID}' --full --json`);
     });
@@ -124,14 +124,14 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
 
     it("a closure is the disposition even when the state didn't change", () => {
       const log = [transition(1, "pending", "a"), transition(2, "in-progress", "b"), transition(3, "done", "closed", { closureReason: "no-follow-on" }),
-        ...Array.from({ length: 6 }, (_, i) => transition(4 + i, "done", `late note ${i}`))];
+        ...Array.from({ length: 6 }, (_, i) => transition(4 + i, "done", `late note ${String(i)}`))];
       const { transitions, earlier } = compactTransitions(log);
       expect(transitions[0]).toMatchObject({ transitionId: 3, closureReason: "no-follow-on" });
       expect(earlier).toBe(log.length - TRANSITIONS_SHOWN);
     });
 
     it("when the disposition is already in the tail, the tail is the latest five", () => {
-      const log = [...Array.from({ length: 8 }, (_, i) => transition(1 + i, "pending", `n${i}`)), transition(9, "in-progress", "claimed")];
+      const log = [...Array.from({ length: 8 }, (_, i) => transition(1 + i, "pending", `n${String(i)}`)), transition(9, "in-progress", "claimed")];
       expect(compactTransitions(log).transitions.map((t) => t["transitionId"])).toEqual([5, 6, 7, 8, 9]);
     });
 

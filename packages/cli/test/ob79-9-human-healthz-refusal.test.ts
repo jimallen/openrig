@@ -164,7 +164,7 @@ describe("workspaces-ob79.9: human-mode /healthz refusal parity across all 12 di
     await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected loopback listener");
-    const url = `http://127.0.0.1:${address.port}`;
+    const url = `http://127.0.0.1:${String(address.port)}`;
     const home = await mkdtemp(path.join(tmpdir(), "openrig-ob79-9-cred-"));
     const cli = fileURLToPath(new URL("../dist/bin-wrapper.js", import.meta.url));
     try {

@@ -153,7 +153,7 @@ function snapshot(root: string, repo: string): string {
     for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const p = path.join(dir, e.name);
       const st = fs.lstatSync(p);
-      out.push(`${path.relative(root, p)} ${e.isSymbolicLink() ? "link" : e.isDirectory() ? "dir" : `file ${st.size}`}`);
+      out.push(`${path.relative(root, p)} ${e.isSymbolicLink() ? "link" : e.isDirectory() ? "dir" : `file ${String(st.size)}`}`);
       if (e.isDirectory() && !e.isSymbolicLink()) walk(p);
     }
   };
@@ -352,8 +352,8 @@ describe("workspaces-hcp4: gc deletes only through git worktree remove, never wi
     const files = ["packages/cli/src/worktree-gc.ts", "packages/cli/src/worktree-seat-inventory.ts", "packages/daemon/src/domain/worktree/worktree-gc.ts", "packages/cli/src/commands/worktree.ts"];
     const lines = files.flatMap((file) => fs.readFileSync(path.join(repoRoot, file), "utf8").split("\n").map((text, i) => ({ file, line: i + 1, text })));
     const DELETE = /\b(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rimraf|trash)\s*\(|["'`](--force|-f|--force-force)["'`]/;
-    const hits = lines.filter((l) => DELETE.test(l.text)).map((l) => `${l.file}:${l.line}: ${l.text.trim()}`);
-    console.log(`hcp4 delete census: ${files.length} files, ${lines.length} lines, ${hits.length} delete or --force hits`);
+    const hits = lines.filter((l) => DELETE.test(l.text)).map((l) => `${l.file}:${String(l.line)}: ${l.text.trim()}`);
+    console.log(`hcp4 delete census: ${String(files.length)} files, ${String(lines.length)} lines, ${String(hits.length)} delete or --force hits`);
     expect(lines.length).toBeGreaterThan(200);
     expect(lines.filter((l) => l.text.includes('["worktree", "remove", tree.registeredPath]'))).toHaveLength(1);
     expect(hits).toEqual([]);
@@ -594,7 +594,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
 
   it.each((["initial", "recheck"] as const).flatMap((phase) => [false, true].map((json) => ({ phase, json }))))("keeps and reports a hinted $phase inventory refusal when json=$json", async ({ phase, json }) => {
     const f = makeFixture();
-    const tree = f.add(`refusal-${phase}-${json}`);
+    const tree = f.add(`refusal-${phase}-${String(json)}`);
     f.age(tree);
     const hint = "Resolve the owner inventory peer trust.";
     let reads = 0;
@@ -704,7 +704,7 @@ describe("workspaces-48op private live-owner reproduction", () => {
       }
       const seatInventory: WorktreeSeatInventory = { read: async () => {
         const response = await daemon.app.request("/api/worktree/seat-inventory");
-        if (response.status !== 200) return { ok: false, error: `HTTP ${response.status}` };
+        if (response.status !== 200) return { ok: false, error: `HTTP ${String(response.status)}` };
         const value = await response.json() as { sessions: string[]; nodeIds: string[] };
         return { ok: true, value };
       } };
@@ -868,7 +868,7 @@ describe("workspaces-48op owner presence through the worktree parser", () => {
       f.age(tree);
       const inventory: WorktreeSeatInventory = { read: async () => {
         const response = await daemon.app.request("/api/worktree/seat-inventory");
-        if (response.status !== 200) return { ok: false, error: `HTTP ${response.status}` };
+        if (response.status !== 200) return { ok: false, error: `HTTP ${String(response.status)}` };
         return { ok: true, value: await response.json() as { sessions: string[]; nodeIds: string[] } };
       } };
       for (const [, args] of commands) {

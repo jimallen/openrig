@@ -32,7 +32,7 @@ async function closedLoopbackUrl(): Promise<string> {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no port");
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  return `http://127.0.0.1:${address.port}`;
+  return `http://127.0.0.1:${String(address.port)}`;
 }
 
 function mockLifecycleDeps(): LifecycleDeps {
@@ -603,7 +603,7 @@ describe("Send CLI", () => {
         const trimmed = line.trim();
         // Skip comment lines (line comments, JSDoc/block-comment bodies) — prose mentions don't count.
         if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) return;
-        if (line.includes(LITERAL)) hits.push(`${rel}:${i + 1}`);
+        if (line.includes(LITERAL)) hits.push(`${rel}:${String(i + 1)}`);
       });
     }
 
@@ -617,7 +617,7 @@ describe("Send CLI", () => {
     // (2) exactly ONE definition PER TWIN (not two literals hiding in one named file).
     for (const twin of EXPECTED_TWINS) {
       const perTwin = hits.filter((h) => h.startsWith(`${twin}:`));
-      expect(perTwin.length, `expected exactly ONE definition in ${twin}, found ${perTwin.length}: ${perTwin.join(", ")}`).toBe(1);
+      expect(perTwin.length, `expected exactly ONE definition in ${twin}, found ${String(perTwin.length)}: ${perTwin.join(", ")}`).toBe(1);
     }
   });
 
@@ -1520,7 +1520,7 @@ describe("Send CLI", () => {
       });
       const args = fanout ? ["--to", "seat-a,seat-b", "hello there"] : ["seat-a", "hello there"];
       const result = await captureLogs(() => makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", ...args, "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => {}));
-      expect(result.logs.join("\n"), `${site} fanout=${fanout} json=${json}`).toContain(hint);
+      expect(result.logs.join("\n"), `${site} fanout=${String(fanout)} json=${String(json)}`).toContain(hint);
       if (json) {
         const output = JSON.parse(result.logs[0]!) as { effectCheck?: { whatToDo?: string }; effectChecks?: { effect: { whatToDo?: string } }[] };
         expect(fanout ? output.effectChecks?.[0]?.effect.whatToDo : output.effectCheck?.whatToDo).toBe(hint);
@@ -2107,7 +2107,7 @@ describe("Send CLI", () => {
     }
 
     it("R1 RED: single-seat + OPENRIG_URL custom port + probe-stopped -> actual POST lands, exact env target passed to clientFactory", async () => {
-      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
       vi.stubEnv("RIGGED_URL", "");
       lastSendBody = null;
       const rc = recordingRealClient();
@@ -2115,12 +2115,12 @@ describe("Send CLI", () => {
         await makeCmd(probeFailNoStateDeps(rc.factory)).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
       });
       expect(logs.join("\n")).toContain("Sent to dev-impl@my-rig");
-      expect(rc.seen()).toBe(`http://127.0.0.1:${port}`);
+      expect(rc.seen()).toBe(`http://127.0.0.1:${String(port)}`);
       expect(String(lastSent()?.["text"])).toContain("To: dev-impl@my-rig");
     });
 
     it("R2 RED: fan-out --to + OPENRIG_URL + probe-stopped -> actual /broadcast lands with per-recipient results", async () => {
-      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
       vi.stubEnv("RIGGED_URL", "");
       lastBroadcastBody = null;
       const rc = recordingRealClient();
@@ -2129,33 +2129,33 @@ describe("Send CLI", () => {
       });
       expect(lastBody()).not.toBeNull();
       expect(logs.join("\n")).toContain("dev-impl@my-rig");
-      expect(rc.seen()).toBe(`http://127.0.0.1:${port}`);
+      expect(rc.seen()).toBe(`http://127.0.0.1:${String(port)}`);
     });
 
     it("R3 RED: legacy RIGGED_URL custom port honored when OPENRIG_URL unset (probe-stopped)", async () => {
       vi.stubEnv("OPENRIG_URL", "");
-      vi.stubEnv("RIGGED_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("RIGGED_URL", `http://127.0.0.1:${String(port)}`);
       const rc = recordingRealClient();
       const { logs } = await captureLogs(async () => {
         await makeCmd(probeFailNoStateDeps(rc.factory)).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
       });
       expect(logs.join("\n")).toContain("Sent to dev-impl@my-rig");
-      expect(rc.seen()).toBe(`http://127.0.0.1:${port}`);
+      expect(rc.seen()).toBe(`http://127.0.0.1:${String(port)}`);
     });
 
     it("R4 RED: precedence — OPENRIG_URL wins over RIGGED_URL on the transport-authoritative path", async () => {
-      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
       vi.stubEnv("RIGGED_URL", "http://127.0.0.1:59999");
       const rc = recordingRealClient();
       const { logs } = await captureLogs(async () => {
         await makeCmd(probeFailNoStateDeps(rc.factory)).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
       });
-      expect(rc.seen()).toBe(`http://127.0.0.1:${port}`);
+      expect(rc.seen()).toBe(`http://127.0.0.1:${String(port)}`);
       expect(logs.join("\n")).toContain("Sent to dev-impl@my-rig");
     });
 
     it("R5 RED: RUNNING-but-UNHEALTHY (event-loop-starved healthz body) must still send (single-seat + fan-out)", async () => {
-      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
       vi.stubEnv("RIGGED_URL", "");
       const unhealthyProbeDeps = (clientFactory: StatusDeps["clientFactory"]): StatusDeps => ({
         lifecycleDeps: {
@@ -2203,7 +2203,7 @@ describe("Send CLI", () => {
         await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
       });
       expect(logs.join("\n")).toContain("Sent to dev-impl@my-rig");
-      expect(rcHolder.seen()).toBe(`http://127.0.0.1:${port}`);
+      expect(rcHolder.seen()).toBe(`http://127.0.0.1:${String(port)}`);
     });
 
     // workspaces-o9o.181: this row used to pin a POST to the built-in 127.0.0.1:7433 from a NON-DEFAULT home with no state and no
@@ -2418,7 +2418,7 @@ describe("Send CLI", () => {
     // burns STATUS_PROBE_MAX_ATTEMPTS (5) fetches before the resolver reads
     // the same alias. The POST assertions pass today; ONLY the count fails.
     it("R8: explicit OPENRIG_URL (single-seat) -> exact target POSTed + EXACTLY ONE self-id /healthz GET, no status-probe burn", async () => {
-      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
       vi.stubEnv("RIGGED_URL", "");
       lastSendBody = null;
       const rc = recordingRealClient();
@@ -2427,7 +2427,7 @@ describe("Send CLI", () => {
         await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
       });
       expect(logs.join("\n")).toContain("Sent to dev-impl@my-rig");
-      expect(rc.seen()).toBe(`http://127.0.0.1:${port}`);
+      expect(rc.seen()).toBe(`http://127.0.0.1:${String(port)}`);
       expect(lastSent()).not.toBeNull();
       // SUPERSEDED 2026-08-06 (merge-desk sanction + the arch/planner 1-GET trade-off ruling,
       // 51-09 incr-3): ff13bcdf's zero-probe guarantee targeted the EXPENSIVE 5-attempt
@@ -2442,7 +2442,7 @@ describe("Send CLI", () => {
     });
 
     it("R8b RED: explicit OPENRIG_URL (fan-out) -> exact target broadcast and ZERO lifecycle probe calls", async () => {
-      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
       vi.stubEnv("RIGGED_URL", "");
       lastBroadcastBody = null;
       const rc = recordingRealClient();
@@ -2451,7 +2451,7 @@ describe("Send CLI", () => {
         await makeCmd(deps).parseAsync(["node", "rig", "send", "--to", "dev-impl@my-rig,dev-qa@my-rig", "hi team"]);
       });
       expect(lastBody()).not.toBeNull();
-      expect(rc.seen()).toBe(`http://127.0.0.1:${port}`);
+      expect(rc.seen()).toBe(`http://127.0.0.1:${String(port)}`);
       expect(probeCalls()).toBe(0);
     });
   });
@@ -2472,7 +2472,7 @@ describe("Send CLI", () => {
   // -------------------------------------------------------------------------
   describe("P21 I4 — fan-out IGNORES --from; identity derives from the transport (reverses ba41fea2)", () => {
     it("--from is IGNORED in fan-out — BOTH envelopeSender and actorSession name the ambient transport identity, never the forged --from origin", async () => {
-      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
       vi.stubEnv("RIGGED_URL", "");
       // Ambient identity is STUBBED, never inherited from the surrounding
       // managed seat — otherwise the discriminator would silently compare
@@ -2499,7 +2499,7 @@ describe("Send CLI", () => {
     });
 
     it("F2 GREEN-characterization: with NO --from, fan-out still falls back to ambient identity (the flag is additive, not a behavior change)", async () => {
-      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+      vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${String(port)}`);
       vi.stubEnv("RIGGED_URL", "");
       vi.stubEnv("OPENRIG_SESSION_NAME", "ambient-relay@my-rig");
       vi.stubEnv("RIGGED_SESSION_NAME", "");

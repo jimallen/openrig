@@ -22,7 +22,7 @@ async function startServer(
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected a private loopback TCP port");
   return {
-    url: `http://127.0.0.1:${address.port}`,
+    url: `http://127.0.0.1:${String(address.port)}`,
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -286,8 +286,8 @@ describe("workspaces-08q9: short and long budgets share one redirect behaviour",
       const match = /^\/hop\/(\d+)$/.exec(urlPath);
       const index = match ? Number(match[1]) : hops;
       if (index < hops) {
-        res.writeHead(302, { location: `/hop/${index + 1}` });
-        res.end(`redirect ${index}`);
+        res.writeHead(302, { location: `/hop/${String(index + 1)}` });
+        res.end(`redirect ${String(index)}`);
       } else {
         res.writeHead(200, { "content-type": "text/plain" });
         res.end("landed");
