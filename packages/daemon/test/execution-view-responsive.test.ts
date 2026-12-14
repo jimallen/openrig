@@ -17,6 +17,16 @@ import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
+function requiredPath(value: string | undefined): string {
+  if (value === undefined) throw new Error("test requires PATH to locate Git");
+  return value;
+}
+
+it("refuses an absent PATH in the Git fixture", () => {
+  expect(() => requiredPath(undefined)).toThrow("test requires PATH to locate Git");
+  expect(requiredPath("/bin")).toBe("/bin");
+});
+
 it("serves health and SQL views while the real execution route waits for Git", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "execution-responsive-"));
   const db = createFullTestDb();
@@ -25,7 +35,7 @@ it("serves health and SQL views while the real execution route waits for Git", a
   let pending: Promise<Response> | undefined;
   const release = path.join(root, "release");
   try {
-    if (originalPath === undefined) throw new Error("test requires PATH to locate Git");
+    const pathForFixture = requiredPath(originalPath);
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const repo = path.join(root, "repo");
     fs.mkdirSync(repo);
@@ -66,7 +76,7 @@ if (!fs.existsSync(${JSON.stringify(started)})) {
 const result = spawnSync(${JSON.stringify(realGit)}, process.argv.slice(2), { stdio: "inherit" });
 process.exit(result.status ?? 2);
 `, { mode: 0o755 });
-    process.env["PATH"] = bin + path.delimiter + originalPath;
+    process.env["PATH"] = bin + path.delimiter + pathForFixture;
     let settled = false;
     pending = Promise.resolve(app.request("/api/views/execution?mission=trial")).finally(() => { settled = true; });
     const childBound = waitBound(10_000);

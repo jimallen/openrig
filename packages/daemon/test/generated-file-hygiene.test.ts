@@ -32,7 +32,16 @@ const fsOps = {
 };
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
+function requiredPath(value: string | undefined): string {
+  if (value === undefined) throw new Error("test requires PATH to locate Git");
+  return value;
+}
+
 describe("generated file Git hygiene", () => {
+  it("refuses an absent PATH in the Git fixture", () => {
+    expect(() => requiredPath(undefined)).toThrow("test requires PATH to locate Git");
+    expect(requiredPath("/bin")).toBe("/bin");
+  });
   let root: string;
   let repo: string;
   beforeEach(() => {
@@ -343,8 +352,7 @@ describe("generated file Git hygiene", () => {
   it("batches index and metadata reads regardless of plugin file count", () => {
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     const files = Array.from({ length: 24 }, (_, i) => write(`.codex/plugins/openrig-core/file${String(i)}`));
-    const beforePath = process.env["PATH"];
-    if (beforePath === undefined) throw new Error("test requires PATH to locate Git");
+    const beforePath = requiredPath(process.env["PATH"]);
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const bin = path.join(root, "bin"), log = path.join(root, "git-calls"); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "git"), `#!${process.execPath}
@@ -392,8 +400,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
   });
 
   it("uses one overall Git deadline and leaves excludes unchanged when it expires", () => {
-    const beforePath = process.env["PATH"];
-    if (beforePath === undefined) throw new Error("test requires PATH to locate Git");
+    const beforePath = requiredPath(process.env["PATH"]);
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const bin = path.join(root, "slow-bin"); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "git"), `#!${process.execPath}
