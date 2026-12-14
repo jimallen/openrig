@@ -304,8 +304,8 @@ describe("workspaces-ldf4.4 — queue HTTP API destinationNodeId / destinationNo
     deleteNodeDirectly(oldNodeId);
     createRunningSeat(rig.id, WORKER_LOGICAL, WORKER_SEAT);
     await make("new pending", "pending");
-    for (let i = 0; i < 2; i++) await make(`new in-progress ${i}`, "in-progress");
-    for (let i = 0; i < 3; i++) await make(`new blocked ${i}`, "blocked");
+    for (let i = 0; i < 2; i++) await make(`new in-progress ${String(i)}`, "in-progress");
+    for (let i = 0; i < 3; i++) await make(`new blocked ${String(i)}`, "blocked");
 
     const expected = { pending: 1, inProgress: 2, blocked: 3 };
     expect(queueRepo.currentDestinationCounts(WORKER_SEAT)).toEqual(expected);

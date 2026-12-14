@@ -118,7 +118,7 @@ export class PairedBudgetRefusalError extends Error {
       .map(
         (v) =>
           `${v.runtime}: projected ${v.projectedTotalTokens.toLocaleString("en-US")} tokens `
-          + `(${v.plannedRuns} runs x ${v.projectedTokensPerRun.toLocaleString("en-US")}) `
+          + `(${String(v.plannedRuns)} runs x ${v.projectedTokensPerRun.toLocaleString("en-US")}) `
           + `exceeds ceiling ${v.ceilingTokens.toLocaleString("en-US")}`,
       )
       .join("; ");
@@ -242,7 +242,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     const check = validatePairedEvalCase(cases[i]);
     if (!check.ok) {
       throw new Error(
-        `Paired eval: invalid case at index ${i}: ${check.errors.map((e) => `${e.code}(${e.path})`).join(", ")}`,
+        `Paired eval: invalid case at index ${String(i)}: ${check.errors.map((e) => `${e.code}(${e.path})`).join(", ")}`,
       );
     }
     if (seenCaseIds.has(check.case.id)) {
@@ -314,7 +314,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      warnings.push(`driver_error:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:${msg}`);
+      warnings.push(`driver_error:${evalCase.id}:${runtime}:rep${String(repetition)}:${arm.id}:${msg}`);
       const failedTokens = unmeasuredResult("driver_error", [`driver_error:${msg}`]);
       const { unmeasuredCols } = physicalTokensForBudget(failedTokens);
       unmeasuredColsByRuntime.set(runtime, (unmeasuredColsByRuntime.get(runtime) ?? 0) + unmeasuredCols);
@@ -335,7 +335,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
       tokens = await ledger.measure(execResult.seat, execResult.window);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      ledgerError = `ledger_error:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:${msg}`;
+      ledgerError = `ledger_error:${evalCase.id}:${runtime}:rep${String(repetition)}:${arm.id}:${msg}`;
       warnings.push(ledgerError);
       tokens = unmeasuredResult("ledger_error", [`ledger_error:${msg}`]);
     } finally {
@@ -344,7 +344,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
           await execResult.dispose();
         } catch (disposeErr) {
           const msg = disposeErr instanceof Error ? disposeErr.message : String(disposeErr);
-          warnings.push(`dispose_error:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:${msg}`);
+          warnings.push(`dispose_error:${evalCase.id}:${runtime}:rep${String(repetition)}:${arm.id}:${msg}`);
         }
       }
     }
@@ -360,17 +360,17 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
 
     let armError = execResult.error ?? ledgerError;
     if (tokens.model !== null && tokens.model !== pinnedModel) {
-      const mismatch = `model_pin_mismatch:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:expected=${pinnedModel}:observed=${tokens.model}`;
+      const mismatch = `model_pin_mismatch:${evalCase.id}:${runtime}:rep${String(repetition)}:${arm.id}:expected=${pinnedModel}:observed=${tokens.model}`;
       warnings.push(mismatch);
       armError = armError ?? mismatch;
     } else if (tokens.model === null && ledgerError === null) {
       // F1: ANY null model (including empty/zero-turn transcripts) fails model-pin verification.
-      const unverified = `model_pin_unverified:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:expected=${pinnedModel}:observed=null`;
+      const unverified = `model_pin_unverified:${evalCase.id}:${runtime}:rep${String(repetition)}:${arm.id}:expected=${pinnedModel}:observed=null`;
       warnings.push(unverified);
       armError = armError ?? unverified;
     }
     for (const w of tokens.warnings) {
-      warnings.push(`ledger_warning:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:${w}`);
+      warnings.push(`ledger_warning:${evalCase.id}:${runtime}:rep${String(repetition)}:${arm.id}:${w}`);
     }
 
     const { tokens: physicalTokens, unmeasuredCols } = physicalTokensForBudget(tokens);
@@ -399,14 +399,14 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     if (spent >= ceiling) {
       if (!stoppedByBudgetRuntime.has(runtime)) {
         stoppedByBudgetRuntime.add(runtime);
-        warnings.push(`budget_ceiling_reached:${runtime}:spent=${spent}:ceiling=${ceiling}`);
+        warnings.push(`budget_ceiling_reached:${runtime}:spent=${String(spent)}:ceiling=${String(ceiling)}`);
       }
       halted = true;
     }
     if (physicalTokensForBudget(outcome.tokens).unmeasuredCols === 4) {
       if (!stoppedByBudgetRuntime.has(runtime)) {
         stoppedByBudgetRuntime.add(runtime);
-        warnings.push(`budget_unmeasured_halt:${runtime}:ceiling=${ceiling}`);
+        warnings.push(`budget_unmeasured_halt:${runtime}:ceiling=${String(ceiling)}`);
       }
       halted = true;
     }
@@ -426,7 +426,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
         if (ceiling !== null && (spentByRuntime.get(runtime) ?? 0) >= ceiling) {
           stoppedByBudgetRuntime.add(runtime);
           warnings.push(
-            `budget_ceiling_reached:${runtime}:spent=${spentByRuntime.get(runtime) ?? 0}:ceiling=${ceiling}`,
+            `budget_ceiling_reached:${runtime}:spent=${String(spentByRuntime.get(runtime) ?? 0)}:ceiling=${String(ceiling)}`,
           );
           break;
         }

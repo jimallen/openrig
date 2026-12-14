@@ -129,13 +129,13 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
       parsed = JSON.parse(raw);
     } catch {
       fatalStructuralError = true;
-      warnings.push(`codex_jsonl_parse_error:line_${idx + 1}`);
+      warnings.push(`codex_jsonl_parse_error:line_${String(idx + 1)}`);
       continue;
     }
     const row = asRecord(parsed);
     if (!row) {
       fatalStructuralError = true;
-      warnings.push(`codex_jsonl_parse_error:line_${idx + 1}`);
+      warnings.push(`codex_jsonl_parse_error:line_${String(idx + 1)}`);
       continue;
     }
 
@@ -159,7 +159,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
     if (type === "token_usage_record") {
       if (tsMs === null) {
         fatalStructuralError = true;
-        warnings.push(`codex_missing_timestamp:line_${idx + 1}`);
+        warnings.push(`codex_missing_timestamp:line_${String(idx + 1)}`);
         continue;
       }
       const turnId = typeof payload["turn_id"] === "string" ? payload["turn_id"] : null;
@@ -181,7 +181,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
       if (evType === "task_started") {
         if (tsMs === null) {
           fatalStructuralError = true;
-          warnings.push(`codex_missing_timestamp:line_${idx + 1}`);
+          warnings.push(`codex_missing_timestamp:line_${String(idx + 1)}`);
           continue;
         }
         const turnId = typeof payload["turn_id"] === "string" ? payload["turn_id"] : null;
@@ -194,7 +194,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
       if (evType === "task_complete") {
         if (tsMs === null) {
           fatalStructuralError = true;
-          warnings.push(`codex_missing_timestamp:line_${idx + 1}`);
+          warnings.push(`codex_missing_timestamp:line_${String(idx + 1)}`);
           continue;
         }
         const turnId = typeof payload["turn_id"] === "string" ? payload["turn_id"] : null;
@@ -207,7 +207,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
       if (evType === "token_count") {
         if (tsMs === null) {
           fatalStructuralError = true;
-          warnings.push(`codex_missing_timestamp:line_${idx + 1}`);
+          warnings.push(`codex_missing_timestamp:line_${String(idx + 1)}`);
           continue;
         }
         const info = asRecord(payload["info"]);
@@ -313,7 +313,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
 
   const baselineSample = preWindow.length > 0 ? preWindow[preWindow.length - 1]! : null;
   if (baselineSample?.infoMissing) {
-    warnings.push(`codex_missing_baseline_info:line_${baselineSample.lineNo}`);
+    warnings.push(`codex_missing_baseline_info:line_${String(baselineSample.lineNo)}`);
     return unmeasuredResult(CODEX_LEDGER_SOURCE, warnings);
   }
 
@@ -330,7 +330,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
   };
   for (const cur of sequence) {
     if (cur.infoMissing) {
-      warnings.push(`codex_missing_info:line_${cur.lineNo}`);
+      warnings.push(`codex_missing_info:line_${String(cur.lineNo)}`);
       return unmeasuredResult(CODEX_LEDGER_SOURCE, warnings);
     }
     for (const [key, label] of COUNTER_FIELDS) {
@@ -338,7 +338,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
       if (c === null) continue;
       const prev = lastSeen[key];
       if (prev !== null && c < prev) {
-        warnings.push(`codex_cumulative_counter_reset:${label}:line_${cur.lineNo}`);
+        warnings.push(`codex_cumulative_counter_reset:${label}:line_${String(cur.lineNo)}`);
         return unmeasuredResult(CODEX_LEDGER_SOURCE, warnings);
       }
       lastSeen[key] = c;

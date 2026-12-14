@@ -144,13 +144,13 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
       if (typeof rt !== "string" || !(SUPPORTED_PAIRED_RUNTIMES as readonly string[]).includes(rt)) {
         push(
           "RUNTIME_UNSUPPORTED",
-          `runtimes[${idx}]: unsupported runtime ${JSON.stringify(rt)} (supported: ${SUPPORTED_PAIRED_RUNTIMES.join(", ")})`,
-          `runtimes[${idx}]`,
+          `runtimes[${String(idx)}]: unsupported runtime ${JSON.stringify(rt)} (supported: ${SUPPORTED_PAIRED_RUNTIMES.join(", ")})`,
+          `runtimes[${String(idx)}]`,
         );
         return;
       }
       if (seen.has(rt)) {
-        push("RUNTIME_DUPLICATE", `runtimes[${idx}]: duplicate runtime "${rt}"`, `runtimes[${idx}]`);
+        push("RUNTIME_DUPLICATE", `runtimes[${String(idx)}]: duplicate runtime "${rt}"`, `runtimes[${String(idx)}]`);
         return;
       }
       seen.add(rt);
@@ -171,7 +171,7 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
     for (let i = 0; i < doc["arms"].length; i++) {
       const rawArm: unknown = doc["arms"][i];
       if (!isPlainObject(rawArm)) {
-        push("ARMS_INVALID", `arms[${i}]: must be an object { id, includeEdgSkill }`, `arms[${i}]`);
+        push("ARMS_INVALID", `arms[${String(i)}]: must be an object { id, includeEdgSkill }`, `arms[${String(i)}]`);
         continue;
       }
       const armId = rawArm["id"];
@@ -183,8 +183,8 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
       } else {
         push(
           "ARMS_INVALID",
-          `arms[${i}]: invalid arm (expected unique edg_off with includeEdgSkill:false and edg_on with includeEdgSkill:true)`,
-          `arms[${i}]`,
+          `arms[${String(i)}]: invalid arm (expected unique edg_off with includeEdgSkill:false and edg_on with includeEdgSkill:true)`,
+          `arms[${String(i)}]`,
         );
       }
     }
@@ -219,7 +219,7 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
       if (typeof t !== "number" || !Number.isSafeInteger(t) || t < 1 || t > MAX_ACCEPTANCE_TIMEOUT_MS) {
         push(
           "ACCEPTANCE_TIMEOUT_INVALID",
-          `acceptance.timeoutMs: must be an integer between 1 and ${MAX_ACCEPTANCE_TIMEOUT_MS}`,
+          `acceptance.timeoutMs: must be an integer between 1 and ${String(MAX_ACCEPTANCE_TIMEOUT_MS)}`,
           "acceptance.timeoutMs",
         );
       } else {
@@ -244,8 +244,8 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
           if (typeof fp !== "string" || !isSafeRelativePath(fp)) {
             push(
               "ACCEPTANCE_FILES_INVALID",
-              `acceptance.expectFiles[${idx}]: must be a safe relative path`,
-              `acceptance.expectFiles[${idx}]`,
+              `acceptance.expectFiles[${String(idx)}]: must be a safe relative path`,
+              `acceptance.expectFiles[${String(idx)}]`,
             );
           } else {
             expectFiles.push(fp);

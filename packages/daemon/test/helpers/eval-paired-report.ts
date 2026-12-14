@@ -346,7 +346,7 @@ function fmtDiff(v: number | null): string {
 
 function fmtCol(stats: PairedColumnStats): string {
   const base = `${fmtNum(stats.medianOff)} -> ${fmtNum(stats.medianOn)} (${fmtDiff(stats.medianPairedDiff)})`;
-  return stats.excludedPairs > 0 ? `${base} [excl:${stats.excludedPairs}]` : base;
+  return stats.excludedPairs > 0 ? `${base} [excl:${String(stats.excludedPairs)}]` : base;
 }
 
 /** Renders a human-readable Markdown report from a `PairedEvalReport`. Pure — no I/O. */
@@ -377,7 +377,7 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
       continue;
     }
     lines.push(
-      `| \`${b.runtime}\` | \`${b.pinnedModel}\` | ${b.completedPairs}/${b.plannedPairs} | ${b.ceilingTokens === null ? "none" : fmtNum(b.ceilingTokens)} | ${b.projectedTokens === null ? "n/a" : fmtNum(b.projectedTokens)} | ${fmtNum(b.measuredPhysicalTokens)} | ${b.stoppedByBudget ? "YES" : "no"} | ${b.unmeasuredColumnsEncountered} |`,
+      `| \`${b.runtime}\` | \`${b.pinnedModel}\` | ${String(b.completedPairs)}/${String(b.plannedPairs)} | ${b.ceilingTokens === null ? "none" : fmtNum(b.ceilingTokens)} | ${b.projectedTokens === null ? "n/a" : fmtNum(b.projectedTokens)} | ${fmtNum(b.measuredPhysicalTokens)} | ${b.stoppedByBudget ? "YES" : "no"} | ${String(b.unmeasuredColumnsEncountered)} |`,
     );
   }
 
@@ -396,11 +396,11 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
       );
       continue;
     }
-    const errSuffix = c.erroredPairs > 0 ? ` [err:${c.erroredPairs}]` : "";
-    const passText = `${c.passOff}/${c.validPairs} / ${c.passOn}/${c.validPairs}${errSuffix}`;
+    const errSuffix = c.erroredPairs > 0 ? ` [err:${String(c.erroredPairs)}]` : "";
+    const passText = `${String(c.passOff)}/${String(c.validPairs)} / ${String(c.passOn)}/${String(c.validPairs)}${errSuffix}`;
     const regretText = c.regret === null ? "n/a" : `${c.regret > 0 ? "+" : ""}${c.regret.toFixed(2)}`;
     const gf = c.edgOnGraphFacts;
-    const graphText = `${gf.totalGraphRuns}/${gf.totalCertifiedBypasses}/${gf.totalGuardMissHalts}/${gf.totalGraphResumes}`;
+    const graphText = `${String(gf.totalGraphRuns)}/${String(gf.totalCertifiedBypasses)}/${String(gf.totalGuardMissHalts)}/${String(gf.totalGraphResumes)}`;
     lines.push(
       `| \`${c.caseId}\` | \`${c.runtime}\` | ${passText} | ${regretText} | ${fmtCol(c.uncachedInputTokens)} | ${fmtCol(c.outputTokensIncludingReasoning)} | ${fmtCol(c.cacheReadTokens)} | ${fmtCol(c.cacheWriteTokens)} | ${fmtCol(c.turns)} | ${fmtCol(c.wallClockMs)} | ${graphText} | \`${c.verdict}\` |`,
     );

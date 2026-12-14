@@ -151,7 +151,7 @@ export async function runPairedAcceptanceCheck(
     return {
       pass: false,
       exitCode: out.exitCode,
-      summary: `acceptance timed out after ${spec.timeoutMs}ms`,
+      summary: `acceptance timed out after ${String(spec.timeoutMs)}ms`,
     };
   }
 
@@ -174,10 +174,10 @@ export async function runPairedAcceptanceCheck(
   const filesOk = missingFiles.length === 0 && escapedFiles.length === 0;
   const pass = exitOk && filesOk;
   const parts: string[] = [];
-  if (!exitOk) parts.push(`exit=${String(out.exitCode)} (expected ${spec.expectExitCode})`);
+  if (!exitOk) parts.push(`exit=${String(out.exitCode)} (expected ${String(spec.expectExitCode)})`);
   if (missingFiles.length > 0) parts.push(`missing files: ${missingFiles.join(", ")}`);
   if (escapedFiles.length > 0) parts.push(`symlink escapes workspace: ${escapedFiles.join(", ")}`);
-  if (parts.length === 0) parts.push(`exit=${spec.expectExitCode}, all checks passed`);
+  if (parts.length === 0) parts.push(`exit=${String(spec.expectExitCode)}, all checks passed`);
 
   return { pass, exitCode: out.exitCode, summary: parts.join("; ") };
 }
@@ -198,12 +198,12 @@ export interface PairedScratchRigSpecInput {
   readonly linkOperatorModels?: boolean;
 }
 
-/** Maximum scratch rig name length; preserves the full `-${armId}-r${repetition}` suffix. */
+/** Maximum scratch rig name length; preserves the full `-${armId}-r${String(repetition)}` suffix. */
 export const MAX_PAIRED_RIG_NAME_LEN = 48;
 
 /**
  * Builds a collision-free scratch rig name (`<= 48` chars) that ALWAYS preserves the full
- * `-${armId}-r${repetition}` suffix even for long `caseId`s. When truncation is needed,
+ * `-${armId}-r${String(repetition)}` suffix even for long `caseId`s. When truncation is needed,
  * a 6-hex-char SHA-256 tag of the full `caseId` keeps distinct long IDs collision-free.
  */
 export function buildPairedScratchRigName(
@@ -212,7 +212,7 @@ export function buildPairedScratchRigName(
   repetition: number,
 ): string {
   const prefix = "paired-";
-  const suffix = `-${armId}-r${repetition}`;
+  const suffix = `-${armId}-r${String(repetition)}`;
   const maxSlugLen = Math.max(1, MAX_PAIRED_RIG_NAME_LEN - prefix.length - suffix.length);
   const cleaned = caseId.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "case";
   let slug: string;
@@ -313,7 +313,7 @@ export function buildPairedScratchAgentYaml(input: {
 
 export interface LiveArmRunContext {
   readonly request: PairedArmExecutionRequest;
-  /** Canonical scratch rig name (`<= 48` chars, preserving `-${armId}-r${repetition}`). */
+  /** Canonical scratch rig name (`<= 48` chars, preserving `-${armId}-r${String(repetition)}`). */
   readonly rigName: string;
   readonly workspaceDir: string;
   readonly rigYaml: string;

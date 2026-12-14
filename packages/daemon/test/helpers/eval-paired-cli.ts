@@ -364,15 +364,15 @@ export async function runPairedEvalCli(
 
   const hasErroredArm = report.pairs.some((p) => p.edgOff.error !== null || p.edgOn.error !== null);
   const summaryLines = [
-    `paired[${driver.name}] ${report.pairs.length} pairs across ${report.cells.length} cells`,
+    `paired[${driver.name}] ${String(report.pairs.length)} pairs across ${String(report.cells.length)} cells`,
     ...report.cells.map(
       (c) => {
         if (c.excluded || c.verdict === "not_run") {
           return `  not_run ${c.caseId}[${c.runtime}] NOT RUN (excluded)`;
         }
-        const errSuffix = c.erroredPairs > 0 ? ` [err:${c.erroredPairs}]` : "";
+        const errSuffix = c.erroredPairs > 0 ? ` [err:${String(c.erroredPairs)}]` : "";
         return (
-          `  ${c.verdict} ${c.caseId}[${c.runtime}] pass=${c.passOff}/${c.validPairs}->${c.passOn}/${c.validPairs}${errSuffix} `
+          `  ${c.verdict} ${c.caseId}[${c.runtime}] pass=${String(c.passOff)}/${String(c.validPairs)}->${String(c.passOn)}/${String(c.validPairs)}${errSuffix} `
           + `R_b=${c.regret === null ? "n/a" : c.regret.toFixed(2)}`
         );
       },

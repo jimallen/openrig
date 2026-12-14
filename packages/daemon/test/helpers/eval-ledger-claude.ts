@@ -68,13 +68,13 @@ export function measureClaudeTranscript(jsonl: string, window: TaskTokenWindow):
       parsed = JSON.parse(raw);
     } catch {
       fatalStructuralError = true;
-      warnings.push(`claude_jsonl_parse_error:line_${idx + 1}`);
+      warnings.push(`claude_jsonl_parse_error:line_${String(idx + 1)}`);
       continue;
     }
     const row = asRecord(parsed);
     if (!row) {
       fatalStructuralError = true;
-      warnings.push(`claude_jsonl_parse_error:line_${idx + 1}`);
+      warnings.push(`claude_jsonl_parse_error:line_${String(idx + 1)}`);
       continue;
     }
     if (row["type"] !== "assistant") continue;
@@ -83,7 +83,7 @@ export function measureClaudeTranscript(jsonl: string, window: TaskTokenWindow):
     const msg = asRecord(row["message"]);
     if (!msg) {
       fatalStructuralError = true;
-      warnings.push(`claude_malformed_assistant:line_${idx + 1}`);
+      warnings.push(`claude_malformed_assistant:line_${String(idx + 1)}`);
       continue;
     }
     const model = typeof msg["model"] === "string" ? msg["model"] : null;
@@ -93,14 +93,14 @@ export function measureClaudeTranscript(jsonl: string, window: TaskTokenWindow):
     const tsMs = typeof tsRaw === "string" ? parseStrictIsoTimestampMs(tsRaw) : null;
     if (tsMs === null) {
       fatalStructuralError = true;
-      warnings.push(`claude_missing_timestamp:line_${idx + 1}`);
+      warnings.push(`claude_missing_timestamp:line_${String(idx + 1)}`);
       continue;
     }
 
     const msgId = typeof msg["id"] === "string" && msg["id"].trim().length > 0 ? msg["id"] : null;
     if (!msgId) {
       fatalStructuralError = true;
-      warnings.push(`claude_missing_message_id:line_${idx + 1}`);
+      warnings.push(`claude_missing_message_id:line_${String(idx + 1)}`);
       continue;
     }
 

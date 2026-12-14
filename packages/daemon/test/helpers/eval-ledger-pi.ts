@@ -110,7 +110,7 @@ export function measurePiUsageEntries(
     const tsRaw = row.entry_timestamp;
     const tsMs = typeof tsRaw === "string" ? parseStrictIsoTimestampMs(tsRaw) : null;
     if (tsMs === null) {
-      warnings.push(`pi_missing_timestamp:row_${idx + 1}`);
+      warnings.push(`pi_missing_timestamp:row_${String(idx + 1)}`);
       return unmeasuredResult(PI_SQLITE_LEDGER_SOURCE, warnings);
     }
     if (tsMs < startMs || tsMs > endMs) continue;
@@ -119,14 +119,14 @@ export function measurePiUsageEntries(
     if (row.origin !== "own") {
       unknownOriginInWindow = true;
       const originLabel = typeof row.origin === "string" ? row.origin : row.origin == null ? "missing" : "invalid";
-      warnings.push(`pi_unproven_origin:${originLabel}:row_${idx + 1}`);
+      warnings.push(`pi_unproven_origin:${originLabel}:row_${String(idx + 1)}`);
       continue;
     }
 
     const sessionId = typeof row.pi_session_id === "string" && row.pi_session_id.length > 0 ? row.pi_session_id : null;
     const entryId = typeof row.entry_id === "string" && row.entry_id.length > 0 ? row.entry_id : null;
     if (!sessionId || !entryId) {
-      warnings.push(`pi_missing_entry_key:row_${idx + 1}`);
+      warnings.push(`pi_missing_entry_key:row_${String(idx + 1)}`);
       return unmeasuredResult(PI_SQLITE_LEDGER_SOURCE, warnings);
     }
     const dedupKey = `${sessionId}:${entryId}`;
@@ -195,12 +195,12 @@ export function measurePiSessionJsonl(
     try {
       parsed = JSON.parse(raw);
     } catch {
-      warnings.push(`pi_jsonl_parse_error:line_${idx + 1}`);
+      warnings.push(`pi_jsonl_parse_error:line_${String(idx + 1)}`);
       return unmeasuredResult(PI_SESSION_LEDGER_SOURCE, warnings);
     }
     const record = asRecord(parsed);
     if (!record) {
-      warnings.push(`pi_jsonl_parse_error:line_${idx + 1}`);
+      warnings.push(`pi_jsonl_parse_error:line_${String(idx + 1)}`);
       return unmeasuredResult(PI_SESSION_LEDGER_SOURCE, warnings);
     }
     nonEmptyLines.push({ lineNo: idx + 1, raw, record });
@@ -242,7 +242,7 @@ export function measurePiSessionJsonl(
 
   const extracted = extractPiUsageFacts(nonHeaderRecords, boundary);
   if (extracted.malformed > 0 || extracted.unsafeCountEntryIds.length > 0) {
-    warnings.push(`pi_malformed_usage_entries:${extracted.malformed}`);
+    warnings.push(`pi_malformed_usage_entries:${String(extracted.malformed)}`);
     for (const badId of extracted.unsafeCountEntryIds) {
       warnings.push(`pi_unsafe_token_count:${badId}`);
     }

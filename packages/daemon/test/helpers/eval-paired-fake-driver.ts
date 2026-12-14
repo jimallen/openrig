@@ -28,7 +28,7 @@ export function fakePairedArmKey(
   arm: PairedEvalArmId,
   repetition?: number,
 ): string {
-  return repetition !== undefined ? `${caseId}:${runtime}:rep${repetition}:${arm}` : `${caseId}:${runtime}:${arm}`;
+  return repetition !== undefined ? `${caseId}:${runtime}:rep${String(repetition)}:${arm}` : `${caseId}:${runtime}:${arm}`;
 }
 
 export class FakePairedArmDriver implements PairedArmDriver {

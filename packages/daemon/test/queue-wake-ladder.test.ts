@@ -1260,7 +1260,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     for (let a = 1; a <= 3; a++) {
       sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(baton.qitemId, 30);
@@ -1283,7 +1283,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     for (let a = 1; a <= 3; a++) {
       sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(baton.qitemId, 30);

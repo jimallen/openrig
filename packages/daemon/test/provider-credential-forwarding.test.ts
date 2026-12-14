@@ -9,7 +9,7 @@ const approvedNames = [
 
 describe("provider credential forwarding policy", () => {
   it("preserves every existing opt-in name and only forwards nonempty values", () => {
-    const env = Object.fromEntries(approvedNames.map((name, index) => [name, `synthetic-${index}`]));
+    const env = Object.fromEntries(approvedNames.map((name, index) => [name, `synthetic-${String(index)}`]));
     expect(collectAllowlistedProviderAuthEnv(approvedNames.join(","), env)).toEqual(env);
     expect(collectAllowlistedProviderAuthEnv("", env)).toEqual({});
     expect(collectAllowlistedProviderAuthEnv("OPENAI_API_KEY", { OPENAI_API_KEY: "" })).toEqual({});

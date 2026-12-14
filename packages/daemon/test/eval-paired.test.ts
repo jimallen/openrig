@@ -244,7 +244,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       nowIso: () => "2026-12-14T13:30:00.000Z",
     });
 
-    expect(driver.executedOrder.map((e) => `${e.repetition}:${e.arm}:${e.includeEdgSkill}`)).toEqual([
+    expect(driver.executedOrder.map((e) => `${String(e.repetition)}:${e.arm}:${String(e.includeEdgSkill)}`)).toEqual([
       "1:edg_off:false",
       "1:edg_on:true",
       "2:edg_on:true",
@@ -321,7 +321,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       executeArm(req) {
         driverCalls++;
         return Promise.resolve({
-          seat: { runtime: req.runtime, sessionName: `s-${driverCalls}` },
+          seat: { runtime: req.runtime, sessionName: `s-${String(driverCalls)}` },
           window: { startIso: "2026-12-14T12:00:00.000Z", endIso: "2026-12-14T12:01:00.000Z" },
           wallClockMs: 1_000,
           acceptance: { pass: true, exitCode: 0, summary: "ok" },
@@ -631,7 +631,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       executeArm(req) {
         ceilingCalls++;
         return Promise.resolve({
-          seat: { runtime: req.runtime, sessionName: `arm-${ceilingCalls}` },
+          seat: { runtime: req.runtime, sessionName: `arm-${String(ceilingCalls)}` },
           window: win,
           wallClockMs: 500,
           acceptance: { pass: true, exitCode: 0, summary: "ok" },
@@ -663,7 +663,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       executeArm(req) {
         unmeasuredCalls++;
         return Promise.resolve({
-          seat: { runtime: req.runtime, sessionName: `u-${unmeasuredCalls}` },
+          seat: { runtime: req.runtime, sessionName: `u-${String(unmeasuredCalls)}` },
           window: win,
           wallClockMs: 500,
           acceptance: { pass: true, exitCode: 0, summary: "ok" },
