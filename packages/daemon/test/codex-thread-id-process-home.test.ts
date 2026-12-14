@@ -12,7 +12,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { CodexThreadIdResolver, codexHomeResolverOf, homeResolverOf } from "../src/domain/codex-thread-id.js";
+import { CodexThreadIdResolver, codexHomeOfEnvironment, codexHomeResolverOf, homeResolverOf } from "../src/domain/codex-thread-id.js";
+import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -96,5 +99,28 @@ describe("43k2.68: the thread of a Codex process is read in that process's own C
       resolveCodexHomeByPid: codexHomeResolverOf(table), logStore: sqliteCodexThreadLogStore,
     });
     expect(await resolver.resolve(pid, startedAt)).toBe(THREAD);
+  });
+});
+
+describe("43k2.68: the one rule for a Codex process's home, from its environment", () => {
+  it("its own CODEX_HOME wins; with none, its HOME's .codex (Codex's own default); with neither, no home", () => {
+    expect(codexHomeOfEnvironment({ CODEX_HOME: "/seat/home", HOME: "/operator" })).toBe("/seat/home");
+    expect(codexHomeOfEnvironment({ HOME: "/operator" })).toBe(path.join("/operator", ".codex"));
+    expect(codexHomeOfEnvironment({})).toBeUndefined();
+    expect(codexHomeOfEnvironment(undefined)).toBeUndefined();
+  });
+});
+
+describe("43k2.68: the runtime adapter's fresh-launch capture reads the process's own Codex home first", () => {
+  it("finds the thread in the process's own CODEX_HOME although the adapter's configured CODEX_HOME holds no record of it", async () => {
+    const shared = path.join(scratch, "adapter-shared-home");
+    fs.mkdirSync(shared, { recursive: true });
+    const table = createNodeProcessTable();
+    const adapter = new CodexRuntimeAdapter({
+      tmux: stubOf<TmuxAdapter>({}),
+      fsOps: { homedir: path.join(scratch, "daemon-home"), readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: () => undefined, exists: fs.existsSync, mkdirp: () => undefined },
+      codexHome: shared, resolveHomeDirByPid: homeResolverOf(table), resolveCodexHomeByPid: codexHomeResolverOf(table),
+    });
+    expect(await adapter["readThreadIdFromLogs"](pid)).toBe(THREAD);
   });
 });
