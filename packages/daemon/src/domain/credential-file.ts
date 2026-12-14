@@ -356,7 +356,7 @@ export function inspectCredentialFileWith(ops: CredentialFileOps, path: string, 
 // The guarded file reader (workspaces-yx6): the operations behind the shared guarded read of a culture, spec, plugin, persona or
 // bundled file (culture-file-guard.ts checkGuardedFileWith). The same O_NOFOLLOW open as the credential rule, plus the identity
 // checks the guarded read makes after it has read (the same file, device and inode, at the same real path). Read-only: no chmod.
-// The node:fs adapter is guardedReadOpsFrom(fs) below, bound at the edge (adapters/node-guarded-file-reader.ts).
+// Node filesystem operations are supplied by the adapter at the composition boundary.
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 /** Which file a name or a descriptor reaches: its device and inode. */
@@ -378,36 +378,6 @@ export interface GuardedReadOps {
   close(fd: number): void;
   /** lstat(path): the identity of the name itself, never following a link; throws when absent. */
   pathIdentity(path: string): FileIdentity;
-}
-
-/** The node:fs surface guardedReadOpsFrom uses, typed structurally so this module imports nothing. */
-export interface NodeFsReadLike {
-  constants: { O_RDONLY: number; O_NOFOLLOW: number; O_NONBLOCK: number };
-  openSync(path: string, flags: number): number;
-  fstatSync(fd: number): { isFile(): boolean; nlink: number; uid: number; mode: number; size: number; dev: number; ino: number };
-  readSync(fd: number, buffer: Uint8Array, offset: number, length: number, position: null): number;
-  closeSync(fd: number): void;
-  lstatSync(path: string): { dev: number; ino: number };
-  realpathSync(path: string): string;
-}
-
-/** GuardedReadOps over a node:fs-shaped module (the adapter passes node:fs). */
-export function guardedReadOpsFrom(fs: NodeFsReadLike): GuardedReadOps {
-  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
-  return {
-    realpath: (path) => fs.realpathSync(path),
-    openNoFollow: (path) => fs.openSync(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK),
-    fstat: (fd) => {
-      const st = fs.fstatSync(fd);
-      return { isFile: st.isFile(), nlink: st.nlink, uid: st.uid, mode: st.mode, size: st.size, dev: st.dev, ino: st.ino };
-    },
-    read: (fd, buf, offset, length) => fs.readSync(fd, buf, offset, length, null),
-    close: (fd) => fs.closeSync(fd),
-    pathIdentity: (path) => {
-      const l = fs.lstatSync(path);
-      return { dev: l.dev, ino: l.ino };
-    },
-  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

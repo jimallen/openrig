@@ -26,7 +26,7 @@ import { StubRuntimeAdapter, type StubAdapterFsOps } from "../src/adapters/stub-
 import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { nodeGeneratedFileHygieneFiles } from "../src/adapters/node-generated-file-hygiene-files.js";
-import { guardedReadOpsFrom } from "../src/domain/credential-file.js";
+import { guardedReadOpsFrom } from "../src/adapters/node-guarded-read-ops.js";
 import {
   MANAGED_BLOCK_END,
   MANAGED_BLOCK_START,

@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import ts from "typescript";
 import {
   BASELINE_PATH, DAEMON_ROOT, DOMAIN_DIR, FORK_BASE, GLOBAL_FETCH, GLOBAL_REQUEST, GLOBAL_RESPONSE, RULE_DOC, SYNC_COMMAND, attributeToUpstream, chooseUpstreamRef, classifyEdge, compareToBaseline,
   describeComparison, isForkUrl,
@@ -73,6 +74,39 @@ describe("egy6.1 S4b: durable gateway filesystem boundary", () => {
       "src/domain/gateway/slack/state-store.ts",
     ]);
     expect(scan.violations.filter((v) => affected.has(v.file) && v.target === "node:fs").map(violationKey)).toEqual([]);
+  });
+});
+
+// Node filesystem adapter calls must live outside the domain even when the
+// implementation is passed structurally and therefore imports no node:fs.
+function nodeFsAdapterCalls(source: string, file = "domain.ts"): string[] {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const methods = new Set(["openSync", "fstatSync", "readSync", "closeSync", "lstatSync", "realpathSync"]);
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAccessExpression(node) && methods.has(node.name.text)) found.push(node.name.text);
+    if (ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression) && methods.has(node.argumentExpression.text)) {
+      found.push(node.argumentExpression.text);
+    }
+    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+      const name = node.propertyName ?? node.name;
+      if (ts.isIdentifier(name) && methods.has(name.text)) found.push(name.text);
+    }
+    if (ts.isMethodSignature(node) && node.name && ts.isIdentifier(node.name) && methods.has(node.name.text)) found.push(node.name.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return found;
+}
+
+describe("guarded file Node adapter boundary", () => {
+  it("keeps Node filesystem adapter calls out of every domain source", () => {
+    expect(nodeFsAdapterCalls('const x = renamed.openSync(path, flags); const y = renamed["readSync"](fd, buf);')).toEqual(["openSync", "readSync"]);
+    expect(nodeFsAdapterCalls('const { openSync: open } = fs; interface Reader { readSync(): void }')).toEqual(["openSync", "readSync"]);
+    expect(nodeFsAdapterCalls('// fs.openSync(path) is a comment\nconst s = "fs.readSync(fd)";')).toEqual([]);
+    const found = scan.files.flatMap((file) => nodeFsAdapterCalls(readFileSync(path.join(DAEMON_ROOT, file), "utf8"), file)
+      .map((method) => `${file}: ${method}`));
+    expect(found).toEqual([]);
   });
 });
 

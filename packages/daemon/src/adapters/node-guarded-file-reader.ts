@@ -3,7 +3,8 @@
 // vendored file and tree ports; the persona file reader; the spec source files); this file only supplies node:fs to them, so no
 // guard imports node:fs itself (local/architecture/hexagonal-boundary.md).
 import fs from "node:fs";
-import { guardedReadOpsFrom, type GuardedReadOps } from "../domain/credential-file.js";
+import type { GuardedReadOps } from "../domain/credential-file.js";
+import { guardedReadOpsFrom } from "./node-guarded-read-ops.js";
 import {
   checkCultureFileWith, checkGuardedFileWith, persistedCulturePathWith, readGuardedStartupFileWith, readGuardedStartupFileBytesWith, resolveCultureFileWith, SPEC_FILE_KIND,
   type CultureFileCheck, type CultureFileTarget, type GuardedFileCheck, type GuardedFileKind,

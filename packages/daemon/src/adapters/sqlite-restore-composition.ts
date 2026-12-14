@@ -2,7 +2,7 @@ import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { composeStartupOrchestrator, type ComposedNodeLauncher } from "./sqlite-lifecycle-a-composition.js";
 import nodeFs from "node:fs";
 import type Database from "better-sqlite3";
-import { guardedReadOpsFrom } from "../domain/credential-file.js";
+import { guardedReadOpsFrom } from "./node-guarded-read-ops.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { assertSqliteOutboxPortsShare } from "./sqlite-outbox-ports.js";
 import { RestoreOrchestrator, type RestoreOrchestratorDeps } from "../domain/restore-orchestrator.js";
