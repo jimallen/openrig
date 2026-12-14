@@ -31,6 +31,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ProcessCensus } from "../src/domain/process-census.js";
 import { CodexThreadIdResolver } from "../src/domain/codex-thread-id.js";
+import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import type { SeatInventory } from "../src/domain/node-inventory.js";
@@ -473,6 +474,22 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ runtime: "codex", sessionId: threadId });
     expect(identity).toHaveBeenCalledWith(node.id);
+  });
+
+  // workspaces-43k2.68 (census row 6): a launched Codex seat runs with CODEX_HOME = its own seat home (codex-seat-home.ts), which does not
+  // share the operator's state_*.sqlite, so its thread is recorded there only. The route must read the seat's record there.
+  it("43k2.68: a launched seat's thread recorded only in its own seat home resolves its generation record", async () => {
+    const { url } = seedCodex();
+    rmSync(join(stateDir, ".codex"), { recursive: true, force: true });  // nothing in the daemon's own Codex home
+    const seatHome = codexSeatHomePath(stateDir, "dev-codex@codex-rig");
+    mkdirSync(seatHome, { recursive: true });
+    const seatDb = new Database(join(seatHome, "state_5.sqlite"));
+    seatDb.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT)");
+    seatDb.prepare("INSERT INTO threads VALUES (?, ?)").run(threadId, join(stateDir, "rollout.jsonl"));
+    seatDb.close();
+    const response = await app.request(url);
+    expect(await response.json()).toMatchObject({ runtime: "codex", sessionId: threadId });
+    expect(response.status).toBe(200);
   });
 
   it("refuses a generation record when the identity inventory uses another database", async () => {

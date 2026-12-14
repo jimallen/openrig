@@ -1100,7 +1100,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const messageObligations = new MessageObligations();
   const seenRetention = { isMessageOpen: (id: string) => outboxHandlerInstance.hasOpenMessage(id) };
   const reconcileCodexSeat = (sessionName: SessionName, threadId: string | null) => {
-    const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), sessionName, threadId === null ? null : contextUsageStore.readCodexTranscriptPath(threadId), seenRetention);
+    const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), sessionName, threadId === null ? null : contextUsageStore.readSeatCodexTranscriptPath(threadId, sessionName), seenRetention);
     // Rows in `cleared` did not arrive: the pump resends them.
     if (messagePumpEnabled) for (const marker of cleared) seatMessages.reopenCleared(messageId(marker.id), marker.nonce);
   };

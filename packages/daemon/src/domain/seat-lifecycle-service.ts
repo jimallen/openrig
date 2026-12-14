@@ -130,7 +130,7 @@ export interface SeatLifecycleDeps {
   relaunchChecks?: RelaunchCheckPort | undefined;
   /** workspaces-o9o.8: where `rig seat lease` registers a seat's leases. Absent: the verb is unavailable. */
   seatLeases?: SeatLeaseRegistry;
-  transcripts?: { readSidecar(sessionName: SessionName): { ok: true; data: { transcript_path?: string | null; session_id?: string | null } } | { ok: false }; readCodexTranscriptPath(threadId: string): string | null } | undefined;
+  transcripts?: { readSidecar(sessionName: SessionName): { ok: true; data: { transcript_path?: string | null; session_id?: string | null } } | { ok: false }; readSeatCodexTranscriptPath(threadId: string, sessionName: SessionName): string | null } | undefined;
   /** Reads the trailing bytes of a native transcript for effort verification. */
   readTranscriptTail?: TranscriptTailReader;
   /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
@@ -1116,7 +1116,7 @@ export class SeatLifecycleService {
           own = home ? await io.readThreadId(process.pid, process.startedAt, home) : undefined;
         }
         if (own !== recorded) return { detail: mismatch };
-        return { path: this.transcripts.readCodexTranscriptPath(recorded) };
+        return { path: this.transcripts.readSeatCodexTranscriptPath(recorded, session.sessionName) };
       }
       const sidecar = this.transcripts.readSidecar(session.sessionName);
       if (!sidecar.ok) return { detail: "Claude's status sidecar for this session isn't available, so its transcript isn't known." };

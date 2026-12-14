@@ -217,7 +217,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
       inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, listProcesses: () => rows,
       transcripts: {
         readSidecar: () => (transcript ? { ok: true as const, data: { transcript_path: transcript, session_id: sidecarSession } } : { ok: false as const }),
-        readCodexTranscriptPath: () => transcript,
+        readSeatCodexTranscriptPath: () => transcript,
       },
       inPlaceRestartIo: {
         readProcess: () => Promise.resolve({ cwd: "/w", exe: "/usr/local/bin/codex", env: { CODEX_HOME: "/scratch/.codex" }, apiKeyEnvNames: [] }),

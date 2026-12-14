@@ -643,7 +643,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
       });
       if (!thread.ok) return c.json({ error: "record_identity_unverified", message: thread.reason }, 409);
       sessionId = thread.id;
-      transcriptPath = store.readCodexTranscriptPath(sessionId);
+      transcriptPath = store.readSeatCodexTranscriptPath(sessionId, mintSessionName(sessionName));
     } catch (err) {
       return c.json({ error: "record_identity_unverified", message: `Cannot resolve '${sessionName}': ${(err as Error).message}` }, 409);
     }
