@@ -63,7 +63,7 @@ export interface EnvelopeMeta {
 export function renderToLine(recipient: string, scope?: EnvelopeScope): string {
   if (!scope || scope.kind === "dm") return `To: ${recipient}`;
   if (scope.kind === "multi") return `To: ${(scope.recipients ?? [recipient]).join(", ")}`;
-  if (scope.kind === "rig-broadcast") return `To: broadcast to ${scope.rig} (${scope.seats} seats)`;
+  if (scope.kind === "rig-broadcast") return `To: broadcast to ${scope.rig ?? "unknown"} (${scope.seats !== undefined ? String(scope.seats) : "?"} seats)`;
   return "To: broadcast to topology";
 }
 
@@ -1013,7 +1013,7 @@ function effectHumanLines(effect: EffectCheck, session: string, hostId?: string)
   } else if (effect.remedy === "submitted-still-staged") {
     out.push(`Remedy: one guarded Enter submitted, but the text is STILL at the prompt — not consumed; stopping here (one submit is the contract). Inspect with ${paneCaptureCommand(session, hostId)}.`);
   } else {
-    out.push(`Remedy: the single guarded Enter (submit path) was refused (${effect.detail}); stopping here — one submit is the contract. Inspect with ${paneCaptureCommand(session, hostId)}.`);
+    out.push(`Remedy: the single guarded Enter (submit path) was refused${effect.detail ? ` (${effect.detail})` : ""}; stopping here — one submit is the contract. Inspect with ${paneCaptureCommand(session, hostId)}.`);
     out.push(...effectHintLines(effect));
   }
   return out;
@@ -1667,7 +1667,7 @@ async function runFanOutSend(params: {
     const ec = effectBySeat.get(r.sessionName);
     if (ec && !ec.checked && effectUnresolved(ec)) {
       const [line, ...hints] = effectHumanLines(ec, r.sessionName);
-      console.log(`${r.sessionName}: ${line}`);
+      if (line !== undefined) console.log(`${r.sessionName}: ${line}`);
       for (const hint of hints) console.log(`  ${hint}`);
       continue;
     }
@@ -1679,9 +1679,10 @@ async function runFanOutSend(params: {
         console.log(line);
         for (const hint of hints) console.log(`  ${hint}`);
       } else {
-        const lines = effectHumanLines(ec, r.sessionName);
-        console.log(`${r.sessionName}: staged, not consumed — ${lines[1] ?? lines.slice(-1)[0]}`);
-        for (const hint of lines.slice(2)) console.log(`  ${hint}`);
+        const [firstLine, secondLine, ...restHints] = effectHumanLines(ec, r.sessionName);
+        const detail = secondLine ?? firstLine ?? "staged at prompt";
+        console.log(`${r.sessionName}: staged, not consumed — ${detail}`);
+        for (const hint of restHints) console.log(`  ${hint}`);
       }
     } else if (ec && !ec.checked) {
       console.log(`${r.sessionName}: sent (effect UNCHECKED: ${ec.why} — transport verdict only)`);

@@ -84,7 +84,8 @@ export function fileCommand(deps: FileCommandDeps = {}): Command {
         }
         return;
       }
-      console.error(`file copy failed [${result.failedStep}]: ${result.stderr.trim() || `exit ${result.exitCode}`}`);
+      const exitDetail = result.exitCode !== null ? `exit ${String(result.exitCode)}` : "exit unknown";
+      console.error(`file copy failed [${result.failedStep}]: ${result.stderr.trim() || exitDetail}`);
       if (result.hint) console.error(`Hint: ${result.hint}`);
       process.exitCode = 1;
     });

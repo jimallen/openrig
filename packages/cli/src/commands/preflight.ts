@@ -49,7 +49,7 @@ export function preflightCommand(depsOverride?: PreflightCommandDeps): Command {
           console.log(`✓ ${check.name}`);
           if (check.warning) console.log(`  Note: ${check.warning}`);
         } else {
-          console.log(`✗ ${check.name}: ${check.error}`);
+          console.log(`✗ ${check.name}: ${check.error ?? "unknown error"}`);
           if (check.reason) console.log(`  Why: ${check.reason}`);
           if (check.fix) console.log(`  Fix: ${check.fix}`);
         }

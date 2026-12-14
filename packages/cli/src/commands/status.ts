@@ -67,9 +67,9 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
       // dead pid; daemon.json does not — so this reads the db, never daemon.json.
       const life = readLifecycleDescription();
       if (life.kind === "clean-shutdown") {
-        console.log(`  cleanly shut down at ${life.stoppedAt}`);
+        console.log(`  cleanly shut down at ${life.stoppedAt ?? "unknown"}`);
       } else if (life.kind === "no-clean-shutdown") {
-        console.log(`  ⚠ no clean shutdown recorded — last seen ${life.lastSeen}`);
+        console.log(`  ⚠ no clean shutdown recorded — last seen ${life.lastSeen ?? "unknown"}`);
       }
       return;
     }
@@ -84,7 +84,8 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
 
     // state === "running"
     if (status.healthy === false) {
-      console.log(`Daemon running (pid ${status.pid}) but unhealthy — healthz failed`);
+      const pidLabel = status.pid !== undefined ? ` (pid ${String(status.pid)})` : "";
+      console.log(`Daemon running${pidLabel} but unhealthy — healthz failed`);
       return;
     }
 
@@ -104,7 +105,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
     const healthRes = await client.get<unknown>("/healthz").catch(() => null);
     if (healthRes && handleStatusGuidedRefusal(healthRes)) return;
 
-    console.log(`Daemon running on port ${status.port}`);
+    console.log(status.port !== undefined ? `Daemon running on port ${String(status.port)}` : "Daemon running");
     // workspaces-annq: where the daemon listens; a loopback-only default bind means other hosts cannot reach it.
     const bind = healthRes && healthRes.status === 200 ? bindHealthOf(healthRes.data) : null;
     if (bind) console.log(describeListening(bind));

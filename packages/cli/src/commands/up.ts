@@ -346,7 +346,7 @@ release rather than from the repository.
           const preflightResult = prepared.preflight;
           if (!preflightResult.ready) {
             for (const check of preflightResult.checks.filter((c) => !c.ok)) {
-              console.error(`✗ ${check.name}: ${check.error}`);
+              console.error(`✗ ${check.name}: ${check.error ?? "unknown error"}`);
               if (check.reason) console.error(`  Why: ${check.reason}`);
               if (check.fix) console.error(`  Fix: ${check.fix}`);
             }
@@ -993,7 +993,7 @@ release rather than from the repository.
               const outcomes = await launchAcceptedFreshSeats(client, accepted, rigNameForRef, "operator accepted fresh start at rig up", LONG_RUNNING_UP_TIMEOUT_MS, adviceStartupFrom);
               for (const o of outcomes) {
                 if (o.ok) console.log(`  ${o.logicalId}: fresh-primed`);
-                else console.error(`  ${o.logicalId}: fresh start failed${o.httpStatus ? ` (HTTP ${String(o.httpStatus)})` : ""}: ${o.message}`);
+                else console.error(`  ${o.logicalId}: fresh start failed${o.httpStatus ? ` (HTTP ${String(o.httpStatus)})` : ""}: ${o.message ?? "unknown error"}`);
                 printFreshSeatNotes(o, "  ");
               }
             } else {

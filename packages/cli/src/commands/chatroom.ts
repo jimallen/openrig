@@ -226,9 +226,9 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
 
       for (const msg of messages) {
         if (msg.kind === "topic") {
-          console.log(`--- topic: ${msg.topic} ---`);
+          console.log(`--- topic: ${msg.topic ?? "unknown"} ---`);
         } else {
-          console.log(`[${msg.sender}] ${msg.body}`);
+          console.log(`[${msg.sender ?? "unknown"}] ${msg.body ?? ""}`);
         }
       }
     });
@@ -274,7 +274,8 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
           } else if (result.spawnError) {
             console.error(`Failed to start hc: ${result.spawnError}`);
           } else {
-            console.error(`Failed to start the watch terminal for '${rig}': ${err.message ?? `hc exited with ${result.status}`}`);
+            const exitDetail = result.status !== null ? `hc exited with ${String(result.status)}` : "hc exited with unknown status";
+            console.error(`Failed to start the watch terminal for '${rig}': ${err.message ?? exitDetail}`);
           }
           process.exitCode = 1;
           return;
@@ -339,7 +340,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
               try {
                 const msg = JSON.parse(data) as { sender: string; body: string; kind: string; topic?: string; createdAt: string };
                 if (msg.kind === "topic") {
-                  console.log(`--- topic: ${msg.topic} ---`);
+                  console.log(`--- topic: ${msg.topic ?? "unknown"} ---`);
                 } else {
                   console.log(`[${msg.sender}] ${msg.body}`);
                 }
@@ -489,7 +490,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
             console.log(JSON.stringify(res.data));
           } else {
             for (const msg of res.data) {
-              console.log(`[${msg.sender}] ${msg.body}`);
+              console.log(`[${msg.sender ?? "unknown"}] ${msg.body ?? ""}`);
             }
           }
           return;

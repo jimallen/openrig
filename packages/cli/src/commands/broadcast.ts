@@ -144,7 +144,7 @@ selection, not the agent@rig@host sugar.`)
 
       if (isDaemonResponseError(res) || refusalHintLine(res.data) !== null) {
         const error = res.data["error"] as string | undefined;
-        console.error(error ?? `Broadcast failed (HTTP ${res.status})`);
+        console.error(error ?? `Broadcast failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
@@ -233,7 +233,9 @@ function renderBroadcastResults(data: Record<string, unknown>): void {
       console.log(`${r.sessionName}: FAILED — ${r.error ?? "unknown error"}`);
     }
   }
-  console.log(`${data["sent"] as number}/${data["total"] as number} delivered`);
+  const sent = typeof data["sent"] === "number" ? String(data["sent"]) : "unknown";
+  const total = typeof data["total"] === "number" ? String(data["total"]) : "unknown";
+  console.log(`${sent}/${total} delivered`);
   // S2 (OPR.0.5.4.3): surface additive advisories (e.g. the unknown-sender
   // sign-it notice) — an env-less operator must see it, not "sent" lines alone.
   const advisory = data["warning"] as string | undefined;

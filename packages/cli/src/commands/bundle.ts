@@ -212,8 +212,8 @@ release rather than from the repository.
       }
       console.log(`Bundle created: ${opts.output}`);
       if (chosen) console.log(`  Configuration: ${chosen.configurationId}${chosen.preset ? ` (${chosen.preset})` : ""}`);
-      console.log(`  Name: ${res.data.bundleName} v${res.data.bundleVersion}`);
-      console.log(`  Hash: ${res.data.archiveHash}`);
+      console.log(`  Name: ${res.data.bundleName ?? "unknown"} v${res.data.bundleVersion ?? "unknown"}`);
+      console.log(`  Hash: ${res.data.archiveHash ?? "unknown"}`);
       // The daemon has returned this on every drifted export since Build B and the human path
       // dropped it — the operator saw a clean success while shipping a rig that does not exist.
       if (typeof res.data.warning === "string") console.warn(`\n${res.data.warning}`);
@@ -298,7 +298,7 @@ release rather than from the repository.
 
       const m = res.data["manifest"] as { name?: string; version?: string; contextPacks?: string[]; project?: { id?: string; path?: string } } | undefined;
       if (!m) { console.error("No manifest in response"); process.exitCode = 2; return; }
-      console.log(`Bundle: ${m.name} v${m.version}`);
+      console.log(`Bundle: ${m.name ?? "unknown"} v${m.version ?? "unknown"}`);
       for (const line of bundleIdentityLines(res.data)) console.log(line);
       console.log(`Digest valid: ${String(digestValid)}`);
       const ir = res.data["integrityResult"] as Record<string, unknown>;
@@ -524,8 +524,9 @@ export function bundleRoutingSummary(data: Record<string, unknown>): string[] {
   }
   const project = data["projectRegistration"] as { status?: string; projectId?: string; projectRoot?: string; rigName?: string; catalogPath?: string; projectFolderKept?: boolean } | undefined;
   if (project && project.status !== "conflict") {
-    lines.push(`Project: ${project.projectId} (${project.status}) at ${project.projectRoot}; rig ${project.rigName} is associated with it in ${project.catalogPath}`);
-    if (project.projectFolderKept) lines.push(`Project: kept the existing folder at ${project.projectRoot}, which differs from the bundle's copy`);
+    const projectRoot = project.projectRoot ?? "unknown";
+    lines.push(`Project: ${project.projectId ?? "unknown"} (${project.status ?? "unknown"}) at ${projectRoot}; rig ${project.rigName ?? "unknown"} is associated with it in ${project.catalogPath ?? "unknown"}`);
+    if (project.projectFolderKept) lines.push(`Project: kept the existing folder at ${projectRoot}, which differs from the bundle's copy`);
   }
   return lines;
 }

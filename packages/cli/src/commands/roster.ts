@@ -194,7 +194,7 @@ export function rosterCommand(deps: Deps = {}): Command {
           for (const m of members) console.log(`${m.seat} (${m.host})${m.roster ? ` [${m.roster.id}]` : ""}\n  ${m.engagement.join(", ")}: ${m.capabilities.join(", ")}\n  When: ${m.use_when}\n  Why: ${m.why}${m.caveat ? `\n  Caveat: ${m.caveat}` : ""}\n  ${m.live.status}: runtime ${m.live.runtime ?? "unknown"}; configured model ${m.live.configuredModel ?? "unknown"}; observed model unknown\n  Activity: ${m.live.agentActivity.state}; sampled ${m.live.agentActivity.sampledAt ?? "unknown"}\n  ${m.live.reason}`);
           if (!members.length) console.log("No matching members.");
           const obs = result["observations"] as { sources: { status?: string; scope?: string; warning?: string; error?: string }[] };
-          for (const source of obs.sources) if (source.status !== "ok") console.error(`Observation gap (${source.scope}): ${source.warning ?? source.error ?? source.status}`);
+          for (const source of obs.sources) if (source.status !== "ok") console.error(`Observation gap (${source.scope ?? "unknown"}): ${source.warning ?? source.error ?? source.status ?? "unknown"}`);
           console.log("Recommendations only; use rig send or rig queue to contact a member.");
         }
         for (const warning of warnings) console.error(warning);

@@ -346,7 +346,7 @@ Examples:
           const preflightResult = await preflight.run(job ? { port: job.options.port, host: job.options.host, portExplicit: true } : undefined);
           if (!preflightResult.ready) {
             for (const check of preflightResult.checks.filter((c) => !c.ok)) {
-              console.error(`  ${check.name}: ${check.error}`);
+              console.error(`  ${check.name}: ${check.error ?? "unknown error"}`);
               if (check.fix) console.error(`    Fix: ${check.fix}`);
             }
             process.exitCode = 1;
@@ -752,7 +752,7 @@ Examples:
                   if (o.ok) {
                     if (!opts.json) console.log(`    ${o.logicalId}: fresh-primed`);
                   } else {
-                    console.error(`    ${o.logicalId}: fresh start failed for ${rigName}${o.httpStatus ? ` (HTTP ${String(o.httpStatus)})` : ""}: ${o.message}`);
+                    console.error(`    ${o.logicalId}: fresh start failed for ${rigName}${o.httpStatus ? ` (HTTP ${String(o.httpStatus)})` : ""}: ${o.message ?? "unknown error"}`);
                   }
                   printFreshSeatNotes(o, "    ");
                 }

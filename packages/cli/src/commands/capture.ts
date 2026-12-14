@@ -82,7 +82,9 @@ function renderCapture(data: Record<string, unknown>): void {
   const note = (r: { omittedLines?: unknown; sessionName?: unknown; lines?: unknown }): void => {
     const omitted = r.omittedLines;
     if (typeof omitted === "number" && omitted > 0) {
-      console.error(`[rig capture: ${r.sessionName as string | undefined}: ${String(omitted)} earlier line${omitted === 1 ? "" : "s"} not shown; last ${r.lines as number | undefined} shown; activity unknown: rig ps --nodes]`);
+      const session = typeof r.sessionName === "string" ? r.sessionName : "unknown";
+      const shown = typeof r.lines === "number" ? String(r.lines) : "?";
+      console.error(`[rig capture: ${session}: ${String(omitted)} earlier line${omitted === 1 ? "" : "s"} not shown; last ${shown} shown; activity unknown: rig ps --nodes]`);
     }
   };
 

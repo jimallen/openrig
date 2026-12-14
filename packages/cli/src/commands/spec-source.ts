@@ -102,7 +102,8 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
       }
       const source = res.data.specSource ?? null;
       if (!source) {
-        console.log(`Rig ${res.data.rigName} records no spec source. Record one with ${setOff(`rig spec-source set ${shellWord(String(res.data.rigName))} <path-to-rig.yaml> --operator <address>`)}.`);
+        const rigName = res.data.rigName ?? rig;
+        console.log(`Rig ${rigName} records no spec source. Record one with ${setOff(`rig spec-source set ${shellWord(rigName)} <path-to-rig.yaml> --operator <address>`)}.`);
         return;
       }
       console.log(`Spec source: ${source}`);
@@ -181,12 +182,13 @@ Examples:
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
+      const toPath = res.data.to ?? nodePath.resolve(path);
       if (res.data.changed === false) {
-        console.log(`Spec source already ${res.data.to}; nothing changed.`);
+        console.log(`Spec source already ${toPath}; nothing changed.`);
         if (res.data.hostOverlay) console.log(`  host overlay: ${res.data.hostOverlay}`);
         return;
       }
-      console.log(`Spec source of ${res.data.rigName}: ${res.data.from ?? "(none)"} -> ${res.data.to}`);
+      console.log(`Spec source of ${res.data.rigName ?? rig}: ${res.data.from ?? "(none)"} -> ${toPath}`);
       if (res.data.hostOverlay) console.log(`  host overlay: ${res.data.hostOverlay}`);
       console.log(String(res.data.effect));
       const warnings = res.data.warnings;

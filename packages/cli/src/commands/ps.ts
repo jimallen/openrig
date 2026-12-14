@@ -477,9 +477,13 @@ function parsePsControls(opts: PsCliOptions): ParsedPsControls | { error: string
     parsedFilter = result;
   }
 
-  const limit = opts.limit !== undefined ? Number(opts.limit) : null;
-  if (limit !== null && (!Number.isInteger(limit) || limit < 0)) {
-    return { error: `--limit must be a non-negative integer; got '${opts.limit}'` };
+  let limit: number | null = null;
+  if (opts.limit !== undefined) {
+    const parsedLimit = Number(opts.limit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 0) {
+      return { error: `--limit must be a non-negative integer; got '${opts.limit}'` };
+    }
+    limit = parsedLimit;
   }
 
   let fields: string[] | null = null;
@@ -1353,7 +1357,7 @@ async function handleNodes(
 
   // The matching human-path line (stderr, so it never pollutes piped stdout).
   if (scope) {
-    console.error(`1 of ${String(rigsOnHost)} rigs shown (scoped to ${opts.rig}); rig ps lists all — use --rig NAME or -A for others`);
+    console.error(`1 of ${String(rigsOnHost)} rigs shown (scoped to ${opts.rig ?? "unknown"}); rig ps lists all — use --rig NAME or -A for others`);
   }
 
   // OF-152: the rigs the missing-session advice weighs, archived included; read only when a row needs that advice.
@@ -1911,7 +1915,7 @@ async function runFanOutPs(
         console.log(`\n[host=${r.host}]`);
         console.log(JSON.stringify(r.data, null, 2));
       } else {
-        console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error}`);
+        console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error ?? "unknown error"}`);
       }
     }
     const seenHints: Set<string> = new Set();

@@ -52,7 +52,7 @@ async function showAgentsBeforeDown(rigId: string, readInventory: () => Promise<
           : n.agentActivity?.state === "running" ? "working"
           : n.agentActivity?.state === "idle" ? "idle"
           : n.agentActivity?.state === "needs_input" ? "needs-input" : "unknown";
-        const work = ["working", "idle", "needs-input"].includes(activity ?? "") ? activity : "unknown";
+        const work = activity === "working" || activity === "idle" || activity === "needs-input" ? activity : "unknown";
         return `${n.canonicalSessionName || n.logicalId} (activity: ${work})`;
       }).join(", ");
     }
@@ -159,7 +159,7 @@ refuses and lists them; name the rig instead.`);
         } else if (result.ok) {
           console.log(JSON.stringify(result.data, null, 2));
         } else {
-          console.error(`Error on host ${opts.host}: ${result.error}`);
+          console.error(`Error on host ${opts.host}: ${result.error ?? "unknown error"}`);
           printRefusalHint(result.data);
           process.exitCode = 1;
         }

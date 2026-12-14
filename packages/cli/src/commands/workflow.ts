@@ -214,23 +214,24 @@ Examples:
     .option("--json", "Complete comparison or receipt")
     .addHelpText("after", "\nStart with: rig workflow revise <instance>\nInspection returns the exact apply command and recovery key. Compatible revisions preserve completed/live steps, required obligations and child custody. Restore a changed completed/live step and revise its unstarted successors; no blind abort/replay is required. Exception-routing changes apply to future occurrences only; existing exception obligations keep their owners. Ordinary roles and routing remain protected. After a timeout use rig workflow operation <key> or repeat the identical apply command.\n")
     .action(async (instanceId: string, opts: { apply?: boolean; expectedVersion?: string; expectedDigest?: string; operationKey?: string; actorSession?: string; reason?: string; json?: boolean }) => {
-      if (opts.apply && (!opts.operationKey || !opts.expectedDigest || opts.expectedVersion === undefined || !opts.actorSession || !opts.reason)) {
+      const applyOperationKey = opts.apply ? opts.operationKey : undefined;
+      if (opts.apply && (!applyOperationKey || !opts.expectedDigest || opts.expectedVersion === undefined || !opts.actorSession || !opts.reason)) {
         emit3PartError(opts.json ?? false, "The inspected revision identity and decision are required.", "No revision was sent.", "Run rig workflow revise " + instanceId + " and use its apply command.");
         return;
       }
       await withClient(getDeps(), opts.json, async client => {
         const route = "/api/workflow/" + encodeURIComponent(instanceId) + "/revision";
-        const res = opts.apply ? await client.post<unknown>(route, {
+        const res = applyOperationKey ? await client.post<unknown>(route, {
           expectedVersion: Number(opts.expectedVersion), expectedDigest: opts.expectedDigest,
-          operationKey: opts.operationKey, actorSession: opts.actorSession, reason: opts.reason,
+          operationKey: applyOperationKey, actorSession: opts.actorSession, reason: opts.reason,
         }, { timeoutMs: transportWakingWriteBudgetMs() }) : await client.get<unknown>(route);
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
-        if (opts.json || opts.apply || isDaemonResponseError(res)) printResult(opts.json ?? false, res.data, res.status);
+        if (opts.json || applyOperationKey || isDaemonResponseError(res)) printResult(opts.json ?? false, res.data, res.status);
         else for (const line of renderGraphRevision(res.data as Parameters<typeof renderGraphRevision>[0])) console.log(line);
-        if (opts.apply) printOutcomeSummary(opts.json ?? false, res.status, {
-          what: "Revision effect recorded or recovered under " + opts.operationKey,
+        if (applyOperationKey) printOutcomeSummary(opts.json ?? false, res.status, {
+          what: "Revision effect recorded or recovered under " + applyOperationKey,
           state: "Existing instance, completed results and frontier custody retained",
-          next: "rig workflow operation " + opts.operationKey,
+          next: "rig workflow operation " + applyOperationKey,
         });
       });
     });

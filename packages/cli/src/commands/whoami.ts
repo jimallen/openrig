@@ -569,7 +569,7 @@ left out. --all-peers lists every one (today's compact output).`)
       console.log(`Session:    ${id.sessionName ?? "—"}`);
       if (typeof res.data["seatCredentialAccepted"] === "boolean") console.log(`Credential: ${res.data["seatCredentialAccepted"] ? "accepted" : "not accepted"}`);
       console.log(`Runtime:    ${id.runtime}`);
-      console.log(`Transport:  ${id.attachmentType === "external_cli" ? "external_cli (outbound only)" : id.attachmentType}`);
+      console.log(`Transport:  ${id.attachmentType === "external_cli" ? "external_cli (outbound only)" : (id.attachmentType ?? "unknown")}`);
       console.log(`Resolved:   via ${data.resolvedBy.replace(/_/g, " ")}`);
 
       if (data.peers.length > 0) {
@@ -607,7 +607,10 @@ left out. --all-peers lists every one (today's compact output).`)
       if (full) {
         const ctx = data.contextUsage;
         if (ctx && ctx.availability === "known") {
-          console.log(`Context:    ${ctx.usedPercentage}% used (${ctx.remainingPercentage}% remaining, ${ctx.contextWindowSize} window)`);
+          const used = ctx.usedPercentage !== null && ctx.usedPercentage !== undefined ? String(ctx.usedPercentage) : "?";
+          const rem = ctx.remainingPercentage !== null && ctx.remainingPercentage !== undefined ? String(ctx.remainingPercentage) : "?";
+          const win = ctx.contextWindowSize !== null && ctx.contextWindowSize !== undefined ? String(ctx.contextWindowSize) : "unknown";
+          console.log(`Context:    ${used}% used (${rem}% remaining, ${win} window)`);
         } else {
           console.log("Context:    unknown");
         }
@@ -858,7 +861,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
         console.log(`  Install: ${r.identity.installRoot}`);
         console.log(`  Rigs:    ${r.identity.rigs.length > 0 ? r.identity.rigs.map((g) => g.name).join(", ") : "(none)"}`);
       } else {
-        console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error}`);
+        console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error ?? "unknown error"}`);
       }
     }
     const seenHints: Set<string> = new Set();

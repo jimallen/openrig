@@ -68,10 +68,11 @@ export function socketDeliveryLines(inbound: InboundDeliveryStatus | undefined):
   if (inbound.autoReconnectSuppressedUntil) {
     lines.push(`Automatic reconnect held back until ${inbound.autoReconnectSuppressedUntil} (at most one every 5 minutes).`);
   }
-  if ((inbound.otherConnections ?? 0) > 0) {
+  const otherConnections = inbound.otherConnections ?? 0;
+  if (otherConnections > 0) {
     lines.push(inbound.otherConnectionsMayBeOurs
-      ? `Slack reports ${String(inbound.numConnections ?? "several")} open connections for this app, ${inbound.otherConnections} more than we have open: possibly one we closed moments before Slack counted (Slack may not have dropped it yet), or another consumer taking events.`
-      : `Slack reports ${String(inbound.numConnections ?? "several")} open connections for this app, ${inbound.otherConnections} not ours: another consumer may be taking events.`);
+      ? `Slack reports ${String(inbound.numConnections ?? "several")} open connections for this app, ${String(otherConnections)} more than we have open: possibly one we closed moments before Slack counted (Slack may not have dropped it yet), or another consumer taking events.`
+      : `Slack reports ${String(inbound.numConnections ?? "several")} open connections for this app, ${String(otherConnections)} not ours: another consumer may be taking events.`);
   }
   return lines;
 }
@@ -367,7 +368,8 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         log(`granted scopes: ${scope.granted.join(", ") || "(none)"}`);
         if (!scope.ok) log(`✗ MISSING scopes (configured != granted — reinstall the app): ${scope.missing.join(", ")}${scope.error ? ` [${scope.error}]` : ""}`);
         else log("✓ all required scopes granted");
-        if (member) log(member.isMember ? `✓ channel member (${member.name ?? cfg.channel})` : `✗ NOT a member of channel ${cfg.channel} — invite the app`);
+        const channelLabel = cfg.channel ?? "unknown";
+        if (member) log(member.isMember ? `✓ channel member (${member.name ?? channelLabel})` : `✗ NOT a member of channel ${channelLabel} — invite the app`);
         else log("… channel not configured — set --channel to verify membership");
         for (const c of channels.filter((x) => !x.isDefault)) {
           const forWhom = `for ${c.matches.join(", ")}`;

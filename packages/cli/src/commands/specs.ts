@@ -375,9 +375,9 @@ Examples:
           return;
         }
 
-        console.log(`${review.name} (${review.kind}, ${review.format ?? "agent"})`);
+        console.log(`${review.name ?? "unknown"} (${review.kind ?? "unknown"}, ${review.format ?? "agent"})`);
         if (review.summary) console.log(`  ${review.summary}`);
-        console.log(`  Source: ${review.sourcePath} [${review.sourceState}]`);
+        console.log(`  Source: ${review.sourcePath ?? "unknown"} [${review.sourceState ?? "unknown"}]`);
 
         if (review.kind === "rig" && review.format === "pod_aware") {
           const pods = review.pods ?? [];

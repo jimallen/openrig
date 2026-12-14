@@ -69,7 +69,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
       console.log(`  ${m.summary}`);
       console.log(`  Runtimes: ${m.runtimes.join(", ")}`);
       const ec = m.exportCounts;
-      console.log(`  Exports: skills: ${ec["skills"]}, guidance: ${ec["guidance"]}, agents: ${ec["agents"]}, hooks: ${ec["hooks"]}, mcp: ${ec["mcp"]}`);
+      console.log(`  Exports: skills: ${String(ec["skills"] ?? 0)}, guidance: ${String(ec["guidance"] ?? 0)}, agents: ${String(ec["agents"] ?? 0)}, hooks: ${String(ec["hooks"] ?? 0)}, mcp: ${String(ec["mcp"] ?? 0)}`);
     });
 
   // rig package plan <path>
@@ -205,7 +205,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
       }
 
       // Success
-      console.log(`Installed: ${res.data.packageName} (${res.data.installId})`);
+      console.log(`Installed: ${res.data.packageName ?? "unknown"} (${res.data.installId ?? "unknown"})`);
 
       if (res.data.applied && res.data.applied.length > 0) {
         console.log("Applied:");

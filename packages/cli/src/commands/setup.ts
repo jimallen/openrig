@@ -384,9 +384,10 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
   // starts a core. It never installs hc (Jim, 2026-11-01: check and instruct only), so a missing or wrong hc is a failure with a hint.
   const hcProbe = probeHcInstall((cmd) => deps.exec(cmd));
   if (hcProbe.code === "pinned") {
+    const hcVersion = hcProbe.version ?? "unknown";
     steps.push(hcProbe.warning
-      ? { id: "hc_install", status: "warn", message: `hc ${hcProbe.version} available, but untested.`, reason: hcProbe.warning }
-      : { id: "hc_install", status: "pass", message: `hc ${hcProbe.version} available.` });
+      ? { id: "hc_install", status: "warn", message: `hc ${hcVersion} available, but untested.`, reason: hcProbe.warning }
+      : { id: "hc_install", status: "pass", message: `hc ${hcVersion} available.` });
   } else if (hcProbe.code === "not_installed") {
     steps.push({
       id: "hc_install",

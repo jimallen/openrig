@@ -165,18 +165,19 @@ function terminalDeliveryResult(
   const pickupState = typeof row["pickup"] === "object" && row["pickup"] !== null ? stringField(row["pickup"] as QueueRow, "state") : null;
   const claim = { observed: claimedAt !== null, claimedAt, pickup: pickupState };
   const seat = destination ?? "<destination>";
+  const wakeDetail = wakeResult ?? "unknown";
   const receipt: Record<TerminalDeliveryResult["outcome"], string> = {
     "verified": "Terminal receipt confirmed: the wake rendered in the destination pane.",
     "delivered-ack-pending": "Terminal receipt unconfirmed (delivered-ack-pending): the wake was sent, but its render could not be confirmed.",
     "claimed": "Terminal receipt unconfirmed, but the seat has claimed the item (claimed).",
-    "retained": `The wake is held (${wakeResult}): nothing was typed into the pane. A held create wake is not retried automatically; inspect it with ${setOff(`rig seat held-messages ${destination === null ? seat : shellWord(seat)}`)}.`,
+    "retained": `The wake is held (${wakeDetail}): nothing was typed into the pane. A held create wake is not retried automatically; inspect it with ${setOff(`rig seat held-messages ${destination === null ? seat : shellWord(seat)}`)}.`,
     "held-local-inbox": "It is held in the operator's local inbox: the queue row is the delivery, the operator reads it in the inbox panel, and no wake was typed into any pane.",
-    "failed": `The wake failed (${wakeResult}).`,
-    "indeterminate": `Terminal receipt unconfirmed (${wakeResult}).`,
+    "failed": `The wake failed (${wakeDetail}).`,
+    "indeterminate": `Terminal receipt unconfirmed (${wakeDetail}).`,
     "still-pending": waitedMs === null ? "No terminal receipt was recorded before the claim." : `No terminal receipt was recorded within ${String(waitedMs)}ms.`,
     "not-requested": "No terminal wake was requested (--no-nudge).",
   };
-  const claimText = claim.observed
+  const claimText = claimedAt !== null
     ? `Claimed at ${claimedAt}${pickupState ? ` (pickup ${pickupState})` : ""}. A claim shows the seat took the item; it does not prove the body was read.`
     : waitedMs === null ? "No claim observed yet." : `No claim observed within ${String(waitedMs)}ms.`;
   const gatewaySide = gatewayAlsoPosts(row);
