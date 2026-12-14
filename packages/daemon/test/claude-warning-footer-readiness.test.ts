@@ -268,7 +268,13 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   let db: Database.Database | undefined;
   afterEach(() => { db?.close(); db = undefined; });
 
-  function setup(content: string, event = "SessionStart", ageMs = 16_000, priorGeneration = false) {
+  function setup(
+    content: string,
+    event = "SessionStart",
+    ageMs = 16_000,
+    priorGeneration = false,
+    capturePaneContent: () => Promise<string> = () => Promise.resolve(content),
+  ) {
     db = createFullTestDb();
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
@@ -300,14 +306,35 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
     const tmux = stubOf<TmuxAdapter>({
       hasSession: () => Promise.resolve(true),
       probeSession: () => Promise.resolve({ state: "present" as const }),
-      capturePaneContent: () => Promise.resolve(content),
+      capturePaneContent,
       getPaneCommand: () => Promise.resolve("claude"),
       listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null),
       sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
     });
+    // workspaces-94097: drive waitForIdle's deadline and observation race from a deterministic virtual clock
+    // instead of wall-clock Date.now() / setTimeout so host load cannot starve the 20ms wait into no_observation_in_time.
+    let waitClockMs = 0;
+    const deadlineTimers: Set<{ due: number; fire: () => void }> = new Set();
+    const advanceWaitClock = (ms: number): void => {
+      waitClockMs += ms;
+      for (const entry of [...deadlineTimers]) {
+        if (entry.due <= waitClockMs) {
+          deadlineTimers.delete(entry);
+          entry.fire();
+        }
+      }
+    };
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: registry.sessionRecords,
-      tmuxAdapter: tmux, agentActivityStore: store, now: () => now, sleep: () => Promise.resolve(undefined), waitForIdlePollMs: 1 });
-    return { transport, store, name, sendText, sendKeys };
+      tmuxAdapter: tmux, agentActivityStore: store, now: () => now,
+      waitClock: () => waitClockMs,
+      scheduleDeadline: (ms, onExpire) => {
+        const entry = { due: waitClockMs + ms, fire: onExpire };
+        deadlineTimers.add(entry);
+        return () => { deadlineTimers.delete(entry); };
+      },
+      sleep: (ms) => { advanceWaitClock(ms); return Promise.resolve(undefined); },
+      waitForIdlePollMs: 1 });
+    return { transport, store, name, sendText, sendKeys, advanceWaitClock };
   }
 
   it.each(captures)("sends once from current pane after SessionStart freshness: %s", async (_name, content) => {
@@ -406,5 +433,43 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
     expect(f.sendText).not.toHaveBeenCalled();
     expect(f.sendKeys).not.toHaveBeenCalled();
     if (prior) expect(f.store.getLatestForNode({ sessionName: f.name })).toMatchObject({ state: "unknown", reason: "generation_mismatch", stale: true });
+  });
+
+  it("workspaces-94097: ignores wall-clock Date.now() jumps when waitClock is injected", async () => {
+    const content = pane([update, focus], "❯\u00a0", workingRows[0]);
+    const f = setup(content);
+    let wall = 1_000_000;
+    const wallSpy = vi.spyOn(Date, "now").mockImplementation(() => { wall += 100; return wall; });
+    try {
+      const result = await f.transport.send(f.name, "ordinary marker", { waitForIdleMs: 20 });
+      expect(result).toMatchObject({ ok: false, sent: false, reason: "wait_for_idle_timeout", activity: { state: "running", reason: "mid_work_pattern" } });
+    } finally {
+      wallSpy.mockRestore();
+    }
+  });
+
+  it("workspaces-94097: ignores wall-clock capture delay when scheduleDeadline is injected", async () => {
+    const content = pane([update, focus], "❯\u00a0", workingRows[0]);
+    let first = true;
+    const f = setup(content, "SessionStart", 16_000, false, () => {
+      if (first) {
+        first = false;
+        return new Promise((resolve) => setTimeout(() => resolve(content), 35));
+      }
+      return Promise.resolve(content);
+    });
+    const result = await f.transport.send(f.name, "ordinary marker", { waitForIdleMs: 20 });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "wait_for_idle_timeout", activity: { state: "running", reason: "mid_work_pattern" } });
+  });
+
+  it("workspaces-94097: still reports no_observation_in_time when the injected deadline expires before capture resolves", async () => {
+    const content = pane([update, focus], "❯\u00a0", workingRows[0]);
+    const f = setup(content, "SessionStart", 16_000, false, () => new Promise<string>(() => undefined));
+    const pending = f.transport.send(f.name, "ordinary marker", { waitForIdleMs: 20 });
+    await Promise.resolve();
+    await Promise.resolve();
+    f.advanceWaitClock(25);
+    const result = await pending;
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "target_activity_unknown", activity: { state: "unknown", reason: "no_observation_in_time" } });
   });
 });

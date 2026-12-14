@@ -1327,6 +1327,10 @@ interface SessionTransportDeps {
   eventBus?: EventBus;
   now?: (() => Date) | undefined;
   sleep?: (ms: number) => Promise<void>;
+  /** Monotonic ms clock for waitForIdle deadlines (default: () => Date.now()). Test seam (workspaces-94097). */
+  waitClock?: (() => number) | undefined;
+  /** Deadline timer for racing one readiness observation (default: setTimeout/clearTimeout). Test seam (workspaces-94097). */
+  scheduleDeadline?: ((ms: number, onExpire: () => void) => () => void) | undefined;
   waitForIdlePollMs?: number;
   // OPR.0.4.1.10 — send-readiness freshness override (default SEND_READINESS_FRESHNESS_MS). Test seam.
   sendReadinessFreshnessMs?: number;
@@ -1461,6 +1465,8 @@ export class SessionTransport {
   private eventBus: EventBus | undefined;
   private now: () => Date;
   private sleep: (ms: number) => Promise<void>;
+  private readonly waitClock: () => number;
+  private readonly scheduleDeadline: (ms: number, onExpire: () => void) => () => void;
   private waitForIdlePollMs: number;
   private sendReadinessFreshnessMs: number;
   private slowOpRecorder: SlowOperationInstrumentation | undefined;
@@ -1496,6 +1502,11 @@ export class SessionTransport {
     this.eventBus = deps.eventBus;
     this.now = deps.now ?? (() => new Date());
     this.sleep = deps.sleep ?? delay;
+    this.waitClock = deps.waitClock ?? (() => Date.now());
+    this.scheduleDeadline = deps.scheduleDeadline ?? ((ms, onExpire) => {
+      const timer = setTimeout(onExpire, ms);
+      return () => clearTimeout(timer);
+    });
     this.waitForIdlePollMs = deps.waitForIdlePollMs ?? 500;
     this.sendReadinessFreshnessMs = deps.sendReadinessFreshnessMs ?? SEND_READINESS_FRESHNESS_MS;
     this.slowOpRecorder = deps.slowOpRecorder;
@@ -2404,7 +2415,7 @@ export class SessionTransport {
         error: `The tmux session probe failed unexpectedly (${err instanceof Error ? err.message : String(err)}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
       } };
     }
-    const deadlineAt = Date.now() + timeoutMs;
+    const deadlineAt = this.waitClock() + timeoutMs;
     const preWait = await this.waitForIdle({
       sessionName,
       runtime: meta.runtime,
@@ -2718,7 +2729,7 @@ export class SessionTransport {
       // an idle seat at a dead budget still sends instead of losing a race
       // against a zero timer.
       const preEvidence = opts.preWaitedIdle;
-      const deadlineRemainingMs = preEvidence.deadlineAt - Date.now();
+      const deadlineRemainingMs = preEvidence.deadlineAt - this.waitClock();
       if (deadlineRemainingMs > this.waitForIdlePollMs) {
         const rewait = await this.waitForIdle({
           sessionName,
@@ -3126,7 +3137,7 @@ export class SessionTransport {
     // against the time left, and one that completes after the deadline is discarded, so a late idle
     // can never lead to input. At expiry the result names the last observation that completed in
     // time; waitedMs is the wait itself.
-    const deadline = Date.now() + input.timeoutMs;
+    const deadline = this.waitClock() + input.timeoutMs;
     let attempts = 0;
     let last: AgentActivity | null = null;
     const labelMs = input.timeoutLabelMs ?? input.timeoutMs;
@@ -3161,19 +3172,19 @@ export class SessionTransport {
         state: "unknown" as const, reason: "preparation_cancelled", evidenceSource: "pane_heuristic" as const,
         sampledAt: instantOf(this.now()), evidence: null,
       },
-      waitedMs: Math.max(0, Math.min(input.timeoutMs, input.timeoutMs - (deadline - Date.now()))),
+      waitedMs: Math.max(0, Math.min(input.timeoutMs, input.timeoutMs - (deadline - this.waitClock()))),
       attempts,
     });
 
     while (true) {
       if (input.signal?.aborted) return cancelled();
-      if (attempts > 0 && Date.now() > deadline) return expire();
+      if (attempts > 0 && this.waitClock() > deadline) return expire();
       attempts++;
-      const activity = await this.observeReadinessWithin(input, deadline - Date.now());
+      const activity = await this.observeReadinessWithin(input, deadline - this.waitClock());
       if (input.signal?.aborted) return cancelled();
-      if (activity === null || Date.now() > deadline) return expire();
+      if (activity === null || this.waitClock() > deadline) return expire();
       last = activity;
-      const waitedMs = input.timeoutMs - (deadline - Date.now());
+      const waitedMs = input.timeoutMs - (deadline - this.waitClock());
 
       if (activity.state === "idle") {
         return { ok: true, activity, waitedMs, attempts };
@@ -3194,7 +3205,7 @@ export class SessionTransport {
         };
       }
 
-      const remainingMs = deadline - Date.now();
+      const remainingMs = deadline - this.waitClock();
       if (remainingMs <= 0) return expire();
       await this.sleep(Math.min(this.waitForIdlePollMs, remainingMs));
     }
@@ -3208,14 +3219,14 @@ export class SessionTransport {
   ): Promise<AgentActivity | null> {
     const observation = this.classifySendReadiness(input);
     observation.catch(() => undefined);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel: (() => void) | undefined;
     try {
       return await Promise.race([
         observation,
-        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, remainingMs)); }),
+        new Promise<null>((resolve) => { cancel = this.scheduleDeadline(Math.max(0, remainingMs), () => resolve(null)); }),
       ]);
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      cancel?.();
     }
   }
 
