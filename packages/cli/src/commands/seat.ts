@@ -990,8 +990,8 @@ identity remains unverified; a version number alone cannot clear it.
         process.exitCode = 1;
         return;
       }
-      const clearedBy = res.data["clearedBy"] as string | undefined;
-      const from = res.data["from"] as string | undefined;
+      const clearedBy = typeof res.data["clearedBy"] === "string" ? res.data["clearedBy"] : "unknown";
+      const from = typeof res.data["from"] === "string" ? res.data["from"] : "unknown";
       console.log(`Cleared ${session}: ${from} -> ready (${clearedBy})`);
     });
 
@@ -1130,9 +1130,9 @@ Examples:
       await runLifecycleVerb("set-effort", seat, body, opts, (data) => {
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         const saved = data["saved"] as { choice: string | null; authored: string | null; effective: string | null; source: string };
-        const name = `${s?.logicalId}@${s?.rigName}`;
-        const level = saved.source === "seat_choice" ? `${saved.effective} (this seat's choice)`
-          : saved.source === "authored" ? `${saved.effective} (authored)` : "no effort flag (runtime default)";
+        const name = formatSeatRef(s);
+        const level = saved.source === "seat_choice" ? `${saved.effective ?? "unknown"} (this seat's choice)`
+          : saved.source === "authored" ? `${saved.effective ?? "unknown"} (authored)` : "no effort flag (runtime default)";
         console.log(data["changed"] === false ? `Effort for ${name} already resolves to ${level}. No change recorded.` : `Effort for ${name}: ${level}.`);
         console.log(String(data["effect"]));
         const running = data["running"] === "yes" ? "running now" : data["running"] === "no" ? "not running now" : `running state unknown (${displayScalar(data["runningDetail"], "probe failed")})`;
@@ -1171,7 +1171,7 @@ Examples:
       await runLifecycleVerb("set-claude-home", seat, body, opts, (data) => {
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         const to = data["to"] as string | null;
-        const name = `${s?.logicalId}@${s?.rigName}`;
+        const name = formatSeatRef(s);
         const home = to === null ? "the daemon's own Claude home" : to;
         console.log(data["changed"] === false ? `Claude home for ${name} is already ${home}. No change recorded.` : `Claude home for ${name}: ${home}.`);
         console.log(String(data["effect"]));
@@ -1258,7 +1258,7 @@ Examples:
       const body = { server, state, reason: opts.reason, operator: opts.operator, ...(opts.spec !== undefined ? { specFile: nodePath.resolve(opts.spec) } : {}) };
       await runLifecycleVerb("set-mcp", seat, body, opts, (data) => {
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
-        const name = `${s?.logicalId}@${s?.rigName}`;
+        const name = formatSeatRef(s);
         console.log(data["changed"] === false
           ? `MCP server ${server} for ${name} is already ${state}. No change recorded.`
           : `MCP server ${server} for ${name}: ${state}${typeof data["declaredIn"] === "string" && data["declaredIn"] ? ` (declared in ${data["declaredIn"]})` : ""}.`);
@@ -1307,7 +1307,7 @@ Examples:
       await runLifecycleVerb("apply-spec", seat, body, opts, (data) => {
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         const surgeOf = typeof data["surgeOf"] === "string" ? `, surge seat of ${data["surgeOf"]}` : "";
-        console.log(`${data["dryRun"] === true ? "Dry run for" : data["written"] === true ? "Applied to" : "Checked"} ${s?.logicalId}@${s?.rigName} (spec ${String(data["declaredIn"])}, ${String(data["specSource"])}${surgeOf}):`);
+        console.log(`${data["dryRun"] === true ? "Dry run for" : data["written"] === true ? "Applied to" : "Checked"} ${formatSeatRef(s)} (spec ${String(data["declaredIn"])}, ${String(data["specSource"])}${surgeOf}):`);
         if (typeof data["hostOverlay"] === "string") console.log(`  host overlay: ${data["hostOverlay"]}`);
         for (const f of (data["fields"] as { field: string; retained: string[]; spec: string[]; changed: boolean }[] | undefined) ?? []) {
           const flag = f.field === "pi.link_operator_models" || f.field === "remote_control" || f.field === "ask_in_modal" || f.field === "code_mode";
@@ -1373,10 +1373,10 @@ resume/successor launch reads it at call time. Examples:
       await runLifecycleVerb("set-model", seat, { model: opts.model, reason: opts.reason, operator: opts.operator }, opts, (data) => {
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         if (data["changed"] === false) {
-          console.log(`Model for ${s?.logicalId}@${s?.rigName} already ${String(data["to"])} — no change recorded.`);
+          console.log(`Model for ${formatSeatRef(s)} already ${String(data["to"])} — no change recorded.`);
           return;
         }
-        console.log(`Model for ${s?.logicalId}@${s?.rigName}: ${displayScalar(data["from"], "none")} -> ${String(data["to"])} (audited).`);
+        console.log(`Model for ${formatSeatRef(s)}: ${displayScalar(data["from"], "none")} -> ${String(data["to"])} (audited).`);
         console.log("The next managed resume/successor launch composes the new model.");
       });
     });
@@ -1476,7 +1476,7 @@ Examples:
         }
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         const superseded = data["supersededSessionIds"] as string[] | undefined;
-        console.log(`Fresh occupant ready: ${s?.logicalId}@${s?.rigName} (${String(data["sessionName"])}).`);
+        console.log(`Fresh occupant ready: ${formatSeatRef(s)} (${String(data["sessionName"])}).`);
         console.log(`Generation: ${String(data["generation"])}; model: ${displayScalar(data["model"], "none")}.`);
         console.log(`Startup policy: ${String(data["startupPolicyHash"])}; superseded sessions: ${String(superseded?.length ?? 0)}.`);
         const source = data["startupSource"] as StartupSourceReport | undefined;
@@ -1629,9 +1629,9 @@ rig stopped. Examples:
           ? data["olderSessionsEnded"] as { sessionName?: string; killed?: boolean; staleCleanup?: boolean }[] : [];
         const latestStopped = data["latestSessionStopped"] !== false;
         if (latestStopped) {
-          console.log(`Stopped ${String(data["sessionName"])} (seat ${s?.logicalId}@${s?.rigName}).`);
+          console.log(`Stopped ${String(data["sessionName"])} (seat ${formatSeatRef(s)}).`);
         } else {
-          console.log(`Seat ${s?.logicalId}@${s?.rigName}: its latest session ${String(data["sessionName"])} was already gone from tmux, so nothing was stopped there.`);
+          console.log(`Seat ${formatSeatRef(s)}: its latest session ${String(data["sessionName"])} was already gone from tmux, so nothing was stopped there.`);
         }
         for (const row of older) {
           const name = String(row.sessionName);
@@ -1668,7 +1668,7 @@ tokens), and the occupant-tenure ledger are untouched. A live seat is refused
       await runLifecycleVerb("clean", seat, { reason: opts.reason, operator: opts.operator }, opts, (data) => {
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         const actions = data["actions"] as { sessionsExited?: string[]; bindingCleared?: boolean } | undefined;
-        console.log(`Cleaned seat ${s?.logicalId}@${s?.rigName}.`);
+        console.log(`Cleaned seat ${formatSeatRef(s)}.`);
         console.log(`Sessions marked exited: ${actions?.sessionsExited?.length ? actions.sessionsExited.join(", ") : "none (already terminal)"}; binding cleared: ${actions?.bindingCleared ? "yes" : "no"}.`);
         console.log("Owner state preserved (node, session history, tenure ledger). The seat is launchable again.");
       });
@@ -1911,6 +1911,10 @@ runs work of its own; --despite lease / --despite children hands over anyway. A 
     .action((seat: string, opts: HandoverActionOpts) => runSeatHandover(seat, opts, getDeps()));
 }
 
+function formatSeatRef(seat: { logicalId?: string; rigName?: string } | undefined): string {
+  return `${seat?.logicalId ?? "unknown"}@${seat?.rigName ?? "unknown"}`;
+}
+
 function printEffortReport(data: Record<string, unknown>): void {
   const seat = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
   const requested = data["requested"] as { value: string | null; at: string; reason: string } | null;
@@ -1918,18 +1922,19 @@ function printEffortReport(data: Record<string, unknown>): void {
   const emitted = data["emitted"] as { state: string; value?: string | null; pid?: number; detail?: string };
   const observed = data["observed"] as { state: string; value?: string; at?: string; source?: string; outcome?: string; detail?: string };
   const precedence = data["precedence"] as { decided: boolean; detail: string };
-  console.log(`Effort for ${seat?.logicalId}@${seat?.rigName} (${String(data["runtime"])}):`);
+  const launchPid = emitted.pid !== undefined ? ` (process ${String(emitted.pid)})` : "";
+  console.log(`Effort for ${formatSeatRef(seat)} (${String(data["runtime"])}):`);
   console.log(`  Requested: ${requested ? `${requested.value ?? "cleared"} at ${requested.at} ("${requested.reason}")` : "never set with rig seat set-effort"}`);
   console.log(`  Saved:     ${saved.effective ? `${saved.effective} (${saved.source === "seat_choice" ? "this seat's choice" : "authored"})` : "no effort flag (runtime default)"}`);
-  console.log(`  Launch:    ${emitted.state === "observed" ? `${emitted.value ?? "no effort flag"} (process ${emitted.pid})` : `unknown: ${emitted.detail}`}`);
-  console.log(`  Native:    ${observed.state === "observed" ? `${observed.value} sent with the latest turn, ${observed.outcome} (${observed.source}, ${observed.at})` : `NOT VERIFIED: ${observed.detail}`}`);
+  console.log(`  Launch:    ${emitted.state === "observed" ? `${emitted.value ?? "no effort flag"}${launchPid}` : `unknown: ${emitted.detail ?? "no detail"}`}`);
+  console.log(`  Native:    ${observed.state === "observed" ? `${observed.value ?? "unknown"} sent with the latest turn, ${observed.outcome ?? "unknown"} (${observed.source ?? "unknown"}, ${observed.at ?? "unknown"})` : `NOT VERIFIED: ${observed.detail ?? "no detail"}`}`);
   console.log(String(data["summary"]));
   if (!precedence.decided) console.log(`Note: ${precedence.detail}`);
 }
 
 function printRestartReport(data: Record<string, unknown>): void {
   const seat = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
-  console.log(`${displayScalar(data["outcome"], "preview")}: ${seat?.logicalId}@${seat?.rigName} (${String(data["sessionName"])}, pane ${String(data["pane"])}, ${String(data["paneShape"])}).`);
+  console.log(`${displayScalar(data["outcome"], "preview")}: ${formatSeatRef(seat)} (${String(data["sessionName"])}, pane ${String(data["pane"])}, ${String(data["paneShape"])}).`);
   console.log(String(data["message"]));
   console.log(`Conversation: ${String(data["conversationId"])} (proved by ${String(data["conversationProof"])}).`);
   const activity = data["activity"] as { state: string; detail: string };

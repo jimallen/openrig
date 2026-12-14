@@ -74,9 +74,10 @@ function piCostLine(seat: CostPayload["seats"][number]): string {
     e.inherited?.count ? `${String(e.inherited.count)} inherited from the fork, not counted${e.inherited.costUsd !== null ? ` (${formatUsd(e.inherited.costUsd)})` : ""}` : "",
     e.unknownOrigin?.count ? `${String(e.unknownOrigin.count)} of unknown origin, not counted${e.unknownOrigin.costUsd !== null ? ` (${formatUsd(e.unknownOrigin.costUsd)})` : ""}` : "",
   ].filter(Boolean).join("; ");
+  const piReason = typeof seat["reason"] === "string" ? seat["reason"] : "unknown";
   const head = seat.status === "reported"
-    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${String(e.own ?? 0)} own entries) for Pi session ${w.piSessionId}${w.since ? ` since ${w.since}` : ""}${w.asOf ? `, last ${w.asOf}` : ""}`
-    : `cost: not reported (${seat["reason"] as string | undefined}) for Pi session ${w.piSessionId}`;
+    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${String(e.own ?? 0)} own entries) for Pi session ${w.piSessionId ?? "unknown"}${w.since ? ` since ${w.since}` : ""}${w.asOf ? `, last ${w.asOf}` : ""}`
+    : `cost: not reported (${piReason}) for Pi session ${w.piSessionId ?? "unknown"}`;
   const charge = providerChargeText(seat["providerCharge"]);
   return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}${charge ? `; ${charge}` : ""}  tokens in ${String(t.input ?? "?")} / out ${String(t.output ?? "?")}`;
 }
@@ -88,7 +89,8 @@ function providerChargeText(raw: unknown): string {
     requests?: { covered?: number; charged?: number; pending?: number; unavailable?: { count: number; reasons: Record<string, number> };
       notCovered?: { count: number } }; accountContext?: { credentialSources?: string[]; workspaceIds?: string[] } };
   const q = c.requests ?? {};
-  const top = (reasons: Record<string, number> | undefined) => Object.entries(reasons ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const top = (reasons: Record<string, number> | undefined): string =>
+    Object.entries(reasons ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "unknown";
   const notCovered = q.notCovered?.count ? `, ${String(q.notCovered.count)} not covered` : "";
   switch (c.status) {
     case "reported":
@@ -96,9 +98,11 @@ function providerChargeText(raw: unknown): string {
       const beside = c.estimateForChargedUsd !== null && c.estimateForChargedUsd !== undefined ? `, Pi estimate for them ${formatUsd(c.estimateForChargedUsd)}` : "";
       const rest = [q.pending ? `${String(q.pending)} pending` : "", q.unavailable?.count ? `${String(q.unavailable.count)} unavailable (${top(q.unavailable.reasons)})` : ""].filter(Boolean).join(", ");
       const who = c.accountContext?.credentialSources?.length ? ` via ${c.accountContext.credentialSources.join(", ")}` : "";
-      return `OpenRouter charge ${formatUsd(Number(c.costUsd))} USD for ${q.charged} of ${q.covered} requests${who}${beside}${rest ? `; ${rest}` : ""}${notCovered} (provider-reported, not added to the estimate)`;
+      const charged = q.charged !== undefined ? String(q.charged) : "?";
+      const covered = q.covered !== undefined ? String(q.covered) : "?";
+      return `OpenRouter charge ${formatUsd(Number(c.costUsd))} USD for ${charged} of ${covered} requests${who}${beside}${rest ? `; ${rest}` : ""}${notCovered} (provider-reported, not added to the estimate)`;
     }
-    case "pending": return `OpenRouter charge pending for ${q.pending} request${q.pending === 1 ? "" : "s"}${notCovered}`;
+    case "pending": return `OpenRouter charge pending for ${q.pending !== undefined ? String(q.pending) : "?"} request${q.pending === 1 ? "" : "s"}${notCovered}`;
     case "unavailable": return `OpenRouter charge unavailable (${top(q.unavailable?.reasons)})${notCovered}`;
     case "none": return q.covered ? `OpenRouter charge not looked up (usage.pi_openrouter_charge off, or not run yet)${notCovered}` : (q.notCovered?.count ? `OpenRouter charge: ${String(q.notCovered.count)} request${q.notCovered.count === 1 ? "" : "s"} not covered` : "");
     default: return "";
@@ -113,10 +117,10 @@ export function costLine(seat: CostPayload["seats"][number]): string {
     const stale = seat["stale"] ? `, STALE (${String(ageSeconds)}s old; kept as history)` : "";
     const resetCount = Number(seat["resets"]);
     const resets = resetCount > 0 ? `, ${String(resetCount)} reset${resetCount === 1 ? "" : "s"}` : "";
-    return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId} since ${w.since}, as of ${w.asOf}${resets}${stale}  ${tok(seat["tokens"])}`;
+    return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId ?? "unknown"} since ${w.since ?? "unknown"}, as of ${w.asOf ?? "unknown"}${resets}${stale}  ${tok(seat["tokens"])}`;
   }
-  const reason = seat["reason"] as string | undefined;
-  const note = seat["note"] as string | undefined;
+  const reason = typeof seat["reason"] === "string" ? seat["reason"] : "unknown";
+  const note = typeof seat["note"] === "string" ? seat["note"] : "unknown";
   if (seat.status === "absent") return `${seat.seatSession}  cost: not reported (${reason})  ${tok(seat["tokens"])}`;
   if (seat.status === "no-cost-method") return `${seat.seatSession}  ${tok(seat["tokens"])}  cost: ${note}`;
   return `${seat.seatSession}  cost: unknown (${reason})`;
@@ -290,9 +294,9 @@ outcomes recorded while it was on stay visible.
       }
       for (const r of rows) {
         const lane = r.lane === "provider_window"
-          ? `${r.window} ${String(r.windowUsedPercent ?? "?")}%`
+          ? `${r.window ?? "unknown"} ${String(r.windowUsedPercent ?? "?")}%`
           : `tokens ${String(r.totalInputTokens ?? "?")}/${String(r.totalOutputTokens ?? "?")} used ${String(r.usedPercentage ?? "?")}%`;
-        console.log(`${r.capturedAt}  ${r.seatSession}  [${r.lane}] ${lane}`);
+        console.log(`${r.capturedAt ?? "unknown"}  ${r.seatSession ?? "unknown"}  [${r.lane ?? "unknown"}] ${lane}`);
       }
     });
 
