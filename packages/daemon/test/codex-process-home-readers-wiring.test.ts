@@ -6,7 +6,7 @@
 // that stands for the pane, with its own HOME and CODEX_HOME. Only tmux is stubbed: every pane answers with the parent's pid. The harness
 // is codex-record-identity-wiring.test.ts's. Not proven: a real Codex writing those records.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -46,17 +46,18 @@ let pane: ChildProcess;
 let codexChild: number | undefined;
 const savedEnv: Map<string, string | undefined> = new Map();
 
-/** Waits until the pane's child, the process named codex, shows in the process table. */
+/** Waits until the pane's child, the process named codex, shows in the process table (cross-platform: macOS + Linux). */
 async function codexChildOf(parent: number): Promise<number> {
   const bound = waitBound(100 * 50);
   for (let i = 0; i < bound.attempts(100); i++) {
-    for (const entry of fs.readdirSync("/proc")) {
-      if (!/^\d+$/.test(entry)) continue;
-      try {
-        const stat = fs.readFileSync(`/proc/${entry}/stat`, "utf8");
-        const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-        if (Number(fields[1]) === parent && stat.includes("(codex)")) return Number(entry);
-      } catch { /* the process ended between the listing and the read */ }
+    const out = execFileSync("ps", ["-Ao", "pid=,ppid=,command="], { encoding: "utf8", timeout: 5_000, killSignal: "SIGKILL" });
+    for (const raw of out.split("\n")) {
+      const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(raw);
+      if (!match) continue;
+      const childPid = Number(match[1]);
+      const ppid = Number(match[2]);
+      const argv0 = match[3]!.trim().split(/\s+/)[0] ?? "";
+      if (ppid === parent && path.basename(argv0) === "codex") return childPid;
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -68,9 +69,11 @@ async function codexChildOf(parent: number): Promise<number> {
 function killCodexChild(parent: number | undefined, child: number | undefined): void {
   if (parent === undefined || child === undefined) return;
   try {
-    const stat = fs.readFileSync(`/proc/${String(child)}/stat`, "utf8");
-    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    if (Number(fields[1]) === parent && stat.includes("(codex)")) process.kill(child, "SIGKILL");
+    const out = execFileSync("ps", ["-o", "ppid=,command=", "-p", String(child)], { encoding: "utf8", timeout: 5_000, killSignal: "SIGKILL" }).trim();
+    const match = /^(\d+)\s+(.+)$/.exec(out);
+    if (!match) return;
+    const argv0 = match[2]!.trim().split(/\s+/)[0] ?? "";
+    if (Number(match[1]) === parent && path.basename(argv0) === "codex") process.kill(child, "SIGKILL");
   } catch { /* already gone */ }
 }
 
@@ -94,12 +97,11 @@ beforeAll(async () => {
   process.env["OPENRIG_NO_KERNEL"] = "1";
   process.env["CODEX_HOME"] = sharedHome;
 
-  // The pane: a shell that runs a program named codex and does not exec it (the trailing command keeps the shell as the parent).
+  // The pane: a shell that runs a non-SIP program named codex and does not exec it (the trailing command keeps the shell as the parent).
   const bin = path.join(scratch, "bin");
   fs.mkdirSync(bin);
-  fs.copyFileSync("/bin/sleep", path.join(bin, "codex"));
-  fs.chmodSync(path.join(bin, "codex"), 0o755);
-  pane = spawn("/bin/sh", ["-c", `"${path.join(bin, "codex")}" 600; true`], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: operatorHome, CODEX_HOME: codexHome } });
+  fs.symlinkSync(process.execPath, path.join(bin, "codex"));
+  pane = spawn("/bin/sh", ["-c", `"${path.join(bin, "codex")}" -e "setTimeout(() => {}, 600000)"; true`], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: operatorHome, CODEX_HOME: codexHome } });
   const panePid = pane.pid;
   if (panePid === undefined) throw new Error("the pane did not start");
   const codexPid = await codexChildOf(panePid);
