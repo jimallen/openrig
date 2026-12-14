@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import { wrapSendBody, renderToLine, type EnvelopeScope } from "../src/commands/send.js";
 import { must } from "./helpers/must.js";
 
-it("requires both rig and seat count for a broadcast scope", () => {
-  const rejectsMissingRig: { kind: "rig-broadcast"; seats: number } extends EnvelopeScope ? false : true = true;
-  const rejectsMissingSeats: { kind: "rig-broadcast"; rig: string } extends EnvelopeScope ? false : true = true;
-  expect([rejectsMissingRig, rejectsMissingSeats]).toEqual([true, true]);
+it("accepts broadcast wire scopes with missing rig or seat count", () => {
+  const acceptsMissingRig: { kind: "rig-broadcast"; seats: number } extends EnvelopeScope ? true : false = true;
+  const acceptsMissingSeats: { kind: "rig-broadcast"; rig: string } extends EnvelopeScope ? true : false = true;
+  expect([acceptsMissingRig, acceptsMissingSeats]).toEqual([true, true]);
+  expect(renderToLine("a@r", { kind: "rig-broadcast", seats: 2 })).toBe("To: broadcast to unknown (2 seats)");
+  expect(renderToLine("a@r", { kind: "rig-broadcast", rig: "r" })).toBe("To: broadcast to r (? seats)");
 });
 
 it("renders each valid scope's To line byte-for-byte", () => {

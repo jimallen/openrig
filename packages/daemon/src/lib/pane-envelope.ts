@@ -8,7 +8,7 @@
 //
 // PARITY CONTRACT with CLI:
 // `packages/cli/src/commands/send.ts :: wrapSendBody` must produce
-// BYTE-IDENTICAL output for the same inputs. The two implementations
+// BYTE-IDENTICAL output for domain-valid scopes. The two implementations
 // live in separate packages because cli + daemon don't cross-import
 // today; the contract is enforced via:
 //   1. Identical function body (visual diff)
@@ -22,7 +22,7 @@
 const SENDER_FALLBACK = "<unknown sender>";
 
 /** Send/broadcast header envelope metadata (ruling 03c35295). The ENVELOPE carries the machine truth;
- *  the rendered header is a PROJECTION of it. Both twins (this + cli wrapSendBody) share this shape. */
+ *  the rendered header is a PROJECTION of it. Valid scopes render like the CLI wire scope. */
 export type EnvelopeScope =
   | { kind: "rig-broadcast"; rig: string; seats: number; recipients?: string[] }
   | { kind: "dm" | "multi" | "topology"; recipients?: string[]; rig?: string; seats?: number };
