@@ -250,7 +250,15 @@ describe("the far daemon's accept", () => {
 
   it("refuses a sender that is not of the origin host, so a key can't be spent in another host's name", async () => {
     expect((await postBound(far, originBody({ origin: { host: NEAR, sender: "lead@near@elsewhere" } }))).status).toBe(400);
+    expect(rowCount(far.db)).toBe(0);
     expect((await postBound(far, originBody({ origin: { host: NEAR, sender: "unknown" } }))).status).toBe(200);
+  });
+
+  it("refuses a lifecycle class at the remote entry without recording a row", async () => {
+    const response = await postBound(far, originBody({ class: "command" }));
+    expect(response.status).toBe(400);
+    expect((await response.json() as { code: string }).code).toBe("invalid_accept");
+    expect(rowCount(far.db)).toBe(0);
   });
 
   it("refuses a body the pump could never carry, with no row", async () => {
