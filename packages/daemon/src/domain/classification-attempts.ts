@@ -144,7 +144,7 @@ export class ClassificationAttemptLedger {
    * errors that are not yet due. An in-flight attempt older than the in-flight
    * timeout, or owned by a replaced lease, counts as an abandoned crash.
    */
-  begin(input: AttemptIdentityInput & { leaseId: string; classifierSession: string }): ClassificationAttempt {
+  begin(input: AttemptIdentityInput & { leaseId: string; classifierSession: string; expectedOccupant?: string }): ClassificationAttempt {
     const identity = requireIdentity(input);
     requireStringFields(input, ["leaseId", "classifierSession"]);
     const resolved = { ...input, ...identity };
@@ -162,9 +162,9 @@ export class ClassificationAttemptLedger {
    * The begin policy, pure over the facts the store read inside its write transaction. A refusal is returned as a value (the store writes nothing for
    * it); the ledger throws it. Fresh ids are minted here so a retried decision is not needed and the decision stays deterministic over its inputs.
    */
-  private decideBegin(input: AttemptIdentity & { leaseId: string; classifierSession: string }, facts: BeginFacts): BeginDecision {
+  private decideBegin(input: AttemptIdentity & { leaseId: string; classifierSession: string; expectedOccupant?: string }, facts: BeginFacts): BeginDecision {
     try {
-      this.leaseManager.requireHolder(facts.activeLease, input.classifierSession, input.leaseId);
+      this.leaseManager.requireHolder(facts.activeLease, input.classifierSession, input.leaseId, input.expectedOccupant);
     } catch (error) {
       return { kind: "refuse", error: error instanceof Error ? error : new Error(String(error)) };
     }
@@ -279,9 +279,15 @@ export class ClassificationAttemptLedger {
     classifierVersion: string;
     taxonomyVersion: string;
     evidenceEpoch: string;
+    classifierSession?: string | undefined;
+    expectedOccupant?: string | undefined;
     limit?: number | undefined;
     afterSortKey?: string | undefined;
   }): EligiblePage {
+    if (opts.expectedOccupant !== undefined) {
+      requireStringFields(opts, ["classifierSession"]);
+      this.leaseManager.requireOccupant(opts.classifierSession ?? "", opts.expectedOccupant);
+    }
     const identity = requireIdentity({ streamItemId: "-", ...opts });
     const limit = Math.max(1, Math.min(opts.limit ?? MAX_ELIGIBLE_PAGE, MAX_ELIGIBLE_PAGE));
     const now = this.now();
@@ -319,7 +325,7 @@ export class ClassificationAttemptLedger {
 
   private decideFinish(input: FinishInput, facts: FinishFacts, choose: (attempt: ClassificationAttempt) => FinishDecision): FinishDecision {
     try {
-      this.leaseManager.requireHolder(facts.activeLease, input.classifierSession, input.leaseId);
+      this.leaseManager.requireHolder(facts.activeLease, input.classifierSession, input.leaseId, input.expectedOccupant);
     } catch (error) {
       return { kind: "refuse", error: error instanceof Error ? error : new Error(String(error)) };
     }
@@ -357,6 +363,7 @@ export interface FinishInput {
   executionId: string;
   leaseId: string;
   classifierSession: string;
+  expectedOccupant?: string;
   reason: string;
 }
 

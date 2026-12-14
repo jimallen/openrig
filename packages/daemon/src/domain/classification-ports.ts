@@ -2,7 +2,8 @@ import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 import type { EvidenceEpoch, Instant } from "./time-values.js";
 import type { ClassifierLease } from "./classifier-lease-manager.js";
 import type { AttemptIdentity, ClassificationAttempt, EligiblePage } from "./classification-attempts.js";
-import type { ClassifierOccupant } from "./classification-sources.js";
+import type { NodeId } from "./node-id.js";
+import type { RigId } from "./rig-id.js";
 import type { ProjectClassification, ProjectListOptions } from "./project-classifier.js";
 
 // workspaces-pocg.9 U5: what the classification domain asks of its storage, in the domain's words. No driver import. The SQLite side is
@@ -151,6 +152,8 @@ export interface ProjectClassifications {
  * Who occupies a session as a classifier. These two reads cross into the topology tables (nodes, bindings, sessions, occupant tenures); until the
  * topology units give the OccupantLookup anchor port (U12b), this narrow question port names what the classifier needs.
  */
+export interface ClassifierOccupant { nodeId: NodeId; rigId: RigId; session: string; generation: string }
+
 export interface ClassifierOccupants {
   /** The running occupants of the tmux session (at most two rows: more than one is ambiguous). */
   candidatesFor(session: string): ClassifierOccupant[];

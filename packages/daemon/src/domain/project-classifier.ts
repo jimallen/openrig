@@ -53,6 +53,7 @@ export interface ProjectClassifyInput {
   identityProvenance?: IdentityProvenance;
   streamItemId: string;
   classifierSession: string;
+  expectedOccupant?: string;
   /** Required (S02 P1): the lease this result was computed under. */
   leaseId: string;
   /**
@@ -151,7 +152,7 @@ export class ProjectClassifier {
   private decideRecord(input: ProjectClassifyInput, projectId: string, tsProjected: string, facts: RecordFacts): RecordDecision {
     // Lease: active, same session, same lease id, not expired.
     try {
-      this.leaseManager.requireHolder(facts.activeLease, input.classifierSession, input.leaseId);
+      this.leaseManager.requireHolder(facts.activeLease, input.classifierSession, input.leaseId, input.expectedOccupant);
     } catch (error) {
       return { kind: "refuse", error: error instanceof Error ? error : new Error(String(error)) };
     }

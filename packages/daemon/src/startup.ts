@@ -704,7 +704,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // the leaseManager dep slot and project-classifier can share one instance.
   // isAlive is post-attached after whoami-service is constructed.
   const classifierLeasesStore = new SqliteClassifierLeases(db, eventBus);
-  const classifierLeaseManagerInstance = new ClassifierLeaseManager(classifierLeasesStore, eventBus);
+  const classifierOccupantsInstance = new SqliteClassifierOccupants(db);
+  const classifierLeaseManagerInstance = new ClassifierLeaseManager(classifierLeasesStore, eventBus, { occupants: classifierOccupantsInstance });
   const classificationAttemptsStore = new SqliteClassificationAttempts(db, classifierLeasesStore);
   // PL-004 Phase B — view-projector. Constructed early so both the
   // viewProjector dep slot and the view-event-bridge can share one instance.
@@ -2440,7 +2441,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     classifierLeaseManager: classifierLeaseManagerInstance,
     projectClassifier: new ProjectClassifier(new SqliteProjectClassifications(db, eventBus, classifierLeasesStore, classificationAttemptsStore), eventBus, classifierLeaseManagerInstance),
     classificationAttemptLedger: new ClassificationAttemptLedger(classificationAttemptsStore, classifierLeaseManagerInstance),
-    classifierOccupants: new SqliteClassifierOccupants(db),
+    classifierOccupants: classifierOccupantsInstance,
     viewProjector: viewProjectorInstance,
     watchdogJobsRepo: watchdogJobsRepoInstance,
     watchdogSeatTranscripts: new SqliteSeatReader(db, sessionRecords),

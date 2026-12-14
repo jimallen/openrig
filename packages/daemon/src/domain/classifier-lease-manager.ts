@@ -5,7 +5,8 @@ import type { EventBus } from "./event-bus.js";
 export type EventNotifier = Pick<EventBus, "notifySubscribers">;
 import type { RigEvent } from "./rig-event-types.js";
 import { instantOf, timeTextOf, type StoredTime } from "./time-values.js";
-import type { ClassifierLeases, NewClassifierLease } from "./classification-ports.js";
+import type { ClassifierLeases, ClassifierOccupants, NewClassifierLease } from "./classification-ports.js";
+import { requireCurrentClassifierOccupant } from "./classifier-occupant.js";
 
 /**
  * Classifier lease manager (PL-004 Phase B).
@@ -73,6 +74,7 @@ const DEFAULT_LEASE_TTL_MS = 15 * 60 * 1000;
 
 export interface ClassifierLeaseManagerOptions {
   ttlMs?: number;
+  occupants?: ClassifierOccupants;
   /** For tests: inject a deterministic clock. Defaults to `() => new Date()`. */
   now?: () => Date;
   /**
@@ -91,6 +93,7 @@ export class ClassifierLeaseManager {
   private readonly eventBus: EventNotifier;
   private readonly ttlMs: number;
   private readonly now: () => Date;
+  private readonly occupants: ClassifierOccupants | undefined;
   private isAlive: (classifierSession: string) => boolean;
 
   constructor(
@@ -102,6 +105,7 @@ export class ClassifierLeaseManager {
     this.eventBus = eventBus;
     this.ttlMs = opts?.ttlMs ?? DEFAULT_LEASE_TTL_MS;
     this.now = opts?.now ?? (() => new Date());
+    this.occupants = opts?.occupants;
     this.isAlive = opts?.isAlive ?? (() => true);
   }
 
@@ -126,7 +130,8 @@ export class ClassifierLeaseManager {
    * its TTL, acquire expires it and issues a NEW lease id, so a result bound to
    * the old lease id can no longer be written (S02 P1).
    */
-  acquire(classifierSession: string): ClassifierLease {
+  acquire(classifierSession: string, expectedOccupant?: string): ClassifierLease {
+    this.requireOccupant(classifierSession, expectedOccupant);
     const active = this.getActiveLease();
     if (active) {
       if (active.classifierSession === classifierSession) {
@@ -183,7 +188,8 @@ export class ClassifierLeaseManager {
    * Heartbeat from the lease holder. Updates `last_heartbeat` and extends
    * `expires_at` by the TTL (sliding-window TTL semantics).
    */
-  heartbeat(leaseId: string, classifierSession: string): ClassifierLease {
+  heartbeat(leaseId: string, classifierSession: string, expectedOccupant?: string): ClassifierLease {
+    this.requireOccupant(classifierSession, expectedOccupant);
     const lease = this.getById(leaseId);
     if (!lease) {
       throw new ClassifierLeaseError("lease_not_found", `lease ${leaseId} not found`);
@@ -273,7 +279,8 @@ export class ClassifierLeaseManager {
    * + reclaim_reason, and emits classifier.reclaimed. The next acquire
    * (by ANY session) can then succeed.
    */
-  reclaim(byClassifierSession: string, opts?: { ifDead?: boolean | undefined; reason?: string | undefined }): ClassifierLease {
+  reclaim(byClassifierSession: string, opts?: { ifDead?: boolean | undefined; reason?: string | undefined }, expectedOccupant?: string): ClassifierLease {
+    this.requireOccupant(byClassifierSession, expectedOccupant);
     const active = this.getActiveLease();
     if (!active) {
       throw new ClassifierLeaseError(
@@ -313,16 +320,22 @@ export class ClassifierLeaseManager {
    * the same session holds the new lease. Safe to call inside a write
    * transaction (reads only).
    */
-  requireActiveHolder(classifierSession: string, leaseId?: string): ClassifierLease {
-    return this.requireHolder(this.getActiveLease(), classifierSession, leaseId);
+  requireActiveHolder(classifierSession: string, leaseId?: string, expectedOccupant?: string): ClassifierLease {
+    return this.requireHolder(this.getActiveLease(), classifierSession, leaseId, expectedOccupant);
   }
 
   /**
    * The same rule over a lease the caller already read: the attempt ledger and the classifier read the active lease INSIDE their own write
    * transaction (the decider ports) and judge it here, against this manager's clock, so the check and the write cannot be separated.
    */
-  requireHolder(active: ClassifierLease | null, classifierSession: string, leaseId?: string): ClassifierLease {
+  requireHolder(active: ClassifierLease | null, classifierSession: string, leaseId?: string, expectedOccupant?: string): ClassifierLease {
+    this.requireOccupant(classifierSession, expectedOccupant);
     return requireActiveHolderOf(active, classifierSession, leaseId, this.now().toISOString());
+  }
+
+  /** Shared occupant fence for direct domain callers and HTTP admission. */
+  requireOccupant(classifierSession: string, expectedOccupant?: string): void {
+    requireCurrentClassifierOccupant(this.occupants, classifierSession, expectedOccupant);
   }
 
   getActiveLease(): ClassifierLease | null {

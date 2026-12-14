@@ -5,21 +5,15 @@ import { workSource, insideProject, type ProjectRead, type ProjectReader } from 
 import type { FileReader } from "./files/ports.js";
 import { isMissionDotId, isSliceDotId } from "./scope/ports.js";
 import type { StreamStore } from "./stream-store.js";
-import type { RigId } from "./rig-id.js";
-import type { NodeId } from "./node-id.js";
-import type { ClassifierOccupants } from "./classification-ports.js";
+import type { ClassifierOccupant, ClassifierOccupants } from "./classification-ports.js";
+import { classifierOccupant } from "./classifier-occupant.js";
+
+export { classifierOccupant } from "./classifier-occupant.js";
+export type { ClassifierOccupant } from "./classification-ports.js";
 
 export type BoundedTextReader = (file: string, limit: number) => string;
 
 export const sourceHash = (value: string) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
-export interface ClassifierOccupant { nodeId: NodeId; rigId: RigId; session: string; generation: string }
-
-// Same real running-session/tenure sources as startup liveness. No daemon pseudo-session.
-export function classifierOccupant(occupants: ClassifierOccupants, session: string): ClassifierOccupant | null {
-  const rows = occupants.candidatesFor(session);
-  return rows.length === 1 && rows[0]!.generation ? rows[0]! : null;
-}
-
 /** What a classifier reads: the project's files, its scopes, the occupant roster and the recent stream. */
 export interface ClassificationSourceSet {
   project: { id: string; root: string; missionsRoot: string; files: { source: string; hash: string }[] };

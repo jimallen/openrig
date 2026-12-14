@@ -30,6 +30,10 @@ import {
 } from "../src/domain/classification-attempts.js";
 import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { nodeId } from "../src/domain/node-id.js";
+import { rigId } from "../src/domain/rig-id.js";
+import { ClassifierOccupantChanged } from "../src/domain/classifier-occupant.js";
+import type { ClassifierOccupants } from "../src/domain/classification-ports.js";
 
 /**
  * 0.6.0 S02 P1 — classification persistence and lease correctness.
@@ -45,7 +49,7 @@ function code(fn: () => unknown): string {
   try {
     fn();
   } catch (err) {
-    if (err instanceof ClassifierLeaseError || err instanceof ProjectClassifierError || err instanceof ClassificationAttemptError) {
+    if (err instanceof ClassifierLeaseError || err instanceof ProjectClassifierError || err instanceof ClassificationAttemptError || err instanceof ClassifierOccupantChanged) {
       return err.code;
     }
     throw err;
@@ -85,6 +89,37 @@ describe("S02 P1 classification persistence and lease correctness", () => {
   });
 
   afterEach(() => db.close());
+
+  it("a replaced occupant cannot finish an attempt under its old generation", () => {
+    seed(1);
+    let generation = "g1";
+    const occupants = {
+      candidatesFor: (session: string) => [{ nodeId: nodeId("node-1"), rigId: rigId("rig-1"), session, generation }],
+      rosterSessions: () => ["occ@rig"],
+    };
+    const fencedLeases = new ClassifierLeaseManager(leasesOn(db, bus), bus,
+      Object.assign({ ttlMs: TTL, now }, { occupants }));
+    const fencedLedger = new ClassificationAttemptLedger(attemptsOn(db, bus), fencedLeases, { now });
+    const leaseId = fencedLeases.acquire("occ@rig").leaseId;
+    const attempt = fencedLedger.begin({ streamItemId: "item-000", ...V, leaseId, classifierSession: "occ@rig" });
+    generation = "g2";
+    const finish = Object.assign({ attemptId: attempt.attemptId, executionId: attempt.executionId, leaseId,
+      classifierSession: "occ@rig", reason: "below threshold" }, { expectedOccupant: "g1" });
+    expect(code(() => fencedLedger.abstain(finish))).toBe("occupant_changed");
+    expect(code(() => fencedLedger.fail(finish))).toBe("occupant_changed");
+    expect(code(() => fencedLedger.begin({ streamItemId: "item-000", ...V, leaseId,
+      classifierSession: "occ@rig", expectedOccupant: "g1" }))).toBe("occupant_changed");
+    expect(code(() => fencedLedger.eligible({ ...V, classifierSession: "occ@rig", expectedOccupant: "g1" }))).toBe("occupant_changed");
+    expect(code(() => fencedLeases.requireActiveHolder("occ@rig", leaseId, "g1"))).toBe("occupant_changed");
+    expect(code(() => fencedLeases.heartbeat(leaseId, "occ@rig", "g1"))).toBe("occupant_changed");
+    expect(code(() => fencedLeases.acquire("occ@rig", "g1"))).toBe("occupant_changed");
+    expect(code(() => fencedLeases.reclaim("occ@rig", {}, "g1"))).toBe("occupant_changed");
+    const fencedClassifier = new ProjectClassifier(classificationsOn(db, bus), bus, fencedLeases, { now });
+    expect(code(() => fencedClassifier.classify({ streamItemId: "item-000", leaseId, classifierSession: "occ@rig",
+      expectedOccupant: "g1" }))).toBe("occupant_changed");
+    expect(fencedLedger.getById(attempt.attemptId)?.status).toBe("in_flight");
+    expect(fencedLedger.abstain({ ...finish, expectedOccupant: "g2" }).status).toBe("abstained");
+  });
 
   describe("lease binding (R2 controls 1-3, now passing the corrected direction)", () => {
     it("same-session acquire after TTL issues a NEW lease id instead of returning the expired one", () => {
@@ -397,21 +432,49 @@ describe("S02 P1 classification persistence and lease correctness", () => {
   });
 
   describe("F2 consumed-shape validation through HTTP (R2 510ef2da finding)", () => {
-    function app(): Hono {
+    function app(occupants?: ClassifierOccupants): Hono {
       const a = new Hono();
       a.use("*", async (c, next) => {
         setContextValue(c, "eventBus", bus);
         setContextValue(c, "projectClassifier", classifier);
         setContextValue(c, "classifierLeaseManager", leases);
         setContextValue(c, "classificationAttemptLedger", ledger);
+        if (occupants) setContextValue(c, "classifierOccupants", occupants);
         // workspaces-06u5: the classifier is named in the body with no seat identity; a trusted peer (in-process here) may name it.
         await next();
       });
       a.route("/api/projects", projectsRoutes());
       return a;
     }
-    const post = (path: string, body: unknown) =>
-      app().request(`/api/projects${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const post = (path: string, body: unknown, occupants?: ClassifierOccupants) =>
+      app(occupants).request(`/api/projects${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+    it("keeps the occupant_changed HTTP refusal when no occupant port is wired", async () => {
+      const response = await post("/lease/acquire?expectedOccupant=g1", { classifierSession: "occ@rig" });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "occupant_changed",
+        message: "Classifier occupant is unavailable or changed; do not reuse its lease." });
+      expect(leases.getActiveLease()).toBeNull();
+    });
+
+    it("refuses an old generation over HTTP and accepts the current generation", async () => {
+      let generation = "g1";
+      const occupants: ClassifierOccupants = {
+        candidatesFor: (session) => [{ nodeId: nodeId("node-1"), rigId: rigId("rig-1"), session, generation }],
+        rosterSessions: () => ["occ@rig"],
+      };
+      leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, now, occupants });
+      const acquired = await post("/lease/acquire?expectedOccupant=g1", { classifierSession: "occ@rig" }, occupants);
+      expect(acquired.status).toBe(201);
+      const { leaseId } = (await acquired.json()) as { leaseId: string };
+      generation = "g2";
+      const stale = await post("/lease/heartbeat?expectedOccupant=g1", { leaseId, classifierSession: "occ@rig" }, occupants);
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toEqual({ error: "occupant_changed",
+        message: "Classifier occupant is unavailable or changed; do not reuse its lease." });
+      const current = await post("/lease/heartbeat?expectedOccupant=g2", { leaseId, classifierSession: "occ@rig" }, occupants);
+      expect(current.status).toBe(200);
+    });
 
     it("rejects number, object and null for string fields with a field-specific 400 and no write", async () => {
       seed(1);

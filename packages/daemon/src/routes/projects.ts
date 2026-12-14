@@ -1,4 +1,5 @@
 import { classifierOccupant, classificationSources } from "../domain/classification-sources.js";
+import { ClassifierOccupantChanged, requireCurrentClassifierOccupant } from "../domain/classifier-occupant.js";
 import { readBoundedSourceFile } from "../adapters/node-classification-source-files.js";
 import { selectedProjectFromContext } from "./project-read-http.js";
 import type { Context, Hono } from "hono";
@@ -60,13 +61,19 @@ export function projectsRoutes(): Hono {
     if (!actor.ok) return actor;
     const expected = c.req.query("expectedOccupant");
     const occupants = c.get("classifierOccupants");
-    if (expected !== undefined && (!occupants || classifierOccupant(occupants, actor.session)?.generation !== expected)) {
-      return { ok: false as const, response: c.json({ error: "occupant_changed", message: "Classifier occupant is unavailable or changed; do not reuse its lease." }, 409) };
+    try {
+      requireCurrentClassifierOccupant(occupants, actor.session, expected);
+    } catch (error) {
+      if (error instanceof ClassifierOccupantChanged) {
+        return { ok: false as const, response: c.json({ error: error.code, message: error.message }, 409) };
+      }
+      throw error;
     }
     return actor;
   }
 
   function errorResponse(c: { json: (body: unknown, status?: number) => Response }, err: unknown): Response {
+    if (err instanceof ClassifierOccupantChanged) return c.json({ error: err.code, message: err.message }, 409);
     if (err instanceof ProjectClassifierError) {
       const status = err.code === "idempotency_violation" ? 409
         : err.code === "project_not_found" ? 404
@@ -155,7 +162,7 @@ export function projectsRoutes(): Hono {
       if (body.evaluateDeadnessFirst === true) {
         getLease(c).evaluateDeadness();
       }
-      const lease = getLease(c).acquire(actor.session);
+      const lease = getLease(c).acquire(actor.session, c.req.query("expectedOccupant"));
       return c.json(classifierLeaseView(lease), 201);
     } catch (err) {
       return errorResponse(c, err);
@@ -169,7 +176,7 @@ export function projectsRoutes(): Hono {
     const actor = sender(c, body.classifierSession);
     if (!actor.ok) return actor.response;
     try {
-      const lease = getLease(c).heartbeat(body.leaseId, actor.session);
+      const lease = getLease(c).heartbeat(body.leaseId, actor.session, c.req.query("expectedOccupant"));
       return c.json(classifierLeaseView(lease));
     } catch (err) {
       return errorResponse(c, err);
@@ -189,7 +196,7 @@ export function projectsRoutes(): Hono {
       const lease = getLease(c).reclaim(actor.session, {
         ifDead: body.ifDead,
         reason: body.reason,
-      });
+      }, c.req.query("expectedOccupant"));
       return c.json(classifierLeaseView(lease));
     } catch (err) {
       return errorResponse(c, err);
@@ -223,9 +230,11 @@ export function projectsRoutes(): Hono {
     const actor = sender(c, body.classifierSession);
     if (!actor.ok) return actor.response;
     try {
+      const expectedOccupant = c.req.query("expectedOccupant");
       const project = getClassifier(c).classify({
         streamItemId: body.streamItemId,
         classifierSession: actor.session,
+        ...(expectedOccupant !== undefined ? { expectedOccupant } : {}),
         identityProvenance: resolveRecordedProvenance(c, actor),
         leaseId: body.leaseId ?? "",
         attemptId: body.attemptId,
@@ -263,6 +272,7 @@ export function projectsRoutes(): Hono {
     const ledger = getAttempts(c);
     if (!ledger) return attemptsUnavailable(c);
     try {
+      const expectedOccupant = c.req.query("expectedOccupant");
       return c.json(classificationAttemptView(ledger.begin({
         streamItemId: body.streamItemId as string,
         classifierVersion: body.classifierVersion as string,
@@ -270,6 +280,7 @@ export function projectsRoutes(): Hono {
         evidenceEpoch: body.evidenceEpoch as string,
         leaseId: body.leaseId as string,
         classifierSession: actor.session,
+        ...(expectedOccupant !== undefined ? { expectedOccupant } : {}),
       })), 201);
     } catch (err) {
       return errorResponse(c, err);
@@ -286,11 +297,13 @@ export function projectsRoutes(): Hono {
       if (!actor.ok) return actor.response;
       if (body.reason === undefined) return c.json({ error: "reason is required" }, 400);
       try {
+        const expectedOccupant = c.req.query("expectedOccupant");
         const input = {
           attemptId: c.req.param("attemptId"),
           executionId: body.executionId as string,
           leaseId: body.leaseId as string,
           classifierSession: actor.session,
+          ...(expectedOccupant !== undefined ? { expectedOccupant } : {}),
           reason: body.reason as string,
         };
         return c.json(classificationAttemptView(verb === "abstain" ? ledger.abstain(input) : ledger.fail(input)));
@@ -302,12 +315,19 @@ export function projectsRoutes(): Hono {
 
   // GET /eligible — one bounded page of items to attempt now, in stream order.
   app.get("/eligible", (c) => {
-    if (c.req.query("expectedOccupant") !== undefined) { const actor = sender(c, undefined); if (!actor.ok) return actor.response; }
+    const expectedOccupant = c.req.query("expectedOccupant");
+    let classifierSession: string | undefined;
+    if (expectedOccupant !== undefined) {
+      const actor = sender(c, undefined);
+      if (!actor.ok) return actor.response;
+      classifierSession = actor.session;
+    }
     const ledger = getAttempts(c);
     if (!ledger) return attemptsUnavailable(c);
     try {
       const limit = c.req.query("limit") ? Number.parseInt(c.req.query("limit")!, 10) : undefined;
       return c.json(ledger.eligible({
+        ...(classifierSession !== undefined ? { classifierSession, expectedOccupant } : {}),
         classifierVersion: c.req.query("classifierVersion") ?? "",
         taxonomyVersion: c.req.query("taxonomyVersion") ?? "",
         evidenceEpoch: c.req.query("evidenceEpoch") ?? "",
@@ -324,7 +344,7 @@ export function projectsRoutes(): Hono {
   app.get("/lease", (c) => {
     if (c.req.query("expectedOccupant") !== undefined) {
       const actor = sender(c, undefined); if (!actor.ok) return actor.response;
-      try { getLease(c).requireActiveHolder(actor.session, c.req.query("expectedLeaseId")); }
+      try { getLease(c).requireActiveHolder(actor.session, c.req.query("expectedLeaseId"), c.req.query("expectedOccupant")); }
       catch (error) { return errorResponse(c, error); }
     }
     const lease = getLease(c).getActiveLease();
