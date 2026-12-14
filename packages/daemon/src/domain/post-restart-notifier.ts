@@ -219,7 +219,7 @@ export class PostRestartNotifier {
               auditPointer: deliveryId, identityProvenance: "transport:v1", messageClass: "content" }, targetNode.node(nodeId));
             this.deps.outbox.markIndeterminate(deliveryId, labelForTmuxSend(last));
             this.deps.log?.(`[post-restart] ${sessionName}: ${last.reason}; not retried (it may still arrive)`);
-            return { nodeId, sessionName, outcome: "unconfirmed", attempts, detail: last.reason };
+            return { nodeId, sessionName, outcome: "unconfirmed", attempts, ...(last.reason === undefined ? {} : { detail: last.reason }) };
           }
           // One line per distinct reason, not one per attempt: a busy seat is retried for up to the whole window.
           const why = last.reason ?? last.error ?? "unknown";
