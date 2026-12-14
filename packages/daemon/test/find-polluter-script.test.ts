@@ -22,6 +22,11 @@ function fixture(files: string[], mode = "clean", prior = false) {
  return { ...result, calls };
 }
 describe("polluter search reports observed execution", () => {
+ it("refuses to start its shell fixture without PATH", () => {
+  const saved = process.env["PATH"];
+  try { delete process.env["PATH"]; expect(() => fixture([])).toThrow("test requires PATH to run the shell tools"); }
+  finally { if (saved === undefined) delete process.env["PATH"]; else process.env["PATH"] = saved; }
+ });
  it("does not certify an empty selection", () => { const r=fixture([]); expect(r.status).toBe(2); expect(r.stdout).toContain("no tests ran"); expect(r.calls).toEqual([]); });
  it("does not hide a discovery command failure", () => { const r=fixture(["one.test.ts"],"find-fail"); expect(r.status).toBe(2); expect(r.stdout).toContain("selection failed"); expect(r.calls).toEqual([]); });
  it("counts and executes one matching file", () => { const r=fixture(["one.test.ts"]); expect(r.status).toBe(0); expect(r.stdout).toContain("Found 1 test files"); expect(r.calls).toEqual(["./src/one.test.ts"]); });
