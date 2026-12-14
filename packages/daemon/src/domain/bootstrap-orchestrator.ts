@@ -1,5 +1,5 @@
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
-import { type BundleInstallFacts, type PackageInstallService, type FsOps, resolvePackage, type ResolveResult, type LegacyBundleSourceResolver as BundleSourceResolver, type BundleResolvedSource, type PodBundleSourceResolver, type BundleIo, normalizeCompatibilityBlock, parsePodBundleManifest, checkBundleCompatibility, type CompatibilityFailure, routingFailureWarnings, bundleRoutingFailed, type BundleContentRouting, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext, type BundleInstallPolicy, type BundleConflict, earlyBundleConflict, needsEarlyBundleConflictCheck, refuseLegacyBundleBeforeInstall, refuseRunningPodBundleBeforeWrite } from "./bundle/ports.js";
+import { type BundleInstallFacts, type PackageInstallService, type FsOps, resolvePackage, type ResolveResult, type LegacyBundleSourceResolver as BundleSourceResolver, type BundleResolvedSource, type PodBundleSourceResolver, type BundleIo, normalizeCompatibilityBlock, parsePodBundleManifest, checkBundleCompatibility, type CompatibilityFailure, routingFailureWarnings, bundleRoutingFailed, type BundleContentRouting, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext, type BundleInstallPolicy, type BundleConflict, earlyBundleConflict, legacyBundleInstallContext, needsEarlyBundleConflictCheck, refuseLegacyBundleBeforeInstall, refuseRunningPodBundleBeforeWrite } from "./bundle/ports.js";
 import type { RigRepository } from "./rig-repository.js";
 import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff, type RunningNameFacts, type LifecycleHeld } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
@@ -524,15 +524,17 @@ export class BootstrapOrchestrator {
       );
       const refusal = refuseLegacyBundleBeforeInstall(opts.bundleInstallPolicy ?? "local_bootstrap", mode, context);
       if (refusal === "rig_name_running") {
-        const lines = bundleInstallContextLines(context);
+        const legacyContext = legacyBundleInstallContext(spec.name, context);
+        const lines = bundleInstallContextLines(legacyContext);
         const message = [...lines, "No bundle files were written and no team was created or launched."].join("\n");
         stages.push({ stage: "import_rig", status: "failed", detail: { code: "rig_name_running", message } });
-        return { runId: run.id, status: "failed", stages, errors: [message], warnings, bundleInstall: context };
+        return { runId: run.id, status: "failed", stages, errors: [message], warnings, bundleInstall: legacyContext };
       }
       if (refusal === "rig_name_exists") {
+        const legacyContext = legacyBundleInstallContext(spec.name, context);
         const message = `Rig name '${spec.name}' already exists`;
         stages.push({ stage: "import_rig", status: "failed", detail: { ok: false, code: "preflight_failed", errors: [message] } });
-        return { runId: run.id, status: "failed", stages, errors: ["Rig import failed: preflight_failed", message], warnings, bundleInstall: context };
+        return { runId: run.id, status: "failed", stages, errors: ["Rig import failed: preflight_failed", message], warnings, bundleInstall: legacyContext };
       }
     }
 
