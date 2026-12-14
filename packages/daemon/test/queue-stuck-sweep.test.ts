@@ -1637,6 +1637,9 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     if (notification === null) throw new Error("missing owner notification");
     return `${id}:${String(notification.transitionId)}`;
   };
+  it("refuses to build a receipt key without an owner notification", () => {
+    expect(() => currentKey("missing")).toThrow("missing owner notification");
+  });
   const receipt = (id: string, kind: "posted" | "transport-failed", key = currentKey(id)) => repo.update({
     qitemId: mintQitemId(id), actorSession: "daemon@kernel",
     transitionNote: `slack-owner-notification-${kind} notification_key=${key} level=ALERT ${kind === "posted" ? "message_ts=1.2" : "detail=http-500"}`,

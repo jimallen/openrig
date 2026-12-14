@@ -44,6 +44,9 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     if (notification === null) throw new Error("missing owner notification");
     return `${id}:${String(notification.transitionId)}`;
   };
+  it("refuses to build a receipt key without an owner notification", () => {
+    expect(() => latestKey(mintQitemId("missing"))).toThrow("missing owner notification");
+  });
   async function askHuman() {
     const item = await repo.create({ sourceSession: "lead@rig", destinationSession: "human-founder@external", body: "decide?",
       summary: "decision", evidenceRef: "packages/daemon/test/delivery-outcome-resolved.test.ts", priority: "routine", humanIntent: "decision" });
