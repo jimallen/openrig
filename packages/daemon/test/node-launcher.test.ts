@@ -928,7 +928,7 @@ describe("NodeLauncher", () => {
   describe("env var projection", () => {
     it.each(["claude-code", "codex", "pi"] as const)("uses the canonical Beads actor for fresh and restored %s seats", async (runtime) => {
       for (const restored of [false, true]) {
-        const rig = rigRepo.createRig(`actor-${runtime}-${restored}`);
+        const rig = rigRepo.createRig(`actor-${runtime}-${String(restored)}`);
         rigRepo.addNode(rig.id, mintLogicalId("build-impl"), { role: "worker", runtime });
         const createSession = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()
           .mockResolvedValue({ ok: true });

@@ -81,7 +81,7 @@ describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a priv
 
   async function expectEnded(seat: Awaited<ReturnType<typeof start>>) {
     await until(seat.state, (s) => s === "finished", "the terminal to finish");
-    await until(() => seat.servers.filter((pid) => fs.existsSync(`/proc/${pid}`)), (p) => p.length === 0, "the app-server to be gone");
+    await until(() => seat.servers.filter((pid) => fs.existsSync(`/proc/${String(pid)}`)), (p) => p.length === 0, "the app-server to be gone");
     expect(appServers(seat.sock)).toEqual([]);
     expect(fs.existsSync(seat.sock), "the socket is removed").toBe(false);
   }

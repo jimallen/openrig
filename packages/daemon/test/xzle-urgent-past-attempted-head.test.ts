@@ -151,7 +151,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     expect(typedIds()).toEqual(["u1"]);
     now += 1;
     await p.ask(SEAT);
-    expect(new OutboxHandler(db).getById("u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`, deliveredAt: null });
+    expect(new OutboxHandler(db).getById("u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: `outcome unknown after ${String(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS)}ms`, deliveredAt: null });
     await p.ask(SEAT);
     expect(typedIds()).toEqual(["u1"]);
     expect(keys).toEqual([]);
@@ -208,7 +208,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       expect(typedIds()).toEqual(layout === "empty" ? ["u1", "r1"] : ["u1"]);
       expect(reads).toBeGreaterThan(readsBeforeExpiry);
       const row = db.prepare("SELECT delivery_state AS state, ack_detail AS detail FROM outbox_entries WHERE outbox_id = 'u1'").get() as { state: string; detail: string | null };
-      expect(row).toEqual({ state: "indeterminate", detail: `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms` });
+      expect(row).toEqual({ state: "indeterminate", detail: `outcome unknown after ${String(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS)}ms` });
       expect(new OutboxHandler(db).listForSender("exec-cos@ez").find((entry) => entry.outboxId === "u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: row.detail, deliveredAt: null });
       expect(() => accept("u1", "urgent")).toThrow(/delivery_already_attempted|already indeterminate/);
       if (layout !== "empty") {

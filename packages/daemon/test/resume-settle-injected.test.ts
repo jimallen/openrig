@@ -54,7 +54,7 @@ describe("the tests that do not test the resume settle name a short one", () => 
       const text = readFileSync(fileURLToPath(new URL(`./${f}.test.ts`, import.meta.url)), "utf8");
       for (const call of constructions(text)) seen.push({ file: f, call });
     }
-    expect(seen.length, `constructions scanned: ${seen.length}`).toBeGreaterThanOrEqual(15);
+    expect(seen.length, `constructions scanned: ${String(seen.length)}`).toBeGreaterThanOrEqual(15);
     expect(seen.filter((c) => !/\b(?:settleMs|sleep)\b/.test(c.call)).map((c) => `${c.file}: new …ResumeAdapter(${c.call.slice(0, 70)})`)).toEqual([]);
   });
 });

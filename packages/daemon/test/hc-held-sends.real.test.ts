@@ -93,7 +93,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
   interface Seat { seat: string; address: string; stdin: () => string }
 
   async function launch(mode: string): Promise<Seat> {
-    const seat = `hld${++n}@rig`;
+    const seat = `hld${String(++n)}@rig`;
     const address = hcTerminalName(seat);
     const log = join(core.root, "w", `${address}.stdin`);
     writeFileSync(log, "");

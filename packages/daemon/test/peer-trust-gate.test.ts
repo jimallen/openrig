@@ -142,9 +142,9 @@ describe("peerTrustGateMiddleware (the adapter)", () => {
       await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
       const daemonAddress = daemon.address(), proxyAddress = proxy.address();
       if (!daemonAddress || typeof daemonAddress === "string" || !proxyAddress || typeof proxyAddress === "string") throw new Error("expected TCP listeners");
-      const direct = await fetch(`http://127.0.0.1:${daemonAddress.port}/api/write`, { method: "POST" });
+      const direct = await fetch(`http://127.0.0.1:${String(daemonAddress.port)}/api/write`, { method: "POST" });
       expect(direct.status).toBe(200); await direct.body?.cancel();
-      const forwarded = await fetch(`http://127.0.0.1:${proxyAddress.port}/api/write`, { method: "POST" });
+      const forwarded = await fetch(`http://127.0.0.1:${String(proxyAddress.port)}/api/write`, { method: "POST" });
       expect(forwarded.status).toBe(403); await forwarded.body?.cancel();
     } finally {
       await Promise.all([new Promise<void>((resolve) => proxy.close(() => resolve())), new Promise<void>((resolve) => daemon.close(() => resolve()))]);

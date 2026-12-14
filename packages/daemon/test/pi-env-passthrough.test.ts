@@ -122,7 +122,7 @@ describe("the runner command and its arguments carry names, never values", () =>
     expect(parseRunnerArgs([...argv, "--env-pass", NAMES.join(",")]).envPassthrough).toEqual(NAMES);
     expect(() => parseRunnerArgs([...argv, "--env-pass", "lower"])).toThrow(/is not an environment variable name/);
     expect(() => parseRunnerArgs([...argv, "--env-pass", "OPENRIG_URL"])).toThrow(/is an OpenRig variable/);
-    const many = Array.from({ length: PI_ENV_PASSTHROUGH_MAX + 1 }, (_, i) => `V${i}`).join(",");
+    const many = Array.from({ length: PI_ENV_PASSTHROUGH_MAX + 1 }, (_, i) => `V${String(i)}`).join(",");
     expect(() => parseRunnerArgs([...argv, "--env-pass", many])).toThrow(/at most/);
   });
 });
@@ -150,7 +150,7 @@ describe("the spec member field", () => {
     ["a bad name", { env_passthrough: ["docker_host"] }, "is not an environment variable name"],
     ["an OpenRig name", { env_passthrough: ["OPENRIG_ACTIVITY_HOOK_TOKEN"] }, "is an OpenRig variable"],
     ["a duplicate", { env_passthrough: ["DOCKER_HOST", "DOCKER_HOST"] }, "is listed twice"],
-    ["too many", { env_passthrough: Array.from({ length: PI_ENV_PASSTHROUGH_MAX + 1 }, (_, i) => `V${i}`) }, "at most"],
+    ["too many", { env_passthrough: Array.from({ length: PI_ENV_PASSTHROUGH_MAX + 1 }, (_, i) => `V${String(i)}`) }, "at most"],
     ["a non-string", { env_passthrough: [7] }, "every entry must be a name"],
   ])("refused: %s", (_label, member, message) => {
     const v = PodRigSpecSchema.validate(spec(member));

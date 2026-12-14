@@ -19,8 +19,8 @@ describe("transport budget", () => {
   it("a fan-out waits in waves of eight: each wave takes as long as its slowest seat", () => {
     expect(TRANSPORT_BROADCAST_CONCURRENCY).toBe(8);
     // 1 to 8 seats are one wave, 9 to 16 two, and so on
-    for (const n of [1, 3, 8]) expect(transportFanoutBudgetMs(n), `${n} seats`).toBe(30_000 + 15_000);
-    for (const n of [9, 16]) expect(transportFanoutBudgetMs(n), `${n} seats`).toBe(2 * 30_000 + 15_000);
+    for (const n of [1, 3, 8]) expect(transportFanoutBudgetMs(n), `${String(n)} seats`).toBe(30_000 + 15_000);
+    for (const n of [9, 16]) expect(transportFanoutBudgetMs(n), `${String(n)} seats`).toBe(2 * 30_000 + 15_000);
     expect(transportFanoutBudgetMs(17)).toBe(3 * 30_000 + 15_000);
     // QA measured 3 seats that start no run at 15.6 s serially; one wave now, and the budget covers it
     expect(transportFanoutBudgetMs(3)).toBeGreaterThan(15_600);

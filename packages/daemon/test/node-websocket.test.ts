@@ -22,7 +22,7 @@ function listen(app: Hono): Promise<{ server: Server; port: number }> {
 }
 
 const opens = (port: number) => new Promise<boolean>((resolve) => {
-  const sock = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const sock = new WebSocket(`ws://127.0.0.1:${String(port)}/ws`);
   sock.on("open", () => { sock.close(); resolve(true); });
   sock.on("error", () => resolve(false));
   sock.on("unexpected-response", () => resolve(false));

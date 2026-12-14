@@ -54,7 +54,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
   /** A client of the route: every message in order. */
   async function connect(seat: string) {
     const messages: string[] = [];
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/terminal/${encodeURIComponent(seat)}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/terminal/${encodeURIComponent(seat)}`);
     ws.onmessage = (event) => { if (typeof event.data === "string") messages.push(event.data); };
     await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("ws failed to open")); });
     return { ws, messages, sizes: () => messages.filter((m) => m.startsWith('{"type":"size"')) };
@@ -108,7 +108,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
 
     const targets = [plain.address, "plain", hcTerminalName("ghost@rig"), "ghost@rig", `=${plain.address}`];
     for (const target of targets) {
-      const ws = new WebSocket(`ws://127.0.0.1:${port}/api/terminal/${encodeURIComponent(target)}`);
+      const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/terminal/${encodeURIComponent(target)}`);
       const seen: string[] = [];
       ws.onmessage = (event) => { if (typeof event.data === "string") seen.push(event.data); };
       const closed: Promise<void> = new Promise((resolve) => { ws.onclose = () => resolve(); ws.onerror = () => resolve(); });

@@ -37,7 +37,7 @@ function fakes(opts: { rig?: { name: string } | null; seats?: RigSeatState[]; ar
   const reconciler: ArchivedRigReconciler = { reconcile: vi.fn(() => { order.push("reconcile"); return opts.failReconcile ? Promise.reject(new Error("probe exploded")) : later(undefined); }) };
   const simulators: SeatSimulators = {
     seatsForRemoval: vi.fn(() => { order.push("seats-read"); return [{ nodeId: mintNodeId("n1"), rigId: mintRigId("r1"), logicalId: mintLogicalId("dev.one") }]; }),
-    eraseForRemovedSeats: vi.fn((seats: RemovedSeat[], reason: "rig_deleted") => { order.push(`erase:${reason}:${seats.length}`); return later(undefined); }),
+    eraseForRemovedSeats: vi.fn((seats: RemovedSeat[], reason: "rig_deleted") => { order.push(`erase:${reason}:${String(seats.length)}`); return later(undefined); }),
   };
   return { order, seatsRead, rigs, states, transitions, broadcast, reconciler, simulators, ports: { rigs, states, transitions, broadcast, ...(opts.noReconciler ? {} : { reconciler }) } };
 }
@@ -50,7 +50,7 @@ describe("the archive precondition", () => {
       ["running", false, "live_rig"], ["degraded", false, "live_rig"], ["running", true, "proceed"], ["degraded", true, "proceed"],
       ["stopped", false, "proceed"], ["recoverable", false, "proceed"], ["attention_required", false, "proceed"],
     ];
-    for (const [state, force, kind] of table) expect(archivePrecondition(state, force).kind, `${state} force=${force}`).toBe(kind);
+    for (const [state, force, kind] of table) expect(archivePrecondition(state, force).kind, `${state} force=${String(force)}`).toBe(kind);
     expect(archivePrecondition("degraded", false)).toEqual({ kind: "live_rig", lifecycleState: "degraded" });
   });
 

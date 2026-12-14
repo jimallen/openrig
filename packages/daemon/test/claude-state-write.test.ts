@@ -20,7 +20,7 @@ function realFs(): GuardedStateFs {
 }
 const setTrue = (k: string) => (state: Record<string, unknown>) => { if (state[k] === true) return { changed: false }; state[k] = true; return { changed: true }; };
 let n = 0;
-const dir = () => { const d = path.join(root, `c${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
+const dir = () => { const d = path.join(root, `c${String(n++)}`); fs.mkdirSync(d, { recursive: true }); return d; };
 
 describe("writeGuardedClaudeState", () => {
   it("creates an absent state file (0600) and writes only when the mutation changed it", () => {

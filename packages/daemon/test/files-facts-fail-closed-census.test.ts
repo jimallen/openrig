@@ -78,6 +78,6 @@ describe("a facts() answer of `unreadable` is never read as `exists` (workspaces
   });
 
   it("every consumer refuses, skips or reports an unreadable answer", () => {
-    expect(calls.filter((c) => !failsClosed(c.window)).map((c) => `${c.file}:${c.line}`)).toEqual([]);
+    expect(calls.filter((c) => !failsClosed(c.window)).map((c) => `${c.file}:${String(c.line)}`)).toEqual([]);
   });
 });

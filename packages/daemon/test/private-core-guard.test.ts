@@ -19,7 +19,7 @@ describe("o9o.163: the private core guard selects only the core's own processes"
   });
 
   it("a PrivateCore whose extra env moves the runtime dir out of its root is refused, and its root is removed", () => {
-    const tag = `gx${process.pid}`;
+    const tag = `gx${String(process.pid)}`;
     const base = hcScratchBase(process.env, hcScratchFallback(tmpdir()));
     const mine = () => readdirSync(base).filter((name) => name.startsWith(`hc-${tag}-`));
     expect(mine()).toEqual([]);

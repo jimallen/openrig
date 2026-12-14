@@ -178,7 +178,7 @@ describe("local attachments: images, video and PDF from disk, size-capped, misse
     fs.truncateSync(big, LOCAL_ATTACHMENT_MAX_BYTES + 1);
     const overCap = defaultReadLocalImage(big);
     expect(overCap !== null && "skipped" in overCap).toBe(true);
-    if (overCap && "skipped" in overCap) expect(overCap.skipped).toBe(`${LOCAL_ATTACHMENT_MAX_BYTES + 1} bytes is over the ${LOCAL_ATTACHMENT_MAX_BYTES}-byte attachment cap`);
+    if (overCap && "skipped" in overCap) expect(overCap.skipped).toBe(`${String(LOCAL_ATTACHMENT_MAX_BYTES + 1)} bytes is over the ${String(LOCAL_ATTACHMENT_MAX_BYTES)}-byte attachment cap`);
     fs.truncateSync(big, LOCAL_ATTACHMENT_MAX_BYTES);
     expect(defaultReadLocalImage(big)).toMatchObject({ filename: "big.webm" });
     expect(defaultReadLocalImage(path.join(dir, "gone.mp4"))).toEqual({ skipped: "unreadable (ENOENT)" });

@@ -47,7 +47,7 @@ it("retains new and still-failing events across overlapping retries while succes
     const files = makeInboundFilePort({
       token: "synthetic-fixture-token", mediaDir: join(home, "media"),
       ...nodeSlackInboundFiles,
-      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${address.port}`, init)),
+      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${String(address.port)}`, init)),
     });
     const router = new InboundRouter({
       queue: makeQueuePorts(repo), seen, deadLetter: dead, files,

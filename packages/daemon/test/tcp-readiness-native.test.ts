@@ -12,7 +12,7 @@ describe.skipIf(process.platform === "win32")("TCP service readiness", () => {
     await once(server, "listening");
     try {
       const port = (server.address() as AddressInfo).port;
-      const target = `${host.includes(":") ? `[${host}]` : host}:${port}`;
+      const target = `${host.includes(":") ? `[${host}]` : host}:${String(port)}`;
       expect(await new ComposeServicesAdapter(execCommand).probeTcp(target, 1000)).toBe(true);
       expect(connections).toBe(1);
     } finally {

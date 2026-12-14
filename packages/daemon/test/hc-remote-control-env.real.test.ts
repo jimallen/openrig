@@ -21,7 +21,7 @@ describe.skipIf(!HC)("the Remote Control names on a private hc core", () => {
 
   /** What a program in the seat sees, one `NAME=value` per line. */
   async function seen(seat: string): Promise<Map<string, string>> {
-    const out = join(core.root, `${seat.replace(/\W/g, "_")}.${Date.now()}.env`);
+    const out = join(core.root, `${seat.replace(/\W/g, "_")}.${String(Date.now())}.env`);
     await core.client.call("terminal.send", { terminal: hcTerminalName(seat), text: `env > ${out}.tmp; mv ${out}.tmp ${out}` });
     const text = await until(() => { try { return readFileSync(out, "utf8"); } catch { return ""; } }, (t) => t.includes("PATH="), `the env of ${seat}`);
     return new Map(text.split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));

@@ -387,7 +387,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       for (let i = 0; i < cap; i++) {
         const other = await batonAt({ result: "failed:x", attempt: new Date(spent.ms).toISOString(), created: new Date(spent.ms).toISOString() });
         db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'wake-ladder@system', ?)")
-          .run(other, spent.text, `${LADDER_ATTEMPT_PREFIX} 1/${cap} outcome=failed:x`);
+          .run(other, spent.text, `${LADDER_ATTEMPT_PREFIX} 1/${String(cap)} outcome=failed:x`);
       }
       const last = new Date(Date.now() - 2 * interval * 1000).toISOString();
       const id = await batonAt({ result: "failed:x", attempt: last, created: last });
@@ -398,7 +398,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       for (let i = 0; i < cap; i++) {
         const other = await batonAt({ result: "failed:x", attempt: new Date(spent.ms).toISOString(), created: new Date(spent.ms).toISOString() });
         db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'wake-ladder@system', ?)")
-          .run(other, spent.text.replace(" ", "T") + "Z", `${LADDER_ATTEMPT_PREFIX} 1/${cap} outcome=failed:x`);
+          .run(other, spent.text.replace(" ", "T") + "Z", `${LADDER_ATTEMPT_PREFIX} 1/${String(cap)} outcome=failed:x`);
       }
       const last = new Date(Date.now() - 2 * interval * 1000).toISOString();
       const id = await batonAt({ result: "failed:x", attempt: last, created: last });

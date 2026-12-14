@@ -65,7 +65,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
   }
 
   it("positive control: own UI origin upgrades once, one allow decision, route effect present", async () => {
-    const r = await upgradeCase([`Host: 127.0.0.1:${port}`, `Origin: http://127.0.0.1:${port}`]);
+    const r = await upgradeCase([`Host: 127.0.0.1:${String(port)}`, `Origin: http://127.0.0.1:${String(port)}`]);
     console.log("F1-UPGRADE own", JSON.stringify(r));
     expect(r.status).toContain("101");
     expect(r.decisions).toEqual(["allow"]);
@@ -73,7 +73,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
   });
 
   it("foreign origin control: 403, one refusal, zero route effects", async () => {
-    const r = await upgradeCase([`Host: 127.0.0.1:${port}`, "Origin: http://evil.example"]);
+    const r = await upgradeCase([`Host: 127.0.0.1:${String(port)}`, "Origin: http://evil.example"]);
     console.log("F1-UPGRADE foreign", JSON.stringify(r));
     expect(r.status).toContain("403");
     expect(r.decisions).toEqual(["browser_origin_refused"]);
@@ -81,11 +81,11 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
   });
 
   for (const [name, headers, code] of [
-    ["duplicate Host", (p: number) => [`Host: 127.0.0.1:${p}`, "Host: evil.example", `Origin: http://127.0.0.1:${p}`], "untrusted_host"],
-    ["empty Host", (p: number) => ["Host: ", `Origin: http://127.0.0.1:${p}`], "untrusted_host"],
+    ["duplicate Host", (p: number) => [`Host: 127.0.0.1:${String(p)}`, "Host: evil.example", `Origin: http://127.0.0.1:${String(p)}`], "untrusted_host"],
+    ["empty Host", (p: number) => ["Host: ", `Origin: http://127.0.0.1:${String(p)}`], "untrusted_host"],
     ["empty Host, no Origin", () => ["Host: "], "untrusted_host"],
-    ["empty Origin", (p: number) => [`Host: 127.0.0.1:${p}`, "Origin: "], "browser_origin_refused"],
-    ["duplicate Origin", (p: number) => [`Host: 127.0.0.1:${p}`, `Origin: http://127.0.0.1:${p}`, "Origin: http://evil.example"], "browser_origin_refused"],
+    ["empty Origin", (p: number) => [`Host: 127.0.0.1:${String(p)}`, "Origin: "], "browser_origin_refused"],
+    ["duplicate Origin", (p: number) => [`Host: 127.0.0.1:${String(p)}`, `Origin: http://127.0.0.1:${String(p)}`, "Origin: http://evil.example"], "browser_origin_refused"],
   ] as const) {
     it(`${name}: refused on the upgrade path with one decision and zero route effects`, async () => {
       const r = await upgradeCase(headers(port));
@@ -103,7 +103,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
   // ("a b", "x@y"), never reach the adapter's own 400 or 500: the boundary decides them.
   for (const host of ["1.2.3.4.5", "a b", "x@y"]) {
     it(`Host ${JSON.stringify(host)}: the boundary refuses the upgrade (403 untrusted_host), once, and nothing runs`, async () => {
-      const r = await upgradeCase([`Host: ${host}`, `Origin: http://127.0.0.1:${port}`]);
+      const r = await upgradeCase([`Host: ${host}`, `Origin: http://127.0.0.1:${String(port)}`]);
       expect(r.status).toContain("403");
       expect(r.decisions).toEqual(["untrusted_host"]);
       expect(r.routeEffects).toBe(0);
@@ -114,7 +114,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
   // is one the boundary accepts, so it is not diverted; the adapter refuses it 400 before the app. No refusal is missed and
   // nothing opens; only the boundary's "allow" is never reached.
   it("an IPv6 Host the URL standard rewrites: the adapter refuses it (400), nothing opens, no decision", async () => {
-    const r = await upgradeCase([`Host: [::ffff:127.0.0.1]:${port}`, `Origin: http://127.0.0.1:${port}`]);
+    const r = await upgradeCase([`Host: [::ffff:127.0.0.1]:${String(port)}`, `Origin: http://127.0.0.1:${String(port)}`]);
     expect(r.status).toContain("400");
     expect(r.decisions).toEqual([]);
     expect(r.routeEffects).toBe(0);
@@ -122,9 +122,9 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
 
   it("the same shapes over plain HTTP are refused as well", async () => {
     for (const headers of [
-      [`Host: 127.0.0.1:${port}`, "Host: evil.example"],
+      [`Host: 127.0.0.1:${String(port)}`, "Host: evil.example"],
       ["Host: "],
-      [`Host: 127.0.0.1:${port}`, "Origin: "],
+      [`Host: 127.0.0.1:${String(port)}`, "Origin: "],
     ]) {
       const status = await rawRequest(port, "GET /api/ps HTTP/1.1", [...headers, "Connection: close"]);
       console.log("F1-HTTP", JSON.stringify(headers), status);
@@ -170,7 +170,7 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
     await settle();
     return { status, effects: effects - e0 };
   }
-  const own = (port: number) => [`Host: 127.0.0.1:${port}`, `Origin: http://127.0.0.1:${port}`];
+  const own = (port: number) => [`Host: 127.0.0.1:${String(port)}`, `Origin: http://127.0.0.1:${String(port)}`];
 
   it("a trusted peer's upgrade opens with no token, and a leftover ?token= query is ignored", async () => {
     const none = await upgrade(daemon, "/api/terminal/seat-1", own(daemon));
@@ -184,8 +184,8 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
 
   it("the boundary answers first: an unknown Origin or Host is refused 403, and nothing opens", async () => {
     const s0 = seen.length;
-    const origin = await upgrade(daemon, "/api/terminal/seat-1", [`Host: 127.0.0.1:${daemon}`, "Origin: http://evil.example"]);
-    const host = await upgrade(daemon, "/api/terminal/seat-1", [`Host: EVIL.EXAMPLE.:${daemon}`]);
+    const origin = await upgrade(daemon, "/api/terminal/seat-1", [`Host: 127.0.0.1:${String(daemon)}`, "Origin: http://evil.example"]);
+    const host = await upgrade(daemon, "/api/terminal/seat-1", [`Host: EVIL.EXAMPLE.:${String(daemon)}`]);
     expect(origin.status).toContain("403");
     expect(host.status).toContain("403");
     expect(origin.effects + host.effects).toBe(0);

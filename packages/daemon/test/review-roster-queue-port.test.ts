@@ -61,7 +61,7 @@ describe("review roster Queue reads", () => {
   it("finds a canonical slice past many suffix candidates and releases the iterator on the match", () => {
     const { db, items } = fixture(); seed(db); db.exec("DELETE FROM queue_items");
     const insert = db.prepare("INSERT INTO queue_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    for (let i = 0; i < 150; i++) insert.run(`noise-${i}`, "t", "u", "agent@rig", "pending", null, null, '["slice:alpha-extra"]', null, null);
+    for (let i = 0; i < 150; i++) insert.run(`noise-${String(i)}`, "t", "u", "agent@rig", "pending", null, null, '["slice:alpha-extra"]', null, null);
     insert.run("matching", "t", "u", "agent@rig", "pending", null, null, '["slice:alpha"]', null, null);
     const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     expect(g["hasActiveQitem"]("alpha")).toBe(true);

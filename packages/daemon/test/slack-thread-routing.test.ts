@@ -164,7 +164,7 @@ describe("inbound routing — the four classes, wrong-seat ABSENCE pinned", () =
     const creates: { destination: string; tags?: string[] | undefined }[] = [];
     const fs = memFs();
     const router = new InboundRouter({
-      queue: { createQitem: (i) => { creates.push({ destination: i.destination, tags: i.tags }); return Promise.resolve(mintQitemId(`qitem-${creates.length}`)); } },
+      queue: { createQitem: (i) => { creates.push({ destination: i.destination, tags: i.tags }); return Promise.resolve(mintQitemId(`qitem-${String(creates.length)}`)); } },
       seen: new SeenStore("/s.jsonl", fs, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
       destination: "orch-lead@v-openrig-build",
@@ -222,7 +222,7 @@ describe("outbound threading through the REAL delivery path (one reply root per 
       bodies,
       transport: slackTransportFromFetch((_url, init) => {
         bodies.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
-        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `${rootTs}.${bodies.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `${rootTs}.${String(bodies.length)}` }), { status: 200, headers: { "content-type": "application/json" } }));
       }),
     };
   }

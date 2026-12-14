@@ -57,7 +57,7 @@ async function innerRun(mode: "fail" | "pass"): Promise<{ code: number | null; o
 async function untilGone(pid: number, token: string, withinMs: number, what: string): Promise<void> {
   const bound = waitBound(withinMs);
   while (same(pid, token)) {
-    if (bound.expired()) throw waitTimedOut(`${what} (pid ${pid}) is still running`, bound);
+    if (bound.expired()) throw waitTimedOut(`${what} (pid ${String(pid)}) is still running`, bound);
     await sleep(100);
   }
 }

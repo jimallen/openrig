@@ -148,7 +148,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     // N4/N5: "a seat of this rig" is decided by rig ID, not by the rig's name. Rig names are not unique, so a DIFFERENT rig that is
     // also called "team" (N4), or whose name merely contains it (N5), is still another rig: down leaves its session alone.
     ...(["team", "team-b"] as const).map((otherName, i) => ({
-      name: `N${4 + i} older running row's live name is held by a DIFFERENT rig named "${otherName}": still another rig's seat`,
+      name: `N${String(4 + i)} older running row's live name is held by a DIFFERENT rig named "${otherName}": still another rig's seat`,
       pre: (s: Seat) => {
         dropToken(s.nodeId);
         const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));

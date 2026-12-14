@@ -116,7 +116,7 @@ describe("openrig-core plugin — manifest shape (HG-2.2)", () => {
 describe("openrig-core plugin — skills (HG-2.1 skill content per agentskills.io spec)", () => {
   it("README reports the actual shipped skill count", () => {
     const readme = fs.readFileSync(nodePath.join(PLUGIN_ROOT, "README.md"), "utf-8");
-    expect(readme).toContain(`Skills (${EXPECTED_SKILLS.length})`);
+    expect(readme).toContain(`Skills (${String(EXPECTED_SKILLS.length)})`);
   });
 
   it.each(EXPECTED_SKILLS)("skill '%s' has SKILL.md with required frontmatter (name + description)", (skillId) => {

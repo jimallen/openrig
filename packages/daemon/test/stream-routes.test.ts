@@ -155,7 +155,7 @@ describe("stream routes", () => {
 
   it("GET /api/stream/list?direction=latest returns the newest active page chronologically", async () => {
     const items = Array.from({ length: 7 }, (_, index) =>
-      store.emit({ sourceSession: "alice@rig", body: `item-${index + 1}` }),
+      store.emit({ sourceSession: "alice@rig", body: `item-${String(index + 1)}` }),
     );
 
     const first = await app.request("/api/stream/list?limit=5&direction=latest");

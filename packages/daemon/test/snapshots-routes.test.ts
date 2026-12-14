@@ -279,7 +279,7 @@ describe("Restore routes", () => {
 
     let status: Response | undefined;
     for (let attempt = 0; attempt < 20; attempt += 1) {
-      status = await app.request(`/api/rigs/${rig.id}/restore/status/${attemptId}`);
+      status = await app.request(`/api/rigs/${rig.id}/restore/status/${String(attemptId)}`);
       if (status.status === 200) break;
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
@@ -306,7 +306,7 @@ describe("Restore routes", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = JSON.parse(JSON.stringify(snap.data)) as SnapshotResponse["data"];
     const node = data.nodes[0]!;
-    const missingPath = `/tmp/openrig-slice7-snapshot-missing-${Date.now()}.md`;
+    const missingPath = `/tmp/openrig-slice7-snapshot-missing-${String(Date.now())}.md`;
     data.nodeStartupContext[node.id] = {
       projectionEntries: [],
       resolvedStartupFiles: [{

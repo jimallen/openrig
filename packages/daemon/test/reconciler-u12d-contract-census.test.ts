@@ -64,7 +64,7 @@ function scanU12dIdentifiers(rel: string, src: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && FORBIDDEN_U12D_IDENTIFIERS.has(node.text)) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      hits.push(`${rel}:${line}:${node.text}`);
+      hits.push(`${rel}:${String(line)}:${node.text}`);
     }
     ts.forEachChild(node, visit);
   };
@@ -78,7 +78,7 @@ function scanDirectReconcilerConstructions(rel: string, src: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Reconciler") {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      hits.push(`${rel}:${line}`);
+      hits.push(`${rel}:${String(line)}`);
     }
     ts.forEachChild(node, visit);
   };

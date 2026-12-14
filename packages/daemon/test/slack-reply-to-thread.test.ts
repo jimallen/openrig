@@ -132,7 +132,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
       posts = [];
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); }) });
+      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
       stops.push(() => wire.stop()); wire.startServices?.();
     });
 
@@ -191,7 +191,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId);
       expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
-      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(`${posts.length}.1`)?.conversationId).toBe(work.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(`${String(posts.length)}.1`)?.conversationId).toBe(work.qitemId);
     });
 
     // Rebuild the wire with inbound Socket Mode on a fake socket; returns a human-reply sender.
@@ -208,7 +208,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
         inboundMaxConnects: 1,
         transport: slackTransportFromFetch((url, init) => {
           if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://fake-slack/ws" }));
-          posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
+          posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` }));
         }),
       });
       stops.push(() => wire.stop()); wire.startServices?.();
@@ -232,7 +232,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(update.qitemId);
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId);
-      const freshRoot = `${posts.length}.1`;
+      const freshRoot = `${String(posts.length)}.1`;
 
       await humanReply("1.1", "900.1"); // meant for the FYI update in the shared thread
       expect(repo.getById(work.qitemId)?.state).toBe("blocked");
@@ -248,7 +248,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1"); // the conversation's first root is closed ...
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId); // ... so the re-park opens a second root for the SAME conversation
-      const newerRoot = `${posts.length}.1`;
+      const newerRoot = `${String(posts.length)}.1`;
       expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(newerRoot)?.conversationId).toBe(work.qitemId);
 
@@ -387,7 +387,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       repo.update({ qitemId: inbound.qitemId, actorSession: "author@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Which branch?", evidenceRef: "/proof/branches.md", transitionNote: "parked for a question" });
       await deliver(inbound.qitemId);
       expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
-      const parkRoot = `${posts.length}.1`;
+      const parkRoot = `${String(posts.length)}.1`;
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(parkRoot)?.conversationId).toBe(inbound.qitemId);
       await humanReply(parkRoot, "905.2");
       await vi.waitFor(() => expect(repo.getById(inbound.qitemId)?.state).toBe("in-progress"));
@@ -484,7 +484,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(first.qitemId);
       wire.stop();
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OTHER", secretsEnvFile: join(home, "fake.env"), minimumLevelThatInterrupts: "NOTICE" }, home);
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); }) });
+      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
       stops.push(() => wire.stop()); wire.startServices?.();
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
@@ -540,7 +540,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const transport: SlackTransport = slackTransportFromFetch((url, init) => {
         if (!url.endsWith("chat.postMessage")) { scans.push(url); return Promise.resolve(reply({ ok: true, messages: [] })); }
         if (failNext) { failNext = false; return Promise.reject(new Error("synthetic timeout")); }
-        posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
+        posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` }));
       });
       const rebuild = () => {
         wire.stop();

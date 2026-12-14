@@ -24,9 +24,9 @@ describe("a seat's history: the registry's read and the consent state's read are
     const seatWith = (rigId: string, logicalId: string, statuses: string[]) => {
       const node = setup.rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { runtime: "codex" });
       statuses.forEach((status, i) => {
-        const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}-${i}@rig`));
+        const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}-${String(i)}@rig`));
         forceSessionStatus(setup.sessionRegistry, session.id, status);
-        if (i % 2 === 0) updateResumeToken(setup.sessionRegistry, session.id, "codex_id", `tok-${logicalId}-${i}`, "adoption");
+        if (i % 2 === 0) updateResumeToken(setup.sessionRegistry, session.id, "codex_id", `tok-${logicalId}-${String(i)}`, "adoption");
       });
       nodes.push({ rigId, nodeId: node.id, logicalId, sessions: statuses.length });
     };

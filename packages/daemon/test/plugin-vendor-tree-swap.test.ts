@@ -168,7 +168,7 @@ describe("o9o.55: the temp file is created exclusively (O_EXCL)", () => {
     fs.writeFileSync(outside, "outside\n");
     failing.fixedRandom = "a1b2c3d4e5f6";
     const target = nodePath.join(d, "claude.json");
-    fs.symlinkSync(outside, nodePath.join(d, `.claude.json.openrig-${process.pid}-a1b2c3d4e5f6.tmp`));
+    fs.symlinkSync(outside, nodePath.join(d, `.claude.json.openrig-${String(process.pid)}-a1b2c3d4e5f6.tmp`));
     expect(() => nodePluginVendorFs().writeFile(target, "new\n")).toThrow(/EEXIST/);
     expect(fs.readFileSync(outside, "utf-8")).toBe("outside\n");
     expect(fs.existsSync(target)).toBe(false);

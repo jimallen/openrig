@@ -457,7 +457,7 @@ function oldNameSites(source: string, file = "x.ts"): string[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const hits: string[] = [];
   const visit = (n: ts.Node) => {
-    if ((ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) && OLD_NAMES.test(n.text)) hits.push(`${file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} ${n.text}`);
+    if ((ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) && OLD_NAMES.test(n.text)) hits.push(`${file}:${String(sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1)} ${n.text}`);
     ts.forEachChild(n, visit);
   };
   visit(sf);

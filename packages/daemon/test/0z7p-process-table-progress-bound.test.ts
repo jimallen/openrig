@@ -31,7 +31,7 @@ function installPs(name: string, body: string[]): { pidFile: string; dir: string
 
 /** `bytes` of ps-like rows; the last row names pid 999999, so a read that has it read the whole listing. */
 function listing(bytes: number): string {
-  const row = (pid: number) => `${pid} 1 /Applications/Simulator.app/Contents/MacOS/launchd_sim --flag ${"x".repeat(200)}\n`;
+  const row = (pid: number) => `${String(pid)} 1 /Applications/Simulator.app/Contents/MacOS/launchd_sim --flag ${"x".repeat(200)}\n`;
   const parts: string[] = [];
   let size = 0;
   for (let pid = 1000; size < bytes; pid++) { const r = row(pid); parts.push(r); size += r.length; }

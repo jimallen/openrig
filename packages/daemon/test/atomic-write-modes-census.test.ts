@@ -161,10 +161,10 @@ it("no packages/*/src file reads the umask; the atomic writers pin modes on the 
   const sets: string[] = [];
   for (const file of files) {
     const calls = umaskCalls(file, fs.readFileSync(join(repo, file), "utf8"));
-    reads.push(...calls.reads.map((line) => `${file}:${line}`));
-    sets.push(...calls.sets.map((line) => `${file}:${line}`));
+    reads.push(...calls.reads.map((line) => `${file}:${String(line)}`));
+    sets.push(...calls.sets.map((line) => `${file}:${String(line)}`));
   }
-  console.info(`umask census: ${files.length} packages/*/src files, ${reads.length} argument-less calls, ${sets.length} setting calls`);
+  console.info(`umask census: ${String(files.length)} packages/*/src files, ${String(reads.length)} argument-less calls, ${String(sets.length)} setting calls`);
   expect(files.length, "the census population").toBeGreaterThan(1000);
   expect(reads, "an argument-less umask() reads a process-wide value another thread may have set").toEqual([]);
   // The one known setting call: set-and-restore around the synchronous VACUUM. Seen here, so the census reads that file.

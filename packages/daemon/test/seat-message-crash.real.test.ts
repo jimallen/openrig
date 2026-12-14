@@ -61,7 +61,7 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
     const send = fetch(`${daemon.baseUrl}/api/transport/send`, {
       method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev-impl@dev-pair-stub" },
       body: JSON.stringify({ session: TARGET, text: `control ${id}`, deliveryId: id }),
-    }).then(async (res) => { answered = `${res.status} ${await res.text()}`; });
+    }).then(async (res) => { answered = `${String(res.status)} ${await res.text()}`; });
     await expect.poll(() => barrier.held(), { timeout: 30_000, interval: 5 }).toBe(true);
     expect(rowOf(id)).toMatchObject({ delivery_state: "sending", message_state: "attempting" });
     expect(answered).toBeNull();
@@ -83,7 +83,7 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
     const send = fetch(`${daemon.baseUrl}/api/transport/send`, {
       method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev-impl@dev-pair-stub" },
       body: JSON.stringify({ session: TARGET, text: body, deliveryId: id }),
-    }).then(async (res) => { answered = `${res.status} ${await res.text()}`; }, () => undefined);
+    }).then(async (res) => { answered = `${String(res.status)} ${await res.text()}`; }, () => undefined);
 
     await expect.poll(() => barrier.held(), { timeout: 30_000, interval: 5 }).toBe(true);
     const left = { outbox_id: id, destination_session: TARGET, body, delivery_state: "sending", message_state: "attempting", attempts: 1, ack_evidence: null };

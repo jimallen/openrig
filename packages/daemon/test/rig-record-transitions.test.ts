@@ -40,7 +40,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       return real(id, nodeId);
     });
     vi.spyOn(sim, "eraseForRemovedSeats").mockImplementation((seats, reason) => {
-      order.push(`erase:${reason}:${seats.length}`);
+      order.push(`erase:${reason}:${String(seats.length)}`);
       return Promise.resolve({ status: "ok", outcomes: [] });
     });
     const notified: PersistedEvent[] = [];

@@ -15,7 +15,7 @@ afterEach(() => { for (const s of sockets.splice(0)) rmSync(s, { force: true });
 
 /** A fake TUI control socket that records every line it is sent and answers with `reply`. */
 async function fakeTui(reply: (line: string) => unknown): Promise<{ path: string; lines: string[]; close: () => Promise<void> }> {
-  const sockPath = nodePath.join(os.tmpdir(), `o9o172-tui-${process.pid}-${sockets.length}.sock`);
+  const sockPath = nodePath.join(os.tmpdir(), `o9o172-tui-${String(process.pid)}-${String(sockets.length)}.sock`);
   sockets.push(sockPath);
   const lines: string[] = [];
   const server = net.createServer((conn) => {

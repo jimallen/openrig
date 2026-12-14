@@ -146,7 +146,7 @@ describe("HcCapture.capturePanesContent", () => {
     await expect(capturing(answering(down)).capturePanesContent([])).resolves.toEqual(new Map());
   });
   it("keeps what it read, and reads no further chunk, once the core goes away", async () => {
-    const targets = Array.from({ length: BATCH * 2 + 1 }, (_, i) => `s${i}@r`);
+    const targets = Array.from({ length: BATCH * 2 + 1 }, (_, i) => `s${String(i)}@r`);
     let reads = 0;
     const hc = answering(() => { reads += 1; if (reads > BATCH) throw new HcUnavailableError("down"); return reading("ok"); });
     const out = await capturing(hc).capturePanesContent(targets);
@@ -154,7 +154,7 @@ describe("HcCapture.capturePanesContent", () => {
     expect(reads).toBe(BATCH * 2);
   });
   it("reads at most 24 terminals at once, and all of them", async () => {
-    const targets = Array.from({ length: BATCH * 2 + 5 }, (_, i) => `s${i}@r`);
+    const targets = Array.from({ length: BATCH * 2 + 5 }, (_, i) => `s${String(i)}@r`);
     let inFlight = 0, peak = 0;
     const hc = answering(async () => {
       inFlight += 1; peak = Math.max(peak, inFlight);
@@ -167,7 +167,7 @@ describe("HcCapture.capturePanesContent", () => {
     expect(peak).toBe(BATCH);
   });
   it("stamps each chunk with the time it was read, so a slow later chunk cannot make an earlier capture look fresh", async () => {
-    const targets = Array.from({ length: BATCH + 1 }, (_, i) => `s${i}@r`);
+    const targets = Array.from({ length: BATCH + 1 }, (_, i) => `s${String(i)}@r`);
     const times = [new Date("2026-03-04T05:00:00Z"), new Date("2026-03-04T05:00:09Z")];
     let call = 0;
     const out = await capturing(answering(() => reading("x"))).capturePanesContent(targets, 20, () => times[call++]!);

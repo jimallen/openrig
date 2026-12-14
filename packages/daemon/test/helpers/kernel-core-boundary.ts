@@ -32,10 +32,10 @@ function dependencies(file: string, source: string): Dependency[] {
 
 export function auditKernelImports(file: string, source: string, members: ReadonlySet<string>, resolve: Resolver): string[] {
   return dependencies(file, source).flatMap(({ specifier, line }) => {
-    if (specifier === null) return [`${file}:${line}: nonliteral import`];
+    if (specifier === null) return [`${file}:${String(line)}: nonliteral import`];
     const target = resolve(specifier, file);
-    if (!target) return [`${file}:${line}: unresolved ${specifier}`];
-    return members.has(target) ? [] : [`${file}:${line}: nonmember ${specifier} -> ${target}`];
+    if (!target) return [`${file}:${String(line)}: unresolved ${specifier}`];
+    return members.has(target) ? [] : [`${file}:${String(line)}: nonmember ${specifier} -> ${target}`];
   });
 }
 
@@ -57,7 +57,7 @@ export function valueOnlyIssues(file: string, source: string): string[] {
     }
     if (ts.isExportDeclaration(node)) valid = node.isTypeOnly;
     if (ts.isVariableStatement(node)) valid = (node.declarationList.flags & ts.NodeFlags.Const) !== 0 && node.declarationList.declarations.every((item) => literal(item.initializer));
-    return valid ? [] : [`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}: ${ts.SyntaxKind[node.kind]}`];
+    return valid ? [] : [`${file}:${String(sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1)}: ${ts.SyntaxKind[node.kind]}`];
   });
 }
 
@@ -81,14 +81,14 @@ export function validateMembers(domain: string, names: readonly string[], resolv
 /** The root-minus-kernel is core. Opted-in contexts admit only their own ports.ts. */
 export function auditCoreImports(file: string, source: string, domain: string, contexts: ReadonlySet<string>, resolve: Resolver): string[] {
   return dependencies(file, source).flatMap(({ specifier, line }) => {
-    if (specifier === null) return [`${file}:${line}: nonliteral import`];
+    if (specifier === null) return [`${file}:${String(line)}: nonliteral import`];
     const target = resolve(specifier, file);
-    if (!target) return isBuiltin(specifier) ? [] : [`${file}:${line}: unresolved ${specifier}`];
+    if (!target) return isBuiltin(specifier) ? [] : [`${file}:${String(line)}: unresolved ${specifier}`];
     const relative = path.relative(domain, target);
     if (relative.startsWith("..") || path.isAbsolute(relative)) return [];
     const pieces = relative.split(path.sep);
     const context = pieces[0];
     if (!context || pieces.length < 2 || !contexts.has(context)) return [];
-    return pieces.length === 2 && pieces[1] === "ports.ts" ? [] : [`${file}:${line}: ${context} bypass ${specifier}`];
+    return pieces.length === 2 && pieces[1] === "ports.ts" ? [] : [`${file}:${String(line)}: ${context} bypass ${specifier}`];
   });
 }

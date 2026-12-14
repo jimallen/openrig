@@ -246,7 +246,7 @@ describe("persisted choice at the launch boundary", () => {
     try {
       const spec = `version: "0.2"
 name: ni-pod
-${declared === undefined ? "" : `non_interruptive: ${declared}\n`}permission_policy: builtin:yolo
+${declared === undefined ? "" : `non_interruptive: ${String(declared)}\n`}permission_policy: builtin:yolo
 pods:
   - id: dev
     label: Dev

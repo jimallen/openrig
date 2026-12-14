@@ -45,8 +45,8 @@ describe("OF-286 a daemon built over a database with a looping Pi seat", () => {
     seeded.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-cos', '01NODEOF286000000000000COS', 'exec-cos@wired', 'running', '2026-11-10 10:00:00')").run();
     for (const [i, s] of seats.entries()) {
       seeded.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, ?, ?, ?, '/tmp')").run(s.node, RIG, s.logical, s.runtime);
-      seeded.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2026-11-10 10:00:00')").run(`s-${i}`, s.node, s.session);
-      seeded.prepare("INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES (?, ?, '01NODEOF286000000000000COS', ?, 'delegates_to')").run(`e-${i}`, RIG, s.node);
+      seeded.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2026-11-10 10:00:00')").run(`s-${String(i)}`, s.node, s.session);
+      seeded.prepare("INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES (?, ?, '01NODEOF286000000000000COS', ?, 'delegates_to')").run(`e-${String(i)}`, RIG, s.node);
       sidecar(s.root, s.session);
     }
     seeded.close();

@@ -525,7 +525,7 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
     });
     const obligations = new MessageObligations();
     queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations, () => new OutboxHandler(db));
-    const wakeId = `${WAKE_INTENT_PREFIX}blocker-${transitionId}`;
+    const wakeId = `${WAKE_INTENT_PREFIX}blocker-${String(transitionId)}`;
     const asked = (id: string, redeliveryOf: string | null) => obligations.whyNoLongerWanted({ id: messageId(id), seat: SEAT, messageClass: "content", attempts: 0, occupantGeneration: null, auditPointer: item.qitemId, redeliveryOf });
 
     // A carry row carries its provenance (the persisted column, workspaces-ulss) and stands for its original: wanted while the item waits on that transition.

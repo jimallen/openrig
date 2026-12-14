@@ -71,7 +71,7 @@ describe("ipzz: private roots for in-process ownership claims", () => {
       if (["createDatabaseOwnershipClaim", "claimDaemonDatabase", "claimDatabaseWithoutWaiting", "createLockPruner", "createCooperativeLockPruner", "sweepOwnershipLocks", "sweepOwnershipLocksCooperatively"].some((name) => text.includes(name))) population++;
       for (const finding of unsafeClaims(text)) violations.push(`${relative(repo, file)}: ${finding}`);
     }
-    console.log(`ipzz test-root census: ${files.length} test sources, ${population} claim-bearing files`);
+    console.log(`ipzz test-root census: ${String(files.length)} test sources, ${String(population)} claim-bearing files`);
     expect(files.length).toBeGreaterThan(500);
     expect(population).toBeGreaterThan(2);
     expect(violations).toEqual([]);

@@ -110,7 +110,7 @@ if (argv[0] === "ls") {
     // every pane runs `<this scratch's hc> attach -- '<hashed terminal name>'` through sh -c, and nothing else
     for (const [i, s] of sent.entries()) {
       expect(s.args.argv.slice(0, 2)).toEqual(["sh", "-c"]);
-      expect(s.args.argv[2], `pane ${i}`).toMatch(new RegExp(`^'${scratch.hcBin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}' attach -- 's-[0-9a-f]{24}'$`));
+      expect(s.args.argv[2], `pane ${String(i)}`).toMatch(new RegExp(`^'${scratch.hcBin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}' attach -- 's-[0-9a-f]{24}'$`));
     }
     expect(sent.map((s) => /'(s-[0-9a-f]{24})'$/.exec((s.args.argv[2]!))![1]).sort()).toEqual(SEATS.map(hcTerminalName).sort());
   });

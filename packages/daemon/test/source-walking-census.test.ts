@@ -47,7 +47,7 @@ describe("every daemon test that walks src is in the census set (workspaces-ar43
     // Positive control: the population is the whole suite, and the scan finds the walkers already in the set.
     expect(files.length).toBeGreaterThan(2000);
     expect(walkers.filter((w) => w.inSet).map((w) => w.rel)).toEqual(expect.arrayContaining(["fork-hexagonal-boundary.test.ts", "layering-routes-census.test.ts", "timer-void-census.test.ts"]));
-    const outside = walkers.filter((w) => !w.inSet).map((w) => `test/${w.rel}: ${w.verdict.sites.map((s) => s.via ?? `${s.form} at line ${s.line}`).join(", ")}`);
+    const outside = walkers.filter((w) => !w.inSet).map((w) => `test/${w.rel}: ${w.verdict.sites.map((s) => s.via ?? `${s.form} at line ${String(s.line)}`).join(", ")}`);
     expect(outside, "walks src outside the census set: rename to <name>-census.test.ts").toEqual([]);
   });
 

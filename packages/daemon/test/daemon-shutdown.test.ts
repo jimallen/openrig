@@ -36,7 +36,7 @@ it.each(["object", "array", "reason", "cached"])("closes active event streams wi
 
   let responseClosed: Promise<unknown> | undefined;
   const response = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
-    const request = httpGet(`http://127.0.0.1:${address.port}/events`);
+    const request = httpGet(`http://127.0.0.1:${String(address.port)}/events`);
     request.once("error", reject);
     request.once("response", (response) => {
       response.on("error", () => {});
@@ -68,7 +68,7 @@ it("ends an SSE response whose headers arrive after the shutdown grace period", 
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
-  const request = httpGet(`http://127.0.0.1:${address.port}/events`);
+  const request = httpGet(`http://127.0.0.1:${String(address.port)}/events`);
   request.on("error", () => {});
   const responseDone: Promise<import("node:http").IncomingMessage> = new Promise((resolve) => request.once("response", (response) => {
     response.on("error", () => {}); response.resume(); response.once("end", () => resolve(response));
@@ -99,7 +99,7 @@ it.each([false, true])("does not report clean shutdown before an ordinary reques
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
   const openResponse = (route: string) => new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
-    const request = httpGet(`http://127.0.0.1:${address.port}${route}`);
+    const request = httpGet(`http://127.0.0.1:${String(address.port)}${route}`);
     request.once("error", reject);
     request.once("response", response => { response.on("error", () => {}); response.resume(); resolve(response); });
   });
@@ -214,7 +214,7 @@ it("wcwk: a shutdown that times out while a request is open names the request in
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
   const ordinary = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
-    const request = httpGet(`http://127.0.0.1:${address.port}/api/slow/thing?token=secret-value`);
+    const request = httpGet(`http://127.0.0.1:${String(address.port)}/api/slow/thing?token=secret-value`);
     request.once("error", reject);
     request.once("response", (response) => { response.on("error", () => {}); response.resume(); resolve(response); });
   });
@@ -263,7 +263,7 @@ it("wcwk: a finished request is not listed as open, and a server with nothing op
   try {
     expect(openHttpRequests(server)).toEqual([]);
     await new Promise<void>((resolve, reject) => {
-      const request = httpGet(`http://127.0.0.1:${address.port}/api/quick`);
+      const request = httpGet(`http://127.0.0.1:${String(address.port)}/api/quick`);
       request.once("error", reject);
       request.once("response", (response) => { response.resume(); response.once("end", () => resolve()); });
     });
@@ -286,7 +286,7 @@ it("wcwk: an open upgraded connection (the terminal WebSocket) is ended after th
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
-  const client = new WebSocket(`ws://127.0.0.1:${address.port}/api/terminal/seat`);
+  const client = new WebSocket(`ws://127.0.0.1:${String(address.port)}/api/terminal/seat`);
   client.on("error", () => {});
   await once(client, "message");
   const clientClosed = once(client, "close");
@@ -309,7 +309,7 @@ it("wcwk: an open upgraded connection is listed as open until it closes", async 
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
-  const client = new WebSocket(`ws://127.0.0.1:${address.port}/api/terminal/seat?token=secret-value`);
+  const client = new WebSocket(`ws://127.0.0.1:${String(address.port)}/api/terminal/seat?token=secret-value`);
   client.on("error", () => {});
   await once(client, "message");
   try {
@@ -330,7 +330,7 @@ it("wcwk: an upgrade that arrives after the grace period is ended at once", asyn
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
   const ordinary = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
-    const request = httpGet(`http://127.0.0.1:${address.port}/api/write`);
+    const request = httpGet(`http://127.0.0.1:${String(address.port)}/api/write`);
     request.once("error", reject);
     request.once("response", (response) => { response.on("error", () => {}); response.resume(); resolve(response); });
   });

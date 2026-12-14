@@ -96,7 +96,7 @@ if (runAsChild) {
     outer.get("/__worst-cpu-stall-ms", (c) => c.json({ worstCpuStallMs }));
     outer.route("/", app);
     server = serve({ fetch: outer.fetch, port: 0, hostname: "127.0.0.1" }, (info) => {
-      process.stdout.write(`READY ${info.port}\n`);
+      process.stdout.write(`READY ${String(info.port)}\n`);
     });
   } catch (e) {
     process.stderr.write(`child setup failed: ${(e as Error).message}\n`);

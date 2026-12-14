@@ -80,7 +80,7 @@ function scanBannedDomainSymbols(filePath: string, text: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && BANNED_DOMAIN_IDENTIFIERS.has(node.text)) {
       const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
-      hits.push(`${filePath}:${line + 1} identifier ${node.text}`);
+      hits.push(`${filePath}:${String(line + 1)} identifier ${node.text}`);
     }
     if (
       ts.isParameter(node) &&
@@ -90,7 +90,7 @@ function scanBannedDomainSymbols(filePath: string, text: string): string[] {
       node.type.kind === ts.SyntaxKind.ObjectKeyword
     ) {
       const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
-      hits.push(`${filePath}:${line + 1} parameter db: object`);
+      hits.push(`${filePath}:${String(line + 1)} parameter db: object`);
     }
     ts.forEachChild(node, visit);
   };
@@ -105,7 +105,7 @@ function scanNewQueueRepositoryCalls(filePath: string, text: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "QueueRepository") {
       const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
-      hits.push(`${filePath}:${line + 1}`);
+      hits.push(`${filePath}:${String(line + 1)}`);
     }
     ts.forEachChild(node, visit);
   };

@@ -490,7 +490,7 @@ describe("default saved kernel conversations", () => {
   });
 
   it("kernel geometry keeps auto-grid on each page without treating map indexes as columns", async () => {
-    const custom: SavedView = { id: "custom", name: "Custom", members: Array.from({ length: 6 }, (_, i) => ({ seat: `s${i}` })) };
+    const custom: SavedView = { id: "custom", name: "Custom", members: Array.from({ length: 6 }, (_, i) => ({ seat: `s${String(i)}` })) };
     const { deps } = makeKernel(kernel(), [custom]);
     class PagedProvider extends RecordingProvider { readonly panesPerPage = 3; }
     const provider = new PagedProvider("herdr");

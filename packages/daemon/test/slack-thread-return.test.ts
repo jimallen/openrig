@@ -46,7 +46,7 @@ function mirrorQueuePort() {
         return Promise.reject(new Error(`destination_session ${i.destination} references an unknown rig`));
       }
       creates.push({ qitemId: i.qitemId, destination: i.destination, tags: i.tags });
-      return Promise.resolve(mintQitemId(i.qitemId ?? `qitem-landed-${creates.length}`));
+      return Promise.resolve(mintQitemId(i.qitemId ?? `qitem-landed-${String(creates.length)}`));
     },
   };
 }

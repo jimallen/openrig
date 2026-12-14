@@ -17,7 +17,7 @@ describe("transcript reads during atomic capture publication", () => {
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: root });
     mkdirSync(join(root, "fixture"));
     const target = store.getTranscriptPath("fixture", "seat@fixture");
-    const large = Array.from({ length: 300 }, (_, index) => `ALINE${index}`).join("\n") + "\n";
+    const large = Array.from({ length: 300 }, (_, index) => `ALINE${String(index)}`).join("\n") + "\n";
     const small = "BLINE0\n";
     writeFileSync(target, large);
     const flag = new SharedArrayBuffer(4);

@@ -44,7 +44,7 @@ function constructionSites(
 describe("rig repository construction census", () => {
   it("reads the production source population and names every repository construction", () => {
     const result = constructionSites("RigRepository", "/domain/rig-repository.ts");
-    console.log(`rig repository construction census: ${result.population} source files, ${result.paths.length} constructions`);
+    console.log(`rig repository construction census: ${String(result.population)} source files, ${String(result.paths.length)} constructions`);
     expect(result.population).toBeGreaterThanOrEqual(1333);
     expect(result.paths).toEqual([
       "adapters/compose-rig-repository.ts",

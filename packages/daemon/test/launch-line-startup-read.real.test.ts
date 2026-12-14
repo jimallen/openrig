@@ -46,8 +46,8 @@ async function launchInto(zshrc: string): Promise<{ launched: boolean; unrun: ()
       writeFile: (p, content, options) => writeFile(p, content, { encoding: "utf8", ...options }),
       unlink: (p) => unlink(p),
       exists: (p) => access(p).then(() => true, () => false),
-      tmpName: () => join(tmp, `openrig-tmux-send-${process.pid}-${n++}.txt`),
-      bufferName: () => `openrig_sgoa_${n++}`,
+      tmpName: () => join(tmp, `openrig-tmux-send-${String(process.pid)}-${String(n++)}.txt`),
+      bufferName: () => `openrig_sgoa_${String(n++)}`,
     });
     const marker = join(root, "launched");
     await new Promise((r) => setTimeout(r, 300)); // the shell is running its startup file, as when a launch types into a new pane

@@ -103,7 +103,7 @@ describe("messages returned after a target replacement", () => {
 
   it("lists at most 20 ids in its evidence and says how many more the body holds", () => {
     const w = world();
-    const ids = Array.from({ length: 23 }, (_, i) => `m${i + 1}`);
+    const ids = Array.from({ length: 23 }, (_, i) => `m${String(i + 1)}`);
     w.db.transaction(() => w.repo.createReplacementReturnWithinTransaction(item(EXTERNAL, ids)))();
     const [row] = w.rows(EXTERNAL);
     expect(row!.evidenceRef).toBe(`seat-messaging messages ${ids.slice(0, 20).join(", ")} (+3 more, listed in the body)`);

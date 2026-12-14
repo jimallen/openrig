@@ -95,7 +95,7 @@ export function privateCoreEnv(root: string, tag: string, suffix = ""): Record<P
   return {
     PATH: process.env["PATH"],
     HOME: join(root, `h${suffix}`),
-    HC_SESSION: `${tag}${process.pid}`,
+    HC_SESSION: `${tag}${String(process.pid)}`,
     XDG_CONFIG_HOME: join(root, `c${suffix}`),
     XDG_DATA_HOME: join(root, `d${suffix}`),
     XDG_STATE_HOME: join(root, `s${suffix}`),
@@ -229,7 +229,7 @@ export function hcServerUntilUp(hc: string, env: NodeJS.ProcessEnv, verb: "start
   const { result: r, args, attempt } = hcServerUntilUpResult((a) => spawnSync(hc, a, { env, encoding: "utf8" }), verb);
   if (r.status === 0) return;
   const said = `${r.stderr ?? ""}${r.stdout ?? ""}`.trim();
-  throw new Error(`hc ${args.join(" ")} failed (exit ${r.status ?? r.signal}, attempt ${attempt}): ${said || r.error?.message || "no output"}`);
+  throw new Error(`hc ${args.join(" ")} failed (exit ${r.status ?? r.signal}, attempt ${String(attempt)}): ${said || r.error?.message || "no output"}`);
 }
 
 export function mkHcTestRoot(prefix: string): string {
@@ -276,7 +276,7 @@ export class HcSocketTooLongError extends Error {
   readonly bytes: number;
   /** `bytes` is what hc counts: the socket path's own length plus `HC_SOCKET_PATH_RESERVE`. */
   constructor(path: string, bytes: number) {
-    super(`hc scratch refused: the core socket ${path} counts ${bytes} bytes as hc measures it (its ${bytes - HC_SOCKET_PATH_RESERVE} plus ${HC_SOCKET_PATH_RESERVE}); hc allows ${HC_SOCKET_PATH_LIMIT}. Use a shorter baseDir.`);
+    super(`hc scratch refused: the core socket ${path} counts ${String(bytes)} bytes as hc measures it (its ${String(bytes - HC_SOCKET_PATH_RESERVE)} plus ${String(HC_SOCKET_PATH_RESERVE)}); hc allows ${String(HC_SOCKET_PATH_LIMIT)}. Use a shorter baseDir.`);
     this.path = path;
     this.bytes = bytes;
     this.name = "HcSocketTooLongError";

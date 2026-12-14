@@ -55,8 +55,8 @@ describe("restore-check current-state eligibility correction", () => {
     const { rigRepo, sessionRegistry, db } = setup;
     const rig = rigRepo.createRig(name);
     for (let i = 0; i < (partial ? 2 : 1); i++) {
-      const node = rigRepo.addNode(rig.id, mintLogicalId(`seat${i}`), { runtime: "claude-code", cwd: home });
-      const session = sessionRegistry.registerSession(node.id, mintSessionName(`seat${i}@${name}`));
+      const node = rigRepo.addNode(rig.id, mintLogicalId(`seat${String(i)}`), { runtime: "claude-code", cwd: home });
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(`seat${String(i)}@${name}`));
       forceSessionStatus(sessionRegistry, session.id, partial && i === 1 ? "running" : "stopped");
       forceStartupStatus(sessionRegistry, session.id, "ready");
       db.prepare("UPDATE sessions SET resume_type='claude_id',resume_token='fixture-native-token' WHERE id=?").run(session.id);

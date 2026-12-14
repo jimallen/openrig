@@ -34,7 +34,7 @@ function defaultTrustedRunRoot(accountHome: () => string, onExit: OnExit): strin
   if (known && existsSync(known)) return known;
   if (!isAbsolute(home) || underTempRoot(home, process.env)) throw new TrustedBaseRefusedError("the account home is not an absolute folder outside temp");
   try { sweepAbandonedRunRoots(home); } catch { /* the sweep is housekeeping; a home that cannot be listed must not stop a run */ }
-  const root = mkdtempSync(join(home, `${TRUSTED_RUN_ROOT_PREFIX}${process.pid}-`));
+  const root = mkdtempSync(join(home, `${TRUSTED_RUN_ROOT_PREFIX}${String(process.pid)}-`));
   chmodSync(root, 0o700);
   runRoots.set(home, root);
   onExit(() => { runRoots.delete(home); rmSync(root, { recursive: true, force: true }); });

@@ -61,7 +61,7 @@ describe("the SessionStatus rule has one owner", () => {
 
   it("no source file outside the owner writes the terminal set or the live set out again", () => {
     const hits = files.filter((f) => f.rel !== OWNER && (listOf(TERMINAL_LIST, f.text) || listOf(LIVE_LIST, f.text))).map((f) => f.rel);
-    expect(hits, `files scanned: ${files.length}`).toEqual([]);
+    expect(hits, `files scanned: ${String(files.length)}`).toEqual([]);
   });
 
   it("no source file spells the closed pair out by hand: exited and superseded are the owner's isClosedSessionStatus", () => {
@@ -71,17 +71,17 @@ describe("the SessionStatus rule has one owner", () => {
     expect(PAIR.test("row.status !== 'exited' && row.status !== 'superseded'"), "positive control, the other order").toBe(true);
     expect(PAIR.test('row.status !== "exited" && other.kind !== "superseded"'), "negative control").toBe(false);
     const hits = files.filter((f) => f.rel !== OWNER && PAIR.test(f.text)).map((f) => f.rel);
-    expect(hits, `files scanned: ${files.length}`).toEqual([]);
+    expect(hits, `files scanned: ${String(files.length)}`).toEqual([]);
   });
 
   it("no source file mentions a bare status setter: the old name is gone", () => {
     const hits = files.filter((f) => /\bupdateStatus\(/.test(f.text)).map((f) => f.rel);
-    expect(hits, `files scanned: ${files.length}`).toEqual([]);
+    expect(hits, `files scanned: ${String(files.length)}`).toEqual([]);
   });
 
   it("only the SessionRecords adapter writes sessions.status, only in transition, restoreStatus and supersedeLiveSessions (the registry delegates, workspaces-pocg.9.7.4)", () => {
     const writers = files.filter((f) => /UPDATE\s+sessions\s+SET\s+status\b/i.test(f.text)).map((f) => f.rel).sort();
-    expect(writers, `files scanned: ${files.length}`).toEqual([ADAPTER]);
+    expect(writers, `files scanned: ${String(files.length)}`).toEqual([ADAPTER]);
     // two forward-or-backward writes (transition's allowed branch, restoreStatus) and supersedeLiveSessions' set-based supersede
     for (const rel of [ADAPTER]) {
       const writes = files.find((f) => f.rel === rel)!.text.match(/UPDATE\s+sessions\s+SET\s+status\b/gi) ?? [];
@@ -91,6 +91,6 @@ describe("the SessionStatus rule has one owner", () => {
 
   it("no source file imports the test-only fixture setter", () => {
     const hits = files.filter((f) => f.text.includes('force-session-status')).map((f) => f.rel);
-    expect(hits, `files scanned: ${files.length}`).toEqual([]);
+    expect(hits, `files scanned: ${String(files.length)}`).toEqual([]);
   });
 });

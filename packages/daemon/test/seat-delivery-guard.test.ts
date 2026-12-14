@@ -133,7 +133,7 @@ describe("delivery pause and durable custody", () => {
   });
   it("rolls back rejected staging but retains committed overflow members with original bodies", () => {
     const { db, targets, outbox } = fixture();
-    for(let i=0;i<100;i++) outbox.retain({ messageClass: "content", outboxId: `h${i}`, senderSession: "s", destinationSession:"a", body:`body${i}` },targets["a"]!);
+    for(let i=0;i<100;i++) outbox.retain({ messageClass: "content", outboxId: `h${String(i)}`, senderSession: "s", destinationSession:"a", body:`body${String(i)}` },targets["a"]!);
     const next={outboxId:"next",senderSession:"s",destinationSession:"a",body:"new",messageClass:"content" as const};
     expect(() => db.transaction(() => { outbox.retain(next,targets["a"]!); })()).toThrow("quota");
     expect(outbox.getById("next")).toBeNull();
@@ -422,7 +422,7 @@ describe("real queue transaction and retained delivery",()=>{
     const f=queueFixture();
     try {
       await f.guard.set(mintNodeId("a"),true,"person","draft");
-      for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
+      for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${String(i)}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
       const row=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"keep this task"});
       expect(f.repo.getById(row.qitemId)!.body).toBe("keep this task");
       expect(row.lastNudgeResult).toMatch(/^failed:.*quota/i);
@@ -443,7 +443,7 @@ describe("real queue transaction and retained delivery",()=>{
   it("precommit quota refusal rolls back closure, successor, transitions and events",async()=>{
     const f=queueFixture();const source=await f.repo.create({sourceSession:"sender@test",destinationSession:"relay@test",body:"work",nudge:false});
     await f.guard.set(mintNodeId("a"),true,"person","draft");
-    for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
+    for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${String(i)}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
     const before=JSON.stringify(f.db.prepare("SELECT * FROM queue_transitions").all());
     const events=JSON.stringify(f.db.prepare("SELECT * FROM events").all());
     await expect(f.repo.handoff({qitemId:source.qitemId,fromSession:"relay@test",toSession:"worker@test"})).rejects.toThrow("quota");
@@ -470,7 +470,7 @@ describe("real queue transaction and retained delivery",()=>{
   });
   it("postcommit activation retains exact staged intent beyond quota, without fictional rollback",async()=>{
     const f=queueFixture();const source=await f.repo.create({sourceSession:"sender@test",destinationSession:"relay@test",body:"work",nudge:false});
-    for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
+    for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${String(i)}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
     let activation:Promise<unknown>|undefined;
     const off=f.bus.subscribe(event=>{if(event.type==="queue.handed_off") activation=f.guard.set(mintNodeId("a"),true,"person","postcommit");});
     const {created,closed}=await f.repo.handoff({qitemId:source.qitemId,fromSession:"relay@test",toSession:"worker@test"});
@@ -482,7 +482,7 @@ describe("real queue transaction and retained delivery",()=>{
   it("pending coalesced members retain individual frozen bodies and refuse a changed occupant",async()=>{
     const f=queueFixture();const ids:string[]=[];
     for(let i=0;i<2;i++) {
-      const item=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:`work${i}`,nudge:false});
+      const item=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:`work${String(i)}`,nudge:false});
       f.repo.stageWakeIntent(item.qitemId,"sender@test","worker@test",null,true);ids.push(`wake-intent-${item.qitemId}`);
       f.db.prepare("UPDATE outbox_entries SET tags=? WHERE outbox_id=?").run(JSON.stringify(["queue:return:common"]),ids[i]);
     }

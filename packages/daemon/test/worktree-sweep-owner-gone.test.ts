@@ -79,7 +79,7 @@ describe("worktree sweep: owner removed", () => {
         server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port));
       });
       try {
-        const url = `http://127.0.0.1:${port}/api/worktree/seat-inventory`;
+        const url = `http://127.0.0.1:${String(port)}/api/worktree/seat-inventory`;
         // workspaces-06u5: no token guards the inventory. A request from this host is served; one that came through a proxy is an
         // outside peer, which the peer-trust gate refuses every request.
         expect((await fetch(url, { headers: { "x-forwarded-for": "198.51.100.7" } })).status).toBe(403);

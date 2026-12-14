@@ -65,8 +65,8 @@ describe("workspaces-gw1w — one queue listing reads the seat directory once pe
   async function seed(destination: string, count: number): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < count; i++) {
-      const human = destination === "human@kernel" ? { summary: `decision ${i}`, evidenceRef: `handoffs/gw1w-${i}.md` } : {};
-      const item = await queueRepo.create({ sourceSession: ORCH_SEAT, destinationSession: mintSessionName(destination), body: `${destination} ${i}`, nudge: false, ...human });
+      const human = destination === "human@kernel" ? { summary: `decision ${String(i)}`, evidenceRef: `handoffs/gw1w-${String(i)}.md` } : {};
+      const item = await queueRepo.create({ sourceSession: ORCH_SEAT, destinationSession: mintSessionName(destination), body: `${destination} ${String(i)}`, nudge: false, ...human });
       ids.push(item.qitemId);
     }
     return ids;

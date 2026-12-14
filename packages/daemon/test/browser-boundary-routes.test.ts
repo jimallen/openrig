@@ -40,7 +40,7 @@ describe("browser boundary on the real route table", () => {
     spy = http.createServer((_req, res) => { spyHits++; res.writeHead(200, { "content-type": "application/json" }); res.end("[]"); });
     await new Promise<void>((r) => spy.listen(0, "127.0.0.1", () => r()));
     const port = (spy.address() as AddressInfo).port;
-    fs.writeFileSync(path.join(home, "hosts.yaml"), `hosts:\n  - id: peer\n    transport: http\n    url: http://127.0.0.1:${port}\n`);
+    fs.writeFileSync(path.join(home, "hosts.yaml"), `hosts:\n  - id: peer\n    transport: http\n    url: http://127.0.0.1:${String(port)}\n`);
     process.env["OPENRIG_HOME"] = home;
   });
   afterEach(async () => {

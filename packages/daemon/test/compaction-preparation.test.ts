@@ -146,7 +146,7 @@ it('existing context poll reconciles expiry even with no fresh usage',async()=>{
  const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },stubOf<ContextUsageStore>({}), new InMemorySeats(), new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [], latestSessionNamed: () => undefined },undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
 });
 
-for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${mapBeforeRise})`,async()=>{
+for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${String(mapBeforeRise)})`,async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);const original=f.e.getPreparationState(seat)!;
  f.advance(1000);await f.e.maybeAutoCompact({...input,usedPercentage:20});
  expect(f.e.getPreparationState(seat)).toMatchObject({attemptId:original.attemptId,deadlineAt:original.deadlineAt,status:'waiting'});

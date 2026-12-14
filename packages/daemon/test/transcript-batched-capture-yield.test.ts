@@ -12,7 +12,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-yield-"));
 afterEach(() => { clearAllTranscriptRotationsForTest(); fs.rmSync(root, { recursive: true, force: true }); });
 
 it("writes one batched transcript per event-loop turn", async () => {
-  const names = Array.from({ length: 6 }, (_, i) => `y${i}@rig`);
+  const names = Array.from({ length: 6 }, (_, i) => `y${String(i)}@rig`);
   const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, (argv) => {
     if (argv[1] === "list-sessions") return Promise.resolve(names.join("\n") + "\n");
     // Each chained pane: its marker line, then its text.

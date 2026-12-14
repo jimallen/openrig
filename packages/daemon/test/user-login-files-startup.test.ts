@@ -57,7 +57,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
   async function answer(app: { request: (url: string) => Response | Promise<Response> }, rel: string): Promise<string> {
     const res = await app.request(`/api/files/read?root=user&path=${encodeURIComponent(rel)}`);
     const text = await res.text();
-    return text.includes("secret-") ? `${res.status} served` : `${res.status} ${(JSON.parse(text) as { error?: string }).error ?? ""}`;
+    return text.includes("secret-") ? `${String(res.status)} served` : `${String(res.status)} ${(JSON.parse(text) as { error?: string }).error ?? ""}`;
   }
 
   async function withUserHome<T>(run: (userHome: string) => Promise<T>): Promise<T> {

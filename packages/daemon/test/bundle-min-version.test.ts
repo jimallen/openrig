@@ -68,25 +68,25 @@ describe("bundle minimum versions are enforced on every apply path", () => {
 
   it.each(ROUTES)("$label refuses a bundle that needs a newer daemon", async (route) => {
     const r = await post(route, await bundle(COMPAT.minDaemon));
-    expect(refusedForVersion(r), `${r.status} ${r.text.slice(0, 300)}`).toBe(true);
+    expect(refusedForVersion(r), `${String(r.status)} ${r.text.slice(0, 300)}`).toBe(true);
     expect(r.text).toContain(TOO_NEW);
     expect(fs.existsSync(target()), "a refused bundle is not extracted to the target").toBe(false);
   });
 
   it.each(ROUTES)("$label refuses a bundle that needs a newer CLI when the client sends its version", async (route) => {
     const r = await post(route, await bundle(COMPAT.minCli), { cliVersion: "0.1.0" });
-    expect(refusedForVersion(r), `${r.status} ${r.text.slice(0, 300)}`).toBe(true);
+    expect(refusedForVersion(r), `${String(r.status)} ${r.text.slice(0, 300)}`).toBe(true);
   });
 
   it.each(ROUTES)("$label does not refuse for version when the override flag is sent", async (route) => {
     const r = await post(route, await bundle(COMPAT.minDaemon), { skipVersionCheck: true });
-    expect(refusedForVersion(r), `${r.status} ${r.text.slice(0, 300)}`).toBe(false);
+    expect(refusedForVersion(r), `${String(r.status)} ${r.text.slice(0, 300)}`).toBe(false);
   });
 
   it.each(ROUTES)("$label does not refuse a bundle with no compatibility block, or a minimum at the running version", async (route) => {
     for (const compat of [undefined, { min_daemon_version: getDaemonVersion() }]) {
       const r = await post(route, await bundle(compat));
-      expect(refusedForVersion(r), `${r.status} ${r.text.slice(0, 300)}`).toBe(false);
+      expect(refusedForVersion(r), `${String(r.status)} ${r.text.slice(0, 300)}`).toBe(false);
     }
   });
 
@@ -161,7 +161,7 @@ describe("the bootstrap operation judges the daemon version it is handed", () =>
   it("a daemon exactly at the minimum, and one patch above it, are not refused for version", async () => {
     for (const version of ["1.2.3", "1.2.4"]) {
       const r = await apply(appRunning(version), await archiveNeeding("1.2.3", `at-${version}`));
-      expect(/(daemon|cli)_version_mismatch/.test(r.text), `${version}: ${r.status} ${r.text.slice(0, 200)}`).toBe(false);
+      expect(/(daemon|cli)_version_mismatch/.test(r.text), `${version}: ${String(r.status)} ${r.text.slice(0, 200)}`).toBe(false);
     }
   });
 

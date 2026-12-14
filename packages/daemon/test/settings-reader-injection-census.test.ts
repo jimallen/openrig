@@ -106,7 +106,7 @@ export function missingSettings(files: Record<string, string>, entries: EntryPoi
   let checked = 0;
   for (const [file, text] of Object.entries(files)) {
     const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-    const at = (n: ts.Node, name: string) => `${file}:${src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1} ${name}`;
+    const at = (n: ts.Node, name: string) => `${file}:${String(src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1)} ${name}`;
     const check = (n: ts.Node, kind: EntryPoint["kind"], name: string, args: readonly ts.Expression[]): void => {
       for (const e of entries) {
         if (e.kind !== kind || e.name !== name) continue;

@@ -71,24 +71,24 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     });
 
     it(`${mode}: 50 distinct live sessions = 1 listing + 3 chained calls of at most 24`, async () => {
-      const panes = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${i}@r`, pane(`s${i}`)]));
+      const panes = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       const { a, calls } = adapter(panes);
       const got = await a.capturePanesContent(Object.keys(panes), 20);
       expect(calls).toHaveLength(1 + 3);
       for (const c of calls.slice(1)) expect(c.filter((x) => x === "capture-pane").length).toBeLessThanOrEqual(24);
-      for (let i = 0; i < 50; i++) expect(got!.get(`s${i}@r`)?.text).toBe(pane(`s${i}`));
+      for (let i = 0; i < 50; i++) expect(got!.get(`s${String(i)}@r`)?.text).toBe(pane(`s${String(i)}`));
     });
 
     it(`${mode}: a session that vanished after the listing is isolated by halving; only it is left out`, async () => {
-      const panes = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${i}@r`, pane(`s${i}`)]));
+      const panes = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       const { a, calls } = adapter(panes, { vanished: new Set(["s30@r"]) });
       const got = await a.capturePanesContent(Object.keys(panes), 20);
-      for (let i = 0; i < 50; i++) expect(got!.has(`s${i}@r`), `s${i}`).toBe(i !== 30);
+      for (let i = 0; i < 50; i++) expect(got!.has(`s${String(i)}@r`), `s${String(i)}`).toBe(i !== 30);
       expect(calls.length).toBeLessThan(1 + 3 + 24);
     });
 
     it(`${mode}: each pane keeps the time its own chunk was read; a slow later chunk doesn't renew earlier ones (#309 review)`, async () => {
-      const panes = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`s${i}@r`, pane(`s${i}`)]));
+      const panes = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       let clock = 1_000_000;
       const now = () => new Date(clock);
       const { a } = adapter(panes);
@@ -105,7 +105,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     });
 
     it(`${mode}: a chunk whose output overflows the exec buffer is split until it fits`, async () => {
-      const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`w${i}@r`, `w${i}:` + "x".repeat(40_000) + "\n"]));
+      const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`w${String(i)}@r`, `w${String(i)}:` + "x".repeat(40_000) + "\n"]));
       const { a, calls } = adapter(panes, { maxBuffer: 300_000 });
       const got = await a.capturePanesContent(Object.keys(panes), 20);
       for (const n of Object.keys(panes)) expect(got!.get(n)?.text).toBe(panes[n]);
@@ -128,7 +128,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     });
 
     it(`${mode}: a server gone after the listing fails the chunk at once: no halving, every target null`, async () => {
-      const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`s${i}@r`, pane(`s${i}`)]));
+      const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       let listed = false;
       const { a, calls } = adapter(panes);
       const run = (Reflect.get(a, "run") as (argv: string[], legacy?: string) => Promise<string>).bind(a);
@@ -144,7 +144,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     });
 
     it(`${mode}: a session that vanished after the listing is isolated by halving both halves at once`, async () => {
-      const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`s${i}@r`, pane(`s${i}`)]));
+      const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       const { a } = adapter(panes, { vanished: new Set(["s3@r"]) });
       let inFlight = 0, peak = 0;
       const run = (Reflect.get(a, "run") as (argv: string[], legacy?: string) => Promise<string>).bind(a);

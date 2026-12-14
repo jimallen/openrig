@@ -163,8 +163,8 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
 
   it("topN caps the ranking; the cap is reported so truncation is never silent", () => {
     for (let i = 0; i < 5; i += 1) {
-      seedContext(store, `s${i}@r`, "2026-08-07T10:00:00.000Z", 0, 0);
-      seedContext(store, `s${i}@r`, "2026-08-07T12:00:00.000Z", (i + 1) * 1000, 0);
+      seedContext(store, `s${String(i)}@r`, "2026-08-07T10:00:00.000Z", 0, 0);
+      seedContext(store, `s${String(i)}@r`, "2026-08-07T12:00:00.000Z", (i + 1) * 1000, 0);
     }
     const top = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW, topN: 2 });
     expect(top.ranked.length).toBe(2);

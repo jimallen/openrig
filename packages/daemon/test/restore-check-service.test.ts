@@ -931,7 +931,7 @@ describe("RestoreCheckService", () => {
     const host = { openrigHome: () => "/host/home", statePath: (name: string) => path.join("/host/state", name) };
     new RestoreCheckService(mockDeps({ host, exists: (p) => { looked.push(p); return true; } })).check({ noQueue: true, noHooks: true });
     const logs = looked.filter((p) => p.endsWith(".log"));
-    expect(logs.length, `transcript paths looked for: ${logs.length}`).toBeGreaterThan(0);
+    expect(logs.length, `transcript paths looked for: ${String(logs.length)}`).toBeGreaterThan(0);
     expect(logs.filter((p) => !p.startsWith(path.join("/host/state", "transcripts") + path.sep))).toEqual([]);
   });
 

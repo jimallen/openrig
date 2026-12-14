@@ -141,11 +141,11 @@ describe("the host reaches every production site that builds or calls a host-awa
   for (const site of SITES) {
     it(`${site.kind === "new" ? "new " : ""}${site.symbol}: every production site passes its host dependency`, () => {
       const found = findSites(site.symbol, site.kind);
-      expect(found.length, `positive control: the census found only ${found.length} site(s) of ${site.symbol}`).toBeGreaterThanOrEqual(site.minSites);
+      expect(found.length, `positive control: the census found only ${String(found.length)} site(s) of ${site.symbol}`).toBeGreaterThanOrEqual(site.minSites);
       const missing = found
         .filter((f) => !FORWARDS[`${f.file}:${site.symbol}`])
         .filter((f) => !carriesHost(site, f.args))
-        .map((f) => `${f.file}:${f.line}`);
+        .map((f) => `${f.file}:${String(f.line)}`);
       expect(missing, `${site.symbol} is built or called without its required host dependency`).toEqual([]);
     });
   }

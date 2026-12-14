@@ -72,7 +72,7 @@ describe("seat inventory binding port census", () => {
   it("exports a binding value, without the persistence row or migration detail", () => {
     const source = readFileSync(file, "utf8");
     const result = census(source);
-    console.log(`seat inventory port census: ${result.port.length} port members, ${result.inventory.length} SeatInventoryFact members; column-field hits:`, result.columnFields);
+    console.log(`seat inventory port census: ${String(result.port.length)} port members, ${String(result.inventory.length)} SeatInventoryFact members; column-field hits:`, result.columnFields);
     expect(result.port).toEqual(portNames);
     expect(result.inventory).toEqual(inventoryNames);
     expect(result.activity).toEqual(activityNames);

@@ -242,7 +242,7 @@ describe("claudeAuthStatusReader against a fake claude", () => {
     // Only exit 1 is Claude's documented logged-out answer: {"loggedIn": false} with exit 9 is an unexpected failure.
     for (const [auth, exit] of [[CLAUDE_AUTH, 9], [CLAUDE_LOGGED_OUT, 9], [CLAUDE_LOGGED_OUT, 2], [{ authMethod: "claude.ai" }, 1], [{ loggedIn: "false" }, 1]] as const) {
       fake.setPlan({ auth: [auth], authExit: [exit] });
-      expect(await reader(fake)(), JSON.stringify(auth)).toMatchObject({ ok: false, reason: "auth_status_failed", detail: `claude auth status failed (exit ${exit})` });
+      expect(await reader(fake)(), JSON.stringify(auth)).toMatchObject({ ok: false, reason: "auth_status_failed", detail: `claude auth status failed (exit ${String(exit)})` });
     }
     fake.setPlan({ auth: [null] });
     expect(await reader(fake)()).toMatchObject({ ok: false, reason: "auth_status_failed", detail: "claude auth status failed (exit 1)" });
@@ -272,7 +272,7 @@ describe("claudeAuthStatusReader against a fake claude", () => {
       const reaped = waitBound(REAP_BOUND_MS);
       while (p.pids.some(exists) || psRows().some((r) => r.pgid === p.pgid)) {
         if (reaped.expired()) {
-          throw waitTimedOut(`pids ${p.pids.join(",")} group ${p.pgid} outlived the reap bound`, reaped,
+          throw waitTimedOut(`pids ${p.pids.join(",")} group ${String(p.pgid)} outlived the reap bound`, reaped,
             JSON.stringify(psRows().filter((r) => p.pids.includes(r.pid) || r.pgid === p.pgid)));
         }
         await new Promise((r) => setTimeout(r, 50));

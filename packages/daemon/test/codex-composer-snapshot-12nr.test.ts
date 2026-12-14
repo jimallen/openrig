@@ -38,9 +38,9 @@ describe("readComposer over a snapshot", () => {
   });
 
   it("a staged body whose prompt line is above the screen keeps it: the snapshot carries the history", () => {
-    const history = ["old output", "› one", ...Array.from({ length: 30 }, (_, i) => `  line ${i}`)];
+    const history = ["old output", "› one", ...Array.from({ length: 30 }, (_, i) => `  line ${String(i)}`)];
     const text = [...history, `  ${MARKER}`, "", FOOTER, ""].join("\n");
-    expect(decideStagedAttempt(readComposer(snap(text)), `one\n${Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n")}\n${MARKER}`))
+    expect(decideStagedAttempt(readComposer(snap(text)), `one\n${Array.from({ length: 30 }, (_, i) => `line ${String(i)}`).join("\n")}\n${MARKER}`))
       .toBe("enter_only");
   });
 
@@ -59,7 +59,7 @@ describe("HcComposerScreen", () => {
   });
 
   it("every line of the answer reaches the snapshot: a prompt line above the screen is kept", async () => {
-    const text = ["› one", ...Array.from({ length: 60 }, (_, i) => `  line ${i}`), `  ${MARKER}`, "", FOOTER, ""].join("\n");
+    const text = ["› one", ...Array.from({ length: 60 }, (_, i) => `  line ${String(i)}`), `  ${MARKER}`, "", FOOTER, ""].join("\n");
     const c = client(() => Promise.resolve({ text, complete: true, how: "history", why: null }));
     await expect(new HcComposerScreen(c.impl).read("dev@rig")).resolves.toEqual({ kind: "read", snapshot: snap(text) });
   });

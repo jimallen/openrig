@@ -13,7 +13,7 @@ export function unicodeInvisiblesIn(text: string): string[] {
     for (const ch of line) {
       const cp = ch.codePointAt(0)!;
       if (isControlCodePoint(cp) || FORMAT_OR_SEPARATOR.test(ch)) {
-        found.push(`${i + 1}:U+${cp.toString(16).toUpperCase().padStart(4, "0")}`);
+        found.push(`${String(i + 1)}:U+${cp.toString(16).toUpperCase().padStart(4, "0")}`);
       }
     }
   });

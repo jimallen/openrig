@@ -11,7 +11,7 @@ import { keepTemp } from "./temp-roots.js";
 export function stopEveryFixture(dirs: string[], stop: (dir: string) => unknown): void {
   const failures: unknown[] = [];
   for (const dir of dirs) { try { stop(dir); } catch (error) { failures.push(error); } }
-  if (failures.length > 0) throw new AggregateError(failures, `the after-row cleanup failed for ${failures.length} of ${dirs.length} fixture directories`);
+  if (failures.length > 0) throw new AggregateError(failures, `the after-row cleanup failed for ${String(failures.length)} of ${String(dirs.length)} fixture directories`);
 }
 /**
  * workspaces-2l5: stops every directory's processes and then disarms the guard of each directory whose stop SUCCEEDED (verify-sec2 F2).

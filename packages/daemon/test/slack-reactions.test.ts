@@ -51,7 +51,7 @@ function harness(opts: { admitted?: boolean; failCreates?: number; newerRoot?: s
     queue: {
       createQitem: (input) => {
         if (failures > 0) { failures--; return Promise.reject(new Error("queue unavailable")); }
-        const landed: Landed = { qitemId: input.qitemId ?? `q-${rows.length + 1}`, source: input.source, destination: input.destination, tags: input.tags ?? [], summary: input.summary, body: input.body };
+        const landed: Landed = { qitemId: input.qitemId ?? `q-${String(rows.length + 1)}`, source: input.source, destination: input.destination, tags: input.tags ?? [], summary: input.summary, body: input.body };
         if (!rows.some((row) => row.qitemId === landed.qitemId)) rows.push(landed);
         return Promise.resolve(mintQitemId(landed.qitemId));
       },

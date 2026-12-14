@@ -73,7 +73,7 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
     const scratch = startHcScratch();
     scratches.push(scratch);
     const environOf = (pid: number): Record<string, string> | null => {
-      const environ = `/proc/${pid}/environ`;
+      const environ = `/proc/${String(pid)}/environ`;
       return existsSync(environ) ? parseEnv(readFileSync(environ, "utf8"), "\0") : null;
     };
     const staged = stageTopologyRoot(join(HERE, "fixtures", "scenarios", "topo-stub-baton.yaml"), join(scaffold.root, "topology"));

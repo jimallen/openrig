@@ -25,15 +25,15 @@ interface Proc { pid: number; start: string; comm: string; args: string[] }
 /** One process, read from /proc (stat, cmdline, environ, cwd link). Never its fd directory. */
 function procOf(pid: number): (Proc & { env: string[]; cwd: string }) | null {
   try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
     const close = stat.lastIndexOf(")");
     const fields = stat.slice(close + 2).trim().split(/\s+/);
     let cwd = "";
-    try { cwd = readlinkSync(`/proc/${pid}/cwd`); } catch { /* gone or not ours */ }
+    try { cwd = readlinkSync(`/proc/${String(pid)}/cwd`); } catch { /* gone or not ours */ }
     return {
       pid, start: fields[19] ?? "", comm: stat.slice(stat.indexOf("(") + 1, close),
-      args: readFileSync(`/proc/${pid}/cmdline`).toString("utf8").split("\0").filter(Boolean),
-      env: readFileSync(`/proc/${pid}/environ`).toString("utf8").split("\0").filter(Boolean),
+      args: readFileSync(`/proc/${String(pid)}/cmdline`).toString("utf8").split("\0").filter(Boolean),
+      env: readFileSync(`/proc/${String(pid)}/environ`).toString("utf8").split("\0").filter(Boolean),
       cwd,
     };
   } catch {
@@ -112,7 +112,7 @@ describe.skipIf(!HC || !hasProcFs())("a private core does not outlive the test w
     // bound scales like every test wait.
     const bound = waitBound(15_000);
     while (before.some(sameProc)) {
-      if (bound.expired()) throw waitTimedOut("the core and its terminal programs outlived their killed owner", bound, before.filter(sameProc).map((p) => `${p.pid}:${p.comm}`).join(","));
+      if (bound.expired()) throw waitTimedOut("the core and its terminal programs outlived their killed owner", bound, before.filter(sameProc).map((p) => `${String(p.pid)}:${p.comm}`).join(","));
       await sleep(100);
     }
     expect(existsSync(meta.root)).toBe(true); // the owner died before stop(): the root is the row's sweep to remove

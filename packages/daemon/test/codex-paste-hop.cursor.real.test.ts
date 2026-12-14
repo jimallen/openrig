@@ -56,8 +56,8 @@ describe.skipIf(!CURSOR)("the Codex hop reads the cursor on a real core (a core 
 
   async function seat(): Promise<{ name: string; prompts: () => string[] }> {
     serial += 1;
-    const name = `cur${serial}@rig`;
-    const rollout = join(home, `rollout-${serial}.jsonl`);
+    const name = `cur${String(serial)}@rig`;
+    const rollout = join(home, `rollout-${String(serial)}.jsonl`);
     await core.client.call("terminal.run", {
       argv: [process.execPath, TUI], name: hcTerminalName(name), labels: { [SEAT_LABEL]: name }, cwd: home, no_parent: true, no_notify: true, outlive_parent: true,
       env: { STUB_RELAY: RELAY, STUB_ROLLOUT: rollout, STUB_START: "idle", OPENRIG_HOME: home, OPENRIG_SESSION_NAME: name, OPENRIG_NODE_ID: "n", OPENRIG_RUNTIME: "codex" },

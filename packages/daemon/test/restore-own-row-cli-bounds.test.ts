@@ -24,11 +24,11 @@ describe("restore-own-row-cli.integration's bounds", () => {
   it("the reader finds a bare bound and a scaled one (positive and negative control), and the population is printed", () => {
     expect(bounds(["    }, 400_000);"]).map((b) => b.text)).toEqual(["    }, 400_000"]);
     expect(bounds(["    }, 400_000 * MAX_LOAD_SCALE);"]).every((b) => b.text.includes("MAX_LOAD_SCALE"))).toBe(true);
-    expect(found.length, `bounds found: ${found.length}`).toBeGreaterThanOrEqual(14);
+    expect(found.length, `bounds found: ${String(found.length)}`).toBeGreaterThanOrEqual(14);
   });
 
   it("every bound takes MAX_LOAD_SCALE", () => {
-    expect(found.filter((b) => !b.text.includes("MAX_LOAD_SCALE")).map((b) => b.line), `bounds scanned: ${found.length}`).toEqual([]);
+    expect(found.filter((b) => !b.text.includes("MAX_LOAD_SCALE")).map((b) => b.line), `bounds scanned: ${String(found.length)}`).toEqual([]);
   });
 
   it("a process killed by its bound says so (`timedOut`), beside the code 1 and empty output a failed command shows", () => {

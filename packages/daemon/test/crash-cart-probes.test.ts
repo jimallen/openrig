@@ -114,7 +114,7 @@ describe("classifyProbeError — fetch rejection → probe result", () => {
   // count the wrapper's own code — cap-exhaustion-with-children is UNRESOLVED → fails unanimity → timeout.
   it("deep capped wrapper (ECONNREFUSED wrapper past the cap over a code-less terminal) → timeout, never a promoted down", () => {
     let node: unknown = new Error("code-less terminal deep below the walk cap"); // no code
-    for (let i = 0; i < 30; i++) node = Object.assign(new Error(`wrapper ${i}`), { code: "ECONNREFUSED", cause: node });
+    for (let i = 0; i < 30; i++) node = Object.assign(new Error(`wrapper ${String(i)}`), { code: "ECONNREFUSED", cause: node });
     expect(classifyProbeError(node)).toBe("timeout");
   });
   // A self-referential cause cycle cannot be fully resolved → unknown → timeout (and it must TERMINATE).
@@ -136,7 +136,7 @@ describe("classifyProbeError — fetch rejection → probe result", () => {
 describe("probeHealthz — PRODUCTION PATH: a REAL refused socket, not a fabricated error", () => {
   it("real global fetch against a closed local port → refused (the shape the crash-cart probe actually sees)", async () => {
     const port = await refusedPort();
-    const r = await probeWithFetch(`http://127.0.0.1:${port}/healthz`, {
+    const r = await probeWithFetch(`http://127.0.0.1:${String(port)}/healthz`, {
       fetch: (u, init) => fetch(u, init),
       fetchFailureOf: healthzFetchFailureOf,
       timeoutMs: 1500,

@@ -91,14 +91,14 @@ describe("the managed skill catalog's git directory is judged before anything is
     const { catalog, gitDir } = fixture();
     const heads = join(gitDir, "refs", "heads");
     refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [heads]: { uid: OTHER } }) }),
-      `${heads} is owned by uid ${OTHER}, not by you or root`);
+      `${heads} is owned by uid ${String(OTHER)}, not by you or root`);
   });
 
   it("a file in it owned by another user is refused (HEAD names the commit the catalog reads)", () => {
     const { catalog, gitDir } = fixture();
     const head = join(gitDir, "HEAD");
     refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [head]: { uid: OTHER } }) }),
-      `${head} is owned by uid ${OTHER}`);
+      `${head} is owned by uid ${String(OTHER)}`);
   });
 
   it("a link inside it is refused: git would follow it out of the judged folder", () => {

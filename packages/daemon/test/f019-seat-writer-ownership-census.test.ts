@@ -116,7 +116,7 @@ export function scanForbiddenSessionWrites(rel: string, sourceText: string): str
                 : true; // supersedeLiveSessions, unretiredSessionIdsOf, transitionStartup, markDetached, markSuperseded, updateBinding
         if (flagged) {
           const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-          hits.push(`${rel}:${line}:${method}`);
+          hits.push(`${rel}:${String(line)}:${method}`);
         }
       }
     }
@@ -139,7 +139,7 @@ export function scanDeclaredPortMembers(rel: string, sourceText: string, typeNam
       && FORBIDDEN_PORT_MEMBERS.has(member.name.text)
     ) {
       const line = sf.getLineAndCharacterOfPosition(member.getStart(sf)).line + 1;
-      hits.push(`${rel}:${line}:${owner}.${member.name.text}`);
+      hits.push(`${rel}:${String(line)}:${owner}.${member.name.text}`);
     }
   };
 
@@ -180,7 +180,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
     ];
 
     console.log(
-      `[F019] scanned ${allDomainFiles.length} domain files; call violations=${callViolations.length}; port/facade violations=${portViolations.length}`,
+      `[F019] scanned ${String(allDomainFiles.length)} domain files; call violations=${String(callViolations.length)}; port/facade violations=${String(portViolations.length)}`,
     );
 
     expect(callViolations).toEqual([]);

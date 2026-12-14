@@ -108,7 +108,7 @@ export function writeFixtureSlice(
   if (opts.prd !== false && opts.prd !== undefined) {
     const p = opts.prd;
     const mini = p.miniReqs?.length
-      ? `## Mini-requirements\n\n${p.miniReqs.map((m, i) => `${i + 1}. ${m}`).join("\n")}\n\n`
+      ? `## Mini-requirements\n\n${p.miniReqs.map((m, i) => `${String(i + 1)}. ${m}`).join("\n")}\n\n`
       : "";
     const contract = p.proofContract?.length
       ? `## Proof contract\n\n${p.proofContract.map((c) => `- [ ] ${c}`).join("\n")}\n\n`

@@ -276,7 +276,7 @@ describe("the behaviour view's read budget is the domain's rule, through the fak
   it("a file that fits the per-file cap but not what is left of the 8 MiB budget is omitted, not read", () => {
     const fake = new FakeBundleFs({ order: "reverse" });
     const mib = "a".repeat(1024 * 1024);
-    for (let i = 1; i <= 7; i++) fake.seed(`/arch/f${i}.txt`, mib);
+    for (let i = 1; i <= 7; i++) fake.seed(`/arch/f${String(i)}.txt`, mib);
     fake.seed("/arch/rig.yaml", "name: demo\nversion: '1'\npods:\n- id: team\n  members:\n  - {id: shell, agent_ref: 'builtin:terminal', profile: none, runtime: terminal, cwd: .}\n");
     fake.seed("/arch/z8.txt", mib);
     const view = inspectBundleBehaviour(fake, "/arch", { manifest: { schema_version: 2, rig_spec: "rig.yaml" }, generator: { openrigVersion: "0.6.6" }, digestValid: true, filesVerified: true });

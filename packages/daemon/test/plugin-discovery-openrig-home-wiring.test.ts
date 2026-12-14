@@ -156,7 +156,7 @@ describe("plugin discovery honors OPENRIG_HOME (HG-1, HG-3, HG-4)", () => {
     //      at the host default location on some operators' machines,
     //      so it wouldn't discriminate pre-fix vs post-fix code).
     //   2. PluginEntry.path startsWith <tmpHome>/plugins/<unique-id>.
-    const uniqueId = `synthetic-cross-leak-${Date.now()}`;
+    const uniqueId = `synthetic-cross-leak-${String(Date.now())}`;
     const pluginDir = join(tmpHome, "plugins", uniqueId);
     writeClaudePluginManifest(pluginDir, {
       name: uniqueId,

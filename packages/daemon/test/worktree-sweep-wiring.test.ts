@@ -72,10 +72,10 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const result = await deps.rigLifecycleService!.removeNode(rig.id, node.id);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(result.error);
-      expect(result.warnings?.join("\n")).toContain(`pid ${child.pid} parent ${process.pid}`);
+      expect(result.warnings?.join("\n")).toContain(`pid ${child.pid} parent ${String(process.pid)}`);
       expect(result.warnings?.join("\n")).toContain(`stop: kill ${child.pid}`);
       const swept = await deps.worktreeSweep!.sweepAndFile(rig.id, "private test");
-      expect(swept.rendered?.body).toContain(`pid ${child.pid} parent ${process.pid}`);
+      expect(swept.rendered?.body).toContain(`pid ${child.pid} parent ${String(process.pid)}`);
       expect(swept.rendered?.body).toContain(`cwd ${escapeSweepField(tree)}`);
       expect(swept.rendered?.body).toContain(`command ${escapeSweepField(childCommand)};`);
       expect(swept.rendered?.body).not.toContain("fixture-not-a-secret");

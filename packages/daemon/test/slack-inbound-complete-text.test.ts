@@ -26,7 +26,7 @@ it("keeps complete short and long human briefs durable while bounding summaries 
   });
   try {
     for (const [index, text] of ["Short complete brief.", "x".repeat(1799) + "🧪\nKeep this final condition."].entries()) {
-      const event = { type: "message", user: "U-FIXTURE", channel: "C-FIXTURE", text, ts: `1000.${index}` };
+      const event = { type: "message", user: "U-FIXTURE", channel: "C-FIXTURE", text, ts: `1000.${String(index)}` };
       const result = await router.route(event);
       expect(result.disposition).toBe("accepted");
       const row = repo.getById(result.qitemId!)!;

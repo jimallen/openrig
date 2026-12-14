@@ -19,7 +19,7 @@ it.each(["headers", "handle"] as const)("the real Node arrival cannot echo crede
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("no private TCP listener");
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/rigs`, { headers: {
+    const response = await fetch(`http://127.0.0.1:${String(address.port)}/api/rigs`, { headers: {
       Authorization: "Bearer w0hm-auth-canary", Cookie: "sid=w0hm-cookie-canary", "X-Api-Key": "w0hm-key-canary",
       "X-OpenRig-Diagnostic-Attempt": "11111111-1111-4111-8111-111111111111",
     } });

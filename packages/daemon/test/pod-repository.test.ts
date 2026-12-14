@@ -165,7 +165,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
     // Ulids minted in one millisecond are not ordered, so the expected order is chosen to differ from both the id and the insertion order.
     const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((ix) => ix.map((i) => inserted[i]!));
     const expected = perms.find((p) => p.join() !== byId.join() && p.join() !== inserted.join())!;
-    expected.forEach((ns, i) => db.prepare("UPDATE pods SET created_at = ? WHERE rig_id = ? AND namespace = ?").run(`2031-01-0${i + 1} 00:00:00`, rig.id, ns));
+    expected.forEach((ns, i) => db.prepare("UPDATE pods SET created_at = ? WHERE rig_id = ? AND namespace = ?").run(`2031-01-0${String(i + 1)} 00:00:00`, rig.id, ns));
     expect(podRepo.getPodsForRig(rig.id).map((p) => p.namespace)).toEqual(expected);
   });
 

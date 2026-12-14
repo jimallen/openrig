@@ -66,7 +66,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       // (full-suite load) leaves fewer ticks in a fixed window: 9 of 10 was seen. Idle, it is the 2.4 s it names.
       const window = waitBound(2_400);
       while (client.starts.length < 10) {
-        if (window.expired()) throw waitTimedOut(`timed out waiting for 10 reads at a 200 ms poll (${client.starts.length} so far)`, window);
+        if (window.expired()) throw waitTimedOut(`timed out waiting for 10 reads at a 200 ms poll (${String(client.starts.length)} so far)`, window);
         await wait(50);
       }
       // hc has no activity clock (hc-identity.ts), so an idle pane gives no signal to back off on and the transcript keeps its full

@@ -9,7 +9,7 @@ describe("private core environment overlay", () => {
     const env = privateCoreEnv("/private/root", "control", "2");
     expect(Object.keys(env)).toEqual([...PRIVATE_CORE_ENV_KEYS]);
     expect(env.HOME).toBe(join("/private/root", "h2"));
-    expect(env.HC_SESSION).toBe(`control${process.pid}`);
+    expect(env.HC_SESSION).toBe(`control${String(process.pid)}`);
     expect(env.XDG_RUNTIME_DIR).toBe(join("/private/root", "r2"));
   });
 

@@ -145,7 +145,7 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
     createSession: vi.fn((name: string) => Promise.resolve().then(() => {
       if (alive.has(name)) return { ok: false as const, code: "duplicate_session", message: "duplicate" };
       alive.add(name);
-      panes.set(name, `%${nextPane++}`);
+      panes.set(name, `%${String(nextPane++)}`);
       paneCmd = "sh";
       return { ok: true as const };
     })),
@@ -209,7 +209,7 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
       },
       homedir: root,
     },
-    sessionIdFactory: () => `00000000-0000-4000-8000-00000000000${tokenCounter++}`,
+    sessionIdFactory: () => `00000000-0000-4000-8000-00000000000${String(tokenCounter++)}`,
     sleep: () => Promise.resolve(),
     listProcesses: () => Promise.resolve([]),
   });

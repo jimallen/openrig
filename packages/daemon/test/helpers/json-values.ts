@@ -19,7 +19,7 @@ export function arrayOf(value: unknown, what = "value"): unknown[] {
 
 /** The value as an array of plain objects. */
 export function objectsOf(value: unknown, what = "value"): Record<string, unknown>[] {
-  return arrayOf(value, what).map((item, i) => objectOf(item, `${what}[${i}]`));
+  return arrayOf(value, what).map((item, i) => objectOf(item, `${what}[${String(i)}]`));
 }
 
 /** The value as a string. */

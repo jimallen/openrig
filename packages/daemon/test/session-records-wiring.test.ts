@@ -273,7 +273,7 @@ describe("no module-level session-records state in src", () => {
     ["a get/set box one level down", `${IMPORTS}const make = () => { let held: SessionRecords = UNAVAILABLE_SESSION_RECORDS; return { get: () => held, set: (next: SessionRecords) => { held = next; } }; };\nexport const wiring = { records: make() };`],
   ])("the census flags %s (positive control)", (_label, text, holders = 1) => {
     const census = fixtureCensus({ "domain/fixture.ts": text });
-    expect(census.holders.filter((h) => h.startsWith("domain/fixture.ts:")), `${_label}: ${holders} holder(s), the declaration and, for a default export of one, the export`).toHaveLength(holders);
+    expect(census.holders.filter((h) => h.startsWith("domain/fixture.ts:")), `${_label}: ${String(holders)} holder(s), the declaration and, for a default export of one, the export`).toHaveLength(holders);
   });
 
   it.each([
@@ -316,14 +316,14 @@ const TAKERS: [name: string, composer: string, constructions: number, callerFile
 describe("every production construction of an ownership reader hands it the session port", () => {
   it.each(TAKERS)("%s: %s (%i site) hands a real session port from %s through the edge composer", (name, composer, constructions, callerFile, serviceFile) => {
     const calls = callsOf(composer);
-    expect(calls.map((s) => `${s.rel}:${s.line}`), `${composer} is called ${constructions} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
+    expect(calls.map((s) => `${s.rel}:${String(s.line)}`), `${composer} is called ${String(constructions)} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
     for (const site of calls) {
       expect(site.rel).toBe(callerFile);
       const options = optionsOf(site);
-      expect(options, `${site.rel}:${site.line} ${composer}(...) takes an options object`).not.toBeNull();
+      expect(options, `${site.rel}:${String(site.line)} ${composer}(...) takes an options object`).not.toBeNull();
       const value = propertyValue(options!, "sessionRecords");
-      expect(value, `${site.rel}:${site.line} ${composer}(..., { sessionRecords }) is given the property`).not.toBeNull();
-      expect(namesRecords(value!, site.source), `${site.rel}:${site.line} sessionRecords is the real port, not undefined or null`).toBe(true);
+      expect(value, `${site.rel}:${String(site.line)} ${composer}(..., { sessionRecords }) is given the property`).not.toBeNull();
+      expect(namesRecords(value!, site.source), `${site.rel}:${String(site.line)} sessionRecords is the real port, not undefined or null`).toBe(true);
     }
     const builds = constructionsOf(name);
     expect(builds.map((s) => s.rel)).toEqual(["adapters/sqlite-lifecycle-b-composition.ts"]);
@@ -367,8 +367,8 @@ describe("every production construction of an ownership reader hands it the sess
     expect(sites.map((s) => s.rel).sort(), "positive control: both call sites found").toEqual(["routes/restore-check.ts", "routes/rigs.ts"]);
     for (const site of sites) {
       const value = propertyValue(optionsOf(site)!, "sessionRecords");
-      expect(value, `${site.rel}:${site.line} passes sessionRecords`).not.toBeNull();
-      expect(namesRecords(value!, site.source), `${site.rel}:${site.line} sessionRecords is read from the app context`).toBe(true);
+      expect(value, `${site.rel}:${String(site.line)} passes sessionRecords`).not.toBeNull();
+      expect(namesRecords(value!, site.source), `${site.rel}:${String(site.line)} sessionRecords is read from the app context`).toBe(true);
     }
   });
 
@@ -377,7 +377,7 @@ describe("every production construction of an ownership reader hands it the sess
     expect(files.length).toBeGreaterThan(0);
     expect(sites.map((site) => site.rel).sort()).toEqual(["routes/restore-check.ts", "routes/rigs.ts"]);
     for (const site of sites) {
-      expect(site.node.arguments?.[2]?.getText(site.source), `${site.rel}:${site.line} inventory argument`).toBe("seatInventoryOf(c)");
+      expect(site.node.arguments?.[2]?.getText(site.source), `${site.rel}:${String(site.line)} inventory argument`).toBe("seatInventoryOf(c)");
     }
     const builds = constructionsOf("SeatInventoryService");
     expect(builds.map((site) => site.rel)).toEqual(["startup.ts"]);
@@ -389,7 +389,7 @@ describe("every production construction of an ownership reader hands it the sess
     expect(transports.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-session-transport-composition.ts"]);
     for (const site of transports) {
       const opts = optionsOf(site);
-      expect(opts, `${site.rel}:${site.line} options`).not.toBeNull();
+      expect(opts, `${site.rel}:${String(site.line)} options`).not.toBeNull();
       expect(opts && propertyValue(opts, "seatInventoryFacts")?.getText(site.source)).toBe("deps.seatInventoryFacts");
     }
     const transportComposers = callsOf("composeSessionTransport");

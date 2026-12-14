@@ -83,7 +83,7 @@ const resolved = (path: string): string | null => { try { return realpathSync(pa
 const absolute = (dirs: (string | undefined)[]): string[] => dirs.filter((d): d is string => typeof d === "string" && isAbsolute(d));
 const accountRuntimeDirs = (): string[] => {
   const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
-  return absolute([RUNTIME_AT_LOAD, uid === undefined ? undefined : `/run/user/${uid}`]);
+  return absolute([RUNTIME_AT_LOAD, uid === undefined ? undefined : `/run/user/${String(uid)}`]);
 };
 const accountStateHomes = (): string[] => absolute([STATE_AT_LOAD, HOME_AT_LOAD === undefined ? undefined : join(HOME_AT_LOAD, ".local", "state")]);
 

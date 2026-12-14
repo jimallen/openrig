@@ -56,7 +56,7 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
     for (const name of files) {
       const text = fs.readFileSync(path.join(src, name), "utf8");
       const count = text.match(/new Database\(/g)?.length ?? 0;
-      if (count > 0) sites.push(`${name.split(path.sep).join("/")}:${count}`);
+      if (count > 0) sites.push(`${name.split(path.sep).join("/")}:${String(count)}`);
     }
     expect(sites.sort()).toEqual([
       // The daemon's own database: each registers stored_instant_ms (rows above).

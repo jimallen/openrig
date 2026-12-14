@@ -64,7 +64,7 @@ printf '{}'
   let compactEvent = 0;
   return { root, env, notes, transcript,
     run: (event: string, prompt = "continue", extra: NodeJS.ProcessEnv = {}) => invoke(hook, {
-      hook_event_name: event, prompt, ...(event === "PostCompact" ? { event_id: `compact-${++compactEvent}` } : {}),
+      hook_event_name: event, prompt, ...(event === "PostCompact" ? { event_id: `compact-${String(++compactEvent)}` } : {}),
     }, extra),
     prepare: (managed: boolean) => invoke(join(plugin, "skills/claude-compaction-restore/scripts/precompact-hook.mjs"), {
       hook_event_name: "PreCompact", trigger: "manual",

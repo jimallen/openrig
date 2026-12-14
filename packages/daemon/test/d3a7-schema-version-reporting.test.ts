@@ -65,7 +65,7 @@ describe("workspaces-d3a7: AppliedSchemaVersion domain invariants and snapshot p
     const underlying: SchemaVersionReader = {
       readAppliedSchema: () => {
         calls += 1;
-        return createAppliedSchemaVersion(`00${calls}_test.sql`, calls);
+        return createAppliedSchemaVersion(`00${String(calls)}_test.sql`, calls);
       },
     };
     const snapped = snapshotSchemaVersionReader(underlying);

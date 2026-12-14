@@ -15,7 +15,7 @@ describe("Compose replica readiness", () => {
   ] as const)("aggregates replicas %j as %s", async (healths, expected) => {
     // The adapter retains one status per Compose ps JSON row, including replicas.
     const output = healths.map((Health, index) => JSON.stringify({
-      Service: "fixture", Name: `owned-fixture-${index + 1}`, State: "running", Status: "Up", Health,
+      Service: "fixture", Name: `owned-fixture-${String(index + 1)}`, State: "running", Status: "Up", Health,
     })).join("\n");
     const adapter = new ComposeServicesAdapter(() => Promise.resolve(output));
     const status = await adapter.status({ composeFile: "/owned/compose.yaml", projectName: "owned" });

@@ -176,7 +176,7 @@ describe("where a trusted scaffold is made", () => {
   it("a run root's name carries its creating pid, `<prefix><pid>-XXXXXX`", () => {
     withFakeAccount((home, hooks) => {
       const base = trustedBaseFolder({ HOME: "/tmp/fixture-home" }, () => home, (cleanup) => { hooks.push(cleanup); });
-      expect(basename(base)).toMatch(new RegExp(`^${TRUSTED_RUN_ROOT_PREFIX.replace(".", "\\.")}${process.pid}-[A-Za-z0-9]{6}$`));
+      expect(basename(base)).toMatch(new RegExp(`^${TRUSTED_RUN_ROOT_PREFIX.replace(".", "\\.")}${String(process.pid)}-[A-Za-z0-9]{6}$`));
       removeTrustedRunRoots();
     });
   });
@@ -192,25 +192,25 @@ describe("where a trusted scaffold is made", () => {
     it("sweeps the dead, empty, exact one and keeps every look-alike", () => {
       withFakeAccount((home) => {
         const mk = (name: string, inside?: string) => { mkdirSync(join(home, name)); if (inside) writeFileSync(join(home, name, inside), "x"); };
-        mk(`${P}${DEAD}-AbCdEf`);                     // swept
-        mk(`${P}${LIVE}-AbCdEf`);                     // creator alive: kept
-        mk(`${P}${DEAD}-GhIjKl`, "a-scaffold-file");  // non-empty: kept (rmdir refuses)
+        mk(`${P}${String(DEAD)}-AbCdEf`);                     // swept
+        mk(`${P}${String(LIVE)}-AbCdEf`);                     // creator alive: kept
+        mk(`${P}${String(DEAD)}-GhIjKl`, "a-scaffold-file");  // non-empty: kept (rmdir refuses)
         mk(`${P}AbCdEf`);                             // the pre-pid name (123 on Sparky): never matched
-        mk(`${P}${DEAD}-AbCdE`);                      // five characters: kept
-        mk(`${P}${DEAD}-AbCdEfg`);                    // seven characters: kept
-        mk(`${P}${DEAD}-AbC-Ef`);                     // not mkdtemp characters: kept
-        mk(`x${P}${DEAD}-AbCdEf`);                    // not the exact prefix: kept
-        mk(`${P}${DEAD}-AbCdEf.bak`);                 // suffix: kept
-        mk(`${P.slice(0, -1)}${DEAD}-AbCdEf`);        // prefix without its last dash: kept
-        mk(`${P}${process.pid}-AbCdEf`);              // this process's own: kept
-        writeFileSync(join(home, `${P}${DEAD}-FileXY`), "");                          // a file, not a directory: kept
+        mk(`${P}${String(DEAD)}-AbCdE`);                      // five characters: kept
+        mk(`${P}${String(DEAD)}-AbCdEfg`);                    // seven characters: kept
+        mk(`${P}${String(DEAD)}-AbC-Ef`);                     // not mkdtemp characters: kept
+        mk(`x${P}${String(DEAD)}-AbCdEf`);                    // not the exact prefix: kept
+        mk(`${P}${String(DEAD)}-AbCdEf.bak`);                 // suffix: kept
+        mk(`${P.slice(0, -1)}${String(DEAD)}-AbCdEf`);        // prefix without its last dash: kept
+        mk(`${P}${String(process.pid)}-AbCdEf`);              // this process's own: kept
+        writeFileSync(join(home, `${P}${String(DEAD)}-FileXY`), "");                          // a file, not a directory: kept
         mkdirSync(join(home, "target"));
-        symlinkSync(join(home, "target"), join(home, `${P}${DEAD}-LinkXY`));          // a link to an empty folder: kept, target kept
+        symlinkSync(join(home, "target"), join(home, `${P}${String(DEAD)}-LinkXY`));          // a link to an empty folder: kept, target kept
         const before = readdirSync(home).sort();
-        expect(sweepAbandonedRunRoots(home, alive)).toEqual([`${P}${DEAD}-AbCdEf`]);
-        expect(readdirSync(home).sort()).toEqual(before.filter((n) => n !== `${P}${DEAD}-AbCdEf`));
+        expect(sweepAbandonedRunRoots(home, alive)).toEqual([`${P}${String(DEAD)}-AbCdEf`]);
+        expect(readdirSync(home).sort()).toEqual(before.filter((n) => n !== `${P}${String(DEAD)}-AbCdEf`));
         expect(existsSync(join(home, "target"))).toBe(true);
-        expect(existsSync(join(home, `${P}${DEAD}-GhIjKl`, "a-scaffold-file"))).toBe(true);
+        expect(existsSync(join(home, `${P}${String(DEAD)}-GhIjKl`, "a-scaffold-file"))).toBe(true);
       });
     });
 
@@ -218,8 +218,8 @@ describe("where a trusted scaffold is made", () => {
       withFakeAccount((home, hooks) => {
         const child = spawnSync(process.execPath, ["-e", ""]);
         expect(child.pid).toBeGreaterThan(0);
-        const dead = `${P}${child.pid}-AbCdEf`;
-        const live = `${P}${process.ppid}-AbCdEf`;
+        const dead = `${P}${String(child.pid)}-AbCdEf`;
+        const live = `${P}${String(process.ppid)}-AbCdEf`;
         mkdirSync(join(home, dead));
         mkdirSync(join(home, live));
         const base = trustedBaseFolder({ HOME: "/tmp/fixture-home" }, () => home, (cleanup) => { hooks.push(cleanup); });

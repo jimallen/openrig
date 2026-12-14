@@ -26,7 +26,7 @@ function boundaryViolations(path: string, source: string): string[] {
   const lines = source.split(/\r?\n/);
   const failures: string[] = [];
   const rawCount = lines.filter((line) => /\btransportHostUrl\b|host-url-transport/.test(line)).length;
-  if (rawCount !== (allowedRawUrlUses.get(path) ?? 0)) failures.push(`${path}: raw URL accessor site changed (${rawCount})`);
+  if (rawCount !== (allowedRawUrlUses.get(path) ?? 0)) failures.push(`${path}: raw URL accessor site changed (${String(rawCount)})`);
   if (rawBoundaryFiles.has(path)) {
     // These small modules may send raw URLs only to the client/get call or YAML writer.
     // No output side effect is allowed even if an accessor call is merely moved to a local.
@@ -41,7 +41,7 @@ function boundaryViolations(path: string, source: string): string[] {
   }
   if (path.startsWith("packages/cli/src/") || path.startsWith("packages/tui/src/") || path.startsWith("packages/ui/src/")) {
     const count = lines.filter((line) => /\bgetDefaultOpenRigPath\(["']hosts\.yaml["']\)|\b(?:readFileSync|readFile|createReadStream)\([^\n;]*["']hosts\.yaml["']/.test(line)).length;
-    if (count !== (allowedHostsYaml.get(path) ?? 0)) failures.push(`${path}: hosts.yaml access changed (${count})`);
+    if (count !== (allowedHostsYaml.get(path) ?? 0)) failures.push(`${path}: hosts.yaml access changed (${String(count)})`);
     if (path.endsWith("file-transfer.ts") && count > 0 && !source.includes('path.resolve(getDefaultOpenRigPath("hosts.yaml"))')) {
       failures.push(`${path}: hosts.yaml denial changed`);
     }
@@ -66,7 +66,7 @@ describe("host URL output boundary census", () => {
       readFileSync(file, "utf8").split(/\r?\n/).filter((line) => /\btransportHostUrl\b|host-url-transport/.test(line)).length,
     ]).filter(([, count]) => count > 0));
     const byPath = (a: [string, number], b: [string, number]) => a[0].localeCompare(b[0]);
-    console.info(`host URL census: ${files.length} source files; raw URL sites: ${JSON.stringify([...rawUses].sort(byPath))}; hosts.yaml readers/denials: ${JSON.stringify([...allowedHostsYaml].sort(byPath))}`);
+    console.info(`host URL census: ${String(files.length)} source files; raw URL sites: ${JSON.stringify([...rawUses].sort(byPath))}; hosts.yaml readers/denials: ${JSON.stringify([...allowedHostsYaml].sort(byPath))}`);
     expect([...rawUses].sort(byPath)).toEqual([...allowedRawUrlUses].sort(byPath));
     const violations = files.flatMap((file) => boundaryViolations(relative(repo, file).replaceAll("\\", "/"), readFileSync(file, "utf8")));
     expect(violations).toEqual([]);

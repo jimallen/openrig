@@ -82,7 +82,7 @@ describe("running-name guard (S5b floor)", () => {
     const result = await setup.rigInstantiator.instantiate(flatSpec("dupe-rig"));
 
     expect(result.ok).toBe(false);
-    if (result.ok) throw new Error(`DEFECT: second up proceeded; rig rows for name = ${rigCount(db, "dupe-rig")}`);
+    if (result.ok) throw new Error(`DEFECT: second up proceeded; rig rows for name = ${String(rigCount(db, "dupe-rig"))}`);
     expect((result as { code: string }).code).toBe("rig_name_running");
     const message = (result as { message: string }).message;
     // Mini-req 2 — the refusal teaches: running rig identity, what was checked,

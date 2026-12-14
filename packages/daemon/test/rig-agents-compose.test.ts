@@ -127,7 +127,7 @@ describe("FR-3 — the three NAMED ▲ heuristics at agent scope", () => {
     const row = composed.agents.rows[0]!;
     expect(row.exception).not.toBeNull();
     expect(row.exception!.kind).toBe("stuck");
-    expect(row.exception!.evidence).toBe(`idle 47m >= ${IDLE_WITH_WORK_THRESHOLD_MIN}m default · holds 2`);
+    expect(row.exception!.evidence).toBe(`idle 47m >= ${String(IDLE_WITH_WORK_THRESHOLD_MIN)}m default · holds 2`);
   });
 
   it("unknown is not idle: no ▲ derives from an unknown activity state", () => {
@@ -143,7 +143,7 @@ describe("FR-3 — the three NAMED ▲ heuristics at agent scope", () => {
     const composed = composeRigAgents(inputs({ agents: [agent({ lastTransitionIso: old })] }));
     const row = composed.agents.rows[0]!;
     expect(row.exception).not.toBeNull();
-    expect(row.exception!.threshold).toBe(`too-long-in-state >= ${TOO_LONG_IN_STATE_THRESHOLD_MIN}m`);
+    expect(row.exception!.threshold).toBe(`too-long-in-state >= ${String(TOO_LONG_IN_STATE_THRESHOLD_MIN)}m`);
     expect(row.exception!.evidence).toContain("no transition for 180m");
     // No lastTransition → no ▲ (no evidence, no accusation).
     const unknownTransition = composeRigAgents(inputs({ agents: [agent({ lastTransitionIso: null })] }));

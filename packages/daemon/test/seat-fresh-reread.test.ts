@@ -280,7 +280,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     // Delivery itself is pinned in reread-skill-reconcile.test.ts.
     expect(seat.firstLaunchPlan?.entries.some((e) => e.category === "skill")).toBe(true);
     expect(projected.at(-1)?.entries.some((e) => e.category === "skill")).toBe(false);
-    expect(reconciler.mock.calls.map(([call]) => `${call.apply}:${call.cwd}:${call.topologyOwner}`)).toEqual([
+    expect(reconciler.mock.calls.map(([call]) => `${String(call.apply)}:${call.cwd}:${call.topologyOwner}`)).toEqual([
       `true:${workdir}:dev-impl@team`, `false:${workdir}:dev-impl@team`, `true:${workdir}:dev-impl@team`,
     ]);
   });
@@ -376,7 +376,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     }, "startup_source_unavailable", "preflight"],
     ["a required startup file is missing", () => fs.rmSync(path.join(releaseB, "agents", "impl", "guidance", "role.md")), "startup_source_unavailable", "required startup file guidance/role.md"],
     // workspaces-ah4: the spec itself is read through the guarded reader (SPEC_FILE_KIND), as `rig spec-source set` reads it.
-    ["the spec is over the spec-file size limit", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG() + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n"), "startup_source_unavailable", `over the ${SPEC_FILE_MAX_BYTES}-byte limit`],
+    ["the spec is over the spec-file size limit", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG() + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n"), "startup_source_unavailable", `over the ${String(SPEC_FILE_MAX_BYTES)}-byte limit`],
     ["the spec became a FIFO after the judge's check", () => {
       const spec = path.join(releaseB, "rig.yaml");
       const stand = path.join(root, "stand-rig.yaml");
@@ -586,7 +586,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(releaseOf(delivered.flat())).toEqual(["CULTURE.md:B", "guidance/role.md:B"]);
       // The surge seat's own identity: its session name, its folder, its skills owner (not dev-impl@team's).
       expect(projected.at(-1)?.cwd).toBe(surge.surgeDir);
-      const reconciles = reconciler.mock.calls.map(([call]) => `${call.apply}:${call.cwd}:${call.topologyOwner}`);
+      const reconciles = reconciler.mock.calls.map(([call]) => `${String(call.apply)}:${call.cwd}:${call.topologyOwner}`);
       expect(reconciles).toContain(`true:${surge.surgeDir}:dev-impl2@team`);
       expect(reconciles.every((r) => r.endsWith(`:${surge.surgeDir}:dev-impl2@team`))).toBe(true);
       const identity = identityAction(surge.node.id);

@@ -257,7 +257,7 @@ function world(options: WorldOptions = {}) {
     getPaneCommand: () => Promise.resolve(terminalProgram && dead ? null : paneCommand),
     getSessionEnv: (_s: string, key: string) => Promise.resolve(key === "CODEX_HOME" ? HOME : undefined),
     signalPid: (pid: number, signal: string): Promise<TmuxResult> => {
-      calls.push(`signalPid ${pid} ${signal}`);
+      calls.push(`signalPid ${String(pid)} ${signal}`);
       maybeThrow("signalPid");
       if (options.tableFailsAtTerm) { tableUnavailable = true; return Promise.resolve({ ok: true }); }
       // The launch script ends with Codex, so its sh exits too.
@@ -661,9 +661,9 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
     for (const hc of [undefined, {}]) {
       const w = world(hc ? { hc } : {});
       w.setRows(socketSeat());
-      expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true }), `plan hc=${!!hc}`).toMatchObject({ ok: false, code: "socket_seat" });
-      expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "new account" }), `run hc=${!!hc}`).toMatchObject({ ok: false, code: "socket_seat" });
-      expect(w.calls, `hc=${!!hc}`).toEqual([]);
+      expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true }), `plan hc=${String(!!hc)}`).toMatchObject({ ok: false, code: "socket_seat" });
+      expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "new account" }), `run hc=${String(!!hc)}`).toMatchObject({ ok: false, code: "socket_seat" });
+      expect(w.calls, `hc=${String(!!hc)}`).toEqual([]);
     }
   });
 

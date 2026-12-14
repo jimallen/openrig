@@ -97,7 +97,7 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
 
   it.each(HOST_TAKERS)("%s is given hostEnvironment, in each of its %i construction(s)", (name, calls) => {
     const texts = argumentTexts(name);
-    expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
+    expect(texts, `${name} is built or called ${String(calls)} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
     for (const text of texts) expect(text).toContain("hostEnvironment");
   });
 
@@ -121,7 +121,7 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
   // workspaces-pocg.3 step 4b: the workspace repository (domain/workspace-repository.ts) goes to the review gatherer, and startup installs it once for the free-function readers.
   it.each(WORKSPACE_REPOSITORY_TAKERS)("%s is given workspaceRepository, in each of its %i construction(s)", (name, calls) => {
     const texts = argumentTexts(name);
-    expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
+    expect(texts, `${name} is built or called ${String(calls)} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
     for (const text of texts) expect(text).toContain("workspaceRepository");
   });
 
@@ -129,14 +129,14 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
   // workspaces-pocg.3 step 4: and the Codex app-server conversation (domain/provider/codex/codex-app-server-conversation.ts) to the two readers that hold one.
   it.each(APP_SERVER_TAKERS)("%s is given codexAppServer, in each of its %i construction(s)", (name, calls) => {
     const texts = argumentTexts(name);
-    expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
+    expect(texts, `${name} is built or called ${String(calls)} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
     for (const text of texts) expect(text).toContain("codexAppServer");
   });
 
   // workspaces-pocg.3 step 4: the same for the CLI probe (domain/cli-probe.ts), which three classes and one detector ask about a tool's --help.
   it.each(CLI_PROBE_TAKERS)("%s is given cliProbe, in each of its %i construction(s)", (name, calls) => {
     const texts = argumentTexts(name);
-    expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
+    expect(texts, `${name} is built or called ${String(calls)} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
     for (const text of texts) expect(text).toContain("cliProbe");
   });
 

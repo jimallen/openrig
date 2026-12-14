@@ -34,7 +34,7 @@ describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", 
     };
     try {
       const opts = { lines: 50, pollIntervalMs: 60_000 }; // one tick each: the first
-      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${i}`, path.join(dir, `b${i}.log`), opts);
+      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${String(i)}`, path.join(dir, `b${String(i)}.log`), opts);
       await waitFor(() => batchSizes.length >= 1 && single.length >= 1);
       expect(CAPTURE_BATCH).toBe(24);
       expect(batchSizes).toEqual([CAPTURE_BATCH]);

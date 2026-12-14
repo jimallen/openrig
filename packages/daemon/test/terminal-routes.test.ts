@@ -138,7 +138,7 @@ describe("measured welcome width at the HTTP boundary", () => {
     const previewView = vi.fn(() => Promise.resolve({ planId: "width-plan" }));
     const openView = vi.fn(() => Promise.resolve(okResult("saved:kernel")));
     const { app } = makeApp({ service: { previewView, openView } });
-    const preview = await app.request(`/api/terminal/preview?view=saved:kernel&provider=herdr&viewportColumns=${viewportColumns}`);
+    const preview = await app.request(`/api/terminal/preview?view=saved:kernel&provider=herdr&viewportColumns=${String(viewportColumns)}`);
     expect(preview.status).toBe(200);
     expect(previewView).toHaveBeenCalledExactlyOnceWith({ view: "saved:kernel", provider: "herdr", viewportColumns });
     const opened = await post(app, "/api/terminal/open", { view: "saved:kernel", provider: "herdr", viewportColumns, expectedPlan: "width-plan" });

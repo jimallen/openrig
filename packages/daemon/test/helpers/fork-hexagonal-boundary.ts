@@ -493,11 +493,11 @@ export function parseBaseline(text: string): BaselineEntry[] {
     const line = raw.trimEnd();
     if (line === "" || line.startsWith("#")) return;
     const m = BASELINE_LINE.exec(line);
-    if (!m) throw new Error(`${path.relative(REPO_ROOT, BASELINE_PATH)}:${i + 1}: malformed line (want "<file> <target> <value|type> <upstream|fork>"): ${line}`);
+    if (!m) throw new Error(`${path.relative(REPO_ROOT, BASELINE_PATH)}:${String(i + 1)}: malformed line (want "<file> <target> <value|type> <upstream|fork>"): ${line}`);
     const entry: BaselineEntry = { file: m[1]!, target: m[2]!, kind: m[3] as ImportKind, origin: m[4] as Origin, lineNo: i + 1 };
     const prev = entries[entries.length - 1];
     if (prev && violationKey(prev).localeCompare(violationKey(entry)) >= 0) {
-      throw new Error(`${path.relative(REPO_ROOT, BASELINE_PATH)}:${i + 1}: out of order or duplicate (lines are sorted by "<file> <target> <kind>", one per triple): ${line}`);
+      throw new Error(`${path.relative(REPO_ROOT, BASELINE_PATH)}:${String(i + 1)}: out of order or duplicate (lines are sorted by "<file> <target> <kind>", one per triple): ${line}`);
     }
     entries.push(entry);
   });
@@ -555,7 +555,7 @@ const RULE_TEXT: Record<BoundaryRule, string> = {
 export function describeComparison(c: Comparison): string {
   const out: string[] = [];
   if (c.added.length > 0) {
-    out.push(`${c.added.length} NEW hexagonal-boundary violation(s) (rule: ${RULE_DOC}):`);
+    out.push(`${String(c.added.length)} NEW hexagonal-boundary violation(s) (rule: ${RULE_DOC}):`);
     for (const v of c.added) {
       out.push(v.rule === "domain-reaches-infrastructure"
         ? `  packages/daemon/${v.file}:${v.lines.join(",")} imports ${v.target}, ${v.reaches && v.reaches.length > 0 ? `which imports ${v.reaches.join(", ")}` : "which resolves to no compiled file"} - ${RULE_TEXT[v.rule]}`
@@ -575,12 +575,12 @@ export function describeComparison(c: Comparison): string {
     );
   }
   if (c.stale.length > 0) {
-    out.push(`${c.stale.length} STALE baseline line(s) in local/architecture/hexagonal-baseline.txt: the violation is gone, so delete the line (or run \`${SYNC_COMMAND}\`, which prunes them):`);
-    for (const e of c.stale) out.push(`  line ${e.lineNo}: ${e.file} ${e.target} ${e.kind} ${e.origin}${e.origin === "upstream" ? " (upstream removed it)" : ""}`);
+    out.push(`${String(c.stale.length)} STALE baseline line(s) in local/architecture/hexagonal-baseline.txt: the violation is gone, so delete the line (or run \`${SYNC_COMMAND}\`, which prunes them):`);
+    for (const e of c.stale) out.push(`  line ${String(e.lineNo)}: ${e.file} ${e.target} ${e.kind} ${e.origin}${e.origin === "upstream" ? " (upstream removed it)" : ""}`);
   }
   if (c.tightened.length > 0) {
-    out.push(`${c.tightened.length} baseline line(s) can be TIGHTENED: the import is now type-only, so change "value" to "type" (or run \`${SYNC_COMMAND}\`):`);
-    for (const e of c.tightened) out.push(`  line ${e.lineNo}: ${e.file} ${e.target} ${e.kind} ${e.origin}`);
+    out.push(`${String(c.tightened.length)} baseline line(s) can be TIGHTENED: the import is now type-only, so change "value" to "type" (or run \`${SYNC_COMMAND}\`):`);
+    for (const e of c.tightened) out.push(`  line ${String(e.lineNo)}: ${e.file} ${e.target} ${e.kind} ${e.origin}`);
   }
   return out.join("\n");
 }
@@ -761,9 +761,9 @@ function main(argv: string[]): number {
   }
   const scan = scanDomain();
   const baselineText = (() => { try { return readFileSync(BASELINE_PATH, "utf8"); } catch { return null; } })();
-  console.log(`scanned ${scan.files.length} domain files; ${scan.violations.length} violations (${scan.statements} statements)`);
+  console.log(`scanned ${String(scan.files.length)} domain files; ${String(scan.violations.length)} violations (${String(scan.statements)} statements)`);
   if (scan.unresolved.length > 0) {
-    for (const u of scan.unresolved) console.log(`  unresolvable ${u.form} at packages/daemon/${u.file}:${u.line}: ${u.text}`);
+    for (const u of scan.unresolved) console.log(`  unresolvable ${u.form} at packages/daemon/${u.file}:${String(u.line)}: ${u.text}`);
   }
 
   if (command === "check") {
@@ -781,7 +781,7 @@ function main(argv: string[]): number {
     const { sha, base } = upstreamCommits(ref);
     const { upstream, fork } = attributeToUpstream(scan.violations, ...gitUpstreamSources(sha, base));
     writeFileSync(BASELINE_PATH, formatBaseline([...upstream.map((v) => ({ ...v, origin: "upstream" as const })), ...fork.map((v) => ({ ...v, origin: "fork" as const }))]));
-    console.log(`seeded against ${ref} (${sha}) and the merge base (${base}): ${upstream.length} upstream, ${fork.length} fork`);
+    console.log(`seeded against ${ref} (${sha}) and the merge base (${base}): ${String(upstream.length)} upstream, ${String(fork.length)} fork`);
     return 0;
   }
 
@@ -790,13 +790,13 @@ function main(argv: string[]): number {
     const ref = upstreamRef;
     const { sha, base } = upstreamCommits(ref);
     const plan = planSync(scan.violations, parseBaseline(baselineText), ...gitUpstreamSources(sha, base));
-    console.log(`against ${ref} (${sha}) and the merge base (${base}): pruned ${plan.pruned.length} stale, tightened ${plan.tightened.length}, added ${plan.added.length} upstream`);
+    console.log(`against ${ref} (${sha}) and the merge base (${base}): pruned ${String(plan.pruned.length)} stale, tightened ${String(plan.tightened.length)}, added ${String(plan.added.length)} upstream`);
     for (const e of plan.pruned) console.log(`  pruned   ${e.file} ${e.target} ${e.kind} ${e.origin}`);
     for (const e of plan.tightened) console.log(`  tightened ${e.file} ${e.target} value -> type`);
     for (const v of plan.added) console.log(`  added    ${v.file} ${v.target} ${v.kind} upstream`);
     if (plan.refused.length > 0) {
       console.error(describeComparison({ added: plan.refused, stale: [], tightened: [] }));
-      console.error(`${plan.refused.length} violation(s) above are in no upstream copy of the file (${ref} or the merge base, following renames), so they are the fork's own and were NOT added. Nothing was written: fix them, then run sync again.`);
+      console.error(`${String(plan.refused.length)} violation(s) above are in no upstream copy of the file (${ref} or the merge base, following renames), so they are the fork's own and were NOT added. Nothing was written: fix them, then run sync again.`);
       return 1;
     }
     writeFileSync(BASELINE_PATH, formatBaseline(plan.entries));

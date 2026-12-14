@@ -16,7 +16,7 @@ interface FakeProc {
 }
 
 function fakeStat(pid: number, comm: string, ppid: number): string {
-  return `${pid} (${comm}) S ${ppid} ${ppid} ${ppid} 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0`;
+  return `${String(pid)} (${comm}) S ${String(ppid)} ${String(ppid)} ${String(ppid)} 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0`;
 }
 
 function makeIo(

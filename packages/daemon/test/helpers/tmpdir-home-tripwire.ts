@@ -35,7 +35,7 @@ export function statHomeFiles(dir: string): Record<string, FileStat> {
 
 /** The files whose stat differs between two snapshots, as `<rel>: <before> -> <after>` lines. */
 export function changedHomeFiles(before: Record<string, FileStat>, after: Record<string, FileStat>): string[] {
-  const show = (s: FileStat) => (s ? `exists size=${s.size} mtimeMs=${s.mtimeMs} ino=${s.ino}` : "absent");
+  const show = (s: FileStat) => (s ? `exists size=${String(s.size)} mtimeMs=${String(s.mtimeMs)} ino=${String(s.ino)}` : "absent");
   return TMPDIR_HOME_FILES.filter((rel) => JSON.stringify(before[rel]) !== JSON.stringify(after[rel]))
     .map((rel) => `${rel}: ${show(before[rel] ?? null)} -> ${show(after[rel] ?? null)}`);
 }

@@ -34,7 +34,7 @@ describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
     // The rotation reads through the counting client; this test's own reads (readiness, convergence) go through a plain one.
     const rotation = new HcAdapter(client);
     const adapter = new HcAdapter(scratch.client());
-    const names = Array.from({ length: 30 }, (_, i) => `seat-${i}@native`);
+    const names = Array.from({ length: 30 }, (_, i) => `seat-${String(i)}@native`);
     const file = (n: string) => path.join(home, `${n}.log`);
     const say = (n: string, text: string) => scratch.client().call("terminal.send", { terminal: hcTerminalName(n), text });
     /** Wait until every transcript equals its session's own capture (both read now, so a racing write retries). */
@@ -65,7 +65,7 @@ describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
       // 30 per step (tmux counted forks: a listing and a chain per chunk of 24; hc has no chain, one read per terminal).
       const roundsFrom = Date.now();
       for (let round = 0; round < 3; round++) {
-        for (const n of names) await say(n, `round ${round} ${n}`);
+        for (const n of names) await say(n, `round ${String(round)} ${n}`);
         await wait(2000);
       }
       expect(await converged(names, 10_000)).toEqual([]);

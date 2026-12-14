@@ -455,7 +455,7 @@ describe("Rig CRUD routes", () => {
         INSERT INTO queue_items
           (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, body)
         VALUES (?, ?, ?, 'op@test', 'dev-impl@r01', ?, 'routine', 'routine', 'body')
-      `).run(`q-graph-${index}`, ts, ts, state);
+      `).run(`q-graph-${String(index)}`, ts, ts, state);
     }
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
@@ -803,7 +803,7 @@ describe("Rig CRUD routes", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = structuredClone(snap.data);
     const node = data.nodes[0]!;
-    const missingPath = `/tmp/openrig-slice7-rigs-missing-${Date.now()}.md`;
+    const missingPath = `/tmp/openrig-slice7-rigs-missing-${String(Date.now())}.md`;
     data.nodeStartupContext = data.nodeStartupContext ?? {};
     data.nodeStartupContext[node.id] = {
       projectionEntries: [],

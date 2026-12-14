@@ -58,7 +58,7 @@ describe("PsProjectionService", () => {
   }
 
   function seedSnapshot(rigId: string, createdAt?: string): void {
-    const id = `snap-${Date.now()}-${Math.random()}`;
+    const id = `snap-${String(Date.now())}-${String(Math.random())}`;
     db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES (?, ?, ?, ?, ?, ?)")
       .run(id, rigId, "manual", "complete", "{}", createdAt ?? new Date().toISOString().replace("T", " ").slice(0, 19));
   }
@@ -209,7 +209,7 @@ describe("PsProjectionService", () => {
         nodes: [],
         edges: [],
         sessions: sessions.map((s, i) => ({
-          id: `sess-snap-${i}`,
+          id: `sess-snap-${String(i)}`,
           nodeId: s.nodeId,
           sessionName: `tmux-${s.nodeId}`,
           status: "detached",
@@ -385,7 +385,7 @@ describe("PsProjectionService", () => {
     }
 
     function seedQitem(destinationSession: string, state: string): void {
-      const id = `qitem-${Date.now()}-${Math.random()}`;
+      const id = `qitem-${String(Date.now())}-${String(Math.random())}`;
       const ts = new Date().toISOString().replace("T", " ").slice(0, 19);
       db.prepare(`
         INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, body)

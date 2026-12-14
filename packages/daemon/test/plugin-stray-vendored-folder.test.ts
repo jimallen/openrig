@@ -195,7 +195,7 @@ describe("o9o.44: the daemon starts with a stale openrig-core copy in its plugin
     daemons.push(daemon);
 
     expect(fs.existsSync(nodePath.join(home, "terminal-token")), "workspaces-06u5: the daemon mints no terminal token").toBe(false);
-    const res = await fetch(`http://127.0.0.1:${daemon.port}/api/plugins?source=vendored`);
+    const res = await fetch(`http://127.0.0.1:${String(daemon.port)}/api/plugins?source=vendored`);
     expect(res.status).toBe(200);
     const ids = ((await res.json()) as { id: string }[]).map((p) => p.id);
     expect(ids).toContain("openrig-core");

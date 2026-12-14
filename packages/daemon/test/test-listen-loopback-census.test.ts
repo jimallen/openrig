@@ -167,7 +167,7 @@ describe("OF-234: every listener a daemon test opens is loopback", () => {
   });
 
   it("no listen/serve call binds all interfaces or a non-loopback host", () => {
-    const bad = findings.filter(f => f.cls === "violation").map(f => `${f.rel}:${f.line}  ${f.text}`);
+    const bad = findings.filter(f => f.cls === "violation").map(f => `${f.rel}:${String(f.line)}  ${f.text}`);
     expect(bad, "a host-less or non-loopback listener: pass \"127.0.0.1\" as the host").toEqual([]);
   });
 

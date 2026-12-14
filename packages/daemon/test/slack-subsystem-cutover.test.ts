@@ -192,7 +192,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
 
   it("B5: seeding covers the COMPLETE backlog (150 > the old CLI default 100)", async () => {
     const many = Array.from({ length: 150 }, (_, i) => ({
-      qitemId: mintQitemId(`q-${i}`), destinationSession: "human-founder@kernel", tags: ["founder-alert"], state: "pending", summary: `s${i}`,
+      qitemId: mintQitemId(`q-${String(i)}`), destinationSession: "human-founder@kernel", tags: ["founder-alert"], state: "pending", summary: `s${String(i)}`,
     }));
     const seen = new SeenStore("/s/seen.jsonl", memFs(), clock);
     const seed = await seedBacklogAsHistory({ queue: fakePort(many), seen, filter: { minimumLevel: "NOTICE" } });

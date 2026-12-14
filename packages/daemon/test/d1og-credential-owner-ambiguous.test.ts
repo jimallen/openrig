@@ -43,7 +43,7 @@ function procHexIPv4(ip: string, port: number): string {
 
 /** One established /proc/net/tcp row for the daemon's side of the connection, held by `uid`. */
 function serverRow(daemonPort: number, clientPort: number, uid: number, slot: number): string {
-  return `  ${slot}: ${procHexIPv4("127.0.0.1", daemonPort)} ${procHexIPv4("127.0.0.1", clientPort)} 01 00000000:00000000 00:00000000 00000000  ${uid}        0 ${12_345 + slot} 1 0000000000000000 100 0 0 10 0\n`;
+  return `  ${String(slot)}: ${procHexIPv4("127.0.0.1", daemonPort)} ${procHexIPv4("127.0.0.1", clientPort)} 01 00000000:00000000 00:00000000 00000000  ${String(uid)}        0 ${String(12_345 + slot)} 1 0000000000000000 100 0 0 10 0\n`;
 }
 
 /** A linux ownership whose /proc/net/tcp is `table(read, clientPort)`; it counts the reads of the IPv4 table. */
@@ -71,7 +71,7 @@ function fakeLinuxOwnership(table: (read: number, clientPort: number) => string)
 
 async function send(port: number, ownership: ReturnType<typeof fakeLinuxOwnership>["ownership"], budgetMs: number) {
   const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false, undefined, budgetMs);
-  return guarded(`http://127.0.0.1:${port}/api/transport/send`, {
+  return guarded(`http://127.0.0.1:${String(port)}/api/transport/send`, {
     method: "POST",
     headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
     body: "{}",
@@ -145,8 +145,8 @@ describe("workspaces-d1og: an ambiguous socket-owner check is retried within the
         readTable: () => "",
         inspectDarwin: (peer) => {
           calls++;
-          return `p100\nu501\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${clientPort}\n`
-            + `p101\nu501\nf21\nn${peer.address}:${peer.port}->127.0.0.1:${clientPort}\n`;
+          return `p100\nu501\nf20\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(clientPort)}\n`
+            + `p101\nu501\nf21\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(clientPort)}\n`;
         },
       });
       const ownership = {

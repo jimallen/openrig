@@ -167,14 +167,14 @@ describe("workspaces-2xig (4t07 review F3): a `link/..` location is judged where
   // The account's runtime dir is /run/user/<uid> by name, so this row needs the real one, with a folder in it to link to (read only).
   const uid = process.getuid?.() ?? -1;
   const runtimeSub = (() => {
-    try { return readdirSync(`/run/user/${uid}`, { withFileTypes: true }).find((e) => e.isDirectory() && !e.isSymbolicLink())?.name ?? null; } catch { return null; }
+    try { return readdirSync(`/run/user/${String(uid)}`, { withFileTypes: true }).find((e) => e.isDirectory() && !e.isSymbolicLink())?.name ?? null; } catch { return null; }
   })();
   it.skipIf(runtimeSub === null)("XDG_RUNTIME_DIR=<link>/.. into /run/user/<uid> is refused (NOT RUN where /run/user/<uid> has no folder to link to, e.g. macOS)", () => {
     const root = mkTemp(join(tmpdir(), "2xig-run-"));
-    symlinkSync(`/run/user/${uid}/${runtimeSub ?? ""}`, join(root, "lnk"));
+    symlinkSync(`/run/user/${String(uid)}/${runtimeSub ?? ""}`, join(root, "lnk"));
     const refusal = privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", XDG_RUNTIME_DIR: `${join(root, "lnk")}/..` }, privateInstance,
       { uid, home: "/home/acct-2xig" }, osResolvedPath);
-    expect(refusal).toContain(`is in the account's runtime dir (/run/user/${uid})`);
+    expect(refusal).toContain(`is in the account's runtime dir (/run/user/${String(uid)})`);
   });
 });
 

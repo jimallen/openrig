@@ -196,7 +196,7 @@ describe("workspaces-pocg.10.11: topology folder & types.ts extraction census", 
       if (/\.tsx?$/.test(file)) references.push(...oldModuleReferences(absolute, text));
       return references.map((hit) => `${relative(ROOT, absolute)}: ${hit}`);
     });
-    console.log(`pocg10.11 topology old-path census: tracked=${tracked.length} text=${textFiles} binary=${tracked.length - textFiles}`);
+    console.log(`pocg10.11 topology old-path census: tracked=${String(tracked.length)} text=${String(textFiles)} binary=${String(tracked.length - textFiles)}`);
     expect(textFiles).toBeGreaterThan(1000);
     expect(offenders).toEqual([]);
   });

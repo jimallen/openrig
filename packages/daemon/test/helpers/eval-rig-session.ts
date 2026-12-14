@@ -355,7 +355,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
         } catch (err) {
           failures.n += 1;
           if (failures.n >= maxConsecutiveReadFailures) {
-            throw new Error(`captureSince: ${failures.n} consecutive generation-record read failures for '${sessionName}' — daemon unresponsive: ${(err as Error).message}`, { cause: err });
+            throw new Error(`captureSince: ${String(failures.n)} consecutive generation-record read failures for '${sessionName}' — daemon unresponsive: ${(err as Error).message}`, { cause: err });
           }
           return null;
         }
@@ -400,7 +400,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
           // envelope. Custody is enforced per-case: an intervening user input fails the case closed.
           for (;;) {
             if (bound.expired()) {
-              throw waitTimedOut(`captureSince: seat '${sessionName}' did not complete a native turn within ${timeoutMs}ms (no terminal stop_reason observed; did not go stable is retired as a done-signal)`, bound);
+              throw waitTimedOut(`captureSince: seat '${sessionName}' did not complete a native turn within ${String(timeoutMs)}ms (no terminal stop_reason observed; did not go stable is retired as a done-signal)`, bound);
             }
             await sleep(pollMs);
             const rec = await tolerantRead(failures);
@@ -428,7 +428,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
             // skill body) are the assistant's own tool cycle, never intervening input.
             const userInputs = records.filter(isExternalUserInput);
             if (userInputs.length > 1) {
-              throw new Error(`captureSince: CASE INVALID — ${userInputs.length - 1} intervening user input record(s) entered generation '${boundGenerationId}' of '${sessionName}' between prompt delivery and native-turn completion; the frozen no-intervening-input custody rule fails this case closed`);
+              throw new Error(`captureSince: CASE INVALID — ${String(userInputs.length - 1)} intervening user input record(s) entered generation '${boundGenerationId}' of '${sessionName}' between prompt delivery and native-turn completion; the frozen no-intervening-input custody rule fails this case closed`);
             }
             // NATIVE-TURN COMPLETION (r2 R10 HIGH-2): a terminal stop_reason on the newest assistant
             // record is NOT the turn boundary — the runtime emits MULTIPLE terminal assistant records

@@ -36,7 +36,7 @@ function census(program: ts.Program, root: string): Census {
   // Whether a value's type carries a RigRepository within `depth` properties: only those values are worth a contextual-type question.
   const carries: Map<string, boolean> = new Map();
   const carriesRepository = (t: ts.Type, depth: number): boolean => {
-    const key = `${(t as { id?: number }).id ?? checker.typeToString(t)}:${depth}`;
+    const key = `${(t as { id?: number }).id ?? checker.typeToString(t)}:${String(depth)}`;
     const known = carries.get(key);
     if (known !== undefined) return known;
     carries.set(key, false);
@@ -83,7 +83,7 @@ function census(program: ts.Program, root: string): Census {
     if (file.isDeclarationFile || !file.fileName.startsWith(root + nodePath.sep)) continue;
     out.files++;
     const rel = nodePath.relative(SRC, file.fileName).split(nodePath.sep).join("/");
-    const at = (n: ts.Node): string => `${rel}:${file.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
+    const at = (n: ts.Node): string => `${rel}:${String(file.getLineAndCharacterOfPosition(n.getStart()).line + 1)}`;
     const escapes = (value: ts.Expression, target: ts.Type | undefined, site: ts.Node): void => {
       if (!target) return;
       const vt = checker.getTypeAtLocation(value);

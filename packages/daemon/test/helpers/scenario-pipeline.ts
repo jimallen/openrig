@@ -102,7 +102,7 @@ export function extractQueuePreconditions(env: Record<string, unknown> | undefin
     const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     for (const key of ["id", "source", "destination"] as const) {
       if (typeof e[key] !== "string" || (e[key]).length === 0) {
-        throw new ScenarioPreconditionError(`env.queue[${i}].${key} is required (non-empty string)`);
+        throw new ScenarioPreconditionError(`env.queue[${String(i)}].${key} is required (non-empty string)`);
       }
     }
     return {
@@ -150,7 +150,7 @@ export async function applyQueuePreconditions(
       { ...ctx.readEnv, OPENRIG_SESSION_NAME: p.source }, ctx.rigBin,
     );
     if (create.code !== 0) {
-      throw new ScenarioPreconditionError(`queue create ${p.id} (exit ${create.code}): ${create.stderr || create.stdout}`);
+      throw new ScenarioPreconditionError(`queue create ${p.id} (exit ${String(create.code)}): ${create.stderr || create.stdout}`);
     }
     if (p.claim) {
       const claim = await runRig(
@@ -158,7 +158,7 @@ export async function applyQueuePreconditions(
         { ...ctx.readEnv, OPENRIG_SESSION_NAME: p.destination }, ctx.rigBin,
       );
       if (claim.code !== 0) {
-        throw new ScenarioPreconditionError(`queue claim ${p.id} (exit ${claim.code}): ${claim.stderr || claim.stdout}`);
+        throw new ScenarioPreconditionError(`queue claim ${p.id} (exit ${String(claim.code)}): ${claim.stderr || claim.stdout}`);
       }
     }
   }

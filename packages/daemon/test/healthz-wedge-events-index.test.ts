@@ -82,7 +82,7 @@ describe("OPR.0.4.3 healthz-wedge — migration 047 events indexes", () => {
       // Many newer agent.activity events for OTHER nodes — the rows that made
       // the pre-index reverse scan walk the whole table for a silent target.
       for (let i = 0; i < n; i++) {
-        insertEvent(db, { rigId: RIG, nodeId: `other-${i % 7}`, type: "agent.activity", payload: { state: "running" } });
+        insertEvent(db, { rigId: RIG, nodeId: `other-${String(i % 7)}`, type: "agent.activity", payload: { state: "running" } });
       }
     }
 

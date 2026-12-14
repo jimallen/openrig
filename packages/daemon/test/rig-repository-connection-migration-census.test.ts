@@ -80,7 +80,7 @@ describe("rig repository connection migration", () => {
           const sym = checker.getSymbolAtLocation(node.name);
           if (sym?.declarations?.some((d) => targets.has(d.getSourceFile().fileName))) {
             const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-            hits.push(`${rel}:${line}:${node.name.text}`);
+            hits.push(`${rel}:${String(line)}:${node.name.text}`);
           }
         }
         ts.forEachChild(node, visit);

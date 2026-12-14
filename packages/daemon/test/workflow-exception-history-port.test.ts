@@ -14,7 +14,7 @@ describe("historical stuck exception Queue read", () => {
     const { db, items } = fixture();
     db.exec("CREATE TABLE queue_items (qitem_id TEXT, destination_session TEXT, state TEXT, tags TEXT)");
     const insert = db.prepare("INSERT INTO queue_items VALUES (?, ?, ?, ?)");
-    for (let i = 0; i < required.length; i++) insert.run(`missing-${i}`, "owner", "pending", JSON.stringify(required.filter((_, n) => n !== i)));
+    for (let i = 0; i < required.length; i++) insert.run(`missing-${String(i)}`, "owner", "pending", JSON.stringify(required.filter((_, n) => n !== i)));
     insert.run("substring", "owner", "pending", JSON.stringify(required.map(x => `${x}-extra`)));
     insert.run("modern", "owner", "pending", JSON.stringify([...required, query.recovery]));
     insert.run("broken", "owner", "pending", "[oops");

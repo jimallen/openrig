@@ -133,6 +133,6 @@ describe("census: no source file re-types the terminal pair as a predicate (work
     expect(hits.some((h) => h.file === "packages/daemon/src/domain/queue/queue-states.ts" && h.use === "owner")).toBe(true);
     expect(count("closure-target-type")).toBeGreaterThanOrEqual(4);
     expect(count("other-set")).toBeGreaterThanOrEqual(2);
-    expect(hits.filter((h) => h.use === "predicate").map((h) => `${h.file}:${h.n}  ${h.line.trim()}`)).toEqual([]);
+    expect(hits.filter((h) => h.use === "predicate").map((h) => `${h.file}:${String(h.n)}  ${h.line.trim()}`)).toEqual([]);
   });
 });

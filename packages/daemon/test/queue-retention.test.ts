@@ -112,7 +112,7 @@ describe("queue-retention — archiveAgedTerminalTransitions", () => {
 
   it("bounded batch: honors batchSize (returns only up to batchSize qitems per call)", () => {
     const db = makeDb();
-    for (let i = 0; i < 5; i++) seedQitem(db, `q${i}`, "done", [OLD]);
+    for (let i = 0; i < 5; i++) seedQitem(db, `q${String(i)}`, "done", [OLD]);
     const r = archiveAgedTerminalTransitions(db, opts({ batchSize: 2 }), new SqliteQueueTransitions(db));
     expect(r.archivedQitems).toBe(2);
     expect(count(db, "SELECT COUNT(*) c FROM queue_items q WHERE EXISTS (SELECT 1 FROM queue_transitions t WHERE t.qitem_id=q.qitem_id)", )).toBe(3);
@@ -166,7 +166,7 @@ describe("queue-retention — pruneWatchdogHistory", () => {
   }
 
   for (const keep of [0, 1, 2, 3, 4, 50]) {
-    it(`deletes exactly the rows the correlated rule selects (keep ${keep}), in one batch and drained in batches of 2`, () => {
+    it(`deletes exactly the rows the correlated rule selects (keep ${String(keep)}), in one batch and drained in batches of 2`, () => {
       const cutoff = "2026-06-08T00:00:00.000Z"; // NOW - 30 d
       const expected = (() => { const d = makeDb(); seedTies(d); return oracleStale(d, cutoff, keep); })();
       const allIds = (d: Database.Database) => (d.prepare("SELECT history_id AS id FROM watchdog_history ORDER BY history_id").all() as { id: string }[]).map((r) => r.id);
@@ -195,7 +195,7 @@ describe("queue-retention — pruneWatchdogHistory", () => {
     db.exec("CREATE INDEX idx_watchdog_history_job_recent ON watchdog_history (job_id, evaluated_at DESC)");
     const ins = insHist(db);
     const start = Date.parse(NOW) - 60 * 24 * 3_600_000;
-    db.transaction(() => { for (let i = 0; i < 50_000; i++) ins.run(`big-${i}`, "job-big", new Date(start + i * 1000).toISOString()); })();
+    db.transaction(() => { for (let i = 0; i < 50_000; i++) ins.run(`big-${String(i)}`, "job-big", new Date(start + i * 1000).toISOString()); })();
 
     const began = Date.now();
     const summary = await runQueueRetentionSweep(db, opts({ watchdogRetentionDays: 14, watchdogKeepPerJob: 50, batchSize: 500, maxBatchesPerTable: 200 }), new SqliteQueueTransitions(db));
@@ -268,7 +268,7 @@ describe("51-08 A2 — pruneUsageSamples", () => {
 
   it("bounded batches: a batch returns at most batchSize deletions; the loop terminates on the served empty batch", () => {
     const db = makeUsageDb();
-    for (let i = 0; i < 7; i += 1) seedSample(db, `s${i}@r`, "2026-01-01T00:00:00.000Z");
+    for (let i = 0; i < 7; i += 1) seedSample(db, `s${String(i)}@r`, "2026-01-01T00:00:00.000Z");
     expect(pruneUsageSamples(db, { nowIso: NOW, batchSize: 3 }).deletedRows).toBe(3);
     expect(pruneUsageSamples(db, { nowIso: NOW, batchSize: 3 }).deletedRows).toBe(3);
     expect(pruneUsageSamples(db, { nowIso: NOW, batchSize: 3 }).deletedRows).toBe(1);
@@ -277,7 +277,7 @@ describe("51-08 A2 — pruneUsageSamples", () => {
 
   it("the sweep entry point drains the usage pass beside the queue passes", async () => {
     const db = makeUsageDb();
-    for (let i = 0; i < 5; i += 1) seedSample(db, `s${i}@r`, "2026-01-01T00:00:00.000Z");
+    for (let i = 0; i < 5; i += 1) seedSample(db, `s${String(i)}@r`, "2026-01-01T00:00:00.000Z");
     seedSample(db, "fresh@r", "2026-08-20T00:00:00.000Z");
     const summary = await runQueueRetentionSweep(db, { nowIso: NOW, batchSize: 2 }, new SqliteQueueTransitions(db));
     expect(summary.usageSamplesDeleted).toBe(5);

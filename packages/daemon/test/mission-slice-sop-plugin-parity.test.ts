@@ -61,12 +61,12 @@ function readDescription(file: string): string {
 }
 
 describe("aa922842 mission-slice-sop description budget + symptom retrieval", () => {
-  it(`the shipped description fits the ${DESCRIPTION_BUDGET_BYTES}-byte retrieval budget`, () => {
+  it(`the shipped description fits the ${String(DESCRIPTION_BUDGET_BYTES)}-byte retrieval budget`, () => {
     const description = readDescription(PLUGIN_COPY);
     const bytes = Buffer.byteLength(description, "utf-8");
     expect(
       bytes,
-      `mission-slice-sop description is ${bytes} UTF-8 bytes (${description.length} chars), over the ${DESCRIPTION_BUDGET_BYTES}-byte budget.`,
+      `mission-slice-sop description is ${String(bytes)} UTF-8 bytes (${String(description.length)} chars), over the ${String(DESCRIPTION_BUDGET_BYTES)}-byte budget.`,
     ).toBeLessThanOrEqual(DESCRIPTION_BUDGET_BYTES);
   });
 

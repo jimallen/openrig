@@ -6,7 +6,7 @@ import type { WakeSessionRow } from "../src/domain/wake-resolver.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function row(id: number, token: string | null, runtime = "claude-code"): WakeSessionRow {
-  return { id, sessionName: mintSessionName("dev-planner@my-rig"), resumeToken: token, runtime, createdAt: `t${id}` };
+  return { id, sessionName: mintSessionName("dev-planner@my-rig"), resumeToken: token, runtime, createdAt: `t${String(id)}` };
 }
 
 describe("WakeResolveService — L3b route service (query + resolve)", () => {

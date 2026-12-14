@@ -66,7 +66,7 @@ describe("003_events", () => {
     for (let i = 0; i < 5; i++) {
       db.prepare(
         "INSERT INTO events (rig_id, type, payload) VALUES (?, ?, ?)"
-      ).run("rig-1", `event.${i}`, JSON.stringify({ index: i }));
+      ).run("rig-1", `event.${String(i)}`, JSON.stringify({ index: i }));
     }
 
     const allEvents = db

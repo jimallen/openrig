@@ -421,7 +421,7 @@ describe("composeFleet — one elapsed budget, including local work and worker w
   afterEach(() => vi.useRealTimers());
 
   function registry(count: number): HostRegistry {
-    return { hosts: Array.from({ length: count }, (_, i) => ({ id: `h${i}`, transport: "http" as const, url: `http://h${i}.invalid` })) };
+    return { hosts: Array.from({ length: count }, (_, i) => ({ id: `h${String(i)}`, transport: "http" as const, url: `http://h${String(i)}.invalid` })) };
   }
 
   function timedDeps(localMs = 0, count = 9) {

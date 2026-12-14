@@ -315,7 +315,7 @@ describe("original wake continuation after prompt clearing", () => {
   // only: the damaged list reads as "no tags", it never throws, and the original ladder's retry stays visible.
   describe("a disposition whose tags are not a list of strings is read as having no tags (display only), never a throw", () => {
     function damageAlertTags(f: Awaited<ReturnType<typeof fixture>>) {
-      const asObject = Object.fromEntries(f.alert!.tags!.map((tag, index) => [`k${index}`, tag]));
+      const asObject = Object.fromEntries(f.alert!.tags!.map((tag, index) => [`k${String(index)}`, tag]));
       db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(asObject), f.alert!.qitemId);
     }
 
@@ -333,7 +333,7 @@ describe("original wake continuation after prompt clearing", () => {
 
     it("wake-escalation guard: with the retries spent, damaged tags read as 'not escalated' and the recovery is shown as owning the wake", async () => {
       const f = await fixture("pending-failed");
-      for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
+      for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(n)}/3 outcome=failed:fixture` });
       damageAlertTags(f);
       expect(() => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).not.toThrow();
       expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-recovery:delegated", dueAt: null });
@@ -343,7 +343,7 @@ describe("original wake continuation after prompt clearing", () => {
   it("keeps the original retry count and last-attempt cadence after clear", async () => {
     const f = await fixture("pending-failed");
     vi.setSystemTime(at(15));
-    for (let n = 1; n <= 2; n++) sqliteQueuePorts(db).transitions.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
+    for (let n = 1; n <= 2; n++) sqliteQueuePorts(db).transitions.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(n)}/3 outcome=failed:fixture` });
     f.observe("clear", 20); await f.tick(20);
     expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: at(75).toISOString() });
     await f.tick(74); expect(f.wakes).toEqual([]);
@@ -355,7 +355,7 @@ describe("original wake continuation after prompt clearing", () => {
     const f = await fixture("pending-failed");
     const sibling = await repo.create({ sourceSession: "sender@fixture", destinationSession: seat, body: "other work", nudge: false });
     vi.setSystemTime(at(15));
-    for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: sibling.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
+    for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: sibling.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(n)}/3 outcome=failed:fixture` });
     f.observe("clear", 20); await f.tick(20);
     expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: at(75.001).toISOString() });
     await f.tick(75); expect(f.wakes).toEqual([]);

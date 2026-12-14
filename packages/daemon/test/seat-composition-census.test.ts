@@ -22,7 +22,7 @@ function handBuilt(source: string, file: string): string[] {
     const key = `${file}:${digest}`;
     const count = (counts.get(key) ?? 0) + 1;
     counts.set(key, count);
-    findings.push(`${key}#${count}`);
+    findings.push(`${key}#${String(count)}`);
   };
   const dotFold = (n: ts.Node): boolean => {
     if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return false;
@@ -128,7 +128,7 @@ function sqlCompositions(source: string, file: string): string[] {
     const statement = (end: number): void => {
       const sql = text.slice(start, end);
       if (sql.includes("@") && buildsString.test(sql)) {
-        for (const position of replacements(sql)) hits.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf) + start + position).line + 1}`);
+        for (const position of replacements(sql)) hits.push(`${file}:${String(sf.getLineAndCharacterOfPosition(node.getStart(sf) + start + position).line + 1)}`);
       }
       start = end + 1;
     };
@@ -219,7 +219,7 @@ describe("seat composition census", () => {
   it("the only address-shaped expressions are the explicitly pinned existing logical references", () => {
     const files = execFileSync("git", ["ls-files", "-z", "packages/*/src/**", "packages/daemon/test/helpers/in-memory-seats.ts"], { cwd: repo }).toString("utf8").split("\0").filter((f) => /\.[cm]?tsx?$/.test(f));
     const found = files.flatMap((file) => handBuilt(readFileSync(path.join(repo, file), "utf8"), file));
-    console.log(`seat composition census: ${files.length} tracked source/helper files, ${found.length} hand-built sites`, found);
+    console.log(`seat composition census: ${String(files.length)} tracked source/helper files, ${String(found.length)} hand-built sites`, found);
     const sqlHits = files.flatMap((file) => sqlCompositions(readFileSync(path.join(repo, file), "utf8"), file));
     const canonicalSql = composeSeatNameSql("logical_id", "rig_name");
     expect(canonicalSql).toBe("replace(logical_id, '.', '-') || '@' || rig_name");

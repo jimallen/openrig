@@ -7,7 +7,7 @@ import { identityOf, reapWhenOwnerDies } from "../helpers/orphan-reaper.js";
 // The intermediate shell backgrounds the sleep and exits, so the sleep is reparented (to the nearest subreaper or init).
 const victimPid = Number(execFileSync("/bin/sh", ["-c", "sleep 600 </dev/null >/dev/null 2>&1 & echo $!"], { encoding: "utf8" }).trim());
 const victim = identityOf(victimPid);
-if (victim === null) throw new Error(`the victim ${victimPid} could not be read`);
+if (victim === null) throw new Error(`the victim ${String(victimPid)} could not be read`);
 reapWhenOwnerDies({ identities: [victim], label: "tree-kill-fixture" });
-process.stdout.write(`READY ${victimPid}\n`);
+process.stdout.write(`READY ${String(victimPid)}\n`);
 setInterval(() => {}, 1000);

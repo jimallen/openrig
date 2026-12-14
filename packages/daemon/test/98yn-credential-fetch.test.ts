@@ -11,7 +11,7 @@ it("does not inspect a loopback socket even when carrying a credential", async (
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("expected TCP listener");
     const inspect = vi.fn(() => false);
-    const response = await verifiedHomeFetch(fetch, { ownedByCurrentUser: inspect })(`http://127.0.0.1:${address.port}/`, { method: "POST", headers: { authorization: "Bearer synthetic" }, body: "x" });
+    const response = await verifiedHomeFetch(fetch, { ownedByCurrentUser: inspect })(`http://127.0.0.1:${String(address.port)}/`, { method: "POST", headers: { authorization: "Bearer synthetic" }, body: "x" });
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("ok");
     expect(received).toEqual(["Bearer synthetic"]);
@@ -29,7 +29,7 @@ it("CLI opt-in skips local inspection while the default still refuses an unverif
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("expected TCP listener");
-    const url = `http://127.0.0.1:${address.port}/`;
+    const url = `http://127.0.0.1:${String(address.port)}/`;
     const options = { method: "POST", headers: { authorization: "Bearer synthetic" }, body: "x" };
     await expect(safeCredentialFetch()(url, options)).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     expect(inspect).toHaveBeenCalled();
@@ -53,7 +53,7 @@ it("keeps ownership checks for a non-loopback hostname even if it resolves to lo
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("expected TCP listener");
     const inspect = vi.fn(() => false);
-    await expect(verifiedHomeFetch(fetch, { ownedByCurrentUser: inspect })(`http://localhost.:${address.port}/`, {
+    await expect(verifiedHomeFetch(fetch, { ownedByCurrentUser: inspect })(`http://localhost.:${String(address.port)}/`, {
       method: "POST", headers: { authorization: "Bearer synthetic" }, body: "x",
     })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     expect(inspect).toHaveBeenCalled();

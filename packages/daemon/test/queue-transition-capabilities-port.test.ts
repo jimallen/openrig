@@ -197,7 +197,7 @@ describe("Queue transition features (workspaces-qbgv / 5xjn)", () => {
     current.db.prepare(`
       INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, transition_note)
       VALUES (?, ?, 'pending', 'gateway@kernel', ?)
-    `).run(id, oldTs, `slack-owner-notification-posted notification_key=${id}:${ownerId}`);
+    `).run(id, oldTs, `slack-owner-notification-posted notification_key=${id}:${String(ownerId)}`);
     expect(current.repo.deliveryOutcomeFor(id)).toMatchObject({ outcome: "posted" });
     expect(current.repo.humanNotificationPostedThisEpisode(id)).toBe(true);
   });

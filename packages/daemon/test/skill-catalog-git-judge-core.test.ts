@@ -182,7 +182,7 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
 
     it("an entry owned by another user, and a link, are each named", () => {
       const owned = world(repoTree({ "/fake-7c2/repo/.git/HEAD": { kind: "file", uid: OTHER } }), ANSWERED);
-      expect(catalogGitProblem(CATALOG, owned.reads, owned.tree, owned.io, undefined, REPOSITORY)).toContain(`/fake-7c2/repo/.git/HEAD is owned by uid ${OTHER}`);
+      expect(catalogGitProblem(CATALOG, owned.reads, owned.tree, owned.io, undefined, REPOSITORY)).toContain(`/fake-7c2/repo/.git/HEAD is owned by uid ${String(OTHER)}`);
       const linked = world(repoTree({ "/fake-7c2/repo/.git/hooks": { kind: "link" } }), ANSWERED);
       expect(catalogGitProblem(CATALOG, linked.reads, linked.tree, linked.io, undefined, REPOSITORY)).toContain("/fake-7c2/repo/.git/hooks is a link");
     });

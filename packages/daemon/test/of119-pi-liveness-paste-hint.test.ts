@@ -149,7 +149,7 @@ describe("OF-119 runner: the sidecar is replaced atomically", () => {
   const state = (): PiRunnerState => ({ ready: true, updatedAt: iso(NOW), busy: false });
   it("writes a temp file next to the sidecar and renames it over: the sidecar path itself is never written in place", () => {
     const calls: string[] = [];
-    writeSidecarAtomic({ writeFile: (p, c) => { calls.push(`write ${p} ${c.length > 0}`); }, rename: (a, b) => { calls.push(`rename ${a} ${b}`); } }, "/s/runner-state.json", state());
+    writeSidecarAtomic({ writeFile: (p, c) => { calls.push(`write ${p} ${String(c.length > 0)}`); }, rename: (a, b) => { calls.push(`rename ${a} ${b}`); } }, "/s/runner-state.json", state());
     expect(calls).toEqual(["write /s/runner-state.json.tmp true", "rename /s/runner-state.json.tmp /s/runner-state.json"]);
   });
 

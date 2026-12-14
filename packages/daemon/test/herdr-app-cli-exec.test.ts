@@ -23,7 +23,7 @@ function fakeApp(script: string): { bin: string; childPid: () => number | null }
 /** Linux: gone when /proc has no such pid or holds it only as a zombie. */
 function running(pid: number): boolean {
   try {
-    return !/^\d+ \(.*\) Z /.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8"));
+    return !/^\d+ \(.*\) Z /.test(fs.readFileSync(`/proc/${String(pid)}/stat`, "utf8"));
   } catch {
     return false;
   }
@@ -56,7 +56,7 @@ describe.runIf(process.platform === "linux")("the herdr-app CLI adapter's proces
     const pid = app.childPid();
     if (pid !== null) started.push(pid);
     expect(err).toBeInstanceOf(HerdrAppUnavailableError);
-    expect((err as Error).message).toBe(`herdr-app ls did not answer within ${BOUND_MS} ms`);
+    expect((err as Error).message).toBe(`herdr-app ls did not answer within ${String(BOUND_MS)} ms`);
     expect(elapsed).toBeLessThan(BOUND_MS + 2000);
     expect(pid).not.toBeNull();
     expect(await gone(pid!, 2000)).toBe(true);

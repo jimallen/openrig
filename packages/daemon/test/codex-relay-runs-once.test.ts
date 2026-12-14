@@ -36,7 +36,7 @@ const realFs = () => ({
   readFile: (f: string) => readFileSync(f, "utf8"), writeFile: (f: string, c: string) => writeFileSync(f, c), exists: (f: string) => existsSync(f),
   mkdirp: (d: string) => mkdirSync(d, { recursive: true }), homedir: codexHome, chmod: (f: string, m: number) => chmodSync(f, m),
   removeFile: (f: string) => unlinkSync(f),
-  writeFileAtomic: (f: string, c: string, mode: number) => { const t = `${f}.tmp-${process.pid}`; writeFileSync(t, c, { mode }); renameSync(t, f); },
+  writeFileAtomic: (f: string, c: string, mode: number) => { const t = `${f}.tmp-${String(process.pid)}`; writeFileSync(t, c, { mode }); renameSync(t, f); },
 });
 const relayRecord = () => join(home, "state", "codex-activity-hooks", "relay-path");
 /** The managed Stop stanza as text, for the rows that put it where no top-level table is. */

@@ -11,9 +11,9 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), "mcp-pin-links-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 let n = 0;
 const file = (links = 1) => {
-  const f = join(dir, `cfg-${n++}.toml`);
+  const f = join(dir, `cfg-${String(n++)}.toml`);
   writeFileSync(f, "x = 1\n");
-  for (let i = 1; i < links; i++) linkSync(f, `${f}.other${i}`);
+  for (let i = 1; i < links; i++) linkSync(f, `${f}.other${String(i)}`);
   return f;
 };
 

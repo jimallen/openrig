@@ -76,7 +76,7 @@ describe("GET /api/files/asset — previews and retained boundaries", () => {
     expect(res.headers.get("X-Content-Type-Options")).toBeNull();
     expect(await res.text()).toBe(partial ? script.slice(0, 8) : script);
     if (partial) {
-      expect(res.headers.get("Content-Range")).toBe(`bytes 0-7/${Buffer.byteLength(script)}`);
+      expect(res.headers.get("Content-Range")).toBe(`bytes 0-7/${String(Buffer.byteLength(script))}`);
       expect(res.headers.get("Content-Length")).toBe("8");
     }
   });
@@ -85,7 +85,7 @@ describe("GET /api/files/asset — previews and retained boundaries", () => {
     const res = await app.request(url("mock.html", "&render=1"), { headers: { Range: "bytes=0-14" } });
     expect(res.status).toBe(206);
     expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
-    expect(res.headers.get("Content-Range")).toBe(`bytes 0-14/${Buffer.byteLength(html)}`);
+    expect(res.headers.get("Content-Range")).toBe(`bytes 0-14/${String(Buffer.byteLength(html))}`);
     expect(res.headers.get("Content-Length")).toBe("15");
     expect(res.headers.get("X-Content-Type-Options")).toBeNull();
     expect(res.headers.get("Content-Security-Policy")).toBeNull();

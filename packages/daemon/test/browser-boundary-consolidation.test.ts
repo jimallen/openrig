@@ -57,7 +57,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
 
   for (const origin of ["chrome-extension://fixture", "https://dashboard.example:443", "https://dashboard.example/", "https://tools.example"]) {
     it(`honors the primary allowlist for API and WS: ${origin}`, async () => {
-      const headers = { Host: `127.0.0.1:${port}`, Origin: origin };
+      const headers = { Host: `127.0.0.1:${String(port)}`, Origin: origin };
       const before = decisions.length;
       expect((await app.request("/api/ps", { headers })).status).toBe(200);
       expect(await upgrade(headers)).toBe(101);
@@ -66,7 +66,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
   }
 
   it("admits the own UI on a non-loopback IP (no token exists, workspaces-06u5)", async () => {
-    const headers = { Host: `192.0.2.10:${port}`, Origin: `http://192.0.2.10:${port}` };
+    const headers = { Host: `192.0.2.10:${String(port)}`, Origin: `http://192.0.2.10:${String(port)}` };
     expect((await app.request("/api/ps", { headers })).status).toBe(200);
     expect(await upgrade(headers)).toBe(101);
   });
@@ -74,7 +74,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
   it("still refuses unlisted origins before the terminal route", async () => {
     const before = routeEffects;
     for (const origin of ["chrome-extension://other", "https://dashboard.example:444", "http://dashboard.example", "null", "invalid"]) {
-      const headers = { Host: `127.0.0.1:${port}`, Origin: origin };
+      const headers = { Host: `127.0.0.1:${String(port)}`, Origin: origin };
       const response = await app.request("/api/ps", { headers });
       expect(response.status).toBe(403);
       expect(await response.json()).toMatchObject({ code: "browser_origin_refused" });

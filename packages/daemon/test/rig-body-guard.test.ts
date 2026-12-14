@@ -325,7 +325,7 @@ const ROWS: Row[] = [
   { id: "NC11", deny: false, note: "OF-264 control: ANSI-C body text with a newline escape (not a substitution)", cmd: `rig send s $'line one\\nline two'` },
   // bounded: too many readings of a name is a parse failure (refused with a substitution anywhere), not a silent pass
   { id: "NB1", deny: true, kind: "unparseable", note: "OF-264: more readings of one name word than the bound", cmd: `A=1;A=2;B=1;B=2;C=1;C=2;D=1;D=2;E=1;E=2; $A$B$C$D$E send s "$(id)"` },
-  { id: "NB2", deny: true, kind: "unparseable", note: "OF-264: more distinct values for one variable than the bound", cmd: `${Array.from({ length: 9 }, (_, i) => `R=v${i};`).join("")} $R send s "$(id)"` },
+  { id: "NB2", deny: true, kind: "unparseable", note: "OF-264: more distinct values for one variable than the bound", cmd: `${Array.from({ length: 9 }, (_, i) => `R=v${String(i)};`).join("")} $R send s "$(id)"` },
   { id: "NB3", deny: true, kind: "unparseable", note: "OF-264: a name word over the length bound", cmd: `r${"${IFS}".repeat(1000)}send s "$(id)"` },
 
   // ---- OF-265: text typed into another pane (tmux send-keys; hc send is judged the same way) is shell text for that pane's shell when it starts with a guarded rig command
@@ -415,15 +415,15 @@ describe("OF-251 review F-3: the mask is linear", () => {
     for (const marks of [19_999, 150_000]) {
       const t0 = Date.now();
       guard.check(`ssh h "${"$(a)".repeat(marks)}; rig send s hi"`);
-      expect(Date.now() - t0, `${marks} marks`).toBeLessThan(3000);
+      expect(Date.now() - t0, `${String(marks)} marks`).toBeLessThan(3000);
     }
   });
 });
 
 describe("OF-251 review (68f3b6c8) F-1: nested unquoted here-documents are scanned once per level", () => {
   const nested = (lines: number, depth: number, tail: string): string => {
-    const head = Array.from({ length: depth }, (_, k) => `sh <<D${k + 1}`).join("\n");
-    const foot = Array.from({ length: depth }, (_, k) => `D${depth - k}`).join("\n");
+    const head = Array.from({ length: depth }, (_, k) => `sh <<D${String(k + 1)}`).join("\n");
+    const foot = Array.from({ length: depth }, (_, k) => `D${String(depth - k)}`).join("\n");
     return `${head}\n${"x $(a)\n".repeat(lines)}$(a)\n${foot}\n${tail}`;
   };
   it("the reviewer's 700 KB shape (7 levels) is judged by the real parse, not by the work budget, and the obfuscated name behind it is refused", () => {
@@ -545,11 +545,11 @@ describe("OF-264: the cost of reading assembled command names stays bounded", ()
   // each shape carries a live substitution so the whole path runs; the bound is the 5 s hook timeout divided by a wide margin, not a benchmark
   const SHAPES: Record<string, string> = {
     "3000 assignments then an assembled send": `${rep("R=rig; ", 3000)}$R send s "$(id)"`,
-    "400 distinct variables": `${Array.from({ length: 400 }, (_, i) => `V${i}=rig;`).join("")}$V1 send s "$(id)"`,
+    "400 distinct variables": `${Array.from({ length: 400 }, (_, i) => `V${String(i)}=rig;`).join("")}$V1 send s "$(id)"`,
     "10,000 ${IFS} in one name": `r${rep("${IFS}", 10_000)}send s "$(id)"`,
     "5,000 commands, each an assembled send": rep(`$R send s "$(id)"; `, 5000),
-    "10,000 values for one variable": `${Array.from({ length: 10_000 }, (_, i) => `R=v${i};`).join("")}$R send s "$(id)"`,
-    "200 unknown references in one name": `R=rig; ${Array.from({ length: 200 }, (_, i) => `\${V${i}}`).join("")} send s $(id)`,
+    "10,000 values for one variable": `${Array.from({ length: 10_000 }, (_, i) => `R=v${String(i)};`).join("")}$R send s "$(id)"`,
+    "200 unknown references in one name": `R=rig; ${Array.from({ length: 200 }, (_, i) => `\${V${String(i)}}`).join("")} send s $(id)`,
     "2,000 ANSI-C names": rep(`$'\\x72ig' send s "$(id)"; `, 2000),
     "2,000 script -c": rep(`script -c "rig send s \\$(id)" /dev/null; `, 2000),
     "7 nested bash -c around an assembled send": (() => { let c = `R=rig; $R send s $(id)`; for (let i = 0; i < 7; i++) c = `bash -c "${c.replace(/(["\\$`])/g, "\\$1")}"`; return c; })(),

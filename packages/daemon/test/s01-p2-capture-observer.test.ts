@@ -243,7 +243,7 @@ describe("S01/S02 P2 capture observer", () => {
 
   describe("observer can never alter the transport", () => {
     const input = (i: number): ObservationInput => ({
-      seam: "probe_activity", attemptId: `bounded-${i}`,
+      seam: "probe_activity", attemptId: `bounded-${String(i)}`,
       binding: { sessionName: "s", nodeId: null, occupant: null, pane: null },
       runtime: null, sentHash: null, pre: { state: "not_requested" }, post: { state: "not_reached" },
       regexResult: {}, completedAt: "t",

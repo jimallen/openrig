@@ -53,7 +53,7 @@ function observation(scope: HealthScope, key: string): HealthDetectorObservation
 
 async function scopes(...scoped: HealthScope[]): Promise<string[]> {
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-  const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${i}`)) }]);
+  const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${String(i)}`)) }]);
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo", queue);
@@ -111,19 +111,19 @@ it("instance, mission and slice scopes are labelled by kind", async () => {
 });
 
 it("verify-sec: the seat names for every rig the scopes name come from one inventory build, however many rigs there are", async () => {
-  const rigs = Array.from({ length: 6 }, (_, i) => `01M7WME03${i}RIGXXXXXXXXXXXXXX`);
+  const rigs = Array.from({ length: 6 }, (_, i) => `01M7WME03${String(i)}RIGXXXXXXXXXXXXXX`);
   rigs.forEach((rigId, i) => {
-    db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(rigId, `rig-${i}`);
+    db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(rigId, `rig-${String(i)}`);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(`${rigId}-seat`, rigId, "work.worker", "stub");
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', datetime('now'))")
-      .run(`s-${rigId}`, `${rigId}-seat`, `work-worker@rig-${i}`);
+      .run(`s-${rigId}`, `${rigId}-seat`, `work-worker@rig-${String(i)}`);
   });
   inventoryBuilds.count = 0;
   expect(await scopes({ type: "seat", rigId: mintRigId(RIG), seatId: WORKER })).toEqual(["instance health · seat work-worker@refused-rig"]);
   const oneRig = inventoryBuilds.count;
   inventoryBuilds.count = 0;
   expect(await scopes(...rigs.map((rigId): HealthScope => ({ type: "seat", rigId: mintRigId(rigId), seatId: `${rigId}-seat` }))))
-    .toEqual(rigs.map((_, i) => `instance health · seat work-worker@rig-${i}`).sort());
+    .toEqual(rigs.map((_, i) => `instance health · seat work-worker@rig-${String(i)}`).sort());
   const sixRigs = inventoryBuilds.count;
   expect([oneRig, sixRigs], "inventory builds for a request naming 1 rig, then 6").toEqual([oneRig, oneRig]);
   expect(oneRig).toBeGreaterThanOrEqual(1);

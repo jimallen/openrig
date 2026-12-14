@@ -43,8 +43,8 @@ function makeTracker(opts: {
       sessionName: mintSessionName(s.sessionName),
       startupStatus: s.startupStatus as SessionRow["startupStatus"],
       nodeId: mintNodeId(s.sessionName),
-      id: `session-${i}`,
-      createdAt: timeTextOf(`2026-10-08T00:00:0${i}Z`),
+      id: `session-${String(i)}`,
+      createdAt: timeTextOf(`2026-10-08T00:00:0${String(i)}Z`),
     })),
   });
   const toRig = (r: { id: string; name: string }) => stubOf<RigRow>({ id: mintRigId(r.id), name: r.name });

@@ -25,16 +25,16 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
   const get = (seat: string) => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });
   /** A managed node, launched through the adapter under a lifecycle lease, its binding committed as the launcher does. */
   async function launched(): Promise<{ id: string; seat: string; address: string }> {
-    const id = `n${++next}`;
-    const logical = `worker${next}`;
+    const id = `n${String(++next)}`;
+    const logical = `worker${String(next)}`;
     const seat = `${logical}@fixture`;
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES (?,'r',?)").run(id, logical);
-    db.prepare("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES (?,?,1,?,'fresh')").run(`g${next}`, id, `u${next}`);
+    db.prepare("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES (?,?,1,?,'fresh')").run(`g${String(next)}`, id, `u${String(next)}`);
     return guard.lifecycle([mintNodeId(id)], async () => {
       await expect(adapter.createSession(seat, core.root, { OPENRIG_NODE_ID: id })).resolves.toMatchObject({ ok: true });
       const { address } = await get(seat);
-      db.prepare("INSERT INTO bindings(id,node_id,attachment_type,tmux_session,terminal_address) VALUES (?,?,'hc',?,?)").run(`b${next}`, id, seat, address);
-      db.prepare("INSERT INTO sessions(id,node_id,session_name,status) VALUES (?,?,?,'running')").run(`s${next}`, id, seat);
+      db.prepare("INSERT INTO bindings(id,node_id,attachment_type,tmux_session,terminal_address) VALUES (?,?,'hc',?,?)").run(`b${String(next)}`, id, seat, address);
+      db.prepare("INSERT INTO sessions(id,node_id,session_name,status) VALUES (?,?,?,'running')").run(`s${String(next)}`, id, seat);
       guard.rebindLifecycle(mintNodeId(id));
       adapter.finishLaunchBinding(seat);
       return { id, seat, address };
@@ -72,9 +72,9 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
   });
 
   it("rolls a launch back before its binding exists, under the launch's lease", async () => {
-    const id = `n${++next}`;
+    const id = `n${String(++next)}`;
     const name = "rolled-back-launch";  // not what the node's name computes to, so only the launch's own record reaches it
-    db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES (?,'r',?)").run(id, `other${next}`);
+    db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES (?,'r',?)").run(id, `other${String(next)}`);
     await guard.lifecycle([mintNodeId(id)], async () => {
       await expect(adapter.createSession(name, core.root, { OPENRIG_NODE_ID: id })).resolves.toMatchObject({ ok: true });
       await expect(adapter.killSession(name)).resolves.toEqual({ ok: true });
@@ -83,9 +83,9 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
   });
 
   it("ends a launch's exception when its binding commits: the adapter hands that on", async () => {
-    const id = `n${++next}`;
+    const id = `n${String(++next)}`;
     const name = "committed-launch";
-    db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES (?,'r',?)").run(id, `other${next}`);
+    db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES (?,'r',?)").run(id, `other${String(next)}`);
     await guard.lifecycle([mintNodeId(id)], async () => {
       await adapter.createSession(name, core.root, { OPENRIG_NODE_ID: id });
       adapter.finishLaunchBinding(name);

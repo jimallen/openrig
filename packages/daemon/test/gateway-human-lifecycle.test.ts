@@ -287,8 +287,8 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
   it("fix-r1 F2 fs-half receipt: 501 in-flight items force-remove to 501 recorded orphans — the registry layer never truncates", () => {
     const inflight: InflightItem[] = Array.from({ length: 501 }, (_, i) => ({
       kind: "queue-row" as const,
-      id: `qitem-load-${i}`,
-      detail: `pending row qitem-load-${i}`,
+      id: `qitem-load-${String(i)}`,
+      detail: `pending row qitem-load-${String(i)}`,
     }));
     const res = removeHumanFragment("mike", { force: true, inflight }, home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);

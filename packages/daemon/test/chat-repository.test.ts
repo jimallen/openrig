@@ -88,22 +88,22 @@ describe("SqliteChatMessages", () => {
   });
 
   it("history with a limit and no cursor returns the newest messages in chronological order", () => {
-    for (let i = 1; i <= 5; i++) chatRepo.send(mintRigId(rigId), "alice", `msg ${i}`);
+    for (let i = 1; i <= 5; i++) chatRepo.send(mintRigId(rigId), "alice", `msg ${String(i)}`);
 
     expect(chatRepo.history(mintRigId(rigId), { limit: 2 }).map((m) => m.body)).toEqual(["msg 4", "msg 5"]);
     expect(chatRepo.history(mintRigId(rigId), { sender: "alice", limit: 3 }).map((m) => m.body)).toEqual(["msg 3", "msg 4", "msg 5"]);
   });
 
   it("history with --after pages forward from the cursor", () => {
-    const sent = [1, 2, 3, 4, 5].map((i) => chatRepo.send(mintRigId(rigId), "alice", `msg ${i}`));
+    const sent = [1, 2, 3, 4, 5].map((i) => chatRepo.send(mintRigId(rigId), "alice", `msg ${String(i)}`));
 
     expect(chatRepo.history(mintRigId(rigId), { after: sent[0]!.id, limit: 2 }).map((m) => m.body)).toEqual(["msg 2", "msg 3"]);
   });
 
   it("history with --since pages forward from the starting point", () => {
-    const sent = [1, 2, 3, 4, 5].map((i) => chatRepo.send(mintRigId(rigId), "alice", `msg ${i}`));
+    const sent = [1, 2, 3, 4, 5].map((i) => chatRepo.send(mintRigId(rigId), "alice", `msg ${String(i)}`));
     const stamp = db.prepare("UPDATE chat_messages SET created_at = ? WHERE id = ?");
-    sent.forEach((m, i) => stamp.run(`2026-09-30 11:00:0${i}`, m.id));
+    sent.forEach((m, i) => stamp.run(`2026-09-30 11:00:0${String(i)}`, m.id));
 
     expect(chatRepo.history(mintRigId(rigId), { since: timeTextOf("2026-09-30T11:00:01Z"), limit: 2 }).map((m) => m.body)).toEqual(["msg 2", "msg 3"]);
   });

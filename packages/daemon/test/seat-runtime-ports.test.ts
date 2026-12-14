@@ -35,9 +35,9 @@ describe("the seats the pump serves", () => {
   let n = 0;
   const seat = (runtime: string) => {
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const rig = rigs.createRig(`r${++n}`);
+    const rig = rigs.createRig(`r${String(++n)}`);
     const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime });
-    const name = `dev@r${n}`;
+    const name = `dev@r${String(n)}`;
     seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), node.id, { attachmentType: "hc", tmuxSession: name });
     return { name, rigId: rig.id };
   };

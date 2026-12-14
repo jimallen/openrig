@@ -41,7 +41,7 @@ async function fixture() {
     const node = rigRepo.addNode(rig.id, mintLogicalId(name), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(`${name}@fixture`));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: `%${i}` });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: `%${String(i)}` });
     return [name, node];
   }));
   // The old server is gone. The sibling represents an unrelated live target.
@@ -62,7 +62,7 @@ async function fixture() {
     }
     return Promise.resolve("");
   }, {
-    tmpName: () => `/inert/script-${++serial}`, bufferName: () => "fixture",
+    tmpName: () => `/inert/script-${String(++serial)}`, bufferName: () => "fixture",
     writeFile: (path, content) => { files.set(path, content); hooks.write?.(path); return Promise.resolve(); },
     unlink: path => { files.delete(path); return Promise.resolve(); },
   });

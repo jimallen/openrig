@@ -111,6 +111,6 @@ describe("tmux exec census over packages/*/src", () => {
   // remove execs, never raise it); once the adapter file is gone the ceiling is zero, which is the census's end state.
   it("ratchet: tmux execs in non-test source never exceed the pinned ceiling, and are ZERO once the tmux adapter is gone", () => {
     const ceiling = tmuxAdapterStillInSrc ? TMUX_EXEC_CEILING : 0;
-    expect(tree.findings.length, `tmux execs now: ${tree.findings.length}, ceiling ${ceiling}; the last five found: ${JSON.stringify(tree.findings.slice(-5).map((f) => `${f.file}:${f.line} ${f.rule}`))}`).toBeLessThanOrEqual(ceiling);
+    expect(tree.findings.length, `tmux execs now: ${String(tree.findings.length)}, ceiling ${String(ceiling)}; the last five found: ${JSON.stringify(tree.findings.slice(-5).map((f) => `${f.file}:${String(f.line)} ${f.rule}`))}`).toBeLessThanOrEqual(ceiling);
   });
 });

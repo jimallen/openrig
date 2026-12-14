@@ -107,12 +107,12 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
 
   /** One launch of the real Pi runner for `seat`; a fresh terminal each time, on the seat's same state. `crash` arms the preload. */
   async function launchPi(seat: { dir: string; bin: string }, crash = ""): Promise<{ name: string; done: string }> {
-    const name = `p${++launches}`;
-    const done = path.join(seat.dir, `crashed-${launches}`);
+    const name = `p${String(++launches)}`;
+    const done = path.join(seat.dir, `crashed-${String(launches)}`);
     seedPiFixtureCredential(path.join(seat.dir, "state"), "seat", "openrouter");
     await run(name, [
       path.join(RUNNERS, "pi-runner.ts"), "--session-name", "seat", "--state-root", path.join(seat.dir, "state"), "--cwd", seat.dir,
-      "--launch-id", `l${launches}`, "--no-approve", "--model", "openrouter/fixture",
+      "--launch-id", `l${String(launches)}`, "--no-approve", "--model", "openrouter/fixture",
     ], { PATH: `${seat.bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(seat.dir, "home"), GATE_CRASH: crash, GATE_CRASH_DONE: done });
     await until(() => screen(name), (t) => t.includes("[pi-runner] READY"), "the Pi runner's READY marker");
     expect(fs.readdirSync(path.join(temp, `cache-${name}`)).filter((entry) => entry.startsWith("tsx-")), "gate runner leaves the shared cache alone").toEqual([]);

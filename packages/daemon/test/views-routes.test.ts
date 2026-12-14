@@ -287,7 +287,7 @@ describe("views routes (PL-004 Phase B)", () => {
           await queueRepo.create({
             sourceSession: "alice@rig",
             destinationSession: "bob@rig",
-            body: `nudge-${Date.now()}`,
+            body: `nudge-${String(Date.now())}`,
             nudge: false,
           });
         }
@@ -358,7 +358,7 @@ describe("views routes (PL-004 Phase B)", () => {
           const item2 = await queueRepo.create({
             sourceSession: "alice@rig",
             destinationSession: "bob@rig",
-            body: `nudge-${Date.now()}`,
+            body: `nudge-${String(Date.now())}`,
             nudge: false,
           });
           queueRepo.update({

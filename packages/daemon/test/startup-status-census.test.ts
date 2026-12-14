@@ -55,17 +55,17 @@ describe("the StartupStatus rule has one owner and one enforcer", () => {
 
   it("only the SessionRecords adapter writes sessions.startup_status (U12c-6c: the registry's copy is gone)", () => {
     const writers = live.filter((f) => UPDATE_WRITE.test(f.text) || INSERT_WRITE.test(f.text)).map((f) => f.rel).sort();
-    expect(writers, `files scanned: ${live.length} of ${files.length} (migrations excluded)`).toEqual([ADAPTER]);
+    expect(writers, `files scanned: ${String(live.length)} of ${String(files.length)} (migrations excluded)`).toEqual([ADAPTER]);
     expect(files.some((f) => f.rel === "daemon/src/db/migrations/014_agentspec_reboot.ts" && UPDATE_WRITE.test(f.text)), "the excluded migration really does write it (positive control for the exclusion)").toBe(true);
   });
 
   it("no source file mentions the old bare setter: the name is gone", () => {
     const hits = files.filter((f) => /\bupdateStartupStatus\(/.test(f.text)).map((f) => f.rel);
-    expect(hits, `files scanned: ${files.length}`).toEqual([]);
+    expect(hits, `files scanned: ${String(files.length)}`).toEqual([]);
   });
 
   it("no source file imports the test-only fixture setter", () => {
     const hits = files.filter((f) => f.text.includes('force-startup-status')).map((f) => f.rel);
-    expect(hits, `files scanned: ${files.length}`).toEqual([]);
+    expect(hits, `files scanned: ${String(files.length)}`).toEqual([]);
   });
 });

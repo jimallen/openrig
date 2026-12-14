@@ -90,7 +90,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
   interface Seat { seat: string; address: string; marker: string; stdin: () => string }
 
   async function launch(mode: string): Promise<Seat> {
-    const seat = `dlv${++n}@rig`;
+    const seat = `dlv${String(++n)}@rig`;
     const address = hcTerminalName(seat);
     const log = join(core.root, "w", `${address}.stdin`);
     writeFileSync(log, "");
@@ -328,7 +328,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       // past CORE_RESTART_MARGIN_MS after the send was issued, which is when the restart rule is in play at all.
       const typing = delayed ? await person(stub.address) : null;
       const typingStops = delayed ? setTimeout(() => { void typing?.stop(); }, 3_500) : null;
-      const token = deliveryTokenFor(`delivery:between-${how}-${n}`);
+      const token = deliveryTokenFor(`delivery:between-${how}-${String(n)}`);
       const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }));
       const racing = withToken ? d.deliver(stub.seat, withDeliveryToken("hello between", token), { token }) : d.deliver(stub.seat, "hello between");
       await until(() => existsSync(stub.marker), (seen) => seen, "the paste to reach the program", 10_000);
@@ -498,7 +498,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     await host.createSession("native@rig", core.root);
     const input = new HcInput(core.client, attach, { deliveryTimeoutMs: 10_000 });
     // The host is shared: a stand-in named by the run, so no other run's `sleep` can be mistaken for this agent.
-    const standIn = `sleep 600.${process.pid}${Date.now() % 100000}`;
+    const standIn = `sleep 600.${String(process.pid)}${String(Date.now() % 100000)}`;
     await input.sendShellCommand("native@rig", standIn);
     const pane = await hcPanePid(core.client, "native@rig");
     expect(pane).not.toBeNull();

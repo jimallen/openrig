@@ -185,7 +185,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
   /** The occupant took `count` messages, one every `everyMs`, starting `firstMsAgo` before now. */
   const taken = async (prefix: string, count: number, firstMsAgo: number, everyMs: number, messageClass?: "lifecycle") => {
     for (let i = 0; i < count; i += 1) {
-      const id = `${prefix}-${i}`;
+      const id = `${prefix}-${String(i)}`;
       store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: i % 2 ? "exec-cos@ulss-rig" : "build-impl@ulss-rig", body: `body ${id}`, ...(messageClass ? { messageClass } : {}) }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       await pump.tick();
       gate.take(id, iso(firstMsAgo - i * everyMs));
@@ -227,7 +227,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
 
     const second = await relaunch(file.writtenAt);
     expect(second.ok && second.handOver).toMatchObject({ sinceSource: "hand_over_since", since: file.writtenAt });
-    expect(second.ok && second.handOver?.carried.map((c) => c.original).sort()).toEqual(Array.from({ length: 75 }, (_, i) => `m-${i}`).sort());
+    expect(second.ok && second.handOver?.carried.map((c) => c.original).sort()).toEqual(Array.from({ length: 75 }, (_, i) => `m-${String(i)}`).sort());
     expect(second.ok && second.handOver?.staleHandoverFile).toBeUndefined();
   });
 

@@ -241,7 +241,7 @@ describe("RigRepository.findLatestUsableSnapshot (L2)", () => {
       nodes: [],
       edges: [],
       sessions: sessions.map((s, i) => ({
-        id: `sess-snap-${i}`,
+        id: `sess-snap-${String(i)}`,
         nodeId: s.nodeId,
         sessionName: `tmux-${s.nodeId}`,
         status: "detached",

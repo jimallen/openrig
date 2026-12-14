@@ -13,7 +13,7 @@ describe("workspaces-lxf5 R4: no token in argv, no token file without mode 0600"
   it("the tracked source has no violation, and the scan reaches the real credential writers", () => {
     const scan = scanCredentialTree(REPO_ROOT);
     const violations = scan.findings.filter((f) => f.rule !== "credential-write-ok");
-    console.log(`credential census: ${scan.files} files, ${scan.execCalls} exec calls, ${scan.writeCalls} fs writes, ${violations.length} violations`);
+    console.log(`credential census: ${String(scan.files)} files, ${String(scan.execCalls)} exec calls, ${String(scan.writeCalls)} fs writes, ${String(violations.length)} violations`);
     expect(violations).toEqual([]);
     // Population controls: a zero above means nothing only if the scan saw the exec and write sites at all.
     expect(scan.files).toBeGreaterThan(1000);

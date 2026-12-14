@@ -52,7 +52,7 @@ describe("every binding-id write mints from the one factory (workspaces-pocg.9.7
   const writers = all.filter((f) => INSERTS_BINDING.test(f.text)).map((f) => f.rel).sort();
 
   it("population: the census read the source tree and found the two remaining binding writers (SqliteSeatWriter delegates to sqlite-seat-binding.ts)", () => {
-    expect(all.length, `src files the build compiles, all scanned: ${all.length}`).toBeGreaterThan(500);
+    expect(all.length, `src files the build compiles, all scanned: ${String(all.length)}`).toBeGreaterThan(500);
     const missed = sourceLookingFiles(SRC).filter((f) => !all.some((a) => join(SRC, a.rel) === f)).map((f) => relative(SRC, f));
     expect(missed, "source files under src that the TypeScript program does not compile").toEqual([]);
     expect(writers).toEqual(["adapters/sqlite-seat-binding.ts", "adapters/sqlite-session-records.ts"]);

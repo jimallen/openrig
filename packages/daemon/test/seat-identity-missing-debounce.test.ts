@@ -33,20 +33,20 @@ function fixture(seatNames = [A]) {
   const db = createFullTestDb(); databases.push(db);
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'solo-rig')").run();
   seatNames.forEach((name, i) => {
-    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, 'rig-1', ?, 'claude-code', '/tmp')").run(`n${i}`, `dev.${name[4]}`);
-    db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', '2026-11-04 11:00:00')").run(`s${i}`, `n${i}`, name);
-    db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', ?, ?)").run(`b${i}`, `n${i}`, name, `t${i + 7}`);
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, 'rig-1', ?, 'claude-code', '/tmp')").run(`n${String(i)}`, `dev.${name[4]}`);
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', '2026-11-04 11:00:00')").run(`s${String(i)}`, `n${String(i)}`, name);
+    db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', ?, ?)").run(`b${String(i)}`, `n${String(i)}`, name, `t${String(i + 7)}`);
   });
   const core: Core = { live: [...seatNames], down: false };
   const host = new HcAdapter(new FakeHc({
     "terminal.list": () => {
       if (core.down) throw new HcUnavailableError("core is down");
-      return { terminals: core.live.map((name) => terminal({ address: `t${seatNames.indexOf(name) + 7}`, labels: { [SEAT_LABEL]: name }, ...(core.getBoom ? { pid: null } : {}) })), hidden_finished: 0 };  // no pid in the listing: the seat is read one terminal at a time
+      return { terminals: core.live.map((name) => terminal({ address: `t${String(seatNames.indexOf(name) + 7)}`, labels: { [SEAT_LABEL]: name }, ...(core.getBoom ? { pid: null } : {}) })), hidden_finished: 0 };  // no pid in the listing: the seat is read one terminal at a time
     },
     "terminal.get": (params) => {
       if (core.down) throw new HcUnavailableError("core is down");
       if (core.getBoom) throw new Error("programming error in one seat's read");  // not an HcFailure: the adapter does not swallow it
-      const name = seatNames.find((n) => core.live.includes(n) && params["terminal"] === `t${seatNames.indexOf(n) + 7}`);
+      const name = seatNames.find((n) => core.live.includes(n) && params["terminal"] === `t${String(seatNames.indexOf(n) + 7)}`);
       if (!name) throw new HcUnavailableError("not asked in this test");
       return terminal({ address: params["terminal"] as string, labels: { [SEAT_LABEL]: name } });
     },

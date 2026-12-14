@@ -234,11 +234,11 @@ export function scanSpecHostSelectorForForbiddenSources(sourceText: string, file
   function inspectNode(node: ts.Node): void {
     if (ts.isPropertyAccessExpression(node) && node.name.text === "hostname") {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      violations.push(`${fileName}:${line}: specHostSelector must not read .hostname()`);
+      violations.push(`${fileName}:${String(line)}: specHostSelector must not read .hostname()`);
     }
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "hostname") {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      violations.push(`${fileName}:${line}: specHostSelector must not call hostname()`);
+      violations.push(`${fileName}:${String(line)}: specHostSelector must not call hostname()`);
     }
     if (
       ts.isPropertyAccessExpression(node) &&
@@ -247,7 +247,7 @@ export function scanSpecHostSelectorForForbiddenSources(sourceText: string, file
       node.name.text === "env"
     ) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      violations.push(`${fileName}:${line}: specHostSelector must not read process.env directly`);
+      violations.push(`${fileName}:${String(line)}: specHostSelector must not read process.env directly`);
     }
     ts.forEachChild(node, inspectNode);
   }
@@ -283,7 +283,7 @@ describe("workspaces-j6qm.2: daemon spec-reader host-overlay AST census", () => 
         } else {
           allowlistObserved.set(rel, findings.rawNormalizeLines.length);
           if (findings.rawNormalizeLines.length !== allowed.count) {
-            violations.push(`${rel}: allowlisted raw RigSpecSchema.normalize() count changed (${findings.rawNormalizeLines.length}, expected ${allowed.count})`);
+            violations.push(`${rel}: allowlisted raw RigSpecSchema.normalize() count changed (${String(findings.rawNormalizeLines.length)}, expected ${String(allowed.count)})`);
           }
         }
       }
@@ -298,7 +298,7 @@ describe("workspaces-j6qm.2: daemon spec-reader host-overlay AST census", () => 
 
     for (const [allowedRel, entry] of Object.entries(ALLOWED_RAW_NORMALIZE_SITES)) {
       if ((allowlistObserved.get(allowedRel) ?? 0) !== entry.count) {
-        violations.push(`${allowedRel}: stale allowlist entry (expected ${entry.count}, saw ${allowlistObserved.get(allowedRel) ?? 0})`);
+        violations.push(`${allowedRel}: stale allowlist entry (expected ${String(entry.count)}, saw ${String(allowlistObserved.get(allowedRel) ?? 0)})`);
       }
     }
 

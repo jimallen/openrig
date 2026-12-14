@@ -112,7 +112,7 @@ describe("o9o.69: transcript rotation through the TranscriptFiles port", () => {
     startTranscriptRotation(files, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 10, pollIntervalMs: 60_000 });
     await vi.waitFor(() => expect(files.files.has("/transcripts/rig/seat@rig.log")).toBe(true));
     stopTranscriptRotation("seat@rig");
-    const tmp = `/transcripts/rig/seat@rig.log.tmp.${process.pid}`;
+    const tmp = `/transcripts/rig/seat@rig.log.tmp.${String(process.pid)}`;
     expect(files.ops).toEqual([
       { op: "makeFolder", path: "/transcripts/rig", mode: 0o700 },
       { op: "write", path: tmp, mode: 0o600 },

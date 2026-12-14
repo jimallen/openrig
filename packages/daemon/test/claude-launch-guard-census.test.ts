@@ -177,7 +177,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
   });
 
   it("every launch site is built from operationalLaunchArg(s)", () => {
-    expect(launchSites.filter((s) => !s.covered).map((s) => `${s.file}:${s.line} ${s.kind} ${s.text}`)).toEqual([]);
+    expect(launchSites.filter((s) => !s.covered).map((s) => `${s.file}:${String(s.line)} ${s.kind} ${s.text}`)).toEqual([]);
   });
 
   it("the non-launch uses are listed, each with a stated reason", () => {
@@ -230,7 +230,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
 
   describe("OF-258 positive and negative controls for the shapes the OF-252 finder was blind to (the finder run on in-memory source)", () => {
     const find = (src: string, tree: Names = new Set()) => sitesInText("adapters/zz-new.ts", src, tree);
-    const kinds = (src: string, tree?: Names) => find(src, tree).map((s) => `${s.kind}:${s.covered}`);
+    const kinds = (src: string, tree?: Names) => find(src, tree).map((s) => `${s.kind}:${String(s.covered)}`);
 
     // one `it` per fixture, so a mutant's kill set says which shape it removed
     const B_CASES: [string, Names?][] = [
@@ -242,7 +242,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
       [`const h = {}; h.exe = "claude"; execFileSync(h.exe, a);`],
       [`spawn(CLAUDE_BIN, ["--resume", t]);`, new Set(["CLAUDE_BIN"])],
     ];
-    for (const [n, [src, tree]] of B_CASES.entries()) it(`(b${n}) a binary held in a name: ${src}`, () => { expect(kinds(src, tree)).toEqual(["spawn:false"]); });
+    for (const [n, [src, tree]] of B_CASES.entries()) it(`(b${String(n)}) a binary held in a name: ${src}`, () => { expect(kinds(src, tree)).toEqual(["spawn:false"]); });
     const C_CASES = [
       `spawn(useIt ? "claude" : other, ["--resume", t]);`,
       `spawn(useIt ? other : "claude", args);`,
@@ -251,7 +251,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
       `spawn((x ? "claude" : y) as string, args);`,
       `const bin = ok ? "claude" : "fallback"; execFile(bin, args);`,
     ];
-    for (const [n, src] of C_CASES.entries()) it(`(c${n}) a conditional or defaulted "claude": ${src}`, () => { expect(kinds(src)).toEqual(["spawn:false"]); });
+    for (const [n, src] of C_CASES.entries()) it(`(c${String(n)}) a conditional or defaulted "claude": ${src}`, () => { expect(kinds(src)).toEqual(["spawn:false"]); });
     const D_CASES: [string, string][] = [
       [`Bun.spawn(["claude", "--resume", t]);`, "spawn:false"],
       [`Bun.spawnSync(["claude", ...rest]);`, "spawn:false"],
@@ -261,7 +261,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
       [`Bun.spawn(["claude", ...operationalLaunchArgs(choice, [x])]);`, "spawn:true"],
       [`Bun.spawn({ cmd: ["claude", ...operationalLaunchArgs(choice, [x])] });`, "spawn:true"],
     ];
-    for (const [n, [src, want]] of D_CASES.entries()) it(`(d${n}) Bun.spawn, the command an array or { cmd }: ${src}`, () => { expect(kinds(src)).toEqual([want]); });
+    for (const [n, [src, want]] of D_CASES.entries()) it(`(d${String(n)}) Bun.spawn, the command an array or { cmd }: ${src}`, () => { expect(kinds(src)).toEqual([want]); });
     const E_CASES: [string, string][] = [
       [`const parts = ["claude", "--resume", t]; run(parts.join(" "));`, "join:false"],
       [`const argv = ["claude", "--resume", t]; Bun.spawn(argv);`, "join:false"],
@@ -270,10 +270,10 @@ describe("OF-250 census: every Claude launch command is built through operationa
       [`const parts = [bin ?? "claude", t]; send(parts.join(" "));`, "join:false"],
       [`const parts = ["claude", ...operationalLaunchArgs(c, [])]; send(parts.join(" "));`, "join:true"],
     ];
-    for (const [n, [src, want]] of E_CASES.entries()) it(`(e${n}) an array starting with the binary, joined or spawned later: ${src}`, () => { expect(kinds(src)).toEqual([want]); });
+    for (const [n, [src, want]] of E_CASES.entries()) it(`(e${String(n)}) an array starting with the binary, joined or spawned later: ${src}`, () => { expect(kinds(src)).toEqual([want]); });
     // F5: the receiver of spawn / execFile / spawnSync / fork / execa-style calls is not restricted; only .exec (a RegExp or a db handle too) is
     const R_CASES = [`this.deps.spawn("claude", ["--resume", t]);`, `ctx.execFile("claude", args, cb);`, `deps.child.spawnSync("claude", args);`, `const CLAUDE = "claude"; this.runner.fork(CLAUDE, []);`, `cp.exec("claude");`];
-    for (const [n, src] of R_CASES.entries()) it(`(r${n}) any receiver on a spawner call: ${src}`, () => { expect(kinds(src)).toEqual(["spawn:false"]); });
+    for (const [n, src] of R_CASES.entries()) it(`(r${String(n)}) any receiver on a spawner call: ${src}`, () => { expect(kinds(src)).toEqual(["spawn:false"]); });
     it("(r5) .exec on a RegExp, a db handle or this is not a spawner, whatever it is given", () => {
       expect(find(`const c = "claude"; RE.exec(c); db.exec(c); this.exec(c); /x/.exec(c);`)).toEqual([]);
     });

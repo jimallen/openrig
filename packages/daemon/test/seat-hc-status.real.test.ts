@@ -62,8 +62,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (cmd.type === "prompt") {
     out({ type: "agent_start" });
     setTimeout(() => out({ type: "tool_execution_start", toolName: "bash", toolCallId: "t1" }), 300);
-    setTimeout(() => out({ type: "tool_execution_start", toolName: "read", toolCallId: "t2" }), 300 + ${hold} / 2);
-    setTimeout(() => { out({ type: "tool_execution_end", toolName: "read", toolCallId: "t2" }); out({ type: "agent_end", messages: [], willRetry: false }); }, 300 + ${hold});
+    setTimeout(() => out({ type: "tool_execution_start", toolName: "read", toolCallId: "t2" }), 300 + ${String(hold)} / 2);
+    setTimeout(() => { out({ type: "tool_execution_end", toolName: "read", toolCallId: "t2" }); out({ type: "agent_end", messages: [], willRetry: false }); }, 300 + ${String(hold)});
   }
 });\n`, { mode: 0o700 });
     return bin;
@@ -101,8 +101,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       timeline.push({ t: Date.now() - sentAt, state: t.status?.state, status_ms: t.status_ms, turn: t.turn, live: t.state });
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
-    console.log(`OF267 first working read: status_ms=${working.status_ms} sentAt=${sentAt} seenAt=${seenAt} idleBefore.status_ms=${idleBefore.status_ms}`);
-    console.log(`OF267 timeline (${timeline.length} polls): ${JSON.stringify(timeline.filter((_, i) => i % 5 === 0 || i === timeline.length - 1))}`);
+    console.log(`OF267 first working read: status_ms=${working.status_ms} sentAt=${String(sentAt)} seenAt=${String(seenAt)} idleBefore.status_ms=${idleBefore.status_ms}`);
+    console.log(`OF267 timeline (${String(timeline.length)} polls): ${JSON.stringify(timeline.filter((_, i) => i % 5 === 0 || i === timeline.length - 1))}`);
 
     // 1. working at every poll, the same status_ms, the terminal live, through the call and past the second tool start.
     expect(timeline.length).toBeGreaterThan(5);

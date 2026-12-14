@@ -196,8 +196,8 @@ describe("restore-check and restore agree on the gates restore runs before a sea
 
       const restore = await runRestore(snapshotId, false);
 
-      expect(restore.status, `noToken=${noToken}`).toBe(noToken ? "awaiting-decision" : "ok");
-      expect(restore.warnings.filter((w) => w.includes("continuity state is 'degraded'")), `noToken=${noToken}: ${JSON.stringify(restore.warnings)}`).toHaveLength(1);
+      expect(restore.status, `noToken=${String(noToken)}`).toBe(noToken ? "awaiting-decision" : "ok");
+      expect(restore.warnings.filter((w) => w.includes("continuity state is 'degraded'")), `noToken=${String(noToken)}: ${JSON.stringify(restore.warnings)}`).toHaveLength(1);
       h.cleanup();
     }
   });

@@ -11,7 +11,7 @@ import {
 
 const ID = seatId(rigId("R1"), logicalId("dev.impl"));
 function s(n: number, status: SessionStatus, over: Partial<SeatSession> = {}): SeatSession {
-  return { sessionId: `S${n}`, sessionName: sessionName(`name-${n}@r1`), status, startupStatus: "pending", stoppedOnPurpose: false, ...over };
+  return { sessionId: `S${String(n)}`, sessionName: sessionName(`name-${String(n)}@r1`), status, startupStatus: "pending", stoppedOnPurpose: false, ...over };
 }
 function seat(sessions: SeatSession[], tmuxSession: string | null = null): Seat {
   return { id: ID, runtime: "codex", sessions, binding: tmuxSession === null ? null : { attachmentKind: "tmux", tmuxSession, tmuxWindow: null, tmuxPane: null, terminalAddress: null, externalSessionName: null } };

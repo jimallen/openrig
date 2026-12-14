@@ -8,9 +8,9 @@ function rows(...rs: Partial<WakeSessionRow>[]): WakeSessionRow[] {
     id: r.id ?? 100 - i,
     sessionName: r.sessionName ?? mintSessionName("dev-planner@my-rig"),
     // respect an explicitly-provided null (do not coalesce it to a default token)
-    resumeToken: "resumeToken" in r ? (r.resumeToken ?? null) : `tok-${100 - i}`,
+    resumeToken: "resumeToken" in r ? (r.resumeToken ?? null) : `tok-${String(100 - i)}`,
     runtime: r.runtime ?? "claude",
-    createdAt: r.createdAt ?? `2026-08-0${i + 1}T00:00:00Z`,
+    createdAt: r.createdAt ?? `2026-08-0${String(i + 1)}T00:00:00Z`,
   }));
 }
 

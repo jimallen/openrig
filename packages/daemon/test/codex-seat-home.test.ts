@@ -461,7 +461,7 @@ describe("seat hook trust follows the shared config's trust", () => {
     const sharedConfig = await fs.realpath(path.join(shared, "config.toml"));
     await fs.writeFile(sharedConfig, STOP_HOOK + entry(`${sharedConfig}:stop:0:0`, HASH_STOP));
     await fs.chmod(sharedConfig, 0o600);
-    const seats = Array.from({ length: 8 }, (_, i) => `s${i}@r`);
+    const seats = Array.from({ length: 8 }, (_, i) => `s${String(i)}@r`);
     const homes = await Promise.all(seats.map((s) => ensureCodexSeatHome(mintSessionName(s), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared })));
     const after = await fs.readFile(sharedConfig, "utf-8");
     for (const h of homes) expect(after).toContain(`${path.join(await fs.realpath(h.path), "config.toml")}:stop:0:0`);

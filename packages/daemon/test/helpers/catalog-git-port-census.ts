@@ -119,13 +119,13 @@ export function portCensus(files: { name: string; text: string }[]): CensusResul
           sites.push(site);
           const args = direct.arguments ?? ts.factory.createNodeArray<ts.Expression>();
           const arg = args[spec.at];
-          if (!arg) violations.push({ ...site, why: `no argument at position ${spec.at}, where the port goes` });
+          if (!arg) violations.push({ ...site, why: `no argument at position ${String(spec.at)}, where the port goes` });
           else if (spec.shape === "positional") {
-            if (!isPortReference(arg)) violations.push({ ...site, why: `argument ${spec.at} is not a port reference (${arg.getText(sf).slice(0, 60)})` });
+            if (!isPortReference(arg)) violations.push({ ...site, why: `argument ${String(spec.at)} is not a port reference (${arg.getText(sf).slice(0, 60)})` });
           } else {
             const lit = unwrap(arg);
             const obj = ts.isObjectLiteralExpression(lit) ? lit : undefined;
-            if (!obj) violations.push({ ...site, why: `argument ${spec.at} is not an object literal written in the call` });
+            if (!obj) violations.push({ ...site, why: `argument ${String(spec.at)} is not an object literal written in the call` });
             else if (!carriedBy(obj, { funnel: !spec.construction, adapterByName: spec.adapterByName === true }) &&
               !(node.text === "PodRigInstantiator" && file === "daemon/src/adapters/sqlite-running-name-composition.ts" &&
                 obj.properties.some((p) => ts.isPropertyAssignment(p) && propName(p.name) === "catalogGitReads" && p.initializer.getText(sf) === "deps.catalogGitReads") &&

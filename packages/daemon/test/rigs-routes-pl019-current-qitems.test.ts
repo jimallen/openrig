@@ -90,12 +90,12 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
   it("caps per-node at 3 qitems even when more in-progress rows exist", () => {
     for (let i = 0; i < 6; i++) {
       insertQitem(db, {
-        qitemId: `q-${i}`,
+        qitemId: `q-${String(i)}`,
         source: "s@r",
         destination: "alpha@r",
         state: "in-progress",
-        body: `row ${i}`,
-        tsUpdated: `2026-05-04T00:00:0${i}.000Z`,
+        body: `row ${String(i)}`,
+        tsUpdated: `2026-05-04T00:00:0${String(i)}.000Z`,
       });
     }
     const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);

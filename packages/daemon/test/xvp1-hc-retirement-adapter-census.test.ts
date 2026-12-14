@@ -27,7 +27,7 @@ describe("census: the hc label sets are written once, in the domain (workspaces-
   const files = sourceFiles(DAEMON_SRC);
   const hits = (pattern: RegExp) => files.flatMap((full) => {
     const rel = path.relative(DAEMON_SRC, full).split(path.sep).join("/");
-    return readFileSync(full, "utf8").split("\n").flatMap((text, i) => (pattern.test(text) ? [`${rel}:${i + 1}`] : []));
+    return readFileSync(full, "utf8").split("\n").flatMap((text, i) => (pattern.test(text) ? [`${rel}:${String(i + 1)}`] : []));
   });
 
   it("the population is the daemon source tree", () => {

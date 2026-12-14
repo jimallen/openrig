@@ -70,9 +70,9 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     expect(runnerSummary(await until(() => get("w37pi"), (t) => t.reported === true, "w37pi to report status", 10_000))).toEqual({ reported: true, status: "idle", turn: 0 });
 
     for (const turn of [1, 2]) {
-      const sent = await scratch.client().call<{ started: boolean | null; status: string | null; turn: number }>("terminal.send", { terminal: "w37pi", text: `run ${turn}` }, { timeoutMs: 20_000 });
-      expect(sent.started, `send ${turn} saw the seat go working`).toBe(true);
-      expect(runnerSummary(await until(() => get("w37pi"), (t) => t.status?.state === "idle" && t.turn === turn, `turn ${turn} to end idle`))).toEqual({ reported: true, status: "idle", turn });
+      const sent = await scratch.client().call<{ started: boolean | null; status: string | null; turn: number }>("terminal.send", { terminal: "w37pi", text: `run ${String(turn)}` }, { timeoutMs: 20_000 });
+      expect(sent.started, `send ${String(turn)} saw the seat go working`).toBe(true);
+      expect(runnerSummary(await until(() => get("w37pi"), (t) => t.status?.state === "idle" && t.turn === turn, `turn ${String(turn)} to end idle`))).toEqual({ reported: true, status: "idle", turn });
     }
     const screenText = await screen("w37pi");
     expect(screenText.includes("7501") || screenText.includes("\u001b"), "the status record is consumed by the core, never drawn").toBe(false);

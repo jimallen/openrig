@@ -68,7 +68,7 @@ function seededDatabase() {
   const node = (rigId: string, nodeId: string, logicalId: string, sessions: string[] = []) => {
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?,?,?)").run(nodeId, rigId, logicalId);
     // an explicit, increasing id: "the latest session of a seat" is read by id, and an id left NULL makes a seat's latest session invisible
-    for (const name of sessions) db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run(`s-${sessionSeq += 1}`, nodeId, name);
+    for (const name of sessions) db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run(`s-${String(sessionSeq += 1)}`, nodeId, name);
   };
   rig("r-target", "target");
   node("r-target", "n1", "product.ba", ["product-ba@target"]);

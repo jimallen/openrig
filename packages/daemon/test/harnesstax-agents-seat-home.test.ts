@@ -581,7 +581,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
 
     const rId = rigId("rig-u6-wired");
     const nId = nodeId("node-u6-wired");
-    const sName = sessionName(`dev-pi-u6-${process.pid}@wired`);
+    const sName = sessionName(`dev-pi-u6-${String(process.pid)}@wired`);
     const piStateDir = nodePath.join(OPENRIG_HOME, "state", "pi");
     const seatAgents = nodePath.join(piSeatPaths(piStateDir, sName).agentDir, "AGENTS.md");
     fs.mkdirSync(nodePath.dirname(seatAgents), { recursive: true });
@@ -639,8 +639,8 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
     const sharedAgents = nodePath.join(sharedDir, "AGENTS.md");
     fs.writeFileSync(sharedAgents, "# Shared Global Rules\n", "utf-8");
 
-    const rId = rigId(`rig-u6-rw-${process.pid}`);
-    const rigName = `u6-rw-${process.pid}`;
+    const rId = rigId(`rig-u6-rw-${String(process.pid)}`);
+    const rigName = `u6-rw-${String(process.pid)}`;
     const nId = nodeId("node-u6-restore-wired");
     const sName = sessionName(`dev-pi@${rigName}`);
     const piStateDir = nodePath.join(OPENRIG_HOME, "state", "pi");

@@ -60,7 +60,7 @@ describe("workspaces-ah4: readTrustedSeatSpec reads the recorded spec through th
     expect(fs.statSync(big).size, "premise: over the limit").toBeGreaterThan(SPEC_FILE_MAX_BYTES);
     const out = read(big);
     expect(out).toMatchObject({ ok: false, kind: "unavailable" });
-    expect((out as { message: string }).message).toContain(`over the ${SPEC_FILE_MAX_BYTES}-byte limit`);
+    expect((out as { message: string }).message).toContain(`over the ${String(SPEC_FILE_MAX_BYTES)}-byte limit`);
   });
 
   it("a FIFO swapped in after the judge's check is refused as not a regular file, never read", () => {

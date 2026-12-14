@@ -27,14 +27,14 @@ function fakeExec() {
   const calls: string[] = [];
   const exec: ExecFn = vi.fn((cmd: string) => {
     calls.push(cmd);
-    if (cmd.startsWith("tmux list-windows -a")) return Promise.resolve(WINDOWS.map(([s, a, t], i) => `${a}|${t}|@${i}%${i}|${s}`).join("\n") + "\n");
-    if (cmd.startsWith("tmux list-panes -a")) return Promise.resolve(PANES.map(([p, pid, c]) => `${p}|${pid}|${c}`).join("\n") + "\n");
+    if (cmd.startsWith("tmux list-windows -a")) return Promise.resolve(WINDOWS.map(([s, a, t], i) => `${String(a)}|${String(t)}|@${String(i)}%${String(i)}|${s}`).join("\n") + "\n");
+    if (cmd.startsWith("tmux list-panes -a")) return Promise.resolve(PANES.map(([p, pid, c]) => `${p}|${String(pid)}|${c}`).join("\n") + "\n");
     const m = /^tmux display-message -p -t (\S+) ["']#\{(\w+)\}["']$/.exec(cmd);
     if (!m) return Promise.reject(new Error(`unexpected: ${cmd}`));
     const target = unquote(m[1]!), field = m[2]!;
-    if (field === "window_activity") { const w = WINDOWS.find(([s, a]) => s === target.replace(/^=/, "").replace(/:$/, "") && a === 1); if (!w) return Promise.reject(new Error("no session")); return Promise.resolve(`${w[2]}\n`); }
+    if (field === "window_activity") { const w = WINDOWS.find(([s, a]) => s === target.replace(/^=/, "").replace(/:$/, "") && a === 1); if (!w) return Promise.reject(new Error("no session")); return Promise.resolve(`${String(w[2])}\n`); }
     const p = PANES.find(([id]) => id === target); if (!p) return Promise.reject(new Error("no pane"));
-    return Promise.resolve(field === "pane_pid" ? `${p[1]}\n` : `${p[2]}\n`);
+    return Promise.resolve(field === "pane_pid" ? `${String(p[1])}\n` : `${p[2]}\n`);
   });
   return { exec, calls };
 }
@@ -142,7 +142,7 @@ describe("SeatIdentityReconciler with the batch", () => {
   it.each([1, 25, 100])("%i direct Claude seats use one batch and no per-seat/native reads", async count => {
     const db = createFullTestDb();
     try {
-      const seats: [string, string, string][] = Array.from({ length: count }, (_, i) => [`n${i}`, `s${i}@rig`, `%${i}`]);
+      const seats: [string, string, string][] = Array.from({ length: count }, (_, i) => [`n${String(i)}`, `s${String(i)}@rig`, `%${String(i)}`]);
       seed(db, seats);
       // Saved tokens do not turn a direct Claude label into a wrapper-probe need.
       db.prepare("UPDATE sessions SET resume_token = 'saved' WHERE node_id = 'n0'").run();

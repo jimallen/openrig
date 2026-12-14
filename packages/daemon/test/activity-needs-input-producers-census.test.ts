@@ -25,7 +25,7 @@ describe("a count-0 needsInput never carries a reason (workspaces-sa8q)", () => 
   });
 
   it("every count-0 literal in src has a null reason", () => {
-    const offenders = literals().filter((l) => isCountZero(l.text) && !reasonIsNull(l.text)).map((l) => `${path.posix.join("src", l.file.replace(/^src\//, ""))}:${l.line}`);
+    const offenders = literals().filter((l) => isCountZero(l.text) && !reasonIsNull(l.text)).map((l) => `${path.posix.join("src", l.file.replace(/^src\//, ""))}:${String(l.line)}`);
     expect(offenders).toEqual([]);
   });
 });

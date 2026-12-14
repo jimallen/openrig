@@ -85,7 +85,7 @@ describe("delivered human updates port", () => {
   it("preserves the default and maximum receipt limits", () => {
     const { db, repo } = fixture();
     const insert = db.prepare(`INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, transition_note) VALUES ('a', '2026-01-03T00:00:00.000Z', 'pending', 'a@rig', ?)`);
-    for (let i = 0; i < 110; i++) insert.run(`slack-owner-notification-posted extra-${i}`);
+    for (let i = 0; i < 110; i++) insert.run(`slack-owner-notification-posted extra-${String(i)}`);
     expect(repo.listDeliveredHumanUpdates()).toHaveLength(20);
     expect(repo.listDeliveredHumanUpdates({ limit: 500 })).toHaveLength(101);
   });

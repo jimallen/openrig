@@ -21,7 +21,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a respawned pane and
     // tmux's socket is <TMUX_TMPDIR>/tmux-<uid>/default and a unix socket path is bounded (macOS: 103 bytes usable), so the
     // socket dir is a short one under /tmp, not the platform temp dir (which can be ~50 bytes on macOS), and its length is checked.
     base = realpathSync(mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "ccd-")));
-    const socket = join(base, `tmux-${process.getuid?.() ?? 0}`, "default");
+    const socket = join(base, `tmux-${String(process.getuid?.() ?? 0)}`, "default");
     expect(Buffer.byteLength(socket), socket).toBeLessThanOrEqual(103);
     env = privateTmuxEnv(base);
     adapter = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {

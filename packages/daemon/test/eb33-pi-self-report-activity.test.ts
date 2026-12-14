@@ -296,11 +296,11 @@ describe("workspaces-eb33: Pi runner self-report activity in attachAgentActivity
 
     for (let i = 0; i < cases.length; i++) {
       const c = cases[i]!;
-      const nodeId = `node-pi-fc-${i}`;
-      const sessionName = `build-fc${i}@eztrack`;
+      const nodeId = `node-pi-fc-${String(i)}`;
+      const sessionName = `build-fc${String(i)}@eztrack`;
       const h = buildHarness(db, {
         nodeId,
-        logicalId: `build.fc${i}`,
+        logicalId: `build.fc${String(i)}`,
         runtime: "pi",
         sessionName,
         nowMs,

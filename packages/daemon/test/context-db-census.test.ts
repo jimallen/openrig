@@ -36,7 +36,7 @@ function sites(name: string, text: string): string[] {
       const key = unwrap(node.arguments[0]!);
       if ((method === "get" || method === "set") &&
           (((ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)) && key.text === "db") || (ts.isIdentifier(key) && keys.has(key.text)))) {
-        hits.push(`${name}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}:${method}`);
+        hits.push(`${name}:${String(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1)}:${method}`);
       }
     }
     ts.forEachChild(node, visit);

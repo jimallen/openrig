@@ -55,7 +55,7 @@ describe("OF-208 a scenario-daemon-style spawn never calls simctl", () => {
         db.close();
       }
       // workspaces-06u5: no token; the test listener's loopback peer is this host.
-      const res = await fetch(`http://127.0.0.1:${port}/api/rigs/${rigId}`, { method: "DELETE" });
+      const res = await fetch(`http://127.0.0.1:${String(port)}/api/rigs/${rigId}`, { method: "DELETE" });
       expect(res.status).toBe(204);
 
       // The removal's simctl call (if any) starts in the same tick as the response and the stub answers in milliseconds.

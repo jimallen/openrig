@@ -216,7 +216,7 @@ describe("currentParkContinuation — the held row's recorded plan, bounded", ()
 
   it("does not depend on the length of the row's earlier history", () => {
     const history: [string, string][] = [];
-    for (let i = 0; i < 2000; i++) history.push([i % 2 ? "in-progress" : "blocked", i % 2 ? "unparked" : `continuation: old ${i}`]);
+    for (let i = 0; i < 2000; i++) history.push([i % 2 ? "in-progress" : "blocked", i % 2 ? "unparked" : `continuation: old ${String(i)}`]);
     history.push(["in-progress", "claimed"], ["blocked", "continuation: current plan"], ["blocked", "episode note"]);
     expect(log(history).currentParkContinuation(mintQitemId("q-1"))).toBe("current plan");
   });

@@ -72,7 +72,7 @@ describe("InMemoryLaunchLedger invariants", () => {
 });
 
 describe("reserveLaunchGeneration", () => {
-  const ids = (): LaunchIdSource & { n: number } => { const s = { n: 0, next() { s.n += 1; return `gen-${s.n}`; } }; return s; };
+  const ids = (): LaunchIdSource & { n: number } => { const s = { n: 0, next() { s.n += 1; return `gen-${String(s.n)}`; } }; return s; };
   it("reserves the id the source mints when the tenure ledger is readable", () => {
     const l = new InMemoryLaunchLedger();
     const source = ids();

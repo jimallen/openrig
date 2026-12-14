@@ -61,13 +61,13 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     kinds.forEach((kind, i) => {
       const logical = SEATS[i]!;
       const sessionName = `${logical.replace(".", "-")}@${name}`;
-      const nodeId = mintNodeId(`n-${name}-${i}`);
-      const pane = `t${30 + i}`;
+      const nodeId = mintNodeId(`n-${name}-${String(i)}`);
+      const pane = `t${String(30 + i)}`;
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, ?, ?, 'claude-code', '/tmp')").run(nodeId, rig.id, logical);
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2026-11-10 12:00:00')")
-        .run(`s-${name}-${i}`, nodeId, sessionName);
+        .run(`s-${name}-${String(i)}`, nodeId, sessionName);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', ?, ?)")
-        .run(`b-${name}-${i}`, nodeId, sessionName, pane);
+        .run(`b-${name}-${String(i)}`, nodeId, sessionName, pane);
       nodeIds.push(nodeId);
       if (kind === "none") return;
       const base = { nodeId, sessionName, observedAt: parseInstant("2026-11-10T14:23:00.000Z") };

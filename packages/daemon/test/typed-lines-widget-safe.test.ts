@@ -28,8 +28,8 @@ function harness(paneShell: string | ((typedSoFar: string[], scriptFor: (line: s
   const commands: string[] = [];
   let n = 0;
   const fileOps: TmuxFileOps = {
-    tmpName: () => `${tmpPrefix}/of65-${n++}.txt`,
-    bufferName: () => `buf${n++}`,
+    tmpName: () => `${tmpPrefix}/of65-${String(n++)}.txt`,
+    bufferName: () => `buf${String(n++)}`,
     writeFile: vi.fn((path: string, content: string) => { writes.push({ path, content }); return Promise.resolve(); }),
     unlink: vi.fn(() => Promise.resolve()),
   };

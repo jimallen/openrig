@@ -72,12 +72,12 @@ describe("SQL over occupant_tenures outside the port has no new reader (transiti
   });
 
   it("no production file names the table in more SQL strings than the baseline allows (a new reader asks the SessionRecords port)", () => {
-    const over = Object.entries(found.sites).filter(([key, n]) => n > (BASELINE[key] ?? 0)).map(([key, n]) => `${key}: ${n} > ${BASELINE[key] ?? 0}`);
+    const over = Object.entries(found.sites).filter(([key, n]) => n > (BASELINE[key] ?? 0)).map(([key, n]) => `${key}: ${String(n)} > ${String(BASELINE[key] ?? 0)}`);
     expect(over, "readers above the baseline: ask SessionRecords instead").toEqual([]);
   });
 
   it("the baseline is tight: a reader that moved lowers its line in the same commit", () => {
-    const stale = Object.entries(BASELINE).filter(([key, n]) => (found.sites[key] ?? 0) < n).map(([key, n]) => `${key}: baseline ${n}, found ${found.sites[key] ?? 0}`);
+    const stale = Object.entries(BASELINE).filter(([key, n]) => (found.sites[key] ?? 0) < n).map(([key, n]) => `${key}: baseline ${String(n)}, found ${String(found.sites[key] ?? 0)}`);
     expect(stale, "lower or delete these lines").toEqual([]);
   });
 });

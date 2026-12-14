@@ -616,7 +616,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     seedCodexHook(fixedNow, "UserPromptSubmit", 330_000, seat);
     const busyPane = [
       "• Working (6m 02s • esc to interrupt)",
-      ...Array.from({ length: 10 }, (_, i) => `  incoming message line ${i + 1}`),
+      ...Array.from({ length: 10 }, (_, i) => `  incoming message line ${String(i + 1)}`),
       "",
       CODEX_PLACEHOLDER_PANE,
     ].join("\n");
@@ -635,7 +635,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     seedCodexHook(fixedNow, "UserPromptSubmit", 330_000, seat);
     const idlePane = [
       "• Working tree is clean.",
-      ...Array.from({ length: 10 }, (_, i) => `  summary line ${i + 1}`),
+      ...Array.from({ length: 10 }, (_, i) => `  summary line ${String(i + 1)}`),
       "",
       CODEX_PLACEHOLDER_PANE,
     ].join("\n");

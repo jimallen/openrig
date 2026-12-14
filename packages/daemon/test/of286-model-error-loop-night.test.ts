@@ -68,7 +68,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
     let now = Date.parse(T("02:00:00"));
     const read = (seat: string) => {
       const seg = timeline[seat]?.find((g) => Date.parse(g.from) <= now && now < Date.parse(g.to));
-      const launchId = `L${(relaunches[seat] ?? []).filter((t) => Date.parse(t) <= now).length}`;
+      const launchId = `L${String((relaunches[seat] ?? []).filter((t) => Date.parse(t) <= now).length)}`;
       if (!seg) return { observed: true, loop: null, launchId };
       const observed = unobservedGaps ? seg.observed : true;
       return { observed, loop: seg.loop && observed ? { count: 3, total: 3, since: seg.from, lastAt: seg.from, lastError: "terminated" } : null, ...(observed ? { launchId } : {}) };

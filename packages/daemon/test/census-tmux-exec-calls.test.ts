@@ -19,6 +19,6 @@ describe("rule 3 over packages/*/src: no exec call names tmux", () => {
   });
 
   it("no non-test source file calls an exec with tmux as the program", () => {
-    expect(tree.findings.filter((f) => f.rule === "exec-call").map((f) => `${f.file}:${f.line} ${f.text}`)).toEqual([]);
+    expect(tree.findings.filter((f) => f.rule === "exec-call").map((f) => `${f.file}:${String(f.line)} ${f.text}`)).toEqual([]);
   });
 });

@@ -293,8 +293,8 @@ function runFakeLspInitialize(
   });
   const exitNotif = JSON.stringify({ jsonrpc: "2.0", method: "exit" });
   const payload =
-    `Content-Length: ${Buffer.byteLength(initReq, "utf8")}\r\n\r\n${initReq}` +
-    `Content-Length: ${Buffer.byteLength(exitNotif, "utf8")}\r\n\r\n${exitNotif}`;
+    `Content-Length: ${String(Buffer.byteLength(initReq, "utf8"))}\r\n\r\n${initReq}` +
+    `Content-Length: ${String(Buffer.byteLength(exitNotif, "utf8"))}\r\n\r\n${exitNotif}`;
   const rawOut = execFileSync(process.execPath, server.args ?? [], {
     cwd: spawnCwd,
     input: payload,

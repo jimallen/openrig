@@ -35,7 +35,7 @@ function resultDetail(r: RunScenarioResult): string[] {
     case "HEALTHY_ONLY":
       return [`  seed NOT RUN at step ${r.seedNotRun?.step} (class ${r.seedNotRun?.class}): ${r.seedNotRun?.reason}`];
     case "NOT_RUN": {
-      const where = r.notRun?.step === null || r.notRun?.step === undefined ? r.notRun?.verb : `step ${r.notRun.step} (${r.notRun.verb})`;
+      const where = r.notRun?.step === null || r.notRun?.step === undefined ? r.notRun?.verb : `step ${String(r.notRun.step)} (${r.notRun.verb})`;
       return [`  ${where}: ${r.notRun?.reason}`];
     }
     default:
@@ -60,7 +60,7 @@ export function tally(outcomes: readonly ScenarioOutcome[]): ScenarioTally {
 
 /** The summary line: "<n> scenarios: x passed, h healthy-only, y NOT RUN, z failed". */
 export function summaryLine(t: ScenarioTally): string {
-  return `${t.total} scenarios: ${t.passed} passed, ${t.healthyOnly} healthy-only, ${t.notRun} NOT RUN, ${t.failed} failed`;
+  return `${String(t.total)} scenarios: ${String(t.passed)} passed, ${String(t.healthyOnly)} healthy-only, ${String(t.notRun)} NOT RUN, ${String(t.failed)} failed`;
 }
 
 /** 1 when anything FAILed or ERRORed, else 0. HEALTHY-ONLY and NOT RUN are reported, never counted as passed, and do not fail the run. */

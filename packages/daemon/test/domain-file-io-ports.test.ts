@@ -15,7 +15,7 @@ const IO_IN_DOMAIN = [/from\s+["']node:/, /\bprocess\.(kill|getuid|env|cwd)\b/, 
 /** Each non-comment line of a scanned file that does I/O itself, as "file:line". */
 export function ioInDomain(files: Record<string, string>): string[] {
   return Object.entries(files).flatMap(([file, text]) => text.split("\n").flatMap((line, i) =>
-    /^\s*(\/\/|\*|\/\*)/.test(line) ? [] : IO_IN_DOMAIN.some((re) => re.test(line)) ? [`${file}:${i + 1}`] : []));
+    /^\s*(\/\/|\*|\/\*)/.test(line) ? [] : IO_IN_DOMAIN.some((re) => re.test(line)) ? [`${file}:${String(i + 1)}`] : []));
 }
 
 describe("workspaces-o9o.161: crash-cart's probes keep their rules in the domain and their I/O in an adapter", () => {

@@ -8,7 +8,7 @@ describe("S02 P3 bounded offline worker",()=>{
   beforeEach(()=>{w=world();});
   afterEach(()=>{w.db.close();vi.useRealTimers();});
   it("coalesces notification overflow, processes bounded pages and recovers late/reordered inserts without a cursor",async()=>{
-    for(let i=0;i<11;i++)w.seed(`item-${i}`);
+    for(let i=0;i<11;i++)w.seed(`item-${String(i)}`);
     w.stream.archive("item-3");
     const classify=vi.fn(()=>Promise.resolve({kind:"classify" as const,labels:{needsHuman:null}}));
     const worker=w.worker({classify});

@@ -49,7 +49,7 @@ describe("Slack sweep selection", () => {
         SELECT transition_id,qitem_id,ts,state,actor_session,owner_notification_level,owner_notification_kind,'2026-01-02' FROM queue_transitions WHERE transition_id=?`).run(transitionId);
       db.prepare("DELETE FROM queue_transitions WHERE transition_id=?").run(transitionId);
     }
-    return `${id}:${transitionId}`;
+    return `${id}:${String(transitionId)}`;
   }
   function receipt(id: string, key: string, archive = false) {
     const table = archive ? "queue_transitions_archive" : "queue_transitions";

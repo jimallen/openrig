@@ -113,7 +113,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     expect(check.status === "red", `check ${check.status}: ${check.evidence}; restore ${restore.outcome}: ${restore.error}`).toBe(restore.outcome !== "ok");
     // And when it does come up, green and yellow are not interchangeable: yellow exactly when restore warned of the copy.
     if (restore.outcome === "ok") {
-      expect(check.status, `restore warned of a replayed copy: ${restore.warned}; check ${check.status}: ${check.evidence}`)
+      expect(check.status, `restore warned of a replayed copy: ${String(restore.warned)}; check ${check.status}: ${check.evidence}`)
         .toBe(restore.warned && !checkGreenWhereRestoreWarns(name) ? "yellow" : "green");
     }
     // The unlisted blocker's remedy must not be offered when restore would refuse the same way (OF-41).

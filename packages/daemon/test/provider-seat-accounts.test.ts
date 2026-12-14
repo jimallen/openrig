@@ -247,7 +247,7 @@ function tree(dir: string): string[] {
     for (const name of fs.readdirSync(d).sort()) {
       const p = path.join(d, name);
       const st = fs.statSync(p);
-      out.push(`${path.relative(dir, p)} ${st.size} ${st.mtimeMs}`);
+      out.push(`${path.relative(dir, p)} ${String(st.size)} ${String(st.mtimeMs)}`);
       if (st.isDirectory()) walk(p);
     }
   };

@@ -505,9 +505,9 @@ describe("TranscriptStore", () => {
       const chunks: string[] = [];
       for (let i = 0; i < totalLines; i++) {
         if (i > 0 && i % markerEvery === 0) {
-          chunks.push(`MARKER_LINE_${i}`);
+          chunks.push(`MARKER_LINE_${String(i)}`);
         } else {
-          chunks.push(`line ${i}: ${"x".repeat(80)}`);
+          chunks.push(`line ${String(i)}: ${"x".repeat(80)}`);
         }
       }
       writeFileSync(filePath, chunks.join("\n") + "\n");

@@ -100,7 +100,7 @@ describe("ContextMonitor readiness ownership", () => {
     const rows = () => db.prepare("SELECT id, status, startup_status, startup_completed_at FROM sessions ORDER BY id").all();
     const before = rows();
     gate.resolve(result); await poll;
-    expect(rows(), `${runtime}: ${change}, ready=${result.ready}`).toEqual(before);
+    expect(rows(), `${runtime}: ${change}, ready=${String(result.ready)}`).toEqual(before);
   });
 
   it("does not probe a later seat using an obsolete poll snapshot", async () => {

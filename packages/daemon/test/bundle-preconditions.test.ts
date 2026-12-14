@@ -77,7 +77,7 @@ describe("authored bundle setup preconditions", () => {
       source: unknown;
     };
     expect(inspected.manifest.preconditions).toEqual(preconditions);
-    expect(inspected.behaviour.needs.filter((n) => n.kind === "precondition")).toEqual(preconditions.map((p, i) => ({ ...p, kind: "precondition", status: "not_checked", sourceRefs: [{ path: "bundle.yaml", field: `preconditions[${i}]` }] })));
+    expect(inspected.behaviour.needs.filter((n) => n.kind === "precondition")).toEqual(preconditions.map((p, i) => ({ ...p, kind: "precondition", status: "not_checked", sourceRefs: [{ path: "bundle.yaml", field: `preconditions[${String(i)}]` }] })));
     expect(inspected.integrityResult.passed).toBe(true);
     expect(inspected.archiveHash).toBe(creation.archiveHash);
     expect(inspected.packageDigest).toEqual(creation.packageDigest);

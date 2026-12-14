@@ -46,7 +46,7 @@ describe("bundle export — spec-vs-live drift warning", () => {
     const rigId = `rig-${name}`;
     db.prepare("INSERT INTO rigs (id, name, created_at, updated_at) VALUES (?,?,datetime('now'),datetime('now'))").run(rigId, name);
     for (const [i, lid] of logicalIds.entries()) {
-      db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?,?,?)").run(`${rigId}-n${i}`, rigId, lid);
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?,?,?)").run(`${rigId}-n${String(i)}`, rigId, lid);
     }
     return rigId;
   }

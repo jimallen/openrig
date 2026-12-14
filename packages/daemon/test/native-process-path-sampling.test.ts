@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const { paths } = vi.hoisted(() => ({ paths: vi.fn<(pids: readonly number[]) => Promise<Map<number, string>>>() }));
 import { listNativeProcesses } from "../src/domain/native-process-lineage.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
-const line = (pid: number, name: string, argv: string) => `${pid} 10 11 11 ${name} Sun Oct  4 15:21:03 2026 ${argv}`;
+const line = (pid: number, name: string, argv: string) => `${String(pid)} 10 11 11 ${name} Sun Oct  4 15:21:03 2026 ${argv}`;
 // The lister reads a real child process (workspaces-o9o.67); a hermetic `ps` on an otherwise empty PATH prints the table.
 let scratch: string;
 const execute = { mockResolvedValue: ({ stdout }: { stdout: string }): void => {

@@ -55,7 +55,7 @@ function codexHop(opts: { status: string | null; composer?: string | null; sent?
   } };
   const sent = opts.sent ?? { ok: true as const };
   return { calls, hop: new CodexPasteHop(client, {
-    submitText: (_seat, text, options) => { calls.push(`paste:${text.length}${options?.ifStatus ? `:if=${options.ifStatus}` : ""}`); return Promise.resolve(sent); },
+    submitText: (_seat, text, options) => { calls.push(`paste:${String(text.length)}${options?.ifStatus ? `:if=${options.ifStatus}` : ""}`); return Promise.resolve(sent); },
     sendKeys: (_seat, keys) => { calls.push(`keys:${keys.join("+")}`); return Promise.resolve(sent); },
   }) };
 }
@@ -67,7 +67,7 @@ describe("mn5k: the Codex hop takes an urgent message while the seat works", () 
   it("H1: urgent, working, empty composer: pasted with Enter, typed only if the seat is still working", async () => {
     const h = codexHop({ status: "working" });
     await expect(h.hop.attempt(message("urgent"))).resolves.toEqual({ kind: "sent" });
-    expect(h.calls).toEqual([`paste:${BODY.length}:if=working`]);
+    expect(h.calls).toEqual([`paste:${String(BODY.length)}:if=working`]);
   });
   it("H2: urgent, working, a draft in the composer: held, nothing typed", async () => {
     const h = codexHop({ status: "working", composer: "› half a thought" });
@@ -87,7 +87,7 @@ describe("mn5k: the Codex hop takes an urgent message while the seat works", () 
   it.each([[undefined], ["routine" as const]])("H5: a routine message (%s) reaches a working seat", async (urgency) => {
     const h = codexHop({ status: "working" });
     await expect(h.hop.attempt(message(urgency))).resolves.toEqual({ kind: "sent" });
-    expect(h.calls).toEqual([`paste:${BODY.length}:if=working`]);
+    expect(h.calls).toEqual([`paste:${String(BODY.length)}:if=working`]);
   });
   it.each([
     ["blocked", "› Ask Codex to do anything", "blocked"],
@@ -105,12 +105,12 @@ describe("mn5k: the Codex hop takes an urgent message while the seat works", () 
   it("a routine message is held if the working status changes before the send", async () => {
     const h = codexHop({ status: "working", sent: { ok: false, code: "status_mismatch", message: "m" } });
     await expect(h.hop.attempt(message("routine"))).resolves.toEqual({ kind: "paused", reason: "busy" });
-    expect(h.calls).toEqual([`paste:${BODY.length}:if=working`]);
+    expect(h.calls).toEqual([`paste:${String(BODY.length)}:if=working`]);
   });
   it("H7: urgent to a seat at rest goes the routine way, with no status condition", async () => {
     const h = codexHop({ status: "idle" });
     await expect(h.hop.attempt(message("urgent"))).resolves.toEqual({ kind: "sent" });
-    expect(h.calls).toEqual([`paste:${BODY.length}`]);
+    expect(h.calls).toEqual([`paste:${String(BODY.length)}`]);
   });
   it("H8: urgent, working, its own staged copy showing its marker: Enter only", async () => {
     const h = codexHop({ status: "working", composer: `› Stop that checker now\n  ${MARKER}` });
@@ -270,7 +270,7 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
   // workspaces-m5ju: on stu, "(7 queued for this seat, oldest 2h44m)" after `rig send --urgent` read as "waiting behind 7": the count held the
   // urgent message itself and six routine ones it goes ahead of. The reply for an urgent send says where it stands.
   const backlog = async (hono: { request: Hono["request"] }, n: number) => {
-    for (let i = 1; i <= n; i++) expect((await post(hono, { session: SEAT, text: `routine ${i}`, deliveryId: `r${i}` })).status).toBe(200);
+    for (let i = 1; i <= n; i++) expect((await post(hono, { session: SEAT, text: `routine ${String(i)}`, deliveryId: `r${String(i)}` })).status).toBe(200);
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id LIKE 'r%'").run(new Date(Date.now() - (164 * 60_000 + 30_000)).toISOString());
   };
   const warningOf = async (res: Response): Promise<string> => {

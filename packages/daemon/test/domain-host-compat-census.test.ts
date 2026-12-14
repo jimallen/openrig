@@ -52,7 +52,7 @@ function unreadableLoads(text: string): string[] {
     const literal = m[1] === "import" ? /^\s*["'][^"'\n]+["']\s*[,)]/ : /^\s*["'][^"'\n]+["']\s*\)/;
     if (!literal.test(rest)) out.push(`${m[1]}( ${rest.slice(0, 40).replace(/\s+/g, " ")}`);
   }
-  for (const m of code.matchAll(/\bcreateRequire\b/g)) out.push(`createRequire at ${m.index}`);
+  for (const m of code.matchAll(/\bcreateRequire\b/g)) out.push(`createRequire at ${String(m.index)}`);
   return out;
 }
 
@@ -156,11 +156,11 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
 
   it("counts the population it filtered, so a clean zero is not a wrong filter", () => {
     // 200+ domain files at the base; the floor is far below it and far above an empty or mistaken directory.
-    expect(files.length, `src/domain files scanned: ${files.length}`).toBeGreaterThan(150);
+    expect(files.length, `src/domain files scanned: ${String(files.length)}`).toBeGreaterThan(150);
   });
 
   it("every file under src/domain is TypeScript source the census reads (a file of another kind fails, never skipped)", () => {
-    expect(everything.filter((f) => !isSource(f)).map((f) => relative(SRC, f)), `${everything.length} files, ${files.length} source`).toEqual([]);
+    expect(everything.filter((f) => !isSource(f)).map((f) => relative(SRC, f)), `${String(everything.length)} files, ${String(files.length)} source`).toEqual([]);
   });
 
   const ALLOWED_COMPUTED_LOADS: { file: string; load: string }[] = [];
@@ -168,7 +168,7 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
 
   it("no domain file loads a module the census cannot read: no computed import() or require(), no createRequire", () => {
     const bad = computedLoads.filter((l) => !ALLOWED_COMPUTED_LOADS.some((a) => a.file === l.file && l.load.startsWith(a.load))).map((l) => `${l.file}: ${l.load}`);
-    expect(bad, `${computedLoads.length} computed loads found, ${ALLOWED_COMPUTED_LOADS.length} allowed`).toEqual([]);
+    expect(bad, `${String(computedLoads.length)} computed loads found, ${String(ALLOWED_COMPUTED_LOADS.length)} allowed`).toEqual([]);
   });
 
   it("every allowed computed load is still there", () => {
@@ -203,7 +203,7 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
   it("every @openrig/* specifier in the domain resolves to a file (the census cannot judge one that does not)", () => {
     const all = files.flatMap((f) => specifiers(readFileSync(f, "utf8")).filter((spec) => spec.startsWith("@openrig/")));
     const bad = files.flatMap((f) => unresolvedWorkspace(f, readFileSync(f, "utf8"), REAL_WORKSPACE).map((l) => `${relative(SRC, f)}: ${l}`));
-    expect(bad, `${all.length} @openrig/* specifiers in ${files.length} domain files`).toEqual([]);
+    expect(bad, `${String(all.length)} @openrig/* specifiers in ${String(files.length)} domain files`).toEqual([]);
   });
 
   describe("a package alias that resolves to openrig-compat is caught by the file it lands on (fixture workspace, not the real package.json)", () => {
@@ -254,7 +254,7 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
   const importers = files.filter((f) => reachesCompat(f, readFileSync(f, "utf8"), REAL_WORKSPACE).length > 0).map((f) => relative(SRC, f)).sort();
 
   it("no src/domain file imports openrig-compat", () => {
-    expect(importers, `${importers.length} of ${files.length} src/domain files import openrig-compat`).toEqual([]);
+    expect(importers, `${String(importers.length)} of ${String(files.length)} src/domain files import openrig-compat`).toEqual([]);
   });
 
   it("the population is the whole domain, not an empty set (a zero needs a positive control)", () => {
@@ -315,7 +315,7 @@ describe("production sites hand the domain the instance's human registry (worksp
     const wrong = reads
       .map((m) => callText(text, (m.index ?? 0) + m[0].length).slice(0, -1).trim())
       .filter((argument) => argument !== "getOpenRigHome(), nodeHumanRegistryFiles");
-    console.log(`startup.ts: ${reads.length} loadHumanRegistry reads, ${wrong.length} of another home`);
+    console.log(`startup.ts: ${String(reads.length)} loadHumanRegistry reads, ${String(wrong.length)} of another home`);
     expect(reads.length, "population: the positive control that the filter sees the reads").toBeGreaterThanOrEqual(4);
     expect(wrong).toEqual([]);
   });

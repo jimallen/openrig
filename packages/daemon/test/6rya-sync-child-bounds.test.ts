@@ -55,7 +55,7 @@ function expectBoundedTimeout(fn: () => unknown, commandFragment: string): void 
     caught = err;
   }
   const elapsed = Date.now() - started;
-  expect(elapsed, `must terminate well under sleep(30s), elapsed=${elapsed}ms`).toBeLessThan(MAX_WALL_MS);
+  expect(elapsed, `must terminate well under sleep(30s), elapsed=${String(elapsed)}ms`).toBeLessThan(MAX_WALL_MS);
   expect(caught).toBeInstanceOf(SyncChildTimeoutError);
   if (caught instanceof SyncChildTimeoutError) {
     expect(caught.code).toBe("SYNC_CHILD_TIMEOUT");
@@ -69,7 +69,7 @@ async function expectBoundedAsyncTimeout(fn: () => Promise<unknown>, commandFrag
   const started = Date.now();
   const caught = await fn().then(() => undefined, (err: unknown) => err);
   const elapsed = Date.now() - started;
-  expect(elapsed, `must terminate well under sleep(30s), elapsed=${elapsed}ms`).toBeLessThan(MAX_WALL_MS);
+  expect(elapsed, `must terminate well under sleep(30s), elapsed=${String(elapsed)}ms`).toBeLessThan(MAX_WALL_MS);
   expect(caught).toBeInstanceOf(ChildProcessTimeoutError);
   if (caught instanceof ChildProcessTimeoutError) {
     expect(caught.code).toBe("CHILD_PROCESS_TIMEOUT");

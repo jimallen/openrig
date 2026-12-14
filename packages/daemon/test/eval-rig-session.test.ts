@@ -378,7 +378,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (args[0] === "send") return "sent";
       return undefined;
     });
-    const readGenerationRecord = () => { state.content = state.content + `line ${n++}\n`; return Promise.resolve({ generationId: state.generationId, content: state.content }); }; // always growing, same generation
+    const readGenerationRecord = () => { state.content = state.content + `line ${String(n++)}\n`; return Promise.resolve({ generationId: state.generationId, content: state.content }); }; // always growing, same generation
     const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, timeoutMs: 30, sleep: async () => {}, readGenerationRecord }).spawn();
     await session.sendPrompt("p");
     await expect(session.captureSince("p")).rejects.toThrow(/did not go stable/);
@@ -439,7 +439,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
     let n = 0;
     const { exec, calls } = scriptedExec((args) => {
       if (args[0] === "whoami") return WHOAMI;
-      if (args[0] === "send") { state.content = state.content + `{"type":"user","message":{"role":"user","content":[{"type":"text","text":${JSON.stringify(args[3])}}]}}\n{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"completed ${n++}"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n`; return "sent"; }
+      if (args[0] === "send") { state.content = state.content + `{"type":"user","message":{"role":"user","content":[{"type":"text","text":${JSON.stringify(args[3])}}]}}\n{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"completed ${String(n++)}"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n`; return "sent"; }
       return undefined;
     });
     const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord: genReader(state) }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s

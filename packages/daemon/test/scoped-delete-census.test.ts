@@ -628,11 +628,11 @@ function expectProvableFloor(section: CensusSection, provable: string[]): void {
   const fileCount = Object.keys(byFile).length;
   expect(
     fileCount,
-    `scoped-delete-census "${section}" found only ${fileCount} file(s) with provable deletes (minimum ${minFiles}); walker may be broken or skipped files`,
+    `scoped-delete-census "${section}" found only ${String(fileCount)} file(s) with provable deletes (minimum ${String(minFiles)}); walker may be broken or skipped files`,
   ).toBeGreaterThanOrEqual(minFiles);
   expect(
     provable.length,
-    `scoped-delete-census "${section}" found only ${provable.length} provable delete(s) (minimum ${minDeletes}); walker may be broken or skipped files`,
+    `scoped-delete-census "${section}" found only ${String(provable.length)} provable delete(s) (minimum ${String(minDeletes)}); walker may be broken or skipped files`,
   ).toBeGreaterThanOrEqual(minDeletes);
 }
 
@@ -683,13 +683,13 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(() => expectProvableFloor("src", [])).toThrow(/minimum 5/);
     expect(() => expectProvableFloor("test", ["daemon/test/a.test.ts|f|dir"])).toThrow(/minimum 700/);
     expect(() => expectProvableFloor("rest", [])).toThrow(/minimum 25/);
-    const restBelowDeleteFloor = Array.from({ length: 25 }, (_, i) => `rest/f${i}.ts|fn|dir`);
+    const restBelowDeleteFloor = Array.from({ length: 25 }, (_, i) => `rest/f${String(i)}.ts|fn|dir`);
     expect(() => expectProvableFloor("rest", restBelowDeleteFloor)).toThrow(/minimum 80/);
     expect(() => expectProvableFloor("extra", [])).toThrow(/minimum 1/);
     expect(MIN_PROVABLE_BY_SECTION.extra).toEqual({ minFiles: 1, minDeletes: 1 });
     expect(() => expectProvableFloor("extra", ["malformed-key"])).toThrow(/Malformed provable delete key/);
     // Positive control: a population meeting the section floor passes without any JSON entry.
-    const validSrc = Array.from({ length: 10 }, (_, i) => `daemon/src/f${i % 5}.ts|fn|dir${i}`);
+    const validSrc = Array.from({ length: 10 }, (_, i) => `daemon/src/f${String(i % 5)}.ts|fn|dir${String(i)}`);
     expect(() => expectProvableFloor("src", validSrc)).not.toThrow();
   });
 

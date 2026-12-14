@@ -290,7 +290,7 @@ describe("the identity proof", () => {
 // (macOS) the comparison stays exact.
 describe("a stored rotation process tolerates one second for the same pid", () => {
   const clockless = { startedAtMs: () => Promise.resolve(new Map<number, number>()) };
-  const sec = (s: number) => `Fri Oct  9 01:00:0${s} 2026`;
+  const sec = (s: number) => `Fri Oct  9 01:00:0${String(s)} 2026`;
   const tmux = { getPanePid: () => Promise.resolve(100) };
   const rows = (): NativeProcessRow[] => [
     { pid: 100, ppid: 1, pgid: 100, tpgid: 101, executableName: "bash", command: "-bash", startedAt: sec(5) },

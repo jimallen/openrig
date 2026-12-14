@@ -38,7 +38,7 @@ function fixture() {
   };
   const projectFile = path.join(root, "project.yaml"), missionFile = path.join(mission, "mission.yaml");
   write(projectFile, { proofPolicy: { judges: ["judge@trial"] } });
-  const dirs = Array.from({ length: 8 }, (_, i) => path.join(mission, "slices", `slice-${i}`));
+  const dirs = Array.from({ length: 8 }, (_, i) => path.join(mission, "slices", `slice-${String(i)}`));
   write(missionFile, { kind: "mission", metadata: { status: "active" }, composition: { slices: dirs.map((d, order) => ({ ref: `slices/${path.basename(d)}/slice.yaml`, order: order + 1, active: true })) } });
   for (const dir of dirs) {
     write(path.join(dir, "slice.yaml"), { metadata: { id: path.basename(dir) } });

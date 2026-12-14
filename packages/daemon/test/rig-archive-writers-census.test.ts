@@ -51,7 +51,7 @@ describe("workspaces-7qaq: rig archive / unarchive writers census", () => {
   });
 
   it("every use of archiveRig / unarchiveRig sits in a file that goes through the lifecycle rule or is the rule's own commit", () => {
-    expect(uses.filter((use) => !(use.file in ALLOWED)).map((use) => `${use.file}:${use.line}: ${use.text}`)).toEqual([]);
+    expect(uses.filter((use) => !(use.file in ALLOWED)).map((use) => `${use.file}:${String(use.line)}: ${use.text}`)).toEqual([]);
   });
 
   it("each allowed file still uses the names (an entry that no longer applies is removed, not kept)", () => {

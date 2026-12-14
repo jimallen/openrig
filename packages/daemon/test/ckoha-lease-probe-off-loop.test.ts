@@ -55,7 +55,7 @@ function clientRun(url: string): Promise<ClientResult> {
   const script = `
     const base = ${JSON.stringify(url)};
     const timed = async (path, init) => { const t = performance.now(); const r = await fetch(base + path, init); const body = await r.text(); return { status: r.status, ms: Math.round(performance.now() - t), body }; };
-    const first = timed("/api/seat/lease/dev.impl", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ holder: "ui-host", pid: ${process.pid} }) });
+    const first = timed("/api/seat/lease/dev.impl", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ holder: "ui-host", pid: ${String(process.pid)} }) });
     await new Promise((r) => setTimeout(r, 300));
     const second = await timed("/healthz");
     const done = await first;
@@ -74,7 +74,7 @@ function clientRun(url: string): Promise<ClientResult> {
 
 describe("workspaces-ckoha: the lease probe's ps does not hold the daemon's event loop", () => {
   it("another HTTP request is answered while a slow ps runs for a lease registration, which still records the holder's start time", async () => {
-    writeExecutable(nodePath.join(scratch, "bin"), "ps", `sleep ${SLOW_PS_SECONDS}\necho "${STUB_STARTED_AT}"`);
+    writeExecutable(nodePath.join(scratch, "bin"), "ps", `sleep ${String(SLOW_PS_SECONDS)}\necho "${STUB_STARTED_AT}"`);
     vi.stubEnv("PATH", `${nodePath.join(scratch, "bin")}:/usr/bin:/bin`);
     db = createFullTestDb();
     const leases = new SeatLeaseStore(nodePath.join(scratch, "leases"));
@@ -85,13 +85,13 @@ describe("workspaces-ckoha: the lease probe's ps does not hold the daemon's even
       server = serve({ fetch: setup.app.fetch, port: 0, hostname: "127.0.0.1" }, (info: AddressInfo) => resolve(info.port));
     });
 
-    const result = await clientRun(`http://127.0.0.1:${port}`);
+    const result = await clientRun(`http://127.0.0.1:${String(port)}`);
 
     expect(result.first.status).toBe(200);
     expect(JSON.parse(result.first.body)).toMatchObject({ ok: true, lease: { holder: "ui-host", holderStartedAt: STUB_STARTED_AT } });
     expect(result.first.ms).toBeGreaterThanOrEqual(SLOW_PS_SECONDS * 1000 - 100);
     expect(result.second.status).toBe(200);
-    expect(result.second.ms, `healthz waited ${result.second.ms} ms behind the ps`).toBeLessThan(1000);
+    expect(result.second.ms, `healthz waited ${String(result.second.ms)} ms behind the ps`).toBeLessThan(1000);
   }, 20_000);
 
 });

@@ -39,7 +39,7 @@ const HCSB_TOP = "/hcsb-XXXXXX".length;
  *  helper. */
 const baseOfLength = (bytes: number, tmp: string = tmpdir()): string => {
   const parent = [hcScratchFallback(tmp), "/tmp"].find((p) => Buffer.byteLength(p) + HCSB_TOP + 2 <= bytes);
-  if (parent === undefined) throw new Error(`baseOfLength(${bytes}): no folder of exactly ${bytes} bytes fits under the temp folder or /tmp, with hcsb-xxxxxx/ and one byte of padding`);
+  if (parent === undefined) throw new Error(`baseOfLength(${String(bytes)}): no folder of exactly ${String(bytes)} bytes fits under the temp folder or /tmp, with hcsb-xxxxxx/ and one byte of padding`);
   const top = mkdtempSync(join(parent, "hcsb-"));
   dirs.push(top);
   const base = join(top, "p".repeat(bytes - Buffer.byteLength(top) - 1));
@@ -201,7 +201,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     const out = spawnSync(HC!, ["server", "start"], { env, encoding: "utf8", timeout: 30_000 });
     if (out.status === 0) spawnSync(HC!, ["server", "stop"], { env, encoding: "utf8", timeout: 30_000 });
     expect(out.status, out.stdout + out.stderr).toBe(2);
-    expect(out.stdout + out.stderr).toContain(`is too long here (${HC_SOCKET_PATH_LIMIT + 1} bytes; this system allows ${HC_SOCKET_PATH_LIMIT})`);
+    expect(out.stdout + out.stderr).toContain(`is too long here (${String(HC_SOCKET_PATH_LIMIT + 1)} bytes; this system allows ${String(HC_SOCKET_PATH_LIMIT)})`);
   });
 
   it("starts a core whose socket and env are inside the root, with nothing of the caller's copied", () => {
@@ -232,7 +232,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     const s = startHcScratch({ baseEnv: { PATH, DOCKER_HOST: "tcp://leak", HC_TERMINAL_ID: "t9", TYPESAFE_API_KEY: "k" } });
     scratches.push(s);
     const pid = (JSON.parse(s.run(["server", "status", "--json"]).stdout) as { pid: number }).pid;
-    const names = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").filter(Boolean).map((e) => e.split("=")[0]);
+    const names = readFileSync(`/proc/${String(pid)}/environ`, "utf8").split("\0").filter(Boolean).map((e) => e.split("=")[0]);
     expect(names).toContain("HC_SESSION");
     expect(names).not.toContain("DOCKER_HOST");
     expect(names).not.toContain("HC_TERMINAL_ID");
@@ -305,7 +305,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
 
 describe("pidsWithEnv finds a session's processes", () => {
   it.skipIf(!canSweepEnviron())("by their environment and not their arguments; on macOS also the descendants of one (a protected program shows no environment)", async () => {
-    const session = `sunit${process.pid}`;
+    const session = `sunit${String(process.pid)}`;
     const entry = `HC_SESSION=${session}`;
     // The carrier is an unprotected program with the entry in its environment; its child runs with no environment at all.
     const carrier = spawn(process.execPath, ["-e", "require('child_process').spawn('env',['-i','sleep','300'],{stdio:'ignore'}); setTimeout(()=>{},300000)"],
@@ -329,7 +329,7 @@ describe("pidsWithEnv finds a session's processes", () => {
       expect(found, "the process that carries the entry").toContain(carrierPid);
       expect(found, "a process that only names the entry in its arguments is not a holder").not.toContain(decoy.pid!);
       for (const child of grandchildren) {
-        expect(found.includes(child), `child ${child}: swept as a descendant on macOS only, since /proc shows its (empty) environment on Linux`).toBe(process.platform === "darwin");
+        expect(found.includes(child), `child ${String(child)}: swept as a descendant on macOS only, since /proc shows its (empty) environment on Linux`).toBe(process.platform === "darwin");
       }
     } finally {
       for (const pid of [...mine, carrier.pid!, decoy.pid!]) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }

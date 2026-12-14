@@ -127,7 +127,7 @@ describe("census: no command sits bare inside parentheses in operator text (OF-2
   it("every (rig ... in daemon and CLI source is one of the sites deliberately left", () => {
     const unexpected = parenthesisedRigCommands().filter((f) => !LEFT.some((l) => l.file === f.file && f.after.startsWith(l.after)));
     expect(
-      unexpected.map((f) => `${f.file}:${f.line}: (rig ${f.after.slice(0, 60)}`),
+      unexpected.map((f) => `${f.file}:${String(f.line)}: (rig ${f.after.slice(0, 60)}`),
       "a command bare inside parentheses: wrap the command in setOff(...), or add a LEFT entry with a why",
     ).toEqual([]);
   });

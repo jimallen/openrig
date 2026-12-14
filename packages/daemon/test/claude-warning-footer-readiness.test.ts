@@ -50,13 +50,13 @@ const workingRows = [
   "✶ Thinking… (6s · ↑ 284 tokens · thinking)",
 ];
 const workingCaptures = workingRows.flatMap((row, i) => [
-  [`timed work ${i} / no warning`, pane([], "❯\u00a0", row)],
-  [`timed work ${i} / weekly`, pane([weekly], "❯\u00a0", row)],
-  [`timed work ${i} / focus`, pane([update, focus], "❯\u00a0", row)],
-  [`timed work ${i} / update`, pane([update], "❯\u00a0", row)],
+  [`timed work ${String(i)} / no warning`, pane([], "❯\u00a0", row)],
+  [`timed work ${String(i)} / weekly`, pane([weekly], "❯\u00a0", row)],
+  [`timed work ${String(i)} / focus`, pane([update, focus], "❯\u00a0", row)],
+  [`timed work ${String(i)} / update`, pane([update], "❯\u00a0", row)],
 ]);
 workingCaptures.push(["live status above a task list", pane([update, focus], "❯\u00a0", [
-  workingRows[0], ...Array.from({ length: 7 }, (_, i) => `  □ Pending task ${i + 1}`),
+  workingRows[0], ...Array.from({ length: 7 }, (_, i) => `  □ Pending task ${String(i + 1)}`),
 ].join("\n"))]);
 
 // Constructed footer substitutions/task lists; no native task-count bound is known.
@@ -67,8 +67,8 @@ const otherBars = [
   "custom mode hint",
 ];
 const incompleteBlocks = [[], [update], [update, focus], [update, focus, weekly]].map((suffix) => [
-  `${suffix.length} warnings`, pane(suffix, "❯\u00a0", [workingRows[0],
-    ...Array.from({ length: 21 }, (_, i) => `  □ Pending task ${i + 1}`)].join("\n")),
+  `${String(suffix.length)} warnings`, pane(suffix, "❯\u00a0", [workingRows[0],
+    ...Array.from({ length: 21 }, (_, i) => `  □ Pending task ${String(i + 1)}`)].join("\n")),
 ]);
 for (const hint of otherBars) incompleteBlocks.push([
   `tall block / ${hint}`, incompleteBlocks[0]![1]!.replace(bar, hint),
@@ -154,7 +154,7 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each([otherBars[0]!, otherBars[1]!, otherBars[2]!, bar])("keeps the unframed current block ahead of %s", (hint) => {
     for (const tasks of [0, 7, 13, 17, 18, 21]) {
-      const content = [workingRows[0], ...Array.from({ length: tasks }, (_, i) => `  □ Pending task ${i}`), "❯ ", hint].join("\n");
+      const content = [workingRows[0], ...Array.from({ length: tasks }, (_, i) => `  □ Pending task ${String(i)}`), "❯ ", hint].join("\n");
       expect(classifyPaneActivity(content).state).toBe(tasks <= 17 ? "agent_active" : "unknown");
     }
     // A completed/newer output ends the block; a bare prompt has no task block.

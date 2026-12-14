@@ -22,7 +22,7 @@ describe("replaceFile staging ownership", () => {
     const { src, dest } = files();
     const victim = path.join(root, "unrelated");
     fs.writeFileSync(victim, "unrelated good bytes");
-    const collision = `${dest}.${process.pid}.tmp`;
+    const collision = `${dest}.${String(process.pid)}.tmp`;
     fs.symlinkSync(victim, collision);
     replaceFile(src, dest);
     expect(fs.readFileSync(victim, "utf8")).toBe("unrelated good bytes");
@@ -33,7 +33,7 @@ describe("replaceFile staging ownership", () => {
 
   it("leaves a stale readonly temporary slot intact and succeeds immediately", () => {
     const { src, dest } = files();
-    const stale = `${dest}.${process.pid}.tmp`;
+    const stale = `${dest}.${String(process.pid)}.tmp`;
     fs.writeFileSync(stale, "stale bytes"); fs.chmodSync(stale, 0o444);
     replaceFile(src, dest);
     expect(fs.readFileSync(stale, "utf8")).toBe("stale bytes");
@@ -43,7 +43,7 @@ describe("replaceFile staging ownership", () => {
 
   it("does not remove another actor's slot when staging creation fails", () => {
     const { src, dest } = files();
-    const collision = `${dest}.${process.pid}.tmp`;
+    const collision = `${dest}.${String(process.pid)}.tmp`;
     fs.writeFileSync(collision, "other actor bytes");
     const error = Object.assign(new Error("staging creation failed"), { code: "EACCES" });
     vi.spyOn(fs, "mkdtempSync").mockImplementation(() => { throw error; });

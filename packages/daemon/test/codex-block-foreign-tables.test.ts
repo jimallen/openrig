@@ -27,7 +27,7 @@ const adapter = (relay = RELAY_ASSET) => new CodexRuntimeAdapter({
     readFile: (f: string) => fs.readFileSync(f, "utf8"), writeFile: (f: string, c: string) => fs.writeFileSync(f, c),
     exists: (f: string) => fs.existsSync(f), mkdirp: (d: string) => fs.mkdirSync(d, { recursive: true }), homedir: codexHome,
     chmod: (f: string, m: number) => fs.chmodSync(f, m), removeFile: (f: string) => fs.unlinkSync(f),
-    writeFileAtomic: (f: string, c: string, mode: number) => { const t = `${f}.tmp-${process.pid}`; fs.writeFileSync(t, c, { mode }); fs.renameSync(t, f); },
+    writeFileAtomic: (f: string, c: string, mode: number) => { const t = `${f}.tmp-${String(process.pid)}`; fs.writeFileSync(t, c, { mode }); fs.renameSync(t, f); },
   }),
 });
 const config = () => fs.readFileSync(configPath, "utf8");

@@ -130,7 +130,7 @@ while (!existsSync(${JSON.stringify(release)})) { if (Date.now() >= deadline) th
     // Live seats on Sparky show this: claude pgid 2149701 tpgid 2149701, under a zsh of that pid, under the login zsh.
     const shellSeat = async (s: F, shell: string, runtime: string) => {
       writeFileSync(join(core.root, "h", ".zshrc"), "");  // an empty HOME gets zsh's new-user install screen on Linux, not a prompt
-      const seatEnv = { PATH: `${dirname(HC)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_SESSION_NAME: s.name, OPENRIG_RUNTIME: runtime, OPENRIG_HOME: HOME, OPENRIG_NODE_ID: s.nodeId, OPENRIG_URL: `http://127.0.0.1:${s.qport}`, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN };
+      const seatEnv = { PATH: `${dirname(HC)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_SESSION_NAME: s.name, OPENRIG_RUNTIME: runtime, OPENRIG_HOME: HOME, OPENRIG_NODE_ID: s.nodeId, OPENRIG_URL: `http://127.0.0.1:${String(s.qport)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN };
       const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: [shell, "-l"], name: s.address, cwd: s.dir, env: seatEnv, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
       s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");

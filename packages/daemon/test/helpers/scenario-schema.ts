@@ -278,7 +278,7 @@ function validateStep(
   topologyKind: "stub" | "real",
   push: (code: ValidationErrorCode, message: string, path: string) => void,
 ): void {
-  const base = `steps[${i}]`;
+  const base = `steps[${String(i)}]`;
   if (!isPlainObject(step)) {
     push("STEP_NOT_OBJECT", `${base}: each step must be a single-key mapping`, base);
     return;
@@ -374,7 +374,7 @@ function validateExpect(
     if (declaredSurfaces.length < 2) {
       push(
         "EQUALS_TOO_FEW_SURFACES",
-        `${path}.equals: needs at least TWO surfaces to compare, found ${declaredSurfaces.length}` +
+        `${path}.equals: needs at least TWO surfaces to compare, found ${String(declaredSurfaces.length)}` +
           `${declaredSurfaces.length ? ` (${declaredSurfaces.join(", ")})` : ""} — a one-sided equality passes ` +
           `regardless of the data and proves nothing.`,
         `${path}.equals`,

@@ -40,7 +40,7 @@ describe("lchi census: the busy outcome has one decider", () => {
 
   it("no domain file imports or names the observer or the outcome (the core stays free of the adapter)", () => {
     const naming = domainFiles.filter((f) => OUTCOME_WORDS.test(f.text)).map((f) => f.rel);
-    expect(naming, `population: ${domainFiles.length} domain files`).toEqual([]);
+    expect(naming, `population: ${String(domainFiles.length)} domain files`).toEqual([]);
     expect(domainFiles.length).toBeGreaterThan(100);
   });
 

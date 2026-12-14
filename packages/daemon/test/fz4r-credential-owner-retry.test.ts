@@ -95,9 +95,9 @@ async function startDelayedAcceptDarwinListener(acceptDelayMs: number, ownerUid 
       // before accept(), only client sockets (or none) exist; after accept(), the server socket row appears.
       const lines: string[] = [];
       if (acceptedPeers.size > 0) {
-        lines.push("p100", `u${ownerUid}`);
+        lines.push("p100", `u${String(ownerUid)}`);
         for (const [clientPort, fd] of acceptedPeers.entries()) {
-          lines.push(`f${fd}`, `n${peer.address}:${serverPort}->127.0.0.1:${clientPort}`);
+          lines.push(`f${String(fd)}`, `n${peer.address}:${String(serverPort)}->127.0.0.1:${String(clientPort)}`);
         }
       }
       return lines.join("\n") + (lines.length > 0 ? "\n" : "");
@@ -134,7 +134,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
         },
       };
       const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false);
-      const res = await guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+      const res = await guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -163,7 +163,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
           // First two inspections return empty (no server row yet); third inspection returns the matching server row.
           // If a mutant inspects twice on attempt 0, attempt 1 verifies on inspection 3 with ownedCalls=2 != 3, killing M6.
           if (inspectCalls <= 2) return "";
-          return `p100\nu501\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`;
+          return `p100\nu501\nf20\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastClientPort)}\n`;
         },
       });
       let lastClientPort = 0;
@@ -177,7 +177,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
         lastInspection: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0]) => ownership.lastInspection?.(conn),
       };
       const guarded = verifiedLocalFetch(fetch, wrappedOwnership, { isLocal: () => true }, false);
-      const res = await guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+      const res = await guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -223,7 +223,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
       const budgetMs = 3_000;
       const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false, undefined, budgetMs);
       const started = Date.now();
-      await expect(guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+      await expect(guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -251,7 +251,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
     const listener = await startDelayedAcceptDarwinListener(250);
     try {
       const guarded = verifiedLocalFetch(fetch, listener.ownership, { isLocal: () => true }, false);
-      const res = await guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+      const res = await guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -271,7 +271,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
     const listener = await startDelayedAcceptDarwinListener(650);
     try {
       const guarded = verifiedLocalFetch(fetch, listener.ownership, { isLocal: () => true }, false);
-      const res = await guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+      const res = await guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -300,7 +300,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
       });
       const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false, undefined, 3_000);
       const started = Date.now();
-      await expect(guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+      await expect(guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -328,7 +328,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
         {
           label: "uid-mismatch",
           reason: "uid-mismatch",
-          inspectDarwin: (peer) => `p200\nu9999\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`,
+          inspectDarwin: (peer) => `p200\nu9999\nf20\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastClientPort)}\n`,
         },
         // ambiguous-socket left this list in workspaces-d1og: it retries within the budget and still fails closed
         // (test/d1og-credential-owner-ambiguous.test.ts, including this same two-process lsof shape).
@@ -370,7 +370,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
           lastInspection: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => inner.lastInspection?.(conn),
         };
         const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false);
-        await expect(guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+        await expect(guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
           method: "POST",
           headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
           body: "{}",
@@ -392,7 +392,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
     const spy = vi.spyOn(localConnectionOwnership, "ownedByCurrentUser").mockReturnValue(false);
     try {
       const guarded = verifiedLocalFetch();
-      await expect(guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+      await expect(guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -422,7 +422,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
       const abortTimer = setTimeout(() => controller.abort(), 80);
       abortTimer.unref();
       const started = Date.now();
-      await expect(guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+      await expect(guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -440,7 +440,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
     const delayed = await startDelayedAcceptDarwinListener(250);
     try {
       const guarded = verifiedHomeFetch(fetch, delayed.ownership);
-      const res = await guarded(`http://localhost.:${delayed.port}/api/send`, {
+      const res = await guarded(`http://localhost.:${String(delayed.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -458,7 +458,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
         platform: "darwin",
         uid: () => 501,
         readTable: () => "",
-        inspectDarwin: (peer) => `p200\nu9999\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${lastPort}\n`,
+        inspectDarwin: (peer) => `p200\nu9999\nf20\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastPort)}\n`,
       });
       let lastPort = 0;
       const guarded = verifiedHomeFetch(fetch, {
@@ -468,7 +468,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
         },
         lastInspection: (conn) => wrongUid.lastInspection?.(conn),
       });
-      await expect(guarded(`http://localhost.:${foreign.port}/api/send`, {
+      await expect(guarded(`http://localhost.:${String(foreign.port)}/api/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",

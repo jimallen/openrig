@@ -20,7 +20,7 @@ function fakeSlack(spec: {
     if (spec.throwOn && url.includes(spec.throwOn)) return Promise.reject(new Error("ECONNREFUSED"));
     if (url.includes("hooks.slack.com") || (!url.includes("slack.com/api/") && url.startsWith("http"))) {
       const st = spec.webhookStatus ?? 200;
-      return Promise.resolve(new Response(st === 200 ? "ok" : `err ${st}`, { status: st }));
+      return Promise.resolve(new Response(st === 200 ? "ok" : `err ${String(st)}`, { status: st }));
     }
     const method = url.split("/api/")[1]!.split("?")[0]!; // S10 shape-fix: read methods carry query args
     const m = spec.methods?.[method] ?? { status: 200, json: { ok: true } };

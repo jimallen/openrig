@@ -108,11 +108,11 @@ export function createShellPasteRaceHarness(tag: string) {
   /** A seat as production makes it, with the stub agent running in it for 0.3 s: the age at which the finding measured the core's hold. */
   async function seat(shape: Shape = "runner", shell: string = SHELLS[0]!, repaint = false): Promise<Trial> {
     const id = ++n;
-    const seatName = `sp${id}@race`;
+    const seatName = `sp${String(id)}@race`;
     const address = hcTerminalName(seatName);
-    const ready = join(root, `r${id}.ready`);
-    const log = join(root, `r${id}.log`);
-    const canary = join(root, `r${id}.canary`);
+    const ready = join(root, `r${String(id)}.ready`);
+    const log = join(root, `r${String(id)}.log`);
+    const canary = join(root, `r${String(id)}.canary`);
     expect(await hostFor(shell).createSession(seatName, root)).toMatchObject({ ok: true });
     const tail = `${ready} ${log}${repaint ? " repaint" : ""}${shape === "runnerStaged" ? ` ${"p".repeat(600)}` : ""}`;
     const command = shape === "classic" ? `stubagent ${tail}` : shape === "managed" ? `cd ${root} && python3 -I ${stubPath} ${tail}` : `python3 -I ${stubPath} ${tail}`;
@@ -126,7 +126,7 @@ export function createShellPasteRaceHarness(tag: string) {
       await wait(50);
     }
     await wait(300);
-    return { seat: seatName, address, pid: Number(readFileSync(ready, "utf8")), canary, log, body: `touch ${canary}; echo TOK${id}`, shape, shell };
+    return { seat: seatName, address, pid: Number(readFileSync(ready, "utf8")), canary, log, body: `touch ${canary}; echo TOK${String(id)}`, shape, shell };
   }
 
   const teardown = async (t: Trial) => { try { await client.call("terminal.kill", { terminal: t.address }); } catch { /* already finished */ } };
@@ -156,7 +156,7 @@ export function createShellPasteRaceHarness(tag: string) {
     const table: string[] = [];
     for (const offset of offsets) {
       const outcome = await race(offset, shape, shell, repaint);
-      table.push(`${shape}/${shell.split("/").pop()}${repaint ? "/repaint" : ""} kill+${offset}ms: send ${outcome.sent}, canary ${outcome.canary}, agent read ${outcome.reads}x`);
+      table.push(`${shape}/${shell.split("/").pop()}${repaint ? "/repaint" : ""} kill+${String(offset)}ms: send ${outcome.sent}, canary ${String(outcome.canary)}, agent read ${String(outcome.reads)}x`);
       if (outcome.canary) hits.push(offset);
     }
     console.log(table.join("\n"));

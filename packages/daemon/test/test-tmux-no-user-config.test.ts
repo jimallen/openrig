@@ -135,13 +135,13 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
     // Positive control: the population, across the helpers and the real-tmux suites.
     expect(calls.filter((c) => !c.versionProbe).length).toBeGreaterThanOrEqual(15);
     expect(calls.some((c) => c.file === "packages/daemon/test/hermetic-tmux.test.ts" && c.noConfig)).toBe(true);
-    expect(calls.filter((c) => !c.versionProbe && !c.noConfig).map((c) => `${c.file}:${c.line}`)).toEqual([]);
+    expect(calls.filter((c) => !c.versionProbe && !c.noConfig).map((c) => `${c.file}:${String(c.line)}`)).toEqual([]);
   });
 
   it("B. every sh -c tmux string carries -f /dev/null, and so does the scaffold's tmux wrapper", () => {
     const strings = files.flatMap((f) => shellTmuxStrings(f, read(f)));
     expect(strings.length, "positive control: the scaffold servers' `tmux -D` strings").toBeGreaterThanOrEqual(3);
-    expect(strings.filter((s) => !s.noConfig && !(s.file in NOT_RUN)).map((s) => `${s.file}:${s.line}`)).toEqual([]);
+    expect(strings.filter((s) => !s.noConfig && !(s.file in NOT_RUN)).map((s) => `${s.file}:${String(s.line)}`)).toEqual([]);
     expect([...new Set(strings.filter((s) => !s.noConfig && s.file in NOT_RUN).map((s) => s.file))].sort(), "the list is exact").toEqual(Object.keys(NOT_RUN).sort());
     expect(read("packages/daemon/test/helpers/hermetic-env.ts")).toContain('spawnSync("tmux", ["-S", socketPath, "-f", "/dev/null", ...process.argv.slice(2)]');
   });
@@ -151,7 +151,7 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
     const watchdogLine = read(f).split("\n").findIndex((l) => l.includes('tmux -S "$2" kill-server')) + 1;
     expect(watchdogLine, "the WATCHDOG template's tmux line exists").toBeGreaterThan(0);
     const seen = [...tmuxExecCalls(f, read(f)), ...shellTmuxStrings(f, read(f)), ...dashCScriptTmux(f, read(f))];
-    expect(seen.map((s) => `${s.file}:${s.line}`)).toContain(`${f}:${watchdogLine}`);
+    expect(seen.map((s) => `${s.file}:${String(s.line)}`)).toContain(`${f}:${String(watchdogLine)}`);
   });
 
   it("every tmux command in a -c script carries -f /dev/null or is a listed client command on an owned socket, and the list is exact", () => {
@@ -160,7 +160,7 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
     // Positive control: the scaffold-server fixtures (with -f), the watchdog (without) and the ride's layout data.
     expect(commands.length, "positive control").toBeGreaterThanOrEqual(4);
     expect(commands.some((c) => c.noConfig), "positive control: a -c script holding -f /dev/null").toBe(true);
-    expect(commands.filter((c) => !c.noConfig && !(c.file in NOT_RUN) && !(key(c) in CLIENT_ON_OWNED_SOCKET)).map((c) => `${c.file}:${c.line} ${c.command}`)).toEqual([]);
+    expect(commands.filter((c) => !c.noConfig && !(c.file in NOT_RUN) && !(key(c) in CLIENT_ON_OWNED_SOCKET)).map((c) => `${c.file}:${String(c.line)} ${c.command}`)).toEqual([]);
     expect([...new Set(commands.filter((c) => key(c) in CLIENT_ON_OWNED_SOCKET).map(key))].sort(), "the list is exact").toEqual(Object.keys(CLIENT_ON_OWNED_SOCKET).sort());
   });
 

@@ -48,7 +48,7 @@ describe("the catalog git judgement's port reaches every production call (worksp
   });
 
   it("every production call carries the port, and no guarded function is reached other than by a direct call", () => {
-    expect(production.violations.map((v) => `${v.file}:${v.line} ${v.name}: ${v.why}`)).toEqual([]);
+    expect(production.violations.map((v) => `${v.file}:${String(v.line)} ${v.name}: ${v.why}`)).toEqual([]);
   });
 
   // workspaces-vo33: the reader's and the planner's git questions go to the port; the domain file runs no git, and imports no way to.
@@ -97,7 +97,7 @@ describe("the port is required wherever the domain declares it (workspaces-jda9)
   });
 
   it("none is optional or defaulted", () => {
-    expect(declared.filter((d) => d.optional).map((d) => `${where(d)}:${d.line}`)).toEqual([]);
+    expect(declared.filter((d) => d.optional).map((d) => `${where(d)}:${String(d.line)}`)).toEqual([]);
   });
 
   it("fixtures: a `?`, a default value or an optional parameter is optional; the plain form is required", () => {

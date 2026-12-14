@@ -163,8 +163,8 @@ describe("o9o.91 (verify-sec): a link at ANY level of the typed path forfeits th
     const repo = join(s.base, "repo");
     mkdirSync(join(repo, ".git"), { recursive: true });
     const viaLinks = levels(s).map((level, i) => {
-      symlinkSync(level.target, join(repo, `link${i}`));
-      return { name: level.name, path: join(repo, `link${i}`, level.rest) };
+      symlinkSync(level.target, join(repo, `link${String(i)}`));
+      return { name: level.name, path: join(repo, `link${String(i)}`, level.rest) };
     });
     homebrewModes(repo);
     for (const via of viaLinks) {

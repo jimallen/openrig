@@ -25,7 +25,7 @@ describe("the domain is free of the HTTP framework", () => {
     const hits = files.flatMap((file) =>
       scanImports(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8")).edges
         .filter((edge) => HTTP_FRAMEWORKS(edge.specifier))
-        .map((edge) => `${file}:${edge.line} ${edge.specifier}`));
+        .map((edge) => `${file}:${String(edge.line)} ${edge.specifier}`));
     expect(hits).toEqual([]);
   });
 
@@ -34,7 +34,7 @@ describe("the domain is free of the HTTP framework", () => {
   const SCHEMA_WORDS = /\b(headersSent|writableFinished|node_arrival|hono_enter|hono_exit)\b/g;
   const NODE_WORDS = /rawHeaders|statusCode|removeListener|\.once\(|\bIncomingMessage\b|\bServerResponse\b|["'](aborted|finish|close)["']|node:http/;
   const nodeNameHits = (text: string): string[] =>
-    text.replace(SCHEMA_WORDS, "").split("\n").flatMap((line, i) => (!/^\s*(\/\/|\*|\/\*)/.test(line) && NODE_WORDS.test(line) ? [`${i + 1}: ${line.trim()}`] : []));
+    text.replace(SCHEMA_WORDS, "").split("\n").flatMap((line, i) => (!/^\s*(\/\/|\*|\/\*)/.test(line) && NODE_WORDS.test(line) ? [`${String(i + 1)}: ${line.trim()}`] : []));
 
   it("the Node-name scan finds each Node field and event name, and passes the schema's own keys (its own control)", () => {
     for (const sample of ["req.rawHeaders", "res.statusCode", "x.once(e, f)", "x.removeListener(e, f)", 'on("finish", f)', "const r: IncomingMessage", "ServerResponse"]) {
@@ -84,19 +84,19 @@ describe("the domain is free of the HTTP framework", () => {
       const text = read(file);
       if (text === undefined) { hits.push(`${via}: ${file} cannot be read`); return; }
       const { edges, unresolved } = scanImports(file, text);
-      for (const u of unresolved) hits.push(`${via} -> ${file}:${u.line} ${u.form} with a non-literal target (${u.text})`);
+      for (const u of unresolved) hits.push(`${via} -> ${file}:${String(u.line)} ${u.form} with a non-literal target (${u.text})`);
       for (const edge of edges) {
-        if (HTTP_FRAMEWORKS(edge.specifier) || BOOTS_THE_APP(edge.specifier)) { hits.push(`${via} -> ${file}:${edge.line} ${edge.specifier}`); continue; }
+        if (HTTP_FRAMEWORKS(edge.specifier) || BOOTS_THE_APP(edge.specifier)) { hits.push(`${via} -> ${file}:${String(edge.line)} ${edge.specifier}`); continue; }
         if (isSelfImport(edge.specifier)) {
           const source = resolveSelfImport(edge.specifier, exportsMap, read);
-          if (source === undefined) hits.push(`${via} -> ${file}:${edge.line} ${edge.specifier} names no export that resolves to a source file`);
+          if (source === undefined) hits.push(`${via} -> ${file}:${String(edge.line)} ${edge.specifier} names no export that resolves to a source file`);
           else walk(source, via);
           continue;
         }
         if (!edge.specifier.startsWith(".")) continue; // a package or a node: builtin; the framework and server names were matched above
         if (/\.(json|css|md|txt|sql|yaml|yml)$/.test(edge.specifier)) continue;
         const resolved = resolveLocal(file, edge.specifier, read);
-        if (resolved === undefined) hits.push(`${via} -> ${file}:${edge.line} ${edge.specifier} resolves to no file`);
+        if (resolved === undefined) hits.push(`${via} -> ${file}:${String(edge.line)} ${edge.specifier} resolves to no file`);
         else walk(resolved, via);
       }
     };

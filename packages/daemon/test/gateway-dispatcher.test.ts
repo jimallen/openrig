@@ -24,7 +24,7 @@ describe("A4a GatewayDispatcher", () => {
     home = mkdtempSync(join(tmpdir(), "a4a-disp-"));
     sent = []; seq = 0;
     buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
-    d = new GatewayDispatcher({ buffer: buf, send: (dec) => sent.push(dec), newDecisionId: () => `d${++seq}` });
+    d = new GatewayDispatcher({ buffer: buf, send: (dec) => sent.push(dec), newDecisionId: () => `d${String(++seq)}` });
   });
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 

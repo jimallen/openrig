@@ -315,7 +315,7 @@ describe("remote response body transport — native HTTP consumers", () => {
       await once(server, "listening");
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("missing fixture port");
-      const host: HttpHostEntry = { id: "fixture-edge", transport: "http", url: `http://127.0.0.1:${address.port}` };
+      const host: HttpHostEntry = { id: "fixture-edge", transport: "http", url: `http://127.0.0.1:${String(address.port)}` };
       const app = new Hono();
       app.use("*", async (c, next) => {
         const set = c.set.bind(c) as (key: string, value: unknown) => void;

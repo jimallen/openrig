@@ -14,7 +14,7 @@ it("the real ownership adapter accepts a private daemon's loopback connection", 
   const ownership = vi.spyOn(localConnectionOwnership, "ownedByCurrentUser");
   try {
     daemon = await spawnDaemonEntrypoint({ home, readyTimeoutMs: 90_000 });
-    const response = await verifiedLocalFetch()(`http://127.0.0.1:${daemon.port}/healthz`, {
+    const response = await verifiedLocalFetch()(`http://127.0.0.1:${String(daemon.port)}/healthz`, {
       headers: { authorization: "Bearer synthetic-xow7-positive-control" },
     });
     expect(response.status).toBe(200);

@@ -71,7 +71,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     const db: Database.Database = createDb();
     migrate(db, ALL_MIGRATIONS);
     const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db)), podRepo = new SqlitePodRepository(db);
-    const rigName = `ops${++counter}`;
+    const rigName = `ops${String(++counter)}`;
     const rig = rigRepo.createRig(rigName), pod = podRepo.createPod(rig.id, "crew", "Crew");
     const seeder = new HcAdapter(scratch.client());
     const hc = new GapAdapter(scratch.client());

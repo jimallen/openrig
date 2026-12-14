@@ -23,7 +23,7 @@ describe("ports a child binds later come from outside the kernel's own range (wo
     const { low, high } = ports.ephemeralRange();
     for (let i = 0; i < 5; i++) {
       const port = await ports.probeFreePort();
-      expect(port >= low && port <= high, `${port} is inside the kernel's ${low}-${high}`).toBe(true);
+      expect(port >= low && port <= high, `${String(port)} is inside the kernel's ${String(low)}-${String(high)}`).toBe(true);
     }
   });
 
@@ -31,9 +31,9 @@ describe("ports a child binds later come from outside the kernel's own range (wo
     const { low, high } = ports.ephemeralRange();
     for (let i = 0; i < 25; i++) {
       const port = await ports.probeStablePort();
-      expect(port < low || port > high, `${port} is outside the kernel's ${low}-${high}`).toBe(true);
+      expect(port < low || port > high, `${String(port)} is outside the kernel's ${String(low)}-${String(high)}`).toBe(true);
       expect(port).toBeGreaterThanOrEqual(ports.FETCH_GUARD_MIN_PORT);
-      expect(await listenable(port), `port ${port} is free`).toBe(true);
+      expect(await listenable(port), `port ${String(port)} is free`).toBe(true);
     }
   });
 
@@ -45,7 +45,7 @@ describe("ports a child binds later come from outside the kernel's own range (wo
     const srv = createHttpServer((_req, res) => { res.end("ok"); });
     await new Promise<void>((done) => srv.listen(port, "127.0.0.1", () => done()));
     try {
-      expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe("ok");
+      expect(await (await fetch(`http://127.0.0.1:${String(port)}/`)).text()).toBe("ok");
     } finally {
       await new Promise<void>((done) => srv.close(() => done()));
     }
@@ -77,7 +77,7 @@ describe("ports a child binds later come from outside the kernel's own range (wo
       const b = ports.claimTestPortSync();
       claimed.push(a, b);
       for (const port of [a, b]) {
-        expect(port < low || port > high, `${port} is outside the kernel's ${low}-${high}`).toBe(true);
+        expect(port < low || port > high, `${String(port)} is outside the kernel's ${String(low)}-${String(high)}`).toBe(true);
         expect(port).toBeGreaterThanOrEqual(ports.FETCH_GUARD_MIN_PORT);
       }
       expect(a).not.toBe(b);

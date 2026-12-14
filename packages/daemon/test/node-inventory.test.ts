@@ -34,7 +34,7 @@ function seedSession(db: Database.Database, nodeId: string, sessionName: string,
   resumeToken?: string;
   startupCompletedAt?: string;
 }) {
-  const id = opts?.id ?? `sess-${nodeId}-${Date.now()}`;
+  const id = opts?.id ?? `sess-${nodeId}-${String(Date.now())}`;
   db.prepare(
     "INSERT INTO sessions (id, node_id, session_name, status, startup_status, resume_type, resume_token, startup_completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
   ).run(
@@ -481,7 +481,7 @@ describe("Node Inventory Projection", () => {
         nodes: [],
         edges: [],
         sessions: sessions.map((s, i) => ({
-          id: `sess-snap-${i}`,
+          id: `sess-snap-${String(i)}`,
           nodeId: s.nodeId,
           sessionName: `tmux-${s.nodeId}`,
           status: "detached",

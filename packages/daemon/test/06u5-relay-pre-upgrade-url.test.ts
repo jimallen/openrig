@@ -80,29 +80,29 @@ describe("06u5 R2: a pre-upgrade seat's relay process acks a native delivery at 
 
   it("the frozen OPENRIG_URL=http://127.0.0.1:<port> reaches the recorded address, and the native ack goes there", async () => {
     const { port, seen } = await listener();
-    const recorded = `http://[::ffff:127.0.0.1]:${port}`;
-    await runRelay({ OPENRIG_HOME: home(recorded), OPENRIG_URL: `http://127.0.0.1:${port}` });
+    const recorded = `http://[::ffff:127.0.0.1]:${String(port)}`;
+    await runRelay({ OPENRIG_HOME: home(recorded), OPENRIG_URL: `http://127.0.0.1:${String(port)}` });
     const acks = seen.filter((s) => s.url === "/api/activity/native-ack");
     expect(acks).toHaveLength(1);
     expect(seen.length).toBeGreaterThan(0);
     // The URL parser writes the mapped address as [::ffff:7f00:1]; it is distinct from 127.0.0.1 either way.
-    expect(new URL(recorded).host).toBe(`[::ffff:7f00:1]:${port}`);
-    expect(seen.map((s) => s.host)).toEqual(seen.map(() => `[::ffff:7f00:1]:${port}`));
+    expect(new URL(recorded).host).toBe(`[::ffff:7f00:1]:${String(port)}`);
+    expect(seen.map((s) => s.host)).toEqual(seen.map(() => `[::ffff:7f00:1]:${String(port)}`));
   });
 
   it("N-a: a frozen loopback OPENRIG_URL on another port posts nothing, to it or to the recorded address", async () => {
     const { port, seen } = await listener();
     const other = await listener();
     // The record names this listener by its non-loopback spelling; the env names the other listener's port on loopback.
-    await runRelay({ OPENRIG_HOME: home(`http://[::ffff:127.0.0.1]:${port}`), OPENRIG_URL: `http://127.0.0.1:${other.port}` });
+    await runRelay({ OPENRIG_HOME: home(`http://[::ffff:127.0.0.1]:${String(port)}`), OPENRIG_URL: `http://127.0.0.1:${String(other.port)}` });
     expect(seen).toEqual([]);
     expect(other.seen).toEqual([]);
   });
 
   it("control: with no recorded address the relay dials OPENRIG_URL as given", async () => {
     const { port, seen } = await listener();
-    await runRelay({ OPENRIG_HOME: home(), OPENRIG_URL: `http://127.0.0.1:${port}` });
+    await runRelay({ OPENRIG_HOME: home(), OPENRIG_URL: `http://127.0.0.1:${String(port)}` });
     expect(seen.filter((s) => s.url === "/api/activity/native-ack")).toHaveLength(1);
-    expect(seen.map((s) => s.host)).toEqual(seen.map(() => `127.0.0.1:${port}`));
+    expect(seen.map((s) => s.host)).toEqual(seen.map(() => `127.0.0.1:${String(port)}`));
   });
 });

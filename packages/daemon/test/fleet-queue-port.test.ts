@@ -31,7 +31,7 @@ describe("fleet Queue rollup port", () => {
   });
   it("falls back when a full text window is damaged so older readable work remains visible", () => {
     const { db, items } = fixture(); schema(db);
-    for (let i = 0; i < 100; i++) insert(db, `bad-${i}`, `zz-damaged-${i}`, "pending");
+    for (let i = 0; i < 100; i++) insert(db, `bad-${String(i)}`, `zz-damaged-${String(i)}`, "pending");
     insert(db, "live", "2026-01-01T10:00:00Z", "in-progress");
     insert(db, "zz-null", null, "denied");
     expect(items.fleetRigQueueRows("rig", 100)).toHaveLength(100);

@@ -171,7 +171,7 @@ describe("Session routes", () => {
       },
     });
 
-    const status = await app.request(`/api/rigs/${rig.id}/restore/status/${started.seq}`);
+    const status = await app.request(`/api/rigs/${rig.id}/restore/status/${String(started.seq)}`);
     expect(status.status).toBe(200);
     expect(await status.json()).toMatchObject({
       ok: true,

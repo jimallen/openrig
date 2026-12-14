@@ -1098,7 +1098,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const mod = await sweepMod();
     expect(mod.DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS).toBe(300);
     expect(mod.DEFAULT_STUCK_SWEEP_UNCLAIMED_AGE_MINUTES).toBe(60);
-    const missingConfig = `/tmp/openrig-s02-missing-${process.pid}-${Date.now()}.json`;
+    const missingConfig = `/tmp/openrig-s02-missing-${String(process.pid)}-${String(Date.now())}.json`;
     const store = openSettingsStore(missingConfig);
     expect(store.resolveOne("queue.stuck_sweep_interval_seconds")).toMatchObject({
       value: 300,

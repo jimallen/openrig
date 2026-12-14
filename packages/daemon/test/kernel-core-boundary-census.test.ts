@@ -159,7 +159,7 @@ describe("kernel member and core context boundary census", () => {
     });
     expect(coreFiles.length).toBeGreaterThan(0);
     expect(allContexts.size).toBeGreaterThan(0);
-    console.info(`DDD-001 core assessment: ${coreFiles.length} core files; ${allContexts.size} contexts; ${issues.length} bypasses`);
+    console.info(`DDD-001 core assessment: ${String(coreFiles.length)} core files; ${String(allContexts.size)} contexts; ${String(issues.length)} bypasses`);
   });
 
   it("checks all core files against the declared enforced contexts", () => {

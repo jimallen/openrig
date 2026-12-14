@@ -57,9 +57,9 @@ describe("o9o.58: the o9o.17 residual is recorded as taken by OpenRig's auto-ans
         if (!citesTheDecision(line)) return;
         sites.push(file);
         const paragraph = lines.slice(i, i + 5).join("\n");
-        expect(paragraph, `${file}:${i + 1}`).toMatch(/auto-answer/);
-        expect(paragraph, `${file}:${i + 1}`).toContain(RECORD);
-        expect(paragraph, `${file}:${i + 1}`).toMatch(/2026-11-08/);
+        expect(paragraph, `${file}:${String(i + 1)}`).toMatch(/auto-answer/);
+        expect(paragraph, `${file}:${String(i + 1)}`).toContain(RECORD);
+        expect(paragraph, `${file}:${String(i + 1)}`).toMatch(/2026-11-08/);
       });
     }
     // the three sites o9o.17 shipped (positive control); a later citation must meet the same bar, not this list
@@ -72,7 +72,7 @@ describe("o9o.58: the o9o.17 residual is recorded as taken by OpenRig's auto-ans
 
   it("no shipped text credits the choice to Jim directly", () => {
     const offenders = shippedText().flatMap(({ file, lines }) =>
-      lines.flatMap((line, i) => (creditsJimDirectly(line) ? [`${file}:${i + 1}`] : [])));
+      lines.flatMap((line, i) => (creditsJimDirectly(line) ? [`${file}:${String(i + 1)}`] : [])));
     expect(offenders).toEqual([]);
   });
 });

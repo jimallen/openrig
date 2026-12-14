@@ -141,7 +141,7 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
           baseEnv: { ...cleanBase(), TMUX_TMPDIR: sentinelDir },
         });
         scaffolds.push(s);
-        const session = `scenario-${runNumber}`;
+        const session = `scenario-${String(runNumber)}`;
         await run("tmux", ["-f", "/dev/null", "new-session", "-d", "-s", session, "sleep 600"], {
           env: s.env,
         });

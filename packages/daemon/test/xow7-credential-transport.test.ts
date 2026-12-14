@@ -16,7 +16,7 @@ it("checks the resolved local peer even for an explicit remote-style target", as
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const url = `http://localhost.:${address.port}`;
+    const url = `http://localhost.:${String(address.port)}`;
     const headers = { authorization: "Bearer synthetic-host-token" };
     let own = false;
     const fetchProtected = verifiedLocalFetch(fetch, { ownedByCurrentUser: () => own });
@@ -61,7 +61,7 @@ it("the daemon's configured host client carries no credential, so a local socket
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const result = await remoteJsonRequest({ id: "alias", transport: "http", url: `http://127.0.0.1:${address.port}` }, "/probe", {
+    const result = await remoteJsonRequest({ id: "alias", transport: "http", url: `http://127.0.0.1:${String(address.port)}` }, "/probe", {
       method: "GET", timeoutMs: 1000,
     });
     expect(result).toMatchObject({ ok: true, status: 200 });
@@ -83,7 +83,7 @@ it("retains fetch response decompression for an explicitly configured remote", a
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     const remote = verifiedLocalFetch(fetch, { ownedByCurrentUser: () => false }, { isLocal: () => false });
-    const response = await remote(`http://127.0.0.1:${address.port}`, { headers: { authorization: "Bearer synthetic-token" } });
+    const response = await remote(`http://127.0.0.1:${String(address.port)}`, { headers: { authorization: "Bearer synthetic-token" } });
     expect(await response.json()).toEqual({ ok: true });
   } finally {
     await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
@@ -103,7 +103,7 @@ it("does not claim that a redirected request was never sent when the next connec
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     let checks = 0;
     const protectedFetch = verifiedLocalFetch(fetch, { ownedByCurrentUser: () => ++checks === 1 });
-    await expect(protectedFetch(`http://127.0.0.1:${address.port}/first`, {
+    await expect(protectedFetch(`http://127.0.0.1:${String(address.port)}/first`, {
       method: "POST", headers: { authorization: "Bearer synthetic-hook-token" }, body: "{}",
     })).rejects.not.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     expect(count).toBe(1);
@@ -131,7 +131,7 @@ it("the managed hook copy sends with its packaged guard and fails closed if that
     const hook = requireFile(relay) as { postHookPayload: (payload: object, env: NodeJS.ProcessEnv) => Promise<void> };
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const env = { OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-hook-leftover" };
+    const env = { OPENRIG_URL: `http://127.0.0.1:${String(address.port)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-hook-leftover" };
     await hook.postHookPayload({ eventFamily: "test" }, env);
     expect(seen).toEqual([undefined]);
     const missingDir = await mkdtemp(join(dir, "missing-"));

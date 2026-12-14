@@ -129,7 +129,7 @@ describe("no domain file builds the concrete outbox classes (the import the ratc
 
   it("none of the domain's files matches (population printed)", () => {
     const files = walk(join(SRC, "domain"));
-    expect(files.length, `domain files scanned: ${files.length}`).toBeGreaterThan(300);
+    expect(files.length, `domain files scanned: ${String(files.length)}`).toBeGreaterThan(300);
     const hits = files.filter((f) => readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).some((l) => LEAK.test(l)));
     expect(hits.map((f) => f.slice(SRC.length))).toEqual([]);
   });

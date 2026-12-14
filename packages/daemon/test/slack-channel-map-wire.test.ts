@@ -78,7 +78,7 @@ describe("#192 channel map through the real Slack wire", () => {
         }
         const body = JSON.parse(rawBody) as Record<string, unknown>;
         posts.push(body);
-        const ts = `${posts.length}.1`;
+        const ts = `${String(posts.length)}.1`;
         const mode = nextPost; nextPost = "ok";
         if (mode === "failed") return Promise.resolve(reply({ ok: false, error: "ratelimited" }));
         landed.push({ channel: typeof body["channel"] === "string" ? body["channel"] : "", ts, text: typeof body["text"] === "string" ? body["text"] : "" });
@@ -222,7 +222,7 @@ describe("#192 channel map through the real Slack wire", () => {
       rewire(map ? [...map] : undefined);
       const decision = await ask("pr@my-rig");
       await deliver(decision.qitemId);
-      const expected = `slack-reply-to-choice kind=thread thread_ts=${posts.length}.1${channelField}`;
+      const expected = `slack-reply-to-choice kind=thread thread_ts=${String(posts.length)}.1${channelField}`;
       repo.update({ qitemId: decision.qitemId, actorSession: human, state: "done", closureReason: "no-follow-on", transitionNote: "human approved" });
       const update = await ask("pr@my-rig", { humanIntent: "update", summary: "Merged.", body: "Merged.", replyTo: decision.qitemId });
       await deliver(update.qitemId);
@@ -312,7 +312,7 @@ describe("#192 channel map through the real Slack wire", () => {
     await vi.waitFor(() => expect(posts.length).toBeGreaterThan(before + 1));
     const primary = posts[before]!;
     expect(primary).toMatchObject({ channel: "C0EXAMPLE2" });
-    const primaryTs = `${before + 1}.1`;
+    const primaryTs = `${String(before + 1)}.1`;
     const afterFail = posts.length;
     rewire([{ match: "pr@my-rig", channel: "C0EXAMPLE3" }]);
     await vi.waitFor(() => expect(posts.length).toBeGreaterThan(afterFail));
@@ -359,7 +359,7 @@ describe("#192 channel map through the real Slack wire", () => {
     nextPost = "failed";
     await vi.waitFor(() => expect(posts.length).toBeGreaterThan(before + 1));
     expect(posts[before]).toMatchObject({ channel: "C0DEFAULT" });
-    const primaryTs = `${before + 1}.1`;
+    const primaryTs = `${String(before + 1)}.1`;
     const afterFail = posts.length;
     rewire(MAP);
     await vi.waitFor(() => expect(posts.length).toBeGreaterThan(afterFail));
@@ -421,15 +421,15 @@ describe("#192 channel map through the real Slack wire", () => {
 
   it("a mapped long ask records its reply parts in the mapped channel, so a reaction there finds the ask", async () => {
     rewire(MAP);
-    const longBody = Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1}: the plan needs a yes. `.repeat(20)).join("\n\n");
+    const longBody = Array.from({ length: 12 }, (_, i) => `Paragraph ${String(i + 1)}: the plan needs a yes. `.repeat(20)).join("\n\n");
     const pr = await ask("pr@my-rig", { body: longBody });
     await deliver(pr.qitemId);
     expect(posts.length).toBeGreaterThan(2);
     expect(new Set(posts.map((p) => p["channel"]))).toEqual(new Set(["C0EXAMPLE2"]));
     const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db));
     for (let n = 2; n <= posts.length; n++) {
-      expect(map.partOf(`${n}.1`, "C0EXAMPLE2")).toMatchObject({ threadTs: "1.1", seat: "pr@my-rig", conversationId: pr.qitemId });
-      expect(map.partOf(`${n}.1`, "C0DEFAULT")).toBeNull();
+      expect(map.partOf(`${String(n)}.1`, "C0EXAMPLE2")).toMatchObject({ threadTs: "1.1", seat: "pr@my-rig", conversationId: pr.qitemId });
+      expect(map.partOf(`${String(n)}.1`, "C0DEFAULT")).toBeNull();
     }
     const stamps = repo.transitionLog.listForQitem(pr.qitemId).map((t) => t.transitionNote ?? "").map(parsePostedStamp).filter(Boolean);
     expect(stamps.every((st) => st!.channel === "C0EXAMPLE2")).toBe(true);
@@ -510,7 +510,7 @@ describe("#192 channel map through the real Slack wire", () => {
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...DEFAULT_CONFIG, enabled: true, channel: "C0DEFAULT", secretsEnvFile: secrets,
       channelMap: [{ match: "pr@my-rig", channel: "C0EXAMPLE2", inbound: "lead@my-rig" }] }));
     wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, log: (m) => logs.push(m),
-      transport: slackTransportFromFetch((_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); }) });
+      transport: slackTransportFromFetch((_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
     stops.push(() => wire.stop()); wire.startServices?.();
     expect(logs.some((l) => l.includes("IGNORING unsupported field(s) channelMap[0].inbound"))).toBe(true);
     const pr = await ask("pr@my-rig");

@@ -103,7 +103,7 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
 
   // verify-qa F2: no cap. Every owned tree is named with its path, branch, class and next command, however long the reply.
   it("names every tree the seat owns, with no cap and no count line", async () => {
-    const trees = Array.from({ length: 23 }, (_, i) => tree(`/r/.rig-worktrees/t${i}`, "node=01M8NX6AYH5V8XB1ZQJ356XVAN"));
+    const trees = Array.from({ length: 23 }, (_, i) => tree(`/r/.rig-worktrees/t${String(i)}`, "node=01M8NX6AYH5V8XB1ZQJ356XVAN"));
     const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: [], inventory: inventoryOf(trees), processCwds: noProcesses });
     expect(warnings).toEqual(trees.map((t) =>
       `Worktree ${t.path} (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run`));

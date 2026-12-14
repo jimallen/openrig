@@ -71,7 +71,7 @@ it.each([undefined, "thread_broadcast"])("recovers %s messages on connect, repea
     wsFactory: () => { const ws: WsLike = { send: vi.fn(), close: () => {}, onopen: null, onclose: null, onmessage: null, onerror: null }; sockets.push(ws); return ws; } });
   closes.unshift(() => h.stop());
   for (let wake = 1; wake <= 4; wake++) {
-    f.history.push(event(`${1000 + wake}.000001`, { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) })); f.settledThrough((1001 + wake) * 1000);
+    f.history.push(event(`${String(1000 + wake)}.000001`, { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) })); f.settledThrough((1001 + wake) * 1000);
     await vi.advanceTimersByTimeAsync(wake === 1 ? 0 : 1000);
     sockets.at(-1)!.onopen?.(); await vi.advanceTimersByTimeAsync(0);
     expect(f.repo.list({ limit: 100 })).toHaveLength(wake);
@@ -109,7 +109,7 @@ it("seeds newest accepted landing once, never newest received/live traffic, acro
 
 it.each([undefined, "thread_broadcast"])("persists %s short-page progress across restart despite newer live traffic", async subtype => {
   const f = fixture(); f.page(1); const r = f.recovery();
-  for (let i=1; i<=7; i++) f.history.push(event(`${1000+i}.000001`, { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) }));
+  for (let i=1; i<=7; i++) f.history.push(event(`${String(1000+i)}.000001`, { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) }));
   f.settledThrough(1_010_000); await r.run(); expect(f.repo.list({ limit: 100 })).toHaveLength(4);
   expect(r.status().coverage).toMatchObject({ coveredThrough: "1000.000000", pending: { upper: "1010.000000", nextLatest: "1004.000001" } });
   await f.router.route(event("1050.000001")); r.stop(); f.settledThrough(1_060_000);

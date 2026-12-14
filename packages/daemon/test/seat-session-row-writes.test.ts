@@ -82,8 +82,8 @@ const show = (s: SeatSession) => `${s.status}${s.stoppedOnPurpose ? "/on-purpose
 
 function fakeWorld(statuses: readonly SessionStatus[]): World {
   const seats = new InMemorySeats();
-  const ids = statuses.map((_, i) => `S${i + 1}`);
-  seats.add({ id: DEV, runtime: null, binding: null, sessions: statuses.map((st, i) => ({ ...row(ids[i]!, st), sessionName: i === statuses.length - 1 ? OLD : sessionName(`dev-impl${i}@r1`) })) });
+  const ids = statuses.map((_, i) => `S${String(i + 1)}`);
+  seats.add({ id: DEV, runtime: null, binding: null, sessions: statuses.map((st, i) => ({ ...row(ids[i]!, st), sessionName: i === statuses.length - 1 ? OLD : sessionName(`dev-impl${String(i)}@r1`) })) });
   seats.add({ id: QA, runtime: null, binding: null, sessions: [{ ...row("QA1", "running"), sessionName: sessionName("dev-qa@r1") }] });
   return { writer: seats, ids, qaId: "QA1", rows: () => (seats.seat(DEV)?.sessions ?? []).map(show), close: () => {} };
 }
@@ -95,7 +95,7 @@ function sqliteWorld(statuses: readonly SessionStatus[]): World {
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N-QA', ?, 'dev.qa')").run(RIG);
   const records = new SqliteSessionRecords(db);
   const ids = statuses.map((st, i) => {
-    const s = records.registerSession(nodeId("N-DEV"), i === statuses.length - 1 ? OLD : sessionName(`dev-impl${i}@r1`));
+    const s = records.registerSession(nodeId("N-DEV"), i === statuses.length - 1 ? OLD : sessionName(`dev-impl${String(i)}@r1`));
     // created_at has one-second resolution; the reader orders by it, then id (a ULID, increasing).
     if (st !== "unknown") expect(records.transition(s.id, st === "detached" || st === "exited" || st === "superseded" ? "running" : st).ok).toBe(true);
     if (st === "detached" || st === "exited" || st === "superseded") expect(records.transition(s.id, st).ok).toBe(true);

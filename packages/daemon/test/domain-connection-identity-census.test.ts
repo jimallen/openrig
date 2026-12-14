@@ -218,19 +218,19 @@ function findConnectionIdentityDeclarations(sourceText: string, fileName: string
       const name = propertyNameText(node.name);
       if (name && FORBIDDEN_PREDICATE_NAME.test(name)) {
         const { line } = sf.getLineAndCharacterOfPosition(node.name.getStart(sf));
-        hits.push(`${fileName}:${line + 1}:${name}`);
+        hits.push(`${fileName}:${String(line + 1)}:${name}`);
       }
     } else if (ts.isShorthandPropertyAssignment(node)) {
       const name = node.name.text;
       if (FORBIDDEN_PREDICATE_NAME.test(name)) {
         const { line } = sf.getLineAndCharacterOfPosition(node.name.getStart(sf));
-        hits.push(`${fileName}:${line + 1}:${name}`);
+        hits.push(`${fileName}:${String(line + 1)}:${name}`);
       }
     } else if (ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal)) {
       const name = node.literal.text;
       if (FORBIDDEN_PREDICATE_NAME.test(name)) {
         const { line } = sf.getLineAndCharacterOfPosition(node.literal.getStart(sf));
-        hits.push(`${fileName}:${line + 1}:${name}`);
+        hits.push(`${fileName}:${String(line + 1)}:${name}`);
       }
     }
     ts.forEachChild(node, visit);
@@ -295,7 +295,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
           const exprText = node.expression.getText(sf);
           if (/\b(sharesConnectionWith|isConnectionSharedBy)\b/.test(exprText)) {
             const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-            guardSites.push(`${rel}:${line + 1}`);
+            guardSites.push(`${rel}:${String(line + 1)}`);
           }
         }
         ts.forEachChild(node, visit);

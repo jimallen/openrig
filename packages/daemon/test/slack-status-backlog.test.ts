@@ -39,7 +39,7 @@ describe("slack status: durable inbound dead-letter backlog", () => {
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\nSLACK_APP_TOKEN=xapp-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled, channel: "C-TEST", secretsEnvFile: secrets }, home);
   };
-  const record = (i: number) => JSON.stringify({ ev: { type: "message", text: `stuck ${i}` }, at: "2026-10-08T00:00:00Z", attempts: i + 1 }) + "\n";
+  const record = (i: number) => JSON.stringify({ ev: { type: "message", text: `stuck ${String(i)}` }, at: "2026-10-08T00:00:00Z", attempts: i + 1 }) + "\n";
   const writeRecords = (file: string, entries: number) => {
     mkdirSync(join(home, "state"), { recursive: true });
     for (let i = 0; i < entries; i++) appendFileSync(join(home, "state", file), record(i));

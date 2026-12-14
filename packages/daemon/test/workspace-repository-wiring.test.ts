@@ -133,18 +133,18 @@ describe("every production construction of a workspace-repository reader hands i
   });
   it.each(TAKERS)("%s: %i construction(s) in src, each handing a real repository", (name, constructions, how) => {
     const sites = sitesOf(name, "new");
-    expect(sites.map((s) => `${s.rel}:${s.line}`), `${name} is built ${constructions} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
+    expect(sites.map((s) => `${s.rel}:${String(s.line)}`), `${name} is built ${String(constructions)} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
     for (const site of sites) {
       if ("prop" in how) {
         const options = optionsAt(site, 0);
-        expect(options, `${site.rel}:${site.line} new ${name}(...) takes an options object`).not.toBeNull();
+        expect(options, `${site.rel}:${String(site.line)} new ${name}(...) takes an options object`).not.toBeNull();
         const value = propertyValue(options!, how.prop);
-        expect(value, `${site.rel}:${site.line} new ${name}({ ${how.prop} }) is given the property`).not.toBeNull();
-        expect(namesValue(value!, site.source, /orkspaceRepository|^repository$/i), `${site.rel}:${site.line} ${how.prop} is a real repository, not undefined or null`).toBe(true);
+        expect(value, `${site.rel}:${String(site.line)} new ${name}({ ${how.prop} }) is given the property`).not.toBeNull();
+        expect(namesValue(value!, site.source, /orkspaceRepository|^repository$/i), `${site.rel}:${String(site.line)} ${how.prop} is a real repository, not undefined or null`).toBe(true);
       } else {
         const arg = site.node.arguments?.[how.positional];
-        expect(arg, `${site.rel}:${site.line} new ${name}(...) has argument ${how.positional}`).toBeDefined();
-        expect(namesValue(arg!, site.source, /orkspaceRepository/), `${site.rel}:${site.line} argument ${how.positional} is a real repository`).toBe(true);
+        expect(arg, `${site.rel}:${String(site.line)} new ${name}(...) has argument ${String(how.positional)}`).toBeDefined();
+        expect(namesValue(arg!, site.source, /orkspaceRepository/), `${site.rel}:${String(site.line)} argument ${String(how.positional)} is a real repository`).toBe(true);
       }
     }
   });
@@ -199,11 +199,11 @@ const FREE_READERS: [name: string, calls: number, position: number][] = [
 describe("every production call of a free reader hands a real repository", () => {
   it.each(FREE_READERS)("%s: %i call(s) in src, each handing a real repository as argument %i", (name, calls, position) => {
     const sites = sitesOf(name, "call");
-    expect(sites.map((s) => `${s.rel}:${s.line}`), `${name} is called ${calls} time(s) in src (positive control)`).toHaveLength(calls);
+    expect(sites.map((s) => `${s.rel}:${String(s.line)}`), `${name} is called ${String(calls)} time(s) in src (positive control)`).toHaveLength(calls);
     for (const site of sites) {
       const arg = site.node.arguments?.[position];
-      expect(arg, `${site.rel}:${site.line} ${name}(...) has argument ${position}`).toBeDefined();
-      expect(namesValue(arg!, site.source, /epository/i), `${site.rel}:${site.line} ${name}(...) argument ${position} is a real repository`).toBe(true);
+      expect(arg, `${site.rel}:${String(site.line)} ${name}(...) has argument ${String(position)}`).toBeDefined();
+      expect(namesValue(arg!, site.source, /epository/i), `${site.rel}:${String(site.line)} ${name}(...) argument ${String(position)} is a real repository`).toBe(true);
     }
   });
 
@@ -214,10 +214,10 @@ describe("every production call of a free reader hands a real repository", () =>
     expect(inMemory.map((s) => s.rel)).toEqual(["domain/restore-guidance.ts"]);
     for (const site of sites.filter((s) => !inMemory.includes(s))) {
       const options = optionsAt(site, 4);
-      expect(options, `${site.rel}:${site.line} passes an options object`).not.toBeNull();
+      expect(options, `${site.rel}:${String(site.line)} passes an options object`).not.toBeNull();
       const value = propertyValue(options!, "repository");
-      expect(value, `${site.rel}:${site.line} options name repository`).not.toBeNull();
-      expect(namesValue(value!, site.source, /epository/i), `${site.rel}:${site.line} the repository is a real value`).toBe(true);
+      expect(value, `${site.rel}:${String(site.line)} options name repository`).not.toBeNull();
+      expect(namesValue(value!, site.source, /epository/i), `${site.rel}:${String(site.line)} the repository is a real value`).toBe(true);
     }
   });
 
@@ -232,7 +232,7 @@ describe("every production call of a free reader hands a real repository", () =>
           if (library && library.getText(source) === "this.guidanceLibrary") {
             libraryObjects++;
             const repository = propertyValue(n, "repository");
-            if (!repository || repository.getText(source) !== "this.workspaceRepository") bad.push(`${rel}:${source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1}`);
+            if (!repository || repository.getText(source) !== "this.workspaceRepository") bad.push(`${rel}:${String(source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1)}`);
           }
         }
         ts.forEachChild(n, visit);

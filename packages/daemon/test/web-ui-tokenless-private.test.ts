@@ -21,7 +21,7 @@ it("serves the UI page and permits API reads with no token", async () => {
     try {
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("Expected loopback listener");
-      const url = `http://127.0.0.1:${address.port}`;
+      const url = `http://127.0.0.1:${String(address.port)}`;
       const page = await fetch(`${url}/`);
       const html = await page.text();
       expect(page.status).toBe(200);

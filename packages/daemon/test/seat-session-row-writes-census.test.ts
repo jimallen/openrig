@@ -80,7 +80,7 @@ describe("seat session-row writes go through the seat writer (workspaces-3lrr)",
   const byFile: Map<string, string[]> = new Map();
   for (const file of files) {
     const uses = writeUses(file);
-    if (uses.length > 0) byFile.set(relative(SRC, file), uses.map((u) => `${u.line}:${u.method}`));
+    if (uses.length > 0) byFile.set(relative(SRC, file), uses.map((u) => `${String(u.line)}:${u.method}`));
   }
 
   it("no daemon module but the seat writer, the store and the registry's delegates uses a session-row write", () => {

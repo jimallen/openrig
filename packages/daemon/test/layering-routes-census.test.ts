@@ -43,7 +43,7 @@ describe("no domain or adapter file imports src/routes (workspaces-pocg.16)", ()
   it("the adapters: no import is unreadable to the scan (a computed one could name a route), and no case is allowed", () => {
     const scan = scanAdapterRouteImports();
     expect(ALLOWED_UNRESOLVED_ADAPTER_IMPORTS).toEqual([]);
-    expect(unprovenAdapterImports(scan).map((u) => `${u.file}:${u.line} ${u.form}`)).toEqual([]);
+    expect(unprovenAdapterImports(scan).map((u) => `${u.file}:${String(u.line)} ${u.form}`)).toEqual([]);
   });
 
   it("an adapter's computed import(specifier), require(specifier) and import of a template with a substitution are each refused (the route cannot be ruled out)", () => {

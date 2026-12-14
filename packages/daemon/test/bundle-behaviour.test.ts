@@ -212,7 +212,7 @@ describe("archive-only bundle behaviour", () => {
 it.each([true, false])("reports authored non-interruptive default %s separately from availability", declared => {
   for (const runtime of ["claude-code", "codex", "pi"]) {
     const files = fixture(runtime);
-    files.set("rig.yaml", files.get("rig.yaml")! + `\nnon_interruptive: ${declared}\n`);
+    files.set("rig.yaml", files.get("rig.yaml")! + `\nnon_interruptive: ${String(declared)}\n`);
     const view = inspect(files);
     expect(view.state).toBe("generated");
     if (view.state !== "generated") throw new Error(view.reason);

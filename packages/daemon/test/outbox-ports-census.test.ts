@@ -309,7 +309,7 @@ describe("no route borrows the outbox handler's database to build the lane (the 
   const files = readdirSync(routesDir).filter((n) => n.endsWith(".ts")).map((n) => ({ n, text: readFileSync(join(routesDir, n), "utf8") }));
 
   it("the census reads every route file (population printed), and its pattern finds the leak it hunts (positive control)", () => {
-    expect(files.length, `route files scanned: ${files.length}`).toBeGreaterThan(30);
+    expect(files.length, `route files scanned: ${String(files.length)}`).toBeGreaterThan(30);
     const LEAK = /new MessageStore\(|\boutbox\.db\b|"outboxHandler"[^)]*\)\)?\.db\b/;
     expect(LEAK.test("const store = new MessageStore(outbox.db);")).toBe(true);
     expect(LEAK.test('new MessageStore(c.get("outboxHandler").db)')).toBe(true);
@@ -318,7 +318,7 @@ describe("no route borrows the outbox handler's database to build the lane (the 
 
   it("no route builds a MessageStore or reads `.db` off the outbox handler", () => {
     const LEAK = /new MessageStore\(|\boutbox\.db\b|"outboxHandler"[^)]*\)\)?\.db\b/;
-    expect(files.filter((f) => LEAK.test(f.text)).map((f) => f.n), `route files scanned: ${files.length}`).toEqual([]);
+    expect(files.filter((f) => LEAK.test(f.text)).map((f) => f.n), `route files scanned: ${String(files.length)}`).toEqual([]);
   });
 });
 
@@ -343,14 +343,14 @@ describe("no file outside the adapters and the composition roots builds the mess
   });
 
   it("the population is the whole tree (printed), and the pattern does find constructions in the exempt files (positive control for the zero)", () => {
-    expect(all.length, `files scanned: ${all.length}`).toBeGreaterThan(300);
+    expect(all.length, `files scanned: ${String(all.length)}`).toBeGreaterThan(300);
     const exempt = all.filter((f) => !inScope(f.n) && BUILD.test(code(f.text))).map((f) => f.n);
     expect(exempt.length, `exempt files that construct: ${exempt.join(", ")}`).toBeGreaterThan(0);
   });
 
   it("the routes construct none of them (routes/seat.ts was the last, with four)", () => {
     const hits = all.filter((f) => f.n.startsWith("routes/") && BUILD.test(code(f.text))).map((f) => f.n);
-    expect(hits, `route files scanned: ${all.filter((f) => f.n.startsWith("routes/")).length}`).toEqual([]);
+    expect(hits, `route files scanned: ${String(all.filter((f) => f.n.startsWith("routes/")).length)}`).toEqual([]);
   });
 
   // The ledger factory is composed at startup; domain consumers hold the injected bundle.
@@ -398,7 +398,7 @@ describe("the six consumers verify-sec2 named hold the ports, not the classes (F
     const hits = SIX.map((f) => ({ f, lines: readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8").split("\n")
       .filter((l) => CLASS.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l)) }))
       .filter((x) => x.lines.length > 0);
-    expect(hits, `files scanned: ${SIX.length}`).toEqual([]);
+    expect(hits, `files scanned: ${String(SIX.length)}`).toEqual([]);
   });
 });
 

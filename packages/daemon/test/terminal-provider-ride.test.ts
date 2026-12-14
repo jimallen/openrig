@@ -166,7 +166,7 @@ describe("view-composer partition vectors", () => {
 
   it("paging caps at 9 (3×3) panes per page with deterministic order", () => {
     expect(PANES_PER_PAGE).toBe(9);
-    const members = Array.from({ length: 20 }, (_, i) => member({ seat: `s${i}@r` }));
+    const members = Array.from({ length: 20 }, (_, i) => member({ seat: `s${String(i)}@r` }));
     const v = composeView("big", members, ctxWith([]));
     expect(v.opened).toHaveLength(20);
     expect(v.pages).toHaveLength(3); // 9 + 9 + 2
@@ -338,9 +338,9 @@ describe("grid description of a page (preview grids, plan id) — equal auto-gri
     { n: 7, cols: 3, rows: 3, blanks: 2 }, // the founder repro size
   ])("buildGridRoot N=$n → $cols×$rows with $blanks inert blank(s), panes in order", ({ n, cols, rows, blanks }) => {
     const panes = Array.from({ length: n }, (_, i) => ({
-      seat: `s${i + 1}`,
-      label: `s${i + 1}`,
-      paneCommand: `attach s${i + 1}`,
+      seat: `s${String(i + 1)}`,
+      label: `s${String(i + 1)}`,
+      paneCommand: `attach s${String(i + 1)}`,
       readOnly: false,
     }));
     const grid = buildGridRoot(panes);

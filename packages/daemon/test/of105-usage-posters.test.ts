@@ -9,7 +9,7 @@ const BASE = Date.UTC(2026, 9, 26, 10, 0, 0);
 
 // ── 1. pi runner: one post loop in flight, a rerun flag for what arrived meanwhile ─────────────────────────────
 const entry = (i: number) => ({
-  type: "message", id: `e${i}`, parentId: null, timestamp: new Date(BASE + 1000 + i).toISOString(),
+  type: "message", id: `e${String(i)}`, parentId: null, timestamp: new Date(BASE + 1000 + i).toISOString(),
   message: { role: "assistant", provider: "openrouter", model: "m-1", usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15 }, stopReason: "stop" },
 });
 const entries = (n: number) => Array.from({ length: n }, (_, i) => entry(i));
@@ -89,12 +89,12 @@ describe("OF-105 charges poster: more than 5000 unposted outcomes post in chunks
     // The pump keeps `unposted` to a handful, so the branch cannot be reached through enqueue(); seed the backlog.
     const unposted = Reflect.get(l, "unposted") as Map<string, unknown>;
     for (let i = 0; i < 5001; i += 1) {
-      unposted.set(`s1\u0000e${i}`, { piSessionId: "s1", posts: 0, charge: { entryId: `e${i}`, generationId: `gen-${i}`, status: "unavailable", totalCostUsd: null, upstreamInferenceCostUsd: null,
+      unposted.set(`s1\u0000e${String(i)}`, { piSessionId: "s1", posts: 0, charge: { entryId: `e${String(i)}`, generationId: `gen-${String(i)}`, status: "unavailable", totalCostUsd: null, upstreamInferenceCostUsd: null,
         cacheDiscountUsd: null, isByok: null, providerName: null, model: null, apiType: null, workspaceId: null, generationCreatedAt: null, credentialSource: "env", reason: "x" } });
     }
     await (Reflect.get(l, "flushAlone") as () => Promise<void>).call(l);
     expect(posted.map((p) => p.length)).toEqual([5000, 1]); // unchunked: one post of 5001 (the daemon answers 413)
-    expect(posted.flat()).toEqual(Array.from({ length: 5001 }, (_, i) => `e${i}`));
+    expect(posted.flat()).toEqual(Array.from({ length: 5001 }, (_, i) => `e${String(i)}`));
     expect(unposted.size).toBe(0);
   });
 });

@@ -91,13 +91,13 @@ describe("every place that names the hosts registry file names the instance's (w
   const consumers = files.filter((f) => !f.rel.startsWith("domain/"));
 
   it("population: the census read the source tree and found the known sites", () => {
-    expect(files.length, `src files scanned: ${files.length}`).toBeGreaterThan(500);
+    expect(files.length, `src files scanned: ${String(files.length)}`).toBeGreaterThan(500);
     const literals = files.flatMap((f) => [...withoutComments(f.text).matchAll(/(["'`])[^"'`\n]*hosts?\.ya?ml[^"'`\n]*\1/g)]);
-    expect(literals.length, `hosts.yaml literals: ${literals.length}`).toBeGreaterThanOrEqual(16);
+    expect(literals.length, `hosts.yaml literals: ${String(literals.length)}`).toBeGreaterThanOrEqual(16);
     const calls = files.flatMap((f) => [...withoutComments(f.text).matchAll(/(?<!function )(?<![.\w])(loadHostRegistry|addHostEntry)\(/g)]);
-    expect(calls.length, `registry reader calls: ${calls.length}`).toBeGreaterThanOrEqual(16);
+    expect(calls.length, `registry reader calls: ${String(calls.length)}`).toBeGreaterThanOrEqual(16);
     const bindings = consumers.flatMap((f) => [...withoutComments(f.text).matchAll(/\bhostRegistryPath:\s*(?:\(\)\s*=>\s*)?[^,}\n;]+/g)]);
-    expect(bindings.length, `hostRegistryPath bindings outside the domain: ${bindings.length}`).toBeGreaterThanOrEqual(3);
+    expect(bindings.length, `hostRegistryPath bindings outside the domain: ${String(bindings.length)}`).toBeGreaterThanOrEqual(3);
   });
 
   it("every literal that holds hosts.yaml is exactly that name", () => {

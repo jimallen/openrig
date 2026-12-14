@@ -21,7 +21,7 @@ describe("the files context performs no file-system I/O itself", () => {
     const hits = files.flatMap((file) =>
       scanImports(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8")).edges
         .filter((edge) => FILE_IO(edge.specifier))
-        .map((edge) => `${file}:${edge.line} ${edge.specifier}`));
+        .map((edge) => `${file}:${String(edge.line)} ${edge.specifier}`));
     expect(hits).toEqual([]);
   });
 
@@ -35,7 +35,7 @@ describe("the files context performs no file-system I/O itself", () => {
   it("no file under src/domain/files names an fs error code or NodeJS.ErrnoException", () => {
     const hits = files.flatMap((file) =>
       readFileSync(path.join(DAEMON_ROOT, file), "utf8").split("\n").flatMap((line, i) =>
-        !/^\s*(\/\/|\*|\/\*)/.test(line) && ERRNO.test(line) ? [`${file}:${i + 1}`] : []));
+        !/^\s*(\/\/|\*|\/\*)/.test(line) && ERRNO.test(line) ? [`${file}:${String(i + 1)}`] : []));
     expect(hits).toEqual([]);
   });
 });

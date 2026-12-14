@@ -272,7 +272,7 @@ describe("deriveCurrentWork — ambiguity is counted on RESOLVED nodes", () => {
       await repo.create({
         sourceSession: "planner@rig",
         destinationSession: SEAT,
-        body: `filler ${i}`,
+        body: `filler ${String(i)}`,
         tags: ["kind:note"],
       });
     }

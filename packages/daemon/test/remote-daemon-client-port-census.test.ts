@@ -31,7 +31,7 @@ function hostsContextFiles(): string[] {
 /** Each line of a scanned file that names HTTP, as "file:line". Comment lines are skipped: a comment may say what the port replaced. */
 export function httpInDomain(files: Record<string, string>): string[] {
   return Object.entries(files).flatMap(([file, text]) => text.split("\n").flatMap((line, i) =>
-    /^\s*(\/\/|\*|\/\*)/.test(line) ? [] : HTTP_IN_DOMAIN.some((re) => re.test(line)) ? [`${file}:${i + 1}`] : []));
+    /^\s*(\/\/|\*|\/\*)/.test(line) ? [] : HTTP_IN_DOMAIN.some((re) => re.test(line)) ? [`${file}:${String(i + 1)}`] : []));
 }
 
 const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b:7433" };

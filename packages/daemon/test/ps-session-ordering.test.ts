@@ -60,7 +60,7 @@ describe("ps session ordering", () => {
         runningCount: status === "running" ? 1 : 0,
         status: status === "running" ? "running" : "stopped",
         lifecycleState: status === "running" ? "running" : "stopped",
-        uptime: status === "running" ? `${(5_000 - delta) / 1_000}s` : null,
+        uptime: status === "running" ? `${String((5_000 - delta) / 1_000)}s` : null,
       });
     });
   });

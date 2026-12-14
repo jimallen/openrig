@@ -35,8 +35,8 @@ describe("every waitGone caller takes a load-scaled bound", () => {
   const calls = files.flatMap((f) => waitGoneCalls(f).map((c) => ({ file: f.slice(TEST_DIR.length), ...c })));
 
   it("the reader finds a literal bound and a scaled one (positive and negative control), and the census population is printed", () => {
-    expect(files.length, `test sources scanned: ${files.length}`).toBeGreaterThan(300);
-    expect(calls.length, `waitGone calls found: ${calls.length}`).toBeGreaterThanOrEqual(20);
+    expect(files.length, `test sources scanned: ${String(files.length)}`).toBeGreaterThan(300);
+    expect(calls.length, `waitGone calls found: ${String(calls.length)}`).toBeGreaterThanOrEqual(20);
     const probe = (text: string) => [...text.matchAll(/waitGone\(([^,()]+(?:\.[A-Za-z]+)?),\s*(waitBound\([\d_]+\)\.ms|[\w.]+)\)/g)].map((m) => m[2]);
     expect(probe("await waitGone(pid, 30_000);")).toEqual(["30_000"]);
     expect(probe("await waitGone(pid, waitBound(30_000).ms);")).toEqual(["waitBound(30_000).ms"]);
@@ -44,7 +44,7 @@ describe("every waitGone caller takes a load-scaled bound", () => {
 
   it("no caller passes a bare number: each bound is made by waitBound(...).ms", () => {
     const unscaled = calls.filter((c) => !/^waitBound\([\d_]+\)\.ms$/.test(c.bound));
-    expect(unscaled.map((c) => `${c.file}: ${c.line}`), `calls scanned: ${calls.length}`).toEqual([]);
+    expect(unscaled.map((c) => `${c.file}: ${c.line}`), `calls scanned: ${String(calls.length)}`).toEqual([]);
   });
 });
 

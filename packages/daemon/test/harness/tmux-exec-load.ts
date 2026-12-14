@@ -49,7 +49,7 @@ try {
   // N stub seats in one pod, staged with the repository's own helper (own cwd per seat, inside the scaffold).
   const src = join(scaffold.root, "topo-src");
   cpSync(join(HERE, "..", "fixtures", "scenarios"), src, { recursive: true });
-  const members = Array.from({ length: seats }, (_, i) => ({ id: `w${i}`, agent_ref: "local:agents/worker", profile: "default", runtime: "stub", cwd: "." }));
+  const members = Array.from({ length: seats }, (_, i) => ({ id: `w${String(i)}`, agent_ref: "local:agents/worker", profile: "default", runtime: "stub", cwd: "." }));
   writeFileSync(join(src, "load.yaml"), stringifyYaml({ version: "0.2", name: "load", culture_file: "culture.md", pods: [{ id: "dev", label: "Dev", members, edges: [] }] }));
   const staged = stageTopologyRoot(join(src, "load.yaml"), join(scaffold.root, "topology"));
   const up = await runRig(["up", staged.topologyPath, "--json", "--yes"], daemon.readEnv, rigBin, 600_000);
@@ -57,7 +57,7 @@ try {
   const summary = (await (await fetch(`${daemon.baseUrl}/api/rigs/summary`)).json()) as { id: string; name: string }[];
   const rigId = summary.find((r) => r.name === "load")?.id;
   if (!rigId) throw new Error(`rig "load" not found after up: ${JSON.stringify(summary)}`);
-  const sessions = Array.from({ length: seats }, (_, i) => `dev-w${i}@load`);
+  const sessions = Array.from({ length: seats }, (_, i) => `dev-w${String(i)}@load`);
   await sleep(settleS * 1000);
   for (const s of sessions.slice(seats - zombies)) tmux("kill-session", "-t", `=${s}`); // rows stay as they are
   await sleep(5_000);

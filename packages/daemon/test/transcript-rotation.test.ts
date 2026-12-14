@@ -405,7 +405,7 @@ describe("startTranscriptRotation — bounded polling", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const adapter = makeFakeAdapter("first");
     const outputPath = path.join(tmpDir, "s.log");
-    const tmpPath = `${outputPath}.tmp.${process.pid}`;
+    const tmpPath = `${outputPath}.tmp.${String(process.pid)}`;
     fs.writeFileSync(outputPath, "--- SESSION BOUNDARY: test\n");
     startTranscriptRotation(nodeTranscriptFiles(), adapter, "s@rig", outputPath, { lines: 1000, pollIntervalMs: 100 });
     await new Promise((resolve) => setImmediate(resolve));

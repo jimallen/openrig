@@ -445,7 +445,7 @@ describe("Up API route", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = JSON.parse(JSON.stringify(snap.data)) as { nodes: { id: string }[]; nodeStartupContext: Record<string, unknown> };
     const node = data.nodes[0]!;
-    const missingPath = `/tmp/openrig-slice7-up-missing-${Date.now()}.md`;
+    const missingPath = `/tmp/openrig-slice7-up-missing-${String(Date.now())}.md`;
     data.nodeStartupContext[node.id] = {
       projectionEntries: [],
       resolvedStartupFiles: [{
@@ -1660,7 +1660,7 @@ edges:
       });
 
       const bodyForDebug = await res.clone().json();
-      expect(res.status, `expected 400 for import_rig cycle_error, got ${res.status} with body ${JSON.stringify(bodyForDebug)}`).toBe(400);
+      expect(res.status, `expected 400 for import_rig cycle_error, got ${String(res.status)} with body ${JSON.stringify(bodyForDebug)}`).toBe(400);
       const body = await res.json() as { code?: string; stages?: { stage: string; status: string; detail?: { code?: string } }[] };
 
       // The load-bearing fix: code surfaces at TOP LEVEL where CLI looks.

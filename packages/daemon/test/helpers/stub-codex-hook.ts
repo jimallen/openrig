@@ -33,7 +33,7 @@ export interface CodexHookRun { blocked: boolean; reason: string | null; crashed
 
 /** One prompt, as Codex takes it. `agentDiesInHook`: the agent is killed after the hook and before its rollout write (s0 M5). */
 export function submitToCodex(seat: StubCodexSeat, prompt: string, opts: { relay?: string; nodeArgs?: string[]; env?: Record<string, string>; agentDiesInHook?: boolean } = {}): CodexHookRun {
-  const input = JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt, transcript_path: seat.rollout, session_id: "t-1", turn_id: `turn-${seat.submissions++}` });
+  const input = JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt, transcript_path: seat.rollout, session_id: "t-1", turn_id: `turn-${String(seat.submissions++)}` });
   const run = spawnSync(process.execPath, [...(opts.nodeArgs ?? []), opts.relay ?? RELAY], { input, env: codexHookEnv(seat, opts.env), encoding: "utf8", timeout: 15_000 });
   const crashed = run.signal !== null || run.status !== 0;
   let reason: string | null = null;

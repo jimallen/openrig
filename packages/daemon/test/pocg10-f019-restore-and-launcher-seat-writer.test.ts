@@ -112,7 +112,7 @@ function scanBannedSessionRecordCalls(fileName: string, source: string, banned: 
       const receiver = node.expression.expression.getText(sf);
       if (banned.has(method) && receiver.endsWith("sessionRecords")) {
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-        hits.push(`${fileName}:${line} ${receiver}.${method}`);
+        hits.push(`${fileName}:${String(line)} ${receiver}.${method}`);
       }
     }
     ts.forEachChild(node, visit);

@@ -255,20 +255,20 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
   it("shares two native observations across wrapped Codex seats and rejects later stale or missing proof", async () => {
     const db = createFullTestDb();
     for (const n of [1, 2]) {
-      seedSeat(db, { nodeId: `c${n}`, sessionName: `c${n}@rig`, pane: `%${n}`, runtime: "codex" });
-      db.prepare("UPDATE sessions SET resume_token = ? WHERE node_id = ?").run(`thread-${n}`, `c${n}`);
+      seedSeat(db, { nodeId: `c${String(n)}`, sessionName: `c${String(n)}@rig`, pane: `%${String(n)}`, runtime: "codex" });
+      db.prepare("UPDATE sessions SET resume_token = ? WHERE node_id = ?").run(`thread-${String(n)}`, `c${String(n)}`);
     }
     const tmux = makeTmux({ sessions: ["c1@rig", "c2@rig"], panePid: { "%1": 10, "%2": 20 }, paneCommand: { "%1": "bash", "%2": "node" } });
     const rows = [1, 2].flatMap(n => [
       { pid: n * 10, ppid: 1, pgid: n * 10, tpgid: n * 10 + 1, executableName: "bash", command: "bash", startedAt: "Sat Jan  1 12:00:00 2000" },
-      { pid: n * 10 + 1, ppid: n * 10, pgid: n * 10 + 1, tpgid: n * 10 + 1, executableName: "codex", command: `codex resume thread-${n}`, startedAt: "Sat Jan  1 12:00:00 2000" },
+      { pid: n * 10 + 1, ppid: n * 10, pgid: n * 10 + 1, tpgid: n * 10 + 1, executableName: "codex", command: `codex resume thread-${String(n)}`, startedAt: "Sat Jan  1 12:00:00 2000" },
     ]);
     const listProcesses = vi.fn(() => Promise.resolve(rows));
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses, now: NOW });
     const store = new SeededSeatIdentityStore(db);
     await rec.reconcileAll();
     expect(listProcesses).toHaveBeenCalledTimes(2);
-    for (const n of [1, 2]) expect(store.identityForNode(mintNodeId(`c${n}`))).toMatchObject({ verdict: "verified", evidence: { observedPid: n * 10 + 1 } });
+    for (const n of [1, 2]) expect(store.identityForNode(mintNodeId(`c${String(n)}`))).toMatchObject({ verdict: "verified", evidence: { observedPid: n * 10 + 1 } });
 
     // A reused native PID during the next sweep cannot retain the old green.
     listProcesses.mockResolvedValueOnce(rows).mockResolvedValueOnce(rows.map(r => r.pid === 11 ? { ...r, startedAt: "Sat Jan  1 12:00:01 2000" } : r));
@@ -281,7 +281,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     expect(store.identityForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
     listProcesses.mockResolvedValue([]);
     await rec.reconcileAll();
-    for (const n of [1, 2]) expect(store.identityForNode(mintNodeId(`c${n}`))?.verdict).toBe("mismatch");
+    for (const n of [1, 2]) expect(store.identityForNode(mintNodeId(`c${String(n)}`))?.verdict).toBe("mismatch");
     db.close();
   });
 

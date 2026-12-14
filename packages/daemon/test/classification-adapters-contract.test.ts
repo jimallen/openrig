@@ -163,7 +163,7 @@ describe("classification adapters (real SQLite)", () => {
     it("eligible: stream order, excluding classified, archived, fresh in-flight and not-yet-due errors; paged within one pass; an unknown cursor is reported", () => {
       for (const [id, at] of [["i1", "2026-11-23T08:00:00.000Z"], ["i2", "2026-11-23T08:01:00.000Z"], ["i3", "2026-11-23T08:02:00.000Z"], ["i4", "2026-11-23T08:03:00.000Z"], ["i5", "2026-11-23T08:04:00.000Z"], ["i6", "2026-11-23T08:05:00.000Z"]] as const) seedItem(id, at);
       const q = { classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: mintEvidenceEpoch("0"), nowIso: parseInstant("2026-11-23T12:00:00.000Z"), inFlightCutoffIso: parseInstant("2026-11-23T11:45:00.000Z"), limit: 10 };
-      const attemptFor = (item: string, n: number) => attempts.begin({ ...ID, streamItemId: item }, () => ({ kind: "insert", attempt: { attemptId: `A${n}`, ...ID, streamItemId: item, executionId: `E${n}`, leaseId: "L1", classifierSession: "c@rig", at: parseInstant(n === 4 ? "2026-11-23T11:00:00.000Z" : "2026-11-23T11:55:00.000Z") } }));
+      const attemptFor = (item: string, n: number) => attempts.begin({ ...ID, streamItemId: item }, () => ({ kind: "insert", attempt: { attemptId: `A${String(n)}`, ...ID, streamItemId: item, executionId: `E${String(n)}`, leaseId: "L1", classifierSession: "c@rig", at: parseInstant(n === 4 ? "2026-11-23T11:00:00.000Z" : "2026-11-23T11:55:00.000Z") } }));
       attemptFor("i2", 2);                                   // in flight, fresh: not eligible
       attemptFor("i3", 3);                                   // error, not due: not eligible
       attempts.finish("A3", () => ({ kind: "set", status: "error", reason: "r", retryAfter: "2026-11-23T13:00:00.000Z", at: AT }));
@@ -247,7 +247,7 @@ describe("classification adapters (real SQLite)", () => {
 
     it("list filters by session, destination, area, scope and needs-human (true / false / unknown), newest projected first, and limits", () => {
       for (const id of ["i1", "i2", "i3", "i4"]) seedItem(id);
-      const put = (n: number, over: Partial<ProjectClassification>) => classifications.record({ streamItemId: `i${n}` }, () => ({ kind: "insert", classification: classification({ projectId: `p${n}`, streamItemId: `i${n}`, tsProjected: `2026-11-23T10:0${n}:00.000Z`, ...over }), settleAttempt: null, event: projectEvent(`p${n}`, `i${n}`) }));
+      const put = (n: number, over: Partial<ProjectClassification>) => classifications.record({ streamItemId: `i${String(n)}` }, () => ({ kind: "insert", classification: classification({ projectId: `p${String(n)}`, streamItemId: `i${String(n)}`, tsProjected: `2026-11-23T10:0${String(n)}:00.000Z`, ...over }), settleAttempt: null, event: projectEvent(`p${String(n)}`, `i${String(n)}`) }));
       put(1, { needsHuman: true, area: "x", classifierSession: "a@rig", classificationDestination: "d1" });
       put(2, { needsHuman: false, area: "y", classifierSession: "b@rig", classificationDestination: "d2", scopeRef: "s9" });
       put(3, { needsHuman: null, area: "x", classifierSession: "a@rig", classificationDestination: "d2" });
@@ -271,7 +271,7 @@ describe("classification adapters (real SQLite)", () => {
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?,?,?)").run(nodeId, rigId, `pod.${nodeId}`);
       db.prepare("INSERT INTO bindings (id, node_id, tmux_session) VALUES (?,?,?)").run(`b-${nodeId}`, nodeId, session);
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?,?,?,?)").run(`s-${nodeId}`, nodeId, session, sessionStatus);
-      generations.forEach((g, i) => db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind) VALUES (?,?,?,?,'agent')").run(`o-${nodeId}-${i}`, nodeId, i + 1, g));
+      generations.forEach((g, i) => db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind) VALUES (?,?,?,?,'agent')").run(`o-${nodeId}-${String(i)}`, nodeId, i + 1, g));
     };
 
     it("candidatesFor answers the running session's occupant with the NEWEST generation, and nothing for a stopped or unknown session", () => {

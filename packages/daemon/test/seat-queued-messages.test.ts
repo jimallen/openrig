@@ -312,7 +312,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
   it("never returns more than 1000 rows, whatever --limit asks for, and still counts them all", async () => {
     const f = fixture();
     f.db.transaction(() => {
-      for (let i = 0; i < 1001; i++) f.store.accept({ messageClass: "content", id: messageId(`bulk-${i}`), seat: "bulk@test", sender: "lead@test", body: `m${i}` }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "bulk@test"));
+      for (let i = 0; i < 1001; i++) f.store.accept({ messageClass: "content", id: messageId(`bulk-${String(i)}`), seat: "bulk@test", sender: "lead@test", body: `m${String(i)}` }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "bulk@test"));
     })();
     const res = await f.get("/api/seat/queued/bulk%40test?limit=5000");
     expect((res.body["items"] as unknown[]).length).toBe(1000);

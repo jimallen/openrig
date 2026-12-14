@@ -22,7 +22,7 @@ function rig(label = "── s@r · pi · m ──") {
 }
 // The two bottom rows for 80 columns, 24 rows, and `input` on the input line with the cursor `col` columns into it.
 const paint = (rows: number, columns: number, label: string, input: string, col: number) =>
-  `${ESC}[?7l${ESC}[${rows - 1};1H${ESC}[2K${ESC}[2m${ruleText(label, columns)}${ESC}[0m${ESC}[${rows};1H${ESC}[2K❯ ${input}${ESC}[${rows};${3 + col}H${ESC}[?7h`;
+  `${ESC}[?7l${ESC}[${String(rows - 1)};1H${ESC}[2K${ESC}[2m${ruleText(label, columns)}${ESC}[0m${ESC}[${String(rows)};1H${ESC}[2K❯ ${input}${ESC}[${String(rows)};${String(3 + col)}H${ESC}[?7h`;
 
 describe("what the input line shows", () => {
   it("a line that fits is shown whole, the cursor where the editor has it", () => {

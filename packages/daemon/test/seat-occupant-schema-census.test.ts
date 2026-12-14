@@ -12,6 +12,6 @@ it("has one tenure conversation schema probe, owned by session records", () => {
     const matches = readFileSync(path, "utf8").match(/table_info\s*\(\s*occupant_tenures\s*\)/gi) ?? [];
     return matches.map(() => path.slice(root.length + 1));
   });
-  console.log(`occupant tenure schema probes: ${sites.length}`);
+  console.log(`occupant tenure schema probes: ${String(sites.length)}`);
   expect(sites).toEqual(["adapters/sqlite-session-records.ts"]);
 });

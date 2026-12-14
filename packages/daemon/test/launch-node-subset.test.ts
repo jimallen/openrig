@@ -127,8 +127,8 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   function seedSnapshot(rigId: string, nodeIds: string[], nodeStartupContext: Record<string, unknown> = {}) {
     const sessions = nodeIds.map((nid, i) => ({
       nodeId: nid,
-      id: `sess-${i}`,
-      sessionName: `seat-${i}@test-rig`,
+      id: `sess-${String(i)}`,
+      sessionName: `seat-${String(i)}@test-rig`,
       status: "running",
       resumeType: "none",
       resumeToken: null,

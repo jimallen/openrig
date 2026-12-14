@@ -43,8 +43,8 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
 
   async function seat(relay = RELAY, start: "idle" | "error" | "error-dialog" = "idle"): Promise<{ name: string; rollout: string; prompts: () => string[] }> {
     serial += 1;
-    const name = `hop${serial}@rig`;
-    const rollout = join(home, `rollout-${serial}.jsonl`);
+    const name = `hop${String(serial)}@rig`;
+    const rollout = join(home, `rollout-${String(serial)}.jsonl`);
     await core.client.call("terminal.run", {
       argv: [process.execPath, TUI], name: hcTerminalName(name), labels: { [SEAT_LABEL]: name }, cwd: home, no_parent: true, no_notify: true, outlive_parent: true,
       env: { STUB_RELAY: relay, STUB_ROLLOUT: rollout, STUB_START: start, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: name, OPENRIG_NODE_ID: "n", OPENRIG_RUNTIME: "codex" },
@@ -56,7 +56,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
   }
   const screen = async (name: string) => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(name), lines: 200 })).text;
   const attempt = (name: string, id: string, body: string) => hop.attempt({ ids: [messageId(id)], seat: name, body, messageClass: "content", lane: 2 } satisfies SeatMessage);
-  const count = (read: () => string[], n: number) => waitUntil(() => Promise.resolve(read().length), (c) => c === n, `${n} rollout records`);
+  const count = (read: () => string[], n: number) => waitUntil(() => Promise.resolve(read().length), (c) => c === n, `${String(n)} rollout records`);
 
   // workspaces-iejh (b0jr review N2): hc 0.1.22 ends a turn as done, blocked or error, and the hop counts error as at rest (b0jr).
   it("iejh E1: a seat whose turn ended in an error takes the message through a real core: one prompt", async () => {

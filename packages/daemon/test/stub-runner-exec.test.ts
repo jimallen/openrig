@@ -112,7 +112,7 @@ describe("executeStubScript (R1 dispatch over the StubRunnerIO seam)", () => {
     // Emitted in ascending order, deterministically.
     expect(io.lines.indexOf(chunks[0]!)).toBeLessThan(io.lines.indexOf(chunks[chunks.length - 1]!));
     expect(chunks[0]).toContain("1/");
-    expect(chunks[chunks.length - 1]).toContain(`${chunks.length}/${chunks.length}`);
+    expect(chunks[chunks.length - 1]).toContain(`${String(chunks.length)}/${String(chunks.length)}`);
   });
 
   it("simulates mid_turn_death: the turn dies mid-flight — hooks CEASE (no Stop) and later steps do NOT run", () => {

@@ -124,7 +124,7 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
     for (const bad of [0, -1, 1.5]) {
       try {
         repo.register(validInput({ intervalSeconds: bad }));
-        throw new Error(`should have thrown for ${bad}`);
+        throw new Error(`should have thrown for ${String(bad)}`);
       } catch (err) {
         expect(err).toBeInstanceOf(WatchdogJobsError);
         expect((err as WatchdogJobsError).code).toBe("interval_invalid");

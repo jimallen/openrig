@@ -18,7 +18,7 @@ function sourceFiles(dir: string): string[] {
 
 describe("pane evidence is read with soft wraps joined (workspaces-o9o.3)", () => {
   it("asks for joined lines and keeps the last 12", async () => {
-    const lines = Array.from({ length: 20 }, (_, i) => `line ${i}`);
+    const lines = Array.from({ length: 20 }, (_, i) => `line ${String(i)}`);
     const capturePaneContent = vi.fn(() => Promise.resolve(lines.join("\n")));
     expect(await joinedPaneEvidence({ capturePaneContent }, "s@r")).toBe(lines.slice(-12).join("\n"));
     expect(capturePaneContent).toHaveBeenCalledWith("s@r", 40, { joinWrappedLines: true });
@@ -34,7 +34,7 @@ describe("pane evidence is read with soft wraps joined (workspaces-o9o.3)", () =
     const files = sourceFiles(SRC);
     expect(files.length).toBeGreaterThan(100);
     const tails = files.flatMap((f) => fs.readFileSync(f, "utf8").split("\n")
-      .map((line, i) => ({ at: `${path.relative(SRC, f)}:${i + 1}`, line }))
+      .map((line, i) => ({ at: `${path.relative(SRC, f)}:${String(i + 1)}`, line }))
       .filter(({ line }) => line.includes('.slice(-12)')));
     expect(tails).toEqual([]);
     const calls = files.flatMap((f) => (fs.readFileSync(f, "utf8").match(/\bjoinedPaneEvidence\(/g) ?? []).map(() => path.relative(SRC, f)));

@@ -69,9 +69,9 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
           calls++;
           // Miss 4 times (only client-side row visible while daemon hasn't called accept()), then match on attempt 5.
           if (calls <= 4) {
-            return `p900\nu501\nf4\nn127.0.0.1:${lastClientPort}->${peer.address}:${peer.port}\n`;
+            return `p900\nu501\nf4\nn127.0.0.1:${String(lastClientPort)}->${peer.address}:${String(peer.port)}\n`;
           }
-          return `p194\nu501\nf22\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`;
+          return `p194\nu501\nf22\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastClientPort)}\n`;
         },
       });
       const ownership = {
@@ -82,7 +82,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
         lastInspection: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => inner.lastInspection?.(conn),
       };
       const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false, undefined, 2_000);
-      const res = await guarded(`http://127.0.0.1:${listener.port}/api/transport/send`, {
+      const res = await guarded(`http://127.0.0.1:${String(listener.port)}/api/transport/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -123,7 +123,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
         lastInspection: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => inner.lastInspection?.(conn),
       };
       const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false, undefined, 2_000);
-      const res = await guarded(`http://127.0.0.1:${listener.port}/api/transport/send`, {
+      const res = await guarded(`http://127.0.0.1:${String(listener.port)}/api/transport/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -165,7 +165,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
               error: Object.assign(new Error("lsof timed out"), { code: "ETIMEDOUT" }),
             });
           }
-          return `p194\nu501\nf22\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`;
+          return `p194\nu501\nf22\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastClientPort)}\n`;
         },
       });
       const ownership = {
@@ -176,7 +176,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
         lastInspection: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => inner.lastInspection?.(conn),
       };
       const guarded = verifiedHomeFetch(fetch, ownership, undefined, 2_000);
-      const res = await guarded(`http://localhost.:${listener.port}/api/transport/send`, {
+      const res = await guarded(`http://localhost.:${String(listener.port)}/api/transport/send`, {
         method: "POST",
         headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
         body: "{}",
@@ -229,7 +229,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
       const guarded = verifiedHomeFetch(fetch, ownership, undefined, budgetMs);
       let caught: unknown;
       try {
-        await guarded(`http://localhost.:${listener.port}/api/transport/send`, {
+        await guarded(`http://localhost.:${String(listener.port)}/api/transport/send`, {
           method: "POST",
           headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
           body: "{}",
@@ -246,7 +246,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
       expect(caught.budgetMs).toBe(budgetMs);
       expect(typeof caught.elapsedMs).toBe("number");
       expect(caught.elapsedMs!).toBeGreaterThanOrEqual(budgetMs - 20);
-      expect(caught.message).toMatch(new RegExp(`tried ${calls} attempts over \\d+ms \\(budget ${budgetMs}ms\\)`));
+      expect(caught.message).toMatch(new RegExp(`tried ${String(calls)} attempts over \\d+ms \\(budget ${String(budgetMs)}ms\\)`));
       expect(listener.received).toEqual([]);
     } finally {
       await listener.close();
@@ -266,7 +266,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
         readTable: () => "",
         inspectDarwin: (peer) => {
           uidMismatchCalls++;
-          return `p200\nu9999\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`;
+          return `p200\nu9999\nf20\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastClientPort)}\n`;
         },
       });
       const foreignOwnership = {
@@ -279,7 +279,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
       let foreignErr: unknown;
       try {
         await verifiedLocalFetch(fetch, foreignOwnership, { isLocal: () => true }, false, undefined, 2_000)(
-          `http://127.0.0.1:${listener.port}/api/transport/send`,
+          `http://127.0.0.1:${String(listener.port)}/api/transport/send`,
           { method: "POST", headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED }, body: "{}" },
         );
       } catch (err) {
@@ -302,7 +302,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
         inspectDarwin: (peer) => {
           delayedMismatchCalls++;
           if (delayedMismatchCalls === 1) return "";
-          return `p200\nu9999\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`;
+          return `p200\nu9999\nf20\nn${peer.address}:${String(peer.port)}->127.0.0.1:${String(lastClientPort)}\n`;
         },
       });
       const delayedForeignOwnership = {
@@ -314,7 +314,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
       };
       await expect(
         verifiedLocalFetch(fetch, delayedForeignOwnership, { isLocal: () => true }, false, undefined, 2_000)(
-          `http://127.0.0.1:${listener.port}/api/transport/send`,
+          `http://127.0.0.1:${String(listener.port)}/api/transport/send`,
           { method: "POST", headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED }, body: "{}" },
         ),
       ).rejects.toMatchObject({

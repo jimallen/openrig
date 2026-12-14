@@ -48,7 +48,7 @@ describe.skipIf(!findHc())("hc transcript boundary replay", () => {
       startTranscriptRotation(nodeTranscriptFiles(), adapter, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 });
       const captured = waitBound(5_000);
       while (client.reads < 4) {
-        if (captured.expired()) throw waitTimedOut(`timed out waiting for 4 transcript reads (${client.reads} so far)`, captured);
+        if (captured.expired()) throw waitTimedOut(`timed out waiting for 4 transcript reads (${String(client.reads)} so far)`, captured);
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       stopTranscriptRotation(sessionName);

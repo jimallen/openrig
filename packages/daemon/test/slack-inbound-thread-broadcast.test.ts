@@ -34,7 +34,7 @@ function harness(mapped: Record<string, string>) {
     resolveByConversation: () => null,
   });
   const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
-    queue: { createQitem: (input: Landed) => { rows.push(input); return Promise.resolve(mintQitemId(`qitem-${rows.length}`)); } },
+    queue: { createQitem: (input: Landed) => { rows.push(input); return Promise.resolve(mintQitemId(`qitem-${String(rows.length)}`)); } },
     seen: new SeenStore("/s.jsonl", fs, clock),
     deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
     destination: "operator-agent@kernel",

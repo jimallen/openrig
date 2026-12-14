@@ -184,7 +184,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
       db.prepare(
         `INSERT INTO workflow_step_trails (trail_id, instance_id, step_id, step_role, closed_at, closure_reason, actor_session, prior_qitem_id, next_qitem_id)
          VALUES (?, ?, ?, ?, ?, 'handoff', 'actor@r', ?, ?)`
-      ).run(`trail-${idx}`, instanceId, stepId, role, `2026-05-04T0${idx}:00:00.000Z`, qid, qitemIds[idx + 1] ?? null);
+      ).run(`trail-${String(idx)}`, instanceId, stepId, role, `2026-05-04T0${String(idx)}:00:00.000Z`, qid, qitemIds[idx + 1] ?? null);
     });
   }
 

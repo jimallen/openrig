@@ -60,8 +60,8 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
   it("invalid stored times yield null with the raw text (impossible date, offset, wrong fraction, no Z, SQLite fraction)", () => {
     const bad = ["2031-02-30T00:00:00.000Z", "2031-03-04T00:00:00+02:00", "2031-03-04T00:00:00.0Z", "2031-03-04T00:00:00.000", "2031-02-30 00:00:00", "2031-03-04 00:00:00.000"];
     bad.forEach((text, i) => {
-      insert(`ob${i}`, { delivered_at: text });
-      const entry = new OutboxHandler(db).getById(`ob${i}`)!;
+      insert(`ob${String(i)}`, { delivered_at: text });
+      const entry = new OutboxHandler(db).getById(`ob${String(i)}`)!;
       expect(entry.deliveredAt, text).toBeNull();
       expect(entry.deliveredAtText, text).toBe(text);
     });

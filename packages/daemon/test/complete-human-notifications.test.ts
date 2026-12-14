@@ -105,7 +105,7 @@ describe("complete human notifications", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => Promise.resolve().then(() => {
       if (!url.endsWith("chat.postMessage")) return reply({ ok: true, messages: posted });
       const content = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text: string; thread_ts?: string }; calls++;
-      const msg = { ...content, ts: `${100 + calls}.1` };
+      const msg = { ...content, ts: `${String(100 + calls)}.1` };
       if (calls !== 2 || landed) posted.push(msg);
       if (calls === 2) throw new Error("synthetic timeout");
       return reply({ ok: true, ts: msg.ts });
@@ -144,7 +144,7 @@ describe("complete human notifications", () => {
     const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
     const posts: Record<string, unknown>[] = [];
-    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); }) });
+    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
     stops.push(() => wire.stop()); wire.startServices?.();
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
     expect(wire.dispatcher.dispatch("post_message", request.destinationSession, alert)).toMatchObject({ ok: true });
@@ -168,7 +168,7 @@ describe("complete human notifications", () => {
     let posts = 0;
     const onPosted = vi.fn().mockImplementationOnce(() => { throw new Error("synthetic receipt failure"); });
     const opts = { botToken: "synthetic", channel: "C", sourceLabel: "fixture", delivered: new SeenStore(join(home, "d"), nodeStateFs), attempted: new SeenStore(join(home, "a"), nodeStateFs), outboundSeen: new SeenStore(join(home, "s"), nodeStateFs), onPosted,
-      transport: slackTransportFromFetch(() => Promise.resolve().then(() => reply({ ok: true, ts: `${++posts}.1` }))) };
+      transport: slackTransportFromFetch(() => Promise.resolve().then(() => reply({ ok: true, ts: `${String(++posts)}.1` }))) };
     const decision: OutboundDecision = { kind: "outbound_decision", decisionId: "receipt-repair", op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: "q", humanDetail: "Related context." } };
     expect(await subsystemSlackDeliver(opts)(decision)).toMatchObject({ ok: false, class: "receipt-failed" });
     expect(posts).toBe(2); expect(opts.outboundSeen.load().has("q")).toBe(false);
@@ -183,11 +183,11 @@ describe("complete human notifications", () => {
     const create = (value: unknown) => app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": request.sourceSession }, body: JSON.stringify(value) });
     expect((await create({ ...request, humanIntent: "arbitrary" })).status).toBe(400);
     for (let i = 0; i < 2; i++) {
-      const response = await create({ ...request, humanIntent: "update", humanDetail: `Supplement ${i}` });
+      const response = await create({ ...request, humanIntent: "update", humanDetail: `Supplement ${String(i)}` });
       expect(response.status).toBe(201);
       const item = (await response.json()) as { qitemId: ReturnType<typeof repo.listDeliveredHumanUpdates>[number]["qitemId"]; humanIntent?: string; humanDetail?: string }; expect(item.humanIntent).toBe("update");
-      expect(item.humanDetail).toBe(`Supplement ${i}`);
-      repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", state: "done", closureReason: "no-follow-on", transitionNote: `slack-owner-notification-posted notification_key=${item.qitemId}:fixture level=NOTICE kind=human-update message_ts=${i}.1` });
+      expect(item.humanDetail).toBe(`Supplement ${String(i)}`);
+      repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", state: "done", closureReason: "no-follow-on", transitionNote: `slack-owner-notification-posted notification_key=${item.qitemId}:fixture level=NOTICE kind=human-update message_ts=${String(i)}.1` });
     }
     const result = (await (await app.request("/api/queue/human-updates?limit=1")).json()) as { limit: number; truncated: boolean; items: { deliveryReceipt?: string }[] };
     expect(result).toMatchObject({ limit: 1, truncated: true }); expect(result.items).toHaveLength(1);

@@ -53,7 +53,7 @@ function scanSourceForTopologyDbAndSqlPrepare(
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && node.text === "TopologyDb") {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      topologyDbRefs.push(`${rel}:${line}`);
+      topologyDbRefs.push(`${rel}:${String(line)}`);
     }
     if (
       ts.isCallExpression(node)
@@ -65,7 +65,7 @@ function scanSourceForTopologyDbAndSqlPrepare(
       const text = ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg) ? arg.text : "";
       if (sqlStart.test(text)) {
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-        sqlPrepareCalls.push(`${rel}:${line}`);
+        sqlPrepareCalls.push(`${rel}:${String(line)}`);
       }
     }
     ts.forEachChild(node, visit);
@@ -215,7 +215,7 @@ function createSqliteHarness(): ContractHarness {
     addEdge: (rigId, sourceId, targetId, kind = "delegates_to") => {
       edgeSeq += 1;
       db.prepare("INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES (?, ?, ?, ?, ?)").run(
-        `edge-${edgeSeq}`,
+        `edge-${String(edgeSeq)}`,
         rigId,
         sourceId,
         targetId,

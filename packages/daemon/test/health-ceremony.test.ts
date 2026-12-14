@@ -42,7 +42,7 @@ async function setup() {
   let parent = root.qitemId;
   const all = [parent];
   for (let i = 0; i < 8; i++) {
-    const child = await queue.create({ qitemId: mintQitemId(`review-${i}`), handedOffFrom: parent, sourceSession: "builder@rig", destinationSession: "reviewer@rig", body: "Review the same outcome", tags: [i % 2 ? "gate:r2" : "gate:qa"], nudge: false });
+    const child = await queue.create({ qitemId: mintQitemId(`review-${String(i)}`), handedOffFrom: parent, sourceSession: "builder@rig", destinationSession: "reviewer@rig", body: "Review the same outcome", tags: [i % 2 ? "gate:r2" : "gate:qa"], nudge: false });
     queue.update({ qitemId: child.qitemId, actorSession: "reviewer@rig", state: "in-progress" });
     queue.update({ qitemId: child.qitemId, actorSession: "reviewer@rig", state: "done", closureReason: "no-follow-on" });
     parent = child.qitemId; all.push(parent);
@@ -125,7 +125,7 @@ it("resolves diagnosis authority by episode when the root has no transition insi
 it("bounds recursive traversal even when the handoff family exceeds the admitted size", async () => {
   const t = await setup();
   const insert = t.db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,handed_off_from,body) VALUES(?,?,?,'a@r','b@r','done',?,'fixture')");
-  t.db.transaction(() => { for (let i = 0; i < 1001; i++) insert.run(`large-${i}`, t.cp.startedAt, t.cp.startedAt, t.cp.lineageQitemId); })();
+  t.db.transaction(() => { for (let i = 0; i < 1001; i++) insert.run(`large-${String(i)}`, t.cp.startedAt, t.cp.startedAt, t.cp.lineageQitemId); })();
   expect(() => t.queue.transitionLog.listForHandoffWindow(t.cp.lineageQitemId, instantOf(new Date(t.cp.startedAt)), instantOf(new Date(t.cp.observedAt)), 10001)).toThrow("health_checkpoint_lineage_limit");
 });
 
@@ -134,8 +134,8 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
   const rig = rigs.createRig("context-scale"); const samples = new SqliteUsageSamples(t.db);
   const base = Date.now() - 60000;
   const seats = Array.from({ length: 100 }, (_, i) => {
-    const node = rigs.addNode(rig.id, mintLogicalId(`seat-${i}`), { role: "worker" });
-    const session = sessions.registerSession(node.id, mintSessionName(`seat-${i}@context-scale`));
+    const node = rigs.addNode(rig.id, mintLogicalId(`seat-${String(i)}`), { role: "worker" });
+    const session = sessions.registerSession(node.id, mintSessionName(`seat-${String(i)}@context-scale`));
     t.db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE node_id = ?").run(new Date(base - 1000).toISOString(), node.id);
     return { node, session };
   });

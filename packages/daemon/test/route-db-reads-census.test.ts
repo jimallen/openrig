@@ -86,7 +86,7 @@ describe("workspaces-pocg.9.1: route raw-database reads only fall", () => {
 
   it("the census reads the real population: every route file plus server.ts, every pinned file exists, and the total is positive", () => {
     const files = scanned();
-    expect(files.length, `files scanned: ${files.length}`).toBeGreaterThanOrEqual(72);
+    expect(files.length, `files scanned: ${String(files.length)}`).toBeGreaterThanOrEqual(72);
     expect(files).toContain("server.ts");
     expect(files.filter((f) => f.startsWith("routes/")).length).toBeGreaterThanOrEqual(71);
     for (const f of Object.keys(ROUTE_DB_READS)) expect(files, `pinned file ${f} is not a scanned file`).toContain(f);
@@ -99,7 +99,7 @@ describe("workspaces-pocg.9.1: route raw-database reads only fall", () => {
     for (const [f, s] of Object.entries(now)) {
       const pin = ROUTE_DB_READS[f];
       if (!pin) { over.push(`${f}: ${JSON.stringify(s)} (not pinned)`); continue; }
-      for (const k of ["member", "ctxGet", "typed"] as const) if (s[k] > pin[k]) over.push(`${f}: ${k} ${s[k]} > pinned ${pin[k]}`);
+      for (const k of ["member", "ctxGet", "typed"] as const) if (s[k] > pin[k]) over.push(`${f}: ${k} ${String(s[k])} > pinned ${String(pin[k])}`);
     }
     expect(over, "a route may not gain a raw-handle read: take the owning aggregate's port instead (pocg.9)").toEqual([]);
   });
@@ -109,7 +109,7 @@ describe("workspaces-pocg.9.1: route raw-database reads only fall", () => {
     const stale: string[] = [];
     for (const [f, pin] of Object.entries(ROUTE_DB_READS)) {
       const s = now[f] ?? { member: 0, ctxGet: 0, typed: 0 };
-      for (const k of ["member", "ctxGet", "typed"] as const) if (s[k] < pin[k]) stale.push(`${f}: ${k} is now ${s[k]}, pinned ${pin[k]}: lower the pin`);
+      for (const k of ["member", "ctxGet", "typed"] as const) if (s[k] < pin[k]) stale.push(`${f}: ${k} is now ${String(s[k])}, pinned ${String(pin[k])}: lower the pin`);
       if (now[f] === undefined) stale.push(`${f}: no sites left: delete its pin line`);
     }
     expect(stale).toEqual([]);

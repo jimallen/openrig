@@ -193,7 +193,7 @@ describe("bundle create: files copied out of author folders go through the vendo
 
   it("a file over the per-file cap is refused, naming the limit", async () => {
     fs.writeFileSync(path.join(persona, "big.bin"), Buffer.alloc(OVER, 0x61));
-    await refused(new RegExp(`is ${OVER} bytes, over the ${VENDORED_FILE_MAX_BYTES}-byte limit`));
+    await refused(new RegExp(`is ${String(OVER)} bytes, over the ${String(VENDORED_FILE_MAX_BYTES)}-byte limit`));
   });
 
   it("CONTROL: a file exactly at the per-file cap is bundled", async () => {
@@ -206,7 +206,7 @@ describe("bundle create: files copied out of author folders go through the vendo
     const each = VENDORED_FILE_MAX_BYTES - 1024;
     const n = Math.floor(VENDORED_TREE_MAX_BYTES / each) + 1;
     expect(n * each).toBeGreaterThan(VENDORED_TREE_MAX_BYTES);
-    for (let i = 0; i < n; i++) fs.writeFileSync(path.join(persona, `part-${i}.bin`), Buffer.alloc(each, 0x61));
+    for (let i = 0; i < n; i++) fs.writeFileSync(path.join(persona, `part-${String(i)}.bin`), Buffer.alloc(each, 0x61));
     await refused(/holds more than 8388608 bytes of files/);
   });
 
@@ -270,7 +270,7 @@ describe("bundle create: files copied out of author folders go through the vendo
     fs.mkdirSync(path.join(tmpDir, "plugins", "p"), { recursive: true });
     const each = VENDORED_FILE_MAX_BYTES - 1024;
     const n = Math.floor(VENDORED_TREE_MAX_BYTES / each) + 1;
-    for (let i = 0; i < n; i++) fs.writeFileSync(path.join(tmpDir, "plugins", "p", `part-${i}.bin`), Buffer.alloc(each, 0x61));
+    for (let i = 0; i < n; i++) fs.writeFileSync(path.join(tmpDir, "plugins", "p", `part-${String(i)}.bin`), Buffer.alloc(each, 0x61));
     authorBundle(["plugins:", "  - id: p", "    source:", "      kind: local", "      path: plugins/p"]);
     await refused(/holds more than 8388608 bytes of files/);
   });

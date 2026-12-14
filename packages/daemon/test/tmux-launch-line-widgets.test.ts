@@ -47,7 +47,7 @@ describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriti
       `: > ${q(ready)}`, "",
     ].join("\n"));
     const ops: TmuxFileOps = {
-      tmpName: () => path.join(root, `openrig-tmux-send-${process.pid}-${randomUUID()}.txt`),
+      tmpName: () => path.join(root, `openrig-tmux-send-${String(process.pid)}-${randomUUID()}.txt`),
       bufferName: () => "of64_" + randomUUID().replaceAll("-", ""),
       writeFile: (p, c, o) => fs.promises.writeFile(p, c, { encoding: "utf8", ...o }),
       unlink: p => fs.promises.unlink(p),

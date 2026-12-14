@@ -256,7 +256,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     for (const order of ["a-first", "b-first"] as const) {
       const waiters: Map<string, (home: string) => void> = new Map();
       let probeSeq = 0;
-      const resolveHome = vi.fn(() => new Promise<string>((r) => { waiters.set(`p${++probeSeq}`, r); }));
+      const resolveHome = vi.fn(() => new Promise<string>((r) => { waiters.set(`p${String(++probeSeq)}`, r); }));
       const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
         defaultHome: "/home/me",
         resolveHomeDirByPid: resolveHome,

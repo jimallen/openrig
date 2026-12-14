@@ -9,8 +9,8 @@ function seedRigWithNodes(db: Database.Database, name: string, nodeCount: number
   const rigId = `rig-${name}`;
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(rigId, name);
   for (let i = 0; i < nodeCount; i++) {
-    const nodeId = `node-${rigId}-${i}`;
-    db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?, ?, ?)").run(nodeId, rigId, `seat-${i}`);
+    const nodeId = `node-${rigId}-${String(i)}`;
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?, ?, ?)").run(nodeId, rigId, `seat-${String(i)}`);
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, ?, ?)")
       .run(`sess-${nodeId}`, nodeId, `tmux-${nodeId}`, "running", new Date().toISOString().replace("T", " ").slice(0, 19));
   }
@@ -63,7 +63,7 @@ describe("OPR.0.4.3.21 — backend stress proof (the gate)", () => {
       const { app } = createTestApp(db, { eventLoopMonitor: monitor, routeTimingRecorder });
 
       const rigIds: string[] = [];
-      for (let r = 0; r < 6; r++) rigIds.push(seedRigWithNodes(db, `stress-${r}`, 4));
+      for (let r = 0; r < 6; r++) rigIds.push(seedRigWithNodes(db, `stress-${String(r)}`, 4));
 
       // Fire a broad load across the expensive topology surfaces + repeatedly
       // probe /healthz. Assert EVERY healthz probe answered within the proven

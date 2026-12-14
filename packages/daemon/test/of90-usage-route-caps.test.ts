@@ -38,7 +38,7 @@ function piApp() {
   return { post, count };
 }
 const piFact = (i: number, over: Record<string, unknown> = {}) => ({
-  entryId: `e${i}`, entryTimestamp: "2026-10-26T10:00:00.000Z", kind: "assistant", origin: "own", input: 10, output: 5, ...over });
+  entryId: `e${String(i)}`, entryTimestamp: "2026-10-26T10:00:00.000Z", kind: "assistant", origin: "own", input: 10, output: 5, ...over });
 const piBody = (facts: unknown[]) => ({ sessionName: SEAT, nodeId: "node-1", generation: "g", piSessionId: "s1", facts });
 const chargeBody = (charges: unknown[]) => ({ sessionName: SEAT, nodeId: "node-1", piSessionId: "s1", charges });
 const pad = (bytes: number) => "x".repeat(bytes);
@@ -98,7 +98,7 @@ describe("OF-90: validPiUsageFact counts are safe integers", () => {
 });
 
 describe("OF-90: /api/activity/pi-usage-charges", () => {
-  const charge = (i: number) => ({ entryId: `e${i}`, generationId: `g${i}`, credentialSource: "env", status: "unavailable", reason: "no" });
+  const charge = (i: number) => ({ entryId: `e${String(i)}`, generationId: `g${String(i)}`, credentialSource: "env", status: "unavailable", reason: "no" });
   it("accepts 5000 charges (they reach the validator) and refuses 5001 with 413", async () => {
     const a = piApp();
     expect((await a.post("pi-usage-charges", chargeBody(Array.from({ length: MAX_FACTS }, (_, i) => charge(i))))).status).toBe(200);

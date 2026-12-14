@@ -1107,7 +1107,7 @@ profiles:
   // OF-63: `rig up` (apply) refuses a seat whose cwd is missing, before any rig record or tmux session exists.
   it("OF-63: refuses a seat whose cwd does not exist at preflight, creating no rig and no session", async () => {
     const { db, inst, tmuxMocks } = setup({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
-    const missing = nodePath.join(fs.realpathSync(os.tmpdir()), `of63-missing-${process.pid}`);
+    const missing = nodePath.join(fs.realpathSync(os.tmpdir()), `of63-missing-${String(process.pid)}`);
     const yaml = RigSpecCodec.serialize(makeRigSpec({
       pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: missing }], edges: [] }],
     }));

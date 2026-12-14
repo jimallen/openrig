@@ -89,7 +89,7 @@ function scanIdentifiers(rel: string, src: string, forbidden: ReadonlySet<string
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && forbidden.has(node.text)) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      hits.push(`${rel}:${line}:${node.text}`);
+      hits.push(`${rel}:${String(line)}:${node.text}`);
     }
     ts.forEachChild(node, visit);
   };
@@ -104,7 +104,7 @@ function scanNewExpression(rel: string, src: string, ctorName: string): string[]
   const visit = (node: ts.Node): void => {
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === ctorName) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      hits.push(`${rel}:${line}`);
+      hits.push(`${rel}:${String(line)}`);
     }
     ts.forEachChild(node, visit);
   };
@@ -246,7 +246,7 @@ describe("workspaces-pocg.9.57 (S14): NodeLauncher.launchNode over in-memory Nod
     const memoryLog = makeInMemoryEventLog();
     const eventBus = new EventBus(memoryLog.log);
     eventBus.subscribe((ev) => {
-      callOrder.push(`notify:${ev.type}:${ev.seq}`);
+      callOrder.push(`notify:${ev.type}:${String(ev.seq)}`);
       notified.push(ev);
     });
 

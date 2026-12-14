@@ -183,7 +183,7 @@ describe.skipIf(process.platform === "win32")("tmux argv and legacy shell string
     const words = await shellWords(calls.map((c) => c.legacy));
     expect(words).toHaveLength(calls.length);
     calls.forEach((c, i) => {
-      expect(words[i], `tmux.ts:${c.site} ${c.legacy}`).toEqual(c.argv);
+      expect(words[i], `tmux.ts:${String(c.site)} ${c.legacy}`).toEqual(c.argv);
     });
   });
 });

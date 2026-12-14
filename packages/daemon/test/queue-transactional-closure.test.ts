@@ -801,7 +801,7 @@ describe("W1 — the executable drain selector is exact-case", () => {
 // `sending` state, so one equivalence pin suffices.
 describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () => {
   it("a claimed `sending` intent survives a db CLOSE/REOPEN and reconciles to indeterminate, never re-sent", async () => {
-    const dbPath = join(tmpdir(), `w1-reopen-${Date.now()}-${process.pid}.sqlite`);
+    const dbPath = join(tmpdir(), `w1-reopen-${String(Date.now())}-${String(process.pid)}.sqlite`);
     try {
       // --- process 1: real handoff, claim the intent, then CRASH (close the db) ---
       const db1 = createDb(dbPath);
@@ -892,7 +892,7 @@ describe("ordinary create wake durability", () => {
   });
 
   it("a pending create wake survives file close/reopen and drains once", async () => {
-    const dbPath = join(tmpdir(), `create-wake-reopen-${Date.now()}-${process.pid}.sqlite`);
+    const dbPath = join(tmpdir(), `create-wake-reopen-${String(Date.now())}-${String(process.pid)}.sqlite`);
     let db: ReturnType<typeof createDb> | undefined;
     try {
       db = createDb(dbPath);

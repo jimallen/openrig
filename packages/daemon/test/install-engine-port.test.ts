@@ -20,7 +20,7 @@ it("applies and rolls back through an in-memory InstallRepository", () => {
     updateInstallStatus: (_id, status) => { install.status = status; },
     getInstall: (id) => id === install.id ? install : null,
     listInstallSummaries: () => [], listInstalls: () => [install],
-    createJournalEntry: (input) => { const entry: JournalEntry = { id: `entry-${entries.length}`, seq: entries.length + 1, installId: input.installId, action: input.action, exportType: input.exportType, classification: input.classification, targetPath: input.targetPath, backupPath: input.backupPath ?? null, beforeHash: input.beforeHash ?? null, afterHash: input.afterHash ?? null, status: input.status ?? "applied", createdAt: timeTextOf("") }; entries.push(entry); return entry; },
+    createJournalEntry: (input) => { const entry: JournalEntry = { id: `entry-${String(entries.length)}`, seq: entries.length + 1, installId: input.installId, action: input.action, exportType: input.exportType, classification: input.classification, targetPath: input.targetPath, backupPath: input.backupPath ?? null, beforeHash: input.beforeHash ?? null, afterHash: input.afterHash ?? null, status: input.status ?? "applied", createdAt: timeTextOf("") }; entries.push(entry); return entry; },
     getJournalEntries: () => entries,
   };
   const entry: InstallPlanEntry = { exportType: "skill", exportName: "item", classification: "safe_projection", sourcePath: "/pkg/item", targetPath: "/target/item", scope: "project_shared", deferred: false };

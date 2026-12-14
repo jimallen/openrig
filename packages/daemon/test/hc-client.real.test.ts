@@ -12,7 +12,7 @@ const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout
 describe.skipIf(!HC)("HcClient against a private hc core", () => {
   const root = mkHcTestRoot("hcr-");
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `t${process.pid}`,
+    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `t${String(process.pid)}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).

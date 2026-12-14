@@ -31,7 +31,7 @@ export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleA
   }
 
   private mint(path: string): void {
-    if (!this.dirs.has(path)) this.dirs.set(path, `fake:${this.nextId++}`);
+    if (!this.dirs.has(path)) this.dirs.set(path, `fake:${String(this.nextId++)}`);
   }
 
   private ordered<T>(items: T[]): T[] {
@@ -46,7 +46,7 @@ export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleA
 
   /** Test setup: swap the directory at a path for another one (a new identity), as a rename-and-replace would. */
   replaceDirectory(path: string): void {
-    this.dirs.set(path, `fake:${this.nextId++}`);
+    this.dirs.set(path, `fake:${String(this.nextId++)}`);
   }
 
   // ---- BundleFileReader ----
@@ -150,7 +150,7 @@ export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleA
 
   makeUniqueDirectory(parent: string, prefix: string): string {
     if (!this.dirs.has(parent)) throw new Error(`fake: ENOENT, no directory ${parent} to make a directory in`);
-    const dir = posix.join(parent, `${prefix}${this.nextUnique++}`);
+    const dir = posix.join(parent, `${prefix}${String(this.nextUnique++)}`);
     this.mint(dir);
     return dir;
   }

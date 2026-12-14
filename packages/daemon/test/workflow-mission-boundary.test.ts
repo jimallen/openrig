@@ -84,10 +84,10 @@ describe("authored mission boundary with event-first wait", () => {
     writeFileSync(join(root, "project.yaml"), `kind: project\nmetadata: {id: demo}\nmissions: {root: missions}\nlifecycle: {profile: release-boundary-v0}\ninstall: {context: [authority.md]}\n`);
     const refs = [];
     for (let i = 1; i <= 9; i++) {
-      const ref = `slices/s${i}/slice.yaml`;
-      mkdirSync(join(mission, `slices/s${i}`), { recursive: true });
+      const ref = `slices/s${String(i)}/slice.yaml`;
+      mkdirSync(join(mission, `slices/s${String(i)}`), { recursive: true });
       writeFileSync(join(mission, ref), "kind: slice\ncomposition: {mission: ../../mission.yaml}\n");
-      refs.push(`    - {ref: ${ref}, order: ${i * 10}, active: true}`);
+      refs.push(`    - {ref: ${ref}, order: ${String(i * 10)}, active: true}`);
     }
     writeFileSync(join(mission, "mission.yaml"), `kind: mission\nmetadata: {name: release-demo, status: active}\ncomposition:\n  slices:\n${refs.join("\n")}\n${boundary}`);
   });
@@ -137,8 +137,8 @@ describe("authored mission boundary with event-first wait", () => {
     for (const [index, delay] of [300, 600, 1200, 2400, 3600, 3600].entries()) {
       expect(timer(run.entryQitemId).intervalSeconds).toBe(delay);
       stepTime(delay - 1);
-      await runtime.project({ ...wait, resultNote: `Still waiting ${index}`, closureEvidence: { candidate: "a", receipt: "proof/a.md" } });
-      await runtime.project({ ...wait, resultNote: `Acknowledged ${index}`, closureEvidence: undefined });
+      await runtime.project({ ...wait, resultNote: `Still waiting ${String(index)}`, closureEvidence: { candidate: "a", receipt: "proof/a.md" } });
+      await runtime.project({ ...wait, resultNote: `Acknowledged ${String(index)}`, closureEvidence: undefined });
       expect(timer(run.entryQitemId).jobId).toBe(jobId);
       expect(timer(run.entryQitemId).intervalSeconds).toBe(delay);
       await scheduler.runTickNow();

@@ -296,8 +296,8 @@ it("serves the real routes with no GET writes and rejects incomplete disposition
 it("a hundred context episodes remain low-priority and opt-in admission is still bounded per owner", async () => {
   const t = setup(); let cleared = false; const at = "2026-09-05T21:00:00.000Z";
   const source = { read: (): HealthDetectorObservation[] => Array.from({ length: 100 }, (_, i) => {
-    const sample = { type: "context-usage" as const, nodeId: mintNodeId(`seat-${i}`), sessionId: `occupant-${i}`, observedAt: at, sourceOrder: 0, usedPercentage: 96, available: true, fresh: true };
-    return { kind: "context-pressure", sourceName: "native", continuity: "same-occupant", scope: { type: "seat", rigId: mintRigId("rig"), seatId: `seat-${i}` }, episodeStartedAt: at, lastObservedAt: at,
+    const sample = { type: "context-usage" as const, nodeId: mintNodeId(`seat-${String(i)}`), sessionId: `occupant-${String(i)}`, observedAt: at, sourceOrder: 0, usedPercentage: 96, available: true, fresh: true };
+    return { kind: "context-pressure", sourceName: "native", continuity: "same-occupant", scope: { type: "seat", rigId: mintRigId("rig"), seatId: `seat-${String(i)}` }, episodeStartedAt: at, lastObservedAt: at,
       source: boundHealthEvidence(cleared ? [sample, { ...sample, sourceOrder: 1, usedPercentage: 30 }] : [sample], { source: "context-usage", startedAt: at, endedAt: at, limit: 3, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, available: true })) };
   }) };
   const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture);

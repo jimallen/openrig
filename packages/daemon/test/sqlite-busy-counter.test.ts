@@ -44,7 +44,7 @@ describe("the observed connection counts the busy errors it raises", () => {
     removeOwnedTemp(dir);
   });
 
-  const insertRig = () => writer.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(`r-${Math.random()}`, "x");
+  const insertRig = () => writer.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(`r-${String(Math.random())}`, "x");
 
   it("a write with no lock held is not counted", () => {
     insertRig();

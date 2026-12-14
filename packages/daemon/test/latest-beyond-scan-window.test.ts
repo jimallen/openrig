@@ -54,8 +54,8 @@ function seat() {
   /** `n` parallel Read calls of the same message, each start and end relayed late: stamped at `stampedMs`, before the prompt. */
   const lateReads = (n: number, stampedMs: number) => {
     for (let i = 0; i < n; i += 1) {
-      hook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: `toolu_read_${i}` }, stampedMs + i);
-      hook({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: `toolu_read_${i}` }, stampedMs + 100 + i);
+      hook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: `toolu_read_${String(i)}` }, stampedMs + i);
+      hook({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: `toolu_read_${String(i)}` }, stampedMs + 100 + i);
     }
   };
   const posture = async (ms: number) => (await attachAgentActivity(
@@ -90,7 +90,7 @@ describe("workspaces-o9o.57: a prompt followed by 20+ async rows is still the la
     const s = seat();
     s.hook({ hook_event_name: "UserPromptSubmit" }, 0);
     s.hook({ hook_event_name: "Stop" }, 2_000);
-    for (let i = 0; i < 26; i += 1) s.hook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: `toolu_read_${i}` }, 1_000 + i);
+    for (let i = 0; i < 26; i += 1) s.hook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: `toolu_read_${String(i)}` }, 1_000 + i);
     return s;
   };
   it("RED: a Stop followed by 26 late async rows reads idle", async () => {
@@ -177,7 +177,7 @@ describe("workspaces-o9o.57: a prompt followed by 20+ async rows is still the la
 
   it("with only async rows on record (no synchronous row in reach), the newest-stamped one is the latest, as before", async () => {
     const s = seat();
-    for (let i = 0; i < 30; i += 1) s.hook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: `toolu_read_${i}` }, 1_000 + i * 10);
+    for (let i = 0; i < 30; i += 1) s.hook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: `toolu_read_${String(i)}` }, 1_000 + i * 10);
     expect((await s.posture(2_000)).line).toMatch(/Read/);
   });
 });

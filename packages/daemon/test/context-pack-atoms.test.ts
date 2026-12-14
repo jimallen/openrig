@@ -253,13 +253,13 @@ ${over}`);
     const entries: string[] = [];
     for (let i = 0; i < N; i++) {
       entries.push(
-        `  - id: a${i}\n    address: 04-ontology.md\n    taxonomy: world\n    situations: [fresh]\n    purpose: depth\n    order: ${i}\n    priority: core${i < N - 1 ? `\n    requires: [a${i + 1}]` : ""}`,
+        `  - id: a${String(i)}\n    address: 04-ontology.md\n    taxonomy: world\n    situations: [fresh]\n    purpose: depth\n    order: ${String(i)}\n    priority: core${i < N - 1 ? `\n    requires: [a${String(i + 1)}]` : ""}`,
       );
     }
     const m = parseManifest(withAtoms(entries.join("\n")), "m.yaml");
     expect(m.atoms).toHaveLength(N); // parses clean — the chain is legal, just deep
     // And a cycle at the same depth still rejects through the RIGHT channel.
-    const cyclic = entries.join("\n") + `\n  - id: z\n    address: 04-ontology.md\n    taxonomy: world\n    situations: [fresh]\n    purpose: depth\n    order: ${N}\n    priority: core\n    requires: [z2]\n  - id: z2\n    address: 04-ontology.md\n    taxonomy: world\n    situations: [fresh]\n    purpose: depth\n    order: ${N + 1}\n    priority: core\n    requires: [z]`;
+    const cyclic = entries.join("\n") + `\n  - id: z\n    address: 04-ontology.md\n    taxonomy: world\n    situations: [fresh]\n    purpose: depth\n    order: ${String(N)}\n    priority: core\n    requires: [z2]\n  - id: z2\n    address: 04-ontology.md\n    taxonomy: world\n    situations: [fresh]\n    purpose: depth\n    order: ${String(N + 1)}\n    priority: core\n    requires: [z]`;
     expect(() => parseManifest(withAtoms(cyclic), "m.yaml")).toThrow(/cycle/i);
   });
 

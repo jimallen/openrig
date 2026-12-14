@@ -53,8 +53,8 @@ describe("Claude transient startup composer", () => {
 // Claude 2.1.289's label counts the pasted text's newlines: the four startup prompts of one native run read +95,
 // +70, +84 and +61 with exactly that many newlines, and a 29-newline file ending in one read +29.
 describe("our own collapsed startup paste", () => {
-  const prompt = Array.from({ length: 96 }, (_, i) => `line ${i}`).join("\n"); // 95 newlines, none trailing
-  const file = `${Array.from({ length: 29 }, (_, i) => `line ${i}`).join("\n")}\n`; // 29 newlines, one trailing
+  const prompt = Array.from({ length: 96 }, (_, i) => `line ${String(i)}`).join("\n"); // 95 newlines, none trailing
+  const file = `${Array.from({ length: 29 }, (_, i) => `line ${String(i)}`).join("\n")}\n`; // 29 newlines, one trailing
 
   it.each([
     ["the live composer's no-break space", `\u276f\u00a0[Pasted text #1 +95 lines]\n${"\u2500".repeat(80)}\n  paste again to expand\n`],

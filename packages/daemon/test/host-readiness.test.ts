@@ -280,7 +280,7 @@ function fakeIo(files: Map<string, string>, clock = { t: 0 }): HostReadinessIo &
   return {
     removed,
     redacted,
-    makeResultDir: () => `/r/${++n}`,
+    makeResultDir: () => `/r/${String(++n)}`,
     nonce: () => N,
     readText: (p) => files.get(p) ?? null,
     removeDir: (p) => { removed.push(p); },

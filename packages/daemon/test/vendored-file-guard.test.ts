@@ -142,7 +142,7 @@ describe("assembler seam over a real filesystem", () => {
   it("the folder total cap applies without the seam too (it counts the bytes actually read)", () => {
     const each = VENDORED_FILE_MAX_BYTES - 1024;
     const n = Math.floor(VENDORED_TREE_MAX_BYTES / each) + 1;
-    for (let i = 0; i < n; i++) fs.writeFileSync(path.join(persona, `p${i}.bin`), Buffer.alloc(each, 0x61));
+    for (let i = 0; i < n; i++) fs.writeFileSync(path.join(persona, `p${String(i)}.bin`), Buffer.alloc(each, 0x61));
     expect(() => assemble(false)).toThrow(/holds more than 8388608 bytes/);
   });
 });

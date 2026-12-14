@@ -29,7 +29,7 @@ describe("the herdr-app verbs are written only in the adapter that speaks the to
   it("census: no domain file writes a herdr-app verb as a string, and the population is printed", () => {
     const files = tsFiles(DOMAIN);
     const hits = files.flatMap((f) => (code(f).match(VERB) ?? []).map((m) => `${rel(f)} ${m}`));
-    console.log(`herdr-app verb census: ${files.length} domain .ts files, ${hits.length} verb strings`);
+    console.log(`herdr-app verb census: ${String(files.length)} domain .ts files, ${String(hits.length)} verb strings`);
     expect(files.length).toBeGreaterThan(200); // positive control: the walk reaches the whole domain, so a clean zero is not a wrong root
     expect(hits).toEqual([]);
   });

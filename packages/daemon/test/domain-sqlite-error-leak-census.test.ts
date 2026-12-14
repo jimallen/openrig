@@ -52,7 +52,7 @@ function scanSourceForSqliteErrorLeaks(rel: string, src: string): string[] {
       const text = node.getText(sf);
       if (SQLITE_ERROR_CODE.test(text) || SQLITE_CONSTRAINT_MSG.test(text)) {
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-        hits.push(`${rel}:${line}`);
+        hits.push(`${rel}:${String(line)}`);
       }
     }
     ts.forEachChild(node, visit);

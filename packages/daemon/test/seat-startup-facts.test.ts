@@ -107,8 +107,8 @@ describe("seat startup facts", () => {
       const node = rigs.addNode(rig.id, logicalId(`dev.${label}`), { runtime: i === 1 ? "codex" : "claude-code", cwd: `/workspace/${label}` });
       const name = sessionName(`dev-${label}@parity`);
       const session = registry.registerSession(node.id, name);
-      db.prepare("UPDATE sessions SET status = 'running', startup_status = 'failed', resume_token = ?, startup_completed_at = ? WHERE id = ?").run(`token-${label}`, `2025-01-0${i+1}T00:00:00Z`, session.id);
-      seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: `%${i+10}`, tmuxWindow: `@${i+10}` });
+      db.prepare("UPDATE sessions SET status = 'running', startup_status = 'failed', resume_token = ?, startup_completed_at = ? WHERE id = ?").run(`token-${label}`, `2025-01-0${String(i+1)}T00:00:00Z`, session.id);
+      seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: `%${String(i+10)}`, tmuxWindow: `@${String(i+10)}` });
       if (i === 1) db.prepare("UPDATE bindings SET attachment_type = 'hc', terminal_address = ? WHERE node_id = ?").run(`terminal-${label}`, node.id);
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(rig.id, node.id, i === 1 ? "{damaged" : JSON.stringify({ error: `error-${label}` }));
       return { node, name };

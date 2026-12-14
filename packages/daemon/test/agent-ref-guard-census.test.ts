@@ -282,7 +282,7 @@ describe("agent.yaml is read through the persona-file guard", () => {
     const text = fs.readFileSync(manifest(d), "utf-8");
     fs.writeFileSync(manifest(d), text + "#".repeat(CAP + 1 - Buffer.byteLength(text)));
     expect(fs.statSync(manifest(d)).size).toBe(CAP + 1);
-    refusedWith(resolveAt(d), "ref_refused", new RegExp(`over the ${CAP}-byte limit`));
+    refusedWith(resolveAt(d), "ref_refused", new RegExp(`over the ${String(CAP)}-byte limit`));
   });
 
   it("F2: a hard-linked agent.yaml is refused", () => {
@@ -658,7 +658,7 @@ describe("census pins: every production filesystem the resolver is given carries
     const manifestPath = nodePath.join(big, "agent.yaml");
     const text = fs.readFileSync(manifestPath, "utf-8");
     fs.writeFileSync(manifestPath, text + "#".repeat(CAP + 1 - Buffer.byteLength(text)));
-    refusedWith(resolveAgentRef(`path:${big}`, "/unused", prodFs), "ref_refused", new RegExp(`over the ${CAP}-byte limit`));
+    refusedWith(resolveAgentRef(`path:${big}`, "/unused", prodFs), "ref_refused", new RegExp(`over the ${String(CAP)}-byte limit`));
   });
 
   it("behavioural (pocg.32.2 / o9o.53): production createNodeBundleIo().fsOps.podAssembler hands deployedAgentsReleaseRoot() to resolveAgentRef", () => {

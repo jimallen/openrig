@@ -35,7 +35,7 @@ export function assertExplicitSubsetOfAllMigrations(opts: {
     undeclared,
     undeclared.length === 0
       ? ""
-      : `P24 migration-fixture parity — ${undeclared.length} shipped migration(s) are in ALL_MIGRATIONS ` +
+      : `P24 migration-fixture parity — ${String(undeclared.length)} shipped migration(s) are in ALL_MIGRATIONS ` +
         `but NEITHER in the curated list "${opts.listName}" NOR its declared exclusions:\n  ` +
         `${undeclared.join("\n  ")}\n` +
         `This is the silent-omission tax: without this guard each would surface later as a mystery ` +

@@ -23,7 +23,7 @@ function literalsHolding(vector: readonly string[]): string[] {
       if (ts.isArrayLiteralExpression(node)) {
         const texts = node.elements.map((el) => (ts.isStringLiteral(el) || ts.isNoSubstitutionTemplateLiteral(el) ? el.text : null));
         for (let i = 0; i + vector.length <= texts.length; i++) {
-          if (vector.every((part, k) => texts[i + k] === part)) { found.push(`${rel}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`); break; }
+          if (vector.every((part, k) => texts[i + k] === part)) { found.push(`${rel}:${String(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1)}`); break; }
         }
       }
       ts.forEachChild(node, visit);

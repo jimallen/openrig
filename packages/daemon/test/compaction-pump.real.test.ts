@@ -90,12 +90,12 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     writeFileSync(join(dir, "seat.log"), "");
     writeFileSync(join(dir, "hop.log"), "");
     const id = ++serial;
-    const seat = `dev${id}@compact-rig`;
+    const seat = `dev${String(id)}@compact-rig`;
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
-    const node = rigs.addNode(rigs.createRig(`compact-rig-${id}`).id, mintLogicalId(`dev${id}`), { role: "worker", runtime: "claude-code" });
+    const node = rigs.addNode(rigs.createRig(`compact-rig-${String(id)}`).id, mintLogicalId(`dev${String(id)}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat });

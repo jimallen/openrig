@@ -100,7 +100,7 @@ describe("workspaces-w8uy: the stall rule and the absolute ceiling", () => {
     bound.observe("a");                                      // the baseline
     for (const [at, value] of [[60, "b"], [120, "c"], [180, "d"], [240, "e"]] as const) {
       t = at; bound.observe(value);
-      expect(bound.expired(), `at ${at} ms, after a change`).toBe(false);
+      expect(bound.expired(), `at ${String(at)} ms, after a change`).toBe(false);
     }
     t = 339; expect(bound.expired()).toBe(false);            // 99 ms after the last change at 240
     t = 340; expect(bound.expired()).toBe(true);             // a whole window with no change: the stall rule
@@ -134,7 +134,7 @@ describe("workspaces-w8uy: the stall rule and the absolute ceiling", () => {
     expect(bound.ceiling - bound.startedAt).toBe(100 * WAIT_CEILING_SCALE);
     bound.observe(0);
     let n = 1;
-    for (t = 50; t < 1000; t += 50) { bound.observe(n++); expect(bound.expired(), `at ${t} ms`).toBe(false); }   // a change every 50 ms, forever
+    for (t = 50; t < 1000; t += 50) { bound.observe(n++); expect(bound.expired(), `at ${String(t)} ms`).toBe(false); }   // a change every 50 ms, forever
     t = 999; expect(bound.expired()).toBe(false);
     t = 1000; expect(bound.expired()).toBe(true);
     expect(bound.rule()).toBe("ceiling");

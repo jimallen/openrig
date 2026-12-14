@@ -262,7 +262,7 @@ describe("the named domain sites read no process environment", () => {
       if (n > 0) found[path.relative(DOMAIN, f).split(path.sep).join("/")] = n;
     }
     const occurrences = Object.values(found).reduce((a: number, n: number) => a + n, 0);
-    console.log(`domain-ambient-env census: ${files.length} domain .ts files, ${Object.keys(found).length} with a process.env read, ${occurrences} occurrences`);
+    console.log(`domain-ambient-env census: ${String(files.length)} domain .ts files, ${String(Object.keys(found).length)} with a process.env read, ${String(occurrences)} occurrences`);
     const sorted = (r: Record<string, number>) => Object.fromEntries(Object.entries(r).sort(([a], [b]) => a.localeCompare(b)));
     expect(sorted(found)).toEqual(sorted(READ_SITES));
     // positive control: the filter sees real reads and ignores comments even when READ_SITES is empty, and the tree is the whole domain.

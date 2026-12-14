@@ -18,7 +18,7 @@ it("accounts for each production startup reader constructor and composition-root
       factoryCalls.push(file);
     }
   }
-  console.log(`startup reader census population=${files.length} constructors=${constructors.length} calls=${factoryCalls.length}`);
+  console.log(`startup reader census population=${String(files.length)} constructors=${String(constructors.length)} calls=${String(factoryCalls.length)}`);
   expect(constructors).toEqual([
     "packages/daemon/src/adapters/sqlite-restore-composition.ts:new SqliteSeatStartupRecords(",
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteRehydrateSnapshotFacts(",

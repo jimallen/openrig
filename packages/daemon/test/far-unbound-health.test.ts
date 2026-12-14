@@ -18,14 +18,14 @@ describe("far-unbound health coverage", () => {
         const store = new MessageStore(db);
         const seat = "far:remote:dev@rig";
         for (const [index, mode] of order.entries()) {
-          store.accept({ id: messageId(`message-${index}`), seat, sender: "qa@rig", body: mode, messageClass: "content", lane: 2,
+          store.accept({ id: messageId(`message-${String(index)}`), seat, sender: "qa@rig", body: mode, messageClass: "content", lane: 2,
             farRequestedSeat: "dev@rig", ...(mode === "unbound" ? { farBindingMode: "far_unbound" as const } : { requireTargetNode: true }) },
           mode === "bound" ? targetNode.node(nodeId("node-one")) : targetNode.noLocalNode());
         }
         const health = () => new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS).coverage().map((c) => JSON.stringify(c)).filter((s) => s.includes("far_unbound"));
         expect(health()).toHaveLength(1);
         expect(health()[0]).toContain("1 message(s)");
-        const unboundId = `message-${order.indexOf("unbound")}`;
+        const unboundId = `message-${String(order.indexOf("unbound"))}`;
         db.prepare("DELETE FROM outbox_entries WHERE outbox_id = ?").run(unboundId);
         expect(health()).toHaveLength(0);
       } finally { db.close(); }

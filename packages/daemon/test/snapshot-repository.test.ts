@@ -312,7 +312,7 @@ describe("SnapshotRepository", () => {
     for (let i = 1; i <= 5; i++) {
       db.prepare(
         "INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, ?, ?, ?, ?)"
-      ).run(`s${i}`, "rig-1", "manual", "{}", `2026-03-23 0${i}:00:00`);
+      ).run(`s${String(i)}`, "rig-1", "manual", "{}", `2026-03-23 0${String(i)}:00:00`);
     }
 
     const deleted = repo.pruneSnapshots(mintRigId("rig-1"), 2);
@@ -538,13 +538,13 @@ describe("snapshot pruning above SQLite's parameter limit", () => {
       const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, ?, ?, ?, ?)");
       const data = JSON.stringify(sampleData());
       db.transaction(() => {
-        for (let i = 0; i < 40000; i++) insert.run(`history-${i}`, "large-rig", "auto-periodic", data, "2026-03-23 12:00:00");
+        for (let i = 0; i < 40000; i++) insert.run(`history-${String(i)}`, "large-rig", "auto-periodic", data, "2026-03-23 12:00:00");
         insert.run("manual-control", "large-rig", "manual", data, "2026-03-22 12:00:00");
         insert.run("other-rig-control", "other-rig", "auto-periodic", data, "2026-03-22 12:00:00");
       })();
       const expectedDeleted = mode === "kind" ? 39990 : 39991;
       expect(mode === "kind" ? repo.pruneSnapshotsByKind(mintRigId("large-rig"), "auto-periodic", 10) : repo.pruneSnapshots(mintRigId("large-rig"), 10)).toBe(expectedDeleted);
-      expect(repo.listSnapshots(mintRigId("large-rig"), { kind: "auto-periodic" }).map(r => r.id)).toEqual(Array.from({length:10}, (_,i)=>`history-${39999-i}`));
+      expect(repo.listSnapshots(mintRigId("large-rig"), { kind: "auto-periodic" }).map(r => r.id)).toEqual(Array.from({length:10}, (_,i)=>`history-${String(39999-i)}`));
       expect(repo.getSnapshot("other-rig-control")).not.toBeNull();
       expect(repo.getSnapshot("manual-control") === null).toBe(mode === "all");
     } finally { db.close(); }

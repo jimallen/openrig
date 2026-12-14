@@ -27,7 +27,7 @@ function terminal(overrides: Partial<SeatObservation> = {}): SeatObservation {
 
 function fixture(opts: { runtime?: string | null; rigName?: string; history?: number; state?: ConsentState; terminal?: Partial<SeatObservation>;
   auth?: { codex: string; claudeCode: string }; kernel?: KernelSeatLaunch; resume?: ResumePreparation; launchFresh?: { ok: boolean } } = {}) {
-  const state = { current: opts.state ?? { node: { id: "n1", model: "m" }, history: Array.from({ length: opts.history ?? 1 }, (_, i) => ({ id: `s${i + 1}` })), context: undefined } };
+  const state = { current: opts.state ?? { node: { id: "n1", model: "m" }, history: Array.from({ length: opts.history ?? 1 }, (_, i) => ({ id: `s${String(i + 1)}` })), context: undefined } };
   const effects = {
     continueFresh: vi.fn(() => later({ ok: true, via: "continue" })),
     launchFresh: vi.fn(() => later({ ...(opts.launchFresh ?? { ok: true }), via: "fresh" })),

@@ -115,7 +115,7 @@ describe("readCodexEffectiveModel", () => {
       for (let i = 0; i < prePad; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
       appendFileSync(p, bigRecord + "\n");
       for (let i = 0; i < 520; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
-      expect(readCodexEffectiveModel(p, nodeEffectiveModelFileReader), `prePad=${prePad}`).toBe("gpt-5.6-luna");
+      expect(readCodexEffectiveModel(p, nodeEffectiveModelFileReader), `prePad=${String(prePad)}`).toBe("gpt-5.6-luna");
     }
   });
 

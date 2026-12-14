@@ -36,7 +36,7 @@ import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 
 let minted = 0;
 /** A fresh, distinct packet id. */
-const mintQitemId = (): QitemId => qitemId(`qitem-port-${++minted}`);
+const mintQitemId = (): QitemId => qitemId(`qitem-port-${String(++minted)}`);
 const AT = new Date("2026-11-24T10:00:00.000Z");
 const NEW: NewWorkflowInstance = {
   instanceId: "inst-1", workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig", createdByProvenance: null, createdAt: instantOf(AT),

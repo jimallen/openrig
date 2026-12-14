@@ -45,7 +45,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
 
   it.each([true, false])("preserves capture only while the seat survives (kill fails=%s)", async (failure) => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "kill-capture-"));
-    const sessionName = `worker@kill-fixture-${failure}`;
+    const sessionName = `worker@kill-fixture-${String(failure)}`;
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const client = new KillFailingClient(scratch.socketPath);
@@ -82,7 +82,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
         const laterCapture = waitBound(5_000);
         while ((getLastCaptureAt(sessionName) ?? 0) <= before) {
           if (laterCapture.expired()) {
-            throw waitTimedOut("the surviving seat was not captured again after the failed kill", laterCapture, `last capture at ${getLastCaptureAt(sessionName)}, before ${before}`);
+            throw waitTimedOut("the surviving seat was not captured again after the failed kill", laterCapture, `last capture at ${getLastCaptureAt(sessionName)}, before ${String(before)}`);
           }
           await new Promise((resolve) => setTimeout(resolve, 10));
         }

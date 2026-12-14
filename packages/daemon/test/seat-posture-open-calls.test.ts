@@ -252,8 +252,8 @@ describe("F3: a late-stamped async hook never hides a prompt; the real relay sta
     fire("UserPromptSubmit", null, 0);
     relayed({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_ask" }, 1_000);
     for (let i = 0; i < 12; i += 1) { // parallel Read calls of the same message, relayed before the dialog's PermissionRequest
-      fireViaRelay({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: `toolu_read_${i}` }, 1_100 + i);
-      fireViaRelay({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: `toolu_read_${i}` }, 1_200 + i);
+      fireViaRelay({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: `toolu_read_${String(i)}` }, 1_100 + i);
+      fireViaRelay({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: `toolu_read_${String(i)}` }, 1_200 + i);
     }
     fire("PermissionRequest", "AskUserQuestion", 1_500);
     expect((await row(10_000)).seatPosture?.kind).toBe("needs_input");

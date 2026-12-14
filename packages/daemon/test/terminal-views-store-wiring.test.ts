@@ -14,7 +14,7 @@ describe("the composition root wires the terminal views file under the OpenRig h
 
   it("population: startup.ts constructs exactly one TerminalViewsStore, and it is the wired form", () => {
     const found = constructions(startup);
-    expect(found, `constructions found: ${found.length}`).toHaveLength(1);
+    expect(found, `constructions found: ${String(found.length)}`).toHaveLength(1);
     expect(found[0]).toMatch(WIRED);
   });
 

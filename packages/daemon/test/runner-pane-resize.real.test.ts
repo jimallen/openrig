@@ -32,19 +32,19 @@ describe.skipIf(!findHc())("a Pi seat's pane console across resizes, through a p
   const settle = () => new Promise((r) => setTimeout(r, 1200));
   const resize = async (columns: number, rows: number) => {
     attachment.resize(columns, rows);
-    await until(() => get("seat"), (t) => t.cols === columns && t.rows === rows, `the pane to be ${columns}x${rows}`, 10_000);
+    await until(() => get("seat"), (t) => t.cols === columns && t.rows === rows, `the pane to be ${String(columns)}x${String(rows)}`, 10_000);
     await settle();
   };
   const rowsNow = () => physicalRows(scratch.socketPath, "seat");
   /** Exactly one rule and one input row, on the last two rows, and no stale rule row anywhere above them. */
   async function expectFrame(columns: number, rows: number) {
     const screen = await rowsNow();
-    expect(screen, `${columns}x${rows}: the screen has the pane's rows`).toHaveLength(rows);
-    expect(screen[rows - 2], `${columns}x${rows}: the rule, one unwrapped row, on the second-last row`).toBe(ruleFor(columns));
-    expect(screen[rows - 1]!.trimEnd(), `${columns}x${rows}: the input row on the last row`).toBe("❯");
+    expect(screen, `${String(columns)}x${String(rows)}: the screen has the pane's rows`).toHaveLength(rows);
+    expect(screen[rows - 2], `${String(columns)}x${String(rows)}: the rule, one unwrapped row, on the second-last row`).toBe(ruleFor(columns));
+    expect(screen[rows - 1]!.trimEnd(), `${String(columns)}x${String(rows)}: the input row on the last row`).toBe("❯");
     const above = screen.slice(0, rows - 2);
-    expect(above.filter((r) => /^─+$/.test(r) || r.startsWith("── verify-qa")), `${columns}x${rows}: no stale rule row above the frame`).toEqual([]);
-    expect(above.filter((r) => r.startsWith("❯")), `${columns}x${rows}: no stale input row above the frame`).toEqual([]);
+    expect(above.filter((r) => /^─+$/.test(r) || r.startsWith("── verify-qa")), `${String(columns)}x${String(rows)}: no stale rule row above the frame`).toEqual([]);
+    expect(above.filter((r) => r.startsWith("❯")), `${String(columns)}x${String(rows)}: no stale input row above the frame`).toEqual([]);
     return screen;
   }
 
@@ -130,13 +130,13 @@ describe.skipIf(!findHc())(title, () => {
   const settle = () => new Promise((r) => setTimeout(r, 1200));
   const resize = async (columns: number, rows: number) => {
     attachment.resize(columns, rows);
-    await until(get, (t) => t.cols === columns && t.rows === rows, `the pane to be ${columns}x${rows}`, 10_000);
+    await until(get, (t) => t.cols === columns && t.rows === rows, `the pane to be ${String(columns)}x${String(rows)}`, 10_000);
     await settle();
   };
   /** The rule on the second-last row, the input row on the last (with the typed line's tail), and nothing of an old frame above them. */
   async function expectFrameWithInput(columns: number, rows: number) {
     const screen = await physicalRows(scratch.socketPath, "seat");
-    const at = `${columns}x${rows}`;
+    const at = `${String(columns)}x${String(rows)}`;
     expect(screen, `${at}: the screen has the pane's rows`).toHaveLength(rows);
     expect(screen[rows - 2], `${at}: the rule, one unwrapped row, on the second-last row`).toBe(ruleFor(columns));
     expect(screen[rows - 1]!.startsWith("❯ "), `${at}: the input row on the last row`).toBe(true);
@@ -158,13 +158,13 @@ describe.skipIf(!findHc())(title, () => {
   }, 90_000);
   afterAll(async () => { await attachment?.detach().catch(() => undefined); scratch?.cleanup(); });
 
-  it(`typed at 200x40, resized to ${first[0]}x${first[1]}: one rule, one input row, nothing stale above them`, async () => {
+  it(`typed at 200x40, resized to ${String(first[0])}x${String(first[1])}: one rule, one input row, nothing stale above them`, async () => {
     await expectFrameWithInput(200, 40);
     await resize(first[0], first[1]);
     await expectFrameWithInput(first[0], first[1]);
   }, 60_000);
 
-  it(`and through ${then.map(([c, r]) => `${c}x${r}`).join(", ")}, and back to 200x40`, async () => {
+  it(`and through ${then.map(([c, r]) => `${String(c)}x${String(r)}`).join(", ")}, and back to 200x40`, async () => {
     for (const [c, r] of [...then, [200, 40]] as const) {
       await resize(c, r);
       await expectFrameWithInput(c, r);

@@ -202,8 +202,8 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     const launch = launches[0]!;
     console.log(`[lifetime] targetRoot=${target}`);
     console.log(`[lifetime] rigRoot handed to instantiate=${launch.rigRoot}`);
-    console.log(`[lifetime] resolved member cwd (cwd: ".")=${launch.cwd} exists-after-bootstrap=${fs.existsSync(launch.cwd)}`);
-    console.log(`[lifetime] agent.yaml ${launch.agentYaml} existed-at-launch=${launch.agentYamlExistedAtLaunch} exists-after-bootstrap=${fs.existsSync(launch.agentYaml)}`);
+    console.log(`[lifetime] resolved member cwd (cwd: ".")=${launch.cwd} exists-after-bootstrap=${String(fs.existsSync(launch.cwd))}`);
+    console.log(`[lifetime] agent.yaml ${launch.agentYaml} existed-at-launch=${String(launch.agentYamlExistedAtLaunch)} exists-after-bootstrap=${String(fs.existsSync(launch.agentYaml))}`);
 
     expect(launch.agentYamlExistedAtLaunch).toBe(true);
     // --target is honored: the launch root is the target, not a temp extraction dir

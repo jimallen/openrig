@@ -56,7 +56,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     writeFileSync(file, `version: "0.2"\nname: jims-team\npods:\n  - id: verify\n    label: Verify\n    members:\n      - id: ops\n        runtime: ${runtime}\n        agent_ref: local:agents/ops\n        profile: default\n        cwd: .\n${extra}`);
   }
   const envLines = (names: string[]) => `        env_passthrough: [${names.join(", ")}]\n`;
-  const modelLines = (w: number) => `        model_overrides:\n          openai-codex:\n            gpt-6-luna:\n              contextWindow: ${w}\n`;
+  const modelLines = (w: number) => `        model_overrides:\n          openai-codex:\n            gpt-6-luna:\n              contextWindow: ${String(w)}\n`;
   const linkLines = "        pi:\n          link_operator_models: true\n";
 
   function seat(rigName: string, retained: { env?: string[]; models?: ReturnType<typeof wins>; link?: boolean; runtime?: string; spec?: boolean } = {}) {
@@ -871,7 +871,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       it("a seat id that is not a surge of exactly one member stays undeclared (ops1 is not a surge; no leading zero)", async () => {
         writeSpec("", "claude-code");
         for (const [i, id] of ["verify.ops1", "verify.ops02", "verify.opsx"].entries()) {
-          const s = readded(`rig${i}`, id);
+          const s = readded(`rig${String(i)}`, id);
           expect(await apply(s.ref)).toMatchObject({ ok: false, code: "apply_spec_seat_undeclared" });
         }
       });

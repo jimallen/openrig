@@ -242,7 +242,7 @@ it("skip-map with a generation still refuses a positive input prompt", async () 
 });
 
 for (const kind of ["fresh", "adopt"] as const) for (const primaryMiss of [false, true]) {
-  it(`${kind} registration supports a valid map (primary resolver missed: ${primaryMiss})`, async () => {
+  it(`${kind} registration supports a valid map (primary resolver missed: ${String(primaryMiss)})`, async () => {
     const f = fixture(kind, primaryMiss);
     const generation = f.registry.currentOccupantGenerationForSession(seat);
     expect(generation).toMatch(/^[0-9a-f-]{36}$/i);

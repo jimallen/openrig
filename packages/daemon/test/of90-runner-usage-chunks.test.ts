@@ -29,7 +29,7 @@ const settleAll = async () => { for (let i = 0; i < 40; i += 1) await new Promis
 
 const BASE = Date.UTC(2026, 9, 26, 10, 0, 0);
 const entry = (i: number) => ({
-  type: "message", id: `e${i}`, parentId: null, timestamp: new Date(BASE + 1000 + i).toISOString(),
+  type: "message", id: `e${String(i)}`, parentId: null, timestamp: new Date(BASE + 1000 + i).toISOString(),
   message: { role: "assistant", provider: "openrouter", model: "m-1", usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15 }, stopReason: "stop" },
 });
 const entries = (n: number) => Array.from({ length: n }, (_, i) => entry(i));
@@ -188,9 +188,9 @@ describe("OF-90 poster rule: chunkUsagePost", () => {
 });
 
 describe("OF-90 charges poster: same rule", () => {
-  const fact = (i: number) => ({ entryId: `e${i}`, entryTimestamp: "2026-10-26T10:00:00.000Z", kind: "assistant" as const, origin: "own" as const,
+  const fact = (i: number) => ({ entryId: `e${String(i)}`, entryTimestamp: "2026-10-26T10:00:00.000Z", kind: "assistant" as const, origin: "own" as const,
     input: 1, output: 1, parentEntryId: null, usageCategory: null, provider: "openrouter", model: "m", cacheRead: 0, cacheWrite: 0,
-    costTotal: null, stopReason: "stop", api: "openai-completions", responseId: `gen-${i}-aaa` });
+    costTotal: null, stopReason: "stop", api: "openai-completions", responseId: `gen-${String(i)}-aaa` });
   function lookup(post: () => ReadonlySet<string> | false | { refused: string }) {
     const posted: string[][] = [];
     const timers: (() => void)[] = [];

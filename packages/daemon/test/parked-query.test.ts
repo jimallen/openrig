@@ -46,7 +46,7 @@ function deps(
     getStructuralActivity: () => null,
     getParkWake: (qitemId) => wakes[qitemId] ?? null,
     listOpenObligations: (destination, lim) => {
-      scopes.push(`${destination}:${lim}`);
+      scopes.push(`${destination}:${String(lim)}`);
       return { rows: rows.slice(0, lim), limit: lim };
     },
   };
@@ -161,7 +161,7 @@ describe("S19 A7 — AM-3: both-sided confidence, named scope, limit guard", () 
 
   it("LIMIT GUARD: a board at the limit returns truncation-possible honesty, never a silently-derived count", () => {
     const many: ObligationRow[] = Array.from({ length: PARKED_OBLIGATION_LIMIT + 50 }, (_, i) => ({
-      qitemId: mintQitemId(`qitem-load-${i}`),
+      qitemId: mintQitemId(`qitem-load-${String(i)}`),
       state: "pending" as const,
     }));
     const d = diagnoseSeatParked(deps(oracleState({}), many), SEAT);

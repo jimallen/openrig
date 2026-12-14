@@ -90,7 +90,7 @@ describe("every pane write in the Pi runner is sanitized", () => {
   });
 
   it("no console or stream write prints text that did not pass sanitizeForPane (the banner is sanitized where it is made)", () => {
-    expect(writes.filter((w) => w.kind === "OFFENDER").map((w) => `${w.callee} at line ${w.line}`)).toEqual([]);
+    expect(writes.filter((w) => w.kind === "OFFENDER").map((w) => `${w.callee} at line ${String(w.line)}`)).toEqual([]);
     expect(source.includes('const banner = sanitizeForPane('), "the banner variable is made by sanitizeForPane").toBe(true);
   });
 

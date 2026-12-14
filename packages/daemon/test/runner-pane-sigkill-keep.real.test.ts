@@ -65,7 +65,7 @@ describe.skipIf(!findHc())("a kept shell after a SIGKILLed Pi runner, through a 
 
   it("positive control: the same shell with the runner's region set by hand loses its output, so the instrument sees a leaked region", async () => {
     const shell = await killedRunner("c", true);
-    await scratch.client().call("terminal.send", { terminal: "c", text: `printf '\\033[1;${shell.rows - 2}r\\033[${shell.rows};1H'` }, { timeoutMs: 20_000 });
+    await scratch.client().call("terminal.send", { terminal: "c", text: `printf '\\033[1;${String(shell.rows - 2)}r\\033[${String(shell.rows)};1H'` }, { timeoutMs: 20_000 });
     await pause(500);
     const { rows, seen } = await flood("c", "ctl");
     expect(rows[shell.rows - 2], "with the region leaked the numbered lines do not scroll above the last rows").not.toBe("ctl-300");

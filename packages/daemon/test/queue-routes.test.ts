@@ -1344,8 +1344,8 @@ describe("queue routes", () => {
           headers: { "Content-Type": "application/json", "X-OpenRig-Session": "a@r" },
           body: JSON.stringify({
             sourceSession: "a@r",
-            destinationSession: `human-${i}@kernel`,
-            body: `attn ${i}`,
+            destinationSession: `human-${String(i)}@kernel`,
+            body: `attn ${String(i)}`,
           }),
         });
       }
@@ -1375,11 +1375,11 @@ describe("queue routes", () => {
       for (let i = 0; i < 110; i++) {
         await app.request("/api/queue/create", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-OpenRig-Session": `routine-${i}@r` },
+          headers: { "Content-Type": "application/json", "X-OpenRig-Session": `routine-${String(i)}@r` },
           body: JSON.stringify({
-            sourceSession: `routine-${i}@r`,
-            destinationSession: `other-${i}@r`,
-            body: `noise ${i}`,
+            sourceSession: `routine-${String(i)}@r`,
+            destinationSession: `other-${String(i)}@r`,
+            body: `noise ${String(i)}`,
           }),
         });
       }
@@ -1551,11 +1551,11 @@ describe("queue routes", () => {
               : "human-x/@kernel";   // slash (forbidden char)
         await app.request("/api/queue/create", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-OpenRig-Session": `garbage-${i}@r` },
+          headers: { "Content-Type": "application/json", "X-OpenRig-Session": `garbage-${String(i)}@r` },
           body: JSON.stringify({
-            sourceSession: `garbage-${i}@r`,
+            sourceSession: `garbage-${String(i)}@r`,
             destinationSession: dest,
-            body: `malformed ${i}`,
+            body: `malformed ${String(i)}`,
           }),
         });
       }
@@ -1634,11 +1634,11 @@ describe("queue routes", () => {
       for (let i = 0; i < 1100; i++) {
         await app.request("/api/queue/create", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-OpenRig-Session": `routine-${i}@r` },
+          headers: { "Content-Type": "application/json", "X-OpenRig-Session": `routine-${String(i)}@r` },
           body: JSON.stringify({
-            sourceSession: `routine-${i}@r`,
-            destinationSession: `other-${i}@r`,
-            body: `noise ${i}`,
+            sourceSession: `routine-${String(i)}@r`,
+            destinationSession: `other-${String(i)}@r`,
+            body: `noise ${String(i)}`,
             targetRepo: "repo-other",
           }),
         });
@@ -1670,11 +1670,11 @@ describe("queue routes", () => {
       for (let i = 0; i < 1100; i++) {
         await app.request("/api/queue/create", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-OpenRig-Session": `routine-${i}@r` },
+          headers: { "Content-Type": "application/json", "X-OpenRig-Session": `routine-${String(i)}@r` },
           body: JSON.stringify({
-            sourceSession: `routine-${i}@r`,
-            destinationSession: `other-${i}@r`,
-            body: `noise ${i}`,
+            sourceSession: `routine-${String(i)}@r`,
+            destinationSession: `other-${String(i)}@r`,
+            body: `noise ${String(i)}`,
           }),
         });
       }
@@ -1921,7 +1921,7 @@ describe("queue routes", () => {
       const parked = await create("parked");
       db.prepare("UPDATE queue_items SET state = 'blocked', blocked_on = 'external:gate', ts_created = ? WHERE qitem_id = ?")
         .run("2020-01-01T00:00:00.000Z", parked);
-      for (let i = 0; i < 51; i++) await create(`pending ${i}`);
+      for (let i = 0; i < 51; i++) await create(`pending ${String(i)}`);
 
       const res = await app.request("/api/queue/whoami?session=bob@r&candidates=1");
       expect(res.status).toBe(200);

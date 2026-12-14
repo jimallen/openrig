@@ -76,7 +76,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     expect(rule.startsWith(RULE)).toBe(true);
     expect(input.trim()).toBe("❯");
     const history = await pi.history("seat");
-    for (const n of [0, 1, 150, 298, 299]) expect(exactly(history, `[pi:err] flood line ${n}`), `flood line ${n} in the scrollback`).toBe(1);
+    for (const n of [0, 1, 150, 298, 299]) expect(exactly(history, `[pi:err] flood line ${String(n)}`), `flood line ${String(n)} in the scrollback`).toBe(1);
     expect(count(history, "❯"), "the input row is not copied into the scrollback").toBe(1);
     expect(count(history, RULE), "nor the rule, beyond the banner printed once at the start").toBe(2);
   }, 90_000 * MAX_LOAD_SCALE);
@@ -90,7 +90,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
   }, 60_000 * MAX_LOAD_SCALE);
 
   const paste = (id: string, body: string) => scratch.client().call("terminal.send", { terminal: "seat", text: `${body}\n${MARKER(id)}` }, { timeoutMs: 30_000 });
-  const idle = (turn: number) => until(() => get("seat"), (t) => t.status?.state === "idle" && (t.turn ?? 0) >= turn, `idle at turn ${turn}`, 40_000);
+  const idle = (turn: number) => until(() => get("seat"), (t) => t.status?.state === "idle" && (t.turn ?? 0) >= turn, `idle at turn ${String(turn)}`, 40_000);
 
   it("a rig message pasted through the gate is taken once and leaves no copy in the input line or the output; a refused repeat leaves nothing visible", async () => {
     const turnBefore = (await get("seat")).turn ?? 0;

@@ -136,7 +136,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
    *  The durable link is the sessions-table binding, never a string transform. */
   let nodeSeq = 0;
   function bindSeat(sessionName: string, dottedLogicalId: string, rigName = "r"): string {
-    const nodeId = `node-${++nodeSeq}`;
+    const nodeId = `node-${String(++nodeSeq)}`;
     db.prepare("INSERT OR IGNORE INTO rigs (id, name) VALUES (?, ?)").run(`rig-${rigName}`, rigName);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?, ?, ?)").run(
       nodeId,
@@ -153,7 +153,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const existing = db
       .prepare("SELECT node_id FROM sessions WHERE session_name = ? ORDER BY id DESC LIMIT 1")
       .get(dest) as { node_id: string } | undefined;
-    const nodeId = existing?.node_id ?? bindSeat(dest, `fixture.swap-${nodeSeq}`);
+    const nodeId = existing?.node_id ?? bindSeat(dest, `fixture.swap-${String(nodeSeq)}`);
     db.prepare("UPDATE nodes SET handover_at = ? WHERE id = ?").run(
       new Date(Date.now() - secondsAgo * 1000).toISOString(),
       nodeId,
@@ -520,7 +520,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
           qitemId: b.qitemId,
           state: "pending",
           actorSession: "wake-ladder@system",
-          transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+          transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
         });
       }
       ageMarkers(b.qitemId, 30);
@@ -597,7 +597,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(baton.qitemId, 30);
@@ -630,7 +630,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(baton.qitemId, 30);
@@ -649,7 +649,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(baton.qitemId, 30);
@@ -670,7 +670,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(baton.qitemId, 30);
@@ -760,7 +760,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
 
   it("HUMAN RUNG SETTING: defaults to always; explicit-only resolves from the env; other values are refused", async () => {
     const mod = await ladderMod();
-    const missingConfig = `/tmp/openrig-811-missing-${process.pid}-${Date.now()}.json`;
+    const missingConfig = `/tmp/openrig-811-missing-${String(process.pid)}-${String(Date.now())}.json`;
     const store = openSettingsStore(missingConfig);
     expect(store.resolveOne("queue.wake_human_rung")).toMatchObject({ value: "always", source: "default" });
     expect(mod.DEFAULT_WAKE_HUMAN_RUNG).toBe("always");
@@ -798,7 +798,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(baton.qitemId, 30);
@@ -851,7 +851,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     sqliteQueuePorts(db).transitions.append({
@@ -1023,7 +1023,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         return repo.create({ sourceSession: "sender@r", destinationSession: "orch@r", body: "prompt recovery", nudge: false, tags: [ALERT, `recovery-for:${b.qitemId}`] });
       }
       const pastCap = (b: QueueItem) => {
-        for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: b.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
+        for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: b.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(n)}/3 outcome=failed:fixture` });
       };
 
       it("control: a readable recovery holds the original (zero wakes)", async () => {
@@ -1198,7 +1198,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         qitemId: row.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(row.qitemId, 30);
@@ -1222,7 +1222,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
-        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${String(a)}/3 outcome=failed:tmux session not found`,
       });
     }
     ageMarkers(baton.qitemId, 30);
@@ -1303,7 +1303,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(mod.DEFAULT_WAKE_SWAP_GRACE_SECONDS).toBe(180);
     expect(mod.drawUsageLimitJitterSeconds(() => 0)).toBe(30);
     expect(mod.drawUsageLimitJitterSeconds(() => 0.999_999)).toBe(90);
-    const missingConfig = `/tmp/openrig-s01-missing-${process.pid}-${Date.now()}.json`;
+    const missingConfig = `/tmp/openrig-s01-missing-${String(process.pid)}-${String(Date.now())}.json`;
     const store = openSettingsStore(missingConfig);
     expect(store.resolveOne("queue.wake_retry_interval_seconds")).toMatchObject({ value: 300, source: "default" });
     expect(store.resolveOne("queue.wake_retry_cap")).toMatchObject({ value: 3, source: "default" });

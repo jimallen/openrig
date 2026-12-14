@@ -62,13 +62,13 @@ describe("OF-207: the last seat terminal of an hc core", () => {
   it.each([2, 3])("%i seats whose terminals are all gone from one empty listing: every one is session_missing, none is left tmux_unavailable", async (count) => {
     const db = seed("claude-code");
     for (let i = 2; i <= count; i++) {
-      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, 'rig-1', ?, 'claude-code', '/tmp')").run(`n${i}`, `dev.impl${i}`);
-      db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', '2026-11-04 11:00:00')").run(`s${i}`, `n${i}`, `dev-impl${i}@solo-rig`);
-      db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', ?, ?)").run(`b${i}`, `n${i}`, `dev-impl${i}@solo-rig`, `t${i}`);
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, 'rig-1', ?, 'claude-code', '/tmp')").run(`n${String(i)}`, `dev.impl${String(i)}`);
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', '2026-11-04 11:00:00')").run(`s${String(i)}`, `n${String(i)}`, `dev-impl${String(i)}@solo-rig`);
+      db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', ?, ?)").run(`b${String(i)}`, `n${String(i)}`, `dev-impl${String(i)}@solo-rig`, `t${String(i)}`);
     }
     await twice(new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => []), host: hostOfAdapter(hcHost(() => [])), now: NOW }));
     const store = new SqliteSeatReader(db);
-    for (let i = 1; i <= count; i++) expect(store.identityForNode(mintNodeId(`n${i}`)), `seat n${i}`).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
+    for (let i = 1; i <= count; i++) expect(store.identityForNode(mintNodeId(`n${String(i)}`)), `seat n${String(i)}`).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
     const lost = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: NOW }).read();
     expect(lost.filter((o) => o.kind === "seat-lost"), "one seat-lost finding per seat").toHaveLength(count);
   });

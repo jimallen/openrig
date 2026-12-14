@@ -119,9 +119,9 @@ describe("current Claude question picker", () => {
   });
 
   it.each([100, 160])("handles selection changes and rejects quoted or interrupted blocks at %i columns", width => {
-    const content = native[`picker${width}`]!;
+    const content = native[`picker${String(width)}`]!;
     for (const option of [2, 5, 6]) {
-      const selected = content.replace("❯ 1.", "  1.").replace(`  ${option}.`, `❯ ${option}.`);
+      const selected = content.replace("❯ 1.", "  1.").replace(`  ${String(option)}.`, `❯ ${String(option)}.`);
       expect(classifyPaneActivity(selected).reason).toBe("selection_prompt");
     }
     expect(classifyPaneActivity(content + "\n\n").reason).toBe("selection_prompt");

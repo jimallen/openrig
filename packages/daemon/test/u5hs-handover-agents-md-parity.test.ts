@@ -151,7 +151,7 @@ function makePrivateFixture(runtime: NonClaudeRuntime, opts: { managedBlockLine?
     createSession: vi.fn((name: string) => Promise.resolve().then(() => {
       if (alive.has(name)) return { ok: false as const, code: "duplicate_session", message: "duplicate" };
       alive.add(name);
-      panes.set(name, `%${nextPane++}`);
+      panes.set(name, `%${String(nextPane++)}`);
       paneCmd = "sh";
       return { ok: true as const };
     })),
@@ -223,7 +223,7 @@ function makePrivateFixture(runtime: NonClaudeRuntime, opts: { managedBlockLine?
   let tokenCounter = 1;
   vi.spyOn(adapter, "launchHarness").mockImplementation(() => {
     paneCmd = runtime; // the stubbed launch leaves the runtime in the pane, as a real launch does
-    return Promise.resolve({ ok: true, resumeToken: `u5hs-token-${tokenCounter++}` });
+    return Promise.resolve({ ok: true, resumeToken: `u5hs-token-${String(tokenCounter++)}` });
   });
   vi.spyOn(adapter, "checkReady").mockResolvedValue({ ready: true });
   if (adapter.preflightFreshLaunch) vi.spyOn(adapter, "preflightFreshLaunch").mockResolvedValue({ ok: true });

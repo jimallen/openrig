@@ -38,7 +38,7 @@ describe("workspaces-pocg.32.1: the missions route does no file I/O", () => {
   it("routes/missions.ts performs no file I/O", () => {
     const { edges } = scanImports(ROUTE, readFileSync(path.join(DAEMON, ROUTE), "utf8"));
     const io = edges.filter((e) => !e.specifier.startsWith(".") && ["node:fs", "node:fs/promises"].includes(normaliseBareSpecifier(e.specifier)));
-    expect(io.map((e) => `${e.specifier}:${e.line}`)).toEqual([]);
+    expect(io.map((e) => `${e.specifier}:${String(e.line)}`)).toEqual([]);
   });
 });
 

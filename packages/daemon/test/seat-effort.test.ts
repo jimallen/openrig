@@ -116,7 +116,7 @@ describe("readNativeEffort: what the native session recorded since this process 
       ["other", "Invalid value: 'turbo'. Supported values are: 'low', 'high'.", "other"],
     ];
     for (const [info, message, kind] of kinds) {
-      const path = file(`failed-${kind}-${Math.random()}.jsonl`, [
+      const path = file(`failed-${kind}-${String(Math.random())}.jsonl`, [
         { type: "turn_context", timestamp: at(4), payload: { turn_id: "t3", effort: "high" } },
         { type: "event_msg", timestamp: at(6), payload: { type: "task_complete", turn_id: "t3", last_agent_message: null, error: { codex_error_info: info, message } } },
       ]);

@@ -33,7 +33,7 @@ function fakeTmux() {
     }
     if (argv[1] === "list-windows") {
       // OF-176: the shared window listing is also the listing a batch keeps beside its chain.
-      const out = [...sessions].map(([n, s]) => `1|${s.activity}|@1%1|${n}`).join("\n") + "\n";
+      const out = [...sessions].map(([n, s]) => `1|${String(s.activity)}|@1%1|${n}`).join("\n") + "\n";
       if (fail.serverAfterListing) fail.server = true;
       return out;
     }
@@ -93,7 +93,7 @@ const live = { lines: 1000, pollIntervalMs: 2000 };
 const resolve = () => live;
 const file = (name: string) => path.join(root, `${name}.log`);
 const start = (t: ReturnType<typeof fakeTmux>, name: string) => startTranscriptRotation(nodeTranscriptFiles(), t.adapter, name, file(name), { ...live }, resolve);
-const names = (n: number, prefix = "seat") => Array.from({ length: n }, (_, i) => `${prefix}-${i}@rig`);
+const names = (n: number, prefix = "seat") => Array.from({ length: n }, (_, i) => `${prefix}-${String(i)}@rig`);
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-capture-"));
@@ -116,7 +116,7 @@ async function startAll(t: ReturnType<typeof fakeTmux>, all: string[]) {
 
 /** Make every session active (new output and a new activity hint), then run one cadence and return its capture calls. */
 async function activeRound(t: ReturnType<typeof fakeTmux>, all: string[], round: number) {
-  for (const n of all) t.write(n, `${n} round ${round}\n`);
+  for (const n of all) t.write(n, `${n} round ${String(round)}\n`);
   const before = t.captureCalls().length;
   await advance(2000);
   return t.captureCalls().slice(before);
@@ -129,7 +129,7 @@ describe("batched transcript capture (#161)", () => {
     for (let round = 1; round <= 3; round++) {
       const calls = await activeRound(t, all, round);
       expect(calls.map((a) => a[1])).toEqual(["display-message"]);
-      for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} round ${round}\n`);
+      for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} round ${String(round)}\n`);
     }
   });
 
@@ -145,7 +145,7 @@ describe("batched transcript capture (#161)", () => {
     await startAll(t, all);
     for (let round = 1; round <= 2; round++) {
       expect(await activeRound(t, all, round)).toHaveLength(3);
-      for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} round ${round}\n`);
+      for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} round ${String(round)}\n`);
     }
   });
 
@@ -155,12 +155,12 @@ describe("batched transcript capture (#161)", () => {
     const captureTimes: Map<string, number[]> = new Map();
     const began = Date.now();
     for (let step = 1; step <= 16; step++) {
-      for (const n of busy) t.write(n, `${n} step ${step}\n`);
+      for (const n of busy) t.write(n, `${n} step ${String(step)}\n`);
       const before = t.capturedTargets().length;
       await advance(1000);
       for (const n of t.capturedTargets().slice(before).flat()) captureTimes.set(n, [...(captureTimes.get(n) ?? []), Date.now() - began]);
       for (const n of busy) {
-        if (step % 2 === 0) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} step ${step}\n`);
+        if (step % 2 === 0) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} step ${String(step)}\n`);
       }
     }
     for (const n of busy) expect(captureTimes.get(n)).toEqual([2000, 4000, 6000, 8000, 10_000, 12_000, 14_000, 16_000]);
@@ -249,7 +249,7 @@ describe("batched transcript capture (#161)", () => {
 
   it("applies live line counts and intervals to the batch", async () => {
     const t = fakeTmux(); const all = names(4);
-    for (const n of all) t.add(n, Array.from({ length: 100 }, (_, i) => `${n} ${i}\n`).join(""));
+    for (const n of all) t.add(n, Array.from({ length: 100 }, (_, i) => `${n} ${String(i)}\n`).join(""));
     for (const n of all) start(t, n);
     await advance(0);
     live.lines = 40; live.pollIntervalMs = 1000;
@@ -265,7 +265,7 @@ describe("batched transcript capture (#161)", () => {
   it("24 wide 1000-line panes (~1.9 MiB) fit one chained call instead of splitting at exec's 1 MiB default", async () => {
     const t = fakeTmux(); const all = names(24);
     // Space-separated 60-byte filler keeps the ~1.9 MiB batch size without forming a 40+ unbroken base64 run redacted on disk (workspaces-7eyg F1).
-    const wide = (n: string, r: number) => Array.from({ length: 1000 }, (_, i) => `${n} ${r} ${i} ${"xxxx ".repeat(12)}\n`).join("");
+    const wide = (n: string, r: number) => Array.from({ length: 1000 }, (_, i) => `${n} ${String(r)} ${String(i)} ${"xxxx ".repeat(12)}\n`).join("");
     for (const n of all) t.add(n, wide(n, 0));
     for (const n of all) start(t, n);
     await advance(0);
@@ -281,9 +281,9 @@ describe("batched transcript capture (#161)", () => {
     await startAll(t, all);
     t.latency.ms = 2000;
     for (let round = 1; round <= 3; round++) {
-      for (const n of all) t.write(n, `${n} slow ${round}\n`);
+      for (const n of all) t.write(n, `${n} slow ${String(round)}\n`);
       const written = Date.now();
-      while (!all.every((n) => fs.readFileSync(file(n), "utf8") === `${n} slow ${round}\n`)) {
+      while (!all.every((n) => fs.readFileSync(file(n), "utf8") === `${n} slow ${String(round)}\n`)) {
         expect(Date.now() - written).toBeLessThan(5000);
         await advance(250);
       }
@@ -412,7 +412,7 @@ describe("batched transcript capture (#161)", () => {
   it("a pane above exec's 1 MiB default is written both in a batch and as a lone per-target read", async () => {
     const t = fakeTmux(); const all = names(3);
     // Space-separated 1100-byte filler keeps each pane > 1 MiB without forming a 40+ unbroken base64 run redacted on disk (workspaces-7eyg F1).
-    const big = (n: string, r: number) => Array.from({ length: 1000 }, (_, i) => `${n} ${r} ${i} ${"yyyy ".repeat(220)}\n`).join("");
+    const big = (n: string, r: number) => Array.from({ length: 1000 }, (_, i) => `${n} ${String(r)} ${String(i)} ${"yyyy ".repeat(220)}\n`).join("");
     for (const n of all) t.add(n, big(n, 0));
     for (const n of all) start(t, n);
     await advance(0);
@@ -434,7 +434,7 @@ describe("batched transcript capture (#161)", () => {
     const began = Date.now();
     const times: number[] = [];
     for (let step = 0; step < 90; step++) {
-      t.write("b@rig", `b ${step}\n`);
+      t.write("b@rig", `b ${String(step)}\n`);
       const before = t.calls.length;
       await advance(100);
       const round = t.calls.slice(before);
@@ -475,12 +475,12 @@ describe("batched transcript capture: generative", () => {
             const roll = random();
             if (roll < 0.08) { stopTranscriptRotation(n); running.delete(n); }
             else if (roll < 0.2 && !running.has(n)) { startTranscriptRotation(nodeTranscriptFiles(), adapter, n, file(n), { ...live }, resolve); running.add(n); }
-            else if (roll < 0.5) t.write(n, `${n} ${step}\n`);
+            else if (roll < 0.5) t.write(n, `${n} ${String(step)}\n`);
           }
           await advance(Math.floor(random() * 4) * 250);
           for (const n of all) {
             const bytes = fs.existsSync(file(n)) ? fs.readFileSync(file(n), "utf8") : "";
-            if (seen.get(n) !== bytes) { events.push(`${Date.now() - began} ${n} ${bytes}`); seen.set(n, bytes); }
+            if (seen.get(n) !== bytes) { events.push(`${String(Date.now() - began)} ${n} ${bytes}`); seen.set(n, bytes); }
           }
         }
         runs.push(events);
@@ -488,8 +488,8 @@ describe("batched transcript capture: generative", () => {
         await advance(6000);
         fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(root);
       }
-      expect(runs[0], `seed ${seed}`).toEqual(runs[1]);
-      expect(runs[0]!.length, `seed ${seed}`).toBeGreaterThan(0);
+      expect(runs[0], `seed ${String(seed)}`).toEqual(runs[1]);
+      expect(runs[0]!.length, `seed ${String(seed)}`).toBeGreaterThan(0);
     }
   }, 180_000); // 25 seeds twice, with a loop turn per batched write: tens of seconds on a loaded host
 });

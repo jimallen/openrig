@@ -11,12 +11,12 @@ it("the legacy rig instantiator does not access a database handle", () => {
   const uses: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isPropertyAccessExpression(node) && node.expression.kind === ts.SyntaxKind.ThisKeyword && node.name.text === "db") {
-      uses.push(`${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: ${node.getText(source)}`);
+      uses.push(`${String(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1)}: ${node.getText(source)}`);
     }
     ts.forEachChild(node, visit);
   };
   visit(classes[0]!);
-  expect(uses, `database-handle accesses in RigInstantiator: ${uses.length}`).toEqual([]);
+  expect(uses, `database-handle accesses in RigInstantiator: ${String(uses.length)}`).toEqual([]);
 });
 
 it("the legacy rig instantiator does not prepare literal SQL", () => {
@@ -29,12 +29,12 @@ it("the legacy rig instantiator does not prepare literal SQL", () => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "prepare"
         && node.arguments[0] && ts.isStringLiteral(node.arguments[0])
         && /^\s*(?:select|insert|update|delete|replace|create|alter|drop|with|pragma|vacuum)\b/i.test(node.arguments[0].text)) {
-      sql.push(`${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: ${node.getText(source)}`);
+      sql.push(`${String(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1)}: ${node.getText(source)}`);
     }
     ts.forEachChild(node, visit);
   };
   visit(classes[0]!);
-  expect(sql, `literal SQL prepare calls in RigInstantiator: ${sql.length}`).toEqual([]);
+  expect(sql, `literal SQL prepare calls in RigInstantiator: ${String(sql.length)}`).toEqual([]);
 });
 
 it("rig specification instantiation does not prepare SQL", () => {
@@ -43,10 +43,10 @@ it("rig specification instantiation does not prepare SQL", () => {
   const sites: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "prepare") {
-      sites.push(`${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: ${node.getText(source)}`);
+      sites.push(`${String(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1)}: ${node.getText(source)}`);
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  expect(sites, `SQL prepare calls in rig specification instantiation: ${sites.length}`).toEqual([]);
+  expect(sites, `SQL prepare calls in rig specification instantiation: ${String(sites.length)}`).toEqual([]);
 });

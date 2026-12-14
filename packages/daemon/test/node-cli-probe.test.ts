@@ -62,8 +62,8 @@ describe("toolHelp", () => {
       return !alive(pid);
     };
     const run = async (forceKill: boolean): Promise<number> => {
-      const pidFile = path.join(scratch, `pid-${forceKill}`);
-      const exe = tool(`stubborn-${forceKill}`, `trap "" TERM; echo $$ > '${pidFile}'; exec sleep 3`);
+      const pidFile = path.join(scratch, `pid-${String(forceKill)}`);
+      const exe = tool(`stubborn-${String(forceKill)}`, `trap "" TERM; echo $$ > '${pidFile}'; exec sleep 3`);
       const err = await createNodeCliProbe().toolHelp({ executable: exe, timeoutMs: 300, forceKill }).then(() => null, (e: unknown) => e);
       expect(err).toBeInstanceOf(CliProbeTimeoutError);
       return Number(fs.readFileSync(pidFile, "utf8").trim());

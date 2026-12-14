@@ -111,7 +111,7 @@ describe("workspaces-ggqr: LOCKED trees are kept quietly and sweep dedup keys on
         list: () => Promise.resolve(listing),
       },
       processCwds: () => Promise.resolve(noProcs),
-      assessRemoval: () => Promise.resolve([{ code: "too-recent", detail: `last git activity ${ageMinutes}m ago (< 24h)` }]),
+      assessRemoval: () => Promise.resolve([{ code: "too-recent", detail: `last git activity ${String(ageMinutes)}m ago (< 24h)` }]),
       recipient: () => ({ ok: true, session: "exec-cos@dobby-backend", basis: "agent_ref" }),
       ledger: { lastFiled: (id) => ledger.get(id) ?? null, record: (id, fp) => { ledger.set(id, fp); } },
       closedNoticeBodies: () => closedBodies,

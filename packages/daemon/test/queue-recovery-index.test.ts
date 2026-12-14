@@ -114,14 +114,14 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
 
   it("chooses the same row as the unindexed query across mixed encodings, states and times", () => {
     let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-    const ids = Array.from({ length: 40 }, (_, i) => (i % 9 === 0 ? `odd"${i}\\` : `qitem-${i}`));
+    const ids = Array.from({ length: 40 }, (_, i) => (i % 9 === 0 ? `odd"${String(i)}\\` : `qitem-${String(i)}`));
     const encodings = [(t: string[]) => JSON.stringify(t), (t: string[]) => JSON.stringify(t).replace(/recovery/g, "\\u0072ecovery"),
-      (t: string[]) => JSON.stringify(Object.fromEntries(t.map((v, i) => [`k${i}`, v]))), () => "{not json", () => null];
+      (t: string[]) => JSON.stringify(Object.fromEntries(t.map((v, i) => [`k${String(i)}`, v]))), () => "{not json", () => null];
     const states = ["pending", "in-progress", "blocked", "done", "canceled"];
     for (let i = 0; i < 400; i++) {
-      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.6 ? recoveryTag(mintQitemId(ids[Math.floor(rnd() * ids.length)]!)) : `stuck-sweep:k:${i}`));
+      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.6 ? recoveryTag(mintQitemId(ids[Math.floor(rnd() * ids.length)]!)) : `stuck-sweep:k:${String(i)}`));
       const encode = encodings[Math.floor(rnd() * encodings.length)]!;
-      row(`r-${i}`, states[Math.floor(rnd() * states.length)], encode(tags), `2026-10-0${1 + Math.floor(rnd() * 8)}T00:00:00.000Z`);
+      row(`r-${String(i)}`, states[Math.floor(rnd() * states.length)], encode(tags), `2026-10-0${String(1 + Math.floor(rnd() * 8))}T00:00:00.000Z`);
     }
     const [indexed] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(ids[1]!)));
     let compared = 0;

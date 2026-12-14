@@ -85,7 +85,7 @@ describe("StreamStore", () => {
   it("list latest returns the newest bounded active rows in chronological order", () => {
     expect(store.list({ limit: 5, direction: "latest" })).toEqual([]);
     const items = Array.from({ length: 7 }, (_, index) =>
-      store.emit({ sourceSession: "alice@rig", body: `item-${index + 1}` }),
+      store.emit({ sourceSession: "alice@rig", body: `item-${String(index + 1)}` }),
     );
 
     expect(store.list({ limit: 5, direction: "latest" }).map((item) => item.body)).toEqual([
@@ -184,7 +184,7 @@ describe("StreamStore", () => {
   it("list composes tag, time, source, archive, and latest-page filters", () => {
     const matching = Array.from({ length: 4 }, (_, index) => store.emit({
       sourceSession: "alice@rig",
-      body: `matching-${index + 1}`,
+      body: `matching-${String(index + 1)}`,
       hintTags: ["context"],
     }));
     const wrongSource = store.emit({ sourceSession: "bob@rig", body: "wrong-source", hintTags: ["context"] });
@@ -193,7 +193,7 @@ describe("StreamStore", () => {
     const archived = store.emit({ sourceSession: "alice@rig", body: "archived-newest", hintTags: ["context"] });
 
     const setTime = db.prepare("UPDATE stream_items SET ts_emitted = ? WHERE stream_item_id = ?");
-    matching.forEach((item, index) => setTime.run(`2026-08-03T09:0${index}:00.000Z`, item.streamItemId));
+    matching.forEach((item, index) => setTime.run(`2026-08-03T09:0${String(index)}:00.000Z`, item.streamItemId));
     setTime.run("2026-08-03T09:01:30.000Z", wrongSource.streamItemId);
     setTime.run("2026-08-03T09:02:30.000Z", wrongTag.streamItemId);
     setTime.run("2026-08-03T09:04:00.000Z", archived.streamItemId);

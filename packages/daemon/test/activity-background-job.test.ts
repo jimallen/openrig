@@ -160,7 +160,7 @@ describe("OF-34 detectBackgroundJobs (structural, from the pane's own counter)",
   });
 
   it("only the live bottom 12 non-blank lines are read: the footer on line 12 counts, on line 13 it is history", () => {
-    const filler = (n: number) => Array.from({ length: n }, (_, i) => `output line ${i}`).join("\n");
+    const filler = (n: number) => Array.from({ length: n }, (_, i) => `output line ${String(i)}`).join("\n");
     const footerWithChip = "  ⏵⏵ bypass permissions on · 1 shell";
     expect(detectBackgroundJobs(`${footerWithChip}\n${filler(11)}`)).toEqual({ count: 1, evidence: "1 shell" });
     expect(detectBackgroundJobs(`${footerWithChip}\n${filler(12)}`)).toBeNull();

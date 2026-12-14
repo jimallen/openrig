@@ -148,10 +148,10 @@ export function checkCallSites(
     examined += sites;
     const entry = sanctioned[path];
     if (!entry) {
-      violations.push(`unsanctioned-file:${path} (${sites} call site${sites === 1 ? "" : "s"})`);
+      violations.push(`unsanctioned-file:${path} (${String(sites)} call site${sites === 1 ? "" : "s"})`);
     } else if (entry.sites !== sites) {
       // THE REV-1 GAP: this is the case a file-granular guard cannot see.
-      violations.push(`count-mismatch:${path} (sanctioned ${entry.sites}, found ${sites})`);
+      violations.push(`count-mismatch:${path} (sanctioned ${String(entry.sites)}, found ${String(sites)})`);
     }
   }
   return { violations, examined, vacuous: examined === 0 };

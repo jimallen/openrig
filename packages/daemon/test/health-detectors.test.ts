@@ -171,7 +171,7 @@ function staleConductorObservations(): HealthDetectorObservation[] {
       currentPhase: "done",
       declaredRigor: "deep",
       currentRigor: null,
-      conflictSourceAddress: `queue-transition:${subject.clearingTransition.transitionId}`,
+      conflictSourceAddress: `queue-transition:${String(subject.clearingTransition.transitionId)}`,
     },
   ];
 }

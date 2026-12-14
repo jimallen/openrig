@@ -303,8 +303,8 @@ describe("OF-153 pane editor: a flagged-open paste that closed leaves its text o
     const rl = createRunnerInput(t.stdin, t.stdout, (block) => submitted.push(block), {
       ...(options.content === false ? {} : { interruptInsidePaste: "content" as const }),
       ...(options.withInterrupt ? { onInterrupt: () => undefined } : {}),
-      onPasteOpenChange: (open) => events.push(`open:${open}`),
-      onPasteLeftoverChange: (held) => { events.push(`leftover:${held}`); if (options.throwing) throw new Error("sidecar write failed"); },
+      onPasteOpenChange: (open) => events.push(`open:${String(open)}`),
+      onPasteLeftoverChange: (held) => { events.push(`leftover:${String(held)}`); if (options.throwing) throw new Error("sidecar write failed"); },
     });
     return { ...t, rl, events, submitted };
   }

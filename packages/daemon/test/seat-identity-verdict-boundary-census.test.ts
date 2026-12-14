@@ -110,20 +110,20 @@ function scanMovedVerdictLeaks(relPath: string, text: string): string[] {
       && node.name
       && MOVED_VERDICT_SYMBOL_SET.has(node.name.text)
     ) {
-      hits.push(`${relPath}:${lineOf(node)}:decl:${node.name.text}`);
+      hits.push(`${relPath}:${String(lineOf(node))}:decl:${node.name.text}`);
     } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && MOVED_VERDICT_SYMBOL_SET.has(node.name.text)) {
-      hits.push(`${relPath}:${lineOf(node)}:decl:${node.name.text}`);
+      hits.push(`${relPath}:${String(lineOf(node))}:decl:${node.name.text}`);
     } else if (ts.isExportDeclaration(node)) {
       if (node.exportClause && ts.isNamedExports(node.exportClause)) {
         for (const el of node.exportClause.elements) {
           if (MOVED_VERDICT_SYMBOL_SET.has(el.name.text)) {
-            hits.push(`${relPath}:${lineOf(el)}:reexport:${el.name.text}`);
+            hits.push(`${relPath}:${String(lineOf(el))}:reexport:${el.name.text}`);
           } else if (el.propertyName && MOVED_VERDICT_SYMBOL_SET.has(el.propertyName.text)) {
-            hits.push(`${relPath}:${lineOf(el)}:reexport:${el.propertyName.text}`);
+            hits.push(`${relPath}:${String(lineOf(el))}:reexport:${el.propertyName.text}`);
           }
         }
       } else if (node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier) && VERDICT_LEAF_SPEC_RE.test(node.moduleSpecifier.text)) {
-        hits.push(`${relPath}:${lineOf(node)}:reexport*:${node.moduleSpecifier.text}`);
+        hits.push(`${relPath}:${String(lineOf(node))}:reexport*:${node.moduleSpecifier.text}`);
       }
     }
     ts.forEachChild(node, visit);
@@ -161,7 +161,7 @@ function scanRetiredReferences(relPath: string, text: string): string[] {
   const recordSpec = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node) && RETIRED_SPEC_RE.test(node.text)) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      hits.push(`${relPath}:${line}:spec:${node.text}`);
+      hits.push(`${relPath}:${String(line)}:spec:${node.text}`);
     }
   };
   const visit = (node: ts.Node): void => {
@@ -182,7 +182,7 @@ function scanRetiredReferences(relPath: string, text: string): string[] {
     }
     if (ts.isIdentifier(node) && RETIRED_IDENTIFIERS.has(node.text)) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      hits.push(`${relPath}:${line}:ident:${node.text}`);
+      hits.push(`${relPath}:${String(line)}:ident:${node.text}`);
     }
     ts.forEachChild(node, visit);
   };
@@ -199,12 +199,12 @@ function scanSecondVerdictReaders(relPath: string, text: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node) && SECOND_READER_SQL_RE.test(node.text)) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      hits.push(`${relPath}:${line}:second-reader-sql`);
+      hits.push(`${relPath}:${String(line)}:second-reader-sql`);
     } else if (ts.isTemplateExpression(node)) {
       const raw = node.getText(sf);
       if (SECOND_READER_SQL_RE.test(raw)) {
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-        hits.push(`${relPath}:${line}:second-reader-sql`);
+        hits.push(`${relPath}:${String(line)}:second-reader-sql`);
       }
     }
     ts.forEachChild(node, visit);
@@ -235,7 +235,7 @@ describe("seat identity verdict persistence boundary", () => {
       }
     }
     console.log(
-      `[T3g-1] scanned ${trackedTs.length} tracked TS/TSX files in packages/; retiredHits=${retiredHits.length}; secondReaderHits=${secondReaderHits.length}`,
+      `[T3g-1] scanned ${String(trackedTs.length)} tracked TS/TSX files in packages/; retiredHits=${String(retiredHits.length)}; secondReaderHits=${String(secondReaderHits.length)}`,
     );
     expect(retiredHits).toEqual([]);
     expect(secondReaderHits).toEqual([]);
@@ -293,7 +293,7 @@ describe("seat identity verdict persistence boundary", () => {
       leakHits.push(...scanMovedVerdictLeaks(rel, readFileSync(abs, "utf8")));
     }
     console.log(
-      `[T3g-2] scanned ${scannedOutsideSeat} tracked TS/TSX files outside domain/seat/; typesExports=${typesExports.length}; leafImports=${leafImports.join(",")}; leakHits=${leakHits.length}`,
+      `[T3g-2] scanned ${String(scannedOutsideSeat)} tracked TS/TSX files outside domain/seat/; typesExports=${String(typesExports.length)}; leafImports=${leafImports.join(",")}; leakHits=${String(leakHits.length)}`,
     );
     expect(leakHits).toEqual([]);
   });

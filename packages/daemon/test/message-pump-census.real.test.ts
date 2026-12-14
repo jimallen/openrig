@@ -148,12 +148,12 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     writeFileSync(join(dir, "seat.log"), "");
     writeFileSync(join(dir, "hop.log"), "");
     const id = ++serial;
-    const name = `cx${id}@cr${id}`;
+    const name = `cx${String(id)}@cr${String(id)}`;
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
-    const node = rigs.addNode(rigs.createRig(`cr${id}`).id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
+    const node = rigs.addNode(rigs.createRig(`cr${String(id)}`).id, mintLogicalId(`cx${String(id)}`), { role: "worker", runtime });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name });

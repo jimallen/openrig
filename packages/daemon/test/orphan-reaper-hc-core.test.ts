@@ -33,7 +33,7 @@ function standInCore(n: number): Core {
   const dir = fs.realpathSync(mkPrivateHcRoot(os.tmpdir(), "reaper-hc-core-"));
   const runtimeDir = path.join(dir, "r");
   fs.mkdirSync(runtimeDir);
-  const session = `lk${process.pid}`;
+  const session = `lk${String(process.pid)}`;
   const entry = `XDG_RUNTIME_DIR=${runtimeDir}`;
   // The owner first: the watchdog signals only what started after its owner.
   const owner = spawn("sleep", ["300"], { stdio: "ignore" });
@@ -70,7 +70,7 @@ echo '{"stopped":true}'
 async function untilGone(pids: number[], baseMs: number): Promise<number[]> {
   const bound = waitBound(baseMs);
   while (pids.some(alive)) {
-    if (bound.expired()) throw waitTimedOut(`timed out waiting for the stand-in core to end (${pids.filter(alive).length} of ${pids.length} still alive)`, bound);
+    if (bound.expired()) throw waitTimedOut(`timed out waiting for the stand-in core to end (${String(pids.filter(alive).length)} of ${String(pids.length)} still alive)`, bound);
     await sleep(100);
   }
   return [];
@@ -145,7 +145,7 @@ describe("assertPrivateHcTarget: only a test's own private core (workspaces-1lk,
     const liveDir = path.join(root, "live");
     fs.mkdirSync(liveDir);
     const live: LiveHcInstall = { runtimeDirs: [liveDir], sessions: new Set(["default", "c9m"]) };
-    return { root, hc, runtimeDir, liveDir, live, session: `lk${process.pid}` };
+    return { root, hc, runtimeDir, liveDir, live, session: `lk${String(process.pid)}` };
   }
 
   it("positive control: the fixture's own hc, a private session and a runtime dir inside its own root pass, resolved", () => {
@@ -246,7 +246,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
     fs.mkdirSync(bin);
     fs.copyFileSync(core.hc, path.join(bin, "hc"));
     fs.chmodSync(path.join(bin, "hc"), 0o755);
-    const label = `lk-guard-${process.pid}`;
+    const label = `lk-guard-${String(process.pid)}`;
     const env = { PATH: `${bin}:/usr/bin:/bin`, XDG_RUNTIME_DIR: core.runtimeDir, HC_SESSION: core.session };
     const guard = new PrivateCoreGuard(env, core.dir, label, core.hc);
     guard.arm();
@@ -262,7 +262,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
 
   it("arm() refuses, arming nothing, with HC_SESSION unset or empty, with no hc binary given, or with a root this process did not make", () => {
     const core = standInCore(0);
-    const label = `lk-refuse-${process.pid}`;
+    const label = `lk-refuse-${String(process.pid)}`;
     const cases: [string, NodeJS.ProcessEnv, string, string, RegExp][] = [
       ["HC_SESSION unset", { XDG_RUNTIME_DIR: core.runtimeDir }, core.dir, core.hc, /HC_SESSION is unset or empty/],
       ["HC_SESSION empty", { XDG_RUNTIME_DIR: core.runtimeDir, HC_SESSION: "" }, core.dir, core.hc, /HC_SESSION is unset or empty/],
@@ -281,7 +281,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
   });
 
   it("PrivateCore's injected stand-in hc is the binary its guard's watchdog runs", () => {
-    const tag = `lkp${process.pid % 1000}`;
+    const tag = `lkp${String(process.pid % 1000)}`;
     const stand = fs.realpathSync(mkPrivateHcRoot(os.tmpdir(), "reaper-hc-stand-"));
     cleanups.push(() => fs.rmSync(stand, { recursive: true, force: true }));
     const fake = path.join(stand, "hc");

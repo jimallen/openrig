@@ -131,8 +131,8 @@ describe("every production construction of a process-table reader names its depe
   });
   it.each(TABLE_TAKERS)("%s: %i construction(s) in src, each naming its dependency", (name, constructions, deps) => {
     const sites = sitesOf(name, "new");
-    expect(sites.map((s) => `${s.rel}:${s.line}`), `${name} is built ${constructions} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
-    for (const site of sites) for (const dep of deps) expect(site.args, `${site.rel}:${site.line} new ${name}(...) names ${dep}`).toContain(dep);
+    expect(sites.map((s) => `${s.rel}:${String(s.line)}`), `${name} is built ${String(constructions)} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
+    for (const site of sites) for (const dep of deps) expect(site.args, `${site.rel}:${String(site.line)} new ${name}(...) names ${dep}`).toContain(dep);
   });
 
   it("the restore check's two production callers hand its liveness probe the app's lister", () => {
@@ -197,7 +197,7 @@ describe("every production call of a lineage reader carries a lister", () => {
   it.each(LINEAGE_READERS)("%s", (name) => {
     const sites = sitesOf(name, "call").filter((s) => !s.rel.endsWith("native-process-lineage.ts"));
     const bare = sites.filter((s) => !/listProcesses|ListProcesses/.test(s.args) && !PASS_THROUGH.has(`${s.rel}:${name}`));
-    expect(bare.map((s) => `${s.rel}:${s.line} ${name}(${s.args.slice(0, 70)})`)).toEqual([]);
+    expect(bare.map((s) => `${s.rel}:${String(s.line)} ${name}(${s.args.slice(0, 70)})`)).toEqual([]);
   });
 
   it("positive control: the census saw the production call sites at all", () => {

@@ -123,7 +123,7 @@ describe("every private hc core a test starts itself is guarded against its work
     const all = TEST_ROOTS.flatMap((root) => testSources(join(PACKAGES, root))).filter((f) => !f.endsWith("private-core-guard-census.test.ts"))
       .map((f) => ({ file: relative(PACKAGES, f).replace(/\\/g, "/"), starts: coreStarts(f, readFileSync(f, "utf8")) }))
       .filter((f) => f.starts.length > 0);
-    const guarded = all.flatMap((f) => f.starts.filter((s) => s.guarded).map((s) => `${f.file}:${s.line}`));
+    const guarded = all.flatMap((f) => f.starts.filter((s) => s.guarded).map((s) => `${f.file}:${String(s.line)}`));
     const unguarded: Record<string, number> = {};
     for (const f of all) { const n = f.starts.filter((s) => !s.guarded).length; if (n > 0) unguarded[f.file] = n; }
     expect(unguarded).toEqual(Object.fromEntries(Object.entries(NEEDS_NO_GUARD).map(([file, { count }]) => [file, count])));

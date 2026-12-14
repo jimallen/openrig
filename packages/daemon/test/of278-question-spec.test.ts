@@ -84,7 +84,7 @@ describe("question_policy on the rig row", () => {
       exists: (p: string) => p.includes("agents/impl"), readFile: (p: string) => { if (p.includes("agents/impl")) return agent; throw new Error("missing"); },
     } });
     try {
-      const spec = `version: "0.2"\nname: qp-pod\n${declared === undefined ? "" : `question_policy:\n  auto_answer_after: ${declared}\n`}pods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n    edges: []\nedges: []\n`;
+      const spec = `version: "0.2"\nname: qp-pod\n${declared === undefined ? "" : `question_policy:\n  auto_answer_after: ${String(declared)}\n`}pods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n    edges: []\nedges: []\n`;
       const result = await setup.podInstantiator.instantiate(spec, existingRigRoot("work-fixture"));
       expect(result.ok, JSON.stringify(result)).toBe(true);
       const rigId = (result as { ok: true; result: { rigId: string } }).result.rigId;

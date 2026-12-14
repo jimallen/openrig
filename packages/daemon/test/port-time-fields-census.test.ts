@@ -434,7 +434,7 @@ describe("port time-field census (pocg.9.9)", () => {
     });
 
     it("the pending list cannot grow: its length is exactly PENDING_LENGTH, which each retiring slice lowers (workspaces-pocg.15.2)", () => {
-      expect(PENDING.length, `PENDING holds ${PENDING.length} entries, PENDING_LENGTH says ${PENDING_LENGTH}: a retiring slice lowers PENDING_LENGTH by what it deleted; nothing may add an entry`).toBe(PENDING_LENGTH);
+      expect(PENDING.length, `PENDING holds ${String(PENDING.length)} entries, PENDING_LENGTH says ${String(PENDING_LENGTH)}: a retiring slice lowers PENDING_LENGTH by what it deleted; nothing may add an entry`).toBe(PENDING_LENGTH);
     });
 
     it("the pending list is sorted and has no duplicate", () => {
