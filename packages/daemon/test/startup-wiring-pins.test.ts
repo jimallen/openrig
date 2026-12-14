@@ -25,6 +25,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import type { AppDeps } from "../src/server.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type Database from "better-sqlite3";
@@ -326,6 +327,18 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     db.prepare("UPDATE sessions SET status = ? WHERE id = ?").run("idle", record.id);
     expect(monitorDeps.listPinnedSeats().some((entry) => entry.nodeId === node.id)).toBe(false);
     expect(monitorDeps.resolveOrchSeats("divergence-wire")).toEqual([]);
+  });
+
+  // 43k2.65 F428 (battery M5 survivor): the monitor's operator channel is the seat workspace.operator_seat_name names, under the one
+  // domain rule (configuredOperatorSeat: trimmed, blank is none), read from the composed settings store.
+  it("routes the divergence monitor's operator seat through the configured setting", () => {
+    const monitorDeps = priv<{ resolveOperatorSeat: () => string | null }>(deps.modelDivergenceMonitor, "deps");
+    const operatorSetting = (value: string) => vi.spyOn(SettingsStore.prototype, "resolveOne").mockImplementation(
+      (key) => ({ value: key === "workspace.operator_seat_name" ? value : "", source: "file", defaultValue: "" }));
+    let spy = operatorSetting(" op-wired@kernel ");
+    try { expect(monitorDeps.resolveOperatorSeat()).toBe("op-wired@kernel"); } finally { spy.mockRestore(); }
+    spy = operatorSetting("   ");
+    try { expect(monitorDeps.resolveOperatorSeat()).toBeNull(); } finally { spy.mockRestore(); }
   });
 
   it("routes the oversight target through the composed running-seat lookup", () => {

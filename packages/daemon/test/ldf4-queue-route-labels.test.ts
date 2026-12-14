@@ -318,6 +318,21 @@ describe("workspaces-ldf4.4 — queue HTTP API destinationNodeId / destinationNo
     }
   });
 
+  // workspaces-43k2.65 (battery M9 survivor): the per-state counts read through the SAME seat directory countOpenFor does. The repo's
+  // attached directory knows far seats (FarSeatDirectory: a far seat is live, its fate is its own daemon's); a bare local directory does
+  // not. A far destination therefore separates the two.
+  it("F429: for a far-seat destination too, currentDestinationCounts agrees with countOpenFor", async () => {
+    const rig = rigRepo.createRig(RIG);
+    createRunningSeat(rig.id, "exec.cos", ORCH_SEAT, "orchestrator");
+    const far = "far:otherhost:worker@farrig";  // the far-seat form parseFarSeat reads
+    // Pending rows only: a far row cannot be claimed here without --adopt (it is not this daemon's seat), and the directory decides
+    // the row's class the same way in every state.
+    for (let i = 0; i < 3; i++) await queueRepo.create({ sourceSession: ORCH_SEAT, destinationSession: far, body: `far ${String(i)}`, nudge: false });
+    expect(queueRepo.list({ destinationSession: far, state: ["pending"], limit: 10 })).toHaveLength(3);  // control: the rows exist
+    const counts = queueRepo.currentDestinationCounts(far);
+    expect(counts.pending + counts.inProgress + counts.blocked).toBe(queueRepo.countOpenFor(far));
+  });
+
   it("keeps packages/daemon/src/routes/queue.ts free of raw SQL queries", () => {
     const routePath = nodePath.resolve(import.meta.dirname, "../src/routes/queue.ts");
     const source = fs.readFileSync(routePath, "utf8");

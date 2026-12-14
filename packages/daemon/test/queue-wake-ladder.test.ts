@@ -1268,6 +1268,31 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(escRows[0]!.destinationSession).toBe(floor ?? baton.sourceSession);
   });
 
+  // 43k2.65 (battery M4 survivor): a settings read that throws (a malformed config.json, measured to throw at 72e781896) leaves the
+  // operator floor at the row's own source, as an unset setting does; it never stops the ladder.
+  it("F428: with an unreadable setting, the operator floor escalation is addressed to the row's own source", async () => {
+    const baton = await mkBaton("worker-c5@r");
+    bindSeat("worker-c5@r", "worker.c5");
+    setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
+    for (let a = 1; a <= 3; a++) {
+      sqliteQueuePorts(db).transitions.append({
+        qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system",
+        transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
+      });
+    }
+    ageMarkers(baton.qitemId, 30);
+    const settings: SettingsReader = {
+      resolveOne: (key) => {
+        if (key === "workspace.operator_seat_name") throw new Error("Config file at /mem/c.json is malformed.");
+        return DEFAULT_SETTINGS.resolveOne(key);
+      },
+    };
+    await tick({ resolveOrchestrator: undefined, settings });
+    const escRows = await escalationRowsFor("worker-c5@r");
+    expect(escRows).toHaveLength(1);
+    expect(escRows[0]!.destinationSession).toBe(baton.sourceSession);
+  });
+
   // ── Config surface ───────────────────────────────────────────────────────────
 
   it("FOUNDER DEFAULTS: retry cadence 300s, cap 3, unconfirmed window 30min, swap grace 180s — daemon store and module constants twinned", async () => {
