@@ -531,7 +531,7 @@ export class CodexInPlaceRestart {
     }
     const startedAt = process.startedAt ?? null;
     const facts = await this.io.readProcess(process.pid);
-    if (!facts) return { ok: false, code: "settings_unverified", message: "The running Codex's working directory and Codex home could not be read (from /proc on Linux; lsof and ps on macOS). Nothing was stopped." };
+    if (!facts) return { ok: false, code: "settings_unverified", message: "The running Codex's working directory and Codex home could not be read (from /proc on Linux; KERN_PROCARGS2 and lsof on macOS). Nothing was stopped." };
     const codexHome = codexHomeOfEnvironment(facts.env) ?? null;
     if (!codexHome) return { ok: false, code: "settings_unverified", message: "The running Codex's home could not be determined (no CODEX_HOME or HOME). Nothing was stopped." };
 
