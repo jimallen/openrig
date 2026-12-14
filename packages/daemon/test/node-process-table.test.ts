@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DarwinProcessFactsIo } from "../src/adapters/darwin-process-facts.js";
-import { createNodeProcessTable, parseProcEnviron, readProcEnvironFile } from "../src/adapters/node-process-table.js";
+import { createNodeProcessTable, parseProcEnviron, readProcEnvironFile, type ProcEnvironFileHandle } from "../src/adapters/node-process-table.js";
 import { homeResolverOf } from "../src/domain/codex-thread-id.js";
 import { listNativeProcesses, ProcessTableUnavailableError } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
@@ -163,6 +163,54 @@ describe("the node ProcessTable", () => {
     expect(await readProcEnvironFile(envFile, payload.length - 1)).toBeNull();
     expect(await readProcEnvironFile(path.join(scratch, "missing-environ"))).toBeNull();
     expect(await readProcEnvironFile(envFile, -1)).toBeNull();
+
+    // 5. F1 pin: if FileHandle.close() rejects after a successful read, readProcEnvironFile MUST return null
+    //    (and must still attempt close exactly once on every open path: success, read error, over-cap).
+    let closeCalls = 0;
+    let readStep = 0;
+    const rejectingCloseHandle: ProcEnvironFileHandle = {
+      read(buffer, offset, length) {
+        if (readStep++ === 0) {
+          const n = payload.copy(buffer, offset, 0, Math.min(length, payload.length));
+          return Promise.resolve({ bytesRead: n });
+        }
+        return Promise.resolve({ bytesRead: 0 });
+      },
+      close() {
+        closeCalls += 1;
+        return Promise.reject(new Error("EIO on close"));
+      },
+    };
+    const closedFailResult = await readProcEnvironFile("/proc/4242/environ", 4096, () => Promise.resolve(rejectingCloseHandle));
+    expect(closedFailResult).toBeNull();
+    expect(closeCalls).toBe(1);
+
+    // Read error still attempts close once and returns null (even if close also rejects).
+    let readErrCloseCalls = 0;
+    const readErrHandle: ProcEnvironFileHandle = {
+      read: () => Promise.reject(new Error("ESRCH on read")),
+      close: () => {
+        readErrCloseCalls += 1;
+        return Promise.reject(new Error("EBADF on close"));
+      },
+    };
+    expect(await readProcEnvironFile("/proc/4242/environ", 4096, () => Promise.resolve(readErrHandle))).toBeNull();
+    expect(readErrCloseCalls).toBe(1);
+
+    // Over-cap read still attempts close once and returns null.
+    let overCapCloseCalls = 0;
+    const overCapHandle: ProcEnvironFileHandle = {
+      read(buffer, offset, length) {
+        const n = payload.copy(buffer, offset, 0, Math.min(length, payload.length));
+        return Promise.resolve({ bytesRead: n });
+      },
+      close() {
+        overCapCloseCalls += 1;
+        return Promise.resolve();
+      },
+    };
+    expect(await readProcEnvironFile("/proc/4242/environ", payload.length - 1, () => Promise.resolve(overCapHandle))).toBeNull();
+    expect(overCapCloseCalls).toBe(1);
   });
 
   it("real child process on this host: argv CODEX_HOME=/spoof/argv never overrides real NUL-separated env", async () => {
