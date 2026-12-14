@@ -120,6 +120,12 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
       expect(w.seen).toEqual([`git ${CATALOG}`]);
     });
 
+    it("a linked worktree's answer keeps each directory in its place: the worktree's git directory and the main repository's common one", () => {
+      const worktreeGitDir = "/fake-7c2/repo/.git/worktrees/w";
+      const w = world(repoTree(), { kind: "answered", gitDir: worktreeGitDir, commonDir: GIT_DIR });
+      expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual({ kind: "repository", gitDir: worktreeGitDir, commonDir: GIT_DIR });
+    });
+
     it("an answer that names no git directory (the adapter's failed answer) is unresolved, not a repository, with git's reason", () => {
       const w = world(repoTree(), { kind: "failed", reason: "git named no git directory" });
       expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual({ kind: "unresolved", why: "git named no git directory" });
