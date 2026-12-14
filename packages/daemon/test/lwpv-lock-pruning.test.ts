@@ -7,9 +7,9 @@ import { closeSync, existsSync, linkSync, mkdtempSync, openSync, rmSync, statSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
-import { createDatabaseOwnershipClaim, createLockPruner, identityLockName } from "../src/adapters/sqlite-database-ownership.js";
+import { createDatabaseOwnershipClaim, createLockPruner, identityLockName, LOCK_PRUNE_GRACE_MS } from "../src/adapters/sqlite-database-ownership.js";
 import { claimDaemonDatabase, sweepOwnershipLocks } from "../src/daemon-database-claim.js";
 import type { DatabaseIdentity, DatabaseOwnership, LockPruneReport } from "../src/domain/database-ownership.js";
 
@@ -325,50 +325,47 @@ describe("lwpv: the identity lock pruner", () => {
   });
 });
 
-describe("lwpv R9 (F3): concurrent sweeps do not exhaust a claimer's attempts", () => {
-  async function run(graceMs: number): Promise<Record<string, number>> {
+describe("lwpv R9 (F3): sweeps during a claim do not exhaust its attempts within the grace", () => {
+  function run(graceMs: number, ageMs = 1, attempts = 50): { kinds: Record<string, number>; removed: number } {
     const dir = scratch();
     const root = join(dir, "root");
-    const { db } = unheldLock(dir, root);
-    await new Promise((resolve) => setTimeout(resolve, graceMs + 50)); // ages the first lock file past the grace
-    const stop = join(dir, "stop");
-    const script = `const { createLockPruner } = await import(${JSON.stringify(adapterUrl)});
-const { default: Database } = await import("better-sqlite3");
-const { existsSync } = await import("node:fs");
-const prune = createLockPruner(() => Database, () => ${JSON.stringify(root)});
-process.stdout.write("ready\\n");
-let sweeps = 0;
-while (!existsSync(${JSON.stringify(stop)})) { prune({ held: [], graceMs: ${graceMs} }); sweeps += 1; }
-process.stdout.write(sweeps + "\\n");`;
-    const pruners = Array.from({ length: 4 }, () => {
-      const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { cwd: daemonRoot, stdio: ["ignore", "pipe", "pipe"] });
-      children.push(child);
-      return child;
-    });
-    await Promise.all(pruners.map(async (child) => {
-      child.stdout?.setEncoding("utf8");
-      for await (const chunk of child.stdout as AsyncIterable<string>) if (String(chunk).includes("ready")) break;
-    }));
+    const { db, lock } = unheldLock(dir, root);
+    const now = vi.spyOn(Date, "now");
     const kinds: Record<string, number> = {};
-    const claim = createDatabaseOwnershipClaim(() => Database, () => root);
-    for (let i = 0; i < 50; i += 1) {
-      const outcome = claim(db, { waitMs: 0 });
-      kinds[outcome.kind] = (kinds[outcome.kind] ?? 0) + 1;
-      if (outcome.kind === "owned") outcome.release();
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    writeFileSync(stop, "");
-    await Promise.all(pruners.map((child) => once(child, "exit")));
-    return kinds;
+    let removed = 0;
+    const claim = createDatabaseOwnershipClaim(() => Database, () => root, {
+      afterLockOpen: (file) => {
+        if (file !== lock) return;
+        // Model the sweep arriving just after the lock is created, independent of host scheduling.
+        now.mockReturnValue(Math.ceil(statSync(lock).ctimeMs) + ageMs);
+        for (let sweep = 0; sweep < 4; sweep += 1) removed += prune(root, { graceMs }).removed.length;
+      },
+    });
+    try {
+      for (let i = 0; i < attempts; i += 1) {
+        const outcome = claim(db, { waitMs: 0 });
+        kinds[outcome.kind] = (kinds[outcome.kind] ?? 0) + 1;
+        if (outcome.kind === "owned") outcome.release();
+      }
+      return { kinds, removed };
+    } finally { now.mockRestore(); }
   }
 
-  it("with the grace (200 ms), a claimer that re-claims one identity 50 times never ends unknown", async () => {
-    const off = await run(0);
-    console.log(`lwpv R9 grace off: ${JSON.stringify(off)}`);
-    const on = await run(200);
-    console.log(`lwpv R9 grace 200 ms: ${JSON.stringify(on)}`);
-    expect(on["unknown"] ?? 0).toBe(0);
-  }, 120_000);
+  it("with the 200ms grace, 50 re-claims each survive four sweeps during the grace", () => {
+    const off = run(0);
+    const on = run(200);
+    expect(off.kinds["unknown"]).toBe(50);
+    expect(off.removed).toBe(150);
+    expect(on.kinds["unknown"] ?? 0).toBe(0);
+    expect(on.kinds["owned"]).toBe(50);
+    expect(on.removed).toBe(0);
+  });
+
+  it("a sweep after the production-length grace can still exhaust a claim's attempts", () => {
+    const expired = run(LOCK_PRUNE_GRACE_MS, LOCK_PRUNE_GRACE_MS + 1, 1);
+    expect(expired.kinds["unknown"]).toBe(1);
+    expect(expired.removed).toBe(3);
+  });
 });
 
 describe("lwpv: the daemon's sweep (composition root)", () => {
