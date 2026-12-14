@@ -48,6 +48,11 @@ function firstSubmitted(submitted: readonly string[]): string {
   return first ?? "undefined";
 }
 
+it("keeps the empty-submission echo distinct from a submitted prompt", () => {
+  expect(firstSubmitted([])).toBe("undefined");
+  expect(firstSubmitted(["hello"])).toBe("hello");
+});
+
 describe("startup prompt submission", () => {
   const dbs: ReturnType<typeof createFullTestDb>[] = [];
   afterEach(() => { vi.restoreAllMocks(); for (const db of dbs.splice(0)) db.close(); });
