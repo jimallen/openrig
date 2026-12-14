@@ -403,6 +403,14 @@ export interface ResolvedSetting {
   defaultValue: string | number | boolean;
 }
 
+function contextPressureConflict(warning: unknown, critical: unknown): string {
+  if (typeof warning === "number" && typeof critical === "number") {
+    return `warning (${String(warning)}) must be less than critical (${String(critical)})`;
+  }
+  if (typeof warning !== "number" && typeof critical !== "number") return "warning and critical are not numbers";
+  return typeof warning !== "number" ? "warning is not a number" : "critical is not a number";
+}
+
 export class ConfigStore {
   readonly configPath: string;
 
@@ -679,7 +687,7 @@ export class ConfigStore {
       return { [warningKey]: warning, [criticalKey]: critical };
     }
     process.stderr.write(
-      `[openrig-config] context-pressure policy rejected: warning (${String(warning.value)}) must be less than critical (${String(critical.value)}); falling back to 95/99 defaults\n`,
+      `[openrig-config] context-pressure policy rejected: ${contextPressureConflict(warning.value, critical.value)}; falling back to 95/99 defaults\n`,
     );
     return {
       [warningKey]: { value: 95, source: "default", defaultValue: 95 },
@@ -762,7 +770,7 @@ export class ConfigStore {
       const critical = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])
         ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot)) as number;
       if (warning >= critical) {
-        throw new Error(`Invalid context-pressure policy: warning (${String(warning)}) must be less than critical (${String(critical)})`);
+        throw new Error(`Invalid context-pressure policy: ${contextPressureConflict(warning, critical)}`);
       }
     }
     mkdirSync(dirname(this.configPath), { recursive: true });
@@ -820,7 +828,7 @@ export class ConfigStore {
         const critical = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])
           ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot)) as number;
         if (warning >= critical) {
-          throw new Error(`Invalid context-pressure policy: warning (${String(warning)}) must be less than critical (${String(critical)})`);
+          throw new Error(`Invalid context-pressure policy: ${contextPressureConflict(warning, critical)}`);
         }
       }
     }

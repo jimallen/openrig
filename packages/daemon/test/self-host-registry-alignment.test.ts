@@ -15,8 +15,8 @@ import {
   reconcileSelfHostIdentity,
   assertSelfHostIdRegistryAligned,
 } from "../src/domain/seat-identity-reconciler.js";
-import { validateHostRegistry as daemonValidate } from "../src/domain/hosts/hosts-registry-reader.js";
-import { validateHostRegistry as cliValidate } from "../../cli/src/host-registry.js";
+import { resolveHost as daemonResolve, validateHostRegistry as daemonValidate } from "../src/domain/hosts/hosts-registry-reader.js";
+import { resolveHost as cliResolve, validateHostRegistry as cliValidate } from "../../cli/src/host-registry.js";
 
 describe("51-09 incr2b: self-host id ↔ registry-id alignment", () => {
   it("a registry-valid self-id passes the alignment assert (boot proceeds)", () => {
@@ -64,6 +64,18 @@ describe("51-09 incr2b: self-host id ↔ registry-id alignment", () => {
     });
     expect(r.hostId).toBe("mars-01");
     expect(() => assertSelfHostIdRegistryAligned(r.hostId)).not.toThrow();
+  });
+
+  it("keeps indexed validation errors and truncated host lists identical across the twins", () => {
+    const malformed = { hosts: [{ id: "vm-0", transport: "ssh", target: "vm-0.local" }, null] };
+    const invalid = { ok: false, error: "host registry at <mirror>: hosts[1]: must be an object with id/transport/target" };
+    expect(daemonValidate(malformed, "<mirror>")).toEqual(invalid);
+    expect(cliValidate(malformed, "<mirror>")).toEqual(invalid);
+
+    const hosts = Array.from({ length: 11 }, (_, i) => ({ id: `vm-${String(i)}`, transport: "ssh" as const, target: "remote.local" }));
+    const missing = { ok: false, error: "unknown host id 'missing'. Known host ids: vm-0, vm-1, vm-2, vm-3, vm-4, vm-5, vm-6, vm-7, vm-8, vm-9 (+1 more)." };
+    expect(daemonResolve({ hosts }, "missing")).toEqual(missing);
+    expect(cliResolve({ hosts }, "missing")).toEqual(missing);
   });
 
   it("the alignment validator is the CLI/daemon TWIN — both agree verdict-for-verdict on self-id shapes", () => {

@@ -1,6 +1,6 @@
 // OF-182: the post-restart prompt. The send is faked and the clock is a counter; the outbox is the real handler on an
 // in-memory database. Nothing here reaches a seat, a socket or tmux.
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -186,6 +186,22 @@ describe("OF-184: retry log noise", () => {
     expect(out[0]).toMatchObject({ outcome: "unconfirmed", attempts: 1 });
     expect(f.logs).toContain("[post-restart] dev-a@rig1: delivery_outcome_unknown; not retried (it may still arrive)");
     expect(f.sent).toHaveLength(1);
+  });
+
+  it("reports an unavailable reason if an injected outbox changes the result after classification", async () => {
+    const shared: PostRestartSendResult = { ok: false, path: "hc", reason: "delivery_outcome_unknown" };
+    const f = make({ script: [shared] });
+    const mark = f.outbox.markIndeterminate.bind(f.outbox);
+    vi.spyOn(f.outbox, "markIndeterminate").mockImplementation((...args) => {
+      Reflect.deleteProperty(shared, "reason");
+      return mark(...args);
+    });
+    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
+    expect(out[0]).toMatchObject({ outcome: "unconfirmed", attempts: 1 });
+    expect(out[0]).not.toHaveProperty("detail");
+    expect(f.logs).toEqual(["[post-restart] dev-a@rig1: delivery reason unavailable; not retried (it may still arrive)"]);
+    expect(f.sent).toHaveLength(1);
+    expect(f.outbox.getById("post-restart-9-node-a")?.deliveryState).toBe("indeterminate");
   });
 
   it("a different refusal reason is logged again", async () => {

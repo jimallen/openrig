@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import ts from "typescript";
 import { ConfigStore, deriveWorkspaceDefault } from "../src/config-store.js";
 import { settingsDefaultValue, WORKSPACE_DERIVED_SETTING_KEYS } from "@openrig/daemon/settings-validation";
 import { NOOP_DIAGNOSTIC_SINK } from "../../daemon/src/domain/diagnostic-sink.js";
@@ -38,6 +39,40 @@ describe("rig config and the daemon's settings store agree on every key (workspa
     daemon = new SettingsStore(memoryFile(), dirname(String(cli.resolveWithSource("db.path").defaultValue)), {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");
   });
   afterEach(() => { vi.unstubAllEnvs(); rmSync(dir, { recursive: true, force: true }); });
+
+  it.each([
+    { action: "set", key: "health.context_pressure.warning_percent", warning: 95, critical: [], malformed: "critical" },
+    { action: "set", key: "health.context_pressure.critical_percent", warning: [100], critical: 99, malformed: "warning" },
+    { action: "reset", key: "health.context_pressure.warning_percent", warning: 95, critical: [], malformed: "critical" },
+    { action: "reset", key: "health.context_pressure.critical_percent", warning: [100], critical: 99, malformed: "warning" },
+  ] as const)("reports malformed $malformed in CLI $action without writing", ({ action, key, warning, critical, malformed }) => {
+    const path = join(dir, "config.json");
+    const before = JSON.stringify({ health: { contextPressure: { warningPercent: warning, criticalPercent: critical } } });
+    writeFileSync(path, before);
+    expect(() => action === "set" ? cli.set(key, "50") : cli.reset(key)).toThrow(`Invalid context-pressure policy: ${malformed} is not a number`);
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  it("keeps exactly one byte-identical context-pressure formatter in each store", () => {
+    const paths = [new URL("../src/config-store.ts", import.meta.url), new URL("../../daemon/src/domain/user-settings/settings-store.ts", import.meta.url)];
+    const bodies = paths.map((path) => {
+      const source = ts.createSourceFile(path.pathname, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
+      const matches = source.statements.filter((node) => ts.isFunctionDeclaration(node) && node.name?.text === "contextPressureConflict");
+      expect(matches).toHaveLength(1);
+      return matches.map((node) => node.getText(source));
+    });
+    expect(bodies[0]).toEqual(bodies[1]);
+  });
+
+  it("keeps numeric context-pressure refusal text identical in both stores", () => {
+    cli.set("health.context_pressure.critical_percent", "100");
+    cli.set("health.context_pressure.warning_percent", "99");
+    daemon.set("health.context_pressure.critical_percent", "100");
+    daemon.set("health.context_pressure.warning_percent", "99");
+    const expected = "Invalid context-pressure policy: warning (99) must be less than critical (97)";
+    expect(() => cli.set("health.context_pressure.critical_percent", "97")).toThrow(expected);
+    expect(() => daemon.set("health.context_pressure.critical_percent", "97")).toThrow(expected);
+  });
 
   it("the resolved default of every key is the same value in both stores", () => {
     expect(SETTINGS_VALID_KEYS.length).toBeGreaterThan(80);

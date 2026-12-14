@@ -1038,6 +1038,14 @@ export const DEFAULT_SETTINGS: SettingsReader = {
   },
 };
 
+function contextPressureConflict(warning: unknown, critical: unknown): string {
+  if (typeof warning === "number" && typeof critical === "number") {
+    return `warning (${String(warning)}) must be less than critical (${String(critical)})`;
+  }
+  if (typeof warning !== "number" && typeof critical !== "number") return "warning and critical are not numbers";
+  return typeof warning !== "number" ? "warning is not a number" : "critical is not a number";
+}
+
 export class SettingsStore implements SettingsReader {
   private readonly file: SettingsFile;
   readonly home: string;
@@ -1088,7 +1096,7 @@ export class SettingsStore implements SettingsReader {
       return { [warningKey]: warning, [criticalKey]: critical };
     }
     this.diagnostics.warn(
-      `[openrig-settings] context-pressure policy rejected: warning (${String(warning.value)}) must be less than critical (${String(critical.value)}); falling back to 95/99 defaults`,
+      `[openrig-settings] context-pressure policy rejected: ${contextPressureConflict(warning.value, critical.value)}; falling back to 95/99 defaults`,
     );
     return {
       [warningKey]: { value: 95, source: "default", defaultValue: 95 },
@@ -1284,7 +1292,7 @@ export class SettingsStore implements SettingsReader {
           ?? getDefaultValue("health.context_pressure.critical_percent", wr, this.home),
       );
       if (warning >= critical) {
-        throw new Error(`Invalid context-pressure policy: warning (${String(warning)}) must be less than critical (${String(critical)})`);
+        throw new Error(`Invalid context-pressure policy: ${contextPressureConflict(warning, critical)}`);
       }
     }
     this.writeConfig(JSON.stringify(fc, null, 2) + "\n");
@@ -1378,7 +1386,7 @@ export class SettingsStore implements SettingsReader {
             ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot, this.home),
         );
         if (warning >= critical) {
-          throw new Error(`Invalid context-pressure policy: warning (${String(warning)}) must be less than critical (${String(critical)})`);
+          throw new Error(`Invalid context-pressure policy: ${contextPressureConflict(warning, critical)}`);
         }
       }
     }
