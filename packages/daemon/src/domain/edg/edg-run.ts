@@ -8,7 +8,7 @@
 // The run's document form (toDocument/fromDocument) is the domain's: the GraphStore keeps it as opaque text.
 import { parseInstant, type Instant } from "../time-values.js";
 import type { SpillTarget, StepObservation } from "./ports.js";
-import type { GraphId, GraphSpec, StepId, StepReceipt } from "./edg-types.js";
+import { GRAPH_ID_PATTERN, STEP_ID_PATTERN, type GraphId, type GraphSpec, type StepId, type StepReceipt } from "./edg-types.js";
 import type { SubstitutionCertificate } from "./edg-certificate.js";
 
 export type RunStatus = "running" | "complete" | "halted";
@@ -122,6 +122,21 @@ function replace(run: GraphRun, step: StepId, record: StepRecord): GraphRun {
   return { ...run, steps: run.steps.map((r) => (r.stepId === step ? record : r)) };
 }
 
+/** Verify a parsed run belongs to `expectedGraphId` and matches `spec`'s exact step set and order. */
+export function runMatchesGraph(
+  run: GraphRun,
+  expectedGraphId: GraphId,
+  spec: GraphSpec,
+): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
+  if (run.graphId !== expectedGraphId) {
+    return { ok: false, reason: `the stored run of graph ${expectedGraphId} claims graphId "${run.graphId}" instead of "${expectedGraphId}"` };
+  }
+  if (run.steps.length !== spec.steps.length || run.steps.some((r, i) => r.stepId !== spec.steps[i]?.id)) {
+    return { ok: false, reason: `the stored run of graph ${expectedGraphId} has a step set that does not match its stored spec` };
+  }
+  return { ok: true };
+}
+
 export function toDocument(run: GraphRun): string {
   return `${JSON.stringify({ edgRun: 1, ...run }, null, 2)}\n`;
 }
@@ -144,7 +159,16 @@ function int(value: unknown, min = 0): number { if (typeof value !== "number" ||
 function bool(value: unknown): boolean { if (typeof value !== "boolean") throw new Malformed(); return value; }
 function list(value: unknown): readonly unknown[] { if (!Array.isArray(value)) throw new Malformed(); return value; }
 function instant(value: unknown): Instant { return parseInstant(str(value), "edg run document"); }
-function stepId(value: unknown): StepId { return str(value) as StepId; }
+function graphId(value: unknown): GraphId {
+  const s = str(value);
+  if (GRAPH_ID_PATTERN.exec(s)?.[0] !== s) throw new Malformed();
+  return s as GraphId;
+}
+function stepId(value: unknown): StepId {
+  const s = str(value);
+  if (STEP_ID_PATTERN.exec(s)?.[0] !== s) throw new Malformed();
+  return s as StepId;
+}
 
 function parseOutcome(value: unknown): StepReceipt["outcome"] {
   const o = record(value);
@@ -165,11 +189,14 @@ function parseReceipt(value: unknown): StepReceipt {
 
 function parseStep(value: unknown): StepRecord {
   const r = record(value);
+  const id = stepId(r["stepId"]);
   const state = r["state"];
-  if (state === "pending" || state === "skipped") return { stepId: stepId(r["stepId"]), state };
+  if (state === "pending" || state === "skipped") return { stepId: id, state };
   if (state !== "ran") throw new Malformed();
+  const receipt = parseReceipt(r["receipt"]);
+  if (receipt.stepId !== id) throw new Malformed();
   const spill = record(r["spill"]);
-  return { stepId: stepId(r["stepId"]), state, receipt: parseReceipt(r["receipt"]), startedAt: instant(r["startedAt"]), finishedAt: instant(r["finishedAt"]),
+  return { stepId: id, state, receipt, startedAt: instant(r["startedAt"]), finishedAt: instant(r["finishedAt"]),
     spill: { stdoutPath: str(spill["stdoutPath"]), stderrPath: str(spill["stderrPath"]) }, stdoutBytes: int(r["stdoutBytes"]), stderrBytes: int(r["stderrBytes"]) };
 }
 
@@ -192,7 +219,7 @@ function parseCertificate(value: unknown): SubstitutionCertificate {
   const kind = c["selectorKind"];
   if (kind !== "deterministic" && kind !== "jev") throw new Malformed();
   if (c["bypassedBoundary"] !== "in_seat_turn") throw new Malformed();
-  return { certId: str(c["certId"]), graphId: str(c["graphId"]) as GraphId, graphHash: str(c["graphHash"]), stepId: stepId(c["stepId"]), attempt: int(c["attempt"], 1),
+  return { certId: str(c["certId"]), graphId: graphId(c["graphId"]), graphHash: str(c["graphHash"]), stepId: stepId(c["stepId"]), attempt: int(c["attempt"], 1),
     predReceiptHashes: list(c["predReceiptHashes"]).map(str), exactArgsHash: str(c["exactArgsHash"]), receiptHash: str(c["receiptHash"]),
     bypassedBoundary: "in_seat_turn", selectorKind: kind, selectorTokens: tokens === "unmeasured" ? "unmeasured" : int(tokens), createdAt: instant(c["createdAt"]) };
 }
@@ -202,7 +229,24 @@ function parseRun(raw: unknown): GraphRun {
   if (doc["edgRun"] !== 1) throw new Malformed();
   const status = doc["status"];
   if (status !== "running" && status !== "complete" && status !== "halted") throw new Malformed();
-  return { graphId: str(doc["graphId"]) as GraphId, graphHash: str(doc["graphHash"]), attempt: int(doc["attempt"], 1), status,
-    ...(doc["halt"] !== undefined ? { halt: parseHalt(doc["halt"]) } : {}),
-    attemptStartedAt: instant(doc["attemptStartedAt"]), steps: list(doc["steps"]).map(parseStep), certificates: list(doc["certificates"]).map(parseCertificate) };
+  const id = graphId(doc["graphId"]);
+  const hash = str(doc["graphHash"]);
+  const steps = list(doc["steps"]).map(parseStep);
+  const seenSteps: Set<StepId> = new Set();
+  for (const s of steps) {
+    if (seenSteps.has(s.stepId)) throw new Malformed();
+    seenSteps.add(s.stepId);
+  }
+  const certificates = list(doc["certificates"]).map(parseCertificate);
+  for (const cert of certificates) {
+    if (cert.graphId !== id || cert.graphHash !== hash || !seenSteps.has(cert.stepId)) throw new Malformed();
+  }
+  const halt = doc["halt"] !== undefined ? parseHalt(doc["halt"]) : undefined;
+  if (halt !== undefined) {
+    if ("step" in halt && !seenSteps.has(halt.step)) throw new Malformed();
+    if (halt.kind === "ambiguous" && (halt.eligible.length === 0 || halt.eligible.some((s) => !seenSteps.has(s)))) throw new Malformed();
+  }
+  return { graphId: id, graphHash: hash, attempt: int(doc["attempt"], 1), status,
+    ...(halt !== undefined ? { halt } : {}),
+    attemptStartedAt: instant(doc["attemptStartedAt"]), steps, certificates };
 }

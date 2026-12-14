@@ -198,4 +198,169 @@ describe("EdgRunner on fakes", () => {
     expect(seen.packet).toBe(r.packet);
     expect(h.executor.calls.length).toBe(calls);
   });
+
+  it("workspaces-mcmdo: refuses tampered run.json (mismatched graphId, step set, receipts, certificates, halt, bad id syntax) and spec graph_id mismatch without cross-graph store access", async () => {
+    const h = harness();
+    finished(await h.runner.run(example())); // minted id "g1" (no graph_id in spec)
+    finished(await h.runner.run(example({ graph_id: "victim" })));
+
+    const origG1Run = h.store.read("g1" as GraphId, "run") ?? "";
+    const origG1Spec = h.store.read("g1" as GraphId, "spec") ?? "";
+    const origVictimRun = h.store.read("victim" as GraphId, "run") ?? "";
+    const origVictimSpec = h.store.read("victim" as GraphId, "spec") ?? "";
+
+    const parsed = (): {
+      graphId: string;
+      graphHash: string;
+      steps: Record<string, unknown>[];
+      certificates: Record<string, unknown>[];
+      [k: string]: unknown;
+    } => JSON.parse(origG1Run) as {
+      graphId: string;
+      graphHash: string;
+      steps: Record<string, unknown>[];
+      certificates: Record<string, unknown>[];
+      [k: string]: unknown;
+    };
+
+    // 1. Mismatched run.graphId (matching cert graphIds too so parseRun succeeds and load/runMatchesGraph must refuse).
+    const crossGraph = parsed();
+    crossGraph.graphId = "victim";
+    crossGraph.certificates = crossGraph.certificates.map((c) => ({ ...c, graphId: "victim" }));
+    h.store.write("g1" as GraphId, "run", JSON.stringify(crossGraph));
+    const callsBefore = h.executor.calls.length;
+    const crossResume = await h.runner.resume("g1" as GraphId, id("test"));
+    expect(crossResume).toMatchObject({ kind: "refused", code: "unreadable_run" });
+    if (crossResume.kind === "refused" && crossResume.code === "unreadable_run") {
+      expect(crossResume.message).toContain("victim");
+    }
+    expect(h.runner.inspect("g1" as GraphId)).toMatchObject({ kind: "refused", code: "unreadable_run" });
+    expect(h.store.read("victim" as GraphId, "run")).toBe(origVictimRun);
+    expect(h.store.read("victim" as GraphId, "spec")).toBe(origVictimSpec);
+    expect(h.executor.calls.length).toBe(callsBefore);
+    expect(h.store.locks.size).toBe(0);
+
+    // 2. Step set tampering (missing, extra, renamed, reordered, duplicate) and internal parseRun invariants.
+    const stepTamperCases: { name: string; doc: Record<string, unknown>; parseReturnsNull: boolean }[] = [
+      {
+        name: "missing step",
+        doc: { ...parsed(), steps: parsed().steps.slice(0, 3), certificates: [] },
+        parseReturnsNull: false,
+      },
+      {
+        name: "extra step",
+        doc: { ...parsed(), steps: [...parsed().steps, { stepId: "rogue", state: "pending" }] },
+        parseReturnsNull: false,
+      },
+      {
+        name: "renamed step",
+        doc: { ...parsed(), steps: [...parsed().steps.slice(0, 3), { stepId: "rogue", state: "pending" }], certificates: [] },
+        parseReturnsNull: false,
+      },
+      {
+        name: "reordered steps",
+        doc: { ...parsed(), steps: [parsed().steps[1], parsed().steps[0], parsed().steps[2], parsed().steps[3]] },
+        parseReturnsNull: false,
+      },
+      {
+        name: "duplicate step",
+        doc: { ...parsed(), steps: [parsed().steps[0], parsed().steps[0], parsed().steps[2], parsed().steps[3]], certificates: [] },
+        parseReturnsNull: true,
+      },
+      {
+        name: "invalid graphId syntax",
+        doc: { ...parsed(), graphId: "../escape", certificates: [] },
+        parseReturnsNull: true,
+      },
+      {
+        name: "invalid stepId syntax",
+        doc: { ...parsed(), steps: [...parsed().steps.slice(0, 3), { stepId: "BAD_STEP", state: "pending" }], certificates: [] },
+        parseReturnsNull: true,
+      },
+      {
+        name: "receipt stepId mismatch",
+        doc: (() => {
+          const d = parsed();
+          const first = d.steps[0] as { receipt: Record<string, unknown>; [k: string]: unknown };
+          d.steps[0] = { ...first, receipt: { ...first.receipt, stepId: "test" } };
+          return d;
+        })(),
+        parseReturnsNull: true,
+      },
+      {
+        name: "certificate graphId mismatch",
+        doc: (() => {
+          const d = parsed();
+          d.certificates[0] = { ...d.certificates[0], graphId: "victim" };
+          return d;
+        })(),
+        parseReturnsNull: true,
+      },
+      {
+        name: "certificate graphHash mismatch",
+        doc: (() => {
+          const d = parsed();
+          d.certificates[0] = { ...d.certificates[0], graphHash: "0".repeat(64) };
+          return d;
+        })(),
+        parseReturnsNull: true,
+      },
+      {
+        name: "certificate stepId unknown",
+        doc: (() => {
+          const d = parsed();
+          d.certificates[0] = { ...d.certificates[0], stepId: "rogue" };
+          return d;
+        })(),
+        parseReturnsNull: true,
+      },
+      {
+        name: "halt step unknown",
+        doc: { ...parsed(), status: "halted", halt: { kind: "guard_miss", step: "rogue" } },
+        parseReturnsNull: true,
+      },
+      {
+        name: "halt ambiguous empty eligible",
+        doc: { ...parsed(), status: "halted", halt: { kind: "ambiguous", eligible: [], detail: "x" } },
+        parseReturnsNull: true,
+      },
+      {
+        name: "halt ambiguous unknown eligible",
+        doc: { ...parsed(), status: "halted", halt: { kind: "ambiguous", eligible: ["rogue"], detail: "x" } },
+        parseReturnsNull: true,
+      },
+    ];
+
+    for (const tc of stepTamperCases) {
+      const json = JSON.stringify(tc.doc);
+      if (tc.parseReturnsNull) {
+        expect(runFromDocument(json), tc.name).toBeNull();
+      } else {
+        expect(runFromDocument(json), tc.name).not.toBeNull();
+      }
+      h.store.write("g1" as GraphId, "run", json);
+      expect(await h.runner.resume("g1" as GraphId, id("test")), tc.name).toMatchObject({ kind: "refused", code: "unreadable_run" });
+      expect(h.runner.inspect("g1" as GraphId), tc.name).toMatchObject({ kind: "refused", code: "unreadable_run" });
+      expect(h.store.locks.size, tc.name).toBe(0);
+    }
+
+    // 3. Stored spec.json whose explicit graph_id disagrees with the folder graphId -> spec_changed.
+    const copiedRun = JSON.parse(origVictimRun) as {
+      graphId: string;
+      certificates: Record<string, unknown>[];
+      [k: string]: unknown;
+    };
+    copiedRun.graphId = "g1";
+    copiedRun.certificates = copiedRun.certificates.map((c) => ({ ...c, graphId: "g1" }));
+    h.store.write("g1" as GraphId, "spec", origVictimSpec);
+    h.store.write("g1" as GraphId, "run", JSON.stringify(copiedRun));
+    expect(await h.runner.resume("g1" as GraphId, id("test"))).toMatchObject({ kind: "refused", code: "spec_changed" });
+    expect(h.runner.inspect("g1" as GraphId)).toMatchObject({ kind: "refused", code: "spec_changed" });
+    expect(h.store.locks.size).toBe(0);
+
+    // Restore g1 and verify normal inspect still works.
+    h.store.write("g1" as GraphId, "spec", origG1Spec);
+    h.store.write("g1" as GraphId, "run", origG1Run);
+    expect(h.runner.inspect("g1" as GraphId).kind).toBe("finished");
+  });
 });
