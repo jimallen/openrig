@@ -16,8 +16,8 @@ describe("converted values read as before", () => {
   it("a locked slice names who locked it without the rig part", () => {
     const slice = demoSnapshot().scopes?.[0]?.slices[0];
     assert(slice, "the demo snapshot has a slice");
-    const { error: _error, ...readable } = slice;
-    const detail = { ...readable, locks: { spec: { by: "pm-lead@some-rig", at: "2026-12-01T10:00:00Z" }, delivery: null } };
+    assert(!slice.error, "the slice has a readable source");
+    const detail = { ...slice, locks: { spec: { by: "pm-lead@some-rig", at: "2026-12-01T10:00:00Z" }, delivery: null } };
     const shown = scopeIdentityLines(detail, "release-x", 120).map((line) => line.text).join("\n");
     expect(shown).toContain("12-01 pm-lead ·");
     expect(shown).not.toContain("some-rig");
