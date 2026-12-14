@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixturePath } from "./helpers/fixture-path.js";
 import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
 import {
-  hasProcFs, identityOf, ownedDefaultSocket, ownedTmuxServer, procStartedAtMs, processAlive, reapWhenOwnerDies, sameProcess, startedWithin,
+  hasProcFs, identityOf, listenerPids, ownedDefaultSocket, ownedTmuxServer, procStartedAtMs, processAlive, reapWhenOwnerDies, sameProcess, startedWithin,
   stopOwnedTmuxServer, stopOwnedTmuxServerSync, terminateIdentified, tmuxServerPid, waitGone, WATCHDOG, LSTART_TO_SECONDS_AWK, startToken, type ProcessIdentity, type TmuxStopOptions,
 } from "./helpers/orphan-reaper.js";
 import { spawnScenarioDaemon } from "./helpers/scenario-daemon.js";
@@ -27,6 +27,19 @@ try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); hasTmux = true; } catch
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { while (cleanups.length) { try { cleanups.pop()!(); } catch { /* best effort */ } } });
+
+it("keeps a signalled lsof's null status in its listener diagnostic", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lsof-signal-"));
+  const saved = process.env["PATH"];
+  try {
+    fs.writeFileSync(path.join(dir, "lsof"), "#!/bin/sh\nkill -TERM $$\n", { mode: 0o755 });
+    process.env["PATH"] = fixturePath(dir, ":", saved);
+    expect(() => listenerPids(12345)).toThrow("lsof exit null");
+  } finally {
+    if (saved === undefined) delete process.env["PATH"]; else process.env["PATH"] = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 let counter = 0;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

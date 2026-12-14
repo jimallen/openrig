@@ -134,9 +134,9 @@ export function listenerPids(port: number): number[] {
     const out = execFileSync("lsof", ["-nP", `-iTCP:${String(port)}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" });
     return out.split("\n").filter((l) => /^\d+$/.test(l.trim())).map(Number);
   } catch (error) {
-    const e = error as { status?: number; code?: string };
+    const e = error as { status?: number | null; code?: string | null };
     if (e.status === 1) return []; // lsof's own "nothing found"
-    throw new Error(`cannot discover the listener on port ${String(port)}: ${e.code ?? `lsof exit ${e.status?.toString() ?? "undefined"}`}`, { cause: error });
+    throw new Error(`cannot discover the listener on port ${String(port)}: ${e.code ?? `lsof exit ${e.status === null ? "null" : e.status?.toString() ?? "undefined"}`}`, { cause: error });
   }
 }
 
