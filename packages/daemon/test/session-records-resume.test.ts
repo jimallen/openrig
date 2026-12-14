@@ -355,10 +355,8 @@ describe("writeResumeToken", () => {
 
   it("equal and higher ranks overwrite: scrape < adoption < hook < operator", () => {
     const order = ["scrape", "adoption", "hook", "operator"] as const;
-    for (let i = 0; i < order.length; i++) {
-      for (let j = 0; j < order.length; j++) {
-        const stored = order[i], incoming = order[j];
-        if (stored === undefined || incoming === undefined) throw new Error("provenance fixture missing");
+    for (const [i, stored] of order.entries()) {
+      for (const [j, incoming] of order.entries()) {
         const r = parity((w) => put(w, "a1", { resume_type: "claude_id", resume_token: "kept", resume_provenance: stored }), (w) => WRITE(w, incoming), (w) => REG(w, incoming));
         expect(r.port, `stored ${stored} / new ${incoming}`).toEqual(j >= i ? { written: true } : { written: false, reason: "lower_rank" });
       }

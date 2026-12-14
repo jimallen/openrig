@@ -76,20 +76,17 @@ describe("handover persistence connection", () => {
       };
       const make = sqliteSeatHandoverPersistence(db);
       expect(() => make(deps)).not.toThrow();
-      const mismatches = [
-        { ...deps, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(other)) },
-        { ...deps, sessionRecords: new SqliteSessionRecords(other) },
-        { ...deps, discoveryRepo: new SqliteDiscoveryRepository(other) },
-        { ...deps, eventBus: new EventBus(new SqliteRigEventLog(other)) },
-        { ...deps, launchGenerations: testLaunchGenerations(other) },
+      const mismatches: [string, typeof deps][] = [
+        ["sessionRegistry", { ...deps, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(other)) }],
+        ["sessionRecords", { ...deps, sessionRecords: new SqliteSessionRecords(other) }],
+        ["discoveryRepo", { ...deps, discoveryRepo: new SqliteDiscoveryRepository(other) }],
+        ["eventBus", { ...deps, eventBus: new EventBus(new SqliteRigEventLog(other)) }],
+        ["launchGenerations", { ...deps, launchGenerations: testLaunchGenerations(other) }],
       ];
-      const names = ["sessionRegistry", "sessionRecords", "discoveryRepo", "eventBus", "launchGenerations"];
       const foreign = composeRigRepository(other);
       const foreignDeps = { ...deps, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(other)), launchObservations: new SqliteAppliedLaunchObservations(other), seatHandoverPersistence: make };
       expect(() => composeSeatHandoverService(foreign, partial<Parameters<typeof composeSeatHandoverService>[1]>(foreignDeps))).toThrow("SeatHandoverService: rigRepo must share the same db handle");
-      mismatches.forEach((mismatch, index) => {
-        const name = names[index];
-        if (name === undefined) throw new Error("missing mismatch name");
+      mismatches.forEach(([name, mismatch]) => {
         expect(() => make(mismatch)).toThrow(`SeatHandoverService: ${name} must share the same db handle`);
       });
     } finally {

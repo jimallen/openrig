@@ -16,9 +16,11 @@ it("writes one batched transcript per event-loop turn", async () => {
   const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, (argv) => {
     if (argv[1] === "list-sessions") return Promise.resolve(names.join("\n") + "\n");
     // Each chained pane: its marker line, then its text.
-    return Promise.resolve(argv.filter((a) => a.startsWith("__openrig_capture_")).map((m, k) => {
-      const name = names[k];
-      if (name === undefined) throw new Error("capture session missing");
+    const remaining = names.values();
+    return Promise.resolve(argv.filter((a) => a.startsWith("__openrig_capture_")).map((m) => {
+      const next = remaining.next();
+      if (next.done) throw new Error("capture session missing");
+      const name = next.value;
       return `${m}\n${name} text\n`;
     }).join(""));
   });

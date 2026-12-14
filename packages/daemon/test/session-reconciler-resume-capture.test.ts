@@ -41,8 +41,9 @@ function lstart(d: Date): string {
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const two = (n: number) => String(n).padStart(2, "0");
-  const day = days[d.getDay()], month = months[d.getMonth()];
-  if (day === undefined || month === undefined) throw new Error("invalid fixture date");
+  const day = days.slice(d.getDay(), d.getDay() + 1).join("");
+  const month = months.slice(d.getMonth(), d.getMonth() + 1).join("");
+  if (!day || !month) throw new Error("invalid fixture date");
   return `${day} ${month} ${String(d.getDate()).padStart(2, " ")} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${String(d.getFullYear())}`;
 }
 
