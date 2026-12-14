@@ -5,11 +5,10 @@
  *      regret condition (`R_b <= 0`), and per-column `"unmeasured"` exclusion on in-memory fakes.
  *   3. Deterministic acceptance check (`shell: false`, `expectFiles`, timeout) & `RigPairedArmDriver`
  *      fresh scratch-rig isolation.
- *   4. End-to-end `run-evals.mjs --paired --provider fake` subprocess execution backed by real
+ *   4. End-to-end `runPairedEvalCli` (`--paired --provider fake`) execution backed by real
  *      U7a measured fixtures across all 3 runtimes (`claude-code`, `codex`, `pi`).
  */
 
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -40,7 +39,6 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const U7A_FIXTURES_DIR = path.resolve(HERE, "../../test-system/evals/fixtures/usage");
-const RUN_EVALS_SCRIPT = path.resolve(HERE, "../scripts/run-evals.mjs");
 
 function samplePairedCase(overrides: Partial<PairedEvalCase> = {}): PairedEvalCase {
   return {
@@ -528,7 +526,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       ),
     ).toThrow(/distinct edg_off/);
 
-    // F006 + unmeasured-budget-halt: throwing driver counts unmeasured columns AND halts bounded batch.
+    // F006 + F2 unmeasured-budget-halt: throwing driver counts unmeasured columns AND halts immediately after arm 1.
     let throwingCalls = 0;
     const throwingDriver: PairedArmDriver = {
       name: "throwing-fake",
@@ -544,10 +542,149 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       pinnedModels: { "claude-code": "claude-opus-5-5" },
       budget: { ceilingTokensByRuntime: { "claude-code": 1_000_000 } },
     });
-    expect(throwingCalls).toBe(2); // halted after 1st all-unmeasured pair instead of burning all 3
-    expect(halted.budgets[0]!.unmeasuredColumnsEncountered).toBe(8);
+    expect(throwingCalls).toBe(1); // halted immediately after arm 1 returned all-unmeasured
+    expect(halted.budgets[0]!.unmeasuredColumnsEncountered).toBe(4);
     expect(halted.budgets[0]!.stoppedByBudget).toBe(true);
     expect(halted.warnings.some((w) => w.startsWith("budget_unmeasured_halt:claude-code"))).toBe(true);
+  });
+
+  it("verify-qa F1 pins: ledger throw, zero-turn null model, and turns>0 null model all mark arm errored and exclude from validPairs", async () => {
+    const c = samplePairedCase({ repetitions: 1 });
+    const win = { startIso: "2026-12-14T12:00:00.000Z", endIso: "2026-12-14T12:01:00.000Z" };
+    const makeDriver = () =>
+      new FakePairedArmDriver({
+        [fakePairedArmKey(c.id, "claude-code", "edg_off", 1)]: { sessionName: "off", window: win, wallClockMs: 500, acceptance: { pass: true, exitCode: 0, summary: "ok" } },
+        [fakePairedArmKey(c.id, "claude-code", "edg_on", 1)]: { sessionName: "on", window: win, wallClockMs: 400, acceptance: { pass: true, exitCode: 0, summary: "ok" } },
+      });
+    const okMeasurement: TaskTokenMeasurement = {
+      uncachedInputTokens: 500,
+      outputTokensIncludingReasoning: 200,
+      cacheReadTokens: 10_000,
+      cacheWriteTokens: 500,
+      costTotalUsd: null,
+      turns: 2,
+      source: "fake",
+      model: "claude-opus-5-5",
+      warnings: [],
+    };
+
+    // F1a: ledger.measure() throws on edg_on -> armError set, validPairs === 0, erroredPairs === 1.
+    const throwLedger: TaskTokenLedger = {
+      measure(seat) {
+        if (seat.sessionName === "on") return Promise.reject(new Error("corrupt transcript"));
+        return Promise.resolve(okMeasurement);
+      },
+    };
+    const throwReport = await runPairedEvals({
+      cases: [c],
+      driver: makeDriver(),
+      ledger: throwLedger,
+      pinnedModels: { "claude-code": "claude-opus-5-5" },
+    });
+    expect(throwReport.pairs[0]!.edgOn.error).toContain("ledger_error");
+    expect(throwReport.cells[0]!.validPairs).toBe(0);
+    expect(throwReport.cells[0]!.erroredPairs).toBe(1);
+    expect(throwReport.cells[0]!.passOn).toBe(0);
+    expect(throwReport.cells[0]!.verdict).toBe("insufficient_data");
+
+    // F1b: empty transcript (turns === 0, model === null) -> model_pin_unverified, validPairs === 0.
+    const zeroTurnNullReport = await runPairedEvals({
+      cases: [c],
+      driver: makeDriver(),
+      ledger: makeMemoryLedger({
+        off: okMeasurement,
+        on: { ...okMeasurement, turns: 0, model: null },
+      }),
+      pinnedModels: { "claude-code": "claude-opus-5-5" },
+    });
+    expect(zeroTurnNullReport.pairs[0]!.edgOn.error).toContain("model_pin_unverified");
+    expect(zeroTurnNullReport.cells[0]!.validPairs).toBe(0);
+    expect(zeroTurnNullReport.cells[0]!.erroredPairs).toBe(1);
+    expect(zeroTurnNullReport.cells[0]!.passOn).toBe(0);
+
+    // F1c: non-empty transcript with missing model (turns > 0, model === null) -> model_pin_unverified, validPairs === 0.
+    const nonzeroTurnNullReport = await runPairedEvals({
+      cases: [c],
+      driver: makeDriver(),
+      ledger: makeMemoryLedger({
+        off: okMeasurement,
+        on: { ...okMeasurement, turns: 3, model: null },
+      }),
+      pinnedModels: { "claude-code": "claude-opus-5-5" },
+    });
+    expect(nonzeroTurnNullReport.pairs[0]!.edgOn.error).toContain("model_pin_unverified");
+    expect(nonzeroTurnNullReport.cells[0]!.validPairs).toBe(0);
+    expect(nonzeroTurnNullReport.cells[0]!.erroredPairs).toBe(1);
+    expect(nonzeroTurnNullReport.cells[0]!.passOn).toBe(0);
+  });
+
+  it("verify-qa F2 pins: halts BETWEEN arm 1 and arm 2 on ceiling overrun and on arm-1 all-unmeasured", async () => {
+    const c = samplePairedCase({ repetitions: 1 });
+    const win = { startIso: "2026-12-14T12:00:00.000Z", endIso: "2026-12-14T12:01:00.000Z" };
+
+    // F2a: ceiling 25,000, arm 1 spends 30,000 -> arm 2 MUST NOT run; stoppedByBudget === true + warning.
+    let ceilingCalls = 0;
+    const ceilingDriver: PairedArmDriver = {
+      name: "f2-ceiling-driver",
+      executeArm(req) {
+        ceilingCalls++;
+        return Promise.resolve({
+          seat: { runtime: req.runtime, sessionName: `arm-${ceilingCalls}` },
+          window: win,
+          wallClockMs: 500,
+          acceptance: { pass: true, exitCode: 0, summary: "ok" },
+          graphFacts: null,
+          error: null,
+        });
+      },
+    };
+    const ceilingReport = await runPairedEvals({
+      cases: [c],
+      driver: ceilingDriver,
+      ledger: makeMemoryLedger({
+        "arm-1": { uncachedInputTokens: 30_000, outputTokensIncludingReasoning: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costTotalUsd: null, turns: 1, source: "fake", model: "claude-opus-5-5", warnings: [] },
+        "arm-2": { uncachedInputTokens: 500_000, outputTokensIncludingReasoning: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costTotalUsd: null, turns: 1, source: "fake", model: "claude-opus-5-5", warnings: [] },
+      }),
+      pinnedModels: { "claude-code": "claude-opus-5-5" },
+      budget: { ceilingTokensByRuntime: { "claude-code": 25_000 } },
+    });
+    expect(ceilingCalls).toBe(1);
+    expect(ceilingReport.budgets[0]!.measuredPhysicalTokens).toBe(30_000);
+    expect(ceilingReport.budgets[0]!.stoppedByBudget).toBe(true);
+    expect(ceilingReport.budgets[0]!.completedPairs).toBe(0);
+    expect(ceilingReport.warnings.some((w) => w.startsWith("budget_ceiling_reached:claude-code"))).toBe(true);
+
+    // F2b: arm 1 returns all-unmeasured under a bounded ceiling -> arm 2 (500,000 tokens) MUST NOT run.
+    let unmeasuredCalls = 0;
+    const unmeasuredDriver: PairedArmDriver = {
+      name: "f2-unmeasured-driver",
+      executeArm(req) {
+        unmeasuredCalls++;
+        return Promise.resolve({
+          seat: { runtime: req.runtime, sessionName: `u-${unmeasuredCalls}` },
+          window: win,
+          wallClockMs: 500,
+          acceptance: { pass: true, exitCode: 0, summary: "ok" },
+          graphFacts: null,
+          error: null,
+        });
+      },
+    };
+    const unmeasuredReport = await runPairedEvals({
+      cases: [c],
+      driver: unmeasuredDriver,
+      ledger: makeMemoryLedger({
+        "u-1": { uncachedInputTokens: "unmeasured", outputTokensIncludingReasoning: "unmeasured", cacheReadTokens: "unmeasured", cacheWriteTokens: "unmeasured", costTotalUsd: null, turns: 0, source: "fake", model: null, warnings: [] },
+        "u-2": { uncachedInputTokens: 500_000, outputTokensIncludingReasoning: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costTotalUsd: null, turns: 1, source: "fake", model: "claude-opus-5-5", warnings: [] },
+      }),
+      pinnedModels: { "claude-code": "claude-opus-5-5" },
+      budget: { ceilingTokensByRuntime: { "claude-code": 60_000_000 } },
+    });
+    expect(unmeasuredCalls).toBe(1);
+    expect(unmeasuredReport.budgets[0]!.measuredPhysicalTokens).toBe(0);
+    expect(unmeasuredReport.budgets[0]!.stoppedByBudget).toBe(true);
+    expect(unmeasuredReport.budgets[0]!.completedPairs).toBe(0);
+    expect(unmeasuredReport.warnings.some((w) => w.startsWith("budget_unmeasured_halt:claude-code"))).toBe(true);
   });
 });
 
@@ -852,11 +989,9 @@ describe("workspaces-q0ygw.1.7.3 (U7c): end-to-end run-evals.mjs --paired --prov
     const outJson = path.join(tmp, "out", "paired-results.json");
     const outMd = path.join(tmp, "out", "paired-report.md");
 
-    const run = spawnSync(
-      process.execPath,
+    const cliDefaults = { defaultCasesDir: casesDir, defaultFixtureReposRoot: tmp };
+    const run = await runPairedEvalCli(
       [
-        "--import", "tsx",
-        RUN_EVALS_SCRIPT,
         "--paired",
         "--provider", "fake",
         "--cases-dir", casesDir,
@@ -867,9 +1002,9 @@ describe("workspaces-q0ygw.1.7.3 (U7c): end-to-end run-evals.mjs --paired --prov
         "--ceiling-codex", "60000000",
         "--ceiling-pi", "60000000",
       ],
-      { encoding: "utf8" },
+      cliDefaults,
     );
-    expect(run.status, run.stderr).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(existsSync(outJson)).toBe(true);
     expect(existsSync(outMd)).toBe(true);
 
@@ -902,11 +1037,8 @@ describe("workspaces-q0ygw.1.7.3 (U7c): end-to-end run-evals.mjs --paired --prov
     expect(md).toContain("omlx/Qwen4-35B-A3B-oQ4e-mtp");
 
     // Pre-flight CLI budget refusal must exit 2 and refuse before spending tokens.
-    const refused = spawnSync(
-      process.execPath,
+    const refused = await runPairedEvalCli(
       [
-        "--import", "tsx",
-        RUN_EVALS_SCRIPT,
         "--paired",
         "--provider", "fake",
         "--cases-dir", casesDir,
@@ -914,10 +1046,10 @@ describe("workspaces-q0ygw.1.7.3 (U7c): end-to-end run-evals.mjs --paired --prov
         "--ceiling-claude", "10000",
         "--projected-claude", "50000",
       ],
-      { encoding: "utf8" },
+      cliDefaults,
     );
-    expect(refused.status).toBe(2);
-    expect(refused.stderr).toContain("[BUDGET REFUSED]");
+    expect(refused.exitCode).toBe(2);
+    expect(refused.message).toContain("[BUDGET REFUSED]");
 
     // CLI guard checks: unwired --provider rig refuses exit 2 (never silent 0); bad flags & bad JSON refuse exit 2.
     const unwiredRig = await runPairedEvalCli(["--paired", "--provider", "rig", "--cases-dir", casesDir], {
