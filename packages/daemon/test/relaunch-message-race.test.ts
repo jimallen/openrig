@@ -176,6 +176,14 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
   });
   afterEach(() => { pump.stop(); db.close(); });
 
+  it("the fixture gate can record and find a missing-nonce message", async () => {
+    const id = messageId("missing-nonce");
+    expect(store.nonceOf(id)).toBeNull();
+    expect(await gate.lookup(SEAT, id)).toEqual({ kind: "not_seen" });
+    gate.take(id, "2026-11-15T23:06:08.000Z");
+    expect(await gate.lookup(SEAT, id)).toMatchObject({ kind: "seen", record: { id, nonce: null } });
+  });
+
   const send = (id: string) => store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "exec-cos@race-rig", body: `body of ${id}` }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
   /** What the occupant in the seat after the launch was given, as the pump hands it over on its next passes. */
   const sentAfter = (index: number) => hop.sent.slice(index).map((attempt) => attempt.body);

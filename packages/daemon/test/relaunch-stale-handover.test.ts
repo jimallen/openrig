@@ -175,6 +175,14 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
   });
   afterEach(() => { pump.stop(); db.close(); fs.rmSync(seatDir, { recursive: true, force: true }); });
 
+  it("the fixture gate can record and find a missing-nonce message", async () => {
+    const id = messageId("missing-nonce");
+    expect(store.nonceOf(id)).toBeNull();
+    expect(await gate.lookup(SEAT, id)).toEqual({ kind: "not_seen" });
+    gate.take(id, "2026-11-15T23:06:08.000Z");
+    expect(await gate.lookup(SEAT, id)).toMatchObject({ kind: "seen", record: { id, nonce: null } });
+  });
+
   const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
   const writeHandover = (msAgo: number): { path: string; writtenAt: string } => {
     const path = nodePath.join(seatDir, "HANDOVER.md");
