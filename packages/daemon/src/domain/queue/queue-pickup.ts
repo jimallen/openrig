@@ -19,15 +19,23 @@
 
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 import type { QitemId } from "../qitem-id.js";
-import { storedInstantMs } from "../time-values.js";
+import { storedInstantMs, storedInstantOf, type Instant } from "../time-values.js";
 
 export const PICKUP_STALL_THRESHOLD_KEY = "queue.pickup_stall_threshold_minutes";
 export const DEFAULT_PICKUP_STALL_THRESHOLD_MINUTES = 3;
+/** Once a claimed row has post-claim progress (a substantive transition or heartbeat after claim),
+ *  short quiet stretches while the owner runs background work or waits between turns are normal;
+ *  the post-progress stall grace gives review-length room while still catching abandoned rows. */
+export const DEFAULT_POST_PROGRESS_STALL_THRESHOLD_MINUTES = 30;
 
 export interface PickupReceipt {
   state: "unclaimed" | "working" | "stalled-after-claim" | "parked" | "terminal";
   /** Present iff stalled or terminal: the named evidence replacing the manual cross-surface join. */
   evidence?: string;
+  /** Present iff stalled with a readable anchor: epoch ms of the anchor `derivePickup` measured from. */
+  anchorMs?: number;
+  /** Present iff stalled with a readable anchor: whole minutes elapsed since `anchorMs` at derivation time. */
+  ageMinutes?: number;
 }
 
 /** The closed states. The waiting view already reports every state outside
@@ -55,10 +63,83 @@ export interface PickupFacts {
   /** Count of transitions strictly after the claim, excluding the claim's own transition. */
   postClaimMotionCount: number;
   lastMeaningfulAt?: string | undefined;
+  /** True when `lastMeaningfulAt` comes from the claim transition itself (not post-claim progress). */
+  lastMeaningfulIsClaim?: boolean | undefined;
   activity?: string | undefined;
   needsInput?: number | undefined;
   now?: Date;
   thresholdMinutes?: number;
+}
+
+/** The effective stall threshold in minutes: initial pickup uses `queue.pickup_stall_threshold_minutes`
+ *  (default 3 min), while rows with substantive post-claim progress get at least the post-progress grace. */
+export function resolveEffectivePickupThresholdMinutes(
+  hasPostClaimProgress: boolean,
+  settings: SettingsReader = DEFAULT_SETTINGS,
+  overrideMinutes?: number,
+): number {
+  const pickupThresholdMinutes = overrideMinutes ?? resolvePickupThresholdMinutes(settings);
+  return hasPostClaimProgress
+    ? Math.max(pickupThresholdMinutes, DEFAULT_POST_PROGRESS_STALL_THRESHOLD_MINUTES)
+    : pickupThresholdMinutes;
+}
+
+export interface PickupWindow {
+  anchorMs: number;
+  anchorAt: Instant | null;
+  anchorKind: "claim" | "last meaningful transition" | "last heartbeat";
+  anchorText: string;
+  hasPostClaimProgress: boolean;
+  effectiveThresholdMinutes: number;
+}
+
+/** Shared pure anchor + threshold resolution consumed by both `derivePickup` and `readWaitingView`,
+ *  so `pickup` state and `waiting.nextBackstop.dueAt` can never contradict each other. */
+export function resolvePickupWindow(
+  input: {
+    claimedAt: string;
+    lastHeartbeat: string | null | undefined;
+    lastMeaningfulAt?: string | undefined;
+    lastMeaningfulIsClaim?: boolean | undefined;
+    thresholdMinutes?: number;
+  },
+  settings: SettingsReader = DEFAULT_SETTINGS,
+): PickupWindow | null {
+  const claimedMs = storedInstantMs(input.claimedAt);
+  if (claimedMs === null) return null;
+  const heartbeatMs = storedInstantMs(input.lastHeartbeat);
+  // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
+  // it is the first honest row-scoped writer, and wiring reopens only in that slice.
+  const heartbeatAfterClaim = heartbeatMs !== null && heartbeatMs > claimedMs;
+  const meaningfulMs = storedInstantMs(input.lastMeaningfulAt);
+  const meaningfulAfterClaim =
+    meaningfulMs !== null
+    && input.lastMeaningfulIsClaim !== true
+    && meaningfulMs > claimedMs;
+  const hasPostClaimProgress = meaningfulAfterClaim || heartbeatAfterClaim;
+
+  let anchorMs = claimedMs;
+  let anchorKind: PickupWindow["anchorKind"] = "claim";
+  let anchorText = input.claimedAt;
+  if (meaningfulAfterClaim && meaningfulMs >= anchorMs) {
+    anchorMs = meaningfulMs;
+    anchorKind = "last meaningful transition";
+    anchorText = input.lastMeaningfulAt!;
+  }
+  if (heartbeatAfterClaim && heartbeatMs >= anchorMs) {
+    anchorMs = heartbeatMs;
+    anchorKind = "last heartbeat";
+    anchorText = input.lastHeartbeat!;
+  }
+
+  return {
+    anchorMs,
+    anchorAt: storedInstantOf(anchorText),
+    anchorKind,
+    anchorText,
+    hasPostClaimProgress,
+    effectiveThresholdMinutes: resolveEffectivePickupThresholdMinutes(hasPostClaimProgress, settings, input.thresholdMinutes),
+  };
 }
 
 /** The ONE derivation rule — every projection surface (rowToItem, the pickup view lens, the
@@ -72,27 +153,31 @@ export function derivePickup(facts: PickupFacts, settings: SettingsReader = DEFA
   const now = facts.now ?? new Date();
   // workspaces-8vpk S5: every time here is a stored queue time, read through the one mint (storedTimeOf), never Date.parse of its text
   // (SQLite's UTC text parses as LOCAL time). A claim the mint cannot read cannot prove the row is working: it is stalled, naming the text.
-  const claimedMs = storedInstantMs(facts.claimedAt);
-  if (claimedMs === null) {
+  const window = resolvePickupWindow({
+    claimedAt: facts.claimedAt,
+    lastHeartbeat: facts.lastHeartbeat,
+    lastMeaningfulAt: facts.lastMeaningfulAt,
+    lastMeaningfulIsClaim: facts.lastMeaningfulIsClaim,
+    ...(facts.thresholdMinutes !== undefined ? { thresholdMinutes: facts.thresholdMinutes } : {}),
+  }, settings);
+  if (window === null) {
     return { state: "stalled-after-claim", evidence: `claimed at ${JSON.stringify(facts.claimedAt)}, a stored time that cannot be read; repair the stored time` };
   }
-  const heartbeatMs = storedInstantMs(facts.lastHeartbeat);
-  // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
-  // it is the first honest row-scoped writer, and wiring reopens only in that slice.
-  const heartbeatAfterClaim = heartbeatMs !== null && heartbeatMs > claimedMs;
   if (facts.activity === "working" && !facts.needsInput) return { state: "working" };
   // Legacy callers without a timestamp retain their historical count contract.
-  if (facts.lastMeaningfulAt === undefined && (facts.postClaimMotionCount > 0 || heartbeatAfterClaim)) return { state: "working" };
-  const thresholdMs = (facts.thresholdMinutes ?? resolvePickupThresholdMinutes(settings)) * 60_000;
-  const anchor = Math.max(claimedMs, storedInstantMs(facts.lastMeaningfulAt) ?? claimedMs, heartbeatAfterClaim ? heartbeatMs : claimedMs);
-  const ageMs = now.getTime() - anchor;
+  if (facts.lastMeaningfulAt === undefined && (facts.postClaimMotionCount > 0 || window.hasPostClaimProgress)) return { state: "working" };
+
+  const thresholdMs = window.effectiveThresholdMinutes * 60_000;
+  const ageMs = now.getTime() - window.anchorMs;
   if (ageMs <= thresholdMs) return { state: "working" };
   const minutes = Math.floor(ageMs / 60_000);
   return {
     state: "stalled-after-claim",
+    anchorMs: window.anchorMs,
+    ageMinutes: minutes,
     evidence: facts.lastMeaningfulAt === undefined
-      ? `claimed ${minutes} min ago, zero substantive transitions since`
-      : `no meaningful queue change for ${minutes} min; owner activity ${facts.activity ?? "unknown"} (queue age does not prove idle)`,
+      ? `claimed ${minutes} min ago (since claim at ${facts.claimedAt}; threshold ${window.effectiveThresholdMinutes} min), zero substantive transitions since`
+      : `no meaningful queue change for ${minutes} min (since ${window.anchorKind} at ${window.anchorText}; threshold ${window.effectiveThresholdMinutes} min); owner activity ${facts.activity ?? "unknown"} (queue age does not prove idle)`,
   };
 }
 
@@ -105,6 +190,10 @@ export interface StalledPickupFinding {
   target: string;
   qitemId: QitemId;
   evidence: string;
+  /** Epoch ms of the anchor `derivePickup` measured from; null when `claimedAt` was unreadable. */
+  anchorMs: number | null;
+  /** Whole minutes elapsed since `anchorMs` at derivation time; null when `claimedAt` was unreadable. */
+  ageMinutes: number | null;
 }
 
 export function stalledPickupFinding(item: {
@@ -118,5 +207,7 @@ export function stalledPickupFinding(item: {
     target: item.destinationSession ?? "",
     qitemId: item.qitemId,
     evidence: item.pickup.evidence ?? "",
+    anchorMs: item.pickup.anchorMs ?? null,
+    ageMinutes: item.pickup.ageMinutes ?? null,
   };
 }

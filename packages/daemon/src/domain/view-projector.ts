@@ -192,13 +192,17 @@ export class ViewProjector {
         const id = mintQitemId(String(r.qitemId));
         const claimedAt = r.claimedAt.at;
         const postClaimMotion = claimedAt === null ? 0 : history(0, () => this.transitions.motionAfterClaim(id, claimedAt));
+        const meaningful = history(null, () => this.transitions.lastMeaningfulOf(id));
+        const meaningfulIsClaim = meaningful !== null && history(false, () => this.transitions.isClaimTransition(id, meaningful.id));
         const receipt = derivePickup({
-          lastMeaningfulAt: history(undefined, () => this.transitions.lastMeaningfulOf(id)?.at.text),
+          lastMeaningfulAt: meaningful?.at.text,
+          lastMeaningfulIsClaim: meaningfulIsClaim,
           activity: activity?.activity, needsInput: activity?.needsInput.count,
           state: String(r.state),
           claimedAt: r.claimedAt.text ?? null,
           lastHeartbeat: r.lastHeartbeat?.text ?? null,
           postClaimMotionCount: postClaimMotion,
+          now: this.now(),
         }, this.settings);
         return {
           qitem_id: r.qitemId, source_session: r.sourceSession, destination_session: r.destinationSession, state: r.state,

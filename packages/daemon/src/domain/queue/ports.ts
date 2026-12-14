@@ -6,7 +6,7 @@ export type { DestinationClassifier, DestinationNodeStatus } from "./queue-desti
 export { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js";
 export { isOpenState, isTerminalState, QUEUE_STATES, TERMINAL_QUEUE_STATES } from "./queue-states.js";
 export type { QueueState } from "./queue-states.js";
-export { readWaitingView } from "./queue-waiting.js";
+export { CLAIM_ADOPTED_NOTE_PREFIX, CLAIM_TRANSITION_NOTE, isClaimNote, isClaimStep, readWaitingView } from "./queue-waiting.js";
 export type { WaitingActivityReader, WaitingRecoveryOwner, WaitingView } from "./queue-waiting.js";
 
 // The domain root's (core's) imports of queue come through here too (workspaces-43k2.38; the kernel-core-boundary census enforces it).

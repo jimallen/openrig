@@ -142,7 +142,15 @@ destination resolution: a finding goes to the destination's orchestrator when
 one is derivable, otherwise to the destination itself, and that seat may be
 dead. Repeated detections refresh the existing finding; when the source
 condition resolves, the sweep closes its own finding (`:612`–`637`). The sweep
-reports six finding kinds (`:50`). Its custody check covers closures that name
+reports six finding kinds (`:50`). For `stalled-after-claim` (`queue-pickup.ts`),
+live owner activity (`activity === "working"` with no pending `needs-input`,
+from self-report/hooks/sampling) proves liveness regardless of queue silence;
+otherwise, initial pickup (no post-claim transition or heartbeat yet) uses
+`queue.pickup_stall_threshold_minutes` (default 3 min), while rows with
+substantive post-claim progress use the post-progress silence grace (at least
+30 min from the latest non-bookkeeping transition or heartbeat), and both the
+finding age and `pickup.evidence` report from that anchor rather than `claimed_at`.
+Its custody check covers closures that name
 a successor qitem or a seat (`closure_reason = handed_off_to`) in the last 24
 hours; a seat target is satisfied by a local successor carrying this row's
 lineage, and any target by a `custody-verified: <target> …` note on the closed

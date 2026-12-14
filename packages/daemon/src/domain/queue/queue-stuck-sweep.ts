@@ -382,7 +382,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // read a related row: a damaged row is named and skipped (null), never a failed tick for every other row.
     const readRow = (qitemId: QitemId) => {
       try {
-        return deps.queueRepo.getById(qitemId);
+        return deps.queueRepo.getById(qitemId, now);
       } catch (err) {
         if (!isUnreadableRowError(err)) throw err;
         unreadableIds.add(qitemId);
@@ -426,14 +426,14 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (!row || isFindingRow(row)) continue;
       const stalled = stalledPickupFinding(row);
       if (!stalled) continue;
+      // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
+      // it is the first honest row-scoped writer, and wiring reopens only in that slice.
       candidates.push({
         kind: stalled.kind,
         row,
         route: resolveOrch(stalled.target) ?? stalled.target,
-        ageMinutes: minutesSince(row.claimedAt, now),
-        // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
-        // it is the first honest row-scoped writer, and wiring reopens only in that slice.
-        evidenceMs: latestStoredMs(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at.text, row.lastHeartbeat, row.claimedAt),
+        ageMinutes: stalled.ageMinutes ?? minutesSince(row.claimedAt, now),
+        evidenceMs: stalled.anchorMs,
         why: stalled.evidence,
       });
     }

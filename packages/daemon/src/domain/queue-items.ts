@@ -16,6 +16,8 @@ export interface WaitingItem {
   blockedOn: string | null;
   closureRequiredAt: StoredTime | null;
   tsCreated: StoredTime;
+  claimedAt?: StoredTime | null;
+  lastHeartbeat?: StoredTime | null;
 }
 
 /**
