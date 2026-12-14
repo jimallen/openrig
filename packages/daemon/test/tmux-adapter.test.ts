@@ -1645,12 +1645,14 @@ describe("TmuxAdapter answers in the domain's words (43k2.55)", () => {
     for (const target of ["%3", "@2", "$1", "qa@rig:1", "qa@rig:0.1"]) expect(adapter.readsInCaptureBatch(target), target).toBe(false);
   });
 
-  it("readPaneHold reads remain-on-exit: on is held, anything else (unset included) is not, unreadable is undefined", async () => {
-    const value: Record<string, string> = { "%1": "on\n", "%2": "off\n", "%3": "" };
+  it("readPaneHold reads remain-on-exit: on is held, anything else (failed and unset included) is not, unreadable is undefined", async () => {
+    const value: Record<string, string> = { "%1": "on\n", "%2": "off\n", "%3": "", "%4": "failed\n" };
     const adapter = new TmuxAdapter((cmd) => Promise.resolve(value[/-t '?(%\d)/.exec(cmd)?.[1] ?? ""] ?? ""));
     expect(await adapter.readPaneHold("%1")).toEqual({ held: true, option: "remain-on-exit", setting: "on" });
     expect(await adapter.readPaneHold("%2")).toEqual({ held: false, option: "remain-on-exit", setting: "off" });
     expect(await adapter.readPaneHold("%3")).toEqual({ held: false, option: "remain-on-exit", setting: null });
+    // tmux's third value: the pane stays only when its command fails, so a clean exit still destroys it. Not a hold.
+    expect(await adapter.readPaneHold("%4")).toEqual({ held: false, option: "remain-on-exit", setting: "failed" });
     const failing = new TmuxAdapter(() => Promise.reject(new Error("no server")));
     expect(await failing.readPaneHold("%1")).toBeUndefined();
   });
