@@ -2,7 +2,8 @@
 // output, or reading a failure/timeout/garbage as 'unrepresented'". The process cases run a small node script in a temp folder;
 // the exit-reason helper is also exercised with malformed statuses that a normal child does not emit.
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,9 +11,75 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { commandExitFailureReason, commandSeatTasks, readAnswer } from "../src/adapters/command-seat-tasks.js";
 import { parseSeatTasksCommand } from "../src/domain/seat-tasks/seat-tasks-command.js";
 import type { TaskSeat } from "../src/domain/seat-tasks/seat-tasks.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const SEAT: TaskSeat = { rigName: "openrig", logicalId: logicalId("build.impl"), sessionName: "build-impl@openrig" };
 let dir = "";
+const trackedPidFiles: Set<string> = new Set();
+
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isGroupAlive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readRecordedPids(pidFile: string): number[] {
+  if (!existsSync(pidFile)) return [];
+  return readFileSync(pidFile, "utf8")
+    .split(/\s+/)
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+}
+
+/**
+ * workspaces-5edg9: reap any detached fixture process group or descendant recorded in a test's
+ * pid file if a failing, timed-out, mutant, or interrupted run left it alive. Runs only in
+ * afterEach/afterAll/exit/signal hooks — never before in-test assertions.
+ */
+function reapTrackedProcesses(): void {
+  const pidsToReap: Set<number> = new Set();
+  for (const pidFile of [...trackedPidFiles]) {
+    for (const pid of readRecordedPids(pidFile)) pidsToReap.add(pid);
+    trackedPidFiles.delete(pidFile);
+  }
+  for (const pid of pidsToReap) {
+    // First pid recorded by each fixture is its detached process-group leader (pgid === pid).
+    try { process.kill(-pid, "SIGTERM"); } catch { /* group already gone or not a leader */ }
+    try { process.kill(pid, "SIGTERM"); } catch { /* already gone */ }
+    try { process.kill(-pid, "SIGKILL"); } catch { /* group already gone or not a leader */ }
+    try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+  }
+}
+
+async function waitUntil(condition: () => boolean, baseMs: number, description: string): Promise<void> {
+  const bound = waitBound(baseMs);
+  while (!condition()) {
+    if (bound.expired()) throw waitTimedOut(description, bound);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+/**
+ * Self-terminating hang helper for fixture scripts and their descendants: stays alive well past
+ * the 1500 ms test bound while the test worker is alive (never weakening product timeout proofs),
+ * but exits within 250 ms if the vitest worker dies abruptly (e.g. SIGKILL/SIGTERM/OOM).
+ */
+function guardedIdleExpr(workerPid: number, maxMs = 60_000): string {
+  return `setInterval(() => { try { process.kill(${String(workerPid)}, 0); } catch { process.exit(0); } }, 250); setTimeout(() => process.exit(0), ${String(maxMs)});`;
+}
+
 const script = (name: string, body: string): string => {
   const p = join(dir, name);
   writeFileSync(p, `#!${process.execPath}\n${body}\n`);
@@ -22,8 +89,34 @@ const script = (name: string, body: string): string => {
 const source = (argv: string[], extra: { timeoutMs?: number; maxOutputBytes?: number } = {}) =>
   commandSeatTasks({ setting: () => parseSeatTasksCommand(JSON.stringify(argv)), ...extra });
 
-beforeAll(() => { dir = mkdtempSync(join(tmpdir(), "gy8r-cmd-")); });
-afterAll(() => { if (dir.startsWith(join(tmpdir(), "gy8r-cmd-"))) rmSync(dir, { recursive: true, force: true }); });
+const onExit = (): void => { reapTrackedProcesses(); };
+const onSigTerm = (): void => {
+  reapTrackedProcesses();
+  process.removeListener("SIGTERM", onSigTerm);
+  process.kill(process.pid, "SIGTERM");
+};
+const onSigInt = (): void => {
+  reapTrackedProcesses();
+  process.removeListener("SIGINT", onSigInt);
+  process.kill(process.pid, "SIGINT");
+};
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "gy8r-cmd-"));
+  process.on("exit", onExit);
+  process.on("SIGTERM", onSigTerm);
+  process.on("SIGINT", onSigInt);
+});
+afterEach(() => {
+  reapTrackedProcesses();
+});
+afterAll(() => {
+  reapTrackedProcesses();
+  process.removeListener("exit", onExit);
+  process.removeListener("SIGTERM", onSigTerm);
+  process.removeListener("SIGINT", onSigInt);
+  if (dir.startsWith(join(tmpdir(), "gy8r-cmd-"))) rmSync(dir, { recursive: true, force: true });
+});
 
 describe("commandSeatTasks (workspaces-gy8r)", () => {
   it("reads a JSON array of task references, and passes the seat's session name, rig and logical id as three arguments", async () => {
@@ -68,22 +161,49 @@ describe("commandSeatTasks (workspaces-gy8r)", () => {
 
   it("is UNKNOWN past the time bound, and ends the whole group: a descendant it started does not outlive the reading", async () => {
     const pidFile = join(dir, "descendant.pid");
-    const p = script("hang.js", `const c = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {}, 1000);`);
+    trackedPidFiles.add(pidFile);
+    const idle = guardedIdleExpr(process.pid);
+    const p = script(
+      "hang.js",
+      `const fs = require("fs"); fs.writeFileSync(${JSON.stringify(pidFile)}, process.pid + "\\n"); const c = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(idle)}], { stdio: "ignore" }); fs.appendFileSync(${JSON.stringify(pidFile)}, c.pid + "\\n"); ${idle}`,
+    );
     const started = Date.now();
     expect(await source([p], { timeoutMs: 1500 }).tasksRepresenting(SEAT)).toEqual({ kind: "unknown", reason: "the command gave no answer within 1500 ms" });
     expect(Date.now() - started).toBeLessThan(1500 + 5000);
-    const pid = Number(readFileSync(pidFile, "utf8"));
-    expect(() => process.kill(pid, 0)).toThrow();
+    const pids = readRecordedPids(pidFile);
+    expect(pids).toHaveLength(2);
+    for (const pid of pids) {
+      expect(() => process.kill(pid, 0)).toThrow();
+    }
   });
 
   it("is UNKNOWN when the command exits but a descendant holds its output open (no answer within the bound)", async () => {
-    const p = script("leak.js", `require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: ["ignore", "inherit", "ignore"] }); process.stdout.write("[]");`);
+    const pidFile = join(dir, "leak.pid");
+    trackedPidFiles.add(pidFile);
+    const idle = guardedIdleExpr(process.pid);
+    const p = script(
+      "leak.js",
+      `const fs = require("fs"); fs.writeFileSync(${JSON.stringify(pidFile)}, process.pid + "\\n"); const c = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(idle)}], { stdio: ["ignore", "inherit", "ignore"] }); fs.appendFileSync(${JSON.stringify(pidFile)}, c.pid + "\\n"); c.unref(); process.stdout.write("[]");`,
+    );
     expect(await source([p], { timeoutMs: 1500 }).tasksRepresenting(SEAT)).toEqual({ kind: "unknown", reason: "the command gave no answer within 1500 ms" });
+    const pids = readRecordedPids(pidFile);
+    expect(pids).toHaveLength(2);
+    for (const pid of pids) {
+      expect(() => process.kill(pid, 0)).toThrow();
+    }
   });
 
   it("is UNKNOWN past the output cap, and stops reading", async () => {
-    const p = script("flood.js", `const b = "x".repeat(65536); const w = () => { while (process.stdout.write(b)) {} process.stdout.once("drain", w); }; w();`);
+    const pidFile = join(dir, "flood.pid");
+    trackedPidFiles.add(pidFile);
+    const p = script(
+      "flood.js",
+      `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); ${guardedIdleExpr(process.pid)} const b = "x".repeat(65536); const w = () => { while (process.stdout.write(b)) {} process.stdout.once("drain", w); }; w();`,
+    );
     expect(await source([p], { maxOutputBytes: 1024, timeoutMs: 10_000 }).tasksRepresenting(SEAT)).toEqual({ kind: "unknown", reason: "the command wrote more than 1024 bytes" });
+    const pids = readRecordedPids(pidFile);
+    expect(pids).toHaveLength(1);
+    expect(() => process.kill(pids[0]!, 0)).toThrow();
   });
 
   it("is UNKNOWN on garbage: not JSON, not an array, an element that is not a task reference", () => {
@@ -122,5 +242,29 @@ describe("commandSeatTasks (workspaces-gy8r)", () => {
   it("is UNKNOWN, not untracked, when the command prints the untracked object and then exits non-zero", async () => {
     const p = script("untracked-fail.js", `process.stdout.write(JSON.stringify({ untracked: "x" })); process.exit(1);`);
     expect(await source([p]).tasksRepresenting(SEAT)).toEqual({ kind: "unknown", reason: "the command exited 1" });
+  });
+
+  it("workspaces-5edg9: reapTrackedProcesses terminates a tracked detached fixture group and its descendant even when left running", async () => {
+    const pidFile = join(dir, "abandoned.pid");
+    trackedPidFiles.add(pidFile);
+    const idle = guardedIdleExpr(process.pid);
+    const p = script(
+      "abandoned.js",
+      `const fs = require("fs"); fs.writeFileSync(${JSON.stringify(pidFile)}, process.pid + "\\n"); const c = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(idle)}], { stdio: "ignore" }); fs.appendFileSync(${JSON.stringify(pidFile)}, c.pid + "\\n"); ${idle}`,
+    );
+    const child = spawn(process.execPath, [p], { shell: false, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    expect(child.pid).toBeDefined();
+    await waitUntil(() => readRecordedPids(pidFile).length >= 2, 3_000, "abandoned fixture did not record parent and descendant pids");
+    const pids = readRecordedPids(pidFile);
+    expect(pids).toHaveLength(2);
+    expect(isPidAlive(pids[0]!)).toBe(true);
+    expect(isPidAlive(pids[1]!)).toBe(true);
+
+    reapTrackedProcesses();
+    await waitUntil(() => pids.every((pid) => !isPidAlive(pid)), 2_000, "reapTrackedProcesses did not terminate abandoned fixture pids");
+    for (const pid of pids) {
+      expect(isPidAlive(pid)).toBe(false);
+    }
+    expect(isGroupAlive(child.pid!)).toBe(false);
   });
 });
