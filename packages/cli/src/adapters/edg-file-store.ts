@@ -80,6 +80,6 @@ export class EdgFileStore implements GraphStore {
   spillTarget(id: GraphId, step: StepId, attempt: number): SpillTarget {
     if (STEP_ID_PATTERN.exec(step)?.[0] !== step || !Number.isSafeInteger(attempt) || attempt < 1) throw new Error("invalid spill identity");
     const dir = this.directory(id);
-    return { stdoutPath: join(dir, `${step}-${attempt}.stdout`), stderrPath: join(dir, `${step}-${attempt}.stderr`) };
+    return { stdoutPath: join(dir, `${step}-${String(attempt)}.stdout`), stderrPath: join(dir, `${step}-${String(attempt)}.stderr`) };
   }
 }
