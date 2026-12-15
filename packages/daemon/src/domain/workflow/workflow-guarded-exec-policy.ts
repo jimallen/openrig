@@ -102,7 +102,11 @@ export const FAIL_CLOSED_GUARDED_EXEC_POLICY: GuardedExecPolicy = {
 
 /** Outbound port inspecting a workflow spec file's on-disk and git provenance (adapter: adapters/node-workflow-provenance.ts).
  *  When `parsedContent` is provided, the adapter hashes those exact parsed bytes against `HEAD:<relPath>` (closing both
- *  `--skip-worktree`/`--assume-unchanged` index tricks and the parse-vs-inspect TOCTOU window). */
+ *  `--skip-worktree`/`--assume-unchanged` index tricks and the parse-vs-inspect TOCTOU window).
+ *  When `parsedContent` is omitted, the adapter re-reads the file from disk before hashing — this still rejects
+ *  `--skip-worktree`/`--assume-unchanged` edits and hiding git clean filters, but reopens the parse-vs-inspect TOCTOU
+ *  window between a prior parse and `inspect()`; callers that have already parsed the spec MUST pass the exact parsed
+ *  bytes so validation and execution judge the same buffer. */
 export interface WorkflowSpecProvenanceReader {
   inspect(specPath: string, parsedContent?: string | Uint8Array): WorkflowSpecProvenance;
 }
@@ -227,6 +231,12 @@ function parseAllowlistEntry(raw: unknown, label: string): GuardedExecAllowedCom
  * OS-truth symlink-resolved realpath of `argv[0]`. An absolute allowlist entry that is itself a
  * symlink (for example `/bin/ls` on usr-merge Linux) therefore never matches and fails safe;
  * operators must allowlist the canonical real path (for example `/usr/bin/ls`).
+ *
+ * Note on git EOL / filter conversions (R3 N2): tracked workspace specs are verified by raw byte
+ * identity against their committed `HEAD:<relPath>` git blob (without applying `.gitattributes`
+ * filters). Any EOL or clean/smudge filter conversion that causes on-disk bytes to differ from the
+ * committed blob (for example `*.yaml text eol=crlf` with CRLF on disk and LF in `HEAD`) fails
+ * closed; workspace specs must be stored byte-identical to their committed blob.
  */
 export function parseAllowedCommandsConfig(raw: string): GuardedExecAllowlistByRig {
   if (raw === "") return {};
