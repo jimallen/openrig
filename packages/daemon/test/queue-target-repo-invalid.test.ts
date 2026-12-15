@@ -10,6 +10,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { sourceWorkspacesFromRigs } from "../src/domain/queue/queue-target-repo.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
@@ -23,8 +24,8 @@ function harness() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true });
   const composedRigRepo = composeRigRepository(db);
+  const repo = composeQueueRepository(db, bus, { validateRig: () => true, sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository) });
   const rigA = composedRigRepo.repository.createRig("rig-a");
   composedRigRepo.connection.setRigWorkspace(rigA.id, {
     workspaceRoot: "/tmp/ws",

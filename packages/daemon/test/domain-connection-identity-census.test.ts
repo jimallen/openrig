@@ -692,7 +692,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => new SqliteSliceIndexes(db, { queueItems: unknownItems })).toThrow(
         "SliceIndexer: Queue items must use the same database connection as db",
       );
-      expect(() => countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, unknownTransitions)).toThrow(
+      expect(() => countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, stubOf<Parameters<typeof countArchivableTransitions>[2]>({}))).toThrow(
         "queue-retention: transition reader uses a different connection",
       );
       expect(() => composeQueueRecoveryOwnsWake(db, validTransitions, unknownItems, null)).toThrow(

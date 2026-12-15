@@ -18,7 +18,7 @@ export type { LifecycleCompilation, LifecycleGraphSource, LifecycleSourceDigest,
 export { inspectStoredWorkflowGraph } from "./workflow-reconciliation.js";
 export type { WorkflowReconciliationFiles } from "./workflow-reconciliation.js";
 export {
-  WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS, WORKFLOW_STEP_EXECUTORS,
+  WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS, WORKFLOW_STEP_EXECUTORS, isLiveWorkflowInstanceStatus,
   type WorkflowAgentHarness, type WorkflowExitKind, type WorkflowGateSpec, type WorkflowGuardedExecDefaultExit,
   type WorkflowGuardedExecOutcome, type WorkflowGuardedExecSpec, type WorkflowSpec, type WorkflowStepExecutor, type WorkflowStepSpec,
 } from "./workflow-types.js";
