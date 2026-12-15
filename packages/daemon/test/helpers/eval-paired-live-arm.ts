@@ -871,7 +871,7 @@ export function createLiveIsolatedRigArmRunner(
         if (!ctx.claudeHome) throw new Error("claude_isolation_receipt: a claude-code arm ran without an eval Claude home");
         const receipt = claudeIsolationReceipt({
           evalHome: ctx.claudeHome.evalHome,
-          operatorHomes: [ctx.claudeHome.operatorHome, ...(daemon.env["HOME"] ? [daemon.env["HOME"]] : [])],
+          operatorHomes: [ctx.claudeHome.operatorHome, ctx.claudeHome.accountHome, ...(daemon.env["HOME"] ? [daemon.env["HOME"]] : [])],
           workspaceDir: ctx.workspaceDir,
         });
         if (receipt !== null) throw new Error(receipt);

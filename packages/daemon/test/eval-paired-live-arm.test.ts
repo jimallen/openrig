@@ -84,6 +84,7 @@ function evalClaudeHomeFixture(tmp: string) {
     deps: {
       evalClaudeHome: evalHome,
       parentEnv: { HOME: operatorHome, PATH: process.env["PATH"] },
+      accountHome: operatorHome,
       readClaudeHomeLogin: (home: string) => {
         logins.push(home);
         return Promise.resolve({ ok: true as const, observedAt: "2026-12-15T00:00:00.000Z", auth: CLAUDE_LOGIN });

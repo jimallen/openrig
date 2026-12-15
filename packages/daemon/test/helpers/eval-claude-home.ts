@@ -8,21 +8,40 @@
  * copies or links a credential: the login is the operator's own, made in that home.
  *
  * Fail closed: an unset setting, a value that is or resolves (through a link) to the operator's HOME or default
- * Claude home, a missing home, or a `.claude.json` in it that is a symbolic link refuses every claude-code arm.
- * There is no fallback to the default home.
+ * Claude home, or that names or resolves under either home's `.claude` or `.claude.json`, a missing home, or a
+ * `.claude.json` in it that is a symbolic link refuses every claude-code arm. "Either home" is env HOME and the
+ * account's home from the OS user record, so a mis-set HOME cannot hide the real one. There is no fallback to the
+ * default home.
  */
 
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { normalizeClaudeConfigDir } from "../../src/domain/provider/claude/claude-config-dir.js";
 
 /** The operator setting naming the eval Claude home. */
 export const EVAL_CLAUDE_HOME_ENV = "OPENRIG_EVAL_CLAUDE_HOME";
 
-/** `home` is the eval Claude home; `operatorHome` is the HOME it was checked against (its `.claude.json` the receipt reads). */
+/**
+ * `home` is the eval Claude home; `operatorHome` is env HOME and `accountHome` the OS user record's home, the two homes
+ * it was checked against (the receipt reads both `.claude.json` files).
+ */
 export type EvalClaudeHomeResolution =
-  | { readonly ok: true; readonly home: string; readonly operatorHome: string }
+  | { readonly ok: true; readonly home: string; readonly operatorHome: string; readonly accountHome: string }
   | { readonly ok: false; readonly reason: string };
+
+/** The account's home from the OS user record (not env HOME), or null when it cannot be read. */
+export function osAccountHome(): string | null {
+  try {
+    return os.userInfo().homedir;
+  } catch {
+    return null;
+  }
+}
+
+function isAtOrUnder(candidate: string, dir: string): boolean {
+  return candidate === dir || candidate.startsWith(`${dir}${path.sep}`);
+}
 
 function realpathOrNull(p: string): string | null {
   try {
@@ -35,11 +54,13 @@ function realpathOrNull(p: string): string | null {
 /**
  * The eval Claude home in its one canonical spelling (Claude names a home's login after the exact path), or why it
  * is refused. `explicit` (a test or caller's choice) wins over `env[OPENRIG_EVAL_CLAUDE_HOME]`; `env.HOME` is the
- * operator's HOME, the one whose default home must never be the target.
+ * operator's HOME and `accountHome` (default: the OS user record's home) the account's; neither one's Claude state may
+ * be the target.
  */
 export function resolveEvalClaudeHome(opts: {
   readonly explicit?: string | null;
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly accountHome?: string | null;
 }): EvalClaudeHomeResolution {
   const raw = opts.explicit !== undefined ? opts.explicit : opts.env[EVAL_CLAUDE_HOME_ENV];
   if (raw === null || raw === undefined || raw.trim().length === 0) {
@@ -51,6 +72,13 @@ export function resolveEvalClaudeHome(opts: {
   const operatorHome = opts.env["HOME"];
   if (!operatorHome || !path.isAbsolute(operatorHome)) {
     return { ok: false, reason: "eval_claude_home_refused: HOME is not an absolute path, so the default Claude home cannot be ruled out" };
+  }
+  const accountHome = opts.accountHome !== undefined ? opts.accountHome : osAccountHome();
+  if (!accountHome || !path.isAbsolute(accountHome)) {
+    return {
+      ok: false,
+      reason: "eval_claude_home_refused: the account home from the OS user record is not an absolute path, so the default Claude home cannot be ruled out",
+    };
   }
   const normalized = normalizeClaudeConfigDir(raw, operatorHome);
   if (!normalized.ok) return { ok: false, reason: `eval_claude_home_refused: ${EVAL_CLAUDE_HOME_ENV} ${normalized.reason}` };
@@ -71,10 +99,21 @@ export function resolveEvalClaudeHome(opts: {
 
   const realHome = realpathOrNull(home);
   if (realHome === null) return { ok: false, reason: `eval_claude_home_missing: ${home} cannot be resolved` };
-  for (const forbidden of [operatorHome, path.join(operatorHome, ".claude")]) {
-    const realForbidden = realpathOrNull(forbidden);
-    if (realForbidden !== null && realForbidden === realHome) {
-      return { ok: false, reason: `eval_claude_home_is_default: ${home} resolves to ${forbidden}, the operator's own Claude state` };
+  const homes = [...new Set([operatorHome, accountHome])];
+  for (const userHome of homes) {
+    for (const forbidden of [userHome, path.join(userHome, ".claude")]) {
+      const realForbidden = realpathOrNull(forbidden);
+      if (realForbidden !== null && realForbidden === realHome) {
+        return { ok: false, reason: `eval_claude_home_is_default: ${home} resolves to ${forbidden}, the operator's own Claude state` };
+      }
+    }
+  }
+  for (const userHome of homes) {
+    for (const state of [path.join(userHome, ".claude"), path.join(userHome, ".claude.json")]) {
+      const stateForms = [state, realpathOrNull(state)].filter((form): form is string => form !== null);
+      if ([home, realHome].some((candidate) => stateForms.some((form) => isAtOrUnder(candidate, form)))) {
+        return { ok: false, reason: `eval_claude_home_is_default: ${home} is or resolves under ${state}, the operator's own Claude state` };
+      }
     }
   }
 
@@ -86,7 +125,7 @@ export function resolveEvalClaudeHome(opts: {
   } catch {
     // Absent: Claude and the bootstrap create it inside the eval home.
   }
-  return { ok: true, home, operatorHome };
+  return { ok: true, home, operatorHome, accountHome };
 }
 
 /** The keys Claude's trust state uses for a workspace: its resolved path and its real path (the bootstrap writes both). */

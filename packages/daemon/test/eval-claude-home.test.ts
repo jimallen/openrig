@@ -34,10 +34,13 @@ const loggedOut = (): Promise<UsageReadOutcome<ClaudeAuthAnswer>> =>
 
 let tmp: string;
 let operatorHome: string;
+let accountHome: string;
 let evalHome: string;
 beforeEach(() => {
   tmp = mkdtempSync(path.join(os.tmpdir(), "o0fxd-"));
   operatorHome = path.join(tmp, "operator-home");
+  accountHome = path.join(tmp, "account-home");
+  mkdirSync(path.join(accountHome, ".claude"), { recursive: true });
   evalHome = path.join(tmp, "eval-claude-home");
   mkdirSync(path.join(operatorHome, ".claude"), { recursive: true });
   mkdirSync(evalHome, { recursive: true });
@@ -56,61 +59,93 @@ function expectRefused(r: EvalClaudeHomeResolution, reason: RegExp): void {
 describe("workspaces-o0fxd: resolveEvalClaudeHome fails closed", () => {
   it("refuses an unset, empty or null setting, and never falls back to the default home", () => {
     for (const r of [
-      resolveEvalClaudeHome({ env: env() }),
-      resolveEvalClaudeHome({ env: env({ [EVAL_CLAUDE_HOME_ENV]: "  " }) }),
-      resolveEvalClaudeHome({ explicit: null, env: env({ [EVAL_CLAUDE_HOME_ENV]: evalHome }) }),
-      resolveEvalClaudeHome({ explicit: "", env: env({ [EVAL_CLAUDE_HOME_ENV]: evalHome }) }),
+      resolveEvalClaudeHome({ accountHome, env: env() }),
+      resolveEvalClaudeHome({ accountHome, env: env({ [EVAL_CLAUDE_HOME_ENV]: "  " }) }),
+      resolveEvalClaudeHome({ accountHome, explicit: null, env: env({ [EVAL_CLAUDE_HOME_ENV]: evalHome }) }),
+      resolveEvalClaudeHome({ accountHome, explicit: "", env: env({ [EVAL_CLAUDE_HOME_ENV]: evalHome }) }),
     ]) {
       expectRefused(r, /^eval_claude_home_unset: set OPENRIG_EVAL_CLAUDE_HOME /);
     }
   });
 
   it("reads OPENRIG_EVAL_CLAUDE_HOME and returns the canonical spelling", () => {
-    expect(resolveEvalClaudeHome({ env: env({ [EVAL_CLAUDE_HOME_ENV]: `${evalHome}/` }) })).toEqual({ ok: true, home: evalHome, operatorHome });
+    expect(resolveEvalClaudeHome({ accountHome, env: env({ [EVAL_CLAUDE_HOME_ENV]: `${evalHome}/` }) })).toEqual({ ok: true, home: evalHome, operatorHome, accountHome });
     const underHome = path.join(operatorHome, ".claude-eval");
     mkdirSync(underHome);
-    expect(resolveEvalClaudeHome({ env: env({ [EVAL_CLAUDE_HOME_ENV]: "~/.claude-eval" }) })).toEqual({ ok: true, home: underHome, operatorHome });
+    expect(resolveEvalClaudeHome({ accountHome, env: env({ [EVAL_CLAUDE_HOME_ENV]: "~/.claude-eval" }) })).toEqual({ ok: true, home: underHome, operatorHome, accountHome });
   });
 
   it("refuses the default home, HOME itself and a relative path by their spelling", () => {
-    expectRefused(resolveEvalClaudeHome({ explicit: "~/.claude", env: env() }), /^eval_claude_home_refused: .* is the default Claude home/);
-    expectRefused(resolveEvalClaudeHome({ explicit: path.join(operatorHome, ".claude"), env: env() }), /is the default Claude home/);
-    expectRefused(resolveEvalClaudeHome({ explicit: operatorHome, env: env() }), /must not be the home directory itself/);
-    expectRefused(resolveEvalClaudeHome({ explicit: "eval-home", env: env() }), /^eval_claude_home_refused: .*absolute path/);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: "~/.claude", env: env() }), /^eval_claude_home_refused: .* is the default Claude home/);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: path.join(operatorHome, ".claude"), env: env() }), /is the default Claude home/);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: operatorHome, env: env() }), /must not be the home directory itself/);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: "eval-home", env: env() }), /^eval_claude_home_refused: .*absolute path/);
   });
 
   it("refuses a home that resolves through a link to the default home or to HOME", () => {
     const toDefault = path.join(tmp, "link-to-default");
     symlinkSync(path.join(operatorHome, ".claude"), toDefault);
-    expect(resolveEvalClaudeHome({ explicit: toDefault, env: env() })).toEqual({
+    expect(resolveEvalClaudeHome({ accountHome, explicit: toDefault, env: env() })).toEqual({
       ok: false,
       reason: `eval_claude_home_is_default: ${toDefault} resolves to ${path.join(operatorHome, ".claude")}, the operator's own Claude state`,
     });
     const toHome = path.join(tmp, "link-to-home");
     symlinkSync(operatorHome, toHome);
-    expect(resolveEvalClaudeHome({ explicit: toHome, env: env() })).toEqual({
+    expect(resolveEvalClaudeHome({ accountHome, explicit: toHome, env: env() })).toEqual({
       ok: false,
       reason: `eval_claude_home_is_default: ${toHome} resolves to ${operatorHome}, the operator's own Claude state`,
     });
   });
 
+  it("refuses a home inside either home's .claude, by spelling or through a link (N1)", () => {
+    for (const userHome of [() => operatorHome, () => accountHome]) {
+      const inside = path.join(userHome(), ".claude", "projects");
+      mkdirSync(inside, { recursive: true });
+      expect(resolveEvalClaudeHome({ accountHome, explicit: inside, env: env() })).toEqual({
+        ok: false,
+        reason: `eval_claude_home_is_default: ${inside} is or resolves under ${path.join(userHome(), ".claude")}, the operator's own Claude state`,
+      });
+      const link = path.join(tmp, `link-inside-${path.basename(userHome())}`);
+      symlinkSync(inside, link);
+      expectRefused(resolveEvalClaudeHome({ accountHome, explicit: link, env: env() }), /^eval_claude_home_is_default: .* is or resolves under .*\/\.claude, /);
+    }
+  });
+
+  it("checks the account home from the OS user record as well as env HOME (N2)", () => {
+    expect(resolveEvalClaudeHome({ accountHome, explicit: path.join(accountHome, ".claude"), env: env() })).toEqual({
+      ok: false,
+      reason: `eval_claude_home_is_default: ${path.join(accountHome, ".claude")} resolves to ${path.join(accountHome, ".claude")}, the operator's own Claude state`,
+    });
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: accountHome, env: env() }), /^eval_claude_home_is_default: .* resolves to .*account-home, /);
+    mkdirSync(path.join(accountHome, ".claude.json"));
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: path.join(accountHome, ".claude.json"), env: env() }), /is or resolves under .*account-home\/\.claude\.json, /);
+    expectRefused(resolveEvalClaudeHome({ accountHome: null, explicit: evalHome, env: env() }), /^eval_claude_home_refused: the account home from the OS user record is not an absolute path/);
+    expectRefused(resolveEvalClaudeHome({ accountHome: "relative", explicit: evalHome, env: env() }), /^eval_claude_home_refused: the account home/);
+  });
+
+  it("defaults the account home to the OS user record, not env HOME", () => {
+    const real = os.userInfo().homedir;
+    const r = resolveEvalClaudeHome({ explicit: evalHome, env: env() });
+    expect(r).toEqual({ ok: true, home: evalHome, operatorHome, accountHome: real });
+  });
+
   it("refuses a missing home and a home that is a file", () => {
     const missing = path.join(tmp, "nope");
-    expectRefused(resolveEvalClaudeHome({ explicit: missing, env: env() }), /^eval_claude_home_missing: /);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: missing, env: env() }), /^eval_claude_home_missing: /);
     const file = path.join(tmp, "a-file");
     writeFileSync(file, "x");
-    expectRefused(resolveEvalClaudeHome({ explicit: file, env: env() }), /^eval_claude_home_missing: /);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: file, env: env() }), /^eval_claude_home_missing: /);
   });
 
   it("refuses an eval home whose .claude.json is a symbolic link (e.g. to the operator's)", () => {
     writeFileSync(path.join(operatorHome, ".claude.json"), "{}");
     symlinkSync(path.join(operatorHome, ".claude.json"), path.join(evalHome, ".claude.json"));
-    expectRefused(resolveEvalClaudeHome({ explicit: evalHome, env: env() }), /^eval_claude_home_state_link: /);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: evalHome, env: env() }), /^eval_claude_home_state_link: /);
   });
 
   it("refuses when HOME is not absolute, so the default home cannot be ruled out", () => {
-    expectRefused(resolveEvalClaudeHome({ explicit: evalHome, env: { HOME: "relative" } }), /^eval_claude_home_refused: HOME is not an absolute path/);
-    expectRefused(resolveEvalClaudeHome({ explicit: evalHome, env: {} }), /^eval_claude_home_refused: HOME/);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: evalHome, env: { HOME: "relative" } }), /^eval_claude_home_refused: HOME is not an absolute path/);
+    expectRefused(resolveEvalClaudeHome({ accountHome, explicit: evalHome, env: {} }), /^eval_claude_home_refused: HOME/);
   });
 });
 
@@ -196,6 +231,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
     const driver = new RigPairedArmDriver({
       fixtureReposRoot: tmp,
       parentEnv: over.parentEnv ?? env(),
+      accountHome,
       ...(over.evalClaudeHome !== undefined ? { evalClaudeHome: over.evalClaudeHome } : { evalClaudeHome: evalHome }),
       readClaudeHomeLogin: (home) => {
         logins.push(home);
@@ -222,7 +258,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
     const out = await driver.executeArm(claudeRequest());
     await out.dispose?.();
     expect(contexts).toHaveLength(1);
-    expect(contexts[0]!.claudeHome).toEqual({ evalHome, operatorHome });
+    expect(contexts[0]!.claudeHome).toEqual({ evalHome, operatorHome, accountHome });
     expect(contexts[0]!.rigYaml).toContain(`        claude_config_dir: ${JSON.stringify(evalHome)}\n`);
   });
 
@@ -232,6 +268,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
     const driver = new RigPairedArmDriver({
       fixtureReposRoot: tmp,
       parentEnv: env({ [EVAL_CLAUDE_HOME_ENV]: evalHome }),
+      accountHome,
       readClaudeHomeLogin: (home) => {
         logins.push(home);
         return loggedIn();
@@ -281,6 +318,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
       fixtureReposRoot: tmp,
       evalClaudeHome: fake.configDir,
       parentEnv: env({ PATH: `${fake.binDir}:${process.env["PATH"] ?? ""}` }),
+      accountHome,
     });
     fake.setPlan({ auth: [CLAUDE_AUTH] });
     await driver.preflight(["claude-code"]);
@@ -366,7 +404,7 @@ describe("workspaces-o0fxd: --paired --provider rig refuses claude-code without 
       {
         defaultCasesDir: casesDir,
         defaultFixtureReposRoot: tmp,
-        claudeHomeDeps: { parentEnv: env(), readClaudeHomeLogin: loggedIn },
+        claudeHomeDeps: { parentEnv: env(), accountHome, readClaudeHomeLogin: loggedIn },
         liveArmDeps: {
           startDaemon: (home) => {
             started.push(home);
@@ -386,7 +424,7 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
   const session = canonicalPairedSeatSessionName(rigName);
 
   /** A fake private daemon and rig; `trustInto` is where the fake bootstrap writes the workspace trust entry. */
-  async function runArm(opts: { trustInto: "eval-home" | "operator-home" | "daemon-home" | null; claudeHome: LiveArmRunContext["claudeHome"] | undefined }) {
+  async function runArm(opts: { trustInto: "eval-home" | "operator-home" | "account-home" | "daemon-home" | null; claudeHome: LiveArmRunContext["claudeHome"] | undefined }) {
     const ws = path.join(tmp, "arm-workspace");
     mkdirSync(ws, { recursive: true });
     const openrigHome = path.join(tmp, "arm-openrig-home");
@@ -395,9 +433,9 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
     const execRig: LiveRigExecFn = (args) => {
       const ok = (stdout: string) => Promise.resolve({ code: 0, stdout, stderr: "" });
       if (args[0] === "up") {
-        const into = opts.trustInto === "daemon-home" ? daemonHome : opts.trustInto === "eval-home" ? evalHome : opts.trustInto === "operator-home" ? operatorHome : null;
+        const into = opts.trustInto === "daemon-home" ? daemonHome : opts.trustInto === "eval-home" ? evalHome : opts.trustInto === "operator-home" ? operatorHome : opts.trustInto === "account-home" ? accountHome : null;
         if (into) {
-          if (opts.trustInto === "daemon-home") writeFileSync(path.join(evalHome, ".claude.json"), JSON.stringify({ projects: { [ws]: {} } }));
+          if (opts.trustInto === "daemon-home" || opts.trustInto === "account-home") writeFileSync(path.join(evalHome, ".claude.json"), JSON.stringify({ projects: { [ws]: {} } }));
           writeFileSync(path.join(into, ".claude.json"), JSON.stringify({ projects: { [ws]: { hasTrustDialogAccepted: true } } }));
         }
         return ok(JSON.stringify({ status: "completed", rigId: "rig-o0fxd" }));
@@ -445,26 +483,31 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
   }
 
   it("passes when the arm's trust entry is in the eval home only", async () => {
-    const { out, downCalled } = await runArm({ trustInto: "eval-home", claudeHome: { evalHome, operatorHome } });
+    const { out, downCalled } = await runArm({ trustInto: "eval-home", claudeHome: { evalHome, operatorHome, accountHome } });
     expect(out.error).toBeNull();
     expect(downCalled).toBe(1);
   });
 
   it("fails the arm when its trust entry went to the operator's .claude.json, and still tears down", async () => {
     writeFileSync(path.join(evalHome, ".claude.json"), JSON.stringify({ projects: { [path.join(tmp, "arm-workspace")]: {} } }));
-    const { out, downCalled } = await runArm({ trustInto: "operator-home", claudeHome: { evalHome, operatorHome } });
+    const { out, downCalled } = await runArm({ trustInto: "operator-home", claudeHome: { evalHome, operatorHome, accountHome } });
     expect(out.error).toMatch(/^claude_isolation_receipt: the arm workspace .* has a trust entry in .*operator-home\/\.claude\.json/);
     expect(downCalled).toBe(1);
   });
 
   it("fails the arm when its trust entry went to the private daemon's HOME .claude.json", async () => {
-    const { out } = await runArm({ trustInto: "daemon-home", claudeHome: { evalHome, operatorHome } });
+    const { out } = await runArm({ trustInto: "daemon-home", claudeHome: { evalHome, operatorHome, accountHome } });
     expect(out.error).toMatch(/^claude_isolation_receipt: the arm workspace .* has a trust entry in .*\/\.claude\.json, so the arm wrote the operator's Claude state$/);
     expect(out.error).not.toContain("operator-home");
   });
 
+  it("fails the arm when its trust entry went to the account home's .claude.json (env HOME differs)", async () => {
+    const { out } = await runArm({ trustInto: "account-home", claudeHome: { evalHome, operatorHome, accountHome } });
+    expect(out.error).toMatch(/^claude_isolation_receipt: the arm workspace .* has a trust entry in .*account-home\/\.claude\.json, so the arm wrote/);
+  });
+
   it("fails the arm when nothing reached the eval home", async () => {
-    const { out } = await runArm({ trustInto: null, claudeHome: { evalHome, operatorHome } });
+    const { out } = await runArm({ trustInto: null, claudeHome: { evalHome, operatorHome, accountHome } });
     expect(out.error).toMatch(/^claude_isolation_receipt: .*eval-claude-home\/\.claude\.json has no trust entry/);
   });
 

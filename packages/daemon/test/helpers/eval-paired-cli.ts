@@ -196,7 +196,7 @@ export async function runPairedEvalCli(
     /** Optional live-arm runner overrides (used by fake-runtime wiring tests; production uses defaults). */
     readonly liveArmDeps?: LiveIsolatedRigArmDeps;
     /** workspaces-o0fxd: eval Claude home overrides for the rig driver (tests); production reads OPENRIG_EVAL_CLAUDE_HOME. */
-    readonly claudeHomeDeps?: Pick<RigPairedArmDriverDeps, "evalClaudeHome" | "parentEnv" | "readClaudeHomeLogin">;
+    readonly claudeHomeDeps?: Pick<RigPairedArmDriverDeps, "evalClaudeHome" | "parentEnv" | "accountHome" | "readClaudeHomeLogin">;
   },
 ): Promise<PairedCliResult> {
   let providerName: string;

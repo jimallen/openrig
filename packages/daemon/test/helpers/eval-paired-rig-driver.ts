@@ -345,9 +345,10 @@ export interface LiveArmRunContext {
   readonly piOperatorLoginDir?: string;
   /**
    * workspaces-o0fxd: set on every `claude-code` arm. `evalHome` is the eval Claude home written as the member's
-   * `claude_config_dir`; `operatorHome` is the operator's HOME, whose `.claude.json` the isolation receipt checks.
+   * `claude_config_dir`; `operatorHome` (env HOME) and `accountHome` (the OS user record's home) are the homes whose
+   * `.claude.json` the isolation receipt checks.
    */
-  readonly claudeHome?: { readonly evalHome: string; readonly operatorHome: string };
+  readonly claudeHome?: { readonly evalHome: string; readonly operatorHome: string; readonly accountHome: string };
 }
 
 export interface LiveArmRunOutput {
@@ -379,6 +380,8 @@ export interface RigPairedArmDriverDeps {
   readonly evalClaudeHome?: string | null;
   /** The runner's environment (default `process.env`): the eval-home setting, the operator's HOME and PATH. */
   readonly parentEnv?: Readonly<Record<string, string | undefined>>;
+  /** The account's home (default: the OS user record's home), checked beside env HOME; `null` refuses claude-code arms. */
+  readonly accountHome?: string | null;
   /** Reads the login of one Claude home (default: `claude auth status --json` through the daemon's reader). */
   readonly readClaudeHomeLogin?: (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>>;
 }
@@ -408,9 +411,10 @@ export class RigPairedArmDriver implements PairedArmDriver {
   private readonly execFile: ExecFileFn | undefined;
   private readonly evalClaudeHome: string | null | undefined;
   private readonly parentEnv: Readonly<Record<string, string | undefined>>;
+  private readonly accountHome: string | null | undefined;
   private readonly readClaudeHomeLogin: (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>>;
   /** Set only by a preflight that confirmed the eval Claude home is logged in; claude-code arms refuse without it. */
-  private confirmedClaudeHome: { readonly evalHome: string; readonly operatorHome: string } | null = null;
+  private confirmedClaudeHome: { readonly evalHome: string; readonly operatorHome: string; readonly accountHome: string } | null = null;
 
   constructor(deps: RigPairedArmDriverDeps) {
     this.fixtureReposRoot = deps.fixtureReposRoot;
@@ -428,6 +432,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
     this.execFile = deps.execFile;
     this.evalClaudeHome = deps.evalClaudeHome;
     this.parentEnv = deps.parentEnv ?? process.env;
+    this.accountHome = deps.accountHome;
     this.readClaudeHomeLogin = deps.readClaudeHomeLogin ?? defaultReadClaudeHomeLogin(this.parentEnv);
   }
 
@@ -442,6 +447,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
     const resolved = resolveEvalClaudeHome({
       env: this.parentEnv,
       ...(this.evalClaudeHome !== undefined ? { explicit: this.evalClaudeHome } : {}),
+      ...(this.accountHome !== undefined ? { accountHome: this.accountHome } : {}),
     });
     if (!resolved.ok) throw new Error(`RigPairedArmDriver: claude-code arms refused: ${resolved.reason}`);
     const login = await this.readClaudeHomeLogin(resolved.home);
@@ -450,7 +456,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
         `RigPairedArmDriver: claude-code arms refused: eval_claude_home_not_logged_in: ${resolved.home} (${login.reason}: ${login.detail}); log in to it with CLAUDE_CONFIG_DIR=${resolved.home} claude`,
       );
     }
-    this.confirmedClaudeHome = { evalHome: resolved.home, operatorHome: resolved.operatorHome };
+    this.confirmedClaudeHome = { evalHome: resolved.home, operatorHome: resolved.operatorHome, accountHome: resolved.accountHome };
   }
 
   async executeArm(request: PairedArmExecutionRequest): Promise<PairedArmExecutionResult> {
