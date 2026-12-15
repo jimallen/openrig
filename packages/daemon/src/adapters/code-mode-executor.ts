@@ -6,8 +6,10 @@
 //     stripped zero-secret env, hard timeout + pgroup kill. Residual: network sockets and same-UID `process.kill`.
 //   - Layer 3 (C4): Symlink-race-safe workspace file reader (O_RDONLY|O_NOFOLLOW|O_NONBLOCK + fstat regular file + Linux readlink /proc/self/fd/<fd>
 //     never opening it / POSIX dev+ino match + parent realpath + domain secret denylist).
-//   - Layer 4 (C1, C2, C5): Host IPC bridge serving `ws.gitRead` (repo-config preflight audit + host -c overrides +
-//     --no-ext-diff/--no-textconv/--no-show-signature/--ignore-submodules=all + secret denylist)
+//   - Layer 4 (C1, C2, C5): Host IPC bridge serving `ws.gitRead` (fail-closed git-dir confinement: real `.git`
+//     directory in workspace root only, no file/symlink `.git`, no alternates/commondir/in-`.git` symlinks,
+//     no enclosing-repo walk-up, pinned GIT_DIR/GIT_WORK_TREE/GIT_CEILING_DIRECTORIES, `rev-parse` git-dir &
+//     git-common-dir check + repo-config preflight audit + host -c overrides + secret denylist)
 //     and `ws.rigRead` (closed verb+flag allowlist + --json + secret token redaction + 64 KiB cap).
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +18,7 @@ import { createRequire } from "node:module";
 import {
   CODE_MODE_LIMITS,
   GIT_CONFIG_PREFLIGHT_ARGS,
+  GIT_REPO_CONFINEMENT_PREFLIGHT_ARGS,
   auditGitRepoConfigForCodeMode,
   buildSafeGitEnv,
   buildWorkerPermissionArgs,
@@ -29,6 +32,7 @@ import {
   redactSecretTokens,
   truncateUtf8Output,
   validateCodeModeScript,
+  validateConfinedGitDirs,
   validateGrepPattern,
   validateReadOnlyGitArgs,
   validateReadOnlyRigArgs,
@@ -363,6 +367,133 @@ function spawnBoundedChild(
   });
 }
 
+/**
+ * C1 & C2 (F4): Fail-closed repository confinement check before every `ws.gitRead` call.
+ *
+ * Enforces:
+ * - R12: A workspace root without its own `.git` directory gets NO git reads (never walks up into an enclosing repo).
+ * - R6 / R7: `.git` must be a real directory directly inside `workspaceRootReal` (files with `gitdir:` and symlinks are refused).
+ * - R8: Refuses `.git/objects/info/alternates`, `.git/objects/info/http-alternates`, `.git/commondir`, and any symlink inside `.git/`.
+ * - Env pinning: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_CEILING_DIRECTORIES`, `GIT_NO_REPLACE_OBJECTS=1` (never inheriting `GIT_ALTERNATE_OBJECT_DIRECTORIES`).
+ * - Live git probe: `git rev-parse --absolute-git-dir --git-common-dir` must return two real non-symlink directories equal to `<workspaceRootReal>/.git`.
+ */
+async function assertConfinedGitRepository(
+  workspaceRootReal: string,
+  gitBinary: string,
+  remainingMs: number,
+): Promise<Readonly<Record<string, string>>> {
+  const dotGitPath = path.join(workspaceRootReal, ".git");
+  let dotGitStat: fs.Stats;
+  try {
+    dotGitStat = fs.lstatSync(dotGitPath);
+  } catch {
+    throw new Error(
+      "git_repo_denied: workspace root has no own .git directory (parent repository walk-up is forbidden)",
+    );
+  }
+  if (dotGitStat.isSymbolicLink() || !dotGitStat.isDirectory()) {
+    throw new Error(
+      "git_repo_denied: workspace .git must be a real directory inside the workspace root (files and symlinks are refused)",
+    );
+  }
+  const dotGitReal = fs.realpathSync(dotGitPath);
+  if (dotGitReal !== dotGitPath) {
+    throw new Error(
+      "git_repo_denied: workspace .git canonical path does not match workspace root",
+    );
+  }
+
+  // Refuse alternates and commondir files/symlinks before spawning git (R8 + commondir escape).
+  for (const forbiddenRel of [
+    "commondir",
+    path.join("objects", "info", "alternates"),
+    path.join("objects", "info", "http-alternates"),
+  ]) {
+    const forbiddenPath = path.join(dotGitReal, forbiddenRel);
+    let exists = false;
+    try {
+      fs.lstatSync(forbiddenPath);
+      exists = true;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") {
+        throw new Error(`git_repo_denied: unable to inspect .git/${forbiddenRel} (fail closed)`, { cause: err });
+      }
+    }
+    if (exists) {
+      throw new Error(`git_repo_denied: .git/${forbiddenRel} is refused (outside object/common stores forbidden)`);
+    }
+  }
+
+  // Bounded walk of `.git` refusing any symlink anywhere inside `.git/` (blocks symlinked objects/pack/refs/config/HEAD).
+  const dirStack: string[] = [dotGitReal];
+  let inspected = 0;
+  while (dirStack.length > 0) {
+    const current = dirStack.pop()!;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true });
+    } catch {
+      throw new Error("git_repo_denied: failed to inspect workspace .git directory (fail closed)");
+    }
+    for (const ent of entries) {
+      inspected += 1;
+      if (inspected > CODE_MODE_LIMITS.maxGitDirWalkEntries) {
+        throw new Error("git_repo_denied: workspace .git directory exceeded inspection bound (fail closed)");
+      }
+      if (ent.isSymbolicLink()) {
+        const rel = path.relative(dotGitReal, path.join(current, ent.name));
+        throw new Error(`git_repo_denied: symlink inside .git is refused (${rel})`);
+      }
+      if (ent.isDirectory()) {
+        dirStack.push(path.join(current, ent.name));
+      }
+    }
+  }
+
+  const gitEnv = buildSafeGitEnv(workspaceRootReal);
+  const probe = await spawnBoundedChild(gitBinary, GIT_REPO_CONFINEMENT_PREFLIGHT_ARGS, {
+    cwd: workspaceRootReal,
+    env: gitEnv,
+    timeoutMs: remainingMs,
+    maxBytes: 8_192,
+  });
+  if (probe.exitCode !== 0 || probe.truncated) {
+    throw new Error(
+      `git_repo_denied: failed to resolve confined git-dir/git-common-dir (exit=${String(probe.exitCode)}, truncated=${String(probe.truncated)})`,
+    );
+  }
+  const lines = probe.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length !== 2) {
+    throw new Error(
+      `git_repo_denied: unexpected rev-parse confinement output (${String(lines.length)} lines)`,
+    );
+  }
+  const resolveRealDir = (rawPath: string, label: string): string => {
+    const absPath = path.isAbsolute(rawPath) ? rawPath : path.resolve(workspaceRootReal, rawPath);
+    let st: fs.Stats;
+    try {
+      st = fs.lstatSync(absPath);
+    } catch {
+      throw new Error(`git_repo_denied: ${label} "${absPath}" does not exist`);
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) {
+      throw new Error(`git_repo_denied: ${label} "${absPath}" must be a real directory`);
+    }
+    return fs.realpathSync(absPath);
+  };
+  const resolvedGitDirReal = resolveRealDir(lines[0]!, "git-dir");
+  const resolvedCommonDirReal = resolveRealDir(lines[1]!, "git-common-dir");
+  const confinement = validateConfinedGitDirs(workspaceRootReal, resolvedGitDirReal, resolvedCommonDirReal);
+  if (!confinement.ok) {
+    throw new Error(`${confinement.code}: ${confinement.reason}`);
+  }
+  return gitEnv;
+}
+
 export class NodeCodeModeExecutor implements CodeModeExecutorPort {
   private readonly nodeBinary: string;
   private readonly workerScriptPath: string;
@@ -616,7 +747,9 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         if (!Array.isArray(args)) throw new Error("gitRead requires an array of string arguments");
         const validated = validateReadOnlyGitArgs(args as readonly string[]);
         if (!validated.ok) throw new Error(`${validated.code}: ${validated.reason}`);
-        const gitEnv = buildSafeGitEnv();
+        // C1 & C2 (F4): Verify workspace root owns a real, confined `.git` directory (no file/symlink `.git`,
+        // no alternates/commondir/in-`.git` symlinks, no parent repo walk-up) and pin GIT_DIR/GIT_WORK_TREE/GIT_CEILING_DIRECTORIES.
+        const gitEnv = await assertConfinedGitRepository(workspaceRootReal, this.gitBinary, remainingMs);
         // C1 preflight: audit repo-local + worktree + included git config fail-closed before running the subcommand
         // so dynamic subsection drivers (`filter.<x>.clean/smudge/process`, `diff.<x>.command/textconv`,
         // `merge.<x>.driver`, `hook.<x>.command`, `trailer.<x>.cmd/command`, custom `gpg.<fmt>.program`,

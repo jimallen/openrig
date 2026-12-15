@@ -19,6 +19,7 @@ export const CODE_MODE_LIMITS = {
   maxGrepLineChars: 400,
   maxGitOutputBytes: 65_536,
   maxGitConfigBytes: 262_144,
+  maxGitDirWalkEntries: 100_000,
   maxRigOutputBytes: 65_536,
   maxBridgeCalls: 64,
 } as const;
@@ -375,6 +376,62 @@ const GIT_SUBCOMMAND_FLAG_POLICIES: Readonly<Record<string, GitSubcommandFlagPol
     ],
   },
 };
+
+/**
+ * C1 & C2 (F4): Safe read-only preflight args to resolve both `--absolute-git-dir` and
+ * `--git-common-dir` under the pinned safe git environment so `ws.gitRead` can verify that
+ * neither path escapes `workspaceRootReal` (R6/R7/R8/R12).
+ */
+export const GIT_REPO_CONFINEMENT_PREFLIGHT_ARGS: readonly string[] = [
+  "--no-pager",
+  "-c", "core.fsmonitor=",
+  "-c", "core.hooksPath=/dev/null",
+  "-c", "core.pager=cat",
+  "rev-parse",
+  "--absolute-git-dir",
+  "--git-common-dir",
+];
+
+export type GitRepoConfinementResult =
+  | { readonly ok: true; readonly dotGitReal: string }
+  | { readonly ok: false; readonly code: "git_repo_denied"; readonly reason: string };
+
+/**
+ * C1 & C2 (F4): Pure domain invariant requiring both `--absolute-git-dir` and `--git-common-dir`
+ * (already realpath-resolved by the adapter) to be the workspace root's own `.git` directory
+ * strictly inside `workspaceRootReal`.
+ *
+ * Explicit R12 rule: a workspace root without its own `.git` directory gets NO git reads
+ * (fail-closed `git_repo_denied`), NEVER the enclosing repository.
+ */
+export function validateConfinedGitDirs(
+  workspaceRootReal: string,
+  resolvedGitDirReal: string,
+  resolvedCommonDirReal: string,
+): GitRepoConfinementResult {
+  const rootNorm = path.resolve(workspaceRootReal);
+  const expectedDotGit = path.join(rootNorm, ".git");
+  const gitDirNorm = path.resolve(resolvedGitDirReal);
+  const commonDirNorm = path.resolve(resolvedCommonDirReal);
+
+  const relGit = path.relative(rootNorm, gitDirNorm);
+  if (relGit !== ".git" || gitDirNorm !== expectedDotGit) {
+    return {
+      ok: false,
+      code: "git_repo_denied",
+      reason: `resolved git-dir "${gitDirNorm}" is not workspace root's own .git directory`,
+    };
+  }
+  const relCommon = path.relative(rootNorm, commonDirNorm);
+  if (relCommon !== ".git" || commonDirNorm !== expectedDotGit) {
+    return {
+      ok: false,
+      code: "git_repo_denied",
+      reason: `resolved git-common-dir "${commonDirNorm}" escapes workspace root's own .git directory`,
+    };
+  }
+  return { ok: true, dotGitReal: expectedDotGit };
+}
 
 /**
  * C1 & C2: Safe read-only preflight args to list effective repository/worktree git config
@@ -1175,8 +1232,21 @@ export function buildWorkerStrippedEnv(): Readonly<Record<string, string>> {
   };
 }
 
-export function buildSafeGitEnv(): Readonly<Record<string, string>> {
+/**
+ * C1 & C2 (F4): Build a strictly allowlisted, pinned git environment for `ws.gitRead`.
+ * - Pins `GIT_DIR` to `<workspaceRootReal>/.git`, `GIT_WORK_TREE` to `<workspaceRootReal>`,
+ *   and `GIT_CEILING_DIRECTORIES` to `dirname(<workspaceRootReal>)` so git can NEVER walk up
+ *   into an enclosing repository (R12) or follow an alternate worktree.
+ * - Sets `GIT_NO_REPLACE_OBJECTS=1` and NEVER inherits `GIT_ALTERNATE_OBJECT_DIRECTORIES`,
+ *   `GIT_OBJECT_DIRECTORY`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, or `GIT_GRAFT_FILE` (R8).
+ */
+export function buildSafeGitEnv(workspaceRootReal: string): Readonly<Record<string, string>> {
+  const rootNorm = path.resolve(workspaceRootReal);
   return {
+    GIT_DIR: path.join(rootNorm, ".git"),
+    GIT_WORK_TREE: rootNorm,
+    GIT_CEILING_DIRECTORIES: path.dirname(rootNorm),
+    GIT_NO_REPLACE_OBJECTS: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_ATTR_NOSYSTEM: "1",
