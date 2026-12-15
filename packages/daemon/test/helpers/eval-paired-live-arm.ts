@@ -26,6 +26,7 @@ import { runFromDocument } from "../../src/domain/edg/ports.js";
 import { codexSeatHomePath } from "../../src/domain/provider/ports.js";
 import { SettingsStore } from "../../src/domain/user-settings/settings-store.js";
 import { testContextUsageStore } from "./context-usage-store.js";
+import { claudeIsolationReceipt } from "./eval-claude-home.js";
 import { getFreeLoopbackPort, inheritedTestEnv, TEST_DAEMON_BIND_HOST, TEST_DAEMON_LISTENER } from "./daemon-entrypoint.js";
 import {
   parseTaskTokenWindow,
@@ -864,6 +865,17 @@ export function createLiveIsolatedRigArmRunner(
         phase: "turn",
       });
       endIso = now().toISOString();
+
+      // workspaces-o0fxd: a claude-code arm's Claude state must have gone to the eval home, never the operator's.
+      if (ctx.request.runtime === "claude-code") {
+        if (!ctx.claudeHome) throw new Error("claude_isolation_receipt: a claude-code arm ran without an eval Claude home");
+        const receipt = claudeIsolationReceipt({
+          evalHome: ctx.claudeHome.evalHome,
+          operatorHomes: [ctx.claudeHome.operatorHome, ...(daemon.env["HOME"] ? [daemon.env["HOME"]] : [])],
+          workspaceDir: ctx.workspaceDir,
+        });
+        if (receipt !== null) throw new Error(receipt);
+      }
 
       if (ctx.request.arm.includeEdgSkill) {
         graphFacts = collectEdgGraphFacts(ctx.openrigHome);

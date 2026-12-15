@@ -76,6 +76,11 @@ export interface PairedArmExecutionResult {
 export interface PairedArmDriver {
   readonly name: string;
   executeArm(request: PairedArmExecutionRequest): Promise<PairedArmExecutionResult>;
+  /**
+   * workspaces-o0fxd: optional check of the driver's own prerequisites for the active runtimes, run once before
+   * any arm starts. A rejection refuses the whole run.
+   */
+  preflight?(runtimes: readonly PairedEvalRuntime[]): Promise<void>;
 }
 
 export interface PairedEvalBudgetConfig {
@@ -276,6 +281,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
 
   // Enforce pre-flight budget projection refusal before starting any arm (active runtimes only).
   const preflight = assertPairedBudgetPreflight(validatedCases, budget, includedRuntimeSet);
+  if (driver.preflight) await driver.preflight([...activeRuntimes]);
 
   const spentByRuntime: Map<PairedEvalRuntime, number> = new Map();
   const completedPairsByRuntime: Map<PairedEvalRuntime, number> = new Map();

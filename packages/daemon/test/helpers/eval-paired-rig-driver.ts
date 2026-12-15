@@ -16,7 +16,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, write
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { nodeRunClaudeAuthStatus } from "../../src/adapters/node-claude-auth-status.js";
+import { nodeClaudeExecutableFiles } from "../../src/adapters/node-provider-files.js";
+import { claudeAuthStatusReader, type ClaudeAuthAnswer } from "../../src/domain/provider/claude-auth-status-reader.js";
+import type { UsageReadOutcome } from "../../src/domain/provider/usage-windows.js";
 import { validateAgentSpecFromYaml, validateRigSpecFromYaml } from "../../src/domain/spec-validation-service.js";
+import { resolveEvalClaudeHome } from "./eval-claude-home.js";
 import type { TaskTokenSeatRef, TaskTokenWindow } from "./eval-ledger.js";
 import {
   createLiveIsolatedRigArmRunner,
@@ -25,6 +30,7 @@ import {
   type PairedArmLedgerRegistry,
 } from "./eval-paired-live-arm.js";
 import type { PairedAcceptanceVerdict, PairedGraphFacts } from "./eval-paired-report.js";
+import { fixedHostEnvironment } from "./host-environment.js";
 import type { PairedArmDriver, PairedArmExecutionRequest, PairedArmExecutionResult } from "./eval-paired-runner.js";
 import { isSafeRelativePath, type PairedAcceptanceSpec, type PairedEvalRuntime } from "./eval-paired-schema.js";
 
@@ -196,6 +202,12 @@ export interface PairedScratchRigSpecInput {
    * (or without `pi.operator_login_dir`) are never refused by `linkPiOperatorLogin`.
    */
   readonly linkOperatorModels?: boolean;
+  /**
+   * workspaces-o0fxd: the eval Claude home (canonical absolute path) written as `claude_config_dir` on a
+   * `claude-code` member. Required for `claude-code`: a claude arm never runs against the default home.
+   * Ignored on other runtimes.
+   */
+  readonly claudeConfigDir?: string;
 }
 
 /** Maximum scratch rig name length; preserves the full `-${armId}-r${String(repetition)}` suffix. */
@@ -243,6 +255,12 @@ export function buildPairedScratchRigYaml(input: PairedScratchRigSpecInput): str
         `          link_operator_models: true`,
       ]
     : [];
+  if (input.runtime === "claude-code" && !input.claudeConfigDir) {
+    throw new Error("buildPairedScratchRigYaml: a claude-code member requires claudeConfigDir (the eval Claude home); it never runs against the default home");
+  }
+  const claudeLines = input.runtime === "claude-code"
+    ? [`        claude_config_dir: ${JSON.stringify(input.claudeConfigDir)}`]
+    : [];
   const yaml = [
     `version: "0.2"`,
     `name: ${JSON.stringify(input.rigName)}`,
@@ -258,6 +276,7 @@ export function buildPairedScratchRigYaml(input: PairedScratchRigSpecInput): str
     `        model: ${JSON.stringify(input.pinnedModel)}`,
     `        cwd: ${JSON.stringify(input.workspaceDir)}`,
     ...piLines,
+    ...claudeLines,
     ``,
   ].join("\n");
   const verdict = validateRigSpecFromYaml(yaml);
@@ -324,6 +343,11 @@ export interface LiveArmRunContext {
   readonly openrigHome: string;
   /** Resolved operator Pi login folder (`pi.operator_login_dir`) to configure on the private daemon (symlink-only). */
   readonly piOperatorLoginDir?: string;
+  /**
+   * workspaces-o0fxd: set on every `claude-code` arm. `evalHome` is the eval Claude home written as the member's
+   * `claude_config_dir`; `operatorHome` is the operator's HOME, whose `.claude.json` the isolation receipt checks.
+   */
+  readonly claudeHome?: { readonly evalHome: string; readonly operatorHome: string };
 }
 
 export interface LiveArmRunOutput {
@@ -348,6 +372,24 @@ export interface RigPairedArmDriverDeps {
   /** Runs one isolated scratch rig arm inside `ctx.openrigHome` and stops the daemon before returning. */
   readonly runIsolatedRigArm?: (ctx: LiveArmRunContext) => Promise<LiveArmRunOutput>;
   readonly execFile?: ExecFileFn;
+  /**
+   * workspaces-o0fxd: the eval Claude home for claude-code arms. Omit to read `OPENRIG_EVAL_CLAUDE_HOME` from
+   * `parentEnv`; `null` or `""` refuses claude-code arms like an unset setting does.
+   */
+  readonly evalClaudeHome?: string | null;
+  /** The runner's environment (default `process.env`): the eval-home setting, the operator's HOME and PATH. */
+  readonly parentEnv?: Readonly<Record<string, string | undefined>>;
+  /** Reads the login of one Claude home (default: `claude auth status --json` through the daemon's reader). */
+  readonly readClaudeHomeLogin?: (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>>;
+}
+
+/** The daemon's own `claude auth status` reader, pointed at one Claude home (never opens a credential file). */
+function defaultReadClaudeHomeLogin(env: Readonly<Record<string, string | undefined>>): (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>> {
+  return (home) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: env }), nodeClaudeExecutableFiles, {
+    launchPath: env["PATH"],
+    ...(env["HOME"] ? { home: env["HOME"] } : {}),
+    claudeConfigDir: home,
+  })();
 }
 
 function sanitizeSegment(raw: string): string {
@@ -364,6 +406,11 @@ export class RigPairedArmDriver implements PairedArmDriver {
   private readonly liveArmDeps: LiveIsolatedRigArmDeps | undefined;
   private readonly runIsolatedRigArm: (ctx: LiveArmRunContext) => Promise<LiveArmRunOutput>;
   private readonly execFile: ExecFileFn | undefined;
+  private readonly evalClaudeHome: string | null | undefined;
+  private readonly parentEnv: Readonly<Record<string, string | undefined>>;
+  private readonly readClaudeHomeLogin: (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>>;
+  /** Set only by a preflight that confirmed the eval Claude home is logged in; claude-code arms refuse without it. */
+  private confirmedClaudeHome: { readonly evalHome: string; readonly operatorHome: string } | null = null;
 
   constructor(deps: RigPairedArmDriverDeps) {
     this.fixtureReposRoot = deps.fixtureReposRoot;
@@ -379,11 +426,40 @@ export class RigPairedArmDriver implements PairedArmDriver {
         ...(deps.liveArmDeps ?? {}),
       });
     this.execFile = deps.execFile;
+    this.evalClaudeHome = deps.evalClaudeHome;
+    this.parentEnv = deps.parentEnv ?? process.env;
+    this.readClaudeHomeLogin = deps.readClaudeHomeLogin ?? defaultReadClaudeHomeLogin(this.parentEnv);
+  }
+
+  /**
+   * workspaces-o0fxd: before any arm starts. When claude-code is among the runtimes, the eval Claude home must
+   * resolve (fail closed: unset, default, missing, linked state) and `claude auth status` in it must report a
+   * claude.ai login; otherwise the whole run is refused.
+   */
+  async preflight(runtimes: readonly PairedEvalRuntime[]): Promise<void> {
+    this.confirmedClaudeHome = null;
+    if (!runtimes.includes("claude-code")) return;
+    const resolved = resolveEvalClaudeHome({
+      env: this.parentEnv,
+      ...(this.evalClaudeHome !== undefined ? { explicit: this.evalClaudeHome } : {}),
+    });
+    if (!resolved.ok) throw new Error(`RigPairedArmDriver: claude-code arms refused: ${resolved.reason}`);
+    const login = await this.readClaudeHomeLogin(resolved.home);
+    if (!login.ok) {
+      throw new Error(
+        `RigPairedArmDriver: claude-code arms refused: eval_claude_home_not_logged_in: ${resolved.home} (${login.reason}: ${login.detail}); log in to it with CLAUDE_CONFIG_DIR=${resolved.home} claude`,
+      );
+    }
+    this.confirmedClaudeHome = { evalHome: resolved.home, operatorHome: resolved.operatorHome };
   }
 
   async executeArm(request: PairedArmExecutionRequest): Promise<PairedArmExecutionResult> {
     if (!isSafeRelativePath(request.fixtureRepo)) {
       throw new Error(`RigPairedArmDriver: unsafe fixtureRepo path "${request.fixtureRepo}"`);
+    }
+    const claudeHome = request.runtime === "claude-code" ? this.confirmedClaudeHome : null;
+    if (request.runtime === "claude-code" && claudeHome === null) {
+      throw new Error("RigPairedArmDriver: claude-code arm refused: no preflight confirmed a logged-in eval Claude home");
     }
     const sourceFixtureDir = path.resolve(this.fixtureReposRoot, request.fixtureRepo);
     if (!existsSync(sourceFixtureDir)) {
@@ -428,6 +504,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
         includeEdgSkill: request.arm.includeEdgSkill,
         edgSkillRef: this.edgSkillRef,
         linkOperatorModels: piLogin.linkOperatorModels,
+        ...(claudeHome ? { claudeConfigDir: claudeHome.evalHome } : {}),
       });
       const agentYaml = buildPairedScratchAgentYaml({
         includeEdgSkill: request.arm.includeEdgSkill,
@@ -455,6 +532,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
         agentYaml,
         openrigHome,
         ...(piLogin.operatorLoginDir !== undefined ? { piOperatorLoginDir: piLogin.operatorLoginDir } : {}),
+        ...(claudeHome ? { claudeHome } : {}),
       });
 
       const acceptance = runOut.error !== null

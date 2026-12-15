@@ -64,8 +64,43 @@ import {
   RigPairedArmDriver,
 } from "./helpers/eval-paired-rig-driver.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import type { ClaudeAuthFacts } from "../src/domain/provider/claude-auth-status-reader.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+const CLAUDE_LOGIN: ClaudeAuthFacts = { loggedIn: true, authMethod: "claude.ai", email: null, orgId: null, orgName: null, subscriptionType: null };
+
+/** workspaces-o0fxd: an operator HOME and an eval Claude home under `tmp`, with a login reader that answers logged in. */
+function evalClaudeHomeFixture(tmp: string) {
+  const operatorHome = path.join(tmp, "operator-home");
+  const evalHome = path.join(tmp, "eval-claude-home");
+  mkdirSync(operatorHome, { recursive: true });
+  mkdirSync(evalHome, { recursive: true });
+  const logins: string[] = [];
+  return {
+    operatorHome,
+    evalHome,
+    logins,
+    deps: {
+      evalClaudeHome: evalHome,
+      parentEnv: { HOME: operatorHome, PATH: process.env["PATH"] },
+      readClaudeHomeLogin: (home: string) => {
+        logins.push(home);
+        return Promise.resolve({ ok: true as const, observedAt: "2026-12-15T00:00:00.000Z", auth: CLAUDE_LOGIN });
+      },
+    },
+  };
+}
+
+/** Stands in for the daemon's bootstrap in a fake runtime: trust for the workspace in the member's claude_config_dir. */
+function fakeBootstrapTrust(rigSpec: string, workspaceDir: string): void {
+  const m = /^\s*claude_config_dir:\s*"([^"]+)"/m.exec(rigSpec);
+  if (!m) return;
+  const file = path.join(m[1]!, ".claude.json");
+  const state = (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}) as { projects?: Record<string, unknown> };
+  state.projects = { ...(state.projects ?? {}), [path.resolve(workspaceDir)]: { hasTrustDialogAccepted: true } };
+  writeFileSync(file, JSON.stringify(state));
+}
 const U7A_FIXTURES_DIR = path.resolve(HERE, "../../test-system/evals/fixtures/usage");
 
 /** Runs the REAL `psCommand` from `packages/cli/src/commands/ps.ts` against an in-memory rig/node list. */
@@ -368,8 +403,10 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       mkdirSync(repoDir, { recursive: true });
 
       const seen: { arm: string; rigYaml: string; agentYaml: string; skillMdExists: boolean }[] = [];
+      const claude = evalClaudeHomeFixture(tmp);
       const driver = new RigPairedArmDriver({
         fixtureReposRoot: tmp,
+        ...claude.deps,
         runIsolatedRigArm(ctx) {
           const skillMd = path.join(path.dirname(ctx.rigSpecPath), "agent", "skills", "core", "rig-graph", "SKILL.md");
           seen.push({
@@ -394,6 +431,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         expectExitCode: 0,
         expectFiles: [],
       };
+      await driver.preflight(["claude-code"]);
       for (const arm of [
         { id: "edg_off" as const, includeEdgSkill: false },
         { id: "edg_on" as const, includeEdgSkill: true },
@@ -416,6 +454,9 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       const on = seen.find((s) => s.arm === "edg_on")!;
       expect(off.skillMdExists).toBe(false);
       expect(on.skillMdExists).toBe(true);
+      // workspaces-o0fxd: both arms run in the eval Claude home.
+      expect(off.rigYaml).toContain(`claude_config_dir: ${JSON.stringify(claude.evalHome)}`);
+      expect(on.rigYaml).toContain(`claude_config_dir: ${JSON.stringify(claude.evalHome)}`);
       expect(off.agentYaml).toContain("skills: []");
       expect(off.agentYaml).not.toContain("rig-graph");
       expect(on.agentYaml).toContain('"skills/core/rig-graph"');
@@ -445,6 +486,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         pinnedModel: c.model,
         includeEdgSkill: true,
         edgSkillRef: DEFAULT_EDG_SKILL_REF,
+        claudeConfigDir: "/tmp/eval-claude-home",
       });
       const verdict = validateRigSpecFromYaml(yaml);
       expect(verdict.valid, `${c.runtime}: ${verdict.errors.join("; ")}`).toBe(true);
@@ -455,7 +497,18 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       expect(yaml).toContain(`model: ${JSON.stringify(c.model)}`);
       // Default omits link_operator_models so hosts without models.json (or without pi.operator_login_dir) are never refused.
       expect(yaml).not.toContain("link_operator_models");
+      // workspaces-o0fxd: claude_config_dir only on the claude-code member.
+      expect(yaml.includes('claude_config_dir: "/tmp/eval-claude-home"')).toBe(c.runtime === "claude-code");
     }
+    // workspaces-o0fxd: a claude-code member never renders without the eval Claude home.
+    expect(() => buildPairedScratchRigYaml({
+      rigName: "paired-claude-no-home-r1",
+      workspaceDir: "/tmp/paired-ws",
+      runtime: "claude-code",
+      pinnedModel: "claude-opus-5-5",
+      includeEdgSkill: false,
+      edgSkillRef: DEFAULT_EDG_SKILL_REF,
+    })).toThrow(/requires claudeConfigDir/);
 
     // Opt-in linkOperatorModels: true emits pi.link_operator_models ONLY for pi (validated by real OpenRig validator).
     const piWithModels = buildPairedScratchRigYaml({
@@ -633,6 +686,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
 
           const runtime = /runtime:\s*"([^"]+)"/.exec(rawRig)![1]!;
           const rigName = /name:\s*"([^"]+)"/.exec(rawRig)![1]!;
+          fakeBootstrapTrust(rawRig, cwd);
           const includeEdgSkill = rawAgent.includes("skills/core/rig-graph");
           const skillMdPath = path.join(path.dirname(specPath), "agent", "skills", "core", "rig-graph", "SKILL.md");
           expect(existsSync(skillMdPath)).toBe(includeEdgSkill);
@@ -791,6 +845,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         {
           defaultCasesDir: casesDir,
           defaultFixtureReposRoot: reposRoot,
+          claudeHomeDeps: evalClaudeHomeFixture(tmp).deps,
           liveArmDeps: {
             startDaemon: fakeStartDaemon,
             execRig: fakeExecRig,
@@ -1398,6 +1453,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           const rigName = /^name:\s*"([^"]+)"/m.exec(rigSpec)![1]!;
           const runtime = /^\s*runtime:\s*"([^"]+)"/m.exec(rigSpec)![1]! as PairedEvalRuntime;
           const workspaceDir = /^\s*cwd:\s*"([^"]+)"/m.exec(rigSpec)![1]!;
+          fakeBootstrapTrust(rigSpec, workspaceDir);
           const armId = rigName.includes("-edg_on-") ? "edg_on" : "edg_off";
           const sessionName = canonicalPairedSeatSessionName(rigName);
           currentKey = `${runtime}:${armId}`;
@@ -1474,6 +1530,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         {
           defaultCasesDir: casesDir,
           defaultFixtureReposRoot: reposRoot,
+          claudeHomeDeps: evalClaudeHomeFixture(tmp).deps,
           liveArmDeps: {
             ledgerLocator: ledgerRegistry,
             execRig: fakeExecRig,

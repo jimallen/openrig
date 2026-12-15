@@ -19,7 +19,7 @@ import {
   type LiveIsolatedRigArmDeps,
 } from "./eval-paired-live-arm.js";
 import { renderPairedMarkdownReport, type PairedEvalReport } from "./eval-paired-report.js";
-import { RigPairedArmDriver } from "./eval-paired-rig-driver.js";
+import { RigPairedArmDriver, type RigPairedArmDriverDeps } from "./eval-paired-rig-driver.js";
 import {
   PairedBudgetRefusalError,
   runPairedEvals,
@@ -195,6 +195,8 @@ export async function runPairedEvalCli(
     readonly defaultFixtureReposRoot: string;
     /** Optional live-arm runner overrides (used by fake-runtime wiring tests; production uses defaults). */
     readonly liveArmDeps?: LiveIsolatedRigArmDeps;
+    /** workspaces-o0fxd: eval Claude home overrides for the rig driver (tests); production reads OPENRIG_EVAL_CLAUDE_HOME. */
+    readonly claudeHomeDeps?: Pick<RigPairedArmDriverDeps, "evalClaudeHome" | "parentEnv" | "readClaudeHomeLogin">;
   },
 ): Promise<PairedCliResult> {
   let providerName: string;
@@ -271,6 +273,7 @@ export async function runPairedEvalCli(
       fixtureReposRoot,
       ledgerLocator: ledgerRegistry,
       ...(defaults.liveArmDeps ? { liveArmDeps: defaults.liveArmDeps } : {}),
+      ...(defaults.claudeHomeDeps ?? {}),
     });
     pinnedModels = cliModels;
     ledger = new CompositeTaskTokenLedger({

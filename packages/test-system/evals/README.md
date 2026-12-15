@@ -35,3 +35,13 @@ Layout:
 
 Status: built. `npm test` covers the harness without a model (`packages/daemon/test/eval-*.test.ts`);
 live `--provider rig` runs are manual, and CI does not run them.
+
+Live paired runs with claude-code arms (`--paired --provider rig`) need an eval Claude home, named by
+`OPENRIG_EVAL_CLAUDE_HOME`. Every claude-code arm runs with it as its `claude_config_dir`, so the arm's
+Claude state never reaches the operator's `~/.claude.json` or `~/.claude/`. The operator creates the
+folder once and logs in to it (`CLAUDE_CONFIG_DIR=<dir> claude`, then `/login`); no agent or script
+creates, copies or links a credential. The run is refused before any arm starts when the setting is
+unset, names the default home or HOME (or a link to either), names a missing folder, or names a home
+that `claude auth status` reports as not logged in. Each claude-code arm then fails unless its
+workspace's trust entry is in the eval home and in neither the operator's nor the private daemon's
+`.claude.json`.

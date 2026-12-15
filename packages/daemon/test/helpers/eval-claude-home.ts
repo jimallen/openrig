@@ -1,0 +1,152 @@
+/**
+ * workspaces-o0fxd: the eval's own Claude config home, for every claude-code arm of a live paired eval.
+ *
+ * A claude-code arm runs with the operator's HOME. With no `claude_config_dir` on the scratch member, both the
+ * OpenRig bootstrap and Claude Code itself write the operator's real `~/.claude.json` (and `~/.claude/`). So every
+ * claude-code arm runs in an eval home the operator created and logged in to once
+ * (`CLAUDE_CONFIG_DIR=<dir> claude`, then `/login`), named by `OPENRIG_EVAL_CLAUDE_HOME`. Nothing here creates,
+ * copies or links a credential: the login is the operator's own, made in that home.
+ *
+ * Fail closed: an unset setting, a value that is or resolves (through a link) to the operator's HOME or default
+ * Claude home, a missing home, or a `.claude.json` in it that is a symbolic link refuses every claude-code arm.
+ * There is no fallback to the default home.
+ */
+
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import path from "node:path";
+import { normalizeClaudeConfigDir } from "../../src/domain/provider/claude/claude-config-dir.js";
+
+/** The operator setting naming the eval Claude home. */
+export const EVAL_CLAUDE_HOME_ENV = "OPENRIG_EVAL_CLAUDE_HOME";
+
+/** `home` is the eval Claude home; `operatorHome` is the HOME it was checked against (its `.claude.json` the receipt reads). */
+export type EvalClaudeHomeResolution =
+  | { readonly ok: true; readonly home: string; readonly operatorHome: string }
+  | { readonly ok: false; readonly reason: string };
+
+function realpathOrNull(p: string): string | null {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The eval Claude home in its one canonical spelling (Claude names a home's login after the exact path), or why it
+ * is refused. `explicit` (a test or caller's choice) wins over `env[OPENRIG_EVAL_CLAUDE_HOME]`; `env.HOME` is the
+ * operator's HOME, the one whose default home must never be the target.
+ */
+export function resolveEvalClaudeHome(opts: {
+  readonly explicit?: string | null;
+  readonly env: Readonly<Record<string, string | undefined>>;
+}): EvalClaudeHomeResolution {
+  const raw = opts.explicit !== undefined ? opts.explicit : opts.env[EVAL_CLAUDE_HOME_ENV];
+  if (raw === null || raw === undefined || raw.trim().length === 0) {
+    return {
+      ok: false,
+      reason: `eval_claude_home_unset: set ${EVAL_CLAUDE_HOME_ENV} to a Claude config home you created and logged in to (CLAUDE_CONFIG_DIR=<dir> claude); a claude-code arm never runs against the default home`,
+    };
+  }
+  const operatorHome = opts.env["HOME"];
+  if (!operatorHome || !path.isAbsolute(operatorHome)) {
+    return { ok: false, reason: "eval_claude_home_refused: HOME is not an absolute path, so the default Claude home cannot be ruled out" };
+  }
+  const normalized = normalizeClaudeConfigDir(raw, operatorHome);
+  if (!normalized.ok) return { ok: false, reason: `eval_claude_home_refused: ${EVAL_CLAUDE_HOME_ENV} ${normalized.reason}` };
+  const home = normalized.value;
+
+  let isDir: boolean;
+  try {
+    isDir = statSync(home).isDirectory();
+  } catch {
+    isDir = false;
+  }
+  if (!isDir) {
+    return {
+      ok: false,
+      reason: `eval_claude_home_missing: ${home} is not an existing directory; create it and log in to it (CLAUDE_CONFIG_DIR=${home} claude)`,
+    };
+  }
+
+  const realHome = realpathOrNull(home);
+  if (realHome === null) return { ok: false, reason: `eval_claude_home_missing: ${home} cannot be resolved` };
+  for (const forbidden of [operatorHome, path.join(operatorHome, ".claude")]) {
+    const realForbidden = realpathOrNull(forbidden);
+    if (realForbidden !== null && realForbidden === realHome) {
+      return { ok: false, reason: `eval_claude_home_is_default: ${home} resolves to ${forbidden}, the operator's own Claude state` };
+    }
+  }
+
+  const statePath = path.join(home, ".claude.json");
+  try {
+    if (lstatSync(statePath).isSymbolicLink()) {
+      return { ok: false, reason: `eval_claude_home_state_link: ${statePath} is a symbolic link; the eval home's state must be its own file` };
+    }
+  } catch {
+    // Absent: Claude and the bootstrap create it inside the eval home.
+  }
+  return { ok: true, home, operatorHome };
+}
+
+/** The keys Claude's trust state uses for a workspace: its resolved path and its real path (the bootstrap writes both). */
+function workspaceTrustKeys(workspaceDir: string): string[] {
+  const keys: Set<string> = new Set([path.resolve(workspaceDir)]);
+  const real = realpathOrNull(workspaceDir);
+  if (real !== null) keys.add(real);
+  return [...keys];
+}
+
+type ProjectsRead = { readonly ok: true; readonly projects: Record<string, unknown> | null } | { readonly ok: false; readonly detail: string };
+
+/** Parses `<file>`'s `projects` object, read only. An absent file is `projects: null`; never written. */
+function readProjects(file: string): ProjectsRead {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ok: true, projects: null };
+    return { ok: false, detail: `${file} cannot be read` };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, detail: `${file} is not JSON` };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { ok: false, detail: `${file} is not a JSON object` };
+  const projects = (parsed as Record<string, unknown>)["projects"];
+  if (projects === undefined) return { ok: true, projects: null };
+  if (typeof projects !== "object" || projects === null || Array.isArray(projects)) return { ok: false, detail: `${file} has a projects value that is not an object` };
+  return { ok: true, projects: projects as Record<string, unknown> };
+}
+
+/**
+ * The isolation receipt of one claude-code arm, or null when it holds. The arm's workspace path is unique to the
+ * run, so its trust entry tells where the arm's Claude state went: it must be in `<evalHome>/.claude.json`, and in
+ * none of `operatorHomes`' `.claude.json` (a byte comparison cannot work on a live host: the operator's own sessions
+ * rewrite that file). An unreadable file fails the receipt.
+ */
+export function claudeIsolationReceipt(input: {
+  readonly evalHome: string;
+  readonly operatorHomes: readonly string[];
+  readonly workspaceDir: string;
+}): string | null {
+  const keys = workspaceTrustKeys(input.workspaceDir);
+  const workspace = path.resolve(input.workspaceDir);
+  const evalState = path.join(input.evalHome, ".claude.json");
+  const evalRead = readProjects(evalState);
+  if (!evalRead.ok) return `claude_isolation_receipt: ${evalRead.detail}`;
+  if (evalRead.projects === null || !keys.some((k) => Object.hasOwn(evalRead.projects!, k))) {
+    return `claude_isolation_receipt: ${evalState} has no trust entry for the arm workspace ${workspace}, so the arm did not run in the eval Claude home`;
+  }
+  for (const operatorHome of new Set(input.operatorHomes.map((h) => path.resolve(h)))) {
+    const operatorState = path.join(operatorHome, ".claude.json");
+    const read = readProjects(operatorState);
+    if (!read.ok) return `claude_isolation_receipt: ${read.detail}`;
+    if (read.projects !== null && keys.some((k) => Object.hasOwn(read.projects!, k))) {
+      return `claude_isolation_receipt: the arm workspace ${workspace} has a trust entry in ${operatorState}, so the arm wrote the operator's Claude state`;
+    }
+  }
+  return null;
+}
