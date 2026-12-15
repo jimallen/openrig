@@ -1,4 +1,4 @@
-import { seatWriteAllowsEvent } from "../domain/seat/seat-writer.js";
+import { seatWriteAllowsEvent } from "../domain/seat/ports.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";

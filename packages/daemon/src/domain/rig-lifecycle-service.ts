@@ -149,7 +149,7 @@ export interface SessionDetachCommit {
 }
 
 export interface RigLifecycleStorage {
-  commitSessionDetach(input: SessionDetachCommit): PersistedEvent;
+  commitSessionDetach(input: SessionDetachCommit): PersistedEvent | null;
   openMessageIdsFor(seats: readonly string[]): string[];
   heldMessageIdsFor(seats: readonly string[]): string[];
 }
@@ -242,7 +242,7 @@ export class RigLifecycleService {
       releaseSessionClaim: !bound && !sharedLiveName,
     });
 
-    this.eventBus.notifySubscribers(persisted);
+    if (persisted !== null) this.eventBus.notifySubscribers(persisted);
 
     return {
       ok: true,

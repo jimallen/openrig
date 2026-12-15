@@ -2,7 +2,7 @@ import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-c
 // workspaces-pocg.6 (build-arch D1, traced to a live caller): `rig unclaim <session>` finds an adopted row by id or name with no status
 // filter (RigLifecycleService.unclaimSession), then wrote `detached` onto whatever row it found. So unclaiming a row that is already
 // superseded or exited rewrote that history to detached. A terminal row is final: the status write is an explicit no-op and the rest of
-// the unclaim (the seat's tmux options, the binding, the discovery claim, the event) proceeds as before.
+// the unclaim (the seat's tmux options, the binding, the discovery claim) proceeds as before without a detach event.
 //
 // Deployed entrypoint: routes/sessions.ts POST /api/sessions/:sessionRef/unclaim -> RigLifecycleService.unclaimSession. Nothing here
 // touches a real tmux: the harness tmux is an in-memory table of live session names. Rows are put in their state by SQL.
@@ -34,6 +34,7 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
     });
   }
   const row = (id: string) => h.db.prepare("SELECT status, intentionally_stopped AS intent FROM sessions WHERE id = ?").get(id) as { status: string; intent: number };
+  const detachEvents = () => h.db.prepare("SELECT type FROM events WHERE type = 'session.detached'").all();
 
   /** A launched seat plus an OLDER adopted row under ADOPTED in `status` (with the stop intent given), and a claimed discovery record for it. */
   async function seatWithOlderAdoptedRow(status: string, intent = 0) {
@@ -54,6 +55,7 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
     expect(row(olderId).status, "the history is not rewritten").toBe(status);
     const rec = h.db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(recordId);
     expect(rec, "the discovery claim is released as before").toEqual({ status: "active", claimed_node_id: null });
+    expect(detachEvents()).toEqual([]);
   });
 
   it("an exited row that was stopped on purpose keeps its stop intent through an unclaim", async () => {
@@ -66,11 +68,19 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
     const { olderId } = await seatWithOlderAdoptedRow("running");
     expect(await lifecycle().unclaimSession(olderId)).toMatchObject({ ok: true });
     expect(row(olderId).status).toBe("detached");
+    expect(detachEvents()).toHaveLength(1);
   });
 
   it("control: an already detached row stays detached", async () => {
     const { olderId } = await seatWithOlderAdoptedRow("detached");
     expect(await lifecycle().unclaimSession(olderId)).toMatchObject({ ok: true });
     expect(row(olderId).status).toBe("detached");
+    expect(detachEvents()).toEqual([]);
+  });
+
+  it("a missing session is refused without a detach event", async () => {
+    await seatWithOlderAdoptedRow("running");
+    expect(await lifecycle().unclaimSession("missing-session")).toMatchObject({ ok: false });
+    expect(detachEvents()).toEqual([]);
   });
 });

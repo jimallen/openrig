@@ -1,4 +1,4 @@
-import { seatWriteAllowsEvent } from "../domain/seat/seat-writer.js";
+import { seatWriteAllowsEvent } from "../domain/seat/ports.js";
 import type Database from "better-sqlite3";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
 import { RigEdgeService } from "../domain/rig-edge-service.js";
@@ -52,24 +52,22 @@ export class SqliteRigLifecycleStorage implements RigLifecycleStorage {
     this.discoveryRepo = discoveryRepo;
   }
 
-  commitSessionDetach(input: SessionDetachCommit): PersistedEvent {
+  commitSessionDetach(input: SessionDetachCommit): PersistedEvent | null {
     return this.db.transaction(() => {
       const seat = seatOfNode(this.db, input.nodeId);
-      if (seat === null || !seatWriteAllowsEvent(this.seatWriter.detachSessionRow(seat, input.sessionId), "change")) {
-        throw new Error("Session detach was not committed; no detach event was recorded.");
-      }
+      const changed = seat !== null && seatWriteAllowsEvent(this.seatWriter.detachSessionRow(seat, input.sessionId), "change");
       if (input.clearBindingAndNodeClaim) {
         deleteSeatBindingRow(this.db, input.nodeId);
         this.discoveryRepo.releaseClaimByNodeId(input.nodeId);
       } else if (input.releaseSessionClaim) {
         this.discoveryRepo.releaseClaimByNodeAndSession(input.nodeId, input.sessionName);
       }
-      return appendEventInTransaction(this.db, {
+      return changed ? appendEventInTransaction(this.db, {
         type: "session.detached",
         rigId: input.rigId,
         nodeId: input.nodeId,
         sessionName: input.sessionName,
-      });
+      }) : null;
     })();
   }
 

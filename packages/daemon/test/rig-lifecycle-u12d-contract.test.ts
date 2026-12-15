@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -156,7 +156,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     claimed: ClaimedSession;
     latestSessionId: string | null;
     sharedLiveName: boolean;
-    commitImpl?: (input: SessionDetachCommit) => PersistedEvent;
+    commitImpl?: (input: SessionDetachCommit) => PersistedEvent | null;
     guard?: SeatDeliveryGuard;
     latest?: () => string | null;
     setOption?: () => Promise<void>;
@@ -178,16 +178,17 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
 
     const memoryLog = makeInMemoryEventLog();
     const eventBus = new EventBus(memoryLog.log);
+    const notify = vi.spyOn(eventBus, "notifySubscribers");
     eventBus.subscribe((ev) => {
       callOrder.push(`notify:${ev.type}:${String(ev.seq)}`);
       notified.push(ev);
     });
 
     const storage: RigLifecycleStorage = {
-      commitSessionDetach(input: SessionDetachCommit): PersistedEvent {
+      commitSessionDetach(input: SessionDetachCommit): PersistedEvent | null {
         callOrder.push(`commit:${input.sessionId}`);
         commits.push(input);
-        const persisted: PersistedEvent = opts.commitImpl
+        const persisted: PersistedEvent | null = opts.commitImpl
           ? opts.commitImpl(input)
           : {
               type: "session.detached",
@@ -197,7 +198,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
               seq: 42,
               createdAt: "2026-12-07 04:00:00",
             };
-        memoryLog.record(persisted);
+        if (persisted !== null) memoryLog.record(persisted);
         return persisted;
       },
       openMessageIdsFor: () => [],
@@ -230,7 +231,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
       host: fixedHostEnvironment(),
     });
 
-    return { service, callOrder, commits, notified, clearedSeatMarks };
+    return { service, callOrder, commits, notified, clearedSeatMarks, notify };
   }
 
   const baseClaimed: ClaimedSession = {
@@ -416,6 +417,16 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     await expect(service.unclaimSession("sess-1")).rejects.toThrow("simulated commit failure");
     expect(notified).toEqual([]);
   });
+
+  it("a cleanup without a detach event succeeds without notifying subscribers", async () => {
+    const { service, notified, commits, notify } = buildPureService({
+      claimed: baseClaimed, latestSessionId: "sess-1", sharedLiveName: false, commitImpl: () => null,
+    });
+    expect(await service.unclaimSession("sess-1")).toMatchObject({ ok: true });
+    expect(commits).toHaveLength(1);
+    expect(notified).toEqual([]);
+    expect(notify).not.toHaveBeenCalled();
+  });
 });
 
 describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDetach real-SQLite contract", () => {
@@ -461,9 +472,11 @@ describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDet
   }
 
   it("does not append a detach event for a session row that was not written", () => {
-    const { db, storage, rig, node, boundName } = seedDetachFixture();
+    const { db, storage, rig, node, boundName, boundDisc } = seedDetachFixture();
     try {
-      expect(() => storage.commitSessionDetach({ rigId: rig.id, nodeId: node.id, sessionId: "missing-session", sessionName: boundName, clearBindingAndNodeClaim: false, releaseSessionClaim: false })).toThrow(/not committed/);
+      expect(storage.commitSessionDetach({ rigId: rig.id, nodeId: node.id, sessionId: "missing-session", sessionName: boundName, clearBindingAndNodeClaim: true, releaseSessionClaim: false })).toBeNull();
+      expect(new SqliteSessionRecords(db).bindingOf(node.id)).toBeNull();
+      expect(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(boundDisc.id)).toEqual({ status: "active", claimed_node_id: null });
       expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'session.detached'").all(node.id)).toEqual([]);
     } finally { db.close(); }
   });
@@ -486,6 +499,7 @@ describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDet
       nodeId: node.id,
       sessionName: boundName,
     });
+    if (persisted === null) throw new Error("Expected a persisted detach event");
     expect(persisted.seq).toBeGreaterThan(0);
     expect(persisted.createdAt).toBeTruthy();
 
