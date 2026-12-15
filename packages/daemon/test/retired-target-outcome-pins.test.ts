@@ -164,8 +164,8 @@ describe("held message retirement outcomes (43k2.20 pins)", () => {
   it("O6: retiring a retired message again returns it unchanged", () => {
     const o = outbox();
     o.add("held", "retained");
-    const first = o.handler.retire("held", "ops@rig", "first");
-    const again = o.handler.retire("held", "ops@rig", "second");
+    const first = o.handler.retire("held", nodeId("n1"), "ops@rig", "first");
+    const again = o.handler.retire("held", nodeId("n1"), "ops@rig", "second");
     expect(again).toMatchObject({ deliveryState: "retired", retiredBy: "ops@rig", retirementReason: "first" });
     expect(again.retiredAt).toBe(first.retiredAt);
   });
@@ -173,8 +173,8 @@ describe("held message retirement outcomes (43k2.20 pins)", () => {
   it("O7: a message that is not held cannot be retired", () => {
     const o = outbox();
     o.add("pending", "pending");
-    expect(() => o.handler.retire("pending", "ops@rig", "why")).toThrow(expect.objectContaining({ code: "delivery_not_retained" }));
-    expect(() => o.handler.retire("pending", "ops@rig", "why")).toThrow(OutboxHandlerError);
+    expect(() => o.handler.retire("pending", nodeId("n1"), "ops@rig", "why")).toThrow(expect.objectContaining({ code: "delivery_not_retained" }));
+    expect(() => o.handler.retire("pending", nodeId("n1"), "ops@rig", "why")).toThrow(OutboxHandlerError);
     expect(o.db.prepare("SELECT delivery_state AS s FROM outbox_entries WHERE outbox_id = 'pending'").get()).toEqual({ s: "pending" });
   });
 });

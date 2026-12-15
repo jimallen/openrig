@@ -316,11 +316,10 @@ export interface OutboxCustody {
    * even if guard activation happened after staging and quota is now exhausted. */
   retain(input: OutboxRecordInput & { outboxId: string }, binding: NonNullable<OutboxEntry["guardBinding"]>, precommitted?: boolean): OutboxEntry;
   assertRetentionCapacity(nodeId: string, body: string): void;
-  /** A retained message whose guard binding names no node counts toward every node's quota. */
-  isUnreadableHeld(outboxId: string): boolean;
-  /** OF-179 F2: retiring leaves the outcome label as retain() wrote it (tmux / retained): the label records the delivery
-   *  attempt, and the retired_* columns record the operator's act. Nothing is sent, so there is no new path to record. */
-  retire(outboxId: string, actor: string, reason: string): OutboxEntry;
+  /** OF-179 F2 & workspaces-d8uw2 (F513): retiring verifies node ownership inside the write transaction and leaves the
+   *  outcome label as retain() wrote it (tmux / retained): the label records the delivery attempt, and the retired_* columns
+   *  record the operator's act. Nothing is sent, so there is no new path to record. */
+  retire(outboxId: string, nodeId: NodeId, actor: string, reason: string): OutboxEntry;
   heldForNode(nodeId: string, limit?: number, offset?: number): HeldMessagesPage;
   markDelivered(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry;
   /** Claim all native rows atomically, or refuse the whole group. */

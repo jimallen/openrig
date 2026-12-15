@@ -294,7 +294,7 @@ describe("outbox retention quota: a held row without a readable node counts towa
     expect(refusal("n1")?.code).toBe("retained_quota_full");
     expect(refusal("n2")?.message).toContain("held-null");
     expect(outbox.heldForNode(mintNodeId("n1")).unreadableHeld).toContain("held-null");
-    outbox.retire("held-null", "ops@rig", "clear null binding");
+    outbox.retire("held-null", mintNodeId("n1"), "ops@rig", "clear null binding");
     expect(refusal("n1")).toBeNull();
   });
 
@@ -306,7 +306,7 @@ describe("outbox retention quota: a held row without a readable node counts towa
     expect(refusal("n1")?.code).toBe("retained_quota_full");
     expect(refusal("n2")?.message).toContain("held-missing-node");
     expect(outbox.heldForNode(mintNodeId("n1")).unreadableHeld).toContain("held-missing-node");
-    expect(outbox.retire("held-missing-node", "ops@rig", "clear missing node").retirementReason)
+    expect(outbox.retire("held-missing-node", mintNodeId("n1"), "ops@rig", "clear missing node").retirementReason)
       .toBe("clear missing node [guard_binding did not name a node when retired]");
     expect(refusal("n1")).toBeNull();
   });
@@ -383,7 +383,7 @@ describe("outbox retention quota: a held row without a readable node counts towa
       hold("held-bad", NOT_JSON);
       expect(refusal("n1")?.code).toBe("retained_quota_full");
 
-      const entry = outbox.retire("held-bad", "ops@rig", "operator cleared it");
+      const entry = outbox.retire("held-bad", mintNodeId("n1"), "ops@rig", "operator cleared it");
 
       expect(entry).toMatchObject({ outboxId: "held-bad", deliveryState: "retired", retiredBy: "ops@rig", retirementReason: "operator cleared it [guard_binding was not readable JSON when retired]", unreadable: ["guard_binding"] });
       expect(db.prepare("SELECT delivery_state AS s FROM outbox_entries WHERE outbox_id = 'held-bad'").get()).toEqual({ s: "retired" });
@@ -394,16 +394,16 @@ describe("outbox retention quota: a held row without a readable node counts towa
       for (let i = 0; i < 100; i += 1) hold(`held-bad-${String(i).padStart(3, "0")}`, NOT_JSON);
       expect(refusal("n-any")?.code).toBe("retained_quota_full");
 
-      for (let i = 0; i < 100; i += 1) outbox.retire(`held-bad-${String(i).padStart(3, "0")}`, "ops@rig", "clear");
+      for (let i = 0; i < 100; i += 1) outbox.retire(`held-bad-${String(i).padStart(3, "0")}`, mintNodeId("n-any"), "ops@rig", "clear");
 
       expect(refusal("n-any")).toBeNull();
     });
 
     it("retiring it again is the same answer, not a refusal", () => {
       hold("held-bad", NOT_JSON);
-      const first = outbox.retire("held-bad", "ops@rig", "first");
+      const first = outbox.retire("held-bad", mintNodeId("n1"), "ops@rig", "first");
 
-      const again = outbox.retire("held-bad", "ops@rig", "second");
+      const again = outbox.retire("held-bad", mintNodeId("n1"), "ops@rig", "second");
 
       expect(again).toMatchObject({ deliveryState: "retired", retirementReason: first.retirementReason, unreadable: ["guard_binding"] });
     });
@@ -411,8 +411,8 @@ describe("outbox retention quota: a held row without a readable node counts towa
     it("still requires an actor and a reason before it releases anything", () => {
       hold("held-bad", NOT_JSON);
 
-      expect(() => outbox.retire("held-bad", "ops@rig", "  ")).toThrow(expect.objectContaining({ code: "retirement_reason_required" }));
-      expect(() => outbox.retire("held-bad", " ", "why")).toThrow(expect.objectContaining({ code: "retirement_reason_required" }));
+      expect(() => outbox.retire("held-bad", mintNodeId("n1"), "ops@rig", "  ")).toThrow(expect.objectContaining({ code: "retirement_reason_required" }));
+      expect(() => outbox.retire("held-bad", mintNodeId("n1"), " ", "why")).toThrow(expect.objectContaining({ code: "retirement_reason_required" }));
       expect(db.prepare("SELECT delivery_state AS s FROM outbox_entries WHERE outbox_id = 'held-bad'").get()).toEqual({ s: "retained" });
     });
 
@@ -420,8 +420,8 @@ describe("outbox retention quota: a held row without a readable node counts towa
       hold("held-good", binding("n1"));
       hold("pending-bad", NOT_JSON, { state: "pending" });
 
-      expect(outbox.retire("held-good", "ops@rig", "read it")).toMatchObject({ deliveryState: "retired", retirementReason: "read it" });
-      expect(() => outbox.retire("pending-bad", "ops@rig", "x")).toThrow(UnreadableRowError);
+      expect(outbox.retire("held-good", mintNodeId("n1"), "ops@rig", "read it")).toMatchObject({ deliveryState: "retired", retirementReason: "read it" });
+      expect(() => outbox.retire("pending-bad", mintNodeId("n1"), "ops@rig", "x")).toThrow(UnreadableRowError);
       expect(db.prepare("SELECT delivery_state AS s FROM outbox_entries WHERE outbox_id = 'pending-bad'").get()).toEqual({ s: "pending" });
     });
 
@@ -429,11 +429,11 @@ describe("outbox retention quota: a held row without a readable node counts towa
       hold("held-bad-tags", binding("n1"));
       db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'held-bad-tags'").run(NOT_JSON);
 
-      expect(() => outbox.retire("held-bad-tags", "ops@rig", "x")).toThrow(UnreadableRowError);
+      expect(() => outbox.retire("held-bad-tags", mintNodeId("n1"), "ops@rig", "x")).toThrow(UnreadableRowError);
     });
 
     it("an id that does not exist is not found (nothing is created)", () => {
-      expect(() => outbox.retire("no-such-id", "ops@rig", "x")).toThrow();
+      expect(() => outbox.retire("no-such-id", mintNodeId("n1"), "ops@rig", "x")).toThrow();
     });
   });
 

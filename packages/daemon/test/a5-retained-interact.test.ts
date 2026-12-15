@@ -63,7 +63,7 @@ describe("y4 N2: a retained --dangerously-interact message that carries a paste-
     expect(closesCleanly(first.warning!, setOffCommands(first.warning!)[0]!)).toBe(true);
     expect(f.outbox.getById("held-1")).toMatchObject({ deliveryState: "retained", body: TEXT, deliveredAt: null });
     await f.guard.set(mintNodeId("a"), false, "person", "new sends only");
-    f.outbox.retire("held-1", "person", "read");
+    f.outbox.retire("held-1", mintNodeId("a"), "person", "read");
     expect(f.outbox.getById("held-1")).toMatchObject({ deliveryState: "retired", deliveredAt: null });
     expect(f.commands).toEqual([]);
     expect(f.files).toEqual([]);

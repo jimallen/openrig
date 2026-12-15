@@ -1296,7 +1296,7 @@ describe("the message pump", () => {
       w.holds.set("n1", "lifted");
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["h1"]);
-      new OutboxHandler(db).retire("h1", "jim", "not needed");
+      new OutboxHandler(db).retire("h1", mintNodeId("n1"), "jim", "not needed");
       w.now += 60 * MIN;
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["h1", "m2"]);

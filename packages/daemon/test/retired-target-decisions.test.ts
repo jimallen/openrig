@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { decideRetiredTarget } from "../src/domain/seat-messaging/retired-target-settlement.js";
 import { RetiredReceiptJudge, type RetiredEvidence, type RetiredReceipt, type RetiredTargetReceiptQuery } from "../src/domain/seat-messaging/retired-target-receipts.js";
 import { decideHeldRetirement, type HeldRetirementFacts } from "../src/domain/held-message-retirement.js";
-import { OutboxHandlerError, type OutboxDeliveryState } from "../src/domain/outbox-handler.js";
+import type { OutboxDeliveryState } from "../src/domain/outbox-handler.js";
+import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { SEEN_RETENTION_MS } from "../src/domain/seat-messaging/seen-retention.js";
 import { instantOf } from "../src/domain/time-values.js";
@@ -102,14 +103,18 @@ describe("RetiredReceiptJudge", () => {
 });
 
 describe("decideHeldRetirement", () => {
-  const facts = (over: Partial<{ unreadable: boolean; json: boolean; released: boolean; state: OutboxDeliveryState }>) => {
-    const f: { unreadable: boolean; json: boolean; released: boolean; state: OutboxDeliveryState } = { unreadable: false, json: false, released: false, state: "retained", ...over };
+  const NODE_A = mintNodeId("n1");
+  const NODE_B = mintNodeId("n2");
+  const facts = (over: Partial<{ unreadable: boolean; json: boolean; released: boolean; state: OutboxDeliveryState; guardNodeId: NodeId | null; missing: boolean }>) => {
+    const f: { unreadable: boolean; json: boolean; released: boolean; state: OutboxDeliveryState; guardNodeId: NodeId | null; missing: boolean } = {
+      unreadable: false, json: false, released: false, state: "retained", guardNodeId: NODE_A, missing: false, ...over,
+    };
     const calls: string[] = [];
     const held: HeldRetirementFacts = {
       unreadableHeld: () => { calls.push("unreadableHeld"); return f.unreadable; },
       bindingIsJson: () => { calls.push("bindingIsJson"); return f.json; },
       releasedUnreadable: () => { calls.push("releasedUnreadable"); return f.released; },
-      deliveryState: () => { calls.push("deliveryState"); return f.state; },
+      entry: () => { calls.push("entry"); return f.missing ? null : { deliveryState: f.state, guardNodeId: f.guardNodeId }; },
     };
     return { held, calls };
   };
@@ -117,31 +122,32 @@ describe("decideHeldRetirement", () => {
   it("requires an actor and a reason before reading anything", () => {
     for (const [actor, reason] of [[" ", "why"], ["ops@rig", "  "]] as const) {
       const f = facts({});
-      expect(() => decideHeldRetirement(actor, reason, f.held)).toThrow(expect.objectContaining({ code: "retirement_reason_required" }));
+      expect(decideHeldRetirement("m1", NODE_A, actor, reason, f.held)).toMatchObject({ kind: "refused", code: "retirement_reason_required" });
       expect(f.calls).toEqual([]);
     }
   });
 
-  it("releases an unreadable held row, naming which form was unreadable", () => {
+  it("releases an unreadable held row for any node, naming which form was unreadable", () => {
     const notJson = facts({ unreadable: true });
-    expect(decideHeldRetirement("ops@rig", "why", notJson.held)).toEqual({ kind: "release_unreadable", reason: "why [guard_binding was not readable JSON when retired]" });
+    expect(decideHeldRetirement("m1", NODE_B, "ops@rig", "why", notJson.held)).toEqual({ kind: "release_unreadable", reason: "why [guard_binding was not readable JSON when retired]" });
     expect(notJson.calls).toEqual(["unreadableHeld", "bindingIsJson"]);
-    expect(decideHeldRetirement("ops@rig", "why", facts({ unreadable: true, json: true }).held))
+    expect(decideHeldRetirement("m1", NODE_B, "ops@rig", "why", facts({ unreadable: true, json: true }).held))
       .toEqual({ kind: "release_unreadable", reason: "why [guard_binding did not name a node when retired]" });
   });
 
   it("answers a second retirement the same, released or retired", () => {
     const released = facts({ released: true });
-    expect(decideHeldRetirement("ops@rig", "why", released.held)).toEqual({ kind: "already_released" });
+    expect(decideHeldRetirement("m1", NODE_B, "ops@rig", "why", released.held)).toEqual({ kind: "already_released" });
     expect(released.calls).toEqual(["unreadableHeld", "releasedUnreadable"]);
-    expect(decideHeldRetirement("ops@rig", "why", facts({ state: "retired" }).held)).toEqual({ kind: "already_retired" });
+    expect(decideHeldRetirement("m1", NODE_A, "ops@rig", "why", facts({ state: "retired" }).held)).toEqual({ kind: "already_retired" });
   });
 
-  it("retires a held row and refuses any other", () => {
-    expect(decideHeldRetirement("ops@rig", "why", facts({}).held)).toEqual({ kind: "retire", reason: "why" });
+  it("enforces node ownership before state, refuses missing rows, and retires only held rows", () => {
+    expect(decideHeldRetirement("m1", NODE_A, "ops@rig", "why", facts({}).held)).toEqual({ kind: "retire", reason: "why" });
+    expect(decideHeldRetirement("m1", NODE_A, "ops@rig", "why", facts({ missing: true }).held)).toMatchObject({ kind: "refused", code: "outbox_not_found" });
+    expect(decideHeldRetirement("m1", NODE_B, "ops@rig", "why", facts({ state: "delivered", guardNodeId: NODE_A }).held)).toMatchObject({ kind: "refused", code: "wrong_node" });
     for (const state of ["pending", "delivered", "failed"] satisfies OutboxDeliveryState[]) {
-      expect(() => decideHeldRetirement("ops@rig", "why", facts({ state }).held)).toThrow(OutboxHandlerError);
-      expect(() => decideHeldRetirement("ops@rig", "why", facts({ state }).held)).toThrow(expect.objectContaining({ code: "delivery_not_retained" }));
+      expect(decideHeldRetirement("m1", NODE_A, "ops@rig", "why", facts({ state }).held)).toMatchObject({ kind: "refused", code: "delivery_not_retained" });
     }
   });
 });

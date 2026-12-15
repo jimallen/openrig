@@ -962,7 +962,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     const id = f.outbox.retain({ messageClass: "content", outboxId: "guard-watchdog-1", senderSession: "watchdog@system", destinationSession: SEAT, body: "x" }, binding).outboxId;
     const beforeWrite = vi.fn();
     await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id, beforeWrite })).rejects.toThrow(/not claimable/);
-    f.outbox.retire(id, "operator@rig1", "done");
+    f.outbox.retire(id, binding.nodeId, "operator@rig1", "done");
     await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id })).rejects.toThrow(/not claimable/);
     expect(f.writes).toHaveLength(0);
     expect(beforeWrite).not.toHaveBeenCalled();
