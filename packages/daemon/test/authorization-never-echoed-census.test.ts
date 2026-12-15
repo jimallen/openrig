@@ -124,9 +124,54 @@ const READ = /\.header\(\s*["'`]authorization["'`]\s*\)|\.get\(\s*["'`]authoriza
 function headerCollectionReads(source: string): number {
   const tree = ts.createSourceFile("header-census.ts", source, ts.ScriptTarget.Latest, true);
   const names = new Set(["headers", "rawHeaders", "headersDistinct"]);
-  const isRequestName = (node: ts.Node): boolean => ts.isIdentifier(node) && /^(req|request|incoming)$/.test(node.text);
+  const requestAliases: Set<string> = new Set();
+  const headerMethodAliases: Set<string> = new Set();
+  const isDirectRequestName = (name: string): boolean => /^(req|request|incoming)$/.test(name);
+  const isRequestName = (node: ts.Node): boolean => ts.isIdentifier(node) && (isDirectRequestName(node.text) || requestAliases.has(node.text));
   const isRequestReceiver = (node: ts.Node): boolean => isRequestName(node) ||
-    (ts.isPropertyAccessExpression(node) && /^(req|request|incoming)$/.test(node.name.text));
+    (ts.isPropertyAccessExpression(node) && isDirectRequestName(node.name.text));
+  const isHeaderMethodExpr = (node: ts.Node): boolean =>
+    (ts.isPropertyAccessExpression(node) && node.name.text === "header" && isRequestReceiver(node.expression))
+    || (ts.isIdentifier(node) && headerMethodAliases.has(node.text));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const collect = (node: ts.Node): void => {
+      if (ts.isVariableDeclaration(node) && node.initializer) {
+        if (ts.isIdentifier(node.name)) {
+          if (isRequestReceiver(node.initializer) && !requestAliases.has(node.name.text)) {
+            requestAliases.add(node.name.text);
+            changed = true;
+          } else if (isHeaderMethodExpr(node.initializer) && !headerMethodAliases.has(node.name.text)) {
+            headerMethodAliases.add(node.name.text);
+            changed = true;
+          }
+        } else if (ts.isObjectBindingPattern(node.name)) {
+          for (const el of node.name.elements) {
+            if (!ts.isIdentifier(el.name)) continue;
+            const prop = el.propertyName ? (ts.isIdentifier(el.propertyName) ? el.propertyName.text : undefined) : el.name.text;
+            if (prop !== undefined && isDirectRequestName(prop) && !requestAliases.has(el.name.text)) {
+              requestAliases.add(el.name.text);
+              changed = true;
+            } else if (prop === "header" && isRequestReceiver(node.initializer) && !headerMethodAliases.has(el.name.text)) {
+              headerMethodAliases.add(el.name.text);
+              changed = true;
+            }
+          }
+        }
+      } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) {
+        if (isRequestReceiver(node.right) && !requestAliases.has(node.left.text)) {
+          requestAliases.add(node.left.text);
+          changed = true;
+        } else if (isHeaderMethodExpr(node.right) && !headerMethodAliases.has(node.left.text)) {
+          headerMethodAliases.add(node.left.text);
+          changed = true;
+        }
+      }
+      ts.forEachChild(node, collect);
+    };
+    collect(tree);
+  }
   const staticName = (node: ts.Node): string | undefined => {
     if (ts.isStringLiteralLike(node)) return node.text;
     if (ts.isComputedPropertyName(node)) return staticName(node.expression);
@@ -138,8 +183,7 @@ function headerCollectionReads(source: string): number {
   };
   let count = 0;
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && node.arguments.length === 0 && ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === "header" && isRequestReceiver(node.expression.expression)) count++;
+    if (ts.isCallExpression(node) && node.arguments.length === 0 && isHeaderMethodExpr(node.expression)) count++;
     if (ts.isPropertyAccessExpression(node) && names.has(node.name.text)) count++;
     if (ts.isElementAccessExpression(node) && node.argumentExpression) {
       const key = staticName(node.argumentExpression);
@@ -181,11 +225,17 @@ const HEADER_COLLECTIONS: Record<string, { count: number; does: string }> = {
 
 describe("workspaces-1tob census: every daemon src line that reads the Authorization header is classified", () => {
   it("the reader census recognizes raw Node header reads", () => {
-    for (const source of ["request.rawHeaders", "req['headers']", "incoming.headersDistinct", "const {rawHeaders: h} = req", "const {headers} = req", "req['raw' + 'Headers']", "request[key]", "const {[key]: h} = req", "const copy = {...request}", "Object.assign({}, request)", "Reflect.get(req, 'rawHeaders')", "Object.getOwnPropertyDescriptor(req, 'headers')", "void c.req.header()", "request.header()"]) {
+    for (const source of [
+      "request.rawHeaders", "req['headers']", "incoming.headersDistinct", "const {rawHeaders: h} = req", "const {headers} = req",
+      "req['raw' + 'Headers']", "request[key]", "const {[key]: h} = req", "const copy = {...request}", "Object.assign({}, request)",
+      "Reflect.get(req, 'rawHeaders')", "Object.getOwnPropertyDescriptor(req, 'headers')", "void c.req.header()", "request.header()",
+      "const r = c.req; void r.header()", "const r = c.req; const r2 = r; void r2.header()", "const { req: r } = c; void r.header()",
+      "const h = c.req.header; void h()", "const { header: h } = c.req; void h()", "const r = c.req; void r[key]", "const r = c.req; const copy = { ...r }",
+    ]) {
       expect(headerCollectionReads(source), source).toBe(1);
     }
     expect(headerCollectionReads("const header = 'rawHeaders'; // req.headers")).toBe(0);
-    expect(headerCollectionReads("res.header(); c.req.header('authorization'); facts.header();")).toBe(0);
+    expect(headerCollectionReads("res.header(); c.req.header('authorization'); facts.header(); const r = other; void r.header();")).toBe(0);
   });
   it("a planted whole-header Hono read changes the classified count", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
