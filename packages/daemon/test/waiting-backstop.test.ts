@@ -88,6 +88,24 @@ describe("waiting face names the next action the existing ladder can actually ta
     expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toThrow("backstop item read failed");
   });
 
+  it("treats a damaged non-empty heartbeat as pickup evidence in the waiting backstop", async () => {
+    const id = await handoff();
+    queue.recordNudgeAttempt(id, "delivered-ack-pending");
+    const readBackstop = () => readWakeLadderBackstop(
+      db,
+      queue.transitionLog,
+      sqliteQueuePorts(db).items,
+      sqliteQueuePorts(db).recoveryOwner,
+      new SqliteSessionNameLookup(db),
+      id,
+      openSettingsStore(),
+    );
+    expect(readBackstop()).toMatchObject({ mechanism: "queue-wake-ladder:operator" });
+    db.prepare("UPDATE queue_items SET last_heartbeat = ? WHERE qitem_id = ?").run("not-a-timestamp", id);
+    expect(readBackstop()).toBeNull();
+    expect(view(id).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
+  });
+
   it("uses the injected parked-owner failure answer for ownership and backstop", async () => {
     const id = await handoff();
     queue.claim({ qitemId: id, destinationSession: "worker@rig" });
