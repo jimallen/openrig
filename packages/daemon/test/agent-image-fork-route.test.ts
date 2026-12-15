@@ -363,6 +363,23 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         expect(lib.get("agent-image:seated:1")?.pinned).toBe(true);
       });
 
+      it("retaining a captured fork image calls lib.commitPending on its install receipt so the pending handle is revoked (workspaces-39r49 L111)", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const commitPending = vi.spyOn(lib, "commitPending");
+        const capture = capturerInto(lib);
+        const app = buildApp({ addMember: gatedAddMember(), lib, capturer: { capture }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "committed-retain");
+        expect(res.status).toBe(201);
+        const receipt = capture.mock.results[0]?.value as PendingCaptureSnapshotResult | undefined;
+        expect(receipt).toBeDefined();
+        expect(commitPending).toHaveBeenCalledTimes(1);
+        expect(commitPending).toHaveBeenCalledWith(receipt!.installReceipt);
+        // Once committed, the pending receipt is revoked and cannot discard the retained image.
+        expect(() => lib.discardPending(receipt!.installReceipt)).toThrow();
+        expect(existsSync(join(libRoot, "committed-retain", "manifest.yaml"))).toBe(true);
+      });
+
       it("a seat that already exists is refused member_conflict before any capture", async () => {
         seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
         dstSeats.add("dev.forked");
