@@ -11,13 +11,13 @@ applies-when: |
   is active.
 siblings: [adapters-and-runtimes.md, agent-spec-and-startup.md]
 prerequisite-reads: [../README.md, adapters-and-runtimes.md]
-last-verified-against-source: 5297d9865d8d6247e92aa399d5c574492245bbab
+last-verified-against-source: 36cfc9ca38335036a56d76d74f5a7a02f8b5d0aa
 last-updated: 2026-12-08
 ---
 
 # Antigravity (agy) Seats — Per-Seat HOME
 
-Source snapshot: `5297d9865d8d6247e92aa399d5c574492245bbab` (workspaces-dlno.7, on dlno.5). Paths and line numbers below are as of
+Source snapshot: `36cfc9ca38335036a56d76d74f5a7a02f8b5d0aa` (workspaces-dlno.7, on dlno.5, on release-7 90f88b282). Paths and line numbers below are as of
 that commit. Runtime observations are labelled as such, with the agy version they were made on.
 
 An agy seat does not run in the operator's HOME. On Linux the daemon gives every agy seat its own HOME inside the
@@ -43,7 +43,7 @@ where the design stops.
 
 ## 2. Layout
 
-The state root is `<OPENRIG_HOME>/state/agy` (`startup.ts:1133`); `agySeatPaths` (`agy-protocol.ts:114`) places a seat under it:
+The state root is `<OPENRIG_HOME>/state/agy` (`startup.ts:1119`); `agySeatPaths` (`agy-protocol.ts:114`) places a seat under it:
 
 ```
 <OPENRIG_HOME>/state/agy/<session>/          seatDir: never passed to agy
@@ -138,7 +138,7 @@ A seat sees no operator skill from `~/.gemini/config/skills/`: its HOME is elsew
 - the rig's `skill_sources`, resolved from the rig's recorded spec at preflight, launch and resume
   (`agySkillSourceLookup`, `adapters/agy-skill-source-lookup.ts:33`). They are bounded by the trusted spec roots,
   and absolute paths are refused;
-- `OPENRIG_AGY_SKILL_SOURCES`, a delimiter-separated list of roots read at startup (`startup.ts:1136`, parsed by
+- `OPENRIG_AGY_SKILL_SOURCES`, a delimiter-separated list of roots read at startup (`startup.ts:1122`, parsed by
   `parseAgySkillSourceDirs`, `agy-seat-home.ts:179`), for operator overrides and tests.
 
 Projection is bounded: at most 2,000 files, 16 MiB in total, 1 MiB per file and 12 levels deep
