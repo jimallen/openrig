@@ -12,6 +12,8 @@ export interface ExecutionStatus { readonly kind: "running" | "ok" | "failed" | 
 export interface StoredEdgGraph {
   graphId: string; graphHash: string; scope: GraphScope; rigId: string | null; ownerSession: string | null;
   workflowInstanceId: string | null; rootQitemId: string | null; specJson: string; status: GraphStatus;
+  /** Factual `sessions.code_mode` at record time: `true` = Code Mode, `false` = standard, `null` = unrecorded. */
+  codeMode?: boolean | null;
   createdAt: TimeText; updatedAt: TimeText;
 }
 export interface StoredEdgExecution {

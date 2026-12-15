@@ -6,6 +6,7 @@
 // live in domain/edg-continuation/edg-continuation-service.ts.
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
+import { resolveSessionCodeModeForEdg } from "./sqlite-edg-graph-store.js";
 import type {
   EdgGraphStore,
   QueueReceiptObservation,
@@ -193,6 +194,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         rootQitemId: txResult.created.qitemId,
         specJson: bound.specJson,
         status: { kind: "active" },
+        codeMode: resolveSessionCodeModeForEdg(this.db, handoff.fromSession),
         createdAt: nowText,
         updatedAt: nowText,
       });
@@ -285,6 +287,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         rootQitemId: prepared.rootTarget,
         specJson: prepared.specJson,
         status: { kind: "active" },
+        codeMode: resolveSessionCodeModeForEdg(this.db, input.fromSession),
         createdAt: nowText,
         updatedAt: nowText,
       });

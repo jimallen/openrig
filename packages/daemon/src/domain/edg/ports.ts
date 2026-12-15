@@ -145,6 +145,6 @@ export {
 export type { EdgGraphSnapshot, EdgGraphSnapshotWire, EdgRecordResult } from "./edg-snapshot.js";
 export { applyEdgSnapshot } from "./edg-snapshot-record.js";
 export {
-  EdgSummaryFilterError, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,
-  type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,
+  EDG_CODE_MODE_ORDER, EdgSummaryFilterError, edgCodeModeKindOf, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,
+  type EdgCodeModeKind, type EdgCodeModeSummaryBucket, type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,
 } from "./edg-summary.js";

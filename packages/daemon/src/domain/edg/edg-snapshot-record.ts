@@ -12,6 +12,7 @@ export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapsho
   if (oldGraph && (oldGraph.graphHash !== graph.graphHash || oldGraph.specJson !== graph.specJson || oldGraph.scope.kind !== graph.scope.kind
     || oldGraph.rigId !== graph.rigId || oldGraph.ownerSession !== graph.ownerSession
     || oldGraph.workflowInstanceId !== graph.workflowInstanceId || oldGraph.rootQitemId !== graph.rootQitemId
+    || (oldGraph.codeMode ?? null) !== (graph.codeMode ?? null)
     || oldGraph.createdAt !== graph.createdAt)) return conflict("graph_identity");
   const seenExecutions: Set<string> = new Set();
   const seenCertificates: Set<string> = new Set();

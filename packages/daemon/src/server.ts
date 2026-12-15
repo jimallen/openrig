@@ -115,7 +115,7 @@ import { HOSTS_MOUNT } from "./routes/hosts-paths.js";
 import { hostReadThrough } from "./middleware/host-read-through.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { contextRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
-import { SqliteEdgGraphStore } from "./adapters/sqlite-edg-graph-store.js";
+import { SqliteEdgGraphStore, resolveSessionCodeModeForEdg } from "./adapters/sqlite-edg-graph-store.js";
 import { graphRoutes } from "./routes/graphs.js";
 import { jsonBodyErrorHandler, trackJsonBodyParseErrors } from "./middleware/json-body-error.js";
 import { upgradeBusyToRetryable } from "./middleware/sqlite-busy.js";
@@ -1206,7 +1206,9 @@ export function createApp(deps: CreateAppDeps): Hono {
   // SCOPES VIEW (d64d2f5c): the store-direct TUI read.
   app.route("/api/scopes", scopesRoutes());
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
-  app.route("/api/graphs", graphRoutes(deps.edgGraphStore ?? new SqliteEdgGraphStore(rigDb)));
+  app.route("/api/graphs", graphRoutes(deps.edgGraphStore ?? new SqliteEdgGraphStore(rigDb), {
+    resolveSessionCodeMode: (ownerSession) => resolveSessionCodeModeForEdg(rigDb, ownerSession),
+  }));
   app.route("/api/telemetry", telemetryRoutes({
     history: (queue) => { if (!deps.telemetryHistory) throw new Error("telemetry_history_unavailable"); return deps.telemetryHistory(queue); },
     usageSamples: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.usageSamples(); },

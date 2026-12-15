@@ -32,6 +32,17 @@ function integer(v: unknown, min: number): number {
   if (typeof v !== "number" || !Number.isSafeInteger(v) || v < min) return fail();
   return v;
 }
+function objectWithOptional(v: unknown, required: readonly string[], optional: readonly string[]): Record<string, unknown> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return fail();
+  const r = v as Record<string, unknown>;
+  if (Object.keys(r).some(k => !required.includes(k) && !optional.includes(k)) || required.some(k => !(k in r))) return fail();
+  return r;
+}
+function maybeBoolean(v: unknown): boolean | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "boolean") return fail();
+  return v;
+}
 function choice<T extends string>(v: unknown, values: readonly T[]): T {
   const found = values.find(x => x === v);
   return found === undefined ? fail() : found;
@@ -41,16 +52,25 @@ function records(v: unknown): unknown[] {
   return v as unknown[];
 }
 const graphFields = ["graphId","graphHash","scope","rigId","ownerSession","workflowInstanceId","rootQitemId","specJson","status","createdAt","updatedAt"];
+const optionalGraphFields = ["codeMode"];
 const executionFields = ["executionId","graphId","nodeId","attempt","status","exitCode","stdoutTail","stderrTail","spillPath","receiptHash","startedAt","finishedAt"];
 const certificateFields = ["certId","graphId","graphHash","nodeId","predReceiptHashesJson","exactArgsHash","receiptHash","bypassedBoundary","selectorKind","selectorTokens","createdAt"];
 const scopes: readonly GraphScope["kind"][] = ["in_seat","workflow","queue_continuation"];
 const graphStatuses: readonly GraphStatus["kind"][] = ["active","completed","aborted_fallback","failed"];
 const executionStatuses: readonly ExecutionStatus["kind"][] = ["running","ok","failed","skipped","timeout"];
 
+export interface ParsedGraphSnapshotInput {
+  readonly snapshot: EdgGraphSnapshot;
+  /** True when the HTTP body explicitly included `graph.codeMode` (vs omitted for daemon resolution). */
+  readonly codeModeExplicit: boolean;
+}
+
 /** Validate the same graph specification Layer 1 accepts, without admitting extra fields or uncapped receipt tails. */
-export function graphSnapshotOf(value: unknown): EdgGraphSnapshot {
+export function parseGraphSnapshotInput(value: unknown): ParsedGraphSnapshotInput {
   const root = object(value,["graph","executions","certificates"]);
-  const g = object(root["graph"],graphFields);
+  const g = objectWithOptional(root["graph"], graphFields, optionalGraphFields);
+  const codeModeExplicit = "codeMode" in g;
+  const codeMode = maybeBoolean(g["codeMode"]);
   const graphId = text(g["graphId"],64);
   if (!GRAPH_ID_PATTERN.test(graphId)) return fail();
   const specJson = text(g["specJson"],GRAPH_BODY_MAX_BYTES);
@@ -61,6 +81,7 @@ export function graphSnapshotOf(value: unknown): EdgGraphSnapshot {
   const graph: StoredEdgGraph = { graphId, graphHash: hash(g["graphHash"]), scope: { kind: choice(g["scope"],scopes) },
     rigId: maybeText(g["rigId"]), ownerSession: maybeText(g["ownerSession"]), workflowInstanceId: maybeText(g["workflowInstanceId"]),
     rootQitemId: maybeText(g["rootQitemId"]), specJson, status: { kind: choice(g["status"],graphStatuses) },
+    codeMode,
     createdAt: timeTextOf(text(g["createdAt"],128)), updatedAt: timeTextOf(text(g["updatedAt"],128)) };
   const nodeIds = new Set(checked.spec.steps.map(step => step.id.toString()));
   const executions: StoredEdgExecution[] = records(root["executions"]).map(v => {
@@ -83,5 +104,9 @@ export function graphSnapshotOf(value: unknown): EdgGraphSnapshot {
       exactArgsHash: hash(c["exactArgsHash"]), receiptHash: hash(c["receiptHash"]), bypassedBoundary: { kind: choice(c["bypassedBoundary"],["in_seat_turn","daemon_workflow_step","seat_wakeup"] as const) },
       selectorKind: { kind: selectorKind }, selectorTokens: tokens, createdAt: timeTextOf(text(c["createdAt"],128)) };
   });
-  return { graph, executions, certificates };
+  return { snapshot: { graph, executions, certificates }, codeModeExplicit };
+}
+
+export function graphSnapshotOf(value: unknown): EdgGraphSnapshot {
+  return parseGraphSnapshotInput(value).snapshot;
 }

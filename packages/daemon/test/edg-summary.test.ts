@@ -194,7 +194,24 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         jevSelectorCalls: 3,
         jevSelectorTokens: { measured: 1320, unmeasuredCalls: 1 },
         window: { since: null, until: null, windowHours: null },
-        filters: { rig: null, seat: null },
+        filters: { rig: null, seat: null, codeMode: null },
+        byCodeMode: [
+          {
+            codeMode: "unrecorded",
+            graphs: 4,
+            executions: 7,
+            certificates: 5,
+            fallbackGraphs: 2,
+            resumes: 3,
+            bypassesByBoundary: {
+              in_seat_turn: 3,
+              daemon_workflow_step: 1,
+              seat_wakeup: 1,
+            },
+            jevSelectorCalls: 3,
+            jevSelectorTokens: { measured: 1320, unmeasuredCalls: 1 },
+          },
+        ],
         byRigSeat: [
           {
             rigId: "rig-alpha",
@@ -335,7 +352,20 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         jevSelectorCalls: 1,
         jevSelectorTokens: { measured: 420, unmeasuredCalls: 0 },
         window: { since: "2026-12-15T11:15:00.000Z", until: "2026-12-15T11:25:00.000Z", windowHours: null },
-        filters: { rig: "rig-alpha", seat: "impl@alpha" },
+        filters: { rig: "rig-alpha", seat: "impl@alpha", codeMode: null },
+        byCodeMode: [
+          {
+            codeMode: "unrecorded",
+            graphs: 1,
+            executions: 1,
+            certificates: 1,
+            fallbackGraphs: 0,
+            resumes: 1,
+            bypassesByBoundary: { in_seat_turn: 1 },
+            jevSelectorCalls: 1,
+            jevSelectorTokens: { measured: 420, unmeasuredCalls: 0 },
+          },
+        ],
         byRigSeat: [
           {
             rigId: "rig-alpha",

@@ -5,6 +5,7 @@ import { timeTextOf, type TimeText } from "../domain/time-values.js";
 import type { BypassedBoundary, EdgGraphStore, ExecutionStatus, GraphScope, GraphStatus, SelectorKind, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "../domain/edg/edg-graph-store.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { safeSqliteInteger } from "./sqlite-safe-integer.js";
+import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 
 type Row = Record<string, unknown>;
 function text(row: Row, key: string): string {
@@ -32,20 +33,71 @@ const graphScopes: readonly GraphScope["kind"][] = ["in_seat", "workflow", "queu
 const graphStatuses: readonly GraphStatus["kind"][] = ["active", "completed", "aborted_fallback", "failed"];
 const executionStatuses: readonly ExecutionStatus["kind"][] = ["running", "ok", "failed", "skipped", "timeout"];
 
+function nullableCodeMode(row: Row, key: string): boolean | null {
+  const value = row[key];
+  if (value === undefined || value === null) return null;
+  const checked = integer(row, key);
+  if (checked === 1) return true;
+  if (checked === 0) return false;
+  throw new Error(`invalid stored EDG ${key}`);
+}
+function encodeCodeMode(value: boolean | null | undefined): number | null {
+  if (value === true) return 1;
+  if (value === false) return 0;
+  return null;
+}
+
+/**
+ * workspaces-q0ygw.8 (Code Mode Phase 2): resolve the authoritative `sessions.code_mode`
+ * state for an EDG graph's `ownerSession` without fabricating a value when no session row exists.
+ * - `true`  when the latest matching `sessions` row has `code_mode = 1`
+ * - `false` when a matching `sessions` row exists with `code_mode IS NULL` (or `0`)
+ * - `null`  when no `sessions` row exists (e.g. `daemon:edg`, unknown session, or minimal DB)
+ */
+export function resolveSessionCodeModeForEdg(db: Database.Database, ownerSession: string): boolean | null {
+  const tables = new Set(
+    (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").all() as { name: string }[]).map((r) => r.name),
+  );
+  if (!tables.has("sessions")) return null;
+  const cols = new Set(
+    (db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!cols.has("code_mode")) return null;
+  const match = new SqliteSessionNameLookup(db).latest(ownerSession);
+  if (!match) return null;
+  const row = db.prepare("SELECT code_mode FROM sessions WHERE id = ?").get(match.id) as Row | undefined;
+  if (!row) return null;
+  return nullableCodeMode(row, "code_mode") === true;
+}
+
 export class SqliteEdgGraphStore implements EdgGraphStore {
   private readonly db: Database.Database;
+  private readonly hasCodeModeColumn: boolean;
   constructor(db: Database.Database) {
     this.db = db;
     bindSqliteConnection(this, db);
+    this.hasCodeModeColumn = (this.db.prepare("PRAGMA table_info(edg_graphs)").all() as { name: string }[]).some(
+      (col) => col.name === "code_mode",
+    );
   }
   recordSnapshot(snapshot: EdgGraphSnapshot): EdgRecordResult {
     return this.db.transaction(() => applyEdgSnapshot(this, snapshot)).immediate();
   }
   insertGraph(g: StoredEdgGraph): void {
+    if (this.hasCodeModeColumn) {
+      this.db.prepare(`INSERT INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,code_mode,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,encodeCodeMode(g.codeMode),g.createdAt,g.updatedAt);
+      return;
+    }
     this.db.prepare(`INSERT INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,g.createdAt,g.updatedAt);
   }
   insertGraphIfAbsent(g: StoredEdgGraph): boolean {
+    if (this.hasCodeModeColumn) {
+      const res = this.db.prepare(`INSERT OR IGNORE INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,code_mode,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,encodeCodeMode(g.codeMode),g.createdAt,g.updatedAt);
+      return res.changes > 0;
+    }
     const res = this.db.prepare(`INSERT OR IGNORE INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,g.createdAt,g.updatedAt);
     return res.changes > 0;
@@ -95,6 +147,7 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
     return { graphId: text(r,"graph_id"), graphHash: text(r,"graph_hash"), scope: { kind: member(r,"scope",graphScopes) },
       rigId: nullableText(r,"rig_id"), ownerSession: nullableText(r,"owner_session"), workflowInstanceId: nullableText(r,"workflow_instance_id"),
       rootQitemId: nullableText(r,"root_qitem_id"), specJson: text(r,"spec_json"), status: { kind: member(r,"status",graphStatuses) },
+      codeMode: nullableCodeMode(r,"code_mode"),
       createdAt: timeTextOf(text(r,"created_at")), updatedAt: timeTextOf(text(r,"updated_at")) };
   }
   listExecutions(id: string): StoredEdgExecution[] {

@@ -9,7 +9,7 @@ import type { EdgGraphStore, StoredEdgGraph, StoredEdgExecution, StoredEdgCertif
 import { applyEdgSnapshot } from "../src/domain/edg/edg-snapshot-record.js";
 import type { EdgGraphSnapshot } from "../src/domain/edg/edg-snapshot.js";
 
-const graph: StoredEdgGraph = { graphId: "g", graphHash: "hash", scope: { kind: "in_seat" }, rigId: null, ownerSession: null, workflowInstanceId: null, rootQitemId: null, specJson: "{}", status: { kind: "active" }, createdAt: timeTextOf("t1"), updatedAt: timeTextOf("t1") };
+const graph: StoredEdgGraph = { graphId: "g", graphHash: "hash", scope: { kind: "in_seat" }, rigId: null, ownerSession: null, workflowInstanceId: null, rootQitemId: null, specJson: "{}", status: { kind: "active" }, codeMode: null, createdAt: timeTextOf("t1"), updatedAt: timeTextOf("t1") };
 const running: StoredEdgExecution = { executionId: "e", graphId: "g", nodeId: "n", attempt: 1, status: { kind: "running" }, exitCode: null, stdoutTail: null, stderrTail: null, spillPath: null, receiptHash: "r", startedAt: timeTextOf("t1"), finishedAt: null };
 const cert: StoredEdgCertificate = { certId: "c", graphId: "g", graphHash: "hash", nodeId: "n", predReceiptHashesJson: "[]", exactArgsHash: "a", receiptHash: "r", bypassedBoundary: { kind: "in_seat_turn" }, selectorKind: { kind: "jev" }, selectorTokens: { kind: "unmeasured" }, createdAt: timeTextOf("t1") };
 const initial: EdgGraphSnapshot = { graph, executions: [running], certificates: [cert] };

@@ -10,7 +10,7 @@ import { storedEdgCertificateOf, type EdgGraphStore, type StoredEdgGraph, type S
 import { certificateFor } from "../src/domain/edg/edg-certificate.js";
 import { validateGraph } from "../src/domain/edg/edg-validator.js";
 
-const graph: StoredEdgGraph = { graphId: "g", graphHash: "hash", scope: { kind: "in_seat" }, rigId: null, ownerSession: "seat", workflowInstanceId: null, rootQitemId: null, specJson: "{}", status: { kind: "active" }, createdAt: timeTextOf("t1"), updatedAt: timeTextOf("t2") };
+const graph: StoredEdgGraph = { graphId: "g", graphHash: "hash", scope: { kind: "in_seat" }, rigId: null, ownerSession: "seat", workflowInstanceId: null, rootQitemId: null, specJson: "{}", status: { kind: "active" }, codeMode: null, createdAt: timeTextOf("t1"), updatedAt: timeTextOf("t2") };
 const execution: StoredEdgExecution = { executionId: "e", graphId: "g", nodeId: "n", attempt: 1, status: { kind: "ok" }, exitCode: 0, stdoutTail: "out", stderrTail: "", spillPath: null, receiptHash: "r", startedAt: timeTextOf("t1"), finishedAt: timeTextOf("t2") };
 const certificate: StoredEdgCertificate = { certId: "c", graphId: "g", graphHash: "hash", nodeId: "n", predReceiptHashesJson: "[]", exactArgsHash: "args", receiptHash: "r", bypassedBoundary: { kind: "in_seat_turn" }, selectorKind: { kind: "deterministic" }, selectorTokens: { kind: "measured", value: 2 }, createdAt: timeTextOf("t2") };
 const dbs: ReturnType<typeof createDb>[] = [];

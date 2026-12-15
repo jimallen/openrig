@@ -4,7 +4,7 @@
 // judgments belong to the consumer (the oversight detector). --json is
 // verbatim route payload for the scripted detector.
 import { Command } from "commander";
-import type { EdgSummaryBucket, EdgSummaryReport } from "@openrig/daemon/edg";
+import type { EdgCodeModeSummaryBucket, EdgSummaryBucket, EdgSummaryReport } from "@openrig/daemon/edg";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import {
@@ -149,6 +149,18 @@ function formatJevTokens(
   return parts.join(", ");
 }
 
+function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
+  return [
+    `  code_mode=${bucket.codeMode}`,
+    `graphs=${String(bucket.graphs)}`,
+    `executions=${String(bucket.executions)}`,
+    `certified_bypasses=${String(bucket.certificates)} (${formatBoundarySplit(bucket.bypassesByBoundary)})`,
+    `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
+    `resumes=${String(bucket.resumes)}`,
+    `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
+  ].join("  ");
+}
+
 function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
   const rig = bucket.rigId ?? "(unassigned)";
   const seat = bucket.ownerSession ?? "(unassigned)";
@@ -181,6 +193,7 @@ export function formatEdgSummaryLines(
   }
   if (summary.filters.rig !== null) scopeParts.push(`rig=${summary.filters.rig}`);
   if (summary.filters.seat !== null) scopeParts.push(`seat=${summary.filters.seat}`);
+  if (summary.filters.codeMode !== null) scopeParts.push(`code_mode=${summary.filters.codeMode}`);
 
   if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0) {
     return [
@@ -193,6 +206,12 @@ export function formatEdgSummaryLines(
     `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
     `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatBoundarySplit(summary.bypassesByBoundary)})  guard_miss_fallbacks=${String(summary.fallbackGraphs)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
   ];
+  if (summary.byCodeMode.length > 0) {
+    lines.push("by code mode:");
+    for (const bucket of summary.byCodeMode) {
+      lines.push(formatEdgCodeModeLine(bucket));
+    }
+  }
   if (summary.byRigSeat.length > 0) {
     lines.push("by rig / seat:");
     for (const bucket of summary.byRigSeat) {
@@ -382,13 +401,26 @@ outcomes recorded while it was on stay visible.
     .description("factual EDG counts per rig, seat, and window (bypasses by boundary, fallbacks, resumes, Jev calls)")
     .option("--rig <rig>", "filter to one rig")
     .option("--seat <session>", "filter to one seat session")
+    .option("--code-mode <mode>", "filter by code mode (code_mode, standard, or unrecorded)")
     .option("--window <duration>", "look-back window (90m, 1h, 2d, or bare hours)")
     .option("--since <iso>", "absolute lower bound (inclusive ISO timestamp)")
     .option("--until <iso>", "absolute upper bound (exclusive ISO timestamp)")
     .option("--json", "machine-readable (verbatim GET /api/graphs/summary payload)")
-    .action(async (opts: { rig?: string; seat?: string; window?: string; since?: string; until?: string; json?: boolean }) => {
+    .action(async (opts: { rig?: string; seat?: string; codeMode?: string; window?: string; since?: string; until?: string; json?: boolean }) => {
       if (opts.window !== undefined && (opts.since !== undefined || opts.until !== undefined)) {
         console.error("cannot combine --window with --since or --until — pass --window alone, or --since/--until");
+        process.exitCode = 1;
+        return;
+      }
+      if (
+        opts.codeMode !== undefined
+        && opts.codeMode !== "code_mode"
+        && opts.codeMode !== "standard"
+        && opts.codeMode !== "unrecorded"
+      ) {
+        console.error(
+          `invalid --code-mode "${opts.codeMode}" — accepted values: code_mode, standard, unrecorded`,
+        );
         process.exitCode = 1;
         return;
       }
@@ -406,6 +438,7 @@ outcomes recorded while it was on stay visible.
       }
       if (opts.rig !== undefined) params.set("rig", opts.rig);
       if (opts.seat !== undefined) params.set("seat", opts.seat);
+      if (opts.codeMode !== undefined) params.set("code_mode", opts.codeMode);
       if (opts.since !== undefined) params.set("since", opts.since);
       if (opts.until !== undefined) params.set("until", opts.until);
 

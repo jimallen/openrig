@@ -5,9 +5,20 @@
 import { instantOf, timeTextOf } from "../time-values.js";
 import type { EdgGraphStore } from "./edg-graph-store.js";
 
+export type EdgCodeModeKind = "code_mode" | "standard" | "unrecorded";
+
+export const EDG_CODE_MODE_ORDER: readonly EdgCodeModeKind[] = ["code_mode", "standard", "unrecorded"];
+
+export function edgCodeModeKindOf(codeMode: boolean | null | undefined): EdgCodeModeKind {
+  if (codeMode === true) return "code_mode";
+  if (codeMode === false) return "standard";
+  return "unrecorded";
+}
+
 export interface EdgSummaryFilter {
   readonly rig: string | null;
   readonly seat: string | null;
+  readonly codeMode?: EdgCodeModeKind | null;
   readonly sinceIso: string | null;
   readonly untilIso: string | null;
   readonly windowHours: number | null;
@@ -21,6 +32,18 @@ export interface EdgSelectorTokenCounts {
 export interface EdgSummaryBucket {
   readonly rigId: string | null;
   readonly ownerSession: string | null;
+  readonly graphs: number;
+  readonly executions: number;
+  readonly certificates: number;
+  readonly fallbackGraphs: number;
+  readonly resumes: number;
+  readonly bypassesByBoundary: Readonly<Record<string, number>>;
+  readonly jevSelectorCalls: number;
+  readonly jevSelectorTokens: EdgSelectorTokenCounts;
+}
+
+export interface EdgCodeModeSummaryBucket {
+  readonly codeMode: EdgCodeModeKind;
   readonly graphs: number;
   readonly executions: number;
   readonly certificates: number;
@@ -48,7 +71,9 @@ export interface EdgSummaryReport {
   readonly filters: {
     readonly rig: string | null;
     readonly seat: string | null;
+    readonly codeMode: EdgCodeModeKind | null;
   };
+  readonly byCodeMode: readonly EdgCodeModeSummaryBucket[];
   readonly byRigSeat: readonly EdgSummaryBucket[];
 }
 
@@ -62,6 +87,7 @@ export class EdgSummaryFilterError extends Error {
 export interface RawEdgSummaryQuery {
   readonly rig?: string | undefined;
   readonly seat?: string | undefined;
+  readonly codeMode?: string | undefined;
   readonly windowHours?: string | undefined;
   readonly since?: string | undefined;
   readonly until?: string | undefined;
@@ -72,6 +98,7 @@ export interface RawEdgSummaryQuery {
 const ALLOWED_SUMMARY_QUERY_KEYS: ReadonlySet<string> = new Set([
   "rig",
   "seat",
+  "code_mode",
   "window_hours",
   "since",
   "until",
@@ -156,7 +183,7 @@ export function parseEdgSummaryQueryEntries(
   for (const [key, value] of entries) {
     if (!ALLOWED_SUMMARY_QUERY_KEYS.has(key)) {
       throw new EdgSummaryFilterError(
-        `unknown query parameter "${key}" — supported parameters: rig, seat, window_hours, since, until`,
+        `unknown query parameter "${key}" — supported parameters: rig, seat, code_mode, window_hours, since, until`,
       );
     }
     if (seen.has(key)) {
@@ -167,6 +194,7 @@ export function parseEdgSummaryQueryEntries(
   return parseEdgSummaryFilter({
     rig: seen.get("rig"),
     seat: seen.get("seat"),
+    codeMode: seen.get("code_mode"),
     windowHours: seen.get("window_hours"),
     since: seen.get("since"),
     until: seen.get("until"),
@@ -174,10 +202,22 @@ export function parseEdgSummaryQueryEntries(
   });
 }
 
+function parseOptionalCodeMode(raw: string | undefined): EdgCodeModeKind | null {
+  if (raw === undefined) return null;
+  const trimmed = raw.trim();
+  if (trimmed === "code_mode" || trimmed === "standard" || trimmed === "unrecorded") {
+    return trimmed;
+  }
+  throw new EdgSummaryFilterError(
+    `invalid code_mode "${raw}" — supported values: code_mode, standard, unrecorded`,
+  );
+}
+
 /** Parse and strictly validate HTTP/CLI summary filter parameters (throws EdgSummaryFilterError on bad input). */
 export function parseEdgSummaryFilter(raw: RawEdgSummaryQuery): EdgSummaryFilter {
   const rig = parseOptionalNonEmpty(raw.rig, "rig");
   const seat = parseOptionalNonEmpty(raw.seat, "seat");
+  const codeMode = parseOptionalCodeMode(raw.codeMode);
   if (raw.windowHours !== undefined && (raw.since !== undefined || raw.until !== undefined)) {
     throw new EdgSummaryFilterError(
       "window_hours cannot be combined with since or until — pass window_hours alone, or since/until",
@@ -214,7 +254,20 @@ export function parseEdgSummaryFilter(raw: RawEdgSummaryQuery): EdgSummaryFilter
     throw new EdgSummaryFilterError(`invalid window — since (${sinceIso}) must be earlier than until (${untilIso})`);
   }
 
-  return { rig, seat, sinceIso, untilIso, windowHours };
+  return { rig, seat, codeMode, sinceIso, untilIso, windowHours };
+}
+
+interface MutableCodeModeBucket {
+  readonly codeMode: EdgCodeModeKind;
+  graphs: number;
+  executions: number;
+  certificates: number;
+  fallbackGraphs: number;
+  resumes: number;
+  readonly boundaries: Map<string, number>;
+  jevSelectorCalls: number;
+  jevMeasuredTokens: number;
+  jevUnmeasuredCalls: number;
 }
 
 interface MutableBucket {
@@ -264,12 +317,16 @@ export function summarizeEdgGraphs(
   let jevSelectorCalls = 0;
   let jevMeasuredTokens = 0;
   let jevUnmeasuredCalls = 0;
+  const codeModeFilter = filter.codeMode ?? null;
   const totalBoundaries: Map<string, number> = new Map();
   const buckets: Map<string, MutableBucket> = new Map();
+  const codeModeBuckets: Map<EdgCodeModeKind, MutableCodeModeBucket> = new Map();
 
   for (const graph of store.listGraphs()) {
     if (filter.rig !== null && graph.rigId !== filter.rig) continue;
     if (filter.seat !== null && graph.ownerSession !== filter.seat) continue;
+    const cmKind = edgCodeModeKindOf(graph.codeMode);
+    if (codeModeFilter !== null && cmKind !== codeModeFilter) continue;
 
     const matchingExecs = store.listExecutions(graph.graphId).filter((e) => inWindow(e.startedAt));
     const matchingCerts = store.listCertificates(graph.graphId).filter((c) => inWindow(c.createdAt));
@@ -300,16 +357,36 @@ export function summarizeEdgGraphs(
       buckets.set(bucketKey, bucket);
     }
 
+    let cmBucket = codeModeBuckets.get(cmKind);
+    if (!cmBucket) {
+      cmBucket = {
+        codeMode: cmKind,
+        graphs: 0,
+        executions: 0,
+        certificates: 0,
+        fallbackGraphs: 0,
+        resumes: 0,
+        boundaries: new Map(),
+        jevSelectorCalls: 0,
+        jevMeasuredTokens: 0,
+        jevUnmeasuredCalls: 0,
+      };
+      codeModeBuckets.set(cmKind, cmBucket);
+    }
+
     graphs += 1;
     bucket.graphs += 1;
+    cmBucket.graphs += 1;
 
     if (graph.status.kind === "aborted_fallback" && (!hasWindow || inWindow(graph.updatedAt))) {
       fallbackGraphs += 1;
       bucket.fallbackGraphs += 1;
+      cmBucket.fallbackGraphs += 1;
     }
 
     executions += matchingExecs.length;
     bucket.executions += matchingExecs.length;
+    cmBucket.executions += matchingExecs.length;
 
     // F1: EDG stamps the graph-level attempt number onto every node executed during that resume,
     // so count distinct attempt > 1 values per graph rather than raw node-execution rows.
@@ -320,27 +397,50 @@ export function summarizeEdgGraphs(
     const graphResumes = resumedAttempts.size;
     resumes += graphResumes;
     bucket.resumes += graphResumes;
+    cmBucket.resumes += graphResumes;
 
     certificates += matchingCerts.length;
     bucket.certificates += matchingCerts.length;
+    cmBucket.certificates += matchingCerts.length;
 
     for (const cert of matchingCerts) {
       const boundaryKind = cert.bypassedBoundary.kind;
       totalBoundaries.set(boundaryKind, (totalBoundaries.get(boundaryKind) ?? 0) + 1);
       bucket.boundaries.set(boundaryKind, (bucket.boundaries.get(boundaryKind) ?? 0) + 1);
+      cmBucket.boundaries.set(boundaryKind, (cmBucket.boundaries.get(boundaryKind) ?? 0) + 1);
 
       if (cert.selectorKind.kind === "jev") {
         jevSelectorCalls += 1;
         bucket.jevSelectorCalls += 1;
+        cmBucket.jevSelectorCalls += 1;
         if (cert.selectorTokens.kind === "measured") {
           jevMeasuredTokens += cert.selectorTokens.value;
           bucket.jevMeasuredTokens += cert.selectorTokens.value;
+          cmBucket.jevMeasuredTokens += cert.selectorTokens.value;
         } else {
           jevUnmeasuredCalls += 1;
           bucket.jevUnmeasuredCalls += 1;
+          cmBucket.jevUnmeasuredCalls += 1;
         }
       }
     }
+  }
+
+  const byCodeMode: EdgCodeModeSummaryBucket[] = [];
+  for (const kind of EDG_CODE_MODE_ORDER) {
+    const b = codeModeBuckets.get(kind);
+    if (!b) continue;
+    byCodeMode.push({
+      codeMode: b.codeMode,
+      graphs: b.graphs,
+      executions: b.executions,
+      certificates: b.certificates,
+      fallbackGraphs: b.fallbackGraphs,
+      resumes: b.resumes,
+      bypassesByBoundary: Object.fromEntries(b.boundaries),
+      jevSelectorCalls: b.jevSelectorCalls,
+      jevSelectorTokens: { measured: b.jevMeasuredTokens, unmeasuredCalls: b.jevUnmeasuredCalls },
+    });
   }
 
   const byRigSeat: EdgSummaryBucket[] = [...buckets.values()]
@@ -375,7 +475,9 @@ export function summarizeEdgGraphs(
     filters: {
       rig: filter.rig,
       seat: filter.seat,
+      codeMode: codeModeFilter,
     },
+    byCodeMode,
     byRigSeat,
   };
 }

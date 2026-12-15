@@ -79,7 +79,31 @@ const EDG_SUMMARY_PAYLOAD = {
   jevSelectorCalls: 2,
   jevSelectorTokens: { measured: 420, unmeasuredCalls: 1 },
   window: { since: "2026-12-15T10:30:00.000Z", until: null, windowHours: 1.5 },
-  filters: { rig: "openrig", seat: null },
+  filters: { rig: "openrig", seat: null, codeMode: null },
+  byCodeMode: [
+    {
+      codeMode: "code_mode" as const,
+      graphs: 2,
+      executions: 4,
+      certificates: 3,
+      fallbackGraphs: 0,
+      resumes: 2,
+      bypassesByBoundary: { in_seat_turn: 2, seat_wakeup: 1 },
+      jevSelectorCalls: 1,
+      jevSelectorTokens: { measured: 420, unmeasuredCalls: 0 },
+    },
+    {
+      codeMode: "unrecorded" as const,
+      graphs: 1,
+      executions: 1,
+      certificates: 1,
+      fallbackGraphs: 1,
+      resumes: 0,
+      bypassesByBoundary: { daemon_workflow_step: 1 },
+      jevSelectorCalls: 1,
+      jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+    },
+  ],
   byRigSeat: [
     {
       rigId: "openrig",
@@ -249,7 +273,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       jevSelectorCalls: 0,
       jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
       window: { since: "2026-12-15T10:00:00.000Z", until: "2026-12-15T12:00:00.000Z", windowHours: null },
-      filters: { rig: "openrig", seat: "qa@openrig" },
+      filters: { rig: "openrig", seat: "qa@openrig", codeMode: null },
+      byCodeMode: [],
       byRigSeat: [],
     });
     expect(emptyLines.join("\n")).toContain("2026-12-15T10:00:00.000Z..2026-12-15T12:00:00.000Z");
@@ -267,7 +292,20 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       jevSelectorCalls: 0,
       jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
       window: { since: null, until: null, windowHours: null },
-      filters: { rig: null, seat: null },
+      filters: { rig: null, seat: null, codeMode: null },
+      byCodeMode: [
+        {
+          codeMode: "unrecorded",
+          graphs: 1,
+          executions: 1,
+          certificates: 1,
+          fallbackGraphs: 0,
+          resumes: 0,
+          bypassesByBoundary: { in_seat_turn: 1 },
+          jevSelectorCalls: 0,
+          jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+        },
+      ],
       byRigSeat: [
         {
           rigId: null,
@@ -301,7 +339,20 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       jevSelectorCalls: 1,
       jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
       window: { since: null, until: null, windowHours: null },
-      filters: { rig: null, seat: null },
+      filters: { rig: null, seat: null, codeMode: null },
+      byCodeMode: [
+        {
+          codeMode: "code_mode",
+          graphs: 1,
+          executions: 1,
+          certificates: 1,
+          fallbackGraphs: 0,
+          resumes: 0,
+          bypassesByBoundary: { in_seat_turn: 1 },
+          jevSelectorCalls: 1,
+          jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+        },
+      ],
       byRigSeat: [
         {
           rigId: "openrig",
@@ -320,6 +371,27 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     const unmeasuredText = allUnmeasuredLines.join("\n");
     expect(unmeasuredText).toContain("jev_selector_calls=1 (tokens: 1 unmeasured)");
     expect(unmeasuredText).not.toContain("0 measured");
+    expect(unmeasuredText).toContain("by code mode:");
+    expect(unmeasuredText).toContain("code_mode=code_mode");
+  });
+
+  it("usage edg forwards --code-mode and refuses invalid --code-mode values locally (workspaces-q0ygw.8)", async () => {
+    seen.length = 0;
+    const res = await run(["edg", "--rig", "openrig", "--code-mode", "code_mode"], runningDeps(port));
+    expect(res.exitCode).toBeUndefined();
+    expect(seen[0]!.url).toContain("/api/graphs/summary");
+    expect(seen[0]!.url).toContain("rig=openrig");
+    expect(seen[0]!.url).toContain("code_mode=code_mode");
+    const out = res.logs.join("\n");
+    expect(out).toContain("by code mode:");
+    expect(out).toContain("code_mode=code_mode");
+    expect(out).toContain("code_mode=unrecorded");
+
+    seen.length = 0;
+    const bad = await run(["edg", "--code-mode", "bogus"], runningDeps(port));
+    expect(bad.exitCode).toBe(1);
+    expect(bad.errors.join("\n")).toContain("invalid --code-mode");
+    expect(seen.length).toBe(0);
   });
 
   it("usage edg end-to-end against real SqliteEdgGraphStore + graphRoutes returns exact SQLite-backed counts", async () => {

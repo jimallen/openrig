@@ -1,5 +1,5 @@
 import type { Context, Hono } from "hono";
-import { graphSnapshotOf, GraphInputError, GRAPH_BODY_MAX_BYTES } from "./graph-snapshot-input.js";
+import { parseGraphSnapshotInput, GraphInputError, GRAPH_BODY_MAX_BYTES } from "./graph-snapshot-input.js";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { EdgGraphStore } from "../domain/edg/edg-graph-store.js";
 import { edgSnapshotWireOf } from "../domain/edg/edg-snapshot.js";
@@ -27,14 +27,21 @@ async function readBody(c: Context): Promise<{ value: unknown } | { error: Respo
 }
 
 /** Read and record the daemon's EDG mirror through the domain-owned store. */
-export function graphRoutes(store: EdgGraphStore, opts?: { now?: () => Date }): Hono {
+export function graphRoutes(
+  store: EdgGraphStore,
+  opts?: { now?: () => Date; resolveSessionCodeMode?: (ownerSession: string) => boolean | null },
+): Hono {
   const now = opts?.now ?? (() => new Date());
+  const resolveSessionCodeMode = opts?.resolveSessionCodeMode;
   const app = createRouteApp();
   app.post("/record", async c => {
     const body = await readBody(c);
     if ("error" in body) return body.error;
     try {
-      const snapshot = graphSnapshotOf(body.value);
+      const { snapshot, codeModeExplicit } = parseGraphSnapshotInput(body.value);
+      if (!codeModeExplicit && snapshot.graph.ownerSession !== null && resolveSessionCodeMode) {
+        snapshot.graph.codeMode = resolveSessionCodeMode(snapshot.graph.ownerSession);
+      }
       const result = store.recordSnapshot(snapshot);
       if (result.kind === "conflict") return c.json({ code: "graph_snapshot_conflict", reason: result.reason }, 409);
       return c.json({ ok: true, outcome: result.kind }, 200);

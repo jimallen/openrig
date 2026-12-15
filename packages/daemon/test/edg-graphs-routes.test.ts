@@ -9,7 +9,7 @@ const checked = validateGraph(raw);
 if (!checked.ok) throw new Error("fixture graph refused");
 const time = "2026-12-15T00:00:00.000Z";
 const graph: EdgGraphSnapshotWire["graph"] = { graphId: "g", graphHash: checked.spec.graphHash, scope: "in_seat", rigId: null,
-  ownerSession: null, workflowInstanceId: null, rootQitemId: null, specJson: JSON.stringify(raw), status: "active", createdAt: time, updatedAt: time };
+  ownerSession: null, workflowInstanceId: null, rootQitemId: null, specJson: JSON.stringify(raw), status: "active", codeMode: null, createdAt: time, updatedAt: time };
 const execution: EdgGraphSnapshotWire["executions"][number] = { executionId: "e", graphId: "g", nodeId: "n", attempt: 1, status: "running",
   exitCode: null, stdoutTail: "", stderrTail: "", spillPath: null, receiptHash: "a".repeat(64), startedAt: time, finishedAt: null };
 const certificate: EdgGraphSnapshotWire["certificates"][number] = { certId: "b".repeat(64), graphId: "g", graphHash: checked.spec.graphHash,
@@ -60,7 +60,8 @@ describe("EDG graph HTTP routes", () => {
         jevSelectorCalls: 0,
         jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
         window: { since: null, until: null, windowHours: null },
-        filters: { rig: null, seat: null },
+        filters: { rig: null, seat: null, codeMode: null },
+        byCodeMode: [],
         byRigSeat: [],
       });
       expect(await (await post(snapshot)).json()).toEqual({ ok: true, outcome: "recorded" });
@@ -78,7 +79,20 @@ describe("EDG graph HTTP routes", () => {
         jevSelectorCalls: 1,
         jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
         window: { since: null, until: null, windowHours: null },
-        filters: { rig: null, seat: null },
+        filters: { rig: null, seat: null, codeMode: null },
+        byCodeMode: [
+          {
+            codeMode: "unrecorded",
+            graphs: 1,
+            executions: 1,
+            certificates: 1,
+            fallbackGraphs: 0,
+            resumes: 0,
+            bypassesByBoundary: { in_seat_turn: 1 },
+            jevSelectorCalls: 1,
+            jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+          },
+        ],
         byRigSeat: [
           {
             rigId: null,

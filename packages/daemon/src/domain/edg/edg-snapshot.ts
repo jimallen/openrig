@@ -26,7 +26,7 @@ export interface EdgGraphSnapshotWire {
 export function edgSnapshotWireOf(snapshot: EdgGraphSnapshot): EdgGraphSnapshotWire {
   const { graph, executions, certificates } = snapshot;
   return {
-    graph: { ...graph, scope: graph.scope.kind, status: graph.status.kind },
+    graph: { ...graph, codeMode: graph.codeMode ?? null, scope: graph.scope.kind, status: graph.status.kind },
     executions: executions.map(e => ({ ...e, status: e.status.kind })),
     certificates: certificates.map(c => ({ ...c, bypassedBoundary: c.bypassedBoundary.kind, selectorKind: c.selectorKind.kind,
       selectorTokens: c.selectorTokens.kind === "unmeasured" ? "unmeasured" : c.selectorTokens.value })),

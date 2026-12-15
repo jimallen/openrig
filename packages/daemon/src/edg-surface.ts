@@ -8,7 +8,7 @@ export {
   resolveQueueItemTarget, resolveRigAction, resumeStepOf, runFromDocument, runToDocument,
   validateContinuationGraph, validateGraph, validateGuardedExecGuard,
   type BypassedBoundary, type CertificateAction, type Clock, type ConfinedCwd, type ConflictPolicy, type ContinuationGraphSpec,
-  type ContinuationGraphValidation, type Decision, type EdgGraphSnapshotWire, type EdgGuard, type EdgQueueCloseState, type EdgQueueState,
+  type ContinuationGraphValidation, type Decision, type EdgCodeModeKind, type EdgCodeModeSummaryBucket, type EdgGraphSnapshotWire, type EdgGuard, type EdgQueueCloseState, type EdgQueueState,
   type EdgRefusal, type EdgRefusalCode, type EdgReporter, type EdgRunnerPorts, type EdgSeatSendUrgency, type EdgSelectorTokenCounts, type EdgStep,
   type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type EdgWorkflowExitKind, type ExecStep,
   type GraphId, type GraphLimits, type GuardedStepRefusal, type GraphRun, type GraphRunBody, type GraphSpec, type GraphSpecBody, type GraphStore, type GraphValidation,
