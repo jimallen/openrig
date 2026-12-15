@@ -84,6 +84,19 @@ describe("Claude windows: the seats' status-line samples", () => {
     expect(later!.windows[0]).not.toHaveProperty("disagreeingSeats");
   });
 
+  it("treats two fresh seats with the same unparseable resets_at text as agreeing (workspaces-39r49 L141)", () => {
+    const unparseable = "not-a-timestamp";
+    const samples = [
+      sample("a@rig", "weekly", 10, at(-1), unparseable),
+      sample("b@rig", "weekly", 20, at(-2), unparseable),
+    ];
+    const [row] = windowsWith(() => samples).project(NOW);
+    expect(row!.windows).toHaveLength(1);
+    expect(row!.windows[0]!.level).toBe("ok");
+    expect(row!.windows[0]!.resetsAt).toBe(unparseable);
+    expect(row!.windows[0]).not.toHaveProperty("disagreeingSeats");
+  });
+
   // workspaces-pocg.15: each time is stored without milliseconds, the same moment as its canonical spelling, so the level and freshness are
   // unchanged and only a reader that re-writes the time (its parsed instant reads "...00.000Z") could tell the two apart.
   it("serves each window's, each disagreeing seat's and each row's times as the text the series holds (workspaces-pocg.15)", async () => {
