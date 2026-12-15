@@ -51,39 +51,26 @@ export class SqliteWorkflowRigDirectory implements WorkflowRigDirectory {
   }
 
   rigWorkspaceRoot(rigName: string): string | null {
+    // Q002 (workspaces-q0ygw.3.7): fail closed unless the rig has an explicit registered
+    // workspace_json.workspaceRoot — never fall back to install_root or a single node's cwd.
     const rigId = this.boundRigId(rigName);
     if (!rigId) return null;
     const cols = new Set(
       (this.db.prepare(`PRAGMA table_info(rigs)`).all() as { name: string }[]).map((c) => c.name),
     );
-    if (cols.has("workspace_json")) {
-      const row = this.db
-        .prepare(`SELECT workspace_json FROM rigs WHERE id = ?`)
-        .get(rigId) as { workspace_json: string | null } | undefined;
-      if (row?.workspace_json) {
-        try {
-          const parsed = JSON.parse(row.workspace_json) as { workspaceRoot?: unknown };
-          if (typeof parsed.workspaceRoot === "string" && parsed.workspaceRoot.trim().length > 0) {
-            return parsed.workspaceRoot;
-          }
-        } catch {
-          return null;
-        }
+    if (!cols.has("workspace_json")) return null;
+    const row = this.db
+      .prepare(`SELECT workspace_json FROM rigs WHERE id = ?`)
+      .get(rigId) as { workspace_json: string | null } | undefined;
+    if (!row?.workspace_json) return null;
+    try {
+      const parsed = JSON.parse(row.workspace_json) as { workspaceRoot?: unknown };
+      if (typeof parsed.workspaceRoot === "string" && parsed.workspaceRoot.trim().length > 0) {
+        return parsed.workspaceRoot;
       }
+    } catch {
+      return null;
     }
-    if (cols.has("install_root")) {
-      const row = this.db
-        .prepare(`SELECT install_root FROM rigs WHERE id = ?`)
-        .get(rigId) as { install_root: string | null } | undefined;
-      if (row?.install_root && row.install_root.trim().length > 0) {
-        return row.install_root;
-      }
-    }
-    const cwds = (
-      this.db
-        .prepare(`SELECT DISTINCT cwd FROM nodes WHERE rig_id = ? AND cwd IS NOT NULL AND cwd != ''`)
-        .all(rigId) as { cwd: string }[]
-    ).map((r) => r.cwd);
-    return cwds.length === 1 ? cwds[0]! : null;
+    return null;
   }
 }

@@ -105,7 +105,7 @@ Keys:
   policies.idle_gate_qitem.scan_interval_seconds
   policies.idle_gate_qitem.active_wake_interval_seconds
   policies.edg.guarded_exec_enabled
-                         allow guarded_exec workflow steps to run (default off; off refuses guarded_exec)
+                         allow guarded_exec workflow steps to run (default off; off refuses guarded_exec; child env is stripped empty by default — programs needing PATH/HOME/LANG must list them in allowed_env)
   policies.edg.allowed_commands
                          JSON object mapping each rig name to its allowlisted guarded_exec argv prefixes (default empty)
   snapshots.periodic.*   enabled, interval_seconds, retention_keep
