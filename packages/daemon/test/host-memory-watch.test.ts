@@ -459,6 +459,128 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
     });
   });
 
+  it("workspaces-a5487: reparented (ppid=1) or shared host daemons with a seat cwd are reported unowned and route swap_high to human@kernel, not the seat", async () => {
+    const dobbyRig = mintRigId("rig_dobby");
+    const seatPaneRow = makeRow({ pid: 1000, ppid: 1, ucomm: "claude" });
+    const liveSeatChild = makeRow({ pid: 1001, ppid: 1000, ucomm: "node" });
+    // Exact stu incident shape: Podman VM krunkit (ppid=1) started from exec-cos@dobby-backend's cwd.
+    const krunkitRow = makeRow({
+      pid: 66905,
+      ppid: 1,
+      rssBytes: 22 * GiB,
+      ucomm: "krunkit",
+      executablePath: "/opt/homebrew/bin/krunkit",
+    });
+    // Generic arbitrary reparented daemon (NOT on any executable list) with a seat cwd.
+    const genericDaemonRow = makeRow({
+      pid: 70001,
+      ppid: 1,
+      rssBytes: 8 * GiB,
+      ucomm: "custom-bg-daemon",
+    });
+    // Child of a shared host daemon (ppid > 1, parent is gvproxy ppid=1) inheriting the seat cwd.
+    const gvproxyRow = makeRow({ pid: 66892, ppid: 1, ucomm: "gvproxy" });
+    const gvproxyChildRow = makeRow({ pid: 66893, ppid: 66892, ucomm: "vm-helper" });
+    // Child of an unknown detached daemon (ppid > 1) inheriting a live seat's cwd while outside its live pane tree.
+    const detachedWorkerRow = makeRow({ pid: 70002, ppid: 70001, ucomm: "custom-worker" });
+    // Positive control: non-reparented process (ppid > 1) when seat panePid is unavailable still attributes by seat_cwd.
+    const fallbackParentRow = makeRow({ pid: 80000, ppid: 1, ucomm: "zsh" });
+    const fallbackChildRow = makeRow({ pid: 80001, ppid: 80000, ucomm: "node" });
+    // Positive control: known seat build/test orphan (ppid=1) still attributes by seat_cwd.
+    const swiftOrphanRow = makeRow({ pid: 80002, ppid: 1, ucomm: "swift-build" });
+
+    const allRows = [
+      seatPaneRow, liveSeatChild, krunkitRow, genericDaemonRow,
+      gvproxyRow, gvproxyChildRow, detachedWorkerRow, fallbackParentRow, fallbackChildRow, swiftOrphanRow,
+    ];
+    const seatCwd = "/work/dobby-backend/.workspaces/exec-cos";
+    const fallbackSeatCwd = "/work/dobby-backend/.workspaces/build-impl";
+    const ctx = {
+      seats: [
+        { rigId: dobbyRig, rigName: "dobby-backend", seat: "exec-cos@dobby-backend", cwd: seatCwd, panePid: 1000 },
+        { rigId: dobbyRig, rigName: "dobby-backend", seat: "build-impl@dobby-backend", cwd: fallbackSeatCwd, panePid: null },
+      ],
+      worktrees: [],
+      repoRoots: [{ rigId: dobbyRig, rigName: "dobby-backend", repoRoot: "/work/dobby-backend" }],
+      cwdsByPid: new Map<number, string>([
+        [66905, seatCwd],
+        [70001, fallbackSeatCwd],
+        [66892, seatCwd],
+        [66893, fallbackSeatCwd],
+        [70002, seatCwd],
+        [80001, fallbackSeatCwd],
+        [80002, seatCwd],
+      ]),
+      rowsByPid: new Map(allRows.map((r) => [r.pid, r])),
+    };
+
+    // Detached/reparented/shared daemons MUST NOT be attributed to seat or rig by cwd alone.
+    expect(attributeProcessOwner(krunkitRow, ctx)).toEqual({ rigId: null, rigName: null, seat: null, basis: "unowned" });
+    expect(attributeProcessOwner(genericDaemonRow, ctx)).toEqual({ rigId: null, rigName: null, seat: null, basis: "unowned" });
+    expect(attributeProcessOwner(gvproxyRow, ctx)).toEqual({ rigId: null, rigName: null, seat: null, basis: "unowned" });
+    expect(attributeProcessOwner(gvproxyChildRow, ctx)).toEqual({ rigId: null, rigName: null, seat: null, basis: "unowned" });
+    expect(attributeProcessOwner(detachedWorkerRow, ctx)).toEqual({ rigId: null, rigName: null, seat: null, basis: "unowned" });
+
+    // Controls: live seat child -> pane_lineage; build orphan -> seat_cwd; non-reparented child without panePid -> seat_cwd.
+    expect(attributeProcessOwner(liveSeatChild, ctx)).toEqual({
+      rigId: dobbyRig, rigName: "dobby-backend", seat: "exec-cos@dobby-backend", basis: "pane_lineage",
+    });
+    expect(attributeProcessOwner(swiftOrphanRow, ctx)).toEqual({
+      rigId: dobbyRig, rigName: "dobby-backend", seat: "exec-cos@dobby-backend", basis: "seat_cwd",
+    });
+    expect(attributeProcessOwner(fallbackChildRow, ctx)).toEqual({
+      rigId: dobbyRig, rigName: "dobby-backend", seat: "build-impl@dobby-backend", basis: "seat_cwd",
+    });
+
+    // End-to-end service sweep: swap_high caused by krunkit (ppid=1, seat cwd) + fseventsd routes ONLY to human@kernel.
+    const started = formatPsLstart(NOW_MS - 12 * 60 * 60_000);
+    const filed: HostMemoryNotice[] = [];
+    let alertState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+    const service = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: {
+        snapshot: () => Promise.resolve([
+          "PID PPID UID RSS UCOMM STARTED",
+          `66905 1 501 23068672 krunkit ${started}`,
+          `362 1 0 17616076 fseventsd ${started}`,
+        ].join("\n")),
+        homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
+        executablePathsOf: () => Promise.resolve(new Map([[66905, "/opt/homebrew/bin/krunkit"]])),
+      },
+      memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 86, freePct: 50 }) },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({
+        ok: true,
+        cwds: [seatCwd],
+        processes: [{ pid: 66905, cwd: seatCwd, ppid: 1, startedAt: started, command: "krunkit" }],
+      }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({
+          seats: [{ rigId: dobbyRig, rigName: "dobby-backend", seat: "exec-cos@dobby-backend", cwd: seatCwd, panePid: 1000 }],
+          worktrees: [],
+          repoRoots: [{ rigId: dobbyRig, rigName: "dobby-backend", repoRoot: "/work/dobby-backend" }],
+        }),
+        chiefOfStaff: () => ({ ok: true, session: "exec-cos@dobby-backend", basis: "agent_ref" }),
+      },
+      watchLog: { append: () => Promise.resolve() },
+      alertLedger: { read: () => alertState, write: (s) => { alertState = s; } },
+      alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
+      defer: () => ({ cancel: vi.fn() }),
+      scheduleInterval: () => ({ cancel: vi.fn() }),
+      now: () => new Date(NOW_MS),
+      log: vi.fn(),
+    });
+    const out = await service.runOnce("hourly");
+    expect(out.ran).toBe(true);
+    expect(filed.map((n) => n.destinationSession)).toEqual([HOST_MEMORY_WATCH_HUMAN]);
+    expect(filed[0]!.tags).toEqual(["host-memory-watch", "swap_high"]);
+    expect(filed[0]!.body).toContain("pid=66905 ppid=1 comm=krunkit");
+    expect(filed[0]!.body).toContain("owner=unowned");
+    expect(filed[0]!.body).not.toContain("exec-cos@dobby-backend");
+  });
+
   it("enforces strict ppid===1 (O1: ppid 0 and ppid 2 are NOT orphans) + >10m boundary and >16 GiB (with metric)", () => {
     const orphanOld = makeRow({
       pid: 1001,
