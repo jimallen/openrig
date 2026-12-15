@@ -5,6 +5,7 @@
 import { setOff, shellWord } from "./active-occupant.js";
 import { isUnconfirmedHcSend, type OutboxEntry, type OutboxOutcomeLabel } from "./outbox-handler.js";
 import type { NativeFallback, NativeSettlement } from "./claude-native-inbox.js";
+import type { NudgeFailureEvidence } from "./nudge-failure-class.js";
 import { inertStartupText } from "./packet-text.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { SeatDirectory } from "./seat-messaging/ports.js";
@@ -12,7 +13,7 @@ import { storedInstantOf } from "./time-values.js";
 
 export interface NativeSettlementDeps {
   /** QueueRepository.recordNudgeAttempt: a plain update, a no-op for an id that names no qitem (a watchdog job id). */
-  recordNudgeAttempt: (qitemId: QitemId, result: string) => void;
+  recordNudgeAttempt: (qitemId: QitemId, result: string, failure?: NudgeFailureEvidence) => void;
   /** Record that a native write may have landed on the original, replaced target. */
   recordNativeTargetReplaced: (qitemId: QitemId) => void;
   /** Sends a notice to a seat through tmux (never native, so a notice cannot start another native row). */
@@ -48,6 +49,8 @@ export function createNativeSettlementHandler(deps: NativeSettlementDeps): (row:
  *  guard holds lives on as its own held row; the original settles `failed`, naming it). */
 export function nativeFallbackOutcome(res: { ok: boolean; verified?: boolean; outcome?: string; reason?: string; error?: string; outboxIds?: string[] }, label: OutboxOutcomeLabel): {
   state: "delivered" | "failed" | "indeterminate"; label: OutboxOutcomeLabel; nudgeResult: string; undelivered: boolean; unconfirmed: boolean;
+  /** The typed evidence a `failed:` result is classed by (workspaces-tb12y): the transport's reason, never its error text. */
+  failure: NudgeFailureEvidence;
 } {
   const held = res.outcome === "retained";
   const why = res.reason ?? res.error ?? "fallback failed";
@@ -64,12 +67,13 @@ export function nativeFallbackOutcome(res: { ok: boolean; verified?: boolean; ou
     nudgeResult: held ? "retained:typing_guard" : timedOut ? `indeterminate:${why}` : !res.ok ? `failed:${why}` : res.verified ? "verified" : "delivered-ack-pending",
     undelivered: !res.ok && !held && !timedOut,
     unconfirmed: timedOut,
+    failure: { transportReason: res.reason ?? null },
   };
 }
 
 /** After the fallback: record its outcome on the qitem and tell an agent sender when it was not delivered. */
 export async function recordNativeFallback(deps: NativeSettlementDeps, row: OutboxEntry, res: { ok: boolean; reason?: string; error?: string }, outcome: ReturnType<typeof nativeFallbackOutcome>): Promise<void> {
-  if (row.auditPointer) deps.recordNudgeAttempt(mintQitemId(row.auditPointer), outcome.nudgeResult);
+  if (row.auditPointer) deps.recordNudgeAttempt(mintQitemId(row.auditPointer), outcome.nudgeResult, outcome.failure);
   if (outcome.undelivered && deps.isAgentSeat(row.senderSession)) {
     await deps.sendNotice(row.senderSession, nativeNoticeText(row,
       `was not confirmed delivered: the seat had not taken it natively and the tmux fallback failed (${res.reason ?? res.error ?? "unknown"}).`));

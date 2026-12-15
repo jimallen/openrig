@@ -1,5 +1,6 @@
 import type { NodeId } from "./node-id.js";
 import type { QitemId } from "./qitem-id.js";
+import type { NudgeFailureClass } from "./nudge-failure-class.js";
 import type { HumanAnswers, HumanQuestion } from "./human-questions.js";
 import type { QueueState } from "./queue/ports.js";
 import type { SeatDirectory, TargetNode } from "./seat-messaging/ports.js";
@@ -62,6 +63,8 @@ interface QueueListFacts {
   claimedAt: StoredTime | null;
   lastNudgeAttempt: StoredTime | null;
   lastNudgeResult: string | null;
+  /** The class stored with a recorded failure (workspaces-tb12y); null when none was stored. */
+  lastNudgeFailureClass: NudgeFailureClass | null;
   lastHeartbeat: StoredTime | null;
   resolution: string | null;
   targetRepo: string | null;
@@ -328,8 +331,9 @@ export interface QueueItems {
   resumeBlockedItem(id: QitemId, updatedAt: Instant): void;
   /** Clear closure metadata when an item enters an active state. */
   clearActiveClosure(id: QitemId): void;
-  /** Persist one delivery nudge attempt and its raw result. */
-  recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string): void;
+  /** Persist one delivery nudge attempt, its raw result and the failure class decided when it was written (null unless the
+   *  result is a recorded failure; workspaces-tb12y). */
+  recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string, failureClass: NudgeFailureClass | null): void;
   /** Persist the source closure of a handoff inside the caller's transaction. */
   recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: Instant, destination: string, closureTarget: string): void;
   /** Persist one fallback route in the caller's transaction. Re-stamps `(destination_node_id, destination_node_recorded)`

@@ -628,8 +628,8 @@ describe("settlement: the queue write-back and the sender notice (review F3, R3)
   const row = (over: Partial<OutboxEntry>): OutboxEntry => ({ outboxId: "o1", senderSession: SENDER, destinationSession: SEAT, body: "b", tags: null,
     urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, targetNode: targetNode.unrecorded("settlement fixture: no admission target"), previousOccupant: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
-    const recorded: [string, string][] = []; const notices: [string, string][] = [];
-    return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => {}, sendNotice: (to: string, text: string) => { notices.push([to, text]); return Promise.resolve(); },
+    const recorded: [string, string][] = []; const notices: [string, string][] = []; const failures: unknown[] = [];
+    return { recorded, notices, failures, d: { recordNudgeAttempt: (q: string, r: string, failure?: unknown) => { recorded.push([q, r]); failures.push(failure); }, recordNativeTargetReplaced: () => {}, sendNotice: (to: string, text: string) => { notices.push([to, text]); return Promise.resolve(); },
       isAgentSeat: (s: string) => s === SENDER } };
   }
 
@@ -669,6 +669,8 @@ describe("settlement: the queue write-back and the sender notice (review F3, R3)
     await recordNativeFallback(x.d, row({ auditPointer: "qitem-2" }), { ok: false, reason: "target_needs_input" }, failed);
     expect(failed.state).toBe("failed");
     expect(x.recorded).toEqual([["qitem-2", "failed:target_needs_input"]]);
+    // workspaces-tb12y: the failure carries the transport's typed reason, which its stored class is decided by.
+    expect(x.failures).toEqual([{ transportReason: "target_needs_input" }]);
     expect(x.notices[0]![1]).toMatch(/was not confirmed delivered.*target_needs_input/);
     expect(x.notices[0]![1]).toMatch(/It may still arrive\. Before resending, check the seat \('rig capture dev-impl@rig1'\)/);
     const held = nativeFallbackOutcome({ ok: true, outcome: "retained", outboxIds: ["guard-send-x"] }, { path: "tmux", evidence: "retained" });

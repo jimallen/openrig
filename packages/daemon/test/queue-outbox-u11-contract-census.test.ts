@@ -245,6 +245,7 @@ function makeInMemoryQueueRig() {
         claimedAt: null,
         lastNudgeAttempt: null,
         lastNudgeResult: null,
+        lastNudgeFailureClass: null,
         lastHeartbeat: null,
         resolution: null,
         targetRepo: item.targetRepo,
@@ -282,6 +283,7 @@ function makeInMemoryQueueRig() {
         claimedAt: null,
         lastNudgeAttempt: null,
         lastNudgeResult: null,
+        lastNudgeFailureClass: null,
         lastHeartbeat: null,
         resolution: null,
         targetRepo: s.targetRepo,
@@ -308,9 +310,9 @@ function makeInMemoryQueueRig() {
       const row = records.get(id);
       if (row) records.set(id, { ...row, closureReason: null, closureTarget: null });
     },
-    recordNudgeAttempt(id, attemptedAt, result) {
+    recordNudgeAttempt(id, attemptedAt, result, failureClass) {
       const row = records.get(id);
-      if (row) records.set(id, { ...row, lastNudgeAttempt: storedTimeOf(attemptedAt), lastNudgeResult: result });
+      if (row) records.set(id, { ...row, lastNudgeAttempt: storedTimeOf(attemptedAt), lastNudgeResult: result, lastNudgeFailureClass: failureClass });
     },
     recordHandoff(id, state, updatedAt, destination, closureTarget) {
       const row = records.get(id);

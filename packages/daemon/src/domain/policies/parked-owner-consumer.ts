@@ -27,6 +27,7 @@ import type { WatchdogHistoryEntry } from "../watchdog-history-log.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { SessionName } from "../session-name.js";
 import { storedInstantMs } from "../time-values.js";
+import { isHeldInputRefusal, legacyIsInteractivePromptRefusalText, type NudgeFailureEvidence } from "../nudge-failure-class.js";
 
 /** Structural view of the shipped SeatParkedDiagnosis (parked-query.ts). */
 export interface ParkedSeatDiagnosisView {
@@ -65,8 +66,8 @@ export interface ParkedOwnerConsumerDeps {
     /** State-preserving note append; ok:false when the row is terminal or missing
      *  (the last guard of the delivery boundary). */
     appendNote: (qitemId: QitemId, note: string) => { ok: boolean };
-    /** Lands a failed wake in the ladder's native vocabulary (last_nudge_result). */
-    recordNudgeResult: (qitemId: QitemId, result: string) => void;
+    /** Lands a failed wake in the ladder's native vocabulary (last_nudge_result), with the typed evidence its class is decided by. */
+    recordNudgeResult: (qitemId: QitemId, result: string, failure: NudgeFailureEvidence) => void;
     /** FRESH open-obligation ids for a seat at the send boundary (B1 recheck). */
     listOpenIds: (destinationSession: string) => string[];
     /** Existing delivery/recovery ownership; does not change the parked diagnosis. */
@@ -100,15 +101,18 @@ export const FAILED_PREFIX = "parked-owner wake delivery failed:";
 export const DELIVERED_PREFIX = "parked-owner wake delivered:";
 export const NUDGE_FAIL_PREFIX = "failed: parked-owner wake delivery";
 
-/** Only the transport's interactive-prompt refusal counts — a generic failed
- *  delivery is never mislabeled refused. Literal source:
- *  session-transport.ts:1045 `Refused: '<name>' is at an interactive prompt`. */
-function isRefusedInteractive(deliveryReason: unknown): boolean {
-  return (
-    typeof deliveryReason === "string" &&
-    deliveryReason.startsWith("Refused:") &&
-    deliveryReason.includes("interactive prompt")
-  );
+/** A wake the seat refused because it was holding input: the transport's typed reason, `target_needs_input`, for every variant
+ *  (an interactive prompt, a runner holding a paste, a staged text it could not confirm), never a word in the error text
+ *  (workspaces-tb12y, exec-cos ruling Q1). A history row recorded before the typed reason was kept has only the text, and keeps
+ *  the rule it had: the interactive-prompt refusal text (ruling condition 3). A generic failed delivery is never refused. */
+function isRefusedWake(transportReason: unknown, deliveryReason: string): boolean {
+  if (typeof transportReason === "string") return isHeldInputRefusal(transportReason);
+  return legacyIsInteractivePromptRefusalText(deliveryReason);
+}
+
+/** The typed evidence a failed wake is classed by; a legacy history row (no typed reason) carries its text instead. */
+function failureEvidenceOf(transportReason: unknown, deliveryReason: string): NudgeFailureEvidence {
+  return typeof transportReason === "string" ? { transportReason } : { legacyText: deliveryReason };
 }
 
 function idsHashOf(sortedIds: string[]): string {
@@ -275,11 +279,12 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
           : typeof rawReason === "number" || typeof rawReason === "boolean" || typeof rawReason === "bigint"
             ? String(rawReason)
             : JSON.stringify(rawReason);
-        if (isRefusedInteractive(reason)) {
+        const transportReason = n["transportReason"];
+        if (isRefusedWake(transportReason, reason)) {
           deps.rows.appendNote(primary, `${REFUSED_PREFIX} ${key}; ${reason}`);
         } else {
           deps.rows.appendNote(primary, `${FAILED_PREFIX} ${key}; ${reason}`);
-          deps.rows.recordNudgeResult(primary, `${NUDGE_FAIL_PREFIX} — ${reason}`);
+          deps.rows.recordNudgeResult(primary, `${NUDGE_FAIL_PREFIX} — ${reason}`, failureEvidenceOf(transportReason, reason));
         }
       }
 

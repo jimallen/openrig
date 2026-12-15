@@ -286,6 +286,7 @@ import { SlowOpWorkerSink } from "./adapters/slow-op-worker-sink.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
 import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
 import { isBlockerLive } from "./domain/queue-repository.js";
+import type { NudgeFailureEvidence } from "./domain/nudge-failure-class.js";
 import { createWorkflowFrontierPredicate } from "./domain/workflow/workflow-frontier-guard.js";
 import { SqliteWorkflowInstances } from "./adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "./adapters/sqlite-workflow-step-trails.js";
@@ -2212,7 +2213,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The notice goes through tmux once the transport exists (bound below).
   const nativeNotice: { send?: (to: string, text: string) => Promise<unknown> } = {};
   const nativeSettlementDeps = {
-    recordNudgeAttempt: (qitemId: QitemId, result: string) => queueRepoInstance.recordNudgeAttempt(qitemId, result),
+    recordNudgeAttempt: (qitemId: QitemId, result: string, failure?: NudgeFailureEvidence) => queueRepoInstance.recordNudgeAttempt(qitemId, result, failure),
     recordNativeTargetReplaced: (qitemId: QitemId) => queueRepoInstance.recordNativeTargetReplaced(qitemId),
     sendNotice: (to: string, text: string) => nativeNotice.send?.(to, text) ?? Promise.resolve(undefined),
     isAgentSeat: (sender: string) => !sender.endsWith("@system") && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
@@ -3334,8 +3335,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               });
               return { ok: true };
             },
-            recordNudgeResult: (qitemId: QitemId, result: string) =>
-              queueRepoInstance.recordNudgeAttempt(qitemId, result),
+            recordNudgeResult: (qitemId: QitemId, result: string, failure: NudgeFailureEvidence) =>
+              queueRepoInstance.recordNudgeAttempt(qitemId, result, failure),
             listOpenIds: (destinationSession: string) => {
               const listed = queueRepoInstance.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit: 500 });
               const destTargets = queueRepoInstance.destinationTargetsByIds(listed.map((r) => r.qitemId));

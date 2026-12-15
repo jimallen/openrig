@@ -1,4 +1,5 @@
 import { setOff } from "./active-occupant.js";
+import { storedClassForNudgeResult, wakeEndedEvidenceOf, type NudgeFailureClass, type NudgeFailureEvidence } from "./nudge-failure-class.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode, settleRetiredTarget, type MessageHandOff, markableIdPart, type MessageObligations, type SeatDirectory, isNonSeatSender, replacementReturnFields, admitSteeredWake } from "./seat-messaging/ports.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
@@ -124,35 +125,6 @@ export function presentedNudgeResult(wireResult: string | null, claimedAt: strin
   return wireResult;
 }
 
-/**
- * 0.5.1-54 DR-1 (classifier fold, PM ruling qitem-20260811163927-74493d76) — classify a create-path
- * nudge FAILURE so the surfaced count becomes ACTIONABLE (constraint iii). Two classes:
- *   - "permanent-topology": the destination is not resolvable on THIS daemon (the nudge can never
- *     succeed here — a local-registry lookup reporting "not found" for a seat that lives on another
- *     daemon). Retrying is a guaranteed-permanent failure repeated on a schedule → NOT retryable;
- *     these belong to the ADDRESSING family, not to retry machinery. (The live corpus: 9/10 strands.)
- *   - "transient": a live, resolvable seat that refused THIS attempt (busy at an interactive prompt) or
- *     the attempt timed out — the only class a future bounded re-attempt (DR-2, held n=1) would touch.
- *   - "unknown": a failure whose text matches NEITHER known pattern. NOT silently defaulted to transient
- *     (ship-block ruling qitem-20260811170941-5eadb968): defaulting would assert "a live seat refused
- *     this attempt" for a string that only means "did not match the permanent pattern" — two different
- *     claims. An unknown must read as unknown (the same rule the ACTIVITY hookless=unknown ruling names);
- *     a default that collapses unknown into a known class is the exact sin, mirrored.
- * Returns null when `lastNudgeResult` is not a recorded failure (`failed:%`).
- *
- * Each class is a POSITIVE match — there is no default class. DR-2 (retry) stays HELD at n=1; this is
- * READ-side labeling only, making the strand's nature legible (addressing-fix vs retry vs triage-the-unknown).
- */
-export function classifyNudgeFailure(lastNudgeResult: string | null | undefined): "permanent-topology" | "transient" | "unknown" | null {
-  if (typeof lastNudgeResult !== "string" || !lastNudgeResult.startsWith("failed:")) return null;
-  // permanent-topology: local-registry "not found" — the destination is not resolvable on THIS daemon.
-  if (/\bnot found\b/i.test(lastNudgeResult)) return "permanent-topology";
-  // transient: a live seat refused this attempt (busy at a prompt) or the attempt timed out.
-  if (/interactive prompt|\btimed?\s?out\b/i.test(lastNudgeResult)) return "transient";
-  // unknown: matched neither — do NOT collapse into transient. Honest label > convenient default.
-  return "unknown";
-}
-
 export const QUEUE_PRIORITIES = ["routine", "urgent", "critical"] as const;
 export type QueuePriority = (typeof QUEUE_PRIORITIES)[number];
 
@@ -232,6 +204,8 @@ export interface QueueItem {
   lastNudgeResult: string | null;
   /** #165: the wake send's result exactly as recorded, never rewritten by a claim. */
   lastNudgeWireResult: string | null;
+  /** workspaces-tb12y: the class decided when a recorded failure was written (nudge-failure-class.ts); null for any other result. */
+  lastNudgeFailureClass: NudgeFailureClass | null;
   lastHeartbeat: string | null;
   resolution: string | null;
   /** PL-007 Workspace Primitive — typed repo scope for the qitem. Validated
@@ -493,7 +467,7 @@ export function hasReturnQueue(sender: string): boolean {
 export type PumpedWake =
   | { readonly kind: "open"; readonly nudgeResult: string; readonly sinceMs: number }
   | { readonly kind: "received"; readonly nudgeResult: "verified" }
-  | { readonly kind: "ended"; readonly nudgeResult: string };
+  | { readonly kind: "ended"; readonly nudgeResult: string; readonly failure: NudgeFailureEvidence };
 
 export function newQitemId(): QitemId {
   const ts = new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);
@@ -1249,7 +1223,7 @@ export class QueueRepository {
     if (open) return { kind: "open", nudgeResult: PUMP_NUDGE_RESULT, sinceMs: open.at.at !== null ? Date.parse(open.at.at) : Number.NaN };
     const last = rows.filter((row) => row.state !== null && row.evidence !== "superseded").at(-1);
     if (last?.state === "received") return { kind: "received", nudgeResult: "verified" };
-    if (last?.state === "undeliverable") return { kind: "ended", nudgeResult: `failed:${last.reason ?? "the wake ended undelivered"}` };
+    if (last?.state === "undeliverable") return { kind: "ended", nudgeResult: `failed:${last.reason ?? "the wake ended undelivered"}`, failure: { wakeEnded: wakeEndedEvidenceOf(last.evidence) } };
     return null;
   }
 
@@ -1259,7 +1233,7 @@ export class QueueRepository {
     const items = this.items.pumpedWakeCandidateIds(PUMP_NUDGE_RESULT);
     for (const qitemId of items) {
       const wake = this.pumpedWake(qitemId);
-      if (wake && wake.kind !== "open") this.recordNudgeAttempt(qitemId, wake.nudgeResult);
+      if (wake && wake.kind !== "open") this.recordNudgeAttempt(qitemId, wake.nudgeResult, wake.kind === "ended" ? wake.failure : undefined);
     }
   }
 
@@ -1403,7 +1377,7 @@ export class QueueRepository {
             ?.slice(AUTO_UNPARK_BLOCKER_TAG_PREFIX.length)
         : undefined;
       const wakeEvent = this.transaction(() => {
-        this.recordNudgeAttempt(qitemId, outcome.nudgeResult);
+        this.recordNudgeAttempt(qitemId, outcome.nudgeResult, outcome.failure);
         if (settleHere) this.outbox!.finalizeClaimed(custody, intent.outboxId, finalState, outcome.label);
         if (!blockerRef) return null;
 
@@ -1599,7 +1573,7 @@ export class QueueRepository {
       undefined,
       expectedNodeId,
     );
-    this.recordNudgeAttempt(qitemId, outcome.nudgeResult);
+    this.recordNudgeAttempt(qitemId, outcome.nudgeResult, outcome.failure);
   }
 
   /**
@@ -1624,7 +1598,7 @@ export class QueueRepository {
     committedOutboxIds?: string[],
     expectedNodeId?: import("./node-id.js").NodeId,
     deliveryCustody?: DeliveryCustody,
-  ): Promise<{ classified: "verified" | "indeterminate" | "failed" | "retained" | "native-pending" | "retry"; nudgeResult: string; label: OutboxOutcomeLabel }> {
+  ): Promise<{ classified: "verified" | "indeterminate" | "failed" | "retained" | "native-pending" | "retry"; nudgeResult: string; label: OutboxOutcomeLabel; failure?: NudgeFailureEvidence }> {
     // DEFECT FIX qitem-20260827065907-b9ae334c (S1-class, 3 live specimens): a virtual
     // @external destination has NO pane — the queue row ITSELF is the gateway
     // subsystem's input (the Slack connector polls human-destined rows and its own
@@ -1739,7 +1713,7 @@ export class QueueRepository {
       if (res.reason === "submit_failed") return { classified: "indeterminate", nudgeResult: `indeterminate:${detail}`, label };
       // workspaces-msug: any failure after the paste (`sent: true`) is the same case.
       if (res.sent === true) return { classified: "indeterminate", nudgeResult: `indeterminate:${detail}`, label };
-      return { classified: "failed", nudgeResult: `failed:${detail}`, label: res.path === "hc" ? labelForTmuxSend(res) : { path: "tmux", evidence: "send_failed", detail: res.reason ?? null } };
+      return { classified: "failed", nudgeResult: `failed:${detail}`, failure: { transportReason: res.reason ?? null }, label: res.path === "hc" ? labelForTmuxSend(res) : { path: "tmux", evidence: "send_failed", detail: res.reason ?? null } };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       // A throw carries no delivery answer, and it can come after the paste landed (the ledger's settle after a send, the
@@ -4060,8 +4034,10 @@ export class QueueRepository {
    *  never-posted (the connector sweep cadence bounds normal posting latency). */
   static readonly NEVER_POSTED_WINDOW_MS = 120_000;
 
-  recordNudgeAttempt(qitemId: QitemId, result: string): void {
-    this.items.recordNudgeAttempt(qitemId, instantOf(new Date()), result);
+  /** Records a wake's result. A recorded failure (`failed:`) stores its class with it, decided here once from the writer's typed
+   *  evidence (nudge-failure-class.ts); a writer with none (an exception, a restarted core) stores `unknown` (workspaces-tb12y). */
+  recordNudgeAttempt(qitemId: QitemId, result: string, failure?: NudgeFailureEvidence): void {
+    this.items.recordNudgeAttempt(qitemId, instantOf(new Date()), result, storedClassForNudgeResult(result, failure));
   }
 
   /**
@@ -4377,6 +4353,7 @@ export class QueueRepository {
       lastNudgeAttempt: (row.lastNudgeAttempt?.text ?? null),
       lastNudgeResult: presentedNudgeResult(row.lastNudgeResult, (row.claimedAt?.text ?? null)),
       lastNudgeWireResult: row.lastNudgeResult,
+      lastNudgeFailureClass: row.lastNudgeFailureClass,
       lastHeartbeat: (row.lastHeartbeat?.text ?? null),
       resolution: row.resolution,
       // PL-007: target_repo present only when migration 038 has applied;

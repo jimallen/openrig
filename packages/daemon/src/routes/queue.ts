@@ -10,7 +10,7 @@ import type {
   QueuePriority,
   QueueState,
 } from "../domain/queue-repository.js";
-import { QueueRepositoryError, isHumanAttention, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
+import { QueueRepositoryError, isHumanAttention, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix } from "../domain/queue-repository.js";
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
 import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue/queue-target-repo.js";
 import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER, transportSenderSession, requireActingIdentity } from "./require-sender-identity.js";
@@ -1148,9 +1148,10 @@ export function queueRoutes(): Hono {
     // count is actionable — permanent-topology (destination unresolvable on this daemon) routes to the
     // addressing family, not retry; transient is the only class a future DR-2 (held n=1) would touch.
     // OPR.0.5.6.14 — the LEDGER class wins when the repo derived one
-    // (transport-failed / never-posted); the nudge-literal regex classifies
-    // only the legacy pane-bound strands.
-    const classified = items.map((it) => ({ ...it, deliveryFailureClass: it.deliveryFailureClass ?? classifyNudgeFailure(it.lastNudgeResult) }));
+    // (transport-failed / never-posted); a pane-bound strand shows the class
+    // stored when its failure was written (workspaces-tb12y), never one read
+    // out of the result text here.
+    const classified = items.map((it) => ({ ...it, deliveryFailureClass: it.deliveryFailureClass ?? it.lastNudgeFailureClass }));
     return c.json(classified);
   });
 

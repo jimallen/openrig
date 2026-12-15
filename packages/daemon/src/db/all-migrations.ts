@@ -169,6 +169,7 @@ import { nodeChromeSchema } from "./migrations/151_node_chrome.js";
 import { replacementReturnsSchema } from "./migrations/152_replacement_returns.js";
 import { bootstrapRunSettlementSchema } from "./migrations/153_bootstrap_run_settlement.js";
 import { edgGraphsAndCertificatesSchema } from "./migrations/154_edg_graphs_and_certificates.js";
+import { queueNudgeFailureClassSchema } from "./migrations/155_queue_nudge_failure_class.js";
 
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
@@ -322,4 +323,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   replacementReturnsSchema,
   bootstrapRunSettlementSchema,
   edgGraphsAndCertificatesSchema,
+  queueNudgeFailureClassSchema,
 ];

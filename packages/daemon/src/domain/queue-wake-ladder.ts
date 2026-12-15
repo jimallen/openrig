@@ -690,7 +690,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         // The row is the record: a wake the pump has is reported, never sent again.
         const pumped = deps.queueRepo.pumpedWake(qitemId);
         if (pumped) {
-          deps.queueRepo.recordNudgeAttempt(qitemId, pumped.nudgeResult);
+          deps.queueRepo.recordNudgeAttempt(qitemId, pumped.nudgeResult, pumped.kind === "ended" ? pumped.failure : undefined);
           return pumped.nudgeResult;
         }
         await deps.queueRepo.maybeNudge(qitemId, target, true, undefined, undefined, expectedNodeId);

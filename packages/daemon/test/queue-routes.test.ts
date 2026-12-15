@@ -16,6 +16,7 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
+import { queueNudgeFailureClassSchema } from "../src/db/migrations/155_queue_nudge_failure_class.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository, sqliteQueuePorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
@@ -67,6 +68,7 @@ describe("queue routes", () => {
       outboxEntriesSchema, outboxTargetNodeSchema,
       queueTargetRepoSchema, // OPR.0.3.2.20: required for attention=1&targetRepo=X composition tests
       i3IdentityProvenanceSchema, // P21 §4 era-stamp column on the queue-spine stores (last: needs all 4 tables)
+      queueNudgeFailureClassSchema, // workspaces-tb12y: the class stored with a recorded failure, read by GET /undelivered
     ]);
     createWakeContractTable(db);
     bus = new EventBus(new SqliteRigEventLog(db));
@@ -392,7 +394,8 @@ describe("queue routes", () => {
   // 0.5.1-54 DR-1 — the create-path failed-nudge surface (the NAMED, human/agent-visible read path).
   it("DR-1: GET /undelivered surfaces the failed-nudge pending strand, V1-only", async () => {
     const failed = await queueRepo.create({ sourceSession: "a@rig", destinationSession: "b@rig", body: "x" });
-    queueRepo.recordNudgeAttempt(failed.qitemId, "failed:Session 'b@rig' not found");
+    // workspaces-tb12y: the class is stored with the failure from the transport's typed reason (session_missing), not read from its text.
+    queueRepo.recordNudgeAttempt(failed.qitemId, "failed:Session 'b@rig' not found", { transportReason: "session_missing" });
     const delivered = await queueRepo.create({ sourceSession: "a@rig", destinationSession: "b@rig", body: "y" });
     queueRepo.recordNudgeAttempt(delivered.qitemId, "verified");
     const res = await app.request("/api/queue/undelivered");

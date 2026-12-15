@@ -172,7 +172,7 @@ describe("a wake on a seat the pump serves", () => {
     const candidates = vi.spyOn(repo["items"], "pumpedWakeCandidateIds").mockReturnValue([mintQitemId("q2")]);
     vi.spyOn(repo, "pumpedWake").mockReturnValue({ kind: "received", nudgeResult: "verified" });
     const record = vi.spyOn(repo, "recordNudgeAttempt").mockImplementation(() => undefined);
-    repo.settlePumpedWakes(); expect(candidates).toHaveBeenCalledWith("retained:pump"); expect(record).toHaveBeenCalledWith("q2", "verified");
+    repo.settlePumpedWakes(); expect(candidates).toHaveBeenCalledWith("retained:pump"); expect(record).toHaveBeenCalledWith("q2", "verified", undefined);
     candidates.mockImplementation(() => { throw new Error("candidate read failed"); });
     expect(() => repo.settlePumpedWakes()).toThrow("candidate read failed");
   });
@@ -337,6 +337,28 @@ describe("a wake on a seat the pump serves", () => {
       expect(() => bare.reconcileAbandonedWakeIntents()).not.toThrow();
       const tick = await runWakeLadderTick({ db, queueRepo: bare, now: new Date(nowMs), retryIntervalSeconds: INTERVAL_S, retryCap: CAP, swapGraceSeconds: 0, unconfirmedWindowMinutes: 30, resolveOrchestrator: () => LEAD, log: () => undefined });
       expect(tick).toMatchObject({ outcome: "clean", actions: [] });
+    });
+
+    // workspaces-tb12y (exec-cos ruling Q2): a pump-ended wake is classed by the pump's typed evidence, never its closed-reason text;
+    // every typed ending means the addressed seat does not resolve, and an ending with no typed evidence (an older row) is unknown.
+    it.each([
+      ["seat_gone", "permanent-topology"],
+      ["target_replaced", "permanent-topology"],
+      ["far_unbound", "permanent-topology"],
+    ] as const)("workspaces-tb12y: a wake the pump ended %s stores the class %s with its failed: result", async (evidence, cls) => {
+      const { qitemId, wakeId } = await baton();
+      expect(store.recordUndeliverable(messageId(wakeId), "the wake timed out", null, instantOf(new Date(nowMs)), evidence)).toBe(true);
+      await ladder();
+      expect(item(qitemId).last_nudge_result).toBe("failed:the wake timed out");
+      expect(repo.getById(mintQitemId(qitemId))?.lastNudgeFailureClass).toBe(cls);
+    });
+
+    it("workspaces-tb12y: a pump-ended wake with no typed evidence is unknown, whatever its closed reason says", async () => {
+      const { qitemId, wakeId } = await baton();
+      db.prepare("UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = 'session not found', ack_evidence = NULL WHERE outbox_id = ?").run(wakeId);
+      await ladder();
+      expect(item(qitemId).last_nudge_result).toBe("failed:session not found");
+      expect(repo.getById(mintQitemId(qitemId))?.lastNudgeFailureClass).toBe("unknown");
     });
 
     it("U20-M6: the pump's rows are read in the order they were written (rowid), not by outbox id: the newest row decides", async () => {

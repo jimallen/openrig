@@ -16,7 +16,8 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepositoryError, classifyNudgeFailure } from "../src/domain/queue-repository.js";
+import { QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { storedClassForNudgeResult } from "../src/domain/nudge-failure-class.js";
 import { assertSqliteQueuePortsShare, sqliteQueuePorts, composeQueueRepository, composeQueueRepositoryFromPorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
@@ -266,7 +267,7 @@ describe("QueueRepository", () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     try {
       repo.recordNudgeAttempt(item.qitemId, "");
-      expect(writer).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", "");
+      expect(writer).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", "", null);
       expect(repo.getById(item.qitemId)).toMatchObject({ lastNudgeAttempt: "2026-01-01T00:00:00.000Z", lastNudgeWireResult: "" });
       writer.mockImplementation((...args) => { original(...args); throw new Error("nudge writer failed"); });
       expect(() => db.transaction(() => repo.recordNudgeAttempt(item.qitemId, "changed"))()).toThrow("nudge writer failed");
@@ -478,18 +479,18 @@ describe("QueueRepository", () => {
   // 0.5.1-54 DR-1 classifier fold (PM ruling) — label a strand transient vs permanent-topology so the
   // count is actionable. permanent-topology = the destination is not resolvable on THIS daemon ("not
   // found"), route to the addressing family, NOT retry. transient = a live seat refused this attempt.
-  it("DR-1 classifyNudgeFailure: three POSITIVE classes + null; an unrecognized failure is UNKNOWN, never a silent transient", () => {
-    expect(classifyNudgeFailure("failed:Session 'operator-agent@kernel' not found. Check available sessions"), "not-found = unresolvable on this daemon").toBe("permanent-topology");
-    expect(classifyNudgeFailure("failed:Refused: 'orch-advisor@v-openrig-build' is at an interactive prompt"), "a live seat refusing this attempt is transient").toBe("transient");
-    expect(classifyNudgeFailure("failed:timeout after 5000ms"), "a timeout to a resolvable seat is transient").toBe("transient");
-    // The ship-block assertion (PM ruling): an unrecognized failure text is NEITHER known class. It must
-    // NOT collapse into transient (that would assert a claim the text does not support). If someone later
-    // re-defaults the unmatched case to a known class, THIS fires.
-    expect(classifyNudgeFailure("failed:ECONNRESET writing to socket"), "an unrecognized failure is unknown, not a silent transient").toBe("unknown");
-    expect(classifyNudgeFailure("failed:"), "a bare failure with no detail is unknown, not transient").toBe("unknown");
-    expect(classifyNudgeFailure("verified"), "a delivered result is not a failure").toBeNull();
-    expect(classifyNudgeFailure(null), "no nudge record is not a failure").toBeNull();
+  it("DR-1 (workspaces-tb12y): three POSITIVE classes + null, decided from typed evidence; an unrecognized failure is UNKNOWN, never a silent transient", () => {
+    expect(storedClassForNudgeResult("failed:Session 'operator-agent@kernel' not found.", { transportReason: "session_missing" }), "an unresolvable destination is permanent-topology").toBe("permanent-topology");
+    expect(storedClassForNudgeResult("failed:Refused: 'orch-advisor@v-openrig-build' is at an interactive prompt", { transportReason: "target_needs_input" }), "a live seat refusing this attempt is transient").toBe("transient");
+    expect(storedClassForNudgeResult("failed:Target was still busy", { transportReason: "wait_for_idle_timeout" }), "a wait that ended busy is transient").toBe("transient");
+    // The ship-block assertion (PM ruling): an unrecognized failure is NEITHER known class. It must NOT collapse into transient.
+    // If someone later re-defaults the unmatched case to a known class, THIS fires.
+    expect(storedClassForNudgeResult("failed:ECONNRESET writing to socket", { transportReason: "send_failed" }), "an unrecognized reason is unknown, not a silent transient").toBe("unknown");
+    expect(storedClassForNudgeResult("failed:", undefined), "a failure with no evidence is unknown, not transient").toBe("unknown");
+    expect(storedClassForNudgeResult("failed:timed out, not found", {}), "words in the text decide nothing").toBe("unknown");
+    expect(storedClassForNudgeResult("verified", { transportReason: "session_missing" }), "a delivered result is not a failure").toBeNull();
   });
+
 
   it("create rejects unknown rig when validateRig denies", async () => {
     const strictRepo = composeQueueRepository(db, bus, {

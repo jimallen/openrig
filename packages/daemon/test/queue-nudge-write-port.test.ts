@@ -27,24 +27,38 @@ describe("Queue nudge attempt writer", () => {
   });
 
   it.each(["delivered", ""])("stores exact attempt and result %j only on the chosen row", result => {
-    const { db, items } = fixture(); items.recordNudgeAttempt(qitemId("a"), time, result);
+    const { db, items } = fixture(); items.recordNudgeAttempt(qitemId("a"), time, result, null);
     expect(db.prepare("SELECT * FROM queue_items ORDER BY qitem_id").all()).toEqual([
       { qitem_id: "a", last_nudge_attempt: time, last_nudge_result: result, body: "keep-a" },
       { qitem_id: "b", last_nudge_attempt: "keep-time", last_nudge_result: "keep-result", body: "keep-b" },
     ]);
-    items.recordNudgeAttempt(qitemId("missing"), time, result);
+    items.recordNudgeAttempt(qitemId("missing"), time, result, null);
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 2 });
   });
   it("participates in the caller's transaction and propagates store errors", () => {
-    const { db, items } = fixture(); const write = () => items.recordNudgeAttempt(qitemId("a"), time, "sent");
+    const { db, items } = fixture(); const write = () => items.recordNudgeAttempt(qitemId("a"), time, "sent", null);
     expect(() => db.transaction(() => { write(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT last_nudge_attempt, last_nudge_result FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ last_nudge_attempt: "old-time", last_nudge_result: "old-result" });
     db.exec("DROP TABLE queue_items"); expect(write).toThrow();
     db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(write).toThrow();
   });
+  it("workspaces-tb12y: writes the class with its result where the column exists, so a later result replaces both", () => {
+    const db = createDb(); opened.push(db);
+    db.exec(`CREATE TABLE queue_items (qitem_id TEXT, last_nudge_attempt TEXT, last_nudge_result TEXT, last_nudge_failure_class TEXT);
+      INSERT INTO queue_items VALUES ('a', NULL, NULL, NULL), ('b', 'keep-time', 'failed:keep', 'transient')`);
+    const items = new SqliteQueueItems(db);
+    items.recordNudgeAttempt(qitemId("a"), time, "failed:gone", "permanent-topology");
+    expect(db.prepare("SELECT * FROM queue_items ORDER BY qitem_id").all()).toEqual([
+      { qitem_id: "a", last_nudge_attempt: time, last_nudge_result: "failed:gone", last_nudge_failure_class: "permanent-topology" },
+      { qitem_id: "b", last_nudge_attempt: "keep-time", last_nudge_result: "failed:keep", last_nudge_failure_class: "transient" },
+    ]);
+    items.recordNudgeAttempt(qitemId("a"), time, "verified", null);
+    expect(db.prepare("SELECT last_nudge_result, last_nudge_failure_class FROM queue_items WHERE qitem_id = 'a'").get())
+      .toEqual({ last_nudge_result: "verified", last_nudge_failure_class: null });
+  });
   it("propagates a closed connection error", () => {
     const { db, items } = fixture();
     db.close();
-    expect(() => items.recordNudgeAttempt(qitemId("a"), time, "sent")).toThrow("The database connection is not open");
+    expect(() => items.recordNudgeAttempt(qitemId("a"), time, "sent", null)).toThrow("The database connection is not open");
   });
 });

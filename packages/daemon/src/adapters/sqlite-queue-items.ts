@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { QueueItemDuplicateIdError, type FullQueueListRecord, type QueueListQuery, type QueueListRecord, type DeliveredHumanUpdateReceipt, type HandoffSuccessorWrite, type QueueItemCreation, type HumanExchangeFeature, type QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import type { NodeId } from "../domain/node-id.js";
+import { storedNudgeFailureClass, type NudgeFailureClass } from "../domain/nudge-failure-class.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { classifyDestinationNode, isPriorNodeDestination } from "../domain/queue/queue-destination-node.js";
 import type { SeatDirectory } from "../domain/seat-messaging/pump-ports.js";
@@ -40,6 +41,7 @@ interface QueueItemRow {
   claimed_at: string | null;
   last_nudge_attempt: string | null;
   last_nudge_result: string | null;
+  last_nudge_failure_class?: string | null;
   last_heartbeat: string | null;
   resolution: string | null;
   target_repo: string | null;
@@ -93,6 +95,7 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
     expiresAt: time(row.expires_at), summary: row.summary ?? null, humanIntent: row.human_intent ?? null,
     closureReason: row.closure_reason, closureTarget: row.closure_target, closureRequiredAt: time(row.closure_required_at),
     claimedAt: time(row.claimed_at), lastNudgeAttempt: time(row.last_nudge_attempt), lastNudgeResult: row.last_nudge_result,
+    lastNudgeFailureClass: storedNudgeFailureClass(row.last_nudge_failure_class),
     lastHeartbeat: time(row.last_heartbeat), resolution: row.resolution, targetRepo: row.target_repo ?? null,
   };
   if (projection === "compact") return { ...facts, projection };
@@ -217,7 +220,8 @@ export class SqliteQueueItems implements QueueItems {
     return projection === "full" ? "*" : compactQueueColumns
       + (this.columns.has("target_repo") ? ", target_repo" : "")
       + (this.columns.has("summary") ? ", summary" : "")
-      + (this.columns.has("human_intent") ? ", human_intent" : "");
+      + (this.columns.has("human_intent") ? ", human_intent" : "")
+      + (this.columns.has("last_nudge_failure_class") ? ", last_nudge_failure_class" : "");
   }
 
   overdueCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[] {
@@ -413,7 +417,12 @@ export class SqliteQueueItems implements QueueItems {
         change.reopen ? 1 : 0, change.closureTarget, change.closureTarget, change.handedOffTo, change.blockedOn, id);
   }
 
-  recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string): void {
+  recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string, failureClass: NudgeFailureClass | null): void {
+    // The class is written with the result it describes, so a later non-failure result clears it (workspaces-tb12y).
+    if (this.columns.has("last_nudge_failure_class")) {
+      this.db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = ?, last_nudge_failure_class = ? WHERE qitem_id = ?").run(attemptedAt, result, failureClass, id);
+      return;
+    }
     this.db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = ? WHERE qitem_id = ?").run(attemptedAt, result, id);
   }
 

@@ -28,6 +28,7 @@ import {
 } from "../src/domain/policies/parked-owner-consumer.js";
 import type { WatchdogHistoryEntry } from "../src/domain/watchdog-history-log.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
+import type { NudgeFailureEvidence } from "../src/domain/nudge-failure-class.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { isBlockerLive } from "../src/domain/queue-repository.js";
@@ -89,7 +90,7 @@ function parkedSeat(overrides: Partial<ParkedSeatDiagnosisView> = {}): ParkedSea
 class RowStore {
   transitions: Map<string, RowTransitionView[]> = new Map();
   appended: { qitemId: string; note: string }[] = [];
-  nudges: { qitemId: string; result: string }[] = [];
+  nudges: { qitemId: string; result: string; failure?: NudgeFailureEvidence }[] = [];
   openIds: (dest: string) => string[] = () => ROW_IDS;
   terminal: Set<string> = new Set();
   private clock = Date.parse("2026-10-11T00:00:00.000Z");
@@ -120,7 +121,7 @@ class RowStore {
         this.appended.push({ qitemId: q, note });
         return { ok: true };
       },
-      recordNudgeResult: (q, result) => void this.nudges.push({ qitemId: q, result }),
+      recordNudgeResult: (q, result, failure) => void this.nudges.push({ qitemId: q, result, failure }),
       listOpenIds: (dest) => this.openIds(dest),
     };
   }
@@ -148,6 +149,7 @@ function sentHistory(input: {
   primaryRow: string;
   deliveryStatus?: string;
   deliveryReason?: string;
+  transportReason?: string;
 }): WatchdogHistoryEntry {
   return {
     historyId: `h-${input.episodeKey}`,
@@ -163,6 +165,7 @@ function sentHistory(input: {
       episodeKey: input.episodeKey,
       primaryRow: input.primaryRow,
       ...(input.deliveryReason ? { deliveryReason: input.deliveryReason } : {}),
+      ...(input.transportReason ? { transportReason: input.transportReason } : {}),
     },
   };
 }
@@ -564,6 +567,44 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
     expect(JSON.stringify(afterGeneric.notes)).not.toMatch(/destination[-_]refused/);
     expect(store2.appended.some((a) => a.note.startsWith(FAILED_PREFIX))).toBe(true);
     expect(store2.nudges.some((n) => n.result.startsWith(NUDGE_FAIL_PREFIX))).toBe(true);
+  });
+
+  // workspaces-tb12y (F507, exec-cos ruling Q1): "refused" is the transport's typed reason, target_needs_input, for every
+  // variant; a history row without a typed reason keeps the old text rule (condition 3, pinned by the test above).
+  describe("workspaces-tb12y: refused by the typed transport reason", () => {
+    async function settle(entry: { deliveryReason: string; transportReason?: string }): Promise<RowStore> {
+      const store = new RowStore();
+      const sent = await makeParkedOwnerConsumerPolicy(makeDeps([parkedSeat()], store)).evaluate(makeJob());
+      const history = [sentHistory({ episodeKey: String(sent.notes?.["episodeKey"]), primaryRow: String(sent.notes?.["primaryRow"]), deliveryStatus: "failed", ...entry })];
+      await makeParkedOwnerConsumerPolicy(makeDeps([parkedSeat()], store, history)).evaluate(makeJob());
+      return store;
+    }
+    const refusedOnly = (store: RowStore) => ({
+      refused: store.appended.filter((a) => a.note.startsWith(REFUSED_PREFIX)).length,
+      failed: store.appended.filter((a) => a.note.startsWith(FAILED_PREFIX)).length,
+      nudges: store.nudges.length,
+    });
+
+    it.each([
+      ["a runner holding input", `Refused: '${SEAT}' has a runner holding its input (target_needs_input). No text was sent.`],
+      ["the wait loop's attention refusal", `Target requires attention (${SEAT}). No text was sent.`],
+      ["an unconfirmed staged text", "The staged text could not be read after its latest typed delivery failed Enter."],
+      ["the interactive prompt", `Refused: '${SEAT}' is at an interactive prompt (target_needs_input). No text was sent.`],
+    ])("target_needs_input from %s is refused: a note, no failed nudge result", async (_name, deliveryReason) => {
+      expect(refusedOnly(await settle({ deliveryReason, transportReason: "target_needs_input" }))).toEqual({ refused: 1, failed: 0, nudges: 0 });
+    });
+
+    it("a typed reason that is not target_needs_input is failed, whatever its text says", async () => {
+      const store = await settle({ deliveryReason: `Refused: '${SEAT}' is at an interactive prompt`, transportReason: "send_failed" });
+      expect(refusedOnly(store)).toEqual({ refused: 0, failed: 1, nudges: 1 });
+    });
+
+    it("the failed nudge result carries the typed reason its class is decided by; a legacy row carries its text", async () => {
+      expect((await settle({ deliveryReason: "Session 'x' not found", transportReason: "session_missing" })).nudges[0]?.failure)
+        .toEqual({ transportReason: "session_missing" });
+      expect((await settle({ deliveryReason: "transport timeout after 5000ms" })).nudges[0]?.failure)
+        .toEqual({ legacyText: "transport timeout after 5000ms" });
+    });
   });
 
   it("anchor + structural pins: stable per-rig tuple; arbitrated-only; no second scheduler", () => {
