@@ -39,11 +39,6 @@ restoreCheckRoutes.get("/", async (c) => {
 
   // OF-32 follow-up: `fresh=a,b` predicts `rig up --existing --fresh a b`; `startupFrom` is its `--startup-from`.
   const freshLogicalIds = (c.req.query("fresh") ?? "").split(",").map((id) => id.trim()).filter((id) => id.length > 0).map((id) => mintLogicalId(id));
-  // A restore targets one rig (`rig up <rig> --fresh <seats>`); a seat name is looked up in the rigs being checked, so
-  // without a rig filter another rig's seat of the same name would be predicted (and turn red) too.
-  if (freshLogicalIds.length > 0 && !rigFilter) {
-    return c.json({ error: "fresh needs rig=<name>: a restore targets one rig, and the same seat name in another rig would be predicted too.", code: "fresh_requires_rig" }, 400);
-  }
   const startupFromQuery = c.req.query("startupFrom");
   const startupFrom: StartupFrom | undefined = startupFromQuery === undefined ? undefined : parseStartupFrom(startupFromQuery) ?? undefined;
   if (startupFromQuery !== undefined && startupFrom === undefined) {
@@ -60,11 +55,15 @@ restoreCheckRoutes.get("/", async (c) => {
       continuityStates: c.get("continuityStates"),
       queueItems: deps.queueRepo?.itemReads,
     });
-    const result = await service.checkWithLiveness({
+    const outcome = await service.runCheckWithLiveness({
       rig: rigFilter, noQueue, noHooks, compact, includeReady,
       ...(freshLogicalIds.length > 0 ? { freshLogicalIds } : {}),
       ...(startupFrom ? { startupFrom } : {}),
     });
+    if (!outcome.ok) {
+      return c.json({ error: outcome.refusal.error, code: outcome.refusal.code }, 400);
+    }
+    const result = outcome.result;
 
     if (compact) {
       const compactResult = {

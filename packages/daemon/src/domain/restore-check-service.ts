@@ -193,6 +193,38 @@ export interface RestoreCheckOpts {
   startupFrom?: import("./seat-startup-source.js").StartupFrom;
 }
 
+export type RestoreCheckRefusalCode = "fresh_requires_rig";
+
+export interface RestoreCheckRefusal {
+  readonly code: RestoreCheckRefusalCode;
+  readonly error: string;
+}
+
+export class RestoreCheckRefusedError extends Error {
+  readonly code: RestoreCheckRefusalCode;
+  constructor(refusal: RestoreCheckRefusal) {
+    super(refusal.error);
+    this.name = "RestoreCheckRefusedError";
+    this.code = refusal.code;
+  }
+}
+
+export type RestoreCheckOutcome =
+  | { readonly ok: true; readonly result: RestoreCheckResult }
+  | { readonly ok: false; readonly refusal: RestoreCheckRefusal };
+
+/** A restore targets one rig (`rig up <rig> --fresh <seats>`); checking `freshLogicalIds` without a rig filter
+ *  would predict another rig's seat of the same name (workspaces-pocg.44 / F619). */
+export function refuseInvalidRestoreCheckOpts(opts: RestoreCheckOpts): RestoreCheckRefusal | null {
+  if ((opts.freshLogicalIds?.length ?? 0) > 0 && !opts.rig?.trim() && !opts.rigId) {
+    return {
+      code: "fresh_requires_rig",
+      error: "fresh needs rig=<name>: a restore targets one rig, and the same seat name in another rig would be predicted too.",
+    };
+  }
+  return null;
+}
+
 /** What restore decides, asked of the same functions restore calls (fresh-seat-restore-decision.ts,
  *  own-startup-replay.ts). Optional so the service stays framework-free; production wires it
  *  (routes/restore-check.ts). Without it the check judges a seat's saved context from `getStartupContext` alone. */
@@ -391,12 +423,21 @@ export class RestoreCheckService {
     return allRigs;
   }
 
+  /** Typed outcome entry point: returns a domain refusal rather than throwing when options violate restore-check invariants. */
+  async runCheckWithLiveness(opts: RestoreCheckOpts): Promise<RestoreCheckOutcome> {
+    const refusal = refuseInvalidRestoreCheckOpts(opts);
+    if (refusal) return { ok: false, refusal };
+    return { ok: true, result: await this.checkWithLiveness(opts) };
+  }
+
   /**
    * check() plus a tmux liveness probe per seat, so recovery advice reflects
    * what tmux says and not only what the DB says. Without a probe dep this is
    * check().
    */
   async checkWithLiveness(opts: RestoreCheckOpts): Promise<RestoreCheckResult> {
+    const refusal = refuseInvalidRestoreCheckOpts(opts);
+    if (refusal) throw new RestoreCheckRefusedError(refusal);
     const probe = this.deps.probeSeatLiveness;
     const liveness: Map<string, SeatLiveness> = new Map();
     if (probe) {
@@ -462,6 +503,8 @@ export class RestoreCheckService {
    * omitted, every seat is judged on DB state alone (the pre-OF-29 behaviour).
    */
   check(opts: RestoreCheckOpts, liveness: Map<string, SeatLiveness> = new Map(), listedRefusals: ListedRefusals = new Map(), running: RunningClassifications = new Map()): RestoreCheckResult {
+    const refusal = refuseInvalidRestoreCheckOpts(opts);
+    if (refusal) throw new RestoreCheckRefusedError(refusal);
     const checks: CheckEntry[] = [];
     // rev1-r2 no-false-ready: ready-seat caveat signals that default compact
     // COMPUTES but does NOT emit (AC-4 token-safe) still count toward the

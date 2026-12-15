@@ -216,6 +216,48 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     expect(pre.evidence).toContain("could not predict which listed seats restore would refuse: spec reader exploded (injected)");
   });
 
+  it("workspaces-pocg.44 (F619): RestoreCheckService refuses freshLogicalIds without a rig filter before predicting across rigs", async () => {
+    h = createRestoreHarness();
+    const seat = await h.launchRig();
+    await h.down(seat.rigId);
+    let readCount = 0;
+    const spyingSpecReader = {
+      readSeatStartupFromSpec: () => {
+        readCount += 1;
+        return Promise.reject(new Error("should not be called when rig filter is absent"));
+      },
+      projectSeatSkills: () => { throw new Error("unexpected projectSeatSkills"); },
+    };
+    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: spyingSpecReader, sessionRecords: new SqliteSessionRecords(h.db) });
+
+    await expect(
+      service.checkWithLiveness({ noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId(SEAT)] }),
+    ).rejects.toMatchObject({ code: "fresh_requires_rig" });
+    expect(() => service.check({ noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId(SEAT)] })).toThrow(/fresh needs rig/);
+
+    for (const missingRig of [undefined, "", "   "]) {
+      const outcome = await service.runCheckWithLiveness({
+        rig: missingRig,
+        noQueue: true,
+        noHooks: true,
+        freshLogicalIds: [mintLogicalId(SEAT)],
+      });
+      expect(outcome).toEqual({
+        ok: false,
+        refusal: {
+          code: "fresh_requires_rig",
+          error: expect.stringContaining("fresh needs rig=<name>") as string,
+        },
+      });
+    }
+    expect(readCount).toBe(0);
+
+    // Positive controls: either rig name or exact rigId allows listed-seat prediction.
+    const byId = await service.runCheckWithLiveness({ rigId: mintRigId(seat.rigId), noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId(SEAT)] });
+    expect(byId.ok).toBe(true);
+    expect(readCount).toBeGreaterThan(0);
+  });
+
   // --- the plan: `rig up --existing --fresh <seat> --plan` -----------------------------------------------------------
   it("buildRestorePlanPreview shows a refusal only on a seat that is listed", async () => {
     h = createRestoreHarness();
