@@ -166,13 +166,17 @@ export class SqliteQueueWakes implements QueueWakes {
     }[];
     const grouped: Map<string, { qitemId: QitemId; kind: "watchdog" | "timer"; armedTransitionId: number; firedDeliveryStatuses: (string | null)[] }> = new Map();
     for (const r of rows) {
-      const key = `${r.qitem_id}\0${r.wake_kind}\0${String(r.armed_transition_id)}`;
+      const armedTransitionId = safeSqliteInteger(r.armed_transition_id, "queue_transition_wakes.transition_id");
+      const key = `${r.qitem_id}\0${r.wake_kind}\0${String(armedTransitionId)}`;
       let entry = grouped.get(key);
       if (!entry) {
-        entry = { qitemId: r.qitem_id, kind: r.wake_kind, armedTransitionId: r.armed_transition_id, firedDeliveryStatuses: [] };
+        entry = { qitemId: r.qitem_id, kind: r.wake_kind, armedTransitionId, firedDeliveryStatuses: [] };
         grouped.set(key, entry);
       }
-      if (r.fired_transition_id !== null) entry.firedDeliveryStatuses.push(r.fired_delivery_status);
+      if (r.fired_transition_id !== null) {
+        safeSqliteInteger(r.fired_transition_id, "queue_transition_wakes.transition_id");
+        entry.firedDeliveryStatuses.push(r.fired_delivery_status);
+      }
     }
     const bindings: ArmedWakeBindingFacts[] = [...grouped.values()];
     return selectBlockedQitemsForWatchdog(bindings, this.isRepeatingTimer(jobId));
@@ -216,13 +220,17 @@ export class SqliteQueueWakes implements QueueWakes {
     }[];
     const grouped: Map<string, { qitemId: QitemId; state: string; armedTransitionId: number; firedDeliveryStatuses: (string | null)[] }> = new Map();
     for (const r of rows) {
-      const key = `${r.qitem_id}\0${String(r.armed_transition_id)}`;
+      const armedTransitionId = safeSqliteInteger(r.armed_transition_id, "queue_transition_wakes.transition_id");
+      const key = `${r.qitem_id}\0${String(armedTransitionId)}`;
       let entry = grouped.get(key);
       if (!entry) {
-        entry = { qitemId: r.qitem_id, state: r.state, armedTransitionId: r.armed_transition_id, firedDeliveryStatuses: [] };
+        entry = { qitemId: r.qitem_id, state: r.state, armedTransitionId, firedDeliveryStatuses: [] };
         grouped.set(key, entry);
       }
-      if (r.fired_transition_id !== null) entry.firedDeliveryStatuses.push(r.fired_delivery_status);
+      if (r.fired_transition_id !== null) {
+        safeSqliteInteger(r.fired_transition_id, "queue_transition_wakes.transition_id");
+        entry.firedDeliveryStatuses.push(r.fired_delivery_status);
+      }
     }
     const bindings: AttachedWatchdogBindingFacts[] = [...grouped.values()];
     return selectLiveAttachedWatchdogs(bindings, this.isRepeatingTimer(jobId));
