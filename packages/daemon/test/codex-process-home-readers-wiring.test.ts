@@ -111,7 +111,7 @@ beforeAll(async () => {
   const rollout = path.join(codexHome, "rollout-k68.jsonl");
   // A turn_context carries the model; a token_count is what the context store needs before it names a thread's rollout.
   const tokenCount = { timestamp: new Date().toISOString(), type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 }, last_token_usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 }, model_context_window: 1000 } } };
-  fs.writeFileSync(rollout, `${JSON.stringify({ type: "turn_context", payload: { model: MODEL } })}\n${JSON.stringify(tokenCount)}\n`);
+  fs.writeFileSync(rollout, `${JSON.stringify({ type: "session_meta", payload: { id: THREAD } })}\n${JSON.stringify({ type: "turn_context", payload: { model: MODEL } })}\n${JSON.stringify(tokenCount)}\n`);
   const logs = new Database(path.join(codexHome, "logs_1.sqlite"));
   logs.exec("CREATE TABLE logs (id INTEGER PRIMARY KEY, ts INTEGER, ts_nanos INTEGER, process_uuid TEXT, thread_id TEXT)");
   logs.prepare("INSERT INTO logs (ts, ts_nanos, process_uuid, thread_id) VALUES (?, 0, ?, ?)").run(Math.floor(Date.now() / 1000) + 3600, `pid:${String(codexPid)}:k68`, THREAD);

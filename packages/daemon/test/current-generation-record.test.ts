@@ -213,7 +213,8 @@ describe("resolveIdentityVerifiedCodexThread / resolveIdentityVerifiedCodexRecor
   it("answers the live thread of a verified occupant on its canonical pane, and its rollout read for that thread and seat", async () => {
     expect(await resolveIdentityVerifiedCodexThread(input, deps, now)).toEqual({ ok: true, id: "thread-live-123" });
     const rolloutOf = vi.fn(() => "/rollout.jsonl");
-    expect(await resolveIdentityVerifiedCodexRecord(input, deps, now, rolloutOf)).toEqual({ ok: true, id: "thread-live-123", path: "/rollout.jsonl" });
+    expect(await resolveIdentityVerifiedCodexRecord(input, deps, now, rolloutOf,
+      () => ({ kind: "readable", text: '{"type":"session_meta","payload":{"id":"thread-live-123"}}\n' }))).toEqual({ ok: true, id: "thread-live-123", path: "/rollout.jsonl" });
     expect(rolloutOf).toHaveBeenCalledWith("thread-live-123", seat);
   });
 
@@ -253,7 +254,8 @@ describe("resolveIdentityVerifiedCodexThread / resolveIdentityVerifiedCodexRecor
 
   it("no live thread passes its own reason through and reads no rollout", async () => {
     const rolloutOf = vi.fn(() => "/rollout.jsonl");
-    const out = await resolveIdentityVerifiedCodexRecord(input, { ...deps, readThreadIdByPid: () => undefined }, now, rolloutOf);
+    const out = await resolveIdentityVerifiedCodexRecord(input, { ...deps, readThreadIdByPid: () => undefined }, now, rolloutOf,
+      () => ({ kind: "unreadable", detail: "missing" }));
     // The reason names the bound pane, as the generation-record route's 409 message always has (it is passed through verbatim).
     expect(out).toEqual({ ok: false, reason: "live codex process under %7 yielded no thread id from its logs" });
     expect(rolloutOf).not.toHaveBeenCalled();
@@ -268,7 +270,20 @@ describe("resolveIdentityVerifiedCodexThread / resolveIdentityVerifiedCodexRecor
   });
 
   it("a verified thread with no readable rollout is a NAMED no-answer", async () => {
-    expect(await resolveIdentityVerifiedCodexRecord(input, deps, now, () => null)).toEqual({ ok: false, reason: "live thread thread-l… has no readable rollout" });
+    expect(await resolveIdentityVerifiedCodexRecord(input, deps, now, () => null,
+      () => ({ kind: "unreadable", detail: "missing" }))).toEqual({ ok: false, reason: "live thread thread-l… has no readable rollout" });
+  });
+
+  it("refuses a rollout whose session_meta names a predecessor thread", async () => {
+    const result = await resolveIdentityVerifiedCodexRecord(input, deps, now, () => "/rollout.jsonl",
+      () => ({ kind: "readable", text: '{"type":"session_meta","payload":{"id":"predecessor"}}\n' }));
+    expect(result).toEqual({ ok: false, reason: "The rollout header does not identify current thread 'thread-live-123'.", code: "record_identity_mismatch" });
+  });
+
+  it("keeps an unreadable rollout distinct from a mismatched session_meta", async () => {
+    const result = await resolveIdentityVerifiedCodexRecord(input, deps, now, () => "/missing.jsonl",
+      () => ({ kind: "unreadable", detail: "ENOENT" }));
+    expect(result).toEqual({ ok: false, reason: "Generation record for 'cx@r' is unreadable: ENOENT", code: "record_unreadable" });
   });
 });
 

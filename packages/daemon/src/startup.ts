@@ -3526,6 +3526,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const { ModelDivergenceMonitor, oversightSeatForModelDivergence } = await import("./domain/model-divergence/model-divergence-monitor.js");
       const { readClaudeEffectiveModel, readCodexEffectiveModel } = await import("./domain/model-divergence/effective-model-readers.js");
       const { resolveIdentityVerifiedClaudeRecord, resolveIdentityVerifiedCodexRecord } = await import("./domain/model-divergence/current-generation-record.js");
+      const { readCodexRolloutHeader } = await import("./adapters/node-codex-rollout-header.js");
       const nodeFs = await import("node:fs");
       const seatReader = new SqliteSeatReader(db);
       const population = new ModelDivergencePopulation(new SqliteModelDivergencePopulationReader(
@@ -3569,7 +3570,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             }, genDeps, {
               generation: () => sessionRecords.currentTenureOf(seat.nodeId)?.generationUuid ?? null,
               pane: () => registeredPaneOf(sessionRecords.bindingOf(seat.nodeId)),
-            }, (threadId, sessionName) => contextUsageStore.readCodexAndNormalize({ threadId, sessionName }).transcriptPath);
+            }, (threadId, sessionName) => contextUsageStore.readCodexAndNormalize({ threadId, sessionName }).transcriptPath,
+            readCodexRolloutHeader);
             if (!record.ok) return { ok: false as const, reason: record.reason };
             const rollout = record.path;
             const model = readCodexEffectiveModel(rollout, nodeEffectiveModelFileReader);

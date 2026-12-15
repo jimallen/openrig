@@ -15,9 +15,11 @@ import {
 } from "../domain/node-inventory.js";
 import { convergeOp } from "../domain/topology/topology-converge.js";
 import { launchStatusIsRunning } from "../domain/launch-status.js";
-import { resolveIdentityVerifiedCodexThread } from "../domain/model-divergence/current-generation-record.js";
+import { codexRolloutHeaderIdentifiesThread, resolveIdentityVerifiedClaudeRecord, resolveIdentityVerifiedCodexRecord } from "../domain/model-divergence/current-generation-record.js";
+import { readCodexRolloutHeader, readCodexRolloutHeaderFromFd } from "../adapters/node-codex-rollout-header.js";
 import { redactedRecordView } from "../domain/generation-record-view.js";
 import { createHash } from "node:crypto";
+import { statSync } from "node:fs";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { resolveNodeReference } from "../domain/node-reference.js";
@@ -618,14 +620,14 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
   let transcriptPath: string | null;
   let sessionId: string | null;
   if (runtime === "codex") {
-    // 43k2.59 F412: the record-identity rule is the domain's (resolveIdentityVerifiedCodexThread); this route translates its inputs and
-    // says each refusal as a 409.
+    // The domain resolver verifies the occupant, live thread and rollout header;
+    // this route supplies observations and renders each refusal as a 409.
     const nodeId = context!.nodeId;
     const binding = sessionRecords.bindingOf(nodeId);
     const identity = checkedGenerationIdentity(seatInventoryOf(c), registry, nodeId);
     const getPanePid = async (pane: string): Promise<number | null> => (await tmuxAdapter?.getPanePid?.(pane)) ?? null;
     try {
-      const thread = await resolveIdentityVerifiedCodexThread({
+      const record = await resolveIdentityVerifiedCodexRecord({
         sessionName: mintSessionName(sessionName),
         generation: occupant?.generationUuid ?? null,
         occupantBootAt: occupant?.bootAt.text ?? null,
@@ -640,17 +642,49 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
       }, {
         generation: () => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
         pane: () => registeredPaneOf(sessionRecords.bindingOf(nodeId)),
-      });
-      if (!thread.ok) return c.json({ error: "record_identity_unverified", message: thread.reason }, 409);
-      sessionId = thread.id;
-      transcriptPath = store.readSeatCodexTranscriptPath(sessionId, mintSessionName(sessionName));
+      }, (threadId, seat) => store.readSeatCodexTranscriptPath(threadId, seat), readCodexRolloutHeader);
+      if (!record.ok) return c.json({ error: record.code ?? "record_identity_unverified", message: record.reason }, 409);
+      sessionId = record.id;
+      transcriptPath = record.path;
     } catch (err) {
       return c.json({ error: "record_identity_unverified", message: `Cannot resolve '${sessionName}': ${(err as Error).message}` }, 409);
     }
   } else {
-    const usage = store.readAndNormalize(sessionName);
-    transcriptPath = usage.transcriptPath;
-    sessionId = usage.sessionId;
+    const nodeId = context?.nodeId;
+    const binding = nodeId ? sessionRecords.bindingOf(nodeId) : null;
+    const identity = nodeId ? checkedGenerationIdentity(seatInventoryOf(c), registry, nodeId) : null;
+    const sidecar = store.readSidecar(mintSessionName(sessionName));
+    try {
+      const record = await resolveIdentityVerifiedClaudeRecord({
+        sessionName: mintSessionName(sessionName),
+        generation: occupant?.generationUuid ?? null,
+        occupantBootAt: occupant?.bootAt.text ?? null,
+        binding: binding ? { tmuxSession: binding.tmuxSession, tmuxPane: registeredPaneOf(binding) } : null,
+        identity: identity ? { verdict: identity.verdict, sessionName: identity.sessionName, observedAt: identity.observedAt.text,
+          evidence: { registeredPane: identity.registeredPane, observedPid: identity.observedPid } } : null,
+        sidecar: sidecar.ok ? sidecar.data : null,
+      }, {
+        getPanePid: async (pane) => (await tmuxAdapter?.getPanePid?.(pane)) ?? null,
+        listProcesses: () => c.get("generationCensus").list(),
+      }, (path) => { try { return statSync(path).isFile(); } catch { return false; } });
+      if (!record.ok) {
+        if (!sidecar.ok) {
+          return c.json({ error: "unsupported_runtime", message: `No current-generation record resolves for '${sessionName}' (${runtime}) — consumption cannot be verified for this seat.` }, 409);
+        }
+        const path = sidecar.data.transcript_path;
+        if (typeof path === "string") {
+          try { if (!statSync(path).isFile()) throw new Error("record is not a regular file"); }
+          catch (err) {
+            return c.json({ error: "record_unreadable", message: `Generation record for '${sessionName}' is unreadable: ${(err as Error).message}` }, 409);
+          }
+        }
+        return c.json({ error: "record_identity_unverified", message: record.reason }, 409);
+      }
+      transcriptPath = record.path;
+      sessionId = record.id;
+    } catch (err) {
+      return c.json({ error: "record_identity_unverified", message: `Cannot resolve '${sessionName}': ${(err as Error).message}` }, 409);
+    }
   }
   if (!transcriptPath || !sessionId) {
     return c.json({ error: "unsupported_runtime", message: `No current-generation record resolves for '${sessionName}' (${runtime}) — consumption cannot be verified for this seat.` }, 409);
@@ -680,17 +714,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
       // replacing a rollout at the same path changes it, even if its native id is unchanged.
       const generationId = JSON.stringify([occupant?.generationUuid ?? null, sessionId, transcriptPath, stat.dev, stat.ino, stat.birthtimeMs]);
       if (runtime === "codex") {
-        let header = "";
-        for (let offset = 0; offset < Math.min(totalBytes, MAX_SUFFIX_BYTES) && !header.includes("\n");) {
-          const chunk = Buffer.alloc(Math.min(64 * 1024, totalBytes - offset, MAX_SUFFIX_BYTES - offset));
-          const n = fs.readSync(fd, chunk, 0, chunk.length, offset);
-          if (!n) break;
-          header += chunk.subarray(0, n).toString("utf8");
-          offset += n;
-        }
-        let meta: { type?: unknown; payload?: { id?: unknown } } | undefined;
-        try { meta = JSON.parse(header.slice(0, header.indexOf("\n"))) as { type?: unknown; payload?: { id?: unknown } }; } catch { /* explicit no-answer below */ }
-        if (meta?.type !== "session_meta" || meta.payload?.id !== sessionId) {
+        if (!codexRolloutHeaderIdentifiesThread(readCodexRolloutHeaderFromFd(fd, totalBytes), sessionId)) {
           return c.json({ error: "record_identity_mismatch", message: `The rollout header does not identify current thread '${sessionId}'.` }, 409);
         }
       }

@@ -19,6 +19,7 @@ const INVENTORY: AdapterRungInventory = {
   runtime: "claude-code",
   rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
 };
+const admittedFacts = { currentSession: { status: "running", sessionName: SESSION }, suppliedSessionName: SESSION, latestReason: null };
 
 function hook(state: AgentActivity["state"], atMs: number): AgentActivity {
   return { state, reason: "turn boundary", evidenceSource: "runtime_hook", sampledAt: instantOf(new Date(atMs)), evidence: null, runtime: "claude-code" };
@@ -31,36 +32,62 @@ function oracle(clock: { now: number }): SeatActivityService {
 }
 
 describe("F426: the oracle ingests a recorded hook activity (reportHookActivity)", () => {
+  it("refuses a stopped occupant and a hook naming another session", () => {
+    const clock = { now: 3_000_000 };
+    const svc = oracle(clock);
+    const activity = hook("running", clock.now);
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity,
+      currentSession: { status: "stopped", sessionName: SESSION }, suppliedSessionName: SESSION, latestReason: null });
+    expect(svc.getSeatState(SEAT)?.activity).toBe("unknown");
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity,
+      currentSession: { status: "running", sessionName: SESSION }, suppliedSessionName: mintSessionName("other@rules"), latestReason: null });
+    expect(svc.getSeatState(SEAT)?.activity).toBe("unknown");
+  });
+
+  it("refuses a positive generation mismatch and declares inventory for the first admitted hook", () => {
+    const clock = { now: 3_000_000 };
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(clock.now) });
+    const activity = { ...hook("running", clock.now), generation: "old-generation" };
+    const admitted = { currentSession: { status: "running", sessionName: SESSION }, suppliedSessionName: SESSION };
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity, ...admitted,
+      latestReason: "generation_mismatch" });
+    expect(svc.hasRungInventory(SEAT)).toBe(false);
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity, ...admitted,
+      latestReason: null });
+    expect(svc.hasRungInventory(SEAT, SESSION)).toBe(true);
+    expect(svc.getSeatState(SEAT)?.activity).toBe("working");
+  });
+
   it("each report is a new event: running, then idle, then running again all land (the oracle mints a rising seq per source)", () => {
     const clock = { now: 3_000_000 };
     const svc = oracle(clock);
-    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity: hook("running", clock.now) });
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", ...admittedFacts, activity: hook("running", clock.now) });
     expect(svc.getSeatState(SEAT)?.activity).toBe("working");
     expect(svc.getSeatState(SEAT)?.decidedBy).toBe("lifecycle-hooks");
     clock.now += 1_000;
-    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity: hook("idle", clock.now) });
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", ...admittedFacts, activity: hook("idle", clock.now) });
     expect(svc.getSeatState(SEAT)?.activity).toBe("idle-at-prompt");
     clock.now += 1_000;
-    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity: hook("running", clock.now) });
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", ...admittedFacts, activity: hook("running", clock.now) });
     expect(svc.getSeatState(SEAT)?.activity).toBe("working");
   });
 
   it("an unknown activity is noise: the seat's state is unchanged", () => {
     const clock = { now: 3_000_000 };
     const svc = oracle(clock);
-    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity: hook("running", clock.now) });
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", ...admittedFacts, activity: hook("running", clock.now) });
     const before = svc.getSeatState(SEAT);
     clock.now += 1_000;
-    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity: hook("unknown", clock.now) });
+    svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", ...admittedFacts, activity: hook("unknown", clock.now) });
     expect(svc.getSeatState(SEAT)).toEqual(before);
   });
 
   it("the seq is per oracle: a second oracle's first report is not taken as stale", () => {
     const clock = { now: 3_000_000 };
     const first = oracle(clock);
-    for (let i = 0; i < 3; i++) first.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity: hook("running", clock.now) });
+    for (let i = 0; i < 3; i++) first.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", ...admittedFacts, activity: hook("running", clock.now) });
     const second = oracle(clock);
-    second.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity: hook("idle", clock.now) });
+    second.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", ...admittedFacts, activity: hook("idle", clock.now) });
     expect(second.getSeatState(SEAT)?.activity).toBe("idle-at-prompt");
   });
 });

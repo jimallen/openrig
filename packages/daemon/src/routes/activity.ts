@@ -6,7 +6,6 @@ import { admitSessionIdentity, attributeResumeIdentity, recordHookResumeIdentity
 import { verifyStartupProof } from "../domain/startup-proof.js";
 import * as parkedQuery from "../domain/parked-query.js";
 import { resolveRigReference } from "../domain/rig-ref.js";
-import { runtimeRungInventory } from "../domain/activity-taxonomy.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
@@ -434,27 +433,15 @@ activityRoutes.post("/hooks", async (c) => {
   // declaring an inventory (which would reactivate a retired seat).
   const currentSession = oracle && emitted?.nodeId ? seatLookup.latestSessionOfSeat(emitted.nodeId) : undefined;
   const suppliedSessionName = stringOrNull(body.sessionName);
-  if (oracle && emitted?.nodeId && emitted.sessionName
-      && currentSession?.status === "running" && currentSession.sessionName === emitted.sessionName
-      && (!suppliedSessionName || suppliedSessionName === emitted.sessionName)) {
-    // A same-name relaunch can have a different registered occupant generation.
-    // Honor the store's positive mismatch verdict, while preserving legacy hooks
-    // with unresolved provenance and the archival response below.
-    if (result.activity.generation != null
-        && store.getLatestForNode({ nodeId: emitted.nodeId, sessionName: emitted.sessionName })?.reason === "generation_mismatch") {
-      return c.json({ ok: true, activity: result.activity });
-    }
+  if (oracle && emitted?.nodeId && emitted.sessionName) {
     const runtime = emitted.runtime ?? stringOrNull(body.runtime);
-    // Auto-declare on first hook evidence (and after a swap cleared the inventory):
-    // the runtime's inventory sets each rung's INITIAL trust (claude standing, codex
-    // hooks-at-trial per AM-2) — a successor's rungs always start unpromoted.
-    if (!oracle.hasRungInventory(emitted.nodeId, emitted.sessionName)) {
-      oracle.declareRungInventory(
-        { seatNodeId: emitted.nodeId, sessionName: emitted.sessionName },
-        runtimeRungInventory(runtime),
-      );
-    }
-    oracle.reportHookActivity({ seatNodeId: emitted.nodeId, sessionName: emitted.sessionName, runtime, activity: result.activity });
+    oracle.reportHookActivity({
+      seatNodeId: emitted.nodeId, sessionName: emitted.sessionName, runtime, activity: result.activity,
+      currentSession: currentSession ? { status: currentSession.status, sessionName: currentSession.sessionName } : null,
+      suppliedSessionName,
+      latestReason: result.activity.generation == null ? null
+        : store.getLatestForNode({ nodeId: emitted.nodeId, sessionName: emitted.sessionName })?.reason ?? null,
+    });
   }
 
   return c.json({ ok: true, activity: result.activity });

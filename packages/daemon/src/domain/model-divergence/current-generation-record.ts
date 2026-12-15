@@ -240,7 +240,10 @@ export async function resolveLiveCodexThreadId(
 
 export type CodexRecordSelection =
   | { ok: true; id: string; path: string }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; code?: "record_identity_mismatch" | "record_unreadable" };
+
+/** An adapter's bounded first-line read; an unreadable file is distinct from a readable, wrong header. */
+export type CodexRolloutHeaderRead = { kind: "readable"; text: string } | { kind: "unreadable"; detail: string };
 
 /** The seat's current occupant and the identity evidence for it: the same facts the Claude resolver joins, without a sidecar (Codex has
  *  none; its record is joined through the live process instead). */
@@ -286,16 +289,34 @@ export async function resolveIdentityVerifiedCodexThread(
   return live;
 }
 
-/** The current Codex occupant's record: its identity-verified thread (resolveIdentityVerifiedCodexThread) and that thread's rollout.
- *  A thread with no readable rollout is no answer. */
+/** The current Codex occupant's record: a verified live thread and a rollout whose
+ *  first line identifies that same thread. A missing or mismatched header is no answer. */
 export async function resolveIdentityVerifiedCodexRecord(
   input: CodexOccupantRecordInput,
   deps: CurrentGenerationDeps,
   now: CodexOccupantNow,
   rolloutOf: (threadId: string, sessionName: SessionName) => string | null,
+  headerOf: (path: string) => CodexRolloutHeaderRead,
 ): Promise<CodexRecordSelection> {
   const thread = await resolveIdentityVerifiedCodexThread(input, deps, now);
   if (!thread.ok) return thread;
   const path = rolloutOf(thread.id, input.sessionName);
-  return path ? { ok: true, id: thread.id, path } : { ok: false, reason: `live thread ${thread.id.slice(0, 8)}… has no readable rollout` };
+  if (!path) return { ok: false, reason: `live thread ${thread.id.slice(0, 8)}… has no readable rollout` };
+  const header = headerOf(path);
+  if (header.kind === "unreadable") {
+    return { ok: false, reason: `Generation record for '${input.sessionName}' is unreadable: ${header.detail}`, code: "record_unreadable" };
+  }
+  if (!codexRolloutHeaderIdentifiesThread(header.text, thread.id)) {
+    return { ok: false, reason: `The rollout header does not identify current thread '${thread.id}'.`, code: "record_identity_mismatch" };
+  }
+  return { ok: true, id: thread.id, path };
+}
+
+/** A rollout is a record of the live thread only when its first line says so. */
+export function codexRolloutHeaderIdentifiesThread(header: string | null, threadId: string): boolean {
+  if (!header?.includes("\n")) return false;
+  let meta: { type?: unknown; payload?: { id?: unknown } } | undefined;
+  try { meta = JSON.parse(header.slice(0, header.indexOf("\n"))) as { type?: unknown; payload?: { id?: unknown } }; }
+  catch { return false; }
+  return meta?.type === "session_meta" && meta.payload?.id === threadId;
 }

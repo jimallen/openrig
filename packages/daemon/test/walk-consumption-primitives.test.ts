@@ -512,6 +512,14 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     expect(await response.json()).toMatchObject({ error: "record_identity_mismatch" });
   });
 
+  it("Codex keeps record_unreadable when the verified rollout path has disappeared", async () => {
+    const { url, record } = seedCodex();
+    rmSync(record);
+    const response = await app.request(url);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: "record_unreadable" });
+  });
+
   it("Codex replacement at the same path changes generation identity", async () => {
     const { url, record } = seedCodex();
     const first = (await (await app.request(url)).json()) as { generationId?: string };
@@ -634,18 +642,51 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     },
   );
 
-  const seedSidecar = (seat: string, generationId: string, jsonlContent: string): string => {
+  const seedSidecar = (seat: string, generationId: string, jsonlContent: string, register = true): string => {
     const jsonl = join(stateDir, `${generationId}.jsonl`);
     writeFileSync(jsonl, jsonlContent);
+    let occupantGeneration: string | null = null;
+    if (register) {
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const rig = repo.createRig("r");
+      const node = repo.addNode(rig.id, mintLogicalId("dev.claude"), { runtime: "claude-code" });
+      const session = registry.registerSession(node.id, mintSessionName(seat));
+      forceSessionStatus(registry, session.id, "running");
+      seedSeatBinding(registry, node.id, { tmuxSession: seat, tmuxPane: "%42" });
+      new SeededSeatIdentityStore(db).upsert({ nodeId: node.id, verdict: "verified", evidenceSource: "pane_process", reason: null,
+        evidence: { registeredPane: "%42", observedPid: 10, observedCommand: "claude", matchedLayer: 1 },
+        sessionName: seat, observedAt: instantOf(new Date()) });
+      occupantGeneration = registry.sessionRecords.currentTenureOf(node.id)?.generationUuid ?? null;
+      vi.spyOn(ProcessCensus.prototype, "list").mockResolvedValue([
+        { pid: 10, ppid: 1, command: "zsh" },
+        { pid: 20, ppid: 10, command: "claude --session-id 22222222-2222-4222-8222-222222222222" },
+      ]);
+    }
     mkdirSync(join(stateDir, "state", "context-usage"), { recursive: true });
     writeFileSync(join(stateDir, "state", "context-usage", `${seat}.json`), JSON.stringify({
       session_id: generationId,
       session_name: seat,
       transcript_path: jsonl,
+      ...(occupantGeneration ? { occupant_generation: occupantGeneration, sampled_at: new Date().toISOString() } : {}),
       context_window: { used_percentage: 10 },
     }));
     return jsonl;
   };
+
+  it("refuses a Claude sidecar without a verified current occupant", async () => {
+    seedSidecar("unregistered@r", "old-generation", "{}\n", false);
+    const response = await app.request("/api/sessions/unregistered@r/generation-record");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: "record_identity_unverified" });
+  });
+
+  it("refuses a Claude sidecar when no Claude process inhabits the verified pane", async () => {
+    seedSidecar("dev-unbound@r", "old-generation", "{}\n");
+    vi.spyOn(ProcessCensus.prototype, "list").mockResolvedValue([{ pid: 10, ppid: 1, command: "zsh" }]);
+    const response = await app.request("/api/sessions/dev-unbound@r/generation-record");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: "record_identity_unverified", message: expect.stringContaining("no claude process") as string });
+  });
 
   it("serves identity + totalBytes without sinceBytes, and the BYTE-addressed suffix with it (multibyte-safe)", async () => {
     // The record deliberately carries multibyte characters BEFORE the suffix boundary: byte
@@ -820,11 +861,30 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const stateDir2 = mkdtempSync(join(tmpdir(), "walk-genrec-auth-"));
     try {
       const db2 = createFullTestDb();
+      const registry2 = new SessionRegistry(new SqliteSessionRecords(db2));
+      const inventory2 = inventoryOver(db2);
+      const repo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
+      const rig2 = repo2.createRig("r");
+      const node2 = repo2.addNode(rig2.id, mintLogicalId("dev.z"), { runtime: "claude-code" });
+      const session2 = registry2.registerSession(node2.id, mintSessionName("dev-z@r"));
+      forceSessionStatus(registry2, session2.id, "running");
+      seedSeatBinding(registry2, node2.id, { tmuxSession: "dev-z@r", tmuxPane: "%42" });
+      new SeededSeatIdentityStore(db2).upsert({ nodeId: node2.id, verdict: "verified", evidenceSource: "pane_process", reason: null,
+        evidence: { registeredPane: "%42", observedPid: 10, observedCommand: "claude", matchedLayer: 1 },
+        sessionName: "dev-z@r", observedAt: instantOf(new Date()) });
+      vi.spyOn(ProcessCensus.prototype, "list").mockResolvedValue([
+        { pid: 10, ppid: 1, command: "zsh" },
+        { pid: 20, ppid: 10, command: "claude --session-id 22222222-2222-4222-8222-222222222222" },
+      ]);
       const store2 = testContextUsageStore(db2, { host: fixedHostEnvironment(), stateDir: stateDir2 });
       const authed: Hono<GenerationEnv> = new Hono();
       authed.use("*", peerTrustGateMiddleware());
+      authed.use("*", sessionRecordsContext(registry2.sessionRecords));
       authed.use("*", async (c, next) => {
         setContextValue(c, "contextUsageStore", store2);
+        setContextValue(c, "sessionRegistry", registry2);
+        setContextValue(c, "tmuxAdapter", { getPanePid: () => Promise.resolve(10) });
+        c.set("seatInventory", inventory2);
         c.set("generationCensus", new ProcessCensus({ freshnessMs: 0 }));
         c.set("generationThreadIds", new CodexThreadIdResolver({ host: fixedHostEnvironment() }));
         await next();
@@ -833,7 +893,8 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
       const jsonl = join(stateDir2, "gen-z.jsonl");
       writeFileSync(jsonl, '{"x":1}\n');
       mkdirSync(join(stateDir2, "state", "context-usage"), { recursive: true });
-      writeFileSync(join(stateDir2, "state", "context-usage", "dev-z@r.json"), JSON.stringify({ session_id: "gen-z", transcript_path: jsonl, context_window: { used_percentage: 5 } }));
+      writeFileSync(join(stateDir2, "state", "context-usage", "dev-z@r.json"), JSON.stringify({ session_id: "gen-z", session_name: "dev-z@r", transcript_path: jsonl,
+        occupant_generation: registry2.sessionRecords.currentTenureOf(node2.id)?.generationUuid, sampled_at: new Date().toISOString(), context_window: { used_percentage: 5 } }));
 
       const url = `/api/sessions/${encodeURIComponent("dev-z@r")}/generation-record`;
       const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: "100.64.7.8" } }, outgoing: {} });

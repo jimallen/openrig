@@ -346,7 +346,23 @@ export class SeatActivityService {
 
   /** The lifecycle-hooks rung's ingest (workspaces-43k2.63 F426): a recorded hook activity becomes evidence here, with
    *  its per-source seq minted by the oracle for every recorded activity, unknown included. Unknown is noise and reports nothing. */
-  reportHookActivity(hook: { seatNodeId: NodeId; sessionName: SessionName; runtime: string | null; activity: AgentActivity }): void {
+  reportHookActivity(hook: {
+    seatNodeId: NodeId;
+    sessionName: SessionName;
+    runtime: string | null;
+    activity: AgentActivity;
+    currentSession: { status: string; sessionName: SessionName } | null;
+    suppliedSessionName: string | null;
+    latestReason: string | null;
+  }): void {
+    // A recorded historical hook remains in the store, but it cannot staff the
+    // current occupant's ladder or restore its rung inventory.
+    if (hook.currentSession?.status !== "running" || hook.currentSession.sessionName !== hook.sessionName
+      || (hook.suppliedSessionName && hook.suppliedSessionName !== hook.sessionName)
+      || (hook.activity.generation != null && hook.latestReason === "generation_mismatch")) return;
+    if (!this.hasRungInventory(hook.seatNodeId, hook.sessionName)) {
+      this.declareRungInventory({ seatNodeId: hook.seatNodeId, sessionName: hook.sessionName }, runtimeRungInventory(hook.runtime));
+    }
     const key = `${hook.seatNodeId}:${hook.runtime ?? "unknown-runtime"}:hooks`;
     const seq = (this.hookSeqBySource.get(key) ?? 0) + 1;
     this.hookSeqBySource.set(key, seq);
