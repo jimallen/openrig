@@ -355,6 +355,20 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     expect(store.resolve().seatTasks.command).toBe('["/opt/seat-tasks"]');
   });
 
+  // workspaces-x0hp3: the twin of the daemon's runtime.agy.pre_tool_use_guard constraint.
+  it("runtime.agy.pre_tool_use_guard is off by default, resolves into runtime.agy.preToolUseGuard, and refuses a shell string or relative path", () => {
+    const store = new ConfigStore(configPath);
+    expect(store.resolveWithSource("runtime.agy.pre_tool_use_guard")).toMatchObject({ value: "", source: "default", defaultValue: "" });
+    const argv = '["/opt/bin/bash-guard","--rules=kill-narrow,rm-shared"]';
+    store.set("runtime.agy.pre_tool_use_guard", argv);
+    expect(store.resolve().runtime.agy.preToolUseGuard).toBe(argv);
+    expect(() => store.set("runtime.agy.pre_tool_use_guard", "/opt/bin/bash-guard --rules=kill-narrow")).toThrow(
+      /Invalid value for runtime\.agy\.pre_tool_use_guard/,
+    );
+    expect(() => store.set("runtime.agy.pre_tool_use_guard", '["bash-guard"]')).toThrow(/absolute path/);
+    expect(store.resolve().runtime.agy.preToolUseGuard).toBe(argv);
+  });
+
   // workspaces-gy8r PR-C: the twin of the daemon's seat_tasks.prompt_minutes (0 = off, the default).
   it("seat_tasks.prompt_minutes is off by default, resolves into seatTasks.promptMinutes, and refuses a negative value", () => {
     const store = new ConfigStore(configPath);

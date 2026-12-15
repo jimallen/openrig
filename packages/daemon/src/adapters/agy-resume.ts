@@ -28,7 +28,14 @@ import {
   stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
   type AgyConfinementFsOps,
 } from "./agy-protocol.js";
-import { isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
+import { agyPerSeatHomePaths, isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
+import {
+  resolveAgyPreToolUseGuardForLaunch,
+  type AgyPreToolUseGuardBinaryProbe,
+  type AgyPreToolUseGuardResolution,
+  type AgyPreToolUseGuardSetting,
+} from "../domain/provider/agy/agy-pre-tool-use-guard.js";
+import { nodeAgyPreToolUseGuardBinaryProbe } from "./node-agy-pre-tool-use-guard-probe.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 
 export interface AgyResumeFsOps extends AgyConfinementFsOps {
@@ -57,6 +64,9 @@ export interface AgyResumeOptions {
   newLaunchId?: () => string;
   nodeExecPath?: string;
   binary?: string;
+  preToolUseGuardBridgePath?: string;
+  preToolUseGuard?: AgyPreToolUseGuardSetting | (() => AgyPreToolUseGuardSetting);
+  preToolUseGuardProbe?: AgyPreToolUseGuardBinaryProbe;
 }
 
 export class AgyResumeAdapter implements AgySeatResume {
@@ -78,6 +88,28 @@ export class AgyResumeAdapter implements AgySeatResume {
 
   canResume(resumeType: string | null, resumeToken: string | null): boolean {
     return resumeType === "agy_id" && !!resumeToken;
+  }
+
+  private resolvePreToolUseGuard(seatHome?: string): AgyPreToolUseGuardResolution {
+    if (!this.options.preToolUseGuard) return { ok: true, guard: null };
+    let setting: AgyPreToolUseGuardSetting;
+    try {
+      setting = typeof this.options.preToolUseGuard === "function"
+        ? this.options.preToolUseGuard()
+        : this.options.preToolUseGuard;
+    } catch (err) {
+      return {
+        ok: false,
+        error: `agy PreToolUse guard configuration read failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    return resolveAgyPreToolUseGuardForLaunch({
+      setting,
+      bridgeScriptPath: this.options.preToolUseGuardBridgePath,
+      probe: this.options.preToolUseGuardProbe ?? nodeAgyPreToolUseGuardBinaryProbe,
+      seatHome,
+      daemonHome: this.options.daemonHome,
+    });
   }
 
   async resume(
@@ -110,6 +142,13 @@ export class AgyResumeAdapter implements AgySeatResume {
       platform: this.options.platform ?? process.platform,
       daemonHome: this.options.daemonHome,
     });
+    const seatHome = perSeatHomeActive && this.options.daemonHome
+      ? agyPerSeatHomePaths(seat.seatDir, seat.daemonDir, this.options.daemonHome).homeDir
+      : undefined;
+    const guardResolved = this.resolvePreToolUseGuard(seatHome);
+    if (!guardResolved.ok) {
+      return { ok: false, code: "resume_failed", message: guardResolved.error };
+    }
     let perSeatHomeEnv: Record<string, string> | undefined;
 
     try {
@@ -163,6 +202,7 @@ export class AgyResumeAdapter implements AgySeatResume {
           launchId,
           sessionName: tmuxSessionName,
           nodeExecPath: this.options.nodeExecPath ?? process.execPath,
+          preToolUseGuard: guardResolved.guard,
         }),
       );
       writeConfinedFile(

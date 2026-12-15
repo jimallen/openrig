@@ -40,7 +40,14 @@ import {
   resolveAgyPosture, stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
   type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
-import { isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
+import { agyPerSeatHomePaths, isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
+import {
+  resolveAgyPreToolUseGuardForLaunch,
+  type AgyPreToolUseGuardBinaryProbe,
+  type AgyPreToolUseGuardResolution,
+  type AgyPreToolUseGuardSetting,
+} from "../domain/provider/agy/agy-pre-tool-use-guard.js";
+import { nodeAgyPreToolUseGuardBinaryProbe } from "./node-agy-pre-tool-use-guard-probe.js";
 
 export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
@@ -66,6 +73,12 @@ export interface AgyRuntimeAdapterDeps {
   stateRoot: string;
   /** Absolute path to packages/daemon/assets/agy-status-hook.mjs. */
   statusHookPath: string;
+  /** Absolute path to packages/daemon/assets/agy-pre-tool-use-guard.mjs. */
+  preToolUseGuardBridgePath?: string;
+  /** Operator-configured PreToolUse guard argv (`runtime.agy.pre_tool_use_guard`), read fresh per launch/preflight. */
+  preToolUseGuard?: AgyPreToolUseGuardSetting | (() => AgyPreToolUseGuardSetting);
+  /** Outbound executable/file probe for verifying the configured guard binary before launch (defaults to Node fs). */
+  preToolUseGuardProbe?: AgyPreToolUseGuardBinaryProbe;
   /** Operator's `~/.gemini/config` directory, scanned read-only at launch so ambient personal
    *  skills/plugins/rules/agents/MCP servers are excluded from lean rig seats. */
   operatorGeminiConfigDir?: string;
@@ -101,6 +114,9 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   private fs: AgyAdapterFsOps;
   private stateRoot: string;
   private statusHookPath: string;
+  private preToolUseGuardBridgePath: string | undefined;
+  private preToolUseGuard: AgyPreToolUseGuardSetting | (() => AgyPreToolUseGuardSetting) | undefined;
+  private preToolUseGuardProbe: AgyPreToolUseGuardBinaryProbe;
   private operatorGeminiConfigDir: string | undefined;
   private daemonHome: string | undefined;
   private daemonXdgConfigHome: string | undefined;
@@ -123,6 +139,9 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     this.fs = deps.fsOps;
     this.stateRoot = deps.stateRoot;
     this.statusHookPath = deps.statusHookPath;
+    this.preToolUseGuardBridgePath = deps.preToolUseGuardBridgePath;
+    this.preToolUseGuard = deps.preToolUseGuard;
+    this.preToolUseGuardProbe = deps.preToolUseGuardProbe ?? nodeAgyPreToolUseGuardBinaryProbe;
     this.operatorGeminiConfigDir = deps.operatorGeminiConfigDir;
     this.daemonHome = deps.daemonHome;
     this.daemonXdgConfigHome = deps.daemonXdgConfigHome;
@@ -292,6 +311,26 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     return { ok: true, sources: this.explicitSkillSources };
   }
 
+  private resolvePreToolUseGuard(seatHome?: string): AgyPreToolUseGuardResolution {
+    if (!this.preToolUseGuard) return { ok: true, guard: null };
+    let setting: AgyPreToolUseGuardSetting;
+    try {
+      setting = typeof this.preToolUseGuard === "function" ? this.preToolUseGuard() : this.preToolUseGuard;
+    } catch (err) {
+      return {
+        ok: false,
+        error: `agy PreToolUse guard configuration read failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    return resolveAgyPreToolUseGuardForLaunch({
+      setting,
+      bridgeScriptPath: this.preToolUseGuardBridgePath,
+      probe: this.preToolUseGuardProbe,
+      seatHome,
+      daemonHome: this.daemonHome,
+    });
+  }
+
   /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant
    *  (workspaces-q0o2 + workspaces-2j5m + workspaces-dlno.5). Checks per-seat HOME seed/target symlink confinement
    *  when active, ambient isolation fences when inactive, and explicit Option 3B skill-source confinement. */
@@ -332,6 +371,11 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     // dlno.5 F1: an empty declaration still reconciles at launch, so its preflight (record readable, no withdrawn file a link) runs too.
     const skillCheck = preflightAgyExplicitSkills(this.fs, this.stateRoot, seat, explicitResolved.sources);
     if (!skillCheck.ok) return skillCheck;
+    const seatHome = perSeatHomeActive && seat && this.daemonHome
+      ? agyPerSeatHomePaths(seat.seatDir, seat.daemonDir, this.daemonHome).homeDir
+      : undefined;
+    const guardCheck = this.resolvePreToolUseGuard(seatHome);
+    if (!guardCheck.ok) return { ok: false, error: guardCheck.error };
     return { ok: true };
   }
 
@@ -371,6 +415,13 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       platform: this.platform,
       daemonHome: this.daemonHome,
     });
+    const seatHome = perSeatHomeActive && this.daemonHome
+      ? agyPerSeatHomePaths(paths.seatDir, paths.daemonDir, this.daemonHome).homeDir
+      : undefined;
+    const guardResolved = this.resolvePreToolUseGuard(seatHome);
+    if (!guardResolved.ok) {
+      return { ok: false, error: guardResolved.error };
+    }
     let perSeatHomeEnv: Record<string, string> | undefined;
 
     try {
@@ -414,6 +465,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
           launchId,
           sessionName,
           nodeExecPath: this.nodeExecPath,
+          preToolUseGuard: guardResolved.guard,
         }),
       );
       writeConfinedFile(

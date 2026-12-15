@@ -136,6 +136,9 @@ export interface RiggedConfig {
     codex: {
       hooksEnabled: boolean;
     };
+    agy: {
+      preToolUseGuard: string;
+    };
   };
   // Slice 27 — Claude auto-compaction policy. Operator-configurable
   // pre-compaction trigger: when a Claude seat's context usage crosses
@@ -564,6 +567,9 @@ export class ConfigStore {
         readinessTimeoutSeconds: v("runtime.readiness_timeout_seconds") as number,
         codex: {
           hooksEnabled: v("runtime.codex.hooks_enabled") as boolean,
+        },
+        agy: {
+          preToolUseGuard: v("runtime.agy.pre_tool_use_guard") as string,
         },
       },
       policies: {

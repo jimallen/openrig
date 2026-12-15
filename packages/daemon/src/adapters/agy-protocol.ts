@@ -28,6 +28,11 @@ import {
   type AgyExplicitSkillLimits,
   type AgyExplicitSkillSource,
 } from "../domain/provider/agy/agy-seat-home.js";
+import {
+  AGY_PRE_TOOL_USE_GUARD_HOOK_NAME,
+  buildAgyPreToolUseGuardHookConfig,
+  type AgyPreToolUseGuardLaunchSpec,
+} from "../domain/provider/agy/agy-pre-tool-use-guard.js";
 import { shellQuote } from "./shell-quote.js";
 
 export const AGY_RUNTIME = "agy" as const;
@@ -1886,6 +1891,7 @@ export function buildAgyHooksJson(opts: {
   launchId: string;
   sessionName: string;
   nodeExecPath?: string;
+  preToolUseGuard?: AgyPreToolUseGuardLaunchSpec | null | undefined;
 }): string {
   const nodeBin = opts.nodeExecPath && opts.nodeExecPath.trim().length > 0 ? opts.nodeExecPath : "node";
   const command = [
@@ -1901,7 +1907,7 @@ export function buildAgyHooksJson(opts: {
     shellQuote(opts.sessionName),
   ].join(" ");
   const handler = [{ type: "command", command, timeout: 10 }];
-  const doc = {
+  const doc: Record<string, unknown> = {
     "openrig-status": {
       SessionStart: handler,
       PreInvocation: handler,
@@ -1909,6 +1915,9 @@ export function buildAgyHooksJson(opts: {
       Stop: handler,
     },
   };
+  if (opts.preToolUseGuard) {
+    doc[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME] = buildAgyPreToolUseGuardHookConfig(opts.preToolUseGuard, nodeBin);
+  }
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 

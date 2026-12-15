@@ -153,6 +153,7 @@ const LISTED_EXTRA: Record<string, { count: number; why: string }> = {
   [`${HOOKS}/refocus-health.cjs|<module>|spawnSync`]: { count: 1, why: "child_process spawnSync destructured from require; its one call runs `rig` (a literal); listed as a destructured spawn binding (CoS ruling 1)" },
   [`${HOOKS}/refocus.cjs|<module>|spawnSync`]: { count: 1, why: "child_process spawnSync destructured from require; its calls run `rig` and the trace renderer below; listed as a destructured spawn binding (CoS ruling 1)" },
   [`${HOOKS}/refocus.cjs|renderTrace|process.env.PYTHON || "python3"`]: { count: 1, why: "runs Python ($PYTHON or python3) on the shipped trace-to-root.py, which deletes nothing (read by hand above); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "packages/daemon/assets/agy-pre-tool-use-guard.mjs|runPreToolUseGuardBridge|spawnSync": { count: 1, why: "node:child_process spawnSync handed on (opts.spawnSyncFn ?? spawnSync, the test seam); runs the operator-configured runtime.agy.pre_tool_use_guard absolute executable with shell: false and a bounded timeout, and deletes nothing; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
 };
 const SINGLE_EXTRA: Record<string, number> = { [`${HOOKS}/activity-relay.cjs`]: 2 };
 

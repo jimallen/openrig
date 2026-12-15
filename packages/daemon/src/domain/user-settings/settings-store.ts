@@ -23,6 +23,7 @@ import type { SettingsFile } from "./settings-file.js";
 import { DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "../instance-privacy.js";
 import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "../retention/ports.js";
 import { parseSeatTasksCommand } from "../seat-tasks/ports.js";
+import { parseAgyPreToolUseGuardCommand } from "../provider/ports.js";
 
 // The instance home the path defaults derive from (OPENRIG_HOME, else ~/.openrig) is resolved by the config.json adapter
 // (adapters/node-settings-file.ts, workspaces-6ul) and handed to the store; the domain reads no environment for it.
@@ -124,6 +125,10 @@ export const SETTINGS_VALID_KEYS = [
   // Codex runtime. When false, operator is managing Codex config
   // independently — daemon does NOT mutate.
   "runtime.codex.hooks_enabled",
+  // workspaces-x0hp3: operator-configured PreToolUse guard argv (JSON string array,
+  // first element an absolute executable path) injected into every agy seat's generated
+  // `.agents/hooks.json` as a fail-closed `run_command` hook. Default "" = off.
+  "runtime.agy.pre_tool_use_guard",
   "runtime.readiness_timeout_seconds",
   // Slice 27 — Claude auto-compaction policy. SC-29 EXCEPTION #10:
   // 7 keys (lockstep with cli/src/config-store.ts VALID_KEYS).
@@ -276,6 +281,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   // OPENRIG_X primary only per the post-rename 5-key boundary doctrine
   // (no RIGGED_X legacy on net-new keys).
   "runtime.codex.hooks_enabled": { primary: "OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED" },
+  "runtime.agy.pre_tool_use_guard": { primary: "OPENRIG_RUNTIME_AGY_PRE_TOOL_USE_GUARD" },
   "runtime.readiness_timeout_seconds": { primary: "OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS" },
   // Slice 27 — Claude auto-compaction policy. Net-new keys; OPENRIG_X
   // primary only.
@@ -389,6 +395,7 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "feed.subscriptions.progress": ["feed", "subscriptions", "progress"],
   "feed.subscriptions.audit_log": ["feed", "subscriptions", "auditLog"],
   "runtime.codex.hooks_enabled": ["runtime", "codex", "hooksEnabled"],
+  "runtime.agy.pre_tool_use_guard": ["runtime", "agy", "preToolUseGuard"],
   "runtime.readiness_timeout_seconds": ["runtime", "readinessTimeoutSeconds"],
   "policies.claude_compaction.enabled": ["policies", "claudeCompaction", "enabled"],
   "policies.claude_compaction.threshold_percent": ["policies", "claudeCompaction", "thresholdPercent"],
@@ -674,6 +681,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     // Daemon ensures `codex_hooks = true` in ~/.codex/config.toml on
     // launch unless operator explicitly sets to false.
     case "runtime.codex.hooks_enabled": return true;
+    case "runtime.agy.pre_tool_use_guard": return "";
     case "runtime.readiness_timeout_seconds": return 30;
     // Slice 27 — Claude auto-compaction policy defaults. Opt-in
     // default-off; threshold 80% per spec. Pre/post defaults point at
@@ -775,6 +783,14 @@ function nonNegativeIntegerConstraint(key: string) {
 function seatTasksCommandConstraint(raw: string): void {
   const setting = parseSeatTasksCommand(raw);
   if (setting.kind === "invalid") throw new Error(`Invalid value for seat_tasks.command: ${setting.error}, got ${JSON.stringify(raw)}`);
+}
+
+/** workspaces-x0hp3: the same reading the agy launch/resume adapter runs by, so `rig config set` refuses bad values upfront. */
+function agyPreToolUseGuardConstraint(raw: string): void {
+  const setting = parseAgyPreToolUseGuardCommand(raw);
+  if (setting.kind === "invalid") {
+    throw new Error(`Invalid value for runtime.agy.pre_tool_use_guard: ${setting.error}, got ${JSON.stringify(raw)}`);
+  }
 }
 
 function wakeHumanRungConstraint(raw: string): void {
@@ -953,6 +969,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   "queue.stuck_sweep_interval_seconds": positiveIntegerConstraint("queue.stuck_sweep_interval_seconds"),
   "queue.stuck_sweep_unclaimed_age_minutes": positiveIntegerConstraint("queue.stuck_sweep_unclaimed_age_minutes"),
   "idle_alert.minutes": nonNegativeIntegerConstraint("idle_alert.minutes"),
+  "runtime.agy.pre_tool_use_guard": agyPreToolUseGuardConstraint,
   "seat_tasks.command": seatTasksCommandConstraint,
   "seat_tasks.prompt_minutes": nonNegativeIntegerConstraint("seat_tasks.prompt_minutes"),
   // S01 — wake-or-escalate ladder knobs (same positive-integer contract).
@@ -1154,6 +1171,21 @@ export class SettingsStore implements SettingsReader {
       }
     }
     return { value: defaultValue, source: "default", defaultValue };
+  }
+
+  /** Return the raw (pre-fallback) configured value for a fail-closed security setting
+   *  (env > file > unset) without silently dropping an invalid env or file value to default. */
+  resolveRawStrict(key: SettingsValidKey): { readonly source: "env" | "file" | "unset"; readonly raw: unknown } {
+    const envVal = readEnv(this.env, key);
+    if (envVal !== undefined && envVal !== "") {
+      return { source: "env", raw: envVal };
+    }
+    const fc = this.readConfigFile();
+    const fileVal = getNestedValue(fc, KEY_TO_PATH[key]);
+    if (fileVal !== undefined && fileVal !== null && fileVal !== "") {
+      return { source: "file", raw: fileVal };
+    }
+    return { source: "unset", raw: undefined };
   }
 
   resolveAllWithSource(): Record<SettingsValidKey, ResolvedSetting> {

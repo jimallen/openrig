@@ -96,6 +96,8 @@ Keys:
   pi.operator_login_dir  the host's operator Pi login folder (holds auth.json, models.json); when set, each Pi seat's auth.json is linked to it at every launch, SHARING the login with the operator (default unset = no link; see docs/reference/pi-operator-login.md)
   feed.subscriptions.*   action_required, approvals, shipped, progress, audit_log
   runtime.codex.*        hooks_enabled
+  runtime.agy.pre_tool_use_guard
+                         JSON argv array with an absolute executable path injected into every agy seat's generated .agents/hooks.json as a fail-closed PreToolUse run_command guard (default unset)
   runtime.readiness_timeout_seconds
                          harness readiness window for new seats and handover successors (1–600; default 30)
   workflow.*             exception_routing (orchestrator | human_only — the maturity-dial host default)

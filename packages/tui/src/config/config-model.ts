@@ -81,6 +81,7 @@ const LABELS: Record<string, string> = {
   "recovery.auto_drive_provider_prompts": "Drive provider prompts",
   "recovery.provider_auth_env_allowlist": "Auth environment names",
   "identity.seat_credential.enforce": "Seat credential: enforcing routes",
+  "runtime.agy.pre_tool_use_guard": "Antigravity PreToolUse guard",
   "policies.claude_compaction.enabled": "Claude compaction",
   "policies.claude_compaction.threshold_percent": "Compaction threshold",
   "policies.claude_compaction.pre_compact_instruction": "Before compaction instruction",

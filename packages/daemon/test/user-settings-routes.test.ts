@@ -122,7 +122,9 @@ describe("config routes (User Settings v0)", () => {
     // + 1 health.conversation_size.large_bytes (conversation-record notice threshold).
     // + 1 transport.codex_socket (workspaces-hfdb.3; default off = paste).
     // + 2 policies.edg.guarded_exec_enabled / policies.edg.allowed_commands (workspaces-q0ygw.3.2; default false and "").
-    expect(Object.keys(body.settings).length).toBe(93);
+    // + 1 runtime.agy.pre_tool_use_guard (workspaces-x0hp3; default "" = no agy PreToolUse guard).
+    expect(Object.keys(body.settings).length).toBe(94);
+    expect(body.settings["runtime.agy.pre_tool_use_guard"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["policies.edg.guarded_exec_enabled"]).toMatchObject({ value: false, source: "default" });
     expect(body.settings["policies.edg.allowed_commands"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["health.conversation_size.large_bytes"]).toMatchObject({ value: 32 * 1024 * 1024, source: "default" });
