@@ -50,7 +50,8 @@ function workspace(): { dir: string; home: string; tag: string } {
 async function target(dir: string, name: string): Promise<ChildProcess> {
   const path = join(dir, name);
   copyFileSync("/usr/bin/sleep", path);
-  const child = spawn(path, ["300"], { stdio: "ignore" });
+  // A literal command word (scoped-delete census rule 2): sh execs the copy, so the running process is the uniquely named binary.
+  const child = spawn("/bin/sh", ["-c", 'exec "$0" 300', path], { stdio: "ignore" });
   started.push(child);
   await new Promise<void>((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });
   return child;
