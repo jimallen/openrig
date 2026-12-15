@@ -3,6 +3,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { sqliteStartupReadPorts } from "../src/adapters/sqlite-startup-read-ports.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { createFullTestDb } from "./helpers/test-app.js";
 
 it("accounts for each production startup reader constructor and composition-root call", () => {
   const root = path.resolve(import.meta.dirname, "../../..");
@@ -90,4 +93,34 @@ it("builds rig repository, snapshot capture and both startup-reader paths on the
   findReaders(composition);
   expect(composition.text).toContain("const { db } = deps;");
   expect(readers).toEqual(["db"]);
+});
+
+it("binds SqliteCeremonyEvidence inside sqliteStartupReadPorts to the caller's exact database connection (k388)", () => {
+  const portsSource = ts.createSourceFile(
+    "sqlite-startup-read-ports.ts",
+    readFileSync(path.resolve(import.meta.dirname, "../src/adapters/sqlite-startup-read-ports.ts"), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const ceremonyArgs: string[] = [];
+  const visitPorts = (node: ts.Node): void => {
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SqliteCeremonyEvidence") {
+      ceremonyArgs.push(node.arguments?.[0]?.getText(portsSource) ?? "missing");
+    }
+    ts.forEachChild(node, visitPorts);
+  };
+  visitPorts(portsSource);
+  expect(ceremonyArgs).toEqual(["db"]);
+
+  const db = createFullTestDb();
+  try {
+    const id = mintQitemId("qitem-k388-same-db-probe");
+    db.prepare(
+      "INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(id, "2026-12-15T00:00:00.000Z", "2026-12-15T00:00:00.000Z", "exec-cos@openrig", "build-impl3@openrig", "pending", "probe", JSON.stringify(["k388"]));
+    const ports = sqliteStartupReadPorts(db);
+    expect(ports.ceremonyEvidence.lineageMember(id)).toEqual({ qitemId: id, handedOffFrom: null, tags: ["k388"] });
+  } finally {
+    db.close();
+  }
 });
