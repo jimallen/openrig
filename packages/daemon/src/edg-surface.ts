@@ -8,6 +8,6 @@ export {
   type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary,
   type SpillTarget, type StepExecution, type StepExecutor, type StepId, type StepObservation, type StepOutcome, type StepReceipt,
   type StepSelector, type WorkingDirectory,
-  type Decision, type EdgRunnerPorts, type GraphRun, type HaltReason, type RunStatus, type RunnerRefusal, type RunnerResult, type StepRecord, type StepState,
+  type Decision, type EdgRunnerPorts, type GraphRun, type GraphRunBody, type HaltReason, type RunStatus, type RunnerRefusal, type RunnerResult, type StepRecord, type StepState,
   type SubstitutionCertificate,
 } from "./domain/edg/ports.js";

@@ -160,6 +160,25 @@ describe("workspaces-mcmdo: tampered run.json fail-closed boundary (real EdgFile
           name: "duplicate step",
           mutate: () => ({ ...origRun, steps: [origRun.steps[0], origRun.steps[0]] }),
         },
+        {
+          name: "ueusm: complete with pending step",
+          mutate: () => ({ ...origRun, status: "complete", steps: [origRun.steps[0], { stepId: "test", state: "pending" }] }),
+        },
+        {
+          name: "ueusm: halted without halt reason",
+          mutate: () => ({ ...origRun, status: "halted" }),
+        },
+        {
+          name: "ueusm: receipt attempt greater than run attempt",
+          mutate: () => {
+            const first = origRun.steps[0] as { receipt: Record<string, unknown>; [k: string]: unknown };
+            return { ...origRun, steps: [{ ...first, receipt: { ...first.receipt, attempt: 5 } }, origRun.steps[1]] };
+          },
+        },
+        {
+          name: "ueusm: dependsOn closure violated (test ran while build pending)",
+          mutate: () => ({ ...origRun, status: "running", steps: [{ stepId: "build", state: "pending" }, origRun.steps[1]] }),
+        },
       ];
 
       for (const m of mutations) {

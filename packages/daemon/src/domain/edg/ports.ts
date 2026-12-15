@@ -74,7 +74,7 @@ export { validateGraph, type EdgRefusal, type EdgRefusalCode, type GraphValidati
 export { evaluateGuard, lastBytes, type GuardView } from "./edg-guards.js";
 export { canonicalHash, canonicalJson } from "./edg-hash.js";
 export { EdgRunner, type EdgRunnerPorts, type RunnerRefusal, type RunnerResult } from "./edg-runner.js";
-export { fromDocument as runFromDocument, toDocument as runToDocument, type GraphRun, type HaltReason, type RunStatus, type StepRecord, type StepState } from "./edg-run.js";
+export { fromDocument as runFromDocument, toDocument as runToDocument, type GraphRun, type GraphRunBody, type HaltReason, type RunStatus, type StepRecord, type StepState } from "./edg-run.js";
 export { decideNext, type Decision } from "./edg-scheduler.js";
 export { receiptPacket, resumeStepOf, selectorContextOf, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary } from "./edg-receipt-cap.js";
 export { certificateFor, type SubstitutionCertificate } from "./edg-certificate.js";

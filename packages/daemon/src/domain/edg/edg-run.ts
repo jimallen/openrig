@@ -36,7 +36,8 @@ export interface StepRecord {
   readonly stderrBytes?: number;
 }
 
-export interface GraphRun {
+/** The fields of a validated GraphRun. */
+export interface GraphRunBody {
   readonly graphId: GraphId;
   readonly graphHash: string;
   /** 1 for the first run; each resume adds one. */
@@ -50,9 +51,17 @@ export interface GraphRun {
   readonly certificates: readonly SubstitutionCertificate[];
 }
 
+/** A validated GraphRun aggregate. Branded: minted only by edg-run.ts (`newRun`, `fromDocument`, and its state transitions),
+ *  so a plain object literal that skipped the aggregate invariants cannot type as a GraphRun. */
+export type GraphRun = GraphRunBody & { readonly __edgValidatedRun: unique symbol };
+
+function brandRun(body: GraphRunBody): GraphRun {
+  return body as GraphRun; // the brand is minted here and nowhere else
+}
+
 export function newRun(spec: GraphSpec, graphId: GraphId, now: Instant): GraphRun {
-  return { graphId, graphHash: spec.graphHash, attempt: 1, status: "running", attemptStartedAt: now,
-    steps: spec.steps.map((s) => ({ stepId: s.id, state: "pending" })), certificates: [] };
+  return brandRun({ graphId, graphHash: spec.graphHash, attempt: 1, status: "running", attemptStartedAt: now,
+    steps: spec.steps.map((s) => ({ stepId: s.id, state: "pending" })), certificates: [] });
 }
 
 export function recordOf(run: GraphRun, step: StepId): StepRecord | undefined {
@@ -74,21 +83,26 @@ export function withRan(run: GraphRun, step: StepId, seen: StepObservation, spil
 }
 
 export function withSkipped(run: GraphRun, step: StepId): GraphRun {
+  const record = recordOf(run, step);
+  if (record?.state !== "pending") throw new Error(`EDG: step "${step}" is not pending in attempt ${String(run.attempt)}; only a pending step can be skipped`);
   return replace(run, step, { stepId: step, state: "skipped" });
 }
 
 export function halted(run: GraphRun, reason: HaltReason): GraphRun {
-  return { ...run, status: "halted", halt: reason };
+  return brandRun({ ...run, status: "halted", halt: reason });
 }
 
 export function completed(run: GraphRun): GraphRun {
+  if (run.steps.length === 0 || run.steps.some((s) => s.state !== "ran")) {
+    throw new Error("EDG: a run is complete only when every step has ran");
+  }
   const { halt: _dropped, ...rest } = run;
   void _dropped;
-  return { ...rest, status: "complete" };
+  return brandRun({ ...rest, status: "complete" });
 }
 
 export function withCertificate(run: GraphRun, certificate: SubstitutionCertificate): GraphRun {
-  return { ...run, certificates: [...run.certificates, certificate] };
+  return brandRun({ ...run, certificates: [...run.certificates, certificate] });
 }
 
 /** Every step that depends on `step`, directly or not. */
@@ -115,14 +129,14 @@ export function resumedFrom(spec: GraphSpec, run: GraphRun, from: StepId, now: I
   const steps = run.steps.map((r): StepRecord => (r.state === "ran" && !rerun.has(r.stepId)) ? r : { stepId: r.stepId, state: "pending" });
   const { halt: _dropped, ...rest } = run;
   void _dropped;
-  return { ...rest, attempt: run.attempt + 1, status: "running", attemptStartedAt: now, steps };
+  return brandRun({ ...rest, attempt: run.attempt + 1, status: "running", attemptStartedAt: now, steps });
 }
 
 function replace(run: GraphRun, step: StepId, record: StepRecord): GraphRun {
-  return { ...run, steps: run.steps.map((r) => (r.stepId === step ? record : r)) };
+  return brandRun({ ...run, steps: run.steps.map((r) => (r.stepId === step ? record : r)) });
 }
 
-/** Verify a parsed run belongs to `expectedGraphId` and matches `spec`'s exact step set and order. */
+/** Verify a parsed run belongs to `expectedGraphId`, matches `spec`'s exact step set and order, and satisfies `dependsOn` closure. */
 export function runMatchesGraph(
   run: GraphRun,
   expectedGraphId: GraphId,
@@ -133,6 +147,19 @@ export function runMatchesGraph(
   }
   if (run.steps.length !== spec.steps.length || run.steps.some((r, i) => r.stepId !== spec.steps[i]?.id)) {
     return { ok: false, reason: `the stored run of graph ${expectedGraphId} has a step set that does not match its stored spec` };
+  }
+  const stateById: Map<StepId, StepState> = new Map(run.steps.map((r) => [r.stepId, r.state]));
+  for (const step of spec.steps) {
+    const state = stateById.get(step.id);
+    if (state === "ran" || state === "skipped") {
+      const missingDep = step.dependsOn.find((dep) => stateById.get(dep) !== "ran");
+      if (missingDep !== undefined) {
+        return {
+          ok: false,
+          reason: `the stored run of graph ${expectedGraphId} marks step "${step.id}" as "${state}" while its dependency "${missingDep}" has not ran`,
+        };
+      }
+    }
   }
   return { ok: true };
 }
@@ -231,22 +258,29 @@ function parseRun(raw: unknown): GraphRun {
   if (status !== "running" && status !== "complete" && status !== "halted") throw new Malformed();
   const id = graphId(doc["graphId"]);
   const hash = str(doc["graphHash"]);
+  const attempt = int(doc["attempt"], 1);
   const steps = list(doc["steps"]).map(parseStep);
+  if (steps.length === 0) throw new Malformed();
   const seenSteps: Set<StepId> = new Set();
   for (const s of steps) {
     if (seenSteps.has(s.stepId)) throw new Malformed();
     seenSteps.add(s.stepId);
+    if (s.state === "ran" && (!s.receipt || s.receipt.attempt > attempt)) throw new Malformed();
   }
+  if (status === "complete" && steps.some((s) => s.state !== "ran")) throw new Malformed();
+  if (status === "running" && steps.some((s) => s.state === "skipped")) throw new Malformed();
   const certificates = list(doc["certificates"]).map(parseCertificate);
   for (const cert of certificates) {
-    if (cert.graphId !== id || cert.graphHash !== hash || !seenSteps.has(cert.stepId)) throw new Malformed();
+    if (cert.graphId !== id || cert.graphHash !== hash || !seenSteps.has(cert.stepId) || cert.attempt > attempt) throw new Malformed();
   }
   const halt = doc["halt"] !== undefined ? parseHalt(doc["halt"]) : undefined;
+  if (status === "halted" && halt === undefined) throw new Malformed();
+  if (status !== "halted" && halt !== undefined) throw new Malformed();
   if (halt !== undefined) {
     if ("step" in halt && !seenSteps.has(halt.step)) throw new Malformed();
     if (halt.kind === "ambiguous" && (halt.eligible.length === 0 || halt.eligible.some((s) => !seenSteps.has(s)))) throw new Malformed();
   }
-  return { graphId: id, graphHash: hash, attempt: int(doc["attempt"], 1), status,
+  return brandRun({ graphId: id, graphHash: hash, attempt, status,
     ...(halt !== undefined ? { halt } : {}),
-    attemptStartedAt: instant(doc["attemptStartedAt"]), steps, certificates };
+    attemptStartedAt: instant(doc["attemptStartedAt"]), steps, certificates });
 }

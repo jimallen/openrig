@@ -249,12 +249,12 @@ describe("EdgRunner on fakes", () => {
       },
       {
         name: "extra step",
-        doc: { ...parsed(), steps: [...parsed().steps, { stepId: "rogue", state: "pending" }] },
+        doc: { ...parsed(), status: "running", steps: [...parsed().steps, { stepId: "rogue", state: "pending" }] },
         parseReturnsNull: false,
       },
       {
         name: "renamed step",
-        doc: { ...parsed(), steps: [...parsed().steps.slice(0, 3), { stepId: "rogue", state: "pending" }], certificates: [] },
+        doc: { ...parsed(), status: "running", steps: [...parsed().steps.slice(0, 3), { stepId: "rogue", state: "pending" }], certificates: [] },
         parseReturnsNull: false,
       },
       {
@@ -328,6 +328,80 @@ describe("EdgRunner on fakes", () => {
         name: "halt ambiguous unknown eligible",
         doc: { ...parsed(), status: "halted", halt: { kind: "ambiguous", eligible: ["rogue"], detail: "x" } },
         parseReturnsNull: true,
+      },
+      // workspaces-ueusm (F508): status/halt/steps contradictions, attempt bounds, and dependsOn closure.
+      {
+        name: "complete with pending step",
+        doc: { ...parsed(), status: "complete", steps: [...parsed().steps.slice(0, 3), { stepId: "handoff", state: "pending" }] },
+        parseReturnsNull: true,
+      },
+      {
+        name: "complete with skipped step",
+        doc: { ...parsed(), status: "complete", steps: [...parsed().steps.slice(0, 3), { stepId: "handoff", state: "skipped" }] },
+        parseReturnsNull: true,
+      },
+      {
+        name: "halted without halt reason",
+        doc: { ...parsed(), status: "halted" },
+        parseReturnsNull: true,
+      },
+      {
+        name: "complete with halt reason",
+        doc: { ...parsed(), status: "complete", halt: { kind: "wall_budget" } },
+        parseReturnsNull: true,
+      },
+      {
+        name: "running with halt reason",
+        doc: { ...parsed(), status: "running", halt: { kind: "wall_budget" } },
+        parseReturnsNull: true,
+      },
+      {
+        name: "running with skipped step",
+        doc: { ...parsed(), status: "running", steps: [...parsed().steps.slice(0, 3), { stepId: "handoff", state: "skipped" }] },
+        parseReturnsNull: true,
+      },
+      {
+        name: "receipt attempt exceeds run attempt",
+        doc: (() => {
+          const d = parsed();
+          const first = d.steps[0] as { receipt: Record<string, unknown>; [k: string]: unknown };
+          d.steps[0] = { ...first, receipt: { ...first.receipt, attempt: 9 } };
+          return d;
+        })(),
+        parseReturnsNull: true,
+      },
+      {
+        name: "certificate attempt exceeds run attempt",
+        doc: (() => {
+          const d = parsed();
+          d.certificates[0] = { ...d.certificates[0], attempt: 9 };
+          return d;
+        })(),
+        parseReturnsNull: true,
+      },
+      {
+        name: "dependsOn closure violated (test ran while build pending)",
+        doc: (() => {
+          const d = parsed();
+          d["status"] = "running";
+          d.steps[0] = { stepId: "build", state: "pending" };
+          return d;
+        })(),
+        parseReturnsNull: false,
+      },
+      {
+        name: "dependsOn closure violated (test skipped while build pending)",
+        doc: (() => {
+          const d = parsed();
+          d["status"] = "halted";
+          d["halt"] = { kind: "guard_miss", step: "test" };
+          d.steps[0] = { stepId: "build", state: "pending" };
+          d.steps[1] = { stepId: "test", state: "skipped" };
+          d.steps[2] = { stepId: "lint", state: "pending" };
+          d.steps[3] = { stepId: "handoff", state: "pending" };
+          return d;
+        })(),
+        parseReturnsNull: false,
       },
     ];
 

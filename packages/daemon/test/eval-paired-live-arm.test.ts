@@ -24,7 +24,7 @@ import { sendCommand, type SendDeps } from "../../cli/src/commands/send.js";
 import { NodeSettingsFile, STDERR_DIAGNOSTIC_SINK } from "../src/adapters/node-settings-file.js";
 import { linkPiOperatorLogin } from "../src/adapters/pi-operator-login.js";
 import { hcAttachCommand, tmuxAttachCommand } from "../src/adapters/tmux-server.js";
-import { runFromDocument, runToDocument, type GraphId, type GraphRun, type StepId } from "../src/domain/edg/ports.js";
+import { runFromDocument, runToDocument } from "../src/domain/edg/ports.js";
 import { codexSeatHomePath } from "../src/domain/provider/ports.js";
 import { validateAgentSpecFromYaml, validateRigSpecFromYaml } from "../src/domain/spec-validation-service.js";
 import { parseInstant } from "../src/domain/time-values.js";
@@ -184,42 +184,68 @@ function sampleEdgRunDocument(opts: {
 }): string {
   const hash = "a".repeat(64);
   const ts = parseInstant("2026-12-14T12:48:30.000Z", "u7f test");
-  const run: GraphRun = {
-    graphId: opts.graphId as GraphId,
+  const ranStep = (stepId: string): Record<string, unknown> => ({
+    stepId,
+    state: "ran",
+    receipt: {
+      stepId,
+      attempt: opts.attempt,
+      outcome: { kind: "exited", code: 0 },
+      stdoutTail: "",
+      stderrTail: "",
+      stdoutComplete: true,
+      stderrComplete: true,
+    },
+    startedAt: ts,
+    finishedAt: ts,
+    spill: { stdoutPath: `/tmp/${stepId}.out`, stderrPath: `/tmp/${stepId}.err` },
+    stdoutBytes: 0,
+    stderrBytes: 0,
+  });
+  const steps = opts.guardMissStep
+    ? [
+        ranStep("build"),
+        ...opts.certSteps.map((s) =>
+          s === opts.guardMissStep
+            ? { stepId: s, state: "skipped" }
+            : { stepId: s, state: "pending" },
+        ),
+      ]
+    : [ranStep("build"), ...opts.certSteps.map((s) => ranStep(s))];
+  const rawDoc = JSON.stringify({
+    edgRun: 1,
+    graphId: opts.graphId,
     graphHash: hash,
     status: opts.guardMissStep ? "halted" : "complete",
     attempt: opts.attempt,
     attemptStartedAt: ts,
-    steps: [
-      { stepId: "build" as StepId, state: "pending" },
-      ...opts.certSteps.map((s) => ({ stepId: s as StepId, state: "pending" as const })),
-    ],
+    steps,
     certificates: opts.certSteps.map((s, i) => ({
       certId: `cert-${i + 1}`,
-      graphId: opts.graphId as GraphId,
+      graphId: opts.graphId,
       graphHash: hash,
-      stepId: s as StepId,
+      stepId: s,
       attempt: opts.attempt,
       predReceiptHashes: ["c".repeat(64)],
       exactArgsHash: "d".repeat(64),
       receiptHash: "b".repeat(64),
-      bypassedBoundary: "in_seat_turn" as const,
-      selectorKind: "deterministic" as const,
+      bypassedBoundary: "in_seat_turn",
+      selectorKind: "deterministic",
       selectorTokens: 0,
       createdAt: ts,
     })),
     ...(opts.guardMissStep
       ? {
           halt: {
-            kind: "guard_miss" as const,
-            step: opts.guardMissStep as StepId,
+            kind: "guard_miss",
+            step: opts.guardMissStep,
           },
         }
       : {}),
-  };
-  const doc = runToDocument(run);
-  expect(runFromDocument(doc)).not.toBeNull();
-  return doc;
+  });
+  const validated = runFromDocument(rawDoc);
+  expect(validated).not.toBeNull();
+  return runToDocument(validated!);
 }
 
 describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2 scratch rig spec", () => {
