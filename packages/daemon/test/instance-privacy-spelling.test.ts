@@ -48,8 +48,10 @@ describe("a db path or private root spelled link/.. is secured where the OS open
   it("the shared home preflight rejects divergent paths and accepts an ordinary alias", () => {
     const { spelled, lexical, physical } = splitFolder();
     const { port } = recordingPort();
-    expect(instanceHomeConflict(spelled, port)?.reason).toContain(lexical);
-    expect(instanceHomeConflict(spelled, port)?.reason).toContain(physical);
+    const conflict = instanceHomeConflict(spelled, port);
+    expect(conflict).toMatchObject({ path: spelled, expected: "instance-home", actual: "other" });
+    expect(conflict?.reason).toContain(lexical);
+    expect(conflict?.reason).toContain(physical);
     expect(instanceHomeConflict(physical, port)).toBeNull();
     symlinkSync(physical, join(scratch, "ordinary-alias"));
     expect(instanceHomeConflict(join(scratch, "ordinary-alias"), port)).toBeNull();
