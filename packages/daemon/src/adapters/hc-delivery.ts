@@ -6,7 +6,7 @@ import type { HcSubmitOptions, HcSubmitResult } from "./hc-input.js";
 import { HC_HELD_SEND_CAP_MS, HC_HELD_SEND_MEASURED_VERSIONS, type HeldSendState } from "./hc-held-sends.js";
 import {
   type BlockedPolicy, type HcPendingSend, type HcDeliveryOutcome, type HcNotDelivered, type HcWaitingCause, type HcEvidence, type HcVerdict,
-  CORE_RESTART_MARGIN_MS, PASTE_ECHOING_RUNTIMES, classifyEvidence, coreRestartedAfterSend, defaultBlockedPolicy, definiteRefusal, isBlindRetrySafe, noTurnSince, startsLikeCommand, turnAdvanced,
+  CORE_RESTART_MARGIN_MS, HC_REFUSED_CODE, PASTE_ECHOING_RUNTIMES, classifyEvidence, coreRestartedAfterSend, defaultBlockedPolicy, definiteRefusal, isBlindRetrySafe, noTurnSince, startsLikeCommand, turnAdvanced,
 } from "../domain/terminal/hc-delivery-outcome.js";
 export { CORE_RESTART_MARGIN_MS, PASTE_ECHOING_RUNTIMES, classifyEvidence, defaultBlockedPolicy, isBlindRetrySafe, startsLikeCommand };
 export type { BlockedPolicy, HcPendingSend, HcDeliveryOutcome, HcNotDelivered, HcWaitingCause, HcEvidence, HcVerdict };
@@ -199,7 +199,7 @@ export class HcDelivery {
       return { state: "delivered", evidence: "reply", verified: r.started === true, started: r.started ?? null, status: r.status ?? null, turn: r.turn ?? null };
     }
     if (held.kind === "refused") {
-      return { state: "not_delivered", reason: "refused", code: "hc_refused", message: `the hc core refused the send to ${pending.seat} after its caller gave up (${held.message}); nothing was typed.` };
+      return { state: "not_delivered", reason: "refused", code: HC_REFUSED_CODE, message: `the hc core refused the send to ${pending.seat} after its caller gave up (${held.message}); nothing was typed.` };
     }
     const screen = await this.readScreen(pending.seat);
     const restarted = coreRestartedAfterSend(pending.sendStartedAtMs, coreStartedAtMs);

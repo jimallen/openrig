@@ -189,7 +189,10 @@ describe("HcDelivery: a refusal from the send is not delivered; silence is verif
 
   it("reads a kind hc refused with as nothing typed, and any other unclassified failure as silence", async () => {
     const refused = new FakeCore();
-    expect(await build(refused, { ok: false, code: "unknown", message: "hc refused: config" }).delivery.deliver(SEAT, "x")).toMatchObject({ state: "not_delivered", reason: "refused" });
+    expect(await build(refused, { ok: false, code: "hc_refused", message: "the core declined: config" }).delivery.deliver(SEAT, "x")).toMatchObject({ state: "not_delivered", reason: "refused", code: "hc_refused" });
+    // pocg.33 (F609): wording that merely looks like a refusal decides nothing; without the code it is silence and is verified.
+    const lookalike = new FakeCore();
+    expect(await build(lookalike, { ok: false, code: "unknown", message: "hc refused: config" }).delivery.deliver(SEAT, "x")).toMatchObject({ state: "waiting" });
     const odd = new FakeCore();
     expect(await build(odd, { ok: false, code: "unknown", message: "socket exploded" }).delivery.deliver(SEAT, "x")).toMatchObject({ state: "waiting" });
   });

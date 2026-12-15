@@ -378,7 +378,7 @@ describe("HcInput.sendKeys", () => {
 
   it.each([
     ["not_found", "session_not_found"], ["finished", "session_not_found"], ["unavailable", "transport_unavailable"],
-    ["blocked", "seat_blocked"], ["status_mismatch", "status_mismatch"], ["invalid_params", "unknown"],
+    ["blocked", "seat_blocked"], ["status_mismatch", "status_mismatch"], ["invalid_params", "hc_refused"],
   ])("maps hc's %s to %s without echoing the core's text", async (kind, code) => {
     const { client } = fakeClient({ "terminal.get": terminal(), "terminal.keys": new HcError("SECRET-IN-CORE-TEXT", kind, -32000) });
     const result = await new HcInput(client, fakeAttach(null).opener).sendKeys(SEAT, ["Enter"]);

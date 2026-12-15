@@ -449,7 +449,9 @@ describe("workspaces-6oe5x F518: hc delivery outcome classifier, predicates, and
     expect(definiteRefusal("session_not_found", "gone")?.state).toBe("not_delivered");
     expect(definiteRefusal("seat_blocked", "dialog")).toMatchObject({ state: "not_delivered", reason: "blocked" });
     expect(definiteRefusal("typing_guard_enabled", "guard")).toMatchObject({ state: "not_delivered", reason: "guard_refused" });
-    expect(definiteRefusal("unknown", "hc refused: bad")).toMatchObject({ state: "not_delivered", reason: "refused" });
+    expect(definiteRefusal("hc_refused", "the core declined: bad")).toMatchObject({ state: "not_delivered", reason: "refused", code: "hc_refused" });
+    // pocg.33 (F609): the code decides, never the adapter's wording; an unclassified failure that reads like a refusal is silence.
+    expect(definiteRefusal("unknown", "hc refused: bad")).toBeNull();
     expect(definiteRefusal("unknown", "timed out")).toBeNull();
 
     expect(defaultBlockedPolicy({ leaseOrigin: () => "human" }, "dev@rig")).toBe("allow");

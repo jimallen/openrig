@@ -22,7 +22,7 @@ export type HcInputAdmission = Pick<HcLifecycle, "needsAdmission" | "admitted">;
  *  carry no blocked refusal of their own (spike 1+2: a key answered a permission dialog), so this module refuses by
  *  default. `allow` is for the callers whose job is to answer: a person typing in the viewer, an audited prompt answer,
  *  a startup step that presses a dialog's option. A program that never reports status cannot be seen blocked. */
-import type { BlockedPolicy } from "../domain/terminal/hc-delivery-outcome.js";
+import { HC_REFUSED_CODE, type BlockedPolicy } from "../domain/terminal/hc-delivery-outcome.js";
 export type { BlockedPolicy };
 
 export interface HcInputOptions {
@@ -496,7 +496,7 @@ function classify(err: unknown): Failure {
       case "status_mismatch": return { ok: false, code: "status_mismatch", message: "hc refused: the program's status is not the one required; nothing was typed" };
       case "unavailable": return { ok: false, code: "transport_unavailable", message: "hc: the terminal is unavailable; nothing was written" };
       case "unsupported_generation": return { ok: false, code: "transport_unavailable", message: "hc core speaks another protocol generation" };
-      default: return { ok: false, code: "unknown", message: `hc refused: ${err.kind}` };
+      default: return { ok: false, code: HC_REFUSED_CODE, message: `hc refused: ${err.kind}` };
     }
   }
   if (err instanceof HcUnavailableError) return { ok: false, code: "transport_unavailable", message: "hc core unavailable; nothing was written" };

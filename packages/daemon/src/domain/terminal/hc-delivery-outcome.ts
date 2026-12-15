@@ -40,6 +40,10 @@ export interface HcPendingSend {
   heldLost?: string;
 }
 
+/** The code a terminal operation carries when the hc core refused it (any refusal kind not named on its own), so nothing was typed.
+ *  The terminal context owns this word: the adapter that talks to hc reports it, and refusal is decided on it, never on message text. */
+export const HC_REFUSED_CODE = "hc_refused";
+
 export type HcNotDelivered =
   | "not_found" | "finished" | "blocked" | "status_mismatch" | "core_unreachable" | "refused" | "guard_refused" | "core_restarted_send_gone";
 
@@ -161,7 +165,7 @@ export function definiteRefusal(code: string, message: string): HcDeliveryOutcom
       default: break;
     }
     if (code.startsWith("guard_") || code === "typing_guard_enabled") return "guard_refused";
-    if (code === "unknown" && message.startsWith("hc refused: ")) return "refused";
+    if (code === HC_REFUSED_CODE) return "refused";
     return null;
   })();
   return reason ? { state: "not_delivered", reason, message, code } : null;
