@@ -1,0 +1,151 @@
+// workspaces-q0ygw.9a: reading objects (loose and packed) through the RepositoryFiles port, within a per-call budget.
+// Alternates are never consulted: an object that is only reachable through `objects/info/alternates` is missing here, and the
+// repository opener refuses a repository that has alternates at all (R8, R17).
+import { GitReadError, HEX_LENGTH, ObjectId, inflateBounded, parseLooseObject, type GitObject, type ObjectFormat } from "./git-objects.js";
+import { PackIndex, applyDelta, parsePackEntryHeader } from "./packs.js";
+import type { GitReadBudget, RepositoryFiles } from "./repository-files.js";
+
+interface LoadedPack {
+  readonly name: string; // "pack-<hash>" without extension
+  readonly index: PackIndex;
+  readonly size: number;
+}
+
+const MAX_PACKS = 512;
+const PACK_DIR = "objects/pack";
+
+export class ObjectStore {
+  private readonly files: RepositoryFiles;
+  readonly format: ObjectFormat;
+  private readonly budget: GitReadBudget;
+  private bytesRead = 0;
+  private packs: LoadedPack[] | null = null;
+  private readonly cache: Map<string, GitObject> = new Map();
+  private readonly checkedPacks: Set<string> = new Set();
+
+  constructor(files: RepositoryFiles, format: ObjectFormat, budget: GitReadBudget) {
+    this.files = files;
+    this.format = format;
+    this.budget = budget;
+  }
+
+  /** Charge `bytes` to the call's budget and check its deadline. */
+  charge(bytes: number): void {
+    this.bytesRead += bytes;
+    if (this.bytesRead > this.budget.maxBytesRead) {
+      throw new GitReadError("git_budget_exceeded", `the read needs more than ${String(this.budget.maxBytesRead)} bytes of repository data`);
+    }
+    if (this.budget.now() > this.budget.deadlineMs) throw new GitReadError("git_budget_exceeded", "the read ran past its time budget");
+  }
+
+  private loosePath(id: ObjectId): string {
+    return `objects/${id.hex.slice(0, 2)}/${id.hex.slice(2)}`;
+  }
+
+  private loadPacks(): LoadedPack[] {
+    if (this.packs) return this.packs;
+    const names = this.files.listGitDir(PACK_DIR, MAX_PACKS * 4) ?? [];
+    const packs: LoadedPack[] = [];
+    for (const file of [...names].sort()) {
+      const match = /^(pack-[0-9a-f]+)\.idx$/.exec(file);
+      if (!match?.[1]) continue;
+      const name = match[1];
+      const size = this.files.gitFileSize(`${PACK_DIR}/${name}.pack`);
+      if (size === null) continue; // an index without its pack is ignored, as git does
+      const idxBytes = this.files.readGitFile(`${PACK_DIR}/${name}.idx`, this.budget.maxBytesRead);
+      if (!idxBytes) continue;
+      this.charge(idxBytes.length);
+      packs.push({ name, index: PackIndex.parse(idxBytes, this.format), size });
+      if (packs.length > MAX_PACKS) throw new GitReadError("git_budget_exceeded", `the repository has more than ${String(MAX_PACKS)} packs`);
+    }
+    this.packs = packs;
+    return packs;
+  }
+
+  /** Every pack's object count: git's "approximate object count", which sets the default abbreviation length. */
+  packedObjectCount(): number {
+    return this.loadPacks().reduce((sum, pack) => sum + pack.index.count, 0);
+  }
+
+  has(id: ObjectId): boolean {
+    if (this.cache.has(id.hex)) return true;
+    if (this.files.gitFileSize(this.loosePath(id)) !== null) return true;
+    return this.loadPacks().some((pack) => pack.index.find(id) !== null);
+  }
+
+  read(id: ObjectId): GitObject {
+    return this.readAt(id, 0);
+  }
+
+  private readAt(id: ObjectId, depth: number): GitObject {
+    const cached = this.cache.get(id.hex);
+    if (cached) return cached;
+    const loose = this.files.readGitFile(this.loosePath(id), this.budget.maxObjectBytes * 2 + 1024);
+    let object: GitObject | null = null;
+    if (loose) {
+      this.charge(loose.length);
+      object = parseLooseObject(loose, { maxObjectBytes: this.budget.maxObjectBytes });
+    } else {
+      for (const pack of this.loadPacks()) {
+        const offset = pack.index.find(id);
+        if (offset !== null) {
+          object = this.readPacked(pack, offset, depth);
+          break;
+        }
+      }
+    }
+    if (!object) throw new GitReadError("git_object_missing", `object ${id.hex} is not in the repository`);
+    this.cache.set(id.hex, object);
+    return object;
+  }
+
+  private checkPackHeader(pack: LoadedPack): void {
+    if (this.checkedPacks.has(pack.name)) return;
+    const header = this.files.readGitRange(`${PACK_DIR}/${pack.name}.pack`, 0, 12);
+    const version = header.readUInt32BE(4);
+    if (header.subarray(0, 4).toString("latin1") !== "PACK" || (version !== 2 && version !== 3)) {
+      throw new GitReadError("git_repo_unsupported", "a pack has an unknown header or version");
+    }
+    if (header.readUInt32BE(8) !== pack.index.count) throw new GitReadError("git_read_failed", "a pack and its index disagree on the object count");
+    this.checkedPacks.add(pack.name);
+  }
+
+  private readPacked(pack: LoadedPack, offset: number, depth: number): GitObject {
+    if (depth > this.budget.maxDeltaDepth) throw new GitReadError("git_budget_exceeded", `a delta chain is deeper than ${String(this.budget.maxDeltaDepth)}`);
+    this.checkPackHeader(pack);
+    const idBytes = HEX_LENGTH[this.format] / 2;
+    const end = pack.index.entryEnd(offset, pack.size, idBytes);
+    if (offset < 12 || end <= offset || end > pack.size) throw new GitReadError("git_read_failed", "a pack offset is out of range");
+    if (end - offset > this.budget.maxObjectBytes * 2 + 1024) {
+      throw new GitReadError("git_budget_exceeded", `a packed object is over ${String(this.budget.maxObjectBytes)} bytes`);
+    }
+    const entry = this.files.readGitRange(`${PACK_DIR}/${pack.name}.pack`, offset, end - offset);
+    this.charge(entry.length);
+    const header = parsePackEntryHeader(entry, offset, this.format);
+    if (header.size > this.budget.maxObjectBytes) {
+      throw new GitReadError("git_budget_exceeded", `a packed object is ${String(header.size)} bytes, over ${String(this.budget.maxObjectBytes)}`);
+    }
+    const data = inflateBounded(entry.subarray(header.dataAt), header.size);
+    if (data.length !== header.size) throw new GitReadError("git_read_failed", "a packed object's size does not match its header");
+    if (header.kind === "whole") return { type: header.type, body: data };
+    const base = header.kind === "ofs-delta" ? this.readPacked(pack, header.baseOffset, depth + 1) : this.readAt(header.base, depth + 1);
+    return { type: base.type, body: applyDelta(base.body, data, this.budget.maxObjectBytes) };
+  }
+
+  /** Every object whose name starts with `prefix` (4+ lowercase hex), at most `limit` of them, loose and packed. */
+  idsWithPrefix(prefix: string, limit: number): ObjectId[] {
+    const found: Map<string, ObjectId> = new Map();
+    if (prefix.length >= 2) {
+      const dir = `objects/${prefix.slice(0, 2)}`;
+      for (const rest of this.files.listGitDir(dir, 1 << 16) ?? []) {
+        const id = ObjectId.parse(prefix.slice(0, 2) + rest, this.format);
+        if (id?.hex.startsWith(prefix)) found.set(id.hex, id);
+      }
+    }
+    for (const pack of this.loadPacks()) {
+      for (const id of pack.index.idsWithPrefix(prefix, this.format, limit)) found.set(id.hex, id);
+      if (found.size >= limit) break;
+    }
+    return [...found.values()].slice(0, limit);
+  }
+}

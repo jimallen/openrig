@@ -1,0 +1,34 @@
+// workspaces-q0ygw.9a: the outbound port through which the repository reader reaches files. The domain names a file by its path
+// relative to the workspace's own `.git` directory and never sees an absolute path. The adapter opens every file through the
+// confined opener (C4), so each file read is proved inside the workspace root whatever changes on disk during the call.
+
+/** A path relative to `.git`, made only by the reader itself: slash-separated, no empty, "." or ".." component. */
+export type GitRelPath = string;
+
+export interface RepositoryFiles {
+  /** The whole file, or null when it does not exist. Over `maxBytes`: GitReadError git_budget_exceeded. */
+  readGitFile(rel: GitRelPath, maxBytes: number): Buffer | null;
+  /** `length` bytes from `offset`. A short file is GitReadError git_read_failed. */
+  readGitRange(rel: GitRelPath, offset: number, length: number): Buffer;
+  /** The file's size, or null when it does not exist. */
+  gitFileSize(rel: GitRelPath): number | null;
+  /** The names in a directory, or null when it does not exist or is not a directory. At most `maxEntries`, else git_budget_exceeded. */
+  listGitDir(rel: GitRelPath, maxEntries: number): readonly string[] | null;
+}
+
+/** Per-call limits. `now` is the caller's clock (milliseconds), so the domain reads no ambient time. */
+export interface GitReadBudget {
+  readonly maxObjectBytes: number;
+  readonly maxDeltaDepth: number;
+  readonly maxBytesRead: number;
+  readonly deadlineMs: number;
+  readonly now: () => number;
+}
+
+const COMPONENT = /^[^/\0]+$/;
+
+/** True when `rel` is a path the reader may ask for: relative, slash-separated, no empty, "." or ".." component. */
+export function isGitRelPath(rel: string): boolean {
+  if (rel.length === 0 || rel.startsWith("/")) return false;
+  return rel.split("/").every((part) => COMPONENT.test(part) && part !== "." && part !== "..");
+}

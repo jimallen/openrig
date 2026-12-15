@@ -1,0 +1,126 @@
+// workspaces-q0ygw.9a: the object store, refs and revisions against real git as the oracle, over loose objects, packs with OFS and
+// REF deltas, and sha256 repositories.
+import { readdirSync } from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { GitReadError, ObjectId } from "../src/domain/code-mode-exec/git-read/git-objects.js";
+import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
+import { resolveRev, resolveRevPath } from "../src/domain/code-mode-exec/git-read/revs.js";
+import { dirRepositoryFiles, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
+
+/** History with branches, an annotated and a lightweight tag, a merge, a binary file and a nested tree. */
+function buildHistory(repo: FixtureRepo): void {
+  let when = 1_700_000_000;
+  for (let v = 0; v < 6; v++) {
+    repo.write("big.txt", versionedText(300, v));
+    repo.write(`dir/sub/file${String(v % 3)}.txt`, `content ${String(v)}\n`);
+    repo.commit(`commit ${String(v)}\n\nbody of ${String(v)}`, (when += 60));
+  }
+  repo.write("bin.dat", Buffer.from([0, 1, 2, 255, 0, 3]));
+  repo.commit("binary", (when += 60));
+  repo.git(["tag", "-a", "v1", "-m", "release one"]);
+  repo.git(["tag", "light"]);
+  repo.git(["checkout", "-q", "-b", "side", "HEAD~2"]);
+  repo.write("side.txt", "side\n");
+  repo.commit("side work", (when += 60));
+  repo.git(["checkout", "-q", "main"]);
+  repo.git(["merge", "-q", "--no-ff", "--no-edit", "side"]);
+  repo.write("after.txt", "after\n");
+  repo.commit("after merge", when + 60);
+}
+
+const REVS = ["HEAD", "@", "main", "side", "v1", "light", "HEAD~1", "HEAD^", "HEAD^1", "HEAD^2", "HEAD~1^2", "HEAD~3", "v1^{}", "v1^{commit}", "v1^{tree}", "HEAD^{tree}", "main~2^0", "refs/heads/side", "heads/main", "tags/v1"];
+
+function allObjects(repo: FixtureRepo): { id: string; type: string }[] {
+  return repo
+    .git(["cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype)"])
+    .trim()
+    .split("\n")
+    .map((line) => {
+      const [id = "", type = ""] = line.split(" ");
+      return { id, type };
+    });
+}
+
+function expectReaderMatchesGit(repo: FixtureRepo, format: "sha1" | "sha256"): void {
+  const reader = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+  const objects = allObjects(repo);
+  expect(objects.length).toBeGreaterThan(20);
+  for (const { id, type } of objects) {
+    const parsed = ObjectId.parse(id, format);
+    if (!parsed) throw new Error(`git printed a malformed id ${id}`);
+    const object = reader.read(parsed);
+    expect(object.type, id).toBe(type);
+    expect(object.body.equals(repo.gitBytes(["cat-file", type, id])), `${type} ${id} differs from git cat-file`).toBe(true);
+  }
+  let refused = 0;
+  for (const rev of REVS) {
+    let expected: string | null;
+    try {
+      expected = repo.git(["rev-parse", "--verify", "-q", rev]).trim();
+    } catch {
+      expected = null;
+    }
+    if (expected === null) {
+      refused++;
+      expect(() => resolveRev(reader, rev), rev).toThrow(GitReadError);
+    } else expect(resolveRev(reader, rev).hex, rev).toBe(expected);
+  }
+  expect(refused, "exactly HEAD^2 has no answer in git (HEAD is the commit after the merge)").toBe(1);
+  expect(resolveRevPath(reader, "HEAD:dir/sub/file1.txt").id.hex).toBe(repo.git(["rev-parse", "HEAD:dir/sub/file1.txt"]).trim());
+  const short = repo.git(["rev-parse", "--short=6", "HEAD~2"]).trim();
+  expect(resolveRev(reader, short).hex).toBe(repo.git(["rev-parse", "HEAD~2"]).trim());
+}
+
+describe.each(["sha1", "sha256"] as const)("q0ygw.9a object store and revisions (%s)", (format) => {
+  let repo: FixtureRepo;
+  beforeAll(() => {
+    repo = makeFixtureRepo({ format });
+    buildHistory(repo);
+  });
+  afterAll(() => repo.cleanup());
+
+  it("reads every loose object and resolves every revision as git does", () => {
+    expect(repo.git(["count-objects", "-v"])).toMatch(/^packs: 0$/m);
+    expectReaderMatchesGit(repo, format);
+  });
+
+  it("reads every packed object with OFS deltas, and packed refs", () => {
+    repo.git(["gc", "-q", "--aggressive", "--prune=now"]);
+    expect(repo.git(["count-objects", "-v"])).toMatch(/^count: 0$/m);
+    expect(repo.git(["verify-pack", "-v", ...packIdx(repo)])).toMatch(/chain length = [1-9]/);
+    expectReaderMatchesGit(repo, format);
+  });
+
+  it("reads every packed object with REF deltas", () => {
+    repo.git(["-c", "repack.useDeltaBaseOffset=false", "repack", "-q", "-a", "-d", "-f"]);
+    const verify = repo.git(["verify-pack", "-v", ...packIdx(repo)]);
+    expect(verify).toMatch(/chain length = [1-9]/);
+    expectReaderMatchesGit(repo, format);
+  });
+});
+
+function packIdx(repo: FixtureRepo): string[] {
+  const dir = path.join(repo.gitDir, "objects", "pack");
+  return readdirSync(dir).filter((name) => name.endsWith(".idx")).map((name) => path.join(dir, name));
+}
+
+describe("q0ygw.9a revisions the reader refuses", () => {
+  let repo: FixtureRepo;
+  beforeAll(() => {
+    repo = makeFixtureRepo();
+    buildHistory(repo);
+  });
+  afterAll(() => repo.cleanup());
+
+  it.each(["HEAD@{1}", ":/commit", "-n", "HEAD..main", ":big.txt", "nosuchref", "HEAD~99", "HEAD^3", "abc"])("refuses %s with a named error", (rev) => {
+    const reader = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+    const call = (): unknown => (rev.includes(":") && !rev.startsWith(":/") ? resolveRevPath(reader, rev) : resolveRev(reader, rev));
+    expect(call).toThrow(GitReadError);
+    try {
+      call();
+    } catch (error) {
+      expect(error instanceof GitReadError ? error.code : "").toBe("git_rev_invalid");
+    }
+  });
+});
