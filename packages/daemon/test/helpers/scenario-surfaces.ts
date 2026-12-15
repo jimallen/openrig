@@ -40,6 +40,12 @@ export interface ReadSurfaceOptions {
   transcriptTail?: number;
   /** workspaces-o9o.172: when the expect making this read began (the runner clock, wall time in a real run). */
   since?: number;
+  /** workspaces-q0ygw.3.6 (EDG P3f): optional surface view selector (workflow: list|show|trace; graphs: summary|inspect). */
+  view?: string | undefined;
+  /** workspaces-q0ygw.3.6 (EDG P3f): workflow instance ID for workflow show/trace views. */
+  instance?: string | undefined;
+  /** workspaces-q0ygw.3.6 (EDG P3f): EDG graph ID for graphs inspect view. */
+  graphId?: string | undefined;
 }
 
 /** Default tail depth for a transcript surface read. */
@@ -105,6 +111,20 @@ export async function readSurface(
       return readTuiSocket(ctx, opts, "state");
     case "tui_view":
       return annotateTuiView(await readTuiSocket(ctx, opts, "view"), opts.since);
+    case "workflow": {
+      const view = opts.view ?? (opts.instance ? "show" : "list");
+      if (view === "show") {
+        if (!opts.instance) throw new Error('expect surface "workflow" view "show" requires expect.instance');
+        return jsonRig(["workflow", "show", opts.instance, "--json"], ctx);
+      }
+      if (view === "trace") {
+        if (!opts.instance) throw new Error('expect surface "workflow" view "trace" requires expect.instance');
+        return jsonRig(["workflow", "trace", opts.instance, "--json"], ctx);
+      }
+      return jsonRig(["workflow", "list", "--json"], ctx);
+    }
+    case "graphs":
+      return readGraphsSurface(ctx, opts);
     default:
       // Defense-in-depth: a RESERVED value (e.g. "proof") smuggled past the
       // validator by a cast still fails loud and named, never fabricated.
@@ -116,6 +136,37 @@ export async function readSurface(
 function requireSeat(surface: string, opts: ReadSurfaceOptions): string {
   if (!opts.seat) throw new Error(`expect surface "${surface}" requires a seat (expect.seat)`);
   return opts.seat;
+}
+
+async function readGraphsSurface(ctx: SurfaceContext, opts: ReadSurfaceOptions): Promise<unknown> {
+  const view = opts.view ?? (opts.graphId ? "inspect" : "summary");
+  const base = ctx.baseUrl.replace(/\/+$/, "");
+  let url: string;
+  if (view === "inspect") {
+    if (!opts.graphId) throw new Error('expect surface "graphs" view "inspect" requires expect.graph_id');
+    url = `${base}/api/graphs/${encodeURIComponent(opts.graphId)}`;
+  } else {
+    url = `${base}/api/graphs/summary`;
+  }
+  const bound = waitBound(opts.timeoutMs ?? 5_000);
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(Math.max(100, bound.ms)),
+    redirect: "manual",
+  });
+  const text = await res.text();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`GET ${url} did not return valid JSON (status ${String(res.status)}): ${text.slice(0, 200)}`);
+  }
+  if (res.status === 404 && parsed && typeof parsed === "object") {
+    return { ...(parsed as Record<string, unknown>), status: 404 };
+  }
+  if (!res.ok) {
+    throw new Error(`GET ${url} failed (status ${String(res.status)}): ${text.slice(0, 200)}`);
+  }
+  return parsed;
 }
 
 async function jsonRig(args: string[], ctx: SurfaceContext): Promise<unknown> {

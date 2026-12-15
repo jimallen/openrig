@@ -1,0 +1,30 @@
+# RFC §6.3 Scenario 4 (workspaces-q0ygw.3.6): loop_guards.max_hops trip on repeated guarded_exec failures.
+# Every guarded_exec hop counts toward loop_guards.max_hops; repeated failures terminate honestly
+# as status=failed with max_hops_guard evidence instead of bouncing indefinitely.
+# Executed end-to-end hermetically in packages/daemon/test/edg-phase3-artery-scenarios.test.ts.
+scenario: edg-guarded-exec-max-hops
+topology: ./edg-layer2-stub.yaml
+steps:
+  - up: {}
+  - workflow:
+      op: instantiate
+      spec: scripts/edg-max-hops-workflow.yaml
+      root_objective: "RFC 6.3 Scenario 4: max_hops guard on guarded_exec"
+      created_by: edg-cos@edg-layer2-stub
+      rig: edg-layer2-stub
+      as: wf
+  - workflow:
+      op: project
+      instance: $wf.instanceId
+      current_packet: $wf.packetId
+      exit: handoff
+      actor_session: edg-impl@edg-layer2-stub
+      result_note: "hop 1"
+  - expect:
+      surface: workflow
+      view: show
+      instance: $wf.instanceId
+      within: 20s
+      match:
+        status: failed
+  - down: {}

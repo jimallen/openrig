@@ -1,0 +1,18 @@
+# workspaces-q0ygw.3.6 (EDG P3f Scenario 5 fixture): local --on-receipt continuation firing queue.handoff
+# to qa while preserving chain_of_record and minting a deterministic seat_wakeup CCS certificate.
+version: 1
+label: edg-p3f-chain-of-record
+nodes:
+  - id: handoff_qa
+    kind: rig_action
+    guard:
+      op: queue_exit_eq
+      qitem_id: $root
+      state: done
+    action:
+      verb: queue.handoff
+      qitem_id: $root
+      to: edg-qa@edg-layer2-stub
+      body: "verify impl output"
+      summary: "EDG continuation handoff to QA"
+      note: "deterministic continuation handoff"

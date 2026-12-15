@@ -1,0 +1,43 @@
+# RFC §6.3 Scenario 2 (workspaces-q0ygw.3.6): Guard-miss fallback.
+# An --on-receipt continuation guard fails (or the watched item ends failed); the graph transitions
+# to aborted_fallback with 0 certificates and wakes the authoring seat with a compact diagnostic.
+# Executed end-to-end hermetically in packages/daemon/test/edg-phase3-artery-scenarios.test.ts.
+scenario: edg-continuation-guard-miss-fallback
+topology: ./edg-layer2-stub.yaml
+env:
+  queue:
+    - id: edg-s2-root
+      source: edg-cos@edg-layer2-stub
+      destination: edg-cos@edg-layer2-stub
+      summary: "RFC 6.3 Scenario 2 root baton"
+      claim: true
+steps:
+  - up: {}
+  - queue_handoff:
+      qitem: edg-s2-root
+      from: edg-cos@edg-layer2-stub
+      to: edg-impl@edg-layer2-stub
+      on_receipt: scripts/edg-continuation-guard-miss.yaml
+      body: "work whose receipt fails guard"
+      as: h
+  - queue_update:
+      qitem: $h.qitemId
+      actor: edg-impl@edg-layer2-stub
+      state: failed
+      note: "build failed"
+  - expect:
+      surface: graphs
+      view: inspect
+      graph_id: $h.graphId
+      within: 20s
+      match:
+        graph:
+          status: aborted_fallback
+  - expect:
+      surface: graphs
+      view: summary
+      within: 20s
+      match:
+        fallbackGraphs: 1
+        certificates: 0
+  - down: {}

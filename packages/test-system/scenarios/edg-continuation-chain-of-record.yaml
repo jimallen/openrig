@@ -1,0 +1,48 @@
+# RFC §6.3 Scenario 5 (workspaces-q0ygw.3.6 — local half; cross-host half extends after P3e merges):
+# Local queue handoff --on-receipt continuation fires queue.handoff preserving chain_of_record
+# and records a deterministic seat_wakeup CCS certificate with 0 authoring-seat wakeups.
+# Executed end-to-end hermetically in packages/daemon/test/edg-phase3-artery-scenarios.test.ts.
+scenario: edg-continuation-chain-of-record
+topology: ./edg-layer2-stub.yaml
+env:
+  queue:
+    - id: edg-s5-root
+      source: edg-cos@edg-layer2-stub
+      destination: edg-cos@edg-layer2-stub
+      summary: "RFC 6.3 Scenario 5 root baton"
+      claim: true
+steps:
+  - up: {}
+  - queue_handoff:
+      qitem: edg-s5-root
+      from: edg-cos@edg-layer2-stub
+      to: edg-impl@edg-layer2-stub
+      on_receipt: scripts/edg-continuation-chain.yaml
+      body: "implement and pass to QA via continuation"
+      as: h
+  - queue_update:
+      qitem: $h.qitemId
+      actor: edg-impl@edg-layer2-stub
+      state: done
+      closure_reason: no-follow-on
+      note: "implementation complete"
+  - expect:
+      surface: graphs
+      view: inspect
+      graph_id: $h.graphId
+      within: 20s
+      match:
+        graph:
+          status: completed
+        certificates:
+          - bypassedBoundary: seat_wakeup
+            selectorKind: deterministic
+            selectorTokens: 0
+  - expect:
+      surface: queue
+      within: 20s
+      match:
+        - destinationSession: edg-qa@edg-layer2-stub
+          chainOfRecord:
+            - edg-s5-root
+  - down: {}

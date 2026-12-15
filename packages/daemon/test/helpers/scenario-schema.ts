@@ -29,6 +29,10 @@ export const ACTION_VERBS = [
   "daemon",
   // workspaces-o9o.172: drill the scenario's TUI into one rig (its only payload is { rig: <name> }), so the TUI reads that rig's seats.
   "tui",
+  // workspaces-q0ygw.3.6 (EDG P3f): additive shipped-CLI workflow and queue-continuation verbs.
+  "workflow",
+  "queue_handoff",
+  "queue_update",
 ] as const;
 
 /** A rig name the `tui` action may send: one token of the TUI's `rig <name>` drill, so no space, newline or prefix character can
@@ -57,6 +61,9 @@ export const EXPECT_SURFACES = [
   // workspaces-o9o.172 (R-21): the TUI's OBSERVE verb "view", a digest of the world it renders (rigs, agents, readAt).
   "tui_view",
   "policy_provenance",
+  // workspaces-q0ygw.3.6 (EDG P3f): additive workflow (`rig workflow`) and daemon EDG mirror (`/api/graphs`) surfaces.
+  "workflow",
+  "graphs",
 ] as const;
 
 /**
@@ -79,6 +86,12 @@ export const EXPECT_MATCH_MODES = ["match", "contains", "equals"] as const;
 
 /** The daemon-lifecycle verb ops (A1). */
 export const DAEMON_OPS = ["sigterm", "restart"] as const;
+
+/** Work-graph / workflow action ops (workspaces-q0ygw.3.6, EDG P3f). */
+export const WORKFLOW_ACTION_OPS = ["instantiate", "project", "validate", "route", "resume", "abort"] as const;
+export const WORKFLOW_ACTION_EXITS = ["handoff", "waiting", "done", "failed"] as const;
+export const WORKFLOW_EXPECT_VIEWS = ["list", "show", "trace"] as const;
+export const GRAPHS_EXPECT_VIEWS = ["summary", "inspect"] as const;
 
 export type ActionVerb = (typeof ACTION_VERBS)[number];
 export type ExpectSurface = (typeof EXPECT_SURFACES)[number];
@@ -113,7 +126,11 @@ export type ValidationErrorCode =
   | "USAGE_LIMIT_IN_STUB_TOPOLOGY"
   | "UNKNOWN_DAEMON_OP"
   | "UP_FAILS_INVALID"
-  | "TUI_ACTION_INVALID";
+  | "TUI_ACTION_INVALID"
+  | "WORKFLOW_ACTION_INVALID"
+  | "QUEUE_HANDOFF_INVALID"
+  | "QUEUE_UPDATE_INVALID"
+  | "EXPECT_QUERY_INVALID";
 
 export interface ValidationError {
   code: ValidationErrorCode;
@@ -308,6 +325,9 @@ function validateStep(
   else if (verb === "emit") validateEmit(value, `${base}.emit`, topologyKind, push);
   else if (verb === "daemon") validateDaemon(value, `${base}.daemon`, push);
   else if (verb === "up") validateUp(value, `${base}.up`, push);
+  else if (verb === "workflow") validateWorkflow(value, `${base}.workflow`, push);
+  else if (verb === "queue_handoff") validateQueueHandoff(value, `${base}.queue_handoff`, push);
+  else if (verb === "queue_update") validateQueueUpdate(value, `${base}.queue_update`, push);
   else if (verb === "tui" && tuiActionLine(value) === null) {
     push(
       "TUI_ACTION_INVALID",
@@ -428,6 +448,43 @@ function validateExpect(
       );
     }
   }
+  validateExpectQuery(surface, value, path, push);
+}
+
+function isNonEmptyString(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0;
+}
+
+function validateExpectQuery(
+  surface: unknown,
+  value: Record<string, unknown>,
+  path: string,
+  push: (code: ValidationErrorCode, message: string, p: string) => void,
+): void {
+  const view = value["view"];
+  const instance = value["instance"];
+  const graphId = value["graph_id"];
+  if (surface === "workflow") {
+    if (view !== undefined && (typeof view !== "string" || !(WORKFLOW_EXPECT_VIEWS as readonly string[]).includes(view))) {
+      push("EXPECT_QUERY_INVALID", `${path}.view: must be one of ${WORKFLOW_EXPECT_VIEWS.join(", ")}`, `${path}.view`);
+    }
+    if ((view === "show" || view === "trace") && !isNonEmptyString(instance)) {
+      push("EXPECT_QUERY_INVALID", `${path}.instance: required when workflow view is "${view}"`, `${path}.instance`);
+    }
+    if (instance !== undefined && !isNonEmptyString(instance)) {
+      push("EXPECT_QUERY_INVALID", `${path}.instance: must be a non-empty string`, `${path}.instance`);
+    }
+  } else if (surface === "graphs") {
+    if (view !== undefined && (typeof view !== "string" || !(GRAPHS_EXPECT_VIEWS as readonly string[]).includes(view))) {
+      push("EXPECT_QUERY_INVALID", `${path}.view: must be one of ${GRAPHS_EXPECT_VIEWS.join(", ")}`, `${path}.view`);
+    }
+    if (view === "inspect" && !isNonEmptyString(graphId)) {
+      push("EXPECT_QUERY_INVALID", `${path}.graph_id: required when graphs view is "inspect"`, `${path}.graph_id`);
+    }
+    if (graphId !== undefined && !isNonEmptyString(graphId)) {
+      push("EXPECT_QUERY_INVALID", `${path}.graph_id: must be a non-empty string`, `${path}.graph_id`);
+    }
+  }
 }
 
 function validateEmit(
@@ -496,4 +553,104 @@ function validateDaemon(
       `${path}.op`,
     );
   }
+}
+
+function validateExpectFailField(
+  expectFail: unknown,
+  path: string,
+  code: ValidationErrorCode,
+  push: (c: ValidationErrorCode, message: string, p: string) => void,
+): void {
+  if (expectFail === undefined) return;
+  if (!isPlainObject(expectFail) || !isNonEmptyString(expectFail["contains"])) {
+    push(code, `${path}.expect_fail: must be { contains: "<non-empty text>" }`, `${path}.expect_fail`);
+  }
+}
+
+function validateWorkflow(
+  value: unknown,
+  path: string,
+  push: (code: ValidationErrorCode, message: string, p: string) => void,
+): void {
+  if (!isPlainObject(value)) {
+    push("WORKFLOW_ACTION_INVALID", `${path}: must be a mapping { op, ... }`, path);
+    return;
+  }
+  const op = value["op"];
+  if (typeof op !== "string" || !(WORKFLOW_ACTION_OPS as readonly string[]).includes(op)) {
+    push("WORKFLOW_ACTION_INVALID", `${path}.op: must be one of ${WORKFLOW_ACTION_OPS.join(", ")}`, `${path}.op`);
+    return;
+  }
+  validateExpectFailField(value["expect_fail"], path, "WORKFLOW_ACTION_INVALID", push);
+  if (value["as"] !== undefined && !isNonEmptyString(value["as"])) {
+    push("WORKFLOW_ACTION_INVALID", `${path}.as: must be a non-empty alias string`, `${path}.as`);
+  }
+  switch (op) {
+    case "instantiate":
+      if (!isNonEmptyString(value["spec"])) push("WORKFLOW_ACTION_INVALID", `${path}.spec: required non-empty string`, `${path}.spec`);
+      if (!isNonEmptyString(value["root_objective"])) push("WORKFLOW_ACTION_INVALID", `${path}.root_objective: required non-empty string`, `${path}.root_objective`);
+      if (!isNonEmptyString(value["created_by"])) push("WORKFLOW_ACTION_INVALID", `${path}.created_by: required non-empty session`, `${path}.created_by`);
+      break;
+    case "project":
+      if (!isNonEmptyString(value["instance"])) push("WORKFLOW_ACTION_INVALID", `${path}.instance: required non-empty string`, `${path}.instance`);
+      if (!isNonEmptyString(value["current_packet"])) push("WORKFLOW_ACTION_INVALID", `${path}.current_packet: required non-empty string`, `${path}.current_packet`);
+      if (typeof value["exit"] !== "string" || !(WORKFLOW_ACTION_EXITS as readonly string[]).includes(value["exit"])) {
+        push("WORKFLOW_ACTION_INVALID", `${path}.exit: must be one of ${WORKFLOW_ACTION_EXITS.join(", ")}`, `${path}.exit`);
+      }
+      if (!isNonEmptyString(value["actor_session"])) push("WORKFLOW_ACTION_INVALID", `${path}.actor_session: required non-empty session`, `${path}.actor_session`);
+      break;
+    case "validate":
+      if (!isNonEmptyString(value["spec"])) push("WORKFLOW_ACTION_INVALID", `${path}.spec: required non-empty string`, `${path}.spec`);
+      break;
+    case "route":
+      if (!isNonEmptyString(value["instance"])) push("WORKFLOW_ACTION_INVALID", `${path}.instance: required non-empty string`, `${path}.instance`);
+      if (!isNonEmptyString(value["to"])) push("WORKFLOW_ACTION_INVALID", `${path}.to: required non-empty target session`, `${path}.to`);
+      if (!isNonEmptyString(value["actor_session"])) push("WORKFLOW_ACTION_INVALID", `${path}.actor_session: required non-empty session`, `${path}.actor_session`);
+      break;
+    case "resume":
+      if (!isNonEmptyString(value["instance"])) push("WORKFLOW_ACTION_INVALID", `${path}.instance: required non-empty string`, `${path}.instance`);
+      if (!isNonEmptyString(value["actor_session"])) push("WORKFLOW_ACTION_INVALID", `${path}.actor_session: required non-empty session`, `${path}.actor_session`);
+      break;
+    case "abort":
+      if (!isNonEmptyString(value["instance"])) push("WORKFLOW_ACTION_INVALID", `${path}.instance: required non-empty string`, `${path}.instance`);
+      if (!isNonEmptyString(value["actor_session"])) push("WORKFLOW_ACTION_INVALID", `${path}.actor_session: required non-empty session`, `${path}.actor_session`);
+      if (!isNonEmptyString(value["reason"])) push("WORKFLOW_ACTION_INVALID", `${path}.reason: required non-empty string`, `${path}.reason`);
+      break;
+  }
+}
+
+function validateQueueHandoff(
+  value: unknown,
+  path: string,
+  push: (code: ValidationErrorCode, message: string, p: string) => void,
+): void {
+  if (!isPlainObject(value)) {
+    push("QUEUE_HANDOFF_INVALID", `${path}: must be a mapping { qitem, from, to, ... }`, path);
+    return;
+  }
+  if (!isNonEmptyString(value["qitem"])) push("QUEUE_HANDOFF_INVALID", `${path}.qitem: required non-empty string`, `${path}.qitem`);
+  if (!isNonEmptyString(value["from"])) push("QUEUE_HANDOFF_INVALID", `${path}.from: required non-empty session`, `${path}.from`);
+  if (!isNonEmptyString(value["to"])) push("QUEUE_HANDOFF_INVALID", `${path}.to: required non-empty session`, `${path}.to`);
+  if (value["on_receipt"] !== undefined && !isNonEmptyString(value["on_receipt"])) {
+    push("QUEUE_HANDOFF_INVALID", `${path}.on_receipt: must be a non-empty file path`, `${path}.on_receipt`);
+  }
+  if (value["as"] !== undefined && !isNonEmptyString(value["as"])) {
+    push("QUEUE_HANDOFF_INVALID", `${path}.as: must be a non-empty alias string`, `${path}.as`);
+  }
+  validateExpectFailField(value["expect_fail"], path, "QUEUE_HANDOFF_INVALID", push);
+}
+
+function validateQueueUpdate(
+  value: unknown,
+  path: string,
+  push: (code: ValidationErrorCode, message: string, p: string) => void,
+): void {
+  if (!isPlainObject(value)) {
+    push("QUEUE_UPDATE_INVALID", `${path}: must be a mapping { qitem, actor, state, ... }`, path);
+    return;
+  }
+  if (!isNonEmptyString(value["qitem"])) push("QUEUE_UPDATE_INVALID", `${path}.qitem: required non-empty string`, `${path}.qitem`);
+  if (!isNonEmptyString(value["actor"])) push("QUEUE_UPDATE_INVALID", `${path}.actor: required non-empty session`, `${path}.actor`);
+  if (!isNonEmptyString(value["state"])) push("QUEUE_UPDATE_INVALID", `${path}.state: required non-empty state`, `${path}.state`);
+  validateExpectFailField(value["expect_fail"], path, "QUEUE_UPDATE_INVALID", push);
 }

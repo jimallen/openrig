@@ -1,0 +1,21 @@
+# workspaces-q0ygw.3.6 (EDG P3f Scenario 2 fixture): continuation graph whose guard misses unless
+# watched qitem closes with acceptance verdict PASS; a plain done or failed receipt routes to aborted_fallback.
+version: 1
+label: edg-p3f-guard-miss
+nodes:
+  - id: route_qa
+    kind: rig_action
+    guard:
+      op: and
+      guards:
+        - op: queue_exit_eq
+          qitem_id: $root
+          state: done
+        - op: acceptance_verdict_in
+          qitem_id: $root
+          verdicts: [PASS]
+    action:
+      verb: queue.handoff
+      qitem_id: $root
+      to: edg-qa@edg-layer2-stub
+      note: "deterministic continuation handoff"

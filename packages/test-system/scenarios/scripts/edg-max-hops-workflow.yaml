@@ -1,0 +1,42 @@
+# workspaces-q0ygw.3.6 (EDG P3f Scenario 4 workflow spec): loop_guards.max_hops trip on repeated guarded_exec failures.
+workflow:
+  id: edg-p3f-max-hops
+  version: "1.0"
+  target:
+    rig: edg-layer2-stub
+  entry:
+    role: implementer
+  roles:
+    implementer:
+      preferred_targets: ["edg-impl@edg-layer2-stub"]
+    reviewer:
+      preferred_targets: ["edg-qa@edg-layer2-stub"]
+  loop_guards:
+    max_hops: 3
+  steps:
+    - id: implement
+      actor_role: implementer
+      allowed_exits: [handoff]
+      next_hop:
+        on:
+          handoff: verify_gate
+    - id: verify_gate
+      executor: guarded_exec
+      guarded_exec:
+        argv: ["/usr/bin/false"]
+        outcomes:
+          - guard: { op: exit_code, node: self, eq: 0 }
+            exit: handoff
+            summary: "gate passed"
+          - guard: { op: exit_code_not, node: self, neq: 0 }
+            exit: failed
+            summary: "gate failed"
+        default_exit: failed
+      allowed_exits: [handoff, failed]
+      next_hop:
+        on:
+          handoff: review
+          failed: implement
+    - id: review
+      actor_role: reviewer
+      allowed_exits: [done]
