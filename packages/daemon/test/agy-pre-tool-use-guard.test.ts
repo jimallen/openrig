@@ -10,7 +10,6 @@ import {
   AGY_PRE_TOOL_USE_GUARD_HOOK_NAME,
   AGY_PRE_TOOL_USE_GUARD_HOOK_TIMEOUT_SEC,
   AGY_PRE_TOOL_USE_GUARD_INNER_TIMEOUT_MS,
-  AGY_PRE_TOOL_USE_GUARD_MATCHER,
   buildAgyPreToolUseGuardHookCommand,
   buildAgyPreToolUseGuardHookConfig,
   parseAgyPreToolUseGuardCommand,
@@ -335,7 +334,7 @@ describe("workspaces-x0hp3 — domain policy & settings contract", () => {
     expect(renderedCmd).toContain("--daemon-home '/home/op'");
     expect(renderedCmd).toContain("-- '/home/op/.local/bin/bash-guard' '--rules=kill-narrow,rm-shared'");
     expect(buildAgyPreToolUseGuardHookConfig(spec, "/usr/bin/node").PreToolUse[0]?.matcher).toBe(
-      AGY_PRE_TOOL_USE_GUARD_MATCHER,
+      "run_command|manage_task|send_command_input",
     );
   });
 });
@@ -789,7 +788,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     const hooksRaw = fsOps.files.get("/state/agy/build-impl3@openrig/workspace/.agents/hooks.json");
     expect(hooksRaw).toBeDefined();
     const hooks = JSON.parse(hooksRaw!) as Record<string, { PreToolUse?: { matcher: string; hooks: { command: string; timeout: number }[] }[] }>;
-    expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe(AGY_PRE_TOOL_USE_GUARD_MATCHER);
+    expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe("run_command|manage_task|send_command_input");
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.timeout).toBe(10);
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.command).toContain("'/opt/bin/bash-guard' '--rules=kill-narrow,rm-shared'");
 
@@ -931,7 +930,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     const hooksRaw = fsOps.files.get("/state/agy/build-impl3@openrig/workspace/.agents/hooks.json");
     expect(hooksRaw).toBeDefined();
     const hooks = JSON.parse(hooksRaw!) as Record<string, { PreToolUse?: { matcher: string; hooks: { command: string }[] }[] }>;
-    expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe(AGY_PRE_TOOL_USE_GUARD_MATCHER);
+    expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe("run_command|manage_task|send_command_input");
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.command).toContain("'/opt/bin/bash-guard' '--rules=hc-server-narrow'");
 
     // Missing binary fails closed BEFORE writing hooks or sending tmux command
