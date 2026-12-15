@@ -2,6 +2,8 @@
 // --no-renames where renames would apply, since the reader does not detect renames), and every dropped verb or flag is refused
 // with git_verb_refused.
 import { spawnSync } from "node:child_process";
+import { chmodSync, symlinkSync, unlinkSync } from "node:fs";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GitReadError } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
@@ -19,7 +21,7 @@ function buildHistory(repo: FixtureRepo): void {
   repo.write("gone.txt", "gone\n");
   repo.commit("a multi-line\nsubject that wraps\n\nand a body", (when += 60));
   repo.git(["mv", "dir/sub/file0.txt", "dir/renamed.txt"]);
-  repo.git(["update-index", "--chmod=+x", "tool.sh"]);
+  chmodSync(path.join(repo.root, "tool.sh"), 0o755); // in the work tree: commit() re-adds it, so an index-only chmod would be undone
   repo.git(["rm", "-q", "gone.txt"]);
   repo.commit("rename, chmod and delete", (when += 60));
   repo.git(["rm", "-q", "big.txt"]);
@@ -109,6 +111,68 @@ const KEPT: readonly (readonly string[])[] = [
   ["show", "--name-status", "HEAD"],
   ["show", "--oneline", "--name-only", "HEAD~2"],
   ["show", "-s", "HEAD~1", "HEAD~2"],
+  ["show", "HEAD~2"],
+  ["show", "-p", "HEAD~3"],
+  ["show", "--stat", "HEAD~2"],
+  ["show", "--numstat", "HEAD~2"],
+  ["show", "HEAD"],
+  ["show", "HEAD~2", "HEAD~3"],
+  ["log", "-p"],
+  ["log", "--stat"],
+  ["log", "--numstat"],
+  ["log", "--oneline", "-p", "-n", "3"],
+  ["log", "--oneline", "--stat"],
+  ["log", "--oneline", "--numstat"],
+];
+
+/** A history built for the diff renderers: binary, mode-only, type change, quoting, empty files, scaling and truncation. */
+function buildDiffHistory(repo: FixtureRepo): void {
+  let when = 1_700_100_000;
+  const lines = (n: number, tag: string): string => Array.from({ length: n }, (_, i) => `${tag} line ${String(i)}\n`).join("");
+  const indented = (n: number, tag: string): string => Array.from({ length: n }, (_, i) => `\t${tag} line ${String(i)};\n`).join("");
+  repo.write("m.txt", "a\nb\n");
+  repo.write("gone.txt", "x");
+  repo.write("empty.txt", "");
+  repo.write("t.txt", "l\n");
+  repo.write("b.bin", Buffer.from("bin\0x"));
+  repo.write("big.bin", Buffer.concat([Buffer.from([0]), Buffer.alloc(4999, 0x61)]));
+  repo.write("sp ace.txt", "q\n");
+  repo.write("tab\there.txt", "q\n");
+  repo.write("quo\"te.txt", "q\n");
+  repo.write("\u00fc.txt", "q\n");
+  repo.write("src/fn.c", `int main(void)\n{\n${indented(20, "body")}}\n\nstatic int helper(int x)\n{\n${indented(20, "helper")}}\n`);
+  repo.write("many.txt", lines(300, "many"));
+  repo.write("a/very/long/directory/path/that/goes/on/and/on/for/quite/a/while/before/it/ends/file.txt", "one\n");
+  repo.commit("diff fixture: one", (when += 60));
+  repo.write("m.txt", "a\nB\n");
+  repo.git(["rm", "-q", "gone.txt"]);
+  chmodSync(path.join(repo.root, "empty.txt"), 0o755);
+  unlinkSync(path.join(repo.root, "t.txt"));
+  symlinkSync("m.txt", path.join(repo.root, "t.txt"));
+  repo.write("b.bin", Buffer.from("bin\0y"));
+  repo.git(["rm", "-q", "big.bin"]);
+  repo.write("new-empty.txt", "");
+  repo.write("n.txt", "z");
+  repo.write("\u00fc.txt", "r\n");
+  repo.write("src/fn.c", `int main(void)\n{\n${indented(20, "body").replace("body line 3", "BODY line 3")}}\n\nstatic int helper(int x)\n{\n${indented(20, "helper").replace("helper line 15", "HELPER line 15")}}\n`);
+  repo.write("many.txt", lines(300, "many").replace(/many line (\d*5)\n/g, "changed $1\n"));
+  repo.write("a/very/long/directory/path/that/goes/on/and/on/for/quite/a/while/before/it/ends/file.txt", "two\n");
+  repo.commit("diff fixture: two", when + 60);
+}
+
+const DIFF_KEPT: readonly (readonly string[])[] = [
+  ["show"],
+  ["show", "HEAD~1"],
+  ["show", "--stat"],
+  ["show", "--stat", "HEAD~1"],
+  ["show", "--numstat"],
+  ["show", "--numstat", "HEAD~1"],
+  ["show", "--name-only"],
+  ["show", "--name-status"],
+  ["log", "-p"],
+  ["log", "--stat"],
+  ["log", "--oneline", "--stat"],
+  ["log", "--numstat"],
 ];
 
 const RENAMING: ReadonlySet<string> = new Set(["log", "show"]);
@@ -224,5 +288,47 @@ describe("q0ygw.9a dropped verbs and flags are refused by name", () => {
       code = error instanceof GitReadError ? error.code : `foreign ${String(error)}`;
     }
     expect(code).toBe("git_verb_refused");
+  });
+});
+
+describe("q0ygw.9a diff renderers match git (-p, --stat, --numstat, quoted names)", () => {
+  let repo: FixtureRepo;
+  beforeAll(() => {
+    repo = makeFixtureRepo();
+    buildDiffHistory(repo);
+  });
+  afterAll(() => repo.cleanup());
+
+  for (const store of ["loose", "packed"] as const) {
+    it(`gives git's stdout for every diff form (${store} objects)`, () => {
+      if (store === "packed") repo.git(["gc", "-q", "--prune=now"]);
+      const run = reader(repo);
+      const mismatches: string[] = [];
+      for (const argv of DIFF_KEPT) {
+        const expected = oracle(repo, argv);
+        let actual: { stdout: string; exitCode: number };
+        try {
+          actual = run(argv);
+        } catch (error) {
+          actual = { stdout: `THREW ${error instanceof Error ? error.message : String(error)}`, exitCode: -2 };
+        }
+        if (actual.stdout !== expected.stdout || actual.exitCode !== expected.exitCode) {
+          mismatches.push(`git ${argv.join(" ")} (exit git ${String(expected.exitCode)}, reader ${String(actual.exitCode)})\n${lineDiff(expected.stdout, actual.stdout)}`);
+        }
+      }
+      expect(mismatches.join("\n=====\n")).toBe("");
+    });
+  }
+
+  it("the fixture exercises every shape it names (controls on git's own output)", () => {
+    const patch = oracle(repo, ["show"]).stdout;
+    for (const shape of ["Binary files", "old mode 100644", "deleted file mode", "new file mode 120000", "\\ No newline at end of file", '"a/\\303\\274.txt"', "@@ static int helper(int x)"]) {
+      expect(patch, shape).toContain(shape);
+    }
+    const stat = oracle(repo, ["show", "--stat", "--format="]).stdout;
+    expect(stat).toContain("...");
+    expect(stat).toContain("Bin 5000 -> 0 bytes");
+    expect(stat).toMatch(/many\.txt +\| +60 \+{5,}-{5,}\n/); // 60 changed lines drawn in fewer columns: the graph is scaled
+    expect(stat).toMatch(/many\.txt +\| +60 [+-]{1,59}\n/);
   });
 });

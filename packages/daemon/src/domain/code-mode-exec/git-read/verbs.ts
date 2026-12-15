@@ -7,6 +7,7 @@ import { abbreviate, defaultAbbrevLength, isAncestor, mergeBases, walk } from ".
 import type { Repository } from "./repository.js";
 import { dwimRef } from "./refs.js";
 import { resolveRev, resolveRevPath } from "./revs.js";
+import { quotePath, renderNumstat, renderPatch, renderStat, type PatchContext } from "./patch.js";
 import { diffTrees, type TreeChange } from "./tree-diff.js";
 
 export interface GitReadResult {
@@ -241,7 +242,7 @@ function branch(ctx: GitReadContext, args: Args): GitReadResult {
 // log and show
 // ---------------------------------------------------------------------------
 
-type DiffOutput = "none" | "name-only" | "name-status";
+type DiffOutput = "none" | "name-only" | "name-status" | "patch" | "numstat" | "stat";
 
 function changesOf(repo: Repository, id: ObjectId): TreeChange[] | null {
   const commit = repo.commit(id);
@@ -250,19 +251,37 @@ function changesOf(repo: Repository, id: ObjectId): TreeChange[] | null {
   return diffTrees(repo, parent ? repo.commit(parent).tree : null, commit.tree);
 }
 
-function renderChanges(changes: readonly TreeChange[], output: DiffOutput): string {
-  if (output === "name-only") return changes.map((change) => `${change.path}\n`).join("");
-  if (output === "name-status") return changes.map((change) => `${change.status}\t${change.path}\n`).join("");
-  return "";
+function patchContext(repo: Repository): PatchContext {
+  return { repo, abbreviate: (id) => short(repo, id), abbrevLength: abbrevLength(repo) };
 }
 
-function diffOutputFlags(args: Args, verb: string): DiffOutput {
-  if (args.flag("-p", "--patch", "-u")) refuse(`${verb}: -p waits for the line diff (q0ygw.9a in progress)`);
-  if (args.flag("--stat", "--numstat")) refuse(`${verb}: --stat waits for the line diff (q0ygw.9a in progress)`);
-  const nameOnly = args.flag("--name-only");
-  const nameStatus = args.flag("--name-status");
-  if (nameOnly && nameStatus) refuse(`${verb}: --name-only and --name-status together`);
-  return nameOnly ? "name-only" : nameStatus ? "name-status" : "none";
+function renderChanges(repo: Repository, changes: readonly TreeChange[], output: DiffOutput): string {
+  switch (output) {
+    case "name-only":
+      return changes.map((change) => `${quotePath(change.path)}\n`).join("");
+    case "name-status":
+      return changes.map((change) => `${change.status}\t${quotePath(change.path)}\n`).join("");
+    case "patch":
+      return renderPatch(patchContext(repo), changes);
+    case "numstat":
+      return renderNumstat(patchContext(repo), changes);
+    case "stat":
+      return renderStat(patchContext(repo), changes);
+    case "none":
+      return "";
+  }
+}
+
+/** The one diff output a call asks for; git can combine them, the reader reads one at a time. */
+function diffOutputFlags(args: Args, verb: string): DiffOutput | null {
+  const asked: DiffOutput[] = [];
+  if (args.flag("-p", "--patch", "-u")) asked.push("patch");
+  if (args.flag("--stat")) asked.push("stat");
+  if (args.flag("--numstat")) asked.push("numstat");
+  if (args.flag("--name-only")) asked.push("name-only");
+  if (args.flag("--name-status")) asked.push("name-status");
+  if (asked.length > 1) refuse(`${verb}: one of -p, --stat, --numstat, --name-only, --name-status at a time`);
+  return asked[0] ?? null;
 }
 
 /** An ISO 8601 time with a zone (`2023-11-14T22:13:20Z`, `...+01:00`): the only date form read, so the answer is exact. */
@@ -291,7 +310,7 @@ function log(ctx: GitReadContext, args: Args): GitReadResult {
   }
   for (const arg of args.matching(/^-n?\d+$/)) limit = Number(arg.replace(/^-n?/, ""));
   const oneline = args.flag("--oneline");
-  const output = diffOutputFlags(args, "log");
+  const output = diffOutputFlags(args, "log") ?? "none";
   const firstParent = args.flag("--first-parent");
   const reverse = args.flag("--reverse");
   const merges = args.flag("--merges");
@@ -333,7 +352,7 @@ function log(ctx: GitReadContext, args: Args): GitReadResult {
   const entries = picked.map((id) => {
     const commit = repo.commit(id);
     const changes = output === "none" ? [] : changesOf(repo, id);
-    const names = changes === null ? "" : renderChanges(changes, output);
+    const names = changes === null ? "" : renderChanges(repo, changes, output);
     if (oneline) return `${short(repo, id)} ${subject(commit.message)}\n${names}`;
     const mergeParents = commit.parents.length > 1 ? commit.parents.map((parent) => short(repo, parent)) : null;
     return `${formatMediumCommit(id.hex, commit, mergeParents)}${names === "" ? "" : `\n${names}`}`;
@@ -345,7 +364,9 @@ function show(ctx: GitReadContext, args: Args): GitReadResult {
   const { repo } = ctx;
   const noPatch = args.flag("-s", "--no-patch");
   const oneline = args.flag("--oneline");
-  const output = diffOutputFlags(args, "show");
+  const asked = diffOutputFlags(args, "show");
+  if (noPatch && asked !== null) refuse("show: -s with a diff output");
+  const output: DiffOutput = noPatch ? "none" : (asked ?? "patch");
   const targets = args.positionals();
   const pieces: string[] = [];
   for (const target of targets.length > 0 ? targets : ["HEAD"]) {
@@ -386,10 +407,9 @@ function showObject(repo: Repository, id: ObjectId, named: string, opts: ShowOpt
     return `${formatTagHeader(tag)}\n${showObject(repo, tag.object, named, { ...opts, blobPath: null })}`;
   }
   const commit = repo.commit(id);
-  const changes = opts.noPatch ? [] : changesOf(repo, id);
-  if (changes === null && opts.output === "none") refuse("show: a merge's combined diff is not read; add -s");
-  if (!opts.noPatch && opts.output === "none") refuse("show: the patch waits for the line diff (q0ygw.9a in progress); add -s or --name-only");
-  const names = changes === null ? "" : renderChanges(changes, opts.output);
+  const changes = opts.output === "none" ? [] : changesOf(repo, id);
+  if (changes === null) refuse("show: a merge's combined diff is not read; add -s");
+  const names = renderChanges(repo, changes, opts.output);
   if (opts.oneline) return `${short(repo, id)} ${subject(commit.message)}\n${names}`;
   const mergeParents = commit.parents.length > 1 ? commit.parents.map((parent) => short(repo, parent)) : null;
   return `${formatMediumCommit(id.hex, commit, mergeParents)}${names === "" ? "" : `\n${names}`}`;
