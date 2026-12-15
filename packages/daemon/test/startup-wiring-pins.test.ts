@@ -16,6 +16,7 @@ import type { NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-ada
 // then (A1-A5) plus the 51-08 telemetry wiring. All are fixed: A5 and 51-08 are
 // pins in this file, and A1-A4 are pinned where they live (see the ledger below).
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -478,6 +479,102 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
       expect(spy).toHaveBeenCalledWith(SESSION);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it("wires NodeGuardedExecutableResolver into workflowRuntime so guarded_exec validation resolves real executables and refuses shell symlinks (workspaces-q0ygw.11 / q0ygw.3.2 M7)", () => {
+    const m7Root = path.join(scratch, "m7-guarded-exec");
+    const binDir = path.join(m7Root, "bin");
+    const repoDir = path.join(m7Root, "repo");
+    const specsRoot = path.join(repoDir, "specs");
+    const workflowsDir = path.join(specsRoot, "workflows");
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.mkdirSync(workflowsDir, { recursive: true });
+
+    const safeGate = path.join(binDir, "safe-gate");
+    fs.writeFileSync(safeGate, "#!/usr/bin/env true\n", "utf8");
+    fs.chmodSync(safeGate, 0o755);
+    const realSafeGate = fs.realpathSync(safeGate);
+
+    const shellAlias = path.join(binDir, "shell-alias");
+    fs.symlinkSync("/bin/sh", shellAlias);
+
+    const makeSpecYaml = (id: string, exePath: string): string => [
+      "workflow:",
+      `  id: ${id}`,
+      '  version: "1.0"',
+      "  target:",
+      "    rig: m7-rig",
+      "  roles:",
+      "    builder:",
+      '      preferred_targets: ["impl@m7-rig"]',
+      "    reviewer:",
+      '      preferred_targets: ["qa@m7-rig"]',
+      "  loop_guards:",
+      "    max_hops: 4",
+      "  steps:",
+      "    - id: implement",
+      "      actor_role: builder",
+      "      next_hop:",
+      "        on:",
+      "          handoff: verify_gate",
+      "    - id: verify_gate",
+      "      executor: guarded_exec",
+      "      guarded_exec:",
+      `        argv: [${JSON.stringify(exePath)}]`,
+      "        outcomes:",
+      "          - guard: { op: exit_code, node: self, eq: 0 }",
+      "            exit: handoff",
+      '            summary: "gate passed"',
+      "        default_exit: failed",
+      "      next_hop:",
+      "        on:",
+      "          handoff: review",
+      "          failed: implement",
+      "    - id: review",
+      "      actor_role: reviewer",
+      "      allowed_exits: [done]",
+      "",
+    ].join("\n");
+
+    const validSpecPath = path.join(workflowsDir, "m7-valid.yaml");
+    const shellAliasSpecPath = path.join(workflowsDir, "m7-shell-alias.yaml");
+    fs.writeFileSync(validSpecPath, makeSpecYaml("m7-valid", realSafeGate), "utf8");
+    fs.writeFileSync(shellAliasSpecPath, makeSpecYaml("m7-shell-alias", shellAlias), "utf8");
+
+    const gitEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.com",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.com",
+    };
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repoDir, env: gitEnv });
+    execFileSync("git", ["add", "specs/workflows/m7-valid.yaml", "specs/workflows/m7-shell-alias.yaml"], { cwd: repoDir, env: gitEnv });
+    execFileSync("git", ["commit", "-q", "--no-gpg-sign", "-m", "commit m7 guarded_exec specs"], { cwd: repoDir, env: gitEnv });
+
+    const prevSpecsRoot = process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
+    const prevGuardedEnabled = process.env["OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED"];
+    const prevAllowedCommands = process.env["OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS"];
+    process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = specsRoot;
+    process.env["OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED"] = "true";
+    process.env["OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS"] = JSON.stringify({
+      "m7-rig": [[realSafeGate], [shellAlias]],
+    });
+    try {
+      const validRes = deps.workflowRuntime!.validate(validSpecPath, () => ({ alive: true }));
+      expect(validRes.ok, JSON.stringify(validRes.issues)).toBe(true);
+
+      const shellRes = deps.workflowRuntime!.validate(shellAliasSpecPath, () => ({ alive: true }));
+      expect(shellRes.ok).toBe(false);
+      expect(shellRes.issues.map((i) => i.code)).toContain("guarded_exec_policy_denied");
+    } finally {
+      if (prevSpecsRoot === undefined) delete process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
+      else process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = prevSpecsRoot;
+      if (prevGuardedEnabled === undefined) delete process.env["OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED"];
+      else process.env["OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED"] = prevGuardedEnabled;
+      if (prevAllowedCommands === undefined) delete process.env["OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS"];
+      else process.env["OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS"] = prevAllowedCommands;
     }
   });
 });

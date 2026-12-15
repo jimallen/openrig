@@ -1,7 +1,8 @@
 // workspaces-q0ygw.1.2 (EDG U2): the runner's use cases on in-memory fakes. The RFC 4.2 example end to end: happy path, failing test ->
 // guard miss with the resume command, resume from the failing step; ambiguity, timeout, wall budget, refused cwd; resume refusals.
-import { describe, expect, it } from "vitest";
-import { EdgRunner, runFromDocument, type GraphId, type RunnerResult, type StepId } from "../src/domain/edg/ports.js";
+import { describe, expect, it, vi } from "vitest";
+import { EdgRunner, runFromDocument, validateGraph, type GraphId, type GraphRun, type GraphSpec, type RunnerResult, type StepId } from "../src/domain/edg/ports.js";
+import { newRun } from "../src/domain/edg/edg-run.js";
 import { FakeExecutor, FakeSeatGuard, FakeSelector, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock, type Scripted } from "./helpers/edg-fakes.js";
 
 function example(extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -524,5 +525,31 @@ describe("EdgRunner on fakes", () => {
     h.store.write("g1" as GraphId, "spec", origG1Spec);
     h.store.write("g1" as GraphId, "run", origG1Run);
     expect(h.runner.inspect("g1" as GraphId).kind).toBe("finished");
+  });
+
+  it("workspaces-q0ygw.11 (mcmdo M3): attempt() saves run documents under the requested locked graphId, never the stored run.graphId", async () => {
+    const h = harness();
+    const checked = validateGraph(example());
+    if (!checked.ok) throw new Error(`expected valid example graph: ${JSON.stringify(checked.refusals)}`);
+    const lockedGraphId = "g-locked" as GraphId;
+    const mismatchedRunGraphId = "victim" as GraphId;
+    const start = newRun(checked.spec, mismatchedRunGraphId, h.clock.now());
+    const writeSpy = vi.spyOn(h.store, "write");
+
+    const attempt = (runner: unknown): ((graphId: GraphId, spec: GraphSpec, startRun: GraphRun) => Promise<RunnerResult>) => {
+      const fn = (runner as Record<string, unknown>)["attempt"];
+      if (typeof fn !== "function") throw new Error("EdgRunner.attempt missing");
+      return fn.bind(runner) as (graphId: GraphId, spec: GraphSpec, startRun: GraphRun) => Promise<RunnerResult>;
+    };
+
+    const res = finished(await attempt(h.runner)(lockedGraphId, checked.spec, start));
+    expect(res.graphId).toBe(lockedGraphId);
+    const runWrites = writeSpy.mock.calls.filter(([, doc]) => doc === "run");
+    expect(runWrites.length).toBeGreaterThan(0);
+    for (const [writtenGraphId] of runWrites) {
+      expect(writtenGraphId).toBe(lockedGraphId);
+    }
+    expect(h.store.read(lockedGraphId, "run")).toContain(`"status": "complete"`);
+    expect(h.store.read(mismatchedRunGraphId, "run")).toBeNull();
   });
 });

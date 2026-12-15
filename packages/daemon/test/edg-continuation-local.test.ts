@@ -1023,6 +1023,55 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(fbExecs.some((e) => e.nodeId === "__fallback__" && e.status.kind === "failed" && e.stderrTail?.includes("simulated fallback wake persistence failure"))).toBe(true);
     expect(errors.some((e) => e.message.includes("simulated fallback wake persistence failure"))).toBe(true);
   });
+
+  it("workspaces-q0ygw.11 (q0ygw.3.3 M4): evaluateAndClaim treats insertExecutionIfAbsent=false as a no-op without firing actions or mutating graph state", async () => {
+    const h = makeHarness({ autoSubscribe: false });
+    const src = await h.queueRepo.create({
+      qitemId: mintQitemId("qitem-m4-pk-race"),
+      sourceSession: "cos@openrig",
+      destinationSession: "cos@openrig",
+      body: "m4 pk claim race test",
+      nudge: false,
+    });
+    const res = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
+      toSession: "impl@openrig",
+      nudge: false,
+      onReceipt: {
+        version: 1,
+        nodes: [
+          {
+            id: "notify_done",
+            kind: "rig_action",
+            guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+            action: { verb: "seat.send", to: "ops@openrig", message: "must not fire when claim returns false" },
+          },
+        ],
+      },
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { created: { qitemId: QitemId }; continuation: { graphId: string } };
+    const graphId = body.continuation.graphId;
+
+    // Simulate a concurrent writer winning the step execution PK insert after listExecutions returned empty.
+    const claimSpy = vi.spyOn(h.edgGraphStore, "insertExecutionIfAbsent").mockReturnValueOnce(false);
+    try {
+      h.queueRepo.update({
+        qitemId: body.created.qitemId,
+        actorSession: "impl@openrig",
+        state: "done",
+        closureReason: "no-follow-on",
+      });
+      await h.service.onQueueItemClosed(body.created.qitemId);
+
+      expect(claimSpy).toHaveBeenCalledTimes(1);
+      expect(h.sentMessages).toHaveLength(0);
+      expect(h.edgGraphStore.listCertificates(graphId)).toHaveLength(0);
+      expect(h.edgGraphStore.getGraph(graphId)?.status).toEqual({ kind: "active" });
+      expect(h.queueRepo.list({ tag: `edg:graph:${graphId}` })).toHaveLength(0);
+    } finally {
+      claimSpy.mockRestore();
+    }
+  });
 });
 
 // Keep committer type referenced so TS pins the port contract cleanly.
