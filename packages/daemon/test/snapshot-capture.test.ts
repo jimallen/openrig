@@ -323,6 +323,23 @@ describe("SnapshotCapture", () => {
     expect(stored).not.toContain('{"at"');
   });
 
+  it("captures only continuity rows belonging to the target rig's pods when another rig also has continuity rows (workspaces-39r49 L147)", () => {
+    const { rig: rig1, n1 } = seedRig();
+    const rig2 = rigRepo.createRig("r02");
+    const otherNode = rigRepo.addNode(rig2.id, mintLogicalId("other-worker"), { role: "worker", runtime: "codex" });
+
+    db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-r1', ?, 'dev', 'Dev R1')").run(rig1.id);
+    db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-r2', ?, 'dev', 'Dev R2')").run(rig2.id);
+    const ins = db.prepare("INSERT INTO continuity_state (pod_id, node_id, status, artifacts_json, last_sync_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)");
+    ins.run("pod-r1", n1.id, "healthy", null, "2026-08-07 09:00:00", "2026-08-07T09:00:30Z");
+    ins.run("pod-r2", otherNode.id, "degraded", '{"other":true}', "2026-08-07 09:05:00", "2026-08-07T09:05:30Z");
+
+    const snap = capture.captureSnapshot(rig1.id, "manual");
+    expect(snap.data.continuityStates).toEqual([
+      { podId: "pod-r1", nodeId: n1.id, status: "healthy", artifactsJson: null, lastSyncAt: "2026-08-07 09:00:00", updatedAt: "2026-08-07T09:00:30Z" },
+    ]);
+  });
+
   it("copies every saved startup-context field and records missing context as null", () => {
     const { rig, n1, n2 } = seedRig();
     const projections = [{ target: "guide", source: "source-a" }];
