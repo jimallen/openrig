@@ -34,6 +34,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { PARKED_OWNER_POLICY_NAME } from "../src/domain/policies/parked-owner-consumer.js";
+import * as parkedOwnerPolicy from "../src/domain/policies/parked-owner-consumer.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -478,6 +479,60 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+// workspaces-tb12y — the two startup wirings that carry a nudge failure's typed evidence to the queue row. The repository's evidence
+// parameter is optional, so a wiring that dropped it would compile and pass every unit test while production stored "unknown".
+describe("tb12y — startup carries a nudge failure's typed evidence to the stored class", () => {
+  let daemon: Awaited<ReturnType<typeof createDaemon>>;
+  let native: nativeSettlement.NativeSettlementDeps | undefined;
+  let parked: parkedOwnerPolicy.ParkedOwnerConsumerDeps | undefined;
+  let savedHome: string | undefined;
+
+  beforeAll(async () => {
+    savedHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = path.join(scratch, "tb12y-home");
+    const failover = vi.spyOn(nativeSettlement, "failOverToTmux").mockImplementation((settlementDeps) => {
+      native = settlementDeps;
+      return Promise.resolve();
+    });
+    const factory = vi.spyOn(parkedOwnerPolicy, "makeParkedOwnerConsumerPolicy");
+    try {
+      daemon = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath: path.join(scratch, "tb12y.sqlite") });
+      parked = factory.mock.calls[0]?.[0];
+    } finally {
+      failover.mockRestore();
+      factory.mockRestore();
+    }
+    daemon.db.prepare("INSERT INTO rigs (id, name) VALUES ('tb12y-rig', 'tb12y')").run();
+    daemon.db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('tb12y-node', 'tb12y-rig', 'dev.impl', 'claude-code')").run();
+    daemon.db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('tb12y-session', 'tb12y-node', 'dev-impl@tb12y', 'running')").run();
+  }, 60000);
+
+  afterAll(() => {
+    daemon.contextMonitor.stop();
+    daemon.eventLoopMonitor.stop();
+    daemon.db.close();
+    if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
+  });
+
+  const storedClass = (qitemId: string) =>
+    (daemon.db.prepare("SELECT last_nudge_failure_class AS c FROM queue_items WHERE qitem_id = ?").get(qitemId) as { c: string | null }).c;
+  const newItem = () => daemon.deps.queueRepo!.create({ nudge: false, sourceSession: "queue@system", destinationSession: "dev-impl@tb12y", body: "wake" });
+
+  it("the native settlement deps pass the failure's typed reason through", async () => {
+    expect(native, "startup must hand its settlement deps to the native failover").toBeDefined();
+    const item = await newItem();
+    native!.recordNudgeAttempt(item.qitemId, "failed:fallback send refused", { transportReason: "session_missing" });
+    expect(storedClass(item.qitemId)).toBe("permanent-topology");
+  });
+
+  it("the parked-owner consumer's row port passes the failure's typed reason through", async () => {
+    expect(parked, "startup must build the parked-owner consumer").toBeDefined();
+    const item = await newItem();
+    parked!.rows.recordNudgeResult(item.qitemId, "failed: parked-owner wake delivery — refused", { transportReason: "wait_for_idle_timeout" });
+    expect(storedClass(item.qitemId)).toBe("transient");
   });
 });
 
