@@ -436,7 +436,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       ["activityRoutes", mountSub("/api/activity", activityRoutes, {
         seatActivityService: {},
         queueRepo: {},
-        seatLookup: { rigNamed: () => { throw UR("rigs", "act-bad", ["spec_json"]); } },
+        seatLookup: { rigRefs: { findRigById: () => { throw UR("rigs", "act-bad", ["spec_json"]); }, findUnarchivedRigsByName: () => [] } },
       }).request("/api/activity/parked?rig=r"), expectedUrBody("rigs", "act-bad", ["spec_json"])],
       ["missionsRoutes", mountSub("/api/missions", missionsRoutes(), {
         sliceIndexer: { isReady: () => { throw UR("workflow_instances", "ms-bad", ["current_frontier_json"]); } },

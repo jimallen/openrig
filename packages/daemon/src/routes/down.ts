@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { RigNotFoundError } from "../domain/errors.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import { rigAdviceHandle } from "../domain/rig-ref.js";
 import type { Hono } from "hono";
 
 export const downRoutes: Hono = createRouteApp();
@@ -49,11 +50,11 @@ downRoutes.post("/", async (c) => {
       return c.json(result, 500);
     }
 
-    // Include rig name + uniqueness in response for post-command handoff
+    // Include rig name + canonical advice-handle uniqueness in response for post-command handoff (workspaces-1kzs3 F509)
     const rigRepo = c.get("rigRepo");
     const rig = rigRepo.getRig(rigId);
     const rigName = rig?.rig.name ?? null;
-    const isUniqueName = rigName ? rigRepo.findRigsByName(rigName).length === 1 : false;
+    const isUniqueName = rigName !== null && rigAdviceHandle(rigRepo, rigId, rigName) === rigName;
     const enriched = { ...result, rigName, isUniqueName };
     return c.json(enriched, 200);
   } catch (err) {

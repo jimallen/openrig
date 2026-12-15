@@ -336,7 +336,7 @@ rigsRoutes.get("/:id/status", async (c) => {
       continuityStates: c.get("continuityStates"),
       queueItems: getQueueRepo(c)?.itemReads,
     })
-      .checkWithLiveness({ rig: rig.rig.name, noQueue: true, noHooks: true, recoveryOnly: true }))
+      .checkWithLiveness({ rigId: rig.rig.id, noQueue: true, noHooks: true, recoveryOnly: true }))
       .recovery;
   } catch {
     recovery = null;

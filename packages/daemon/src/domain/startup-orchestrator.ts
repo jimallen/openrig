@@ -29,6 +29,7 @@ import { resolveStartupProof } from "./startup-resolver.js";
 import type { AppliedLaunchObservationWriter } from "./applied-launch-observation-store.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
+import { rigAdviceHandle } from "./rig-ref.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
 import { inspectStartupStagedText, type SendOpts, type SessionTransport } from "./session-transport.js";
 import { startupOwnCollapsedPaste, startupSubmissionEvidence, type StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
@@ -1006,7 +1007,7 @@ export class StartupOrchestrator {
     try {
       const rig = this.rigRepo.getRig(input.rigId);
       const node = rig?.nodes.find((candidate) => candidate.id === input.nodeId);
-      return rig && node ? freshSeatLaunchCommand(node.logicalId, rig.rig.name) : null;
+      return rig && node ? freshSeatLaunchCommand(node.logicalId, rigAdviceHandle(this.rigRepo, input.rigId, rig.rig.name)) : null;
     } catch { return null; }
   }
 

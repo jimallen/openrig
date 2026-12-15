@@ -5,6 +5,7 @@ import type { RunnerIdentityRefusal } from "../domain/session-registry.js";
 import { admitSessionIdentity, attributeResumeIdentity, recordHookResumeIdentity, rotationCandidateLaunch } from "../domain/resume-identity.js";
 import { verifyStartupProof } from "../domain/startup-proof.js";
 import * as parkedQuery from "../domain/parked-query.js";
+import { resolveRigReference } from "../domain/rig-ref.js";
 import { runtimeRungInventory } from "../domain/activity-taxonomy.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
@@ -535,8 +536,8 @@ activityRoutes.get("/parked", (c) => {
       error: "The parked diagnosis is rig-scoped and no rig coordinate could be resolved — pass ?rig=<name> (CLI: --rig), target a seat by its canonical session name (?seat=name@rig), or call from a seat shell so the session identity carries the rig.",
     }, 400);
   }
-  const rigRow = seatLookup.rigNamed(scope.rig);
-  if (!rigRow) {
+  const resolvedRig = resolveRigReference(seatLookup.rigRefs, scope.rig);
+  if (resolvedRig.kind === "not_found") {
     const known = seatLookup.rigNames();
     return c.json({
       ok: false,
@@ -544,11 +545,20 @@ activityRoutes.get("/parked", (c) => {
       error: `No rig named "${scope.rig}" on this daemon — known rigs: ${known.join(", ") || "(none)"}.`,
     }, 404);
   }
+  if (resolvedRig.kind === "ambiguous") {
+    const rigIds = resolvedRig.rigs.map((r) => r.id);
+    return c.json({
+      ok: false,
+      code: "rig_ambiguous",
+      error: `Rig name "${scope.rig}" matches ${String(rigIds.length)} rigs (${rigIds.join(", ")}) — pass ?rig=<rigId> to disambiguate.`,
+      rigIds,
+    }, 409);
+  }
 
-  const seats = seatLookup.runningSeatsOfRig(scope.rig);
+  const seats = seatLookup.runningSeatsOfRigId(resolvedRig.rig.id);
 
   if (seatParam) {
-    const match = seats.find((s) => s.nodeId === seatParam || s.sessionName === seatParam);
+    const match = parkedQuery.resolveParkedSeat(seats, seatParam);
     if (!match) {
       return c.json({
         ok: false,

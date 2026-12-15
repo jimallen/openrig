@@ -571,6 +571,8 @@ export class SliceIndexer implements SliceIndex {
   }
 
   private findSliceLocation(name: string, missionId?: string | null): SliceLocation | null {
+    // workspaces-1kzs3 (F503 / F424 residual): never pick an arbitrary mission when an unqualified name is ambiguous.
+    if (this.ambiguousMissions(name, missionId) !== null) return null;
     return this.readSliceLocations().find((location) => location.name === name && (missionId == null || location.missionId === missionId)) ?? null;
   }
 

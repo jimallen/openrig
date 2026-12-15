@@ -176,6 +176,8 @@ export interface RestoreCheckResult {
 
 export interface RestoreCheckOpts {
   rig?: string | undefined;
+  /** workspaces-1kzs3 (F512): exact rig identity filter (never collapses to ambiguous rig name). */
+  rigId?: RigId | undefined;
   noQueue?: boolean;
   noHooks?: boolean;
   compact?: boolean;
@@ -378,6 +380,17 @@ export class RestoreCheckService {
    * seat evidence without launching occupants.
    */
 
+  /** workspaces-1kzs3 (F512): ONE rig filter across all restore-check phases — exact rigId when given,
+   *  else exact rigId match on opts.rig before rig.name (matching canonical rig-ref precedence). */
+  private filterRigs<T extends { rigId: RigId; name: string }>(allRigs: T[], opts: RestoreCheckOpts): T[] {
+    if (opts.rigId) return allRigs.filter((r) => r.rigId === opts.rigId);
+    if (opts.rig) {
+      const byId = allRigs.filter((r) => r.rigId === opts.rig);
+      return byId.length > 0 ? byId : allRigs.filter((r) => r.name === opts.rig);
+    }
+    return allRigs;
+  }
+
   /**
    * check() plus a tmux liveness probe per seat, so recovery advice reflects
    * what tmux says and not only what the DB says. Without a probe dep this is
@@ -389,8 +402,7 @@ export class RestoreCheckService {
     if (probe) {
       const names: Set<string> = new Set();
       try {
-        for (const rig of this.deps.listRigs()) {
-          if (opts.rig && rig.name !== opts.rig) continue;
+        for (const rig of this.filterRigs(this.deps.listRigs(), opts)) {
           for (const node of this.deps.seatsOfRig(rig.rigId)) {
             if (node.canonicalSessionName) names.add(node.canonicalSessionName);
           }
@@ -411,9 +423,8 @@ export class RestoreCheckService {
     const probe = this.deps.probeSeatLiveness;
     if (!classify || !probe) return byRig;
     let rigs: { rigId: RigId; name: string }[];
-    try { rigs = this.deps.listRigs(); } catch { return byRig; }
+    try { rigs = this.filterRigs(this.deps.listRigs(), opts); } catch { return byRig; }
     for (const rig of rigs) {
-      if (opts.rig && rig.name !== opts.rig) continue;
       try {
         byRig.set(rig.rigId, await classify(rig.rigId, async (name) => liveness.get(name) ?? probe(name)));
       } catch (err) {
@@ -432,9 +443,8 @@ export class RestoreCheckService {
     const listed = opts.freshLogicalIds ?? [];
     if (!parity || listed.length === 0) return byRig;
     let rigs: { rigId: RigId; name: string }[];
-    try { rigs = this.deps.listRigs(); } catch { return byRig; /* check() reports the same read failure as unknown */ }
+    try { rigs = this.filterRigs(this.deps.listRigs(), opts); } catch { return byRig; /* check() reports the same read failure as unknown */ }
     for (const rig of rigs) {
-      if (opts.rig && rig.name !== opts.rig) continue;
       try {
         const input = this.deps.getRestoreInputs(rig.rigId);
         if ("unavailable" in input || "currentStateRehydrate" in input) continue; // checkRestorePreconditions reports these
@@ -495,12 +505,13 @@ export class RestoreCheckService {
       ]);
     }
 
-    if (opts.rig) {
-      rigs = rigs.filter((r) => r.name === opts.rig);
+    const rigSelector = opts.rigId ?? opts.rig;
+    if (rigSelector) {
+      rigs = this.filterRigs(rigs, opts);
       if (rigs.length === 0) {
         return this.buildResult([
           ...checks,
-          { check: `rig.${opts.rig}.exists`, status: "red", evidence: `Rig "${opts.rig}" not found`, remediation: "List rigs with: rig ps", remediationSafe: true },
+          { check: `rig.${rigSelector}.exists`, status: "red", evidence: `Rig "${rigSelector}" not found`, remediation: "List rigs with: rig ps", remediationSafe: true },
         ], [], hostInfraCheck.hostInfra);
       }
     }

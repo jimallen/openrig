@@ -36,9 +36,12 @@ function makeApp(opts: { withDeps: boolean; rows?: { qitemId: string; state: str
       setContextValue(c, "queueRepo", { list: () => opts.rows ?? [] });
       setContextValue(c, "seatLookup", {
         latestSessionOfSeat: () => undefined,
-        rigNamed: () => ({ id: "rig-1", name: "v-openrig-build" }),
+        rigRefs: {
+          findRigById: () => null,
+          findUnarchivedRigsByName: () => [{ id: "rig-1", name: "v-openrig-build" }],
+        },
         rigNames: () => [],
-        runningSeatsOfRig: () => [{ nodeId: SEAT, sessionName: SESSION }],
+        runningSeatsOfRigId: () => [{ nodeId: SEAT, sessionName: SESSION }],
       });
     }
     await next();
