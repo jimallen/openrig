@@ -1,3 +1,4 @@
+import { seatWriteAllowsEvent } from "../domain/seat/seat-writer.js";
 import type Database from "better-sqlite3";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
 import { RigEdgeService } from "../domain/rig-edge-service.js";
@@ -53,10 +54,10 @@ export class SqliteRigLifecycleStorage implements RigLifecycleStorage {
 
   commitSessionDetach(input: SessionDetachCommit): PersistedEvent {
     return this.db.transaction(() => {
-      // workspaces-3lrr: the row leaves its seat through the seat writer (a savepoint in this transaction); its answer is not read, as the
-      // registry's never was.
       const seat = seatOfNode(this.db, input.nodeId);
-      if (seat !== null) this.seatWriter.detachSessionRow(seat, input.sessionId);
+      if (seat === null || !seatWriteAllowsEvent(this.seatWriter.detachSessionRow(seat, input.sessionId), "change")) {
+        throw new Error("Session detach was not committed; no detach event was recorded.");
+      }
       if (input.clearBindingAndNodeClaim) {
         deleteSeatBindingRow(this.db, input.nodeId);
         this.discoveryRepo.releaseClaimByNodeId(input.nodeId);

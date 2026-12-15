@@ -1,3 +1,4 @@
+import { seatWriteAllowsEvent } from "./seat/seat-writer.js";
 // OPR.0.3.4.10 — seat attention reconciler: evidence-gated clear of stuck
 // startup_status=attention_required. Managed writer + append-only audit.
 
@@ -348,7 +349,9 @@ export class SeatAttentionReconciler {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = ["restore_outcome"];
       if (identityClassActive) clearedClasses.push("pane_identity");
       if (startupClassActive) {
-        this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) });
+        if (!seatWriteAllowsEvent(this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) }), "change")) {
+          return { ok: false, code: "not_demonstrably_responsive", detail: "The seat startup state was not changed; attention remains uncleared." };
+        }
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -424,7 +427,9 @@ export class SeatAttentionReconciler {
     if (opts?.reason) {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = [];
       if (startupClassActive) {
-        this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) });
+        if (!seatWriteAllowsEvent(this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) }), "change")) {
+          return { ok: false, code: "not_demonstrably_responsive", detail: "The seat startup state was not changed; attention remains uncleared." };
+        }
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -546,7 +551,9 @@ export class SeatAttentionReconciler {
     if (identityClassCleared) clearedClasses.push("pane_identity");
 
     if (startupClassActive) {
-      seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) });
+      if (!seatWriteAllowsEvent(seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) }), "change")) {
+          return { ok: false, code: "not_demonstrably_responsive", detail: "The seat startup state was not changed; attention remains uncleared." };
+        }
       eventBus.emit({
         type: "seat.attention_cleared",
         rigId: session.rigId,

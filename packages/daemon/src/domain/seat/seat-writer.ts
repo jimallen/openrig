@@ -30,6 +30,11 @@ export type SeatWriteOutcome =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-seat" };
 
+/** A verified no-op can record an attempt, but cannot claim a state change. */
+export function seatWriteAllowsEvent(outcome: SeatWriteOutcome, meaning: "change" | "attempt"): boolean {
+  return outcome.kind === "done" || (meaning === "attempt" && outcome.kind === "noop");
+}
+
 export type SeatLaunchOutcome =
   | { readonly kind: "launched"; readonly sessionId: string; readonly superseded: readonly string[] }
   | { readonly kind: "refused"; readonly reason: string }

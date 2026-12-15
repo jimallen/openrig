@@ -460,6 +460,14 @@ describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDet
     return { db, composedRigRepo, sessionRecords, discoveryRepo, storage, rig, node, older, latest, olderName, boundName, olderDisc, boundDisc };
   }
 
+  it("does not append a detach event for a session row that was not written", () => {
+    const { db, storage, rig, node, boundName } = seedDetachFixture();
+    try {
+      expect(() => storage.commitSessionDetach({ rigId: rig.id, nodeId: node.id, sessionId: "missing-session", sessionName: boundName, clearBindingAndNodeClaim: false, releaseSessionClaim: false })).toThrow(/not committed/);
+      expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'session.detached'").all(node.id)).toEqual([]);
+    } finally { db.close(); }
+  });
+
   it("bound commit atomically detaches session, clears binding, releases all node claims, and appends session.detached", () => {
     const { db, storage, sessionRecords, rig, node, latest, boundName, olderDisc, boundDisc } = seedDetachFixture();
 

@@ -116,6 +116,10 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return pod ? pod.rig_id : null;
   }
 
+  addNodeAtomically<T>(write: () => T): T {
+    return this.db.transaction(write)();
+  }
+
   insertNode(id: NodeId, rigId: RigId, logicalId: LogicalId, opts?: NodeOptions): void {
     if (this.hasNodeColumn("codex_config_profile") && this.hasNodeColumn("permission_policy")) {
       // OPR.0.4.8.3 Seam B: both ALTER-added optional columns present (migrations 022 + 055; 055

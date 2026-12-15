@@ -15,6 +15,7 @@ import { composeReconciler, SqliteReconcilerRecords } from "../src/adapters/sqli
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -258,6 +259,20 @@ describe("workspaces-pocg.9.55 (S12, U12d Slice 1): Reconciler boundary census",
       .filter((f) => path.relative(SRC_DIR, f) !== path.join("adapters", "sqlite-reconciler-records.ts"))
       .flatMap((f) => scanDirectReconcilerConstructions(path.relative(SRC_DIR, f), fs.readFileSync(f, "utf8")));
     expect(hits).toEqual([]);
+  });
+});
+
+describe("refused reconcile detach", () => {
+  it.each(["active", "archived"] as const)("does not append a %s detach when the write is refused", (kind) => {
+    const h = makeSqliteHarness();
+    const write = vi.spyOn(SqliteSeatWriter.prototype, "detachSessionRow").mockReturnValue({ kind: "refused", reason: "fixture refusal" });
+    try {
+      try {
+        if (kind === "active") h.records.detachSession(h.activeTarget);
+        else h.records.detachArchivedSessionIfStillActive(h.archivedTarget);
+      } catch { /* a refused write may be reported to the caller */ }
+      expect(h.detachedEventCount()).toBe(0);
+    } finally { write.mockRestore(); }
   });
 });
 

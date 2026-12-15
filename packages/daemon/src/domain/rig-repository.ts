@@ -290,72 +290,37 @@ export class RigRepository {
       if (podRigId !== rigId) throw new Error("Pod belongs to a different rig");
     }
 
-    const id = mintNodeId(ulid());
-    this.records.insertNode(id, rigId, logicalId, opts);
+    if (opts?.chrome && !this.records.canStore("chrome")) throw new Error("nodes.chrome is missing; the Chrome declaration cannot be stored");
+    if (opts?.askInModal && !this.records.canStore("askInModal")) throw new Error("nodes.ask_in_modal is missing (migration 131 has not run); the seat's ask_in_modal declaration cannot be stored");
+    if (opts?.codeMode && !this.records.canStore("codeMode")) throw new Error("nodes.code_mode is missing (migration 133 has not run); the seat's code_mode declaration cannot be stored");
+    if (opts?.taskRef !== undefined && !this.records.canStore("taskRef")) throw new Error("nodes.task_ref is missing (migration 139 has not run); the seat's task cannot be stored");
+    if (opts?.claudeConfigDir && !this.records.canStore("claudeConfigDir")) throw new Error("nodes.claude_config_dir is missing (migration 129 has not run); the seat's Claude config home cannot be stored");
+    if (opts?.envPassthrough && opts.envPassthrough.length > 0 && !this.records.canStore("envPassthrough")) throw new Error("nodes.env_passthrough is missing (migration 120 has not run); the env_passthrough names cannot be stored");
+    const models = opts?.modelOverrides === undefined ? undefined : normalizePiModelOverrides(opts.modelOverrides);
+    if (opts?.modelOverrides !== undefined && !models) throw new Error(`model_overrides is not valid: ${piModelOverridesErrors(opts.modelOverrides).join("; ")}`);
+    if (opts?.modelOverrides !== undefined && !this.records.canStore("modelOverrides")) throw new Error("nodes.model_overrides is missing (migration 126 has not run); the model_overrides cannot be stored");
+    if (opts?.piLinkOperatorModels === true && !this.records.canStore("linkOperatorModels")) throw new Error("nodes.pi_link_operator_models is missing (migration 127 has not run); pi.link_operator_models cannot be stored");
+    const skills = opts?.piSkills === undefined ? undefined : normalizePiSkills(opts.piSkills);
+    if (opts?.piSkills !== undefined && !skills) throw new Error(`pi.skills is not valid: ${piSkillsErrors(opts.piSkills).join("; ")}`);
+    if (opts?.piSkills !== undefined && !this.records.canStore("piSkills")) throw new Error("nodes.pi_skills is missing (migration 147 has not run); pi.skills cannot be stored");
 
-    if (opts?.sessionSource) this.records.storeSessionSource(id, opts.sessionSource);
-
-    if (opts?.effort) this.records.storeEffort(id, opts.effort);
-
-    if (opts?.remoteControl) this.records.storeRemoteControl(id);
-    if (opts?.chrome) {
-      if (!this.records.canStore("chrome")) throw new Error("nodes.chrome is missing; the Chrome declaration cannot be stored");
-      this.records.storeChrome(id);
-    }
-
-    if (opts?.askInModal) {
-      // No silent skip: a seat whose declaration was not stored would lose its guard at the next restore.
-      if (!this.records.canStore("askInModal")) throw new Error("nodes.ask_in_modal is missing (migration 131 has not run); the seat's ask_in_modal declaration cannot be stored");
-      this.records.storeAskInModal(id);
-    }
-
-    if (opts?.codeMode) {
-      // No silent skip: a Code Mode seat whose declaration was not stored would be resumed without the variable, and exit.
-      if (!this.records.canStore("codeMode")) throw new Error("nodes.code_mode is missing (migration 133 has not run); the seat's code_mode declaration cannot be stored");
-      this.records.storeCodeMode(id);
-    }
-
-    if (opts?.taskRef !== undefined) {
-      // No silent skip: an admitted seat whose task was not stored would look like a seat no task admitted.
-      if (!this.records.canStore("taskRef")) throw new Error("nodes.task_ref is missing (migration 139 has not run); the seat's task cannot be stored");
-      this.records.storeTaskRef(id, opts.taskRef);
-    }
-
-    if (opts?.claudeConfigDir) {
-      // No silent skip: a seat whose home was not stored would launch on the daemon's account.
-      if (!this.records.canStore("claudeConfigDir")) throw new Error("nodes.claude_config_dir is missing (migration 129 has not run); the seat's Claude config home cannot be stored");
-      this.records.storeClaudeConfigDir(id, opts.claudeConfigDir);
-    }
-
-    if (opts?.envPassthrough && opts.envPassthrough.length > 0) {
-      // No silent skip: a seat whose names were not stored would launch without the variables its spec names.
-      if (!this.records.canStore("envPassthrough")) throw new Error("nodes.env_passthrough is missing (migration 120 has not run); the env_passthrough names cannot be stored");
-      this.records.storeEnvPassthrough(id, opts.envPassthrough);
-    }
-
-    if (opts?.modelOverrides !== undefined) {
-      // No silent skip, no silent repair: a seat whose overrides were not stored would launch with the window the
-      // model has by default, and a malformed value stored would be refused at every launch.
-      const normalized = normalizePiModelOverrides(opts.modelOverrides);
-      if (!normalized) throw new Error(`model_overrides is not valid: ${piModelOverridesErrors(opts.modelOverrides).join("; ")}`);
-      if (!this.records.canStore("modelOverrides")) throw new Error("nodes.model_overrides is missing (migration 126 has not run); the model_overrides cannot be stored");
-      this.records.storeModelOverrides(id, normalized);
-    }
-
-    if (opts?.piLinkOperatorModels === true) {
-      // No silent skip: a seat whose declaration was not stored would launch without the models link its spec asks for.
-      if (!this.records.canStore("linkOperatorModels")) throw new Error("nodes.pi_link_operator_models is missing (migration 127 has not run); pi.link_operator_models cannot be stored");
-      this.records.storeLinkOperatorModels(id);
-    }
-
-    if (opts?.piSkills !== undefined) {
-      const normalized = normalizePiSkills(opts.piSkills);
-      if (!normalized) throw new Error(`pi.skills is not valid: ${piSkillsErrors(opts.piSkills).join("; ")}`);
-      if (!this.records.canStore("piSkills")) throw new Error("nodes.pi_skills is missing (migration 147 has not run); pi.skills cannot be stored");
-      this.records.storePiSkills(id, normalized);
-    }
-
-    return this.records.nodeById(id);
+    return this.records.addNodeAtomically(() => {
+      const id = mintNodeId(ulid());
+      this.records.insertNode(id, rigId, logicalId, opts);
+      if (opts?.sessionSource) this.records.storeSessionSource(id, opts.sessionSource);
+      if (opts?.effort) this.records.storeEffort(id, opts.effort);
+      if (opts?.remoteControl) this.records.storeRemoteControl(id);
+      if (opts?.chrome) this.records.storeChrome(id);
+      if (opts?.askInModal) this.records.storeAskInModal(id);
+      if (opts?.codeMode) this.records.storeCodeMode(id);
+      if (opts?.taskRef !== undefined) this.records.storeTaskRef(id, opts.taskRef);
+      if (opts?.claudeConfigDir) this.records.storeClaudeConfigDir(id, opts.claudeConfigDir);
+      if (opts?.envPassthrough && opts.envPassthrough.length > 0) this.records.storeEnvPassthrough(id, opts.envPassthrough);
+      if (models) this.records.storeModelOverrides(id, models);
+      if (opts?.piLinkOperatorModels === true) this.records.storeLinkOperatorModels(id);
+      if (skills) this.records.storePiSkills(id, skills);
+      return this.records.nodeById(id);
+    });
   }
 
   /** A Pi seat's stored model overrides (spec `model_overrides`), or undefined when it has none. Unlike the env names this

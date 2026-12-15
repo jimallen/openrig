@@ -1589,6 +1589,50 @@ describe("StartupOrchestrator", () => {
     expect(deliveredFiles[0]!.path).toBe("always.md");
   });
 
+  it("records a startup attempt when the verified seat is already pending", async () => {
+    const seed = seedSession();
+    const realWriter = new SqliteSeatWriter(db, sessionRegistry);
+    const original = realWriter.markStartup.bind(realWriter);
+    const outcomes: string[] = [];
+    const write = vi.spyOn(SqliteSeatWriter.prototype, "markStartup").mockImplementation((seat, status, opts) => {
+      const outcome = original(seat, status, opts);
+      if (status === "pending") outcomes.push(outcome.kind);
+      return outcome;
+    });
+    try {
+      await createOrchestrator().startNode(makeInput(seed));
+      expect(outcomes).toEqual(["noop"]);
+      expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_pending'").all(seed.nodeId)).toHaveLength(1);
+    } finally { write.mockRestore(); }
+  });
+
+  it.each(["pending", "ready"] as const)("does not emit startup_%s when its seat write is refused", async (refusedStatus) => {
+    const seed = seedSession();
+    const realWriter = new SqliteSeatWriter(db, sessionRegistry);
+    const original = realWriter.markStartup.bind(realWriter);
+    const write = vi.spyOn(SqliteSeatWriter.prototype, "markStartup").mockImplementation((seat, status, opts) => {
+      return status === refusedStatus ? { kind: "refused", reason: "fixture refusal" } : original(seat, status, opts);
+    });
+    try {
+      await createOrchestrator().startNode(makeInput(seed));
+      expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = ?").all(seed.nodeId, `node.startup_${refusedStatus}`)).toEqual([]);
+    } finally { write.mockRestore(); }
+  });
+
+  it("does not persist startup_failed when the seat write is refused", async () => {
+    const seed = seedSession();
+    const realWriter = new SqliteSeatWriter(db, sessionRegistry);
+    const original = realWriter.markStartup.bind(realWriter);
+    const write = vi.spyOn(SqliteSeatWriter.prototype, "markStartup").mockImplementation((seat, status, opts) => {
+      return status === "attention_required" ? { kind: "refused", reason: "fixture refusal" } : original(seat, status, opts);
+    });
+    try {
+      const adapter = mockAdapter({ launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: false, recovery: "attention_required", error: "Hook review" })) });
+      await createOrchestrator().startNode(makeInput(seed, { adapter }));
+      expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_failed'").all(seed.nodeId)).toEqual([]);
+    } finally { write.mockRestore(); }
+  });
+
   // T12b: emits correct lifecycle events
   it("emits startup_pending and startup_ready events", async () => {
     const seed = seedSession();

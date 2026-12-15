@@ -1,3 +1,4 @@
+import { seatWriteAllowsEvent } from "../domain/seat/seat-writer.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
@@ -65,10 +66,11 @@ export class SqliteReconcilerRecords implements ReconcilerRecords {
     this.seatWriter = new SqliteSeatWriter(db, new SessionRegistry(sessionRecords));
   }
 
-  /** The row leaves its seat through the seat writer; the outcome is not read, as the registry's answer never was (the event is appended either way). */
   private detachRow(target: SessionDetachTarget): void {
     const seat = seatOfNode(this.db, target.nodeId);
-    if (seat !== null) this.seatWriter.detachSessionRow(seat, target.sessionId);
+    if (seat === null || !seatWriteAllowsEvent(this.seatWriter.detachSessionRow(seat, target.sessionId), "change")) {
+      throw new Error("Session detach was not committed; no detach event was recorded.");
+    }
   }
 
   listRigSessions(rigId: RigId): readonly ReconcileRigSession[] {

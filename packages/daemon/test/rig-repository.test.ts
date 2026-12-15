@@ -1,8 +1,11 @@
 import { decideServicesProjectTeardown } from "../src/domain/services-project-successor.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
+import { RigRepository, type NodeOptions } from "../src/domain/rig-repository.js";
+import { normalizePiSkills } from "../src/domain/provider/ports.js";
+import { taskRef } from "../src/domain/seat-tasks/seat-tasks.js";
+import type { StorableSeatDeclaration } from "../src/domain/rig-repository-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -46,6 +49,71 @@ describe("RigRepository", () => {
     expect(node.role).toBe("orchestrator");
     expect(node.runtime).toBe("claude-code");
     expect(node.model).toBe("opus");
+  });
+
+  it("leaves no node when a declaration fails validation", () => {
+    const rig = repo.createRig("invalid-node");
+    expect(() => repo.addNode(rig.id, mintLogicalId("worker"), {
+      modelOverrides: { provider: { model: { contextWindow: -1 } } },
+    })).toThrow(/model_overrides is not valid/);
+    expect(db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rig.id)).toEqual([]);
+  });
+
+  it("validates declarations before attempting the insert", () => {
+    const rig = repo.createRig("validation-order");
+    const records = new SqliteRigRepositoryRecords(db);
+    const insert = vi.spyOn(records, "insertNode");
+    const checked = new RigRepository(records);
+    expect(() => checked.addNode(rig.id, mintLogicalId("worker"), { modelOverrides: { provider: { model: { contextWindow: -1 } } } })).toThrow(/model_overrides is not valid/);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid Pi skills before attempting the insert", () => {
+    const rig = repo.createRig("invalid-skills");
+    const records = new SqliteRigRepositoryRecords(db);
+    const insert = vi.spyOn(records, "insertNode");
+    const checked = new RigRepository(records);
+    const invalid = JSON.parse('["invalid"]') as NodeOptions["piSkills"];
+    expect(() => checked.addNode(rig.id, mintLogicalId("worker"), { piSkills: invalid })).toThrow(/pi.skills is not valid/);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["chrome", { chrome: true }],
+    ["askInModal", { askInModal: true }],
+    ["codeMode", { codeMode: true }],
+    ["taskRef", { taskRef: taskRef("workspaces-test")! }],
+    ["claudeConfigDir", { claudeConfigDir: "/fixture" }],
+    ["envPassthrough", { envPassthrough: ["EXAMPLE"] }],
+    ["modelOverrides", { modelOverrides: { provider: { model: { contextWindow: 100 } } } }],
+    ["linkOperatorModels", { piLinkOperatorModels: true }],
+    ["piSkills", { piSkills: normalizePiSkills(["!skills/**"])! }],
+  ] satisfies [StorableSeatDeclaration, NodeOptions][])("refuses an unavailable %s declaration before insert", (declaration, options) => {
+    const rig = repo.createRig(`missing-${declaration}`);
+    const records = new SqliteRigRepositoryRecords(db);
+    const canStore = vi.spyOn(records, "canStore").mockImplementation((name) => name !== declaration);
+    const insert = vi.spyOn(records, "insertNode");
+    const checked = new RigRepository(records);
+    expect(() => checked.addNode(rig.id, mintLogicalId("worker"), options)).toThrow(/missing/);
+    expect(insert).not.toHaveBeenCalled();
+    expect(canStore).toHaveBeenCalledWith(declaration);
+    expect(db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rig.id)).toEqual([]);
+  });
+
+  it("participates in an enclosing transaction", () => {
+    const rig = repo.createRig("outer-transaction");
+    expect(() => db.transaction(() => {
+      repo.addNode(rig.id, mintLogicalId("worker"), { chrome: true });
+      throw new Error("outer rollback");
+    })()).toThrow("outer rollback");
+    expect(db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rig.id)).toEqual([]);
+  });
+
+  it("rolls back the node when a later declaration write fails", () => {
+    const rig = repo.createRig("failed-node");
+    db.exec("CREATE TRIGGER reject_chrome BEFORE UPDATE OF chrome ON nodes BEGIN SELECT RAISE(ABORT, 'reject chrome'); END");
+    expect(() => repo.addNode(rig.id, mintLogicalId("worker"), { chrome: true })).toThrow(/reject chrome/);
+    expect(db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rig.id)).toEqual([]);
   });
 
   it("addNode to nonexistent rig throws", () => {

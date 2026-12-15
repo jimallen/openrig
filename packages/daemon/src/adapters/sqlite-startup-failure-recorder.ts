@@ -1,3 +1,4 @@
+import { seatWriteAllowsEvent } from "../domain/seat/seat-writer.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import type { StartupFailureRecorder } from "../domain/startup-failure-recorder.js";
@@ -18,9 +19,9 @@ export class SqliteStartupFailureRecorder implements StartupFailureRecorder {
 
   record(...[seat, status, event]: Parameters<StartupFailureRecorder["record"]>): void {
     const persisted = this.db.transaction(() => {
-      this.seats.markStartup(seat, status);
+      if (!seatWriteAllowsEvent(this.seats.markStartup(seat, status), "change")) return null;
       return appendEventInTransaction(this.db, event);
     })();
-    this.events.notifySubscribers(persisted);
+    if (persisted) this.events.notifySubscribers(persisted);
   }
 }

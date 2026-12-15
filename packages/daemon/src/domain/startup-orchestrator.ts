@@ -1,3 +1,4 @@
+import { seatWriteAllowsEvent } from "./seat/seat-writer.js";
 import { applyClaudeCodeModeToLaunch } from "./provider/ports.js";
 import { deliverStartupWithRoleEvidence, partitionStartupFiles } from "./startup-role-delivery.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
@@ -420,7 +421,7 @@ export class StartupOrchestrator {
 
     // 1. Mark pending
     const seat = this.seatIdFor(input);
-    this.seatWriter.markStartup(seat, "pending");
+    const pendingWritten = seatWriteAllowsEvent(this.seatWriter.markStartup(seat, "pending"), "attempt");
     const context = input.isRestore ? "restore" : "fresh_start";
     let startupProof: StartupProofSelection;
     try {
@@ -428,7 +429,7 @@ export class StartupOrchestrator {
     } catch (err) {
       return this.fail(input, "failed", [`Startup proof selection: ${(err as Error).message}`]);
     }
-    this.eventBus.emit({ type: "node.startup_pending", rigId: input.rigId, nodeId: input.nodeId, startupProof });
+    if (pendingWritten) this.eventBus.emit({ type: "node.startup_pending", rigId: input.rigId, nodeId: input.nodeId, startupProof });
 
     // 2. Project resources. A contained Claude resume has an intentionally empty
     // replay plan, not a newly selected profile with activity hooks removed.
@@ -871,7 +872,7 @@ export class StartupOrchestrator {
     }
 
     // 8. Mark ready
-    this.seatWriter.markStartup(seat, "ready", { completedAt: instantOf(new Date()) });
+    const readyWritten = seatWriteAllowsEvent(this.seatWriter.markStartup(seat, "ready", { completedAt: instantOf(new Date()) }), "change");
     const submission = deliveryInput.submissionWarnings.length
       ? { status: deliveryInput.stagedSubmissionWarning ? "staged" as const : "unverified" as const,
           reasons: deliveryInput.submissionWarnings,
@@ -890,7 +891,7 @@ export class StartupOrchestrator {
         warnings.push(`${input.sessionName ?? input.nodeId}: the launch's continuity outcome was not recorded: ${String(error)}`);
       }
     }
-    this.eventBus.emit({ type: "node.startup_ready", rigId: input.rigId, nodeId: input.nodeId, ...(submission ? { submission } : {}) });
+    if (readyWritten) this.eventBus.emit({ type: "node.startup_ready", rigId: input.rigId, nodeId: input.nodeId, ...(submission ? { submission } : {}) });
 
     if (!input.skipHarnessLaunch && !input.resumeToken && !input.forkSource && !withholdStartup && personaNonce && launchGeneration
       && roleEvidenceComplete && deliveredRoles.length === 1 && deliveredPersonas.length === 1 && deliveredRoles[0] === deliveredPersonas[0]!.absolutePath) {

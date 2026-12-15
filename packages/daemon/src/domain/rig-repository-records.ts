@@ -61,6 +61,8 @@ export interface RigRepositoryRecords {
   podRigOf(podId: string): RigId | null;
   /** Whether the store can hold a declaration (an older store cannot; the declarations that must not be silently skipped refuse without it). */
   canStore(declaration: StorableSeatDeclaration): boolean;
+  /** Commit all writes for one node, rolling back if any write fails. */
+  addNodeAtomically<T>(write: () => T): T;
   /** Stores a node's row under an id the repository minted. */
   insertNode(id: NodeId, rigId: RigId, logicalId: LogicalId, opts?: NodeOptions): void;
   /** A declaration stored only where its column exists (an older database skips it). */

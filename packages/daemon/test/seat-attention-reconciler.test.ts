@@ -338,6 +338,16 @@ describe("SeatAttentionReconciler", () => {
     });
   });
 
+  it.each(["evidence", "attestation"] as const)("does not emit attention cleared on a refused %s write", async (mode) => {
+    const { rigId, nodeId } = seedAttentionSeat(`refused-${mode}`, `worker@refused-${mode}`);
+    if (mode === "evidence") emitActivity(rigId, nodeId, `worker@refused-${mode}`, "running");
+    const write = vi.spyOn(SqliteSeatWriter.prototype, "markStartup").mockReturnValue({ kind: "refused", reason: "fixture refusal" });
+    try {
+      await reconciler.clearAttention(`worker@refused-${mode}`, mode === "attestation" ? { reason: "manual check" } : undefined);
+      expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'seat.attention_cleared'").all(nodeId)).toEqual([]);
+    } finally { write.mockRestore(); }
+  });
+
   // Audit event emitted with distinct clearedBy
   it("emits seat.attention_cleared event on evidence-gated clear", async () => {
     const { rigId, nodeId } = seedAttentionSeat("r9", "worker@r9");
@@ -580,6 +590,17 @@ describe("SeatAttentionReconciler", () => {
       },
     });
   }
+
+  it("does not emit attention cleared when a strict restore seat write is refused", async () => {
+    const { rigId, nodeId, sessionId } = seedDerivedAttentionSeat("refused-strict", "worker@refused-strict");
+    forceStartupStatus(sessionRegistry, sessionId, "attention_required");
+    emitActivity(rigId, nodeId, "worker@refused-strict", "running");
+    const write = vi.spyOn(SqliteSeatWriter.prototype, "markStartup").mockReturnValue({ kind: "refused", reason: "fixture refusal" });
+    try {
+      await strictDerivedReconciler().clearAttention("worker@refused-strict");
+      expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'seat.attention_cleared'").all(nodeId)).toEqual([]);
+    } finally { write.mockRestore(); }
+  });
 
   it("OPR.0.5.9.14: scopes a derived clear to the real restore attempt", async () => {
     const { rigId, nodeId, attemptId } = seedDerivedAttentionSeat("r-attempt-scoped", "worker@r-attempt-scoped");
