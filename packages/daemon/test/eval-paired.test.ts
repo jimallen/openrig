@@ -687,6 +687,88 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
     expect(unmeasuredReport.budgets[0]!.stoppedByBudget).toBe(true);
     expect(unmeasuredReport.budgets[0]!.completedPairs).toBe(0);
     expect(unmeasuredReport.warnings.some((w) => w.startsWith("budget_unmeasured_halt:claude-code"))).toBe(true);
+
+    // workspaces-90d91 (U7h): ANY errored arm with 0 turns and 0 tokens (never ran) is converted to unmeasured
+    // so bounded-budget runs halt after arm 1 rather than treating never-run arms as "measured 0".
+    let neverRanCalls = 0;
+    const neverRanReport = await runPairedEvals({
+      cases: [samplePairedCase({ repetitions: 3 })],
+      driver: {
+        name: "never-ran-driver",
+        executeArm(req) {
+          neverRanCalls += 1;
+          return Promise.resolve({
+            seat: { runtime: req.runtime, sessionName: `nr-${neverRanCalls}` },
+            window: win,
+            wallClockMs: 50,
+            acceptance: { pass: false, exitCode: null, summary: "skipped" },
+            graphFacts: null,
+            error: "rig up failed",
+          });
+        },
+      },
+      ledger: {
+        measure() {
+          return Promise.resolve({
+            uncachedInputTokens: 0,
+            outputTokensIncludingReasoning: 0,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+            costTotalUsd: null,
+            turns: 0,
+            source: "fake",
+            model: null,
+            warnings: [],
+          });
+        },
+      },
+      pinnedModels: { "claude-code": "claude-opus-5-5" },
+      budget: { ceilingTokensByRuntime: { "claude-code": 60_000_000 } },
+    });
+    expect(neverRanCalls).toBe(1);
+    expect(neverRanReport.budgets[0]!.stoppedByBudget).toBe(true);
+    expect(neverRanReport.budgets[0]!.unmeasuredColumnsEncountered).toBe(4);
+    expect(neverRanReport.warnings.some((w) => w.includes("arm_never_ran_unmeasured"))).toBe(true);
+    expect(neverRanReport.warnings).toContain("budget_unmeasured_halt:claude-code:ceiling=60000000");
+
+    // Negative control for arm_never_ran_unmeasured: an errored arm with turns===0 that DID report non-zero
+    // physical tokens (e.g. aborted turn with partial usage) MUST keep and charge those measured tokens.
+    const partialBilledReport = await runPairedEvals({
+      cases: [samplePairedCase({ repetitions: 1 })],
+      driver: {
+        name: "partial-billed-driver",
+        executeArm(req) {
+          return Promise.resolve({
+            seat: { runtime: req.runtime, sessionName: `pb-${req.arm.id}` },
+            window: win,
+            wallClockMs: 50,
+            acceptance: { pass: false, exitCode: null, summary: "aborted" },
+            graphFacts: null,
+            error: "aborted mid-stream",
+          });
+        },
+      },
+      ledger: {
+        measure() {
+          return Promise.resolve({
+            uncachedInputTokens: 1_500,
+            outputTokensIncludingReasoning: 0,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+            costTotalUsd: null,
+            turns: 0,
+            source: "fake",
+            model: "claude-opus-5-5",
+            warnings: [],
+          });
+        },
+      },
+      pinnedModels: { "claude-code": "claude-opus-5-5" },
+      budget: { ceilingTokensByRuntime: { "claude-code": 60_000_000 } },
+    });
+    expect(partialBilledReport.budgets[0]!.measuredPhysicalTokens).toBe(3_000);
+    expect(partialBilledReport.budgets[0]!.stoppedByBudget).toBe(false);
+    expect(partialBilledReport.warnings.some((w) => w.includes("arm_never_ran_unmeasured"))).toBe(false);
   });
 });
 

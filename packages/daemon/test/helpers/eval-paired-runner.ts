@@ -349,6 +349,15 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
       }
     }
 
+    // workspaces-90d91 (U7h): an errored arm that recorded zero turns and zero tokens (never ran)
+    // must report as unmeasured rather than "measured 0", so bounded-budget halts fire immediately.
+    if (execResult.error !== null && tokens.turns === 0) {
+      const check = physicalTokensForBudget(tokens);
+      if (check.tokens === 0 && check.unmeasuredCols < 4) {
+        tokens = unmeasuredResult(tokens.source, [...tokens.warnings, "arm_never_ran_unmeasured"]);
+      }
+    }
+
     let armError = execResult.error ?? ledgerError;
     if (tokens.model !== null && tokens.model !== pinnedModel) {
       const mismatch = `model_pin_mismatch:${evalCase.id}:${runtime}:rep${repetition}:${arm.id}:expected=${pinnedModel}:observed=${tokens.model}`;

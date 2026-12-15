@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
+import { resolveHcSocket } from "../../src/adapters/hc-client.js";
 import { NodeSettingsFile, STDERR_DIAGNOSTIC_SINK } from "../../src/adapters/node-settings-file.js";
 import { runFromDocument } from "../../src/domain/edg/ports.js";
 import { codexSeatHomePath } from "../../src/domain/provider/ports.js";
@@ -35,11 +36,13 @@ import {
 } from "./eval-ledger.js";
 import {
   PI_SESSION_LEDGER_SOURCE,
+  PI_SQLITE_LEDGER_SOURCE,
   PiUsageLedger,
 } from "./eval-ledger-pi.js";
 import type { PairedGraphFacts } from "./eval-paired-report.js";
 import type { LiveArmRunContext, LiveArmRunOutput } from "./eval-paired-rig-driver.js";
 import type { PairedEvalRuntime } from "./eval-paired-schema.js";
+import { HC_SCRATCH_ROOT_ENV, startHcScratch } from "./hc-scratch.js";
 import { fixedHostEnvironment } from "./host-environment.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
 
@@ -60,10 +63,19 @@ export type LiveRigExecFn = (
   timeoutMs?: number,
 ) => Promise<RigCommandOutput>;
 
+/** Minimal private `hc` core handle owned by one paired arm (satisfied by `HcScratch` from `hc-scratch.ts`). */
+export interface PrivateArmHcCore {
+  readonly session: string;
+  readonly socketPath: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  cleanup(): void;
+}
+
 export interface LiveArmDaemonHandle {
   readonly port: number;
   readonly baseUrl: string;
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly hcSocketPath?: string;
   stop(): Promise<void>;
 }
 
@@ -90,6 +102,8 @@ export class PairedArmLedgerRegistry {
 
 export interface LiveIsolatedRigArmDeps {
   readonly rigBin?: string;
+  /** Optional seam for starting one arm's private `hc` core (default: `startHcScratch`). */
+  readonly startHcCore?: () => PrivateArmHcCore;
   readonly startDaemon?: (
     openrigHome: string,
     opts: {
@@ -203,7 +217,9 @@ export function writePrivatePiDaemonConfig(
 /**
  * Builds the isolated environment for one private-instance paired arm.
  * Always pins `OPENRIG_TEST_LISTENER=loopback`, private `OPENRIG_HOME`, private `OPENRIG_DB`,
- * private `TMUX_TMPDIR`, and private `HC_SOCKET`, stripping any inherited seat/live routing vars.
+ * private `TMUX_TMPDIR`, and private `hc` core routing (`HC_SESSION` + `XDG_RUNTIME_DIR` +
+ * `XDG_STATE_HOME` verified against `hcCore.socketPath`, or fallback dead private `HC_SOCKET`
+ * when called without a core), stripping any inherited seat/live routing vars.
  */
 export function buildPrivateArmDaemonEnv(
   openrigHome: string,
@@ -211,6 +227,7 @@ export function buildPrivateArmDaemonEnv(
   opts: {
     readonly isolateUserHome?: boolean;
     readonly parentEnv?: NodeJS.ProcessEnv;
+    readonly hcCore?: PrivateArmHcCore;
   } = {},
 ): Record<string, string | undefined> {
   const parent = opts.parentEnv ?? process.env;
@@ -220,7 +237,21 @@ export function buildPrivateArmDaemonEnv(
   const isolatedHome = path.join(path.dirname(resolvedHome), "isolated-user-home");
   const userHome = opts.isolateUserHome ? isolatedHome : (parent["HOME"] ?? isolatedHome);
 
-  return {
+  if (opts.hcCore) {
+    const session = opts.hcCore.env["HC_SESSION"];
+    if (!session || session === "default") {
+      throw new Error(
+        `buildPrivateArmDaemonEnv refused: private hc core session must be non-empty and never "default", got ${JSON.stringify(session)}`,
+      );
+    }
+    if (!opts.hcCore.env["XDG_RUNTIME_DIR"] || !opts.hcCore.env["XDG_STATE_HOME"]) {
+      throw new Error(
+        "buildPrivateArmDaemonEnv refused: private hc core env must set both XDG_RUNTIME_DIR and XDG_STATE_HOME",
+      );
+    }
+  }
+
+  const env: Record<string, string | undefined> = {
     ...inherited,
     HOME: userHome,
     ...(opts.isolateUserHome
@@ -232,7 +263,15 @@ export function buildPrivateArmDaemonEnv(
         }
       : {}),
     TMUX_TMPDIR: path.join(resolvedHome, "tmux"),
-    HC_SOCKET: path.join(resolvedHome, "hc.sock"),
+    ...(opts.hcCore
+      ? {
+          HC_SESSION: opts.hcCore.env["HC_SESSION"],
+          XDG_RUNTIME_DIR: opts.hcCore.env["XDG_RUNTIME_DIR"],
+          XDG_STATE_HOME: opts.hcCore.env["XDG_STATE_HOME"],
+        }
+      : {
+          HC_SOCKET: path.join(resolvedHome, "hc.sock"),
+        }),
     OPENRIG_HC_NO_START_CORE: "1",
     OPENRIG_NO_PLUGIN_FETCH: "1",
     OPENRIG_HOST_MEMORY_WATCH_KILL: "0",
@@ -244,6 +283,28 @@ export function buildPrivateArmDaemonEnv(
     OPENRIG_BIND_HOST: "",
     OPENRIG_TEST_LISTENER: TEST_DAEMON_LISTENER,
   };
+
+  if (opts.hcCore) {
+    // Fail closed: verify the production socket resolver routes this daemon env ONLY to the private core's socket.
+    const resolvedSocket = resolveHcSocket(env, userHome);
+    if (resolvedSocket !== opts.hcCore.socketPath) {
+      throw new Error(
+        `buildPrivateArmDaemonEnv refused: resolved hc socket ${resolvedSocket} does not match private core socket ${opts.hcCore.socketPath}`,
+      );
+    }
+  }
+
+  return env;
+}
+
+function defaultStartPrivateHcCore(): PrivateArmHcCore {
+  // Pass only PATH (plus optional test scratch root) so ambient HC_SOCKET/HC_TERMINAL_* in an operator
+  // or seat shell never reach or block the private core built under its own short /tmp/hcs-XXXXXX root.
+  const baseEnv: Record<string, string | undefined> = {
+    PATH: process.env["PATH"],
+    ...(process.env[HC_SCRATCH_ROOT_ENV] ? { [HC_SCRATCH_ROOT_ENV]: process.env[HC_SCRATCH_ROOT_ENV] } : {}),
+  };
+  return startHcScratch({ baseEnv });
 }
 
 function defaultExecRig(rigBin: string): LiveRigExecFn {
@@ -282,6 +343,7 @@ async function defaultStartPrivateDaemon(
   },
   execRig: LiveRigExecFn,
   rigBin: string,
+  startHcCore: () => PrivateArmHcCore,
 ): Promise<LiveArmDaemonHandle> {
   if (!existsSync(rigBin)) {
     throw new Error(`RigPairedArmDriver: rig CLI is not built at ${rigBin} — run 'npm run build -w packages/cli' first`);
@@ -295,19 +357,33 @@ async function defaultStartPrivateDaemon(
     writePrivatePiDaemonConfig(openrigHome, opts.piOperatorLoginDir);
   }
 
-  const port = await getFreeLoopbackPort();
-  const env = buildPrivateArmDaemonEnv(openrigHome, port, { isolateUserHome: opts.isolateUserHome });
-  if (opts.isolateUserHome && env["HOME"]) {
-    mkdirSync(env["HOME"], { recursive: true });
-  }
+  // workspaces-90d91 (U7h): start a dedicated private `hc` core for this arm (never the host's live core),
+  // and guarantee its verified teardown on both failed start and normal arm stop.
+  const hcCore = startHcCore();
+  let env: Record<string, string | undefined>;
+  let port: number;
+  try {
+    port = await getFreeLoopbackPort();
+    env = buildPrivateArmDaemonEnv(openrigHome, port, { isolateUserHome: opts.isolateUserHome, hcCore });
+    if (opts.isolateUserHome && env["HOME"]) {
+      mkdirSync(env["HOME"], { recursive: true });
+    }
 
-  // OPENRIG_TEST_LISTENER is pinned to "loopback" in buildPrivateArmDaemonEnv above.
-  const startRes = await execRig(["daemon", "start", "--port", String(port)], env, openrigHome, 45_000);
-  if (startRes.code !== 0) {
-    throw new Error(
-      `RigPairedArmDriver: private daemon failed to start on 127.0.0.1:${port} `
-        + `(code=${startRes.code}): ${(startRes.stderr || startRes.stdout).trim().slice(0, 400)}`,
-    );
+    // OPENRIG_TEST_LISTENER is pinned to "loopback" in buildPrivateArmDaemonEnv above.
+    const startRes = await execRig(["daemon", "start", "--port", String(port)], env, openrigHome, 45_000);
+    if (startRes.code !== 0) {
+      throw new Error(
+        `RigPairedArmDriver: private daemon failed to start on 127.0.0.1:${port} `
+          + `(code=${startRes.code}): ${(startRes.stderr || startRes.stdout).trim().slice(0, 400)}`,
+      );
+    }
+  } catch (err) {
+    try {
+      hcCore.cleanup();
+    } catch (cleanupErr) {
+      console.error("[eval-paired-live-arm] private hc core cleanup failed after start error:", cleanupErr);
+    }
+    throw err;
   }
 
   const baseUrl = `http://${TEST_DAEMON_BIND_HOST}:${port}`;
@@ -316,10 +392,26 @@ async function defaultStartPrivateDaemon(
     port,
     baseUrl,
     env,
+    hcSocketPath: hcCore.socketPath,
     async stop(): Promise<void> {
       if (stopped) return;
       stopped = true;
-      await execRig(["daemon", "stop"], env, openrigHome, 20_000).catch(() => {});
+      let cleanupFailure: Error | null = null;
+      try {
+        await execRig(["daemon", "stop"], env, openrigHome, 20_000).catch((err: unknown) => {
+          console.error("[eval-paired-live-arm] private daemon stop failed:", err);
+        });
+      } finally {
+        try {
+          hcCore.cleanup();
+        } catch (cleanupErr: unknown) {
+          console.error("[eval-paired-live-arm] private hc core cleanup failed:", cleanupErr);
+          cleanupFailure = cleanupErr instanceof Error ? cleanupErr : new Error(String(cleanupErr));
+        }
+      }
+      if (cleanupFailure !== null) {
+        throw cleanupFailure;
+      }
     },
   };
 }
@@ -584,7 +676,9 @@ export class DynamicPrivatePiLedger implements TaskTokenLedger {
     if (!paths) {
       return unmeasuredResult(PI_SESSION_LEDGER_SOURCE, ["pi_missing_arm_registration"]);
     }
+    let sawSqlite = false;
     if (paths.piDbPath && existsSync(paths.piDbPath)) {
+      sawSqlite = true;
       const sqliteLedger = new PiUsageLedger({ kind: "sqlite", dbPath: paths.piDbPath });
       const res = await sqliteLedger.measure(seat, window);
       const hasFailClosed =
@@ -593,16 +687,29 @@ export class DynamicPrivatePiLedger implements TaskTokenLedger {
         || res.outputTokensIncludingReasoning === "unmeasured"
         || res.cacheReadTokens === "unmeasured"
         || res.cacheWriteTokens === "unmeasured";
-      if (res.turns > 0 || hasFailClosed || !paths.piSessionJsonlPath) return res;
+      if (res.turns > 0 || hasFailClosed) return res;
     }
     if (paths.piSessionJsonlPath) {
       const jsonlLedger = new PiUsageLedger({
         kind: "jsonl",
         resolveRecordPath: () => paths.piSessionJsonlPath,
       });
-      return jsonlLedger.measure(seat, window);
+      const res = await jsonlLedger.measure(seat, window);
+      const hasFailClosed =
+        res.warnings.length > 0
+        || res.uncachedInputTokens === "unmeasured"
+        || res.outputTokensIncludingReasoning === "unmeasured"
+        || res.cacheReadTokens === "unmeasured"
+        || res.cacheWriteTokens === "unmeasured";
+      if (res.turns > 0 || hasFailClosed) return res;
+      return unmeasuredResult(PI_SESSION_LEDGER_SOURCE, ["pi_no_usage_recorded", ...res.warnings]);
     }
-    return unmeasuredResult(PI_SESSION_LEDGER_SOURCE, ["pi_missing_record_path"]);
+    // workspaces-90d91 (U7h): an arm that never launched/ran (0 usage rows in openrig.sqlite and no
+    // Pi session JSONL) MUST report as unmeasured, never as "measured 0".
+    return unmeasuredResult(
+      sawSqlite ? PI_SQLITE_LEDGER_SOURCE : PI_SESSION_LEDGER_SOURCE,
+      [sawSqlite ? "pi_no_usage_recorded" : "pi_missing_record_path"],
+    );
   }
 }
 
@@ -616,8 +723,9 @@ export function createLiveIsolatedRigArmRunner(
 ): (ctx: LiveArmRunContext) => Promise<LiveArmRunOutput> {
   const rigBin = deps.rigBin ?? DEFAULT_RIG_BIN;
   const execRig = deps.execRig ?? defaultExecRig(rigBin);
+  const startHcCore = deps.startHcCore ?? defaultStartPrivateHcCore;
   const startDaemon = deps.startDaemon
-    ?? ((home, opts) => defaultStartPrivateDaemon(home, opts, execRig, rigBin));
+    ?? ((home, opts) => defaultStartPrivateDaemon(home, opts, execRig, rigBin, startHcCore));
   const resolveLedger = deps.resolveLedgerPaths ?? resolvePrivateArmLedgerPaths;
   const now = deps.now ?? (() => new Date());
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));

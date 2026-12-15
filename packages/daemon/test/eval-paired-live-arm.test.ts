@@ -44,9 +44,13 @@ import {
   writePrivatePiDaemonConfig,
   type LiveArmDaemonHandle,
   type LiveRigExecFn,
+  type PrivateArmHcCore,
 } from "./helpers/eval-paired-live-arm.js";
+import { PI_SESSION_LEDGER_SOURCE, PI_SQLITE_LEDGER_SOURCE } from "./helpers/eval-ledger-pi.js";
+import { resolveHcSocket } from "../src/adapters/hc-client.js";
+import { runPairedEvals } from "./helpers/eval-paired-runner.js";
+import { DEFAULT_ACCEPTANCE_TIMEOUT_MS, type PairedEvalCase, type PairedEvalRuntime } from "./helpers/eval-paired-schema.js";
 import type { PairedEvalReport } from "./helpers/eval-paired-report.js";
-import type { PairedEvalRuntime } from "./helpers/eval-paired-schema.js";
 import {
   buildPairedScratchAgentYaml,
   buildPairedScratchRigName,
@@ -1465,6 +1469,202 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       expect(codexBudget.measuredPhysicalTokens).toBeNull();
       expect(res.markdown).toContain("NOT RUN (excluded)");
       expect(res.message).toContain("not_run u7g-rig-exclusion[codex] NOT RUN (excluded)");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("workspaces-90d91 (U7h): private hc core env verification, failed-start cleanup, and Pi never-run unmeasured halt", async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "u7h-90d91-"));
+    try {
+      // 1. buildPrivateArmDaemonEnv wires private hc core routing (HC_SESSION + XDG_RUNTIME_DIR + XDG_STATE_HOME,
+      // no dead HC_SOCKET) and verifies resolveHcSocket matches hcCore.socketPath under BOTH isolateUserHome modes.
+      const hcRuntimeDir = path.join(tmp, "hcs", "r");
+      const hcStateDir = path.join(tmp, "hcs", "s");
+      const hcSocketPath = path.join(hcRuntimeDir, "herdr-core", "s90d91.sock");
+      const fakeCore: PrivateArmHcCore = {
+        session: "s90d91",
+        socketPath: hcSocketPath,
+        env: {
+          HC_SESSION: "s90d91",
+          XDG_RUNTIME_DIR: hcRuntimeDir,
+          XDG_STATE_HOME: hcStateDir,
+        },
+        cleanup: () => {},
+      };
+      for (const isolateUserHome of [false, true]) {
+        const openrigHome = path.join(tmp, `oh-${String(isolateUserHome)}`);
+        const env = buildPrivateArmDaemonEnv(openrigHome, 42_100, {
+          isolateUserHome,
+          hcCore: fakeCore,
+          parentEnv: { PATH: process.env["PATH"], HOME: "/home/operator", HC_SOCKET: "/run/user/1000/herdr-core/default.sock" },
+        });
+        expect(env["HC_SESSION"]).toBe("s90d91");
+        expect(env["XDG_RUNTIME_DIR"]).toBe(hcRuntimeDir);
+        expect(env["XDG_STATE_HOME"]).toBe(hcStateDir);
+        expect(env["HC_SOCKET"]).toBeUndefined();
+        expect(env["OPENRIG_HC_NO_START_CORE"]).toBe("1");
+        expect(resolveHcSocket(env, env["HOME"])).toBe(hcSocketPath);
+      }
+
+      // 1b. Fail-closed refusals on unsafe private core configs ("default" session, missing XDG dirs, mismatched socketPath).
+      expect(() =>
+        buildPrivateArmDaemonEnv(path.join(tmp, "oh-bad1"), 42_101, {
+          hcCore: { ...fakeCore, session: "default", env: { ...fakeCore.env, HC_SESSION: "default" } },
+        }),
+      ).toThrow(/never "default"/);
+      expect(() =>
+        buildPrivateArmDaemonEnv(path.join(tmp, "oh-bad2"), 42_102, {
+          hcCore: { ...fakeCore, env: { HC_SESSION: "s90d91" } },
+        }),
+      ).toThrow(/XDG_RUNTIME_DIR and XDG_STATE_HOME/);
+      expect(() =>
+        buildPrivateArmDaemonEnv(path.join(tmp, "oh-bad3"), 42_103, {
+          hcCore: { ...fakeCore, socketPath: "/tmp/other/herdr-core/wrong.sock" },
+        }),
+      ).toThrow(/does not match private core socket/);
+
+      // 1c. defaultStartPrivateDaemon starts the private hc core, passes its routing env to `rig daemon start`,
+      // and calls hcCore.cleanup() immediately when `rig daemon start` fails (zero leaked private cores).
+      let coreCleanedOnFail = 0;
+      let startCmdEnv: Readonly<Record<string, string | undefined>> | undefined;
+      const fakeRigBin = path.join(tmp, "fake-rig.js");
+      writeFileSync(fakeRigBin, "// placeholder built rig bin\n", "utf8");
+      const repoDir = path.join(tmp, "repos", "mini");
+      mkdirSync(repoDir, { recursive: true });
+      const failDriver = new RigPairedArmDriver({
+        fixtureReposRoot: path.join(tmp, "repos"),
+        liveArmDeps: {
+          rigBin: fakeRigBin,
+          isolateUserHome: true,
+          startHcCore: () => ({
+            ...fakeCore,
+            cleanup: () => {
+              coreCleanedOnFail += 1;
+            },
+          }),
+          execRig: (args, env) => {
+            if (args[0] === "daemon" && args[1] === "start") {
+              startCmdEnv = env;
+              return Promise.resolve({ code: 1, stdout: "", stderr: "boom" });
+            }
+            return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+          },
+        },
+      });
+      const failOut = await failDriver.executeArm({
+        caseId: "u7h-fail-start",
+        prompt: "hi",
+        fixtureRepo: "mini",
+        runtime: "pi",
+        pinnedModel: "ollamacloud/glm-5.2",
+        arm: { id: "edg_off", includeEdgSkill: false },
+        repetition: 1,
+        orderIndex: 0,
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+      });
+      await failOut.dispose?.();
+      expect(failOut.error).toContain("private daemon failed to start");
+      expect(coreCleanedOnFail).toBe(1);
+      expect(startCmdEnv?.["HC_SESSION"]).toBe("s90d91");
+      expect(startCmdEnv?.["XDG_RUNTIME_DIR"]).toBe(hcRuntimeDir);
+      expect(startCmdEnv?.["XDG_STATE_HOME"]).toBe(hcStateDir);
+      expect(startCmdEnv?.["HC_SOCKET"]).toBeUndefined();
+
+      // 2. DynamicPrivatePiLedger reports NEVER-RUN Pi arms (empty openrig.sqlite, no JSONL OR empty JSONL)
+      // as all-4-columns "unmeasured" — NEVER "measured 0".
+      const piHome = path.join(tmp, "pi-empty-home");
+      mkdirSync(piHome, { recursive: true });
+      const piDbPath = path.join(piHome, "openrig.sqlite");
+      const db = new Database(piDbPath);
+      db.exec(`CREATE TABLE pi_usage_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pi_session_id TEXT, entry_id TEXT, entry_timestamp TEXT, kind TEXT,
+        provider TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER,
+        cache_read_tokens INTEGER, cache_write_tokens INTEGER, cost_total REAL,
+        origin TEXT, seat_session TEXT, occupant_generation TEXT
+      )`);
+      db.close();
+
+      const reg = new PairedArmLedgerRegistry();
+      reg.register("eval-builder@paired-pi-empty-db-r1", {
+        openrigHome: piHome,
+        claudeTranscriptPath: null,
+        codexRolloutPath: null,
+        piDbPath,
+        piSessionJsonlPath: null,
+      });
+      const emptyJsonl = path.join(piHome, "empty.jsonl");
+      writeFileSync(emptyJsonl, "", "utf8");
+      reg.register("eval-builder@paired-pi-empty-jsonl-r1", {
+        openrigHome: piHome,
+        claudeTranscriptPath: null,
+        codexRolloutPath: null,
+        piDbPath,
+        piSessionJsonlPath: emptyJsonl,
+      });
+
+      const piLedger = new DynamicPrivatePiLedger(reg);
+      const win = { startIso: "2026-12-15T00:00:00.000Z", endIso: "2026-12-15T00:01:00.000Z" };
+
+      const emptyDbRes = await piLedger.measure({ runtime: "pi", sessionName: "eval-builder@paired-pi-empty-db-r1" }, win);
+      expect(emptyDbRes.source).toBe(PI_SQLITE_LEDGER_SOURCE);
+      expect(emptyDbRes.uncachedInputTokens).toBe("unmeasured");
+      expect(emptyDbRes.outputTokensIncludingReasoning).toBe("unmeasured");
+      expect(emptyDbRes.cacheReadTokens).toBe("unmeasured");
+      expect(emptyDbRes.cacheWriteTokens).toBe("unmeasured");
+      expect(emptyDbRes.warnings).toContain("pi_no_usage_recorded");
+
+      const emptyJsonlRes = await piLedger.measure({ runtime: "pi", sessionName: "eval-builder@paired-pi-empty-jsonl-r1" }, win);
+      expect(emptyJsonlRes.source).toBe(PI_SESSION_LEDGER_SOURCE);
+      expect(emptyJsonlRes.uncachedInputTokens).toBe("unmeasured");
+      expect(emptyJsonlRes.outputTokensIncludingReasoning).toBe("unmeasured");
+      expect(emptyJsonlRes.cacheReadTokens).toBe("unmeasured");
+      expect(emptyJsonlRes.cacheWriteTokens).toBe("unmeasured");
+      expect(emptyJsonlRes.warnings).toContain("pi_no_usage_recorded");
+
+      // 2b. End-to-end runner halt: with empty private openrig.sqlite on failing Pi arms under a 60M ceiling,
+      // runPairedEvals halts immediately after arm 1 (NEVER looping through all 30 failing arms!).
+      let piArmAttempts = 0;
+      const piCase: PairedEvalCase = {
+        kind: "paired",
+        id: "u7h-pi-halt",
+        name: "Pi never-run unmeasured halt",
+        prompt: "verify",
+        fixtureRepo: "mini",
+        runtimes: ["pi"],
+        repetitions: 3,
+        arms: [
+          { id: "edg_off", includeEdgSkill: false },
+          { id: "edg_on", includeEdgSkill: true },
+        ],
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: DEFAULT_ACCEPTANCE_TIMEOUT_MS, expectExitCode: 0, expectFiles: [] },
+      };
+      const haltReport = await runPairedEvals({
+        cases: [piCase],
+        driver: {
+          name: "failing-pi-driver",
+          executeArm() {
+            piArmAttempts += 1;
+            return Promise.resolve({
+              seat: { runtime: "pi", sessionName: "eval-builder@paired-pi-empty-db-r1" },
+              window: win,
+              wallClockMs: 50,
+              acceptance: { pass: false, exitCode: null, summary: "skipped" },
+              graphFacts: null,
+              error: "rig up failed: hc core unavailable",
+            });
+          },
+        },
+        ledger: piLedger,
+        pinnedModels: { pi: "ollamacloud/glm-5.2" },
+        budget: { ceilingTokensByRuntime: { pi: 60_000_000 } },
+      });
+      expect(piArmAttempts).toBe(1);
+      expect(haltReport.pairs).toHaveLength(0);
+      expect(haltReport.budgets[0]!.stoppedByBudget).toBe(true);
+      expect(haltReport.budgets[0]!.unmeasuredColumnsEncountered).toBe(4);
+      expect(haltReport.warnings).toContain("budget_unmeasured_halt:pi:ceiling=60000000");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
