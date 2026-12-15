@@ -54,6 +54,14 @@ for (const [name, make] of [["SQLite", sqlite], ["memory", () => new InMemoryEdg
     });
   });
 }
+for (const [name, make] of [["SQLite", sqlite], ["memory", () => new InMemoryEdgGraphStore()]] as const) {
+  it(`${name} refuses graph id reuse with a different owner`, () => {
+    const s = make();
+    expect(s.recordSnapshot(initial).kind).toBe("recorded");
+    expect(s.recordSnapshot({ ...initial, graph: { ...graph, ownerSession: "other-seat" } }).kind).toBe("conflict");
+    expect(s.getGraph("g")?.ownerSession).toBeNull();
+  });
+}
 it("resumes without spreading a long execution history onto the call stack", () => {
   class LongHistory extends InMemoryEdgGraphStore {
     override listExecutions(id: string): StoredEdgExecution[] {
@@ -72,3 +80,53 @@ it("rolls back earlier writes when SQLite refuses a later insert", () => {
   expect(() => s.recordSnapshot(initial)).toThrow("fixture refusal");
   expect(s.getGraph("g")).toBeNull(); expect(s.getExecution("e")).toBeNull(); expect(s.getCertificate("c")).toBeNull();
 });
+for (const [name, make] of [["SQLite", sqlite], ["memory", () => new InMemoryEdgGraphStore()]] as const) {
+  it(`${name} does not write any part of a stale snapshot`, () => {
+    const s = make();
+    expect(s.recordSnapshot(done).kind).toBe("recorded");
+    const mixed: EdgGraphSnapshot = { ...initial, executions: [running, { ...running, executionId: "new", attempt: 2 }] };
+    expect(s.recordSnapshot(mixed).kind).toBe("stale");
+    expect(s.getExecution("new")).toBeNull();
+  });
+}
+for (const [name, make] of [["SQLite", sqlite], ["memory", () => new InMemoryEdgGraphStore()]] as const) {
+  it(`${name} requires a higher attempt when an active graph repeats the same node`, () => {
+    const s = make();
+    expect(s.recordSnapshot(initial).kind).toBe("recorded");
+    expect(s.recordSnapshot({ ...initial, executions: [running, { ...running, executionId: "same-attempt" }] }).kind).toBe("conflict");
+    expect(s.getExecution("same-attempt")).toBeNull();
+  });
+}
+
+for (const [name, make] of [["SQLite", sqlite], ["memory", () => new InMemoryEdgGraphStore()]] as const) {
+  it.each([
+    ["rigId", { rigId: "rig-other" }],
+    ["ownerSession", { ownerSession: "other-seat" }],
+    ["workflowInstanceId", { workflowInstanceId: "workflow-other" }],
+    ["rootQitemId", { rootQitemId: "qitem-other" }],
+    ["createdAt", { createdAt: timeTextOf("different") }],
+  ])(`${name} refuses immutable graph identity change: %s`, (_field, changed) => {
+    const s = make();
+    expect(s.recordSnapshot(initial).kind).toBe("recorded");
+    expect(s.recordSnapshot({ ...initial, graph: { ...graph, ...changed } })).toEqual({ kind: "conflict", reason: "graph_identity" });
+    expect(s.getGraph("g")).toEqual(graph);
+  });
+
+  it(`${name} leaves graph, execution updates, inserts and certificates untouched for a stale snapshot`, () => {
+    const s = make();
+    const other = { ...running, executionId: "other", nodeId: "other" };
+    expect(s.recordSnapshot({ ...done, executions: [done.executions[0]!, other] }).kind).toBe("recorded");
+    const before = { graph: s.getGraph("g"), executions: s.listExecutions("g"), certificates: s.listCertificates("g") };
+    expect(s.recordSnapshot({ ...initial, executions: [running, { ...other, status: { kind: "ok" } }, { ...running, executionId: "new", attempt: 2 }], certificates: [cert, { ...cert, certId: "new-cert" }] }).kind).toBe("stale");
+    expect({ graph: s.getGraph("g"), executions: s.listExecutions("g"), certificates: s.listCertificates("g") }).toEqual(before);
+  });
+
+  it(`${name} rejects duplicate node attempts in a new snapshot while allowing distinct nodes`, () => {
+    const s = make();
+    const duplicate = { ...running, executionId: "duplicate" };
+    expect(s.recordSnapshot({ ...initial, executions: [running, duplicate] }).kind).toBe("conflict");
+    expect(s.getGraph("g")).toBeNull();
+    expect(s.recordSnapshot({ ...initial, executions: [running, { ...duplicate, nodeId: "other" }] }).kind).toBe("recorded");
+    expect(s.listExecutions("g")).toHaveLength(2);
+  });
+}

@@ -18,6 +18,31 @@ const certificate: EdgGraphSnapshotWire["certificates"][number] = { certId: "b".
 const snapshot: EdgGraphSnapshotWire = { graph, executions: [execution], certificates: [certificate] };
 
 describe("EDG graph HTTP routes", () => {
+  it("refuses a replay that changes the graph owner", async () => {
+    const db = createFullTestDb();
+    try {
+      const { app } = createTestApp(db);
+      const post = (body: unknown) => app.request("/api/graphs/record", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      expect((await post(snapshot)).status).toBe(200);
+      expect((await post({ ...snapshot, graph: { ...graph, ownerSession: "other-seat" } })).status).toBe(409);
+    } finally { db.close(); }
+  });
+  it.each([
+    ["rigId", { rigId: "rig-other" }],
+    ["ownerSession", { ownerSession: "other-seat" }],
+    ["workflowInstanceId", { workflowInstanceId: "workflow-other" }],
+    ["rootQitemId", { rootQitemId: "qitem-other" }],
+    ["createdAt", { createdAt: "2026-12-16T00:00:00.000Z" }],
+  ])("returns 409 when a replay changes %s", async (_field, changed) => {
+    const db = createFullTestDb();
+    try {
+      const { app } = createTestApp(db);
+      const post = (body: unknown) => app.request("/api/graphs/record", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      expect((await post(snapshot)).status).toBe(200);
+      expect((await post({ ...snapshot, graph: { ...graph, ...changed } })).status).toBe(409);
+    } finally { db.close(); }
+  });
+
   it("records, replays, reads and summarizes the production app", async () => {
     const db = createFullTestDb();
     try {

@@ -9,7 +9,10 @@ const conflict = (reason: string): EdgRecordResult => ({ kind: "conflict", reaso
 export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapshot): EdgRecordResult {
   const { graph, executions, certificates } = snapshot;
   const oldGraph = store.getGraph(graph.graphId);
-  if (oldGraph && (oldGraph.graphHash !== graph.graphHash || oldGraph.specJson !== graph.specJson || oldGraph.scope.kind !== graph.scope.kind)) return conflict("graph_identity");
+  if (oldGraph && (oldGraph.graphHash !== graph.graphHash || oldGraph.specJson !== graph.specJson || oldGraph.scope.kind !== graph.scope.kind
+    || oldGraph.rigId !== graph.rigId || oldGraph.ownerSession !== graph.ownerSession
+    || oldGraph.workflowInstanceId !== graph.workflowInstanceId || oldGraph.rootQitemId !== graph.rootQitemId
+    || oldGraph.createdAt !== graph.createdAt)) return conflict("graph_identity");
   const seenExecutions: Set<string> = new Set();
   const seenCertificates: Set<string> = new Set();
   const inserts: StoredEdgExecution[] = [];
@@ -34,10 +37,24 @@ export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapsho
     if (old && !equal(old, certificate)) return conflict("certificate_identity");
     if (!old) certInserts.push(certificate);
   }
-  if (oldGraph && oldGraph.status.kind !== "active" && inserts.length > 0) {
-    const previous = store.listExecutions(graph.graphId);
-    const maxAttempt = previous.reduce((max, execution) => Math.max(max, execution.attempt), 0);
-    if (!inserts.every(e => e.attempt > maxAttempt)) return conflict("resume_attempt");
+  if (inserts.length > 0) {
+    const previous = oldGraph ? store.listExecutions(graph.graphId) : [];
+    const attemptsByNode: Map<string, Set<number>> = new Map();
+    for (const execution of previous) {
+      const attempts = attemptsByNode.get(execution.nodeId) ?? new Set<number>();
+      attempts.add(execution.attempt);
+      attemptsByNode.set(execution.nodeId, attempts);
+    }
+    for (const execution of inserts) {
+      const attempts = attemptsByNode.get(execution.nodeId) ?? new Set<number>();
+      if (attempts.has(execution.attempt)) return conflict("execution_attempt");
+      attempts.add(execution.attempt);
+      attemptsByNode.set(execution.nodeId, attempts);
+    }
+    if (oldGraph && oldGraph.status.kind !== "active") {
+      const maxAttempt = previous.reduce((max, execution) => Math.max(max, execution.attempt), 0);
+      if (!inserts.every(e => e.attempt > maxAttempt)) return conflict("resume_attempt");
+    }
   }
   let changeStatus = false;
   if (oldGraph && oldGraph.status.kind !== graph.status.kind) {
@@ -45,6 +62,7 @@ export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapsho
     else if (inserts.length === 0) stale = true;
     else changeStatus = true;
   }
+  if (stale) return { kind: "stale" };
   if (!oldGraph) store.insertGraph(graph);
   for (const execution of inserts) store.insertExecution(execution);
   for (const execution of updates) {
@@ -52,6 +70,5 @@ export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapsho
   }
   for (const certificate of certInserts) store.insertCertificate(certificate);
   if (changeStatus && !store.updateGraphStatus(graph.graphId, graph.status, graph.updatedAt)) throw new Error("EDG graph changed during atomic snapshot");
-  if (stale) return { kind: "stale" };
   return { kind: !oldGraph || inserts.length > 0 || updates.length > 0 || certInserts.length > 0 || changeStatus ? "recorded" : "replay" };
 }
