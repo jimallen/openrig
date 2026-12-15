@@ -30,6 +30,23 @@ function mkTmux(content: string | null, counter?: { captures: number }): TmuxAda
 }
 
 describe("SeatStructuralActivityService — classification", () => {
+  it("rechecks a Claude draft against the matching faint composer before caching it", async () => {
+    const plain = "● Ready.\n\n❯\u00a0suggested text\n  ⏵⏵ accept edits on (shift+tab to cycle)";
+    const styled = plain.replace("suggested text", "\x1b[2msuggested text\x1b[0m");
+    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => Promise.resolve(styled) });
+    expect(await svc.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state: "agent_idle" });
+  });
+
+  it("keeps a Claude draft if the styled composer changed or is unavailable", async () => {
+    const plain = "● Ready.\n\n❯\u00a0typed\n  ⏵⏵ accept edits on (shift+tab to cycle)";
+    for (const styled of [null, "● Ready.\n\n❯\u00a0\x1b[2mother\x1b[0m\n  ⏵⏵ accept edits on (shift+tab to cycle)"]) {
+      const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => Promise.resolve(styled) });
+      expect(await svc.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    }
+    const unavailable = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => { throw new Error("unavailable"); } });
+    expect(await unavailable.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+
   it("classifies a mid-work spinner pane (incl. a 'Drizzling' gerund) as agent_active + caches it", async () => {
     const svc = new SeatStructuralActivityService(mkTmux("some output\n⠋ Drizzling… (esc to interrupt)"));
     expect((await svc.pollSeat(mintSessionName("dev@rig")))?.state).toBe("agent_active"); // structural markers, NOT a verb allowlist

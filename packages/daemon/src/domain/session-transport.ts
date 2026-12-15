@@ -399,6 +399,23 @@ function draftComposerLine(lines: string[], verdict: PaneActivityClassification)
   return lines[last]!.trim();
 }
 
+/** Recheck a Claude draft against its own styled frame, preserving the original on doubt. */
+export async function recheckClaudeDraft(
+  plain: string, initial: PaneActivityClassification, options: ClassifyPaneOptions,
+  captureStyled: () => Promise<string | null>,
+): Promise<{ classification: PaneActivityClassification; frame: string | null }> {
+  if (options.runtime !== "claude-code" || initial.reason !== "prompt_draft") return { classification: initial, frame: null };
+  let styled: string | null;
+  try { styled = await captureStyled(); }
+  catch { return { classification: initial, frame: null }; }
+  const later = styled ? classifyStyledFrame(styled, options) : null;
+  const newer = !later ? null
+    : later.asIs.state === "agent_active" || (later.asIs.state === "attention" && later.asIs.reason !== "prompt_draft") ? later.asIs
+    : later.suggestion && later.composer === draftComposerLine(plain.split("\n"), initial) ? later.suggestion
+    : null;
+  return later && newer ? { classification: newer, frame: later.frame } : { classification: initial, frame: null };
+}
+
 // A Claude seat launched with --remote-control renders `/rc` right-aligned on the mode footer's line. When
 // another right-aligned notice ("✔ Update installed · Restart to apply") fills the width, the terminal
 // wraps `/rc` onto a line of its OWN below the footer (the 2026-10-20 exec.cos capture, OF-35). It is
@@ -778,17 +795,11 @@ export async function probeSessionActivity(input: {
     // kept. A faint suggestion counts only when it's the same composer text this capture read as a draft;
     // the verdict is then the styled frame's, as an empty composer. Anything else leaves the draft standing.
     let slot = captureSlot(paneContent, capturedAt, captureSeq);
-    if (classification.reason === "prompt_draft" && runtime === "claude-code" && paneContent) {
-      const styled = await tmuxAdapter.capturePaneContent(sessionName, 20, { escapeSequences: true }).catch(() => null);
-      const later = styled ? classifyStyledFrame(styled, classifyOptions) : null;
-      const newer = !later ? null
-        : later.asIs.state === "agent_active" || (later.asIs.state === "attention" && later.asIs.reason !== "prompt_draft") ? later.asIs
-        : later.suggestion && later.composer === draftComposerLine(paneContent.split("\n"), classification) ? later.suggestion
-        : null;
-      if (later && newer) {
-        classification = newer;
-        slot = captureSlot(later.frame, new Date().toISOString(), captureSeq);
-      }
+    if (paneContent) {
+      const later = await recheckClaudeDraft(paneContent, classification, classifyOptions,
+        () => tmuxAdapter.capturePaneContent(sessionName, 20, { escapeSequences: true }));
+      classification = later.classification;
+      if (later.frame !== null) slot = captureSlot(later.frame, new Date().toISOString(), captureSeq);
     }
     return observeProbe(slot, {
       state: mapPaneState(classification.state),

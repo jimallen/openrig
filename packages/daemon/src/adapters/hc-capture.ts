@@ -1,3 +1,4 @@
+import { StringDecoder } from "node:string_decoder";
 import { HcAttach, type HcAttachOpener, type HcAttachment } from "./hc-attach.js";
 import { HcClient, HcError, HcUnavailableError } from "./hc-client.js";
 import { hcTerminalRef, isAbsentFailure, isHcFailure } from "./hc-identity.js";
@@ -28,6 +29,96 @@ export interface PaintTiming { settleMs: number; maxMs: number; firstMs: number 
 const DEFAULT_PAINT: PaintTiming = { settleMs: 40, maxMs: 400, firstMs: 1_500 };
 /** An observer attach asks for a size and is given the terminal's own (spike 3), so the ask is nominal. */
 const OBSERVER_ASK = { cols: 80, rows: 24 } as const;
+
+/** Only line-oriented paints with a complete, unmodified composer row can prove faint text. */
+function safeComposerPaint(paint: string): string | null {
+  if (paint.includes("\ufffd")) return null;
+  const rows = paint.split("\r\n");
+  if (rows.length < 2) return null;
+  const esc = String.fromCharCode(27);
+  const bel = String.fromCharCode(7);
+  const sgr = new RegExp(`${esc}\\[[0-9;:?]*m`, "g");
+  const control = new RegExp(`${esc}\\[[0-9;:?>=]*[ -/]*[@-~]|${esc}\\][^${bel}${esc}]*(?:${bel}|${esc}\\\\)|${esc}[ -/][0-~]|${esc}.`, "g");
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i]!;
+    const text = row.replace(sgr, "");
+    if (/^\s*[❯›]/.test(row.replace(control, ""))) {
+      let hasControl = false;
+      for (let j = 0; j < text.length; j++) {
+        const code = text.charCodeAt(j);
+        if (code < 32 || code === 127) { hasControl = true; break; }
+      }
+      if (i === rows.length - 1 || hasControl) return null;
+      // The paint may end by positioning the cursor, but output after a cursor move can
+      // overwrite the composer. Erase/edit controls can change it even without output.
+      const suffix = rows.slice(i + 1).join("\r\n");
+      let moved = false;
+      let offset = 0;
+      for (const match of suffix.matchAll(control)) {
+        if (moved && /[^\r\n]/.test(suffix.slice(offset, match.index))) return null;
+        const seq = match[0];
+        if (seq.startsWith(`${esc}[`)) {
+          const end = seq.at(-1);
+          if (end && "JKXP@LMST".includes(end)) return null;
+          if (end && "ABCDEFGHf`adeu".includes(end)) moved = true;
+        } else if (seq === `${esc}7` || seq === `${esc}8`) moved = true;
+        offset = match.index + seq.length;
+      }
+      if (moved && /[^\r\n]/.test(suffix.slice(offset))) return null;
+      return paint;
+    }
+  }
+  return null;
+}
+
+/** A bounded, read-only observer paint; partial or continuously changing streams prove nothing. */
+export class ObserverStyledPaint {
+  private readonly opener: HcAttachOpener;
+  private readonly timing: PaintTiming;
+  constructor(opener: HcAttachOpener, timing: PaintTiming = DEFAULT_PAINT) {
+    this.opener = opener;
+    this.timing = timing;
+  }
+
+  async read(terminal: string): Promise<string | null> {
+    const decoder = new StringDecoder("utf8");
+    let paint = "";
+    let size = 0;
+    let quiet: NodeJS.Timeout | null = null;
+    let max: NodeJS.Timeout | null = null;
+    let accepting = true;
+    let finish: (ok: boolean) => void = () => {};
+    const settled: Promise<boolean> = new Promise((resolve) => { finish = resolve; });
+    const first = setTimeout(() => finish(false), this.timing.firstMs);
+    const clear = (): void => { for (const timer of [first, quiet, max]) if (timer) clearTimeout(timer); };
+    const onData = (bytes: Buffer): void => {
+      if (!accepting) return;
+      size += bytes.length;
+      if (size > 1_000_000) { finish(false); return; }
+      paint += decoder.write(bytes);
+      if (max === null) { clearTimeout(first); max = setTimeout(() => finish(false), this.timing.maxMs); }
+      if (quiet) clearTimeout(quiet);
+      quiet = setTimeout(() => finish(true), this.timing.settleMs);
+    };
+    const opening = Promise.resolve().then(() => this.opener.open({ terminal, ...OBSERVER_ASK, observe: true }, { onData, onEnd: () => finish(false) }));
+    const attachment = await Promise.race([opening.catch(() => null), settled.then(() => null)]);
+    if (attachment === null) {
+      accepting = false;
+      clear();
+      void opening.then((late) => late.detach(200)).catch(() => undefined);
+      return null;
+    }
+    try {
+      const ok = await settled;
+      paint += decoder.end();
+      return ok ? safeComposerPaint(paint) : null;
+    } finally {
+      accepting = false;
+      clear();
+      await attachment.detach(200);
+    }
+  }
+}
 
 /**
  * The modes as an observer's first paint states them: the paint opens with a soft reset and then sets the program's own modes
@@ -89,9 +180,8 @@ export const DEFAULT_MODE_TTL: ModeTtl = { safeMs: 5_000, unsafeMs: 60_000, unkn
  * Pane text from `terminal.read`, behind the capture methods of the tmux adapter it replaces.
  *
  * What differs from `tmux capture-pane`, measured on hc 0.1.15 (hc-capture.real.test.ts):
- * - Text is plain. There are no escape sequences and no cursor; both need the attach stream (design gap 3). A request for
- *   escapes is answered with null, never with plain text passed off as styled: session-transport.ts reads a faint
- *   suggestion from the styled capture, and null leaves its draft verdict standing.
+ * - Text is plain. A request for escapes uses a bounded observer paint and returns null unless the composer row is safe to
+ *   interpret; plain text is never passed off as styled. An unavailable paint leaves the draft verdict standing.
  * - A soft-wrapped line comes back as one line, as `-J` gives; there is no unjoined form.
  * - A line's trailing spaces are dropped (`-J` keeps them), and trailing blank rows of the screen are dropped.
  * - The screen is the terminal's, 200x120 unless a viewer sets another size, so `lines` of history above it make up to
@@ -115,6 +205,7 @@ export class HcCapture {
   private readonly client: HcClient;
   private readonly now: () => Date;
   private readonly modes: ModeSource;
+  private readonly styledPaint: ObserverStyledPaint;
   private readonly ttl: ModeTtl;
   private readonly tick: () => number;
   private readonly verdicts: Map<string, { unsafe: boolean; until: number }> = new Map();
@@ -122,11 +213,12 @@ export class HcCapture {
 
   constructor(
     client: HcClient = new HcClient(),
-    options: { now?: () => Date; modes?: ModeSource; ttl?: ModeTtl; tick?: () => number } = {},
+    options: { now?: () => Date; modes?: ModeSource; ttl?: ModeTtl; tick?: () => number; paintOpener?: HcAttachOpener; paintTiming?: PaintTiming } = {},
   ) {
     this.client = client;
     this.now = options.now ?? (() => new Date());
     this.modes = options.modes ?? new ObserverModeProbe(new HcAttach(client.socketPath));
+    this.styledPaint = new ObserverStyledPaint(options.paintOpener ?? new HcAttach(client.socketPath, 1_500), options.paintTiming);
     this.ttl = options.ttl ?? DEFAULT_MODE_TTL;
     this.tick = options.tick ?? Date.now;
   }
@@ -190,7 +282,10 @@ export class HcCapture {
 
   /** The last `lines` of history and the screen, each line newline-terminated as tmux prints them; null when empty or unreadable. */
   async capturePaneContent(paneId: string, lines: number = 20, opts?: { escapeSequences?: boolean; joinWrappedLines?: boolean }): Promise<string | null> {
-    if (opts?.escapeSequences === true) return null;  // no equivalent: escapes come only from the attach stream
+    if (opts?.escapeSequences === true) {
+      const ref = hcTerminalRef(paneId);
+      return ref === null ? null : this.styledPaint.read(ref);
+    }
     return terminated((await this.readOrNull(paneId, lines))?.text);
   }
 

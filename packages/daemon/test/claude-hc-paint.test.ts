@@ -1,0 +1,157 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { classifyPaneActivity, classifyStyledFrame } from "../src/domain/session-transport.js";
+
+// verify-ops 2026-12-15: Claude 2.1.347 on hc 0.1.23, isolated private core.
+// The fixtures preserve the screen paint from the soft reset through its trailing cursor and title metadata;
+// the script(1) wrapper and terminal teardown are removed. read.txt is terminal.read's text field.
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/7l7ai/${name}`, import.meta.url), "utf8");
+const options = { runtime: "claude-code" };
+
+describe("captured Claude composer on hc", () => {
+  it("keeps the real typed draft and empty composer distinct", async () => {
+    const draft = classifyStyledFrame(await observedPaint(fixture("draft-paint.txt")) ?? "", options);
+    expect(classifyPaneActivity(fixture("draft-read.txt"), options)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(draft.asIs).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(draft.suggestion).toBeNull();
+    expect(classifyStyledFrame(await observedPaint(fixture("empty-paint.txt")) ?? "", options).asIs.state).toBe("agent_idle");
+    expect(classifyPaneActivity(fixture("empty-read.txt"), options).state).toBe("agent_idle");
+  });
+
+  it("recognizes a constructed faint row with the captured paint shape", async () => {
+    const paint = fixture("draft-paint.txt");
+    const row = "❯\u00a0x\r\n";
+    expect(paint.split(row)).toHaveLength(2);
+    const constructed = paint.replace(row, "❯\u00a0\x1b[2mx\x1b[0m\r\n");
+    expect(classifyStyledFrame(await observedPaint(constructed) ?? "", options).suggestion).toMatchObject({ state: "agent_idle" });
+  });
+});
+
+import type { HcAttachHandlers, HcAttachOpener, HcAttachParams, HcAttachment } from "../src/adapters/hc-attach.js";
+import { HcCapture } from "../src/adapters/hc-capture.js";
+import { FakeHc, terminal } from "./helpers/hc-fake-client.js";
+import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+
+function paintOpener(bytes: Buffer | null) {
+  const calls: HcAttachParams[] = [];
+  let detached = 0;
+  const opener: HcAttachOpener = {
+    open(params: HcAttachParams, handlers: HcAttachHandlers): Promise<HcAttachment> {
+      calls.push(params);
+      if (bytes) queueMicrotask(() => { handlers.onData(bytes); });
+      return Promise.resolve({
+        terminal: terminal(), observe: true,
+        write: () => { throw new Error("observer cannot write"); },
+        resize: () => { throw new Error("observer cannot resize"); },
+        detach: () => { detached++; return Promise.resolve({ reason: "detached" }); },
+      });
+    },
+  };
+  return { opener, calls, detached: () => detached };
+}
+
+async function observedPaint(paint: string): Promise<string | null> {
+  const source = paintOpener(Buffer.from(paint));
+  const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+  return capture.capturePaneContent("t1", 20, { escapeSequences: true });
+}
+
+describe("hc styled recheck", () => {
+  it("keeps the real draft and turns a matching constructed faint composer idle through the structural poller", async () => {
+    const raw = fixture("draft-paint.txt");
+    const plain = fixture("draft-read.txt");
+    for (const [paint, state] of [[raw, "attention"], [raw.replace("❯\u00a0x\r\n", "❯\u00a0\x1b[2mx\x1b[0m\r\n"), "agent_idle"]] as const) {
+      const source = paintOpener(Buffer.from(paint));
+      const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+      const svc = new SeatStructuralActivityService({
+        capturePaneContent: () => Promise.resolve(plain),
+        captureStyledComposer: () => capture.capturePaneContent("t1", 20, { escapeSequences: true }),
+      });
+      expect(await svc.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state });
+    }
+  });
+  it("takes the captured first paint from an observer and detaches it", async () => {
+    const source = paintOpener(Buffer.from(fixture("draft-paint.txt")));
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    const styled = await capture.capturePaneContent("t1", 20, { escapeSequences: true });
+    expect(styled).not.toBeNull();
+    expect(classifyStyledFrame(styled ?? "", options).asIs).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(source.calls).toEqual([expect.objectContaining({ terminal: "t1", observe: true })]);
+    expect(source.detached()).toBe(1);
+  });
+
+  it.each([
+    ["no prompt row", "screen\r\nfooter\r\n"],
+    ["cursor movement in composer", "screen\r\n❯\u00a0\x1b[2Dx\r\nfooter\r\n"],
+    ["erase in composer", "screen\r\n❯\u00a0\x1b[Kx\r\nfooter\r\n"],
+    ["backspace in composer", "screen\r\n❯\u00a0x\by\r\nfooter\r\n"],
+    ["cursor before prompt", "❯ older\r\n\x1b[2C❯\u00a0x\r\nfooter\r\n"],
+    ["cursor moves back to composer and writes", "screen\r\n❯\u00a0\x1b[2mx\x1b[0m\r\nfooter\x1b[1Atyped\r\n"],
+    ["cursor moves back to composer and erases", "screen\r\n❯\u00a0\x1b[2mx\x1b[0m\r\nfooter\x1b[1A\x1b[2K"],
+    ["unterminated composer", "screen\r\n❯\u00a0x"],
+  ])("fails closed on %s", async (_case, paint) => {
+    const source = paintOpener(Buffer.from(paint));
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+    expect(source.detached()).toBe(1);
+  });
+
+  it("fails closed and detaches if no paint arrives", async () => {
+    const source = paintOpener(null);
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+    expect(source.detached()).toBe(1);
+  });
+
+  it("fails closed on an incomplete UTF-8 character", async () => {
+    const source = paintOpener(Buffer.concat([Buffer.from("❯\u00a0"), Buffer.from([0xc3]), Buffer.from("\r\nfooter\r\n")]));
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+  });
+
+  it("fails closed on an oversized paint", async () => {
+    const source = paintOpener(Buffer.from(`${"x".repeat(1_000_001)}\r\n❯\u00a0x\r\n`));
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    expect(source.detached()).toBe(1);
+  });
+
+  it("fails closed when the stream never settles before the maximum", async () => {
+    let detached = 0;
+    const opener: HcAttachOpener = { open: (_params, handlers) => {
+      const interval = setInterval(() => { handlers.onData(Buffer.from("❯\u00a0x\r\n")); }, 5);
+      const deadline = setTimeout(() => { clearInterval(interval); }, 500);
+      return Promise.resolve({ terminal: terminal(), observe: true, write: () => {}, resize: () => {},
+        detach: () => { clearInterval(interval); clearTimeout(deadline); detached++; return Promise.resolve({ reason: "detached" }); } });
+    } };
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 30, maxMs: 45 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+    expect(detached).toBe(1);
+  });
+
+  it("fails closed when the observer stream is unavailable", async () => {
+    const opener: HcAttachOpener = { open: () => Promise.reject(new Error("unavailable")) };
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+  });
+
+  it("times out an attach that never completes", async () => {
+    const opener: HcAttachOpener = { open: () => new Promise(() => {}) };
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+  });
+
+  it("detaches an observer whose attach resolves after the timeout", async () => {
+    let resolveOpen: ((attachment: HcAttachment) => void) | undefined;
+    let detached = 0;
+    const opener: HcAttachOpener = { open: () => new Promise((resolve) => { resolveOpen = resolve; }) };
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+    expect(resolveOpen).toBeDefined();
+    resolveOpen?.({ terminal: terminal(), observe: true, write: () => {}, resize: () => {}, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    expect(detached).toBe(1);
+  });
+});

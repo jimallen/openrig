@@ -153,6 +153,8 @@ export interface PaneObservation {
   getPaneCommand(paneId: string, options?: ShellExecOptions): Promise<string | null>;
   getPanePid(paneId: string): Promise<number | null>;
   capturePaneContent(paneId: string, lines?: number, opts?: { escapeSequences?: boolean; joinWrappedLines?: boolean }): Promise<string | null>;
+  /** Optional styled composer evidence for the structural activity poller. */
+  captureStyledComposer?(paneId: string): Promise<string | null>;
   capturePaneScreen(paneId: string): Promise<string | null>;
   listPanes(target: string): Promise<TerminalPane[]>;
   listWindows(sessionName: SessionName): Promise<TerminalWindow[]>;

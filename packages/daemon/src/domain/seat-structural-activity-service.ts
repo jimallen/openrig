@@ -1,4 +1,4 @@
-import { classifyPaneActivity, detectBackgroundJobs, type BackgroundJobs, type PaneActivityClassification } from "./session-transport.js";
+import { classifyPaneActivity, detectBackgroundJobs, recheckClaudeDraft, type BackgroundJobs, type PaneActivityClassification } from "./session-transport.js";
 import type { RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/ports.js";
 import { type PaneCapture, type SeatTerminalSurface, snapshotLacks } from "./seat-terminal.js";
@@ -55,7 +55,7 @@ export const STRUCTURAL_SNAPSHOT_MAX_AGE_MS = 500;
  *         a storm. A kill-backed capture primitive (bounded abort) is a tmux-adapter follow-on.
  */
 export class SeatStructuralActivityService {
-  private readonly tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot">>;
+  private readonly tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot" | "captureStyledComposer">>;
   private readonly now: () => Date;
   private readonly captureLines: number;
   private readonly staleAfterMs: number;
@@ -71,7 +71,7 @@ export class SeatStructuralActivityService {
     | null = null;
 
   constructor(
-    tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot">>,
+    tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot" | "captureStyledComposer">>,
     now: () => Date = () => new Date(),
     captureLines: number = 20,
     staleAfterMs: number = DEFAULT_STRUCTURAL_STALE_MS,
@@ -146,7 +146,12 @@ export class SeatStructuralActivityService {
       this.latestBySession.delete(sessionName);
       return null;
     }
-    const c = classifyPaneActivity(content, { runtime, ...(this.composerParsers ? { paneComposerParsers: this.composerParsers } : {}) });
+    const options = { runtime, ...(this.composerParsers ? { paneComposerParsers: this.composerParsers } : {}) };
+    const initial = classifyPaneActivity(content, options);
+    const captureStyled = this.tmuxAdapter.captureStyledComposer?.bind(this.tmuxAdapter);
+    const c = captureStyled
+      ? (await recheckClaudeDraft(content, initial, options, () => captureStyled(sessionName))).classification
+      : initial;
     const at = observedAt ?? this.now();
     this.capturedAtBySession.set(sessionName, { issuedAt: issuedAt.getTime(), target: issued?.target });
     const obs: StructuralObservation = {
