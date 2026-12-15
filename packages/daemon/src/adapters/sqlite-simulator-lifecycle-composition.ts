@@ -5,6 +5,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import {
   SimulatorLifecycle,
+  parseSimulatorClaimDirs,
   type RemovedSeat,
   type SimctlExec,
   type SimulatorClaimFiles,
@@ -82,6 +83,6 @@ export function buildSimulatorLifecycle(deps: { db: Database.Database; eventBus:
     ...(deps.log ? { log: deps.log } : {}),
     ...(deps.notifyErased ? { notifyErased: deps.notifyErased } : {}),
     capGb: () => Number(deps.settings().resolveOne("simulators.size_cap_gb").value),
-    claimDirs: () => String(deps.settings().resolveOne("simulators.claim_dirs").value).split(",").map((d) => d.trim()).filter((d) => d.length > 0),
+    claimDirs: () => parseSimulatorClaimDirs(deps.settings().resolveRawStrict("simulators.claim_dirs").raw),
   });
 }

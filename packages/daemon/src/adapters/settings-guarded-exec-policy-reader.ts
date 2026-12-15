@@ -7,7 +7,7 @@ import {
   type GuardedExecAllowedCommand, type GuardedExecPolicy, type GuardedExecPolicyReader,
 } from "../domain/workflow/ports.js";
 
-type SettingsResolver = Pick<SettingsStore, "resolveOne">;
+type SettingsResolver = Pick<SettingsStore, "resolveOne" | "resolveRawStrict">;
 
 export class SettingsGuardedExecPolicyReader implements GuardedExecPolicyReader {
   private readonly getSettings: () => SettingsResolver;
@@ -21,7 +21,8 @@ export class SettingsGuardedExecPolicyReader implements GuardedExecPolicyReader 
       const store = this.getSettings();
       const enabledVal = store.resolveOne("policies.edg.guarded_exec_enabled").value;
       const enabled = enabledVal === true;
-      const allowedRaw = store.resolveOne("policies.edg.allowed_commands").value;
+      const strictAllowed = store.resolveRawStrict("policies.edg.allowed_commands");
+      const allowedRaw = strictAllowed.source === "unset" ? "" : strictAllowed.raw;
       if (typeof allowedRaw !== "string") return FAIL_CLOSED_GUARDED_EXEC_POLICY;
       const byRig = parseAllowedCommandsConfig(allowedRaw);
       const allowedCommands: readonly GuardedExecAllowedCommand[] =
