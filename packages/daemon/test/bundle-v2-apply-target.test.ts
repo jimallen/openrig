@@ -11,6 +11,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 // member cwd with the real resolveLaunchCwd, exactly as the real instantiator does.
 import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { Hono } from "hono";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -19,6 +20,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
+import { bootstrapRoutes } from "../src/routes/bootstrap.js";
 import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
 import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
@@ -48,6 +50,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 type BootstrapOrchestratorDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 
@@ -67,7 +70,7 @@ pods:
 edges: []
 `.trim();
 
-const AGENT_YAML = `name: impl\nversion: "1.0"\n`;
+const AGENT_YAML = `name: impl\nversion: "1.0"\nprofiles:\n  default: {}\n`;
 
 const noExec: ExecFn = vi.fn(() => Promise.reject(new Error("no native exec in this test")));
 
@@ -152,7 +155,11 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     });
     podInstantiator = stubOf<NonNullable<BootstrapOrchestratorDeps["podInstantiator"]>>({
       instantiate: instantiateMock,
+      catalogJudge: () => stubOf<ReturnType<NonNullable<BootstrapOrchestratorDeps["podInstantiator"]>["catalogJudge"]>>({
+        catalogTreeReads: NODE_CATALOG_TREE_READS,
+      }),
     });
+    Object.defineProperty(podInstantiator, "deps", { value: { fsOps: realFsOps() }, configurable: true });
   });
 
   afterEach(() => {
@@ -160,7 +167,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     fs.rmSync(workDir, { recursive: true, force: true });
   });
 
-  function orchestrator(): BootstrapOrchestrator {
+  function orchestrator(overrides?: Partial<BootstrapOrchestratorDeps>): BootstrapOrchestrator {
     return new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
@@ -188,6 +195,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
       bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo }),
       podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
       podInstantiator,
+      ...overrides,
     });
   }
 
@@ -249,5 +257,105 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     expect(result.status).toBe("completed");
     expect(launches[0]!.cwd).toBe(explicit);
     expect(fs.existsSync(launches[0]!.cwd)).toBe(true);
+  });
+
+  it("workspaces-pocg.41 (F604): apply of rig_bundle without targetRoot fails with target_root_required and launches nothing", async () => {
+    for (const missingTarget of [undefined, "", "   "]) {
+      const result = await orchestrator().bootstrap({
+        mode: "apply",
+        sourceRef: bundlePath,
+        sourceKind: "rig_bundle",
+        targetRoot: missingTarget,
+      });
+      expect(result.status).toBe("failed");
+      const failedStage = result.stages.find((s) => s.stage === "resolve_spec" && s.status === "failed");
+      expect(failedStage?.detail).toMatchObject({ code: "target_root_required" });
+      expect(result.errors.join("\n")).toContain("targetRoot");
+      expect(instantiateMock).not.toHaveBeenCalled();
+    }
+  });
+
+  it("workspaces-pocg.41 (F604): POST /api/bootstrap/apply of rig_bundle without targetRoot returns 400 target_root_required and launches nothing", async () => {
+    const orch = orchestrator();
+    const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("bootstrapOrchestrator", orch);
+      c.set("bootstrapRepo", bootstrapRepo);
+      await next();
+    });
+    app.route("/api/bootstrap", bootstrapRoutes);
+
+    const res = await app.request("/api/bootstrap/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: bundlePath, sourceKind: "rig_bundle" }),
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { status: string; stages: { stage: string; status: string; detail?: { code?: string } }[] };
+    expect(body.status).toBe("failed");
+    expect(body.stages.find((s) => s.stage === "resolve_spec" && s.status === "failed")?.detail?.code).toBe("target_root_required");
+    expect(instantiateMock).not.toHaveBeenCalled();
+
+    // Positive control: supplying targetRoot on POST /api/bootstrap/apply forwards it and launches from the target.
+    const target = path.join(workDir, "bootstrap-route-target");
+    const okRes = await app.request("/api/bootstrap/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: bundlePath, sourceKind: "rig_bundle", targetRoot: target }),
+    });
+    expect(okRes.status).toBe(201);
+    expect(launches).toHaveLength(1);
+    expect(fs.realpathSync(launches[0]!.rigRoot)).toBe(fs.realpathSync(target));
+  });
+
+  it("workspaces-pocg.41 (F604): legacy v1 rig_bundle apply without targetRoot fails with target_root_required and cleans up temp dir", async () => {
+    const v1TempDir = path.join(workDir, "v1-extracted");
+    fs.mkdirSync(v1TempDir, { recursive: true });
+    const v1SpecPath = path.join(v1TempDir, "rig.yaml");
+    fs.writeFileSync(v1SpecPath, "schema_version: 1\nname: legacy-rig\nversion: \"1.0\"\nnodes:\n  - id: lead\n    runtime: claude-code\nedges: []\n");
+    const cleanup = vi.fn();
+    const rigInstantiate = vi.fn();
+    type V1Resolved = Awaited<ReturnType<NonNullable<BootstrapOrchestratorDeps["bundleSourceResolver"]>["resolve"]>>;
+    const orch = orchestrator({
+      bundleSourceResolver: stubOf<NonNullable<BootstrapOrchestratorDeps["bundleSourceResolver"]>>({
+        resolve: vi.fn(() => Promise.resolve(stubOf<V1Resolved>({
+          tempDir: v1TempDir,
+          specPath: v1SpecPath,
+          manifest: stubOf<V1Resolved["manifest"]>({ schemaVersion: 1, name: "legacy", version: "0.1.0", rigSpec: "rig.yaml" }),
+          resolvedPackages: [],
+          packageRefMap: {},
+        }))),
+        cleanup,
+      }),
+      rigInstantiator: stubOf<BootstrapOrchestratorDeps["rigInstantiator"]>({ instantiate: rigInstantiate }),
+    });
+
+    const result = await orch.bootstrap({
+      mode: "apply",
+      sourceRef: path.join(workDir, "legacy.rigbundle"),
+      sourceKind: "rig_bundle",
+    });
+
+    expect(result.status).toBe("failed");
+    const failedStage = result.stages.find((s) => s.stage === "resolve_spec" && s.status === "failed");
+    expect(failedStage?.detail).toMatchObject({ code: "target_root_required" });
+    expect(rigInstantiate).not.toHaveBeenCalled();
+    expect(cleanup).toHaveBeenCalledWith(v1TempDir);
+  });
+
+  it("workspaces-pocg.41 (F604) control: plan mode for rig_bundle without targetRoot resolves the bundle without target_root_required", async () => {
+    const result = await orchestrator({
+      preflightExec: nodeRuntimeProbeExec(() => Promise.resolve("2.0.0")),
+    }).bootstrap({
+      mode: "plan",
+      sourceRef: bundlePath,
+      sourceKind: "rig_bundle",
+    });
+    const resolveStages = result.stages.filter((s) => s.stage === "resolve_spec");
+    expect(resolveStages.length).toBeGreaterThan(0);
+    expect(resolveStages.every((s) => s.status === "ok")).toBe(true);
+    expect(result.stages.some((s) => s.stage === "preflight")).toBe(true);
+    expect(instantiateMock).not.toHaveBeenCalled();
   });
 });

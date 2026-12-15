@@ -321,11 +321,12 @@ export class BootstrapOrchestrator {
               // replaced by a plain import. Apply refuses here, before any install file is touched, with the instantiator's own
               // text and only its own ways forward (the context's "retry to replace the stopped team" would refuse again);
               // plan says the same thing as a warning, so it does not promise a replacement apply will refuse.
+              const requestedTargetRoot = opts.targetRoot?.trim() || undefined;
               if (opts.onExisting !== "fresh") {
                 const repo = this.deps.rigRepo;
                 const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "",
                   repo.findUnarchivedRigsByName(typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "").map((rig) => rig.id),
-                  { targetRoot: opts.targetRoot ? nodePath.resolve(opts.targetRoot) : undefined, canonicalTargetRoot: opts.targetRoot ? realOfNearestExisting(this.deps.bundleIo.reader, opts.targetRoot) : undefined,
+                  { targetRoot: requestedTargetRoot ? nodePath.resolve(requestedTargetRoot) : undefined, canonicalTargetRoot: requestedTargetRoot ? realOfNearestExisting(this.deps.bundleIo.reader, requestedTargetRoot) : undefined,
                     installRootOf: (rigId) => repo.getRigInstallRoot(rigId) });
                 if (refusal && mode === "plan") {
                   goneRigIds = new Set([refusal.rigId]);
@@ -350,11 +351,18 @@ export class BootstrapOrchestrator {
               }
             } catch { /* YAML parse failure — let handlePodAwareSpec deal with it */ }
 
-            // Apply with an explicit target: launch from a copy of the bundle in the
-            // target, not from the temp extraction removed in the finally below —
-            // otherwise `cwd: "."`, the spec dir and agent refs point at a deleted dir.
-            if (opts.mode === "apply" && opts.targetRoot) {
-              const targetRoot = nodePath.resolve(opts.targetRoot);
+            // Bundle apply requires a persistent target root: launching from the temp
+            // extraction removed in the finally below leaves `cwd: "."`, the spec dir,
+            // and agent refs pointing at a deleted directory (workspaces-pocg.41 / F604).
+            if (opts.mode === "apply") {
+              const trimmedTargetRoot = opts.targetRoot?.trim();
+              if (!trimmedTargetRoot) {
+                const msg = "targetRoot is required for bundle apply mode";
+                stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "target_root_required", error: msg } });
+                errors.push(msg);
+                return { runId: run.id, status: "failed" as BootstrapStatus, stages, errors, warnings };
+              }
+              const targetRoot = nodePath.resolve(trimmedTargetRoot);
               const replacingOwnTarget = isExistingBundleTarget(this.deps.bundleIo.reader, context, targetRoot, this.deps.rigRepo);
               const tmux = this.deps.podInstantiator?.["deps"]?.tmuxAdapter;
               if (replacingOwnTarget && tmux?.probeSession) {
@@ -416,6 +424,13 @@ export class BootstrapOrchestrator {
         if (flatProjectRig) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig", error: flatProjectRig } });
           return { runId: run.id, status: "failed", stages, errors: [flatProjectRig], warnings };
+        }
+        if (opts.mode === "apply" && !opts.targetRoot?.trim()) {
+          if (bundleTempDir) this.deps.bundleSourceResolver.cleanup(bundleTempDir);
+          const msg = "targetRoot is required for bundle apply mode";
+          stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "target_root_required", error: msg } });
+          errors.push(msg);
+          return { runId: run.id, status: "failed", stages, errors, warnings };
         }
         spec = this.resolveLegacyNodeCwds(RigSpecSchema.normalize(raw), specDir, opts.cwdOverride);
         stages.push({ stage: "resolve_spec", status: "ok", detail: { specName: spec.name, specVersion: spec.schemaVersion, source: "rig_bundle" } });

@@ -82,6 +82,7 @@ bootstrapRoutes.post("/apply", async (c) => {
   const sourceKind = typeof body["sourceKind"] === "string" ? body["sourceKind"] : "rig_spec";
   const autoApprove = body["autoApprove"] === true;
   const cwdOverride = typeof body["cwdOverride"] === "string" ? body["cwdOverride"] : undefined;
+  const targetRoot = typeof body["targetRoot"] === "string" ? body["targetRoot"] : undefined;
   const approvedActionKeys = Array.isArray(body["approvedActionKeys"]) ? body["approvedActionKeys"] as string[] : undefined;
 
   try {
@@ -96,6 +97,7 @@ bootstrapRoutes.post("/apply", async (c) => {
         sourceRef,
         sourceKind,
         cwdOverride,
+        targetRoot,
         autoApprove,
         approvedActionKeys,
         runId: run.id,
@@ -119,7 +121,7 @@ bootstrapRoutes.post("/apply", async (c) => {
       const hasBadRequest = result.stages.some((s) => {
         if (s.stage !== "resolve_spec") return false;
         const detail = s.detail as { code?: string } | undefined;
-        return detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd" || detail?.code === "bundle_version_mismatch";
+        return detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd" || detail?.code === "bundle_version_mismatch" || detail?.code === "target_root_required";
       });
       return c.json(result, hasBlocked ? 409 : hasBadRequest ? 400 : 500);
     }
