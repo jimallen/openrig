@@ -342,7 +342,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   /** A retained message whose guard binding names no node counts toward every node's quota. */
-  isUnreadableHeld(outboxId: string): boolean {
+  private isUnreadableHeld(outboxId: string): boolean {
     return this.hasUnassignedBinding(outboxId, "retained");
   }
 
@@ -350,34 +350,48 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND delivery_state = ? AND (${HELD_BINDING_NODE_SQL}) IS NULL`).get(outboxId, state) !== undefined;
   }
 
-  /** OF-179 F2: retiring leaves the outcome label as retain() wrote it (tmux / retained): the label records the delivery
-   *  attempt, and the retired_* columns record the operator's act. Nothing is sent, so there is no new path to record. */
-  retire(outboxId: string, actor: string, reason: string): OutboxEntry {
-    // A held row that cannot name a node is released by this explicit act by id: it is the only way out of the quota it counts against.
-    let entry: OutboxEntry | undefined;
-    const decision = decideHeldRetirement(actor, reason, {
-      unreadableHeld: () => this.isUnreadableHeld(outboxId),
-      bindingIsJson: () => (this.db.prepare("SELECT json_valid(guard_binding) AS valid FROM outbox_entries WHERE outbox_id=?").get(outboxId) as { valid: number }).valid === 1,
-      releasedUnreadable: () => this.hasUnassignedBinding(outboxId, "retired"),
-      deliveryState: () => (entry = this.getByIdOrThrow(outboxId)).deliveryState,
-    });
-    switch (decision.kind) {
-      case "release_unreadable":
-        this.markRetired(outboxId, actor, decision.reason);
-        return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
-      case "already_released":
-        return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
-      case "already_retired":
-        return entry ?? this.getByIdOrThrow(outboxId);
-      case "retire":
-        this.markRetired(outboxId, actor, decision.reason);
-        return this.getByIdOrThrow(outboxId);
-    }
+  /** OF-179 F2 & workspaces-d8uw2 (F513): retiring enforces node ownership and unreadable-release atomically inside a write
+   *  transaction with CAS WHERE clauses, leaving the outcome label as retain() wrote it (tmux / retained). */
+  retire(outboxId: string, nodeId: NodeId, actor: string, reason: string): OutboxEntry {
+    return this.db.transaction(() => {
+      // A held row that cannot name a node is released by this explicit act by id: it is the only way out of the quota it counts against.
+      let entry: OutboxEntry | null | undefined;
+      const decision = decideHeldRetirement(outboxId, nodeId, actor, reason, {
+        unreadableHeld: () => this.isUnreadableHeld(outboxId),
+        bindingIsJson: () => (this.db.prepare("SELECT json_valid(guard_binding) AS valid FROM outbox_entries WHERE outbox_id=?").get(outboxId) as { valid: number }).valid === 1,
+        releasedUnreadable: () => this.hasUnassignedBinding(outboxId, "retired"),
+        entry: () => {
+          entry = this.getById(outboxId);
+          return entry ? { deliveryState: entry.deliveryState, guardNodeId: entry.guardBinding?.nodeId ?? null } : null;
+        },
+      });
+      switch (decision.kind) {
+        case "refused":
+          throw new OutboxHandlerError(decision.code, decision.message);
+        case "release_unreadable":
+          this.markRetiredUnreadable(outboxId, actor, decision.reason);
+          return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+        case "already_released":
+          return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+        case "already_retired":
+          return entry ?? this.getByIdOrThrow(outboxId);
+        case "retire":
+          this.markRetiredForNode(outboxId, nodeId, actor, decision.reason);
+          return this.getByIdOrThrow(outboxId);
+      }
+    }).immediate();
   }
 
-  private markRetired(outboxId: string, actor: string, reason: string): void {
-    this.db.prepare(`UPDATE outbox_entries SET delivery_state='retired', retired_at=?, retired_by=?, retirement_reason=?
-      WHERE outbox_id=? AND delivery_state='retained'`).run(new Date().toISOString(), actor, reason, outboxId);
+  private markRetiredForNode(outboxId: string, nodeId: NodeId, actor: string, reason: string): void {
+    const changed = this.db.prepare(`UPDATE outbox_entries SET delivery_state='retired', retired_at=?, retired_by=?, retirement_reason=?
+      WHERE outbox_id=? AND delivery_state='retained' AND (${HELD_BINDING_NODE_SQL})=?`).run(new Date().toISOString(), actor, reason, outboxId, nodeId).changes;
+    if (changed !== 1) throw new OutboxHandlerError("delivery_not_retained", `outbox ${outboxId} changed while this ran; nothing was changed.`);
+  }
+
+  private markRetiredUnreadable(outboxId: string, actor: string, reason: string): void {
+    const changed = this.db.prepare(`UPDATE outbox_entries SET delivery_state='retired', retired_at=?, retired_by=?, retirement_reason=?
+      WHERE outbox_id=? AND delivery_state='retained' AND (${HELD_BINDING_NODE_SQL}) IS NULL`).run(new Date().toISOString(), actor, reason, outboxId).changes;
+    if (changed !== 1) throw new OutboxHandlerError("delivery_not_retained", `outbox ${outboxId} changed while this ran; nothing was changed.`);
   }
 
   heldForNode(nodeId: NodeId, limit = 100, offset = 0): HeldMessagesPage {

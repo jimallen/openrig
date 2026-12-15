@@ -187,3 +187,4 @@ export type { SeatHistory } from "./seat-history-port.js";
 export type { Supersession } from "./supersession.js";
 
 export { admitRemoteMessage } from "./remote-acceptance.js";
+export { admitReplaceKeySender, admitSteeredWake } from "./message-admission.js";

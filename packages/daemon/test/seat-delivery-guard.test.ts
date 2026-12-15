@@ -127,7 +127,7 @@ describe("delivery pause and durable custody", () => {
     expect(outbox.retain(input, targets["a"]!).outboxId).toBe("id");
     expect(() => outbox.retain({ ...input, body: "different" }, targets["a"]!)).toThrow("different content");
     expect(outbox.markDelivered("id").deliveryState).toBe("retained");
-    expect(outbox.retire("id", "person", "read outside pane")).toMatchObject({ deliveryState: "retired", deliveredAt: null, body: "draft-safe", retiredBy: "person" });
+    expect(outbox.retire("id", mintNodeId("a"), "person", "read outside pane")).toMatchObject({ deliveryState: "retired", deliveredAt: null, body: "draft-safe", retiredBy: "person" });
     expect(outbox.heldForNode(mintNodeId("a")).total).toBe(0);
     expect(outbox.listPending("id")).toEqual([]); db.close();
   });
@@ -140,7 +140,7 @@ describe("delivery pause and durable custody", () => {
     for(const id of ["committed1","committed2"]) { outbox.record({...next,outboxId:id,body:id}, targetNode.node(mintNodeId("a")));outbox.claimForDelivery(id);outbox.retain({...next,outboxId:id,body:id},targets["a"]!,true); }
     expect(outbox.heldForNode(mintNodeId("a"),100).total).toBe(102);expect(outbox.heldForNode(mintNodeId("a"),100).truncated).toBe(true);
     expect(outbox.getById("committed2")!.body).toBe("committed2");
-    outbox.retire("h0","person","ack");outbox.retire("h1","person","ack");outbox.retire("h2","person","ack");
+    outbox.retire("h0",mintNodeId("a"),"person","ack");outbox.retire("h1",mintNodeId("a"),"person","ack");outbox.retire("h2",mintNodeId("a"),"person","ack");
     expect(outbox.retain(next,targets["a"]!).deliveryState).toBe("retained");db.close();
   });
   it("guard DB failure cannot fall through to input; crash activation honors desired", async () => {
@@ -337,7 +337,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     const deliveryCustody = f.outbox.claimDelivery(["wake1", "wake2"], "wake")!;
     expect(await f.transport.send("a","combined",{committedOutboxIds:["wake1","wake2"],deliveryCustody})).toMatchObject({outcome:"retained",outboxIds:["wake1","wake2"]});
     expect(f.outbox.getById("wake2")!.body).toBe("original wake2");
-    await f.guard.set(mintNodeId("a"),false,"person","new sends only");f.outbox.retire("exact","person","acknowledge");
+    await f.guard.set(mintNodeId("a"),false,"person","new sends only");f.outbox.retire("exact",mintNodeId("a"),"person","acknowledge");
     expect(await f.transport.send("a","body",opts)).toMatchObject({ok:false,reason:"delivery_outcome_unknown"});
     expect(f.commands).toEqual([]);expect(f.db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({n:3});f.db.close();
   });
@@ -465,7 +465,7 @@ describe("real queue transaction and retained delivery",()=>{
     await f.repo.deliverWakeForSuccessor(created.qitemId,"worker@test",true,"relay@test");
     await f.guard.set(mintNodeId("a"),false,"person","new sends");
     expect(await f.repo.drainPendingWakeIntents()).toEqual({delivered:0,indeterminate:0,failed:0,retained:0});
-    f.outbox.retire(held.items[0]!.outboxId,"person","read");
+    f.outbox.retire(held.items[0]!.outboxId,mintNodeId("a"),"person","read");
     expect(f.repo.getById(created.qitemId)!.state).toBe("pending");expect(f.writes).toEqual([]);f.db.close();
   });
   it("postcommit activation retains exact staged intent beyond quota, without fictional rollback",async()=>{

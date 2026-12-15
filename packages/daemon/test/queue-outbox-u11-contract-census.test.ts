@@ -584,7 +584,6 @@ function makeInMemoryQueueRig() {
     returnToPending: () => undefined,
     retain: () => unexpected("outbox.retain"),
     assertRetentionCapacity: () => undefined,
-    isUnreadableHeld: () => false,
     retire: () => unexpected("outbox.retire"),
     heldForNode: () => ({ items: [], total: 0, limit: 10, offset: 0, truncated: false, unreadableHeld: [] }),
     markDelivered: () => unexpected("outbox.markDelivered"),

@@ -1,5 +1,5 @@
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
-import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped } from "./seat-messaging/ports.js";
+import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, admitReplaceKeySender } from "./seat-messaging/ports.js";
 import { describeQueuedForSend, queuedListCommand } from "./queued-for-send.js";
 import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
@@ -1975,9 +1975,18 @@ export class SessionTransport {
     return result;
   }
 
-  /** Rule 5 of the Supersession (workspaces-eb1z.1): a key is honoured only where the pump accepts a new row (handToPump). Every other path,
-   *  the direct send on a seat the pump does not serve included, refuses the send rather than ignore the key. Null: the key can be honoured. */
+  /** Rule 5 of the Supersession (workspaces-eb1z.1) & workspaces-d8uw2 (F502): a key requires a signed seat sender and is honoured only where
+   *  the pump accepts a new row (handToPump). Every other path refuses the send rather than ignore the key. Null: the key can be honoured. */
   private replaceKeyRefusal(sessionName: string, text: string, opts: SendOpts): SendResult | null {
+    if (admitReplaceKeySender({ hasKey: true, sender: opts.actorSession ?? null })) {
+      return {
+        ok: false,
+        sessionName,
+        sent: false,
+        reason: "replace_key_needs_sender",
+        error: "A replace key needs the sender's seat identity (the X-OpenRig-Session header a seat shell stamps): an unsigned send has no sender of its own, so its key could replace another unsigned sender's message. Send from a seat shell. No text was sent.",
+      };
+    }
     const pumped = this.tmuxAdapter.messageHandOff?.takes(sessionName) === true;
     if (pumped && !opts.pumpAttempt && isPumpMessage(text, opts) && !opts.committedOutboxIds?.length && !opts.deliveryId?.startsWith(WAKE_INTENT_PREFIX)) return null;
     return { ok: false, sessionName, sent: false, reason: "replace_key_unsupported",

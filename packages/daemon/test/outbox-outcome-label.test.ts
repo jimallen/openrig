@@ -137,7 +137,7 @@ describe("OutboxHandler: settling with a label", () => {
     outbox.finalizeDelivery(id, "retained", { path: "tmux", evidence: "send_ok" });
     expect(outbox.getById(id)!.deliveryState).toBe("retained");
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "retained", ack_detail: null });
-    outbox.retire(id, "operator@r", "no longer needed");
+    outbox.retire(id, binding.nodeId, "operator@r", "no longer needed");
     expect(outbox.getById(id)!.deliveryState).toBe("retired");
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "retained", ack_detail: null });
   });

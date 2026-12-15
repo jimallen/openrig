@@ -247,7 +247,8 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
         guard_target_unknown: 409,
         guard_target_changed: 409,
         delivery_identity_conflict: 409,
-        // workspaces-eb1z.2: the seat or the send cannot honour a replace key (the pump does not carry it): a target-state refusal.
+        // workspaces-eb1z.2 / workspaces-d8uw2 (F502): missing sender is a request-formation 400; non-pump target is a target-state 409.
+        replace_key_needs_sender: 400,
         replace_key_unsupported: 409,
         message_not_recorded: 500,
         empty_message: 400,

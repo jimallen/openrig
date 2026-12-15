@@ -438,6 +438,7 @@ const UNCONFIRMED_SEND_REFUSAL_REASONS: ReadonlySet<string> = new Set([
   "no_observation_in_time",
   "preparation_cancelled",
   "prompt_override_audit_unavailable",
+  "replace_key_needs_sender",
   "runner_input_no_override",
   "target_activity_unknown",
   "target_needs_input_unconfirmed",

@@ -1,5 +1,5 @@
 import { setOff } from "./active-occupant.js";
-import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode, settleRetiredTarget, type MessageHandOff, markableIdPart, type MessageObligations, type SeatDirectory, isNonSeatSender, replacementReturnFields } from "./seat-messaging/ports.js";
+import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode, settleRetiredTarget, type MessageHandOff, markableIdPart, type MessageObligations, type SeatDirectory, isNonSeatSender, replacementReturnFields, admitSteeredWake } from "./seat-messaging/ports.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult, resolveExternal, classifyDestination, terminalTransportFor, type DestinationClass } from "./gateway/ports.js";
@@ -56,6 +56,13 @@ export type { QueueState };
 export const ACTIVE_QUEUE_STATES: readonly ["pending", "in-progress", "blocked"] = ["pending", "in-progress", "blocked"] as const satisfies readonly QueueState[];
 export function isBlockerLive(state: string): boolean {
   return (ACTIVE_QUEUE_STATES as readonly string[]).includes(state);
+}
+
+/** workspaces-d8uw2 (F501): enforce admitSteeredWake inside the QueueRepository aggregate on every entry point. */
+function assertSteeredWake(input: { steer?: unknown; nudge?: unknown }): void {
+  const refusal = admitSteeredWake(input);
+  if (refusal === "invalid_steer_type") throw new QueueRepositoryError("invalid_steer", "steer must be true or false");
+  if (refusal === "steer_without_wake") throw new QueueRepositoryError("invalid_steer", "steer needs a wake, and nudge: false sends none");
 }
 
 /** The human-attention rule, owned here and nowhere else (workspaces-43k2.13): a request addressed to a human-class seat,
@@ -1001,6 +1008,7 @@ export class QueueRepository {
     steer?: boolean,
     admittedTarget?: TargetNode,
   ): void {
+    assertSteeredWake({ steer, nudge });
     // No wake intended (nudge:false) ⇒ no durable intent to make durable. The
     // W1-c guard is nudge-aware for the same reason: absence of an intent is a
     // defect only when a wake WAS intended.
@@ -1745,6 +1753,7 @@ export class QueueRepository {
     /** Response-only: the retry's changed body was not written. Never stored on the row. */
     createWarning?: { code: "qitem_body_not_saved"; message: string };
   }> {
+    assertSteeredWake(input);
     // FOUNDER ROOT INVARIANT (2026-08-27, supersedes 51-09 incr 4 / ruling cb19867f Q2):
     // a LOCAL write stores the bare transport identity — no self-host suffix inside one
     // instance. Host identity is added only at the cross-host forwarding boundary
@@ -1861,6 +1870,7 @@ export class QueueRepository {
     destinationSession: string;
     nudge: boolean | undefined;
   } {
+    assertSteeredWake(input);
     if (!this.validateRig(input.destinationSession)) {
       throw destinationValidationError("destination_session", input.destinationSession, this.loadHumanRegistryFn);
     }
@@ -2035,6 +2045,7 @@ export class QueueRepository {
    */
   handoff(input: QueueHandoffInput): Promise<{ closed: QueueItem; created: QueueItem }> {
     return new Promise((resolve) => {
+      assertSteeredWake(input);
       const source = this.getById(input.qitemId);
     if (!source) {
       throw new QueueRepositoryError(
@@ -2188,6 +2199,7 @@ export class QueueRepository {
    */
   handoffAndComplete(input: QueueHandoffAndCompleteInput): Promise<{ closed: QueueItem; created: QueueItem }> {
     return new Promise((resolve) => {
+      assertSteeredWake(input);
       const source = this.getById(input.qitemId);
     if (!source) {
       throw new QueueRepositoryError(

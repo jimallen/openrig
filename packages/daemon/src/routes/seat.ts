@@ -16,6 +16,8 @@ import { nativePermissionsOf } from "./native-permissions-of.js";
 import { launchObservationsOf } from "./launch-observations-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import { messageBodiesForReader } from "../domain/message-body-access.js";
+import { OutboxHandlerError } from "../domain/outbox-handler.js";
+import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import "./spec-host-selector-context.js";
 import type { SpecHostSelectorResolver } from "../domain/rigspec-host-overlay.js";
 import { createRouteApp } from "../middleware/json-body-error.js";
@@ -180,12 +182,21 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
     const outbox = c.get("outboxHandler");
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const id = c.req.param("id");
-    // OF-168: a held message whose binding is not JSON names no seat, so it cannot be matched to this one; it is released by id (the
-    // quota refusal names this command), and the retirement records that the binding was unreadable.
-    if (!outbox.isUnreadableHeld(id) && outbox.getById(id)?.guardBinding?.nodeId !== target.nodeId) return c.json({ error: "No held message for this node and ID" }, 404);
+    // workspaces-d8uw2 (F513): node ownership and OF-168 unreadable-binding release are enforced inside OutboxCustody.retire.
     // workspaces-jxjk: the retired entry's body goes only to the seat it was held for, as the held-messages listing's does.
-    return c.json({ entry: messageBodiesForReader([outbox.retire(id, actor, body.reason)], actor, target.session)[0], effect: "Retired from active quota; evidence preserved. No delivery, native consumption or work closure is asserted." });
-  } catch (error) { return c.json({ error: (error as Error).message }, 409); }
+    return c.json({ entry: messageBodiesForReader([outbox.retire(id, target.nodeId, actor, body.reason)], actor, target.session)[0], effect: "Retired from active quota; evidence preserved. No delivery, native consumption or work closure is asserted." });
+  } catch (error) {
+    if (error instanceof OutboxHandlerError) {
+      const status = error.code === "outbox_not_found" || error.code === "wrong_node"
+        ? 404
+        : error.code === "retirement_reason_required"
+          ? 400
+          : 409;
+      return c.json({ error: error.message, code: error.code }, status);
+    }
+    if (error instanceof DeliveryGuardError) return c.json({ error: error.message }, 409);
+    throw error;
+  }
 });
 
 function seatStatusService(c: { get(key: "seatStatusService"): unknown }): SeatStatusService {

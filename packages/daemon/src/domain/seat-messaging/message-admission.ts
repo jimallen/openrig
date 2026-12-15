@@ -11,7 +11,8 @@ export function admitSteeredWake(input: { steer?: unknown; nudge?: unknown }): "
 
 /** Every unsigned message shares the same stored sender, so it has no private replacement scope. */
 export function admitReplaceKeySender(input: { hasKey: boolean; sender: string | null }): "sender_required" | null {
-  return input.hasKey && !input.sender ? "sender_required" : null;
+  const sender = input.sender?.trim();
+  return input.hasKey && (!sender || sender.toLowerCase() === "unknown") ? "sender_required" : null;
 }
 
 /** Names the daemon itself may mint and later execute or settle. */
