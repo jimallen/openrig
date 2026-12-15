@@ -10,6 +10,7 @@
 //
 // Not proven here: the real app accepting this argv shape (unverified, see herdr-app-provider.ts), layout on a real window,
 // the CLI's default/--window flow (unchanged, still the old window launcher), macOS.
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -84,7 +85,8 @@ if (argv[0] === "ls") {
     const rows: LiveSeatRow[] = SEATS.map((seat) => ({ canonicalSessionName: mintSessionName(seat), attachmentType: "hc", tmuxSession: mintSessionName(seat), rigName: "w37", logicalId: mintLogicalId(seat.split("@")[0]!) }));
     const host = new HcHost(scratch.client());
     const deps: TerminalServiceDeps = {
-      resolveProvider: (name) => (name === "herdr" ? new HerdrAppProvider(createHerdrAppCli(path.join(dir, "herdr-app"))) : null),
+      resolveProvider: (name) => (name === "herdr" ? new HerdrAppProvider(createHerdrAppCli(path.join(dir, "herdr-app")), hcViewPaneCommands) : null),
+      paneCommands: hcViewPaneCommands,
       viewsStore: { get: () => null, list: () => [] },
       listRigSeats: (rig) => (rig === "w37" ? rows : null),
       listPodSeats: () => null, listScopeSeats: () => null, listRigNames: () => ["w37"], resolveHost: () => null,

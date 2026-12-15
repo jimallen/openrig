@@ -1568,6 +1568,11 @@ describe("TmuxAdapter", () => {
       await adapter.setRemainOnExit("%3", false);
       expect(exec.mock.calls[0]![0]).toBe("tmux set-option -p -t '%3' remain-on-exit off");
     });
+    it("holdPane, the port's hold, turns remain-on-exit on (workspaces-19wdz)", async () => {
+      const exec = vi.fn<ExecFn>().mockResolvedValue("");
+      await expect(new TmuxAdapter(exec).holdPane("%3")).resolves.toEqual({ ok: true });
+      expect(exec.mock.calls.map((c) => c[0])).toEqual(["tmux set-option -p -t '%3' remain-on-exit on"]);
+    });
   });
 
   describe("isPaneDead", () => {

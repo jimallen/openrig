@@ -1,7 +1,7 @@
 import type { SeatTerminalSurface } from "../seat-terminal.js";
 
-/** The tmux operations an in-place cutover needs: hold the pane, signal its root process, watch it die. */
-export type PaneCutoverTmux = Pick<SeatTerminalSurface, "setRemainOnExit" | "signalPaneProcess" | "isPaneDead">;
+/** The terminal operations an in-place cutover needs: hold the pane, signal its root process, watch it die. */
+export type PaneCutoverTmux = Pick<SeatTerminalSurface, "holdPane" | "signalPaneProcess" | "isPaneDead">;
 
 export interface PaneCutoverTiming {
   pollMs: number;
@@ -14,9 +14,9 @@ export type PaneTerminationResult = { ok: true; path: "graceful" | "forced" } | 
 
 /**
  * Terminate the pane's root process IN PLACE so a respawn (without -k) can reuse the pane and keep its
- * scrollback. `remain-on-exit` goes on FIRST so the pane survives dead instead of being destroyed; then a
- * graceful TERM, and a bounded-timeout KILL as the degraded fallback. It leaves `remain-on-exit` on: the
- * caller decides when the pane no longer needs holding. Timing alone proves nothing about what the runtime
+ * scrollback. The pane is held FIRST so it survives dead instead of being destroyed; then a graceful TERM,
+ * and a bounded-timeout KILL as the degraded fallback. It leaves the hold on: the caller decides when the
+ * pane no longer needs holding. Timing alone proves nothing about what the runtime
  * saved before it exited.
  */
 export async function terminatePaneInPlace(
@@ -26,8 +26,8 @@ export async function terminatePaneInPlace(
   label = "Retiree",
 ): Promise<PaneTerminationResult> {
   const failures: string[] = [];
-  const remain = await tmux.setRemainOnExit(paneId, true);
-  if (!remain.ok) failures.push(`remain-on-exit: ${remain.message}`);
+  const hold = await tmux.holdPane(paneId);
+  if (!hold.ok) failures.push(`pane hold: ${hold.message}`);
   const term = await tmux.signalPaneProcess(paneId, "TERM");
   if (!term.ok) failures.push(`TERM: ${term.message}`);
   if (await waitPaneDead(tmux, paneId, timing)) return { ok: true, path: "graceful" };
@@ -35,7 +35,7 @@ export async function terminatePaneInPlace(
   const kill = await tmux.signalPaneProcess(paneId, "KILL");
   if (!kill.ok) failures.push(`KILL: ${kill.message}`);
   if (await waitPaneDead(tmux, paneId, timing)) return { ok: true, path: "forced" };
-  const detail = failures.length > 0 ? ` Tmux failures: ${failures.join("; ")}.` : "";
+  const detail = failures.length > 0 ? ` Terminal failures: ${failures.join("; ")}.` : "";
   return { ok: false, message: `${label} in pane "${paneId}" did not exit after graceful TERM + forced KILL.${detail}` };
 }
 

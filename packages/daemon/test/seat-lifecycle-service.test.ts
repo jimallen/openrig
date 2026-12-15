@@ -460,7 +460,7 @@ describe("SeatLifecycleService", () => {
     const probeResult = await service.stopSeat({ seatRef: probed.sessionName, reason: "x" });
     expect(probeResult.ok).toBe(false);
     if (probeResult.ok) throw new Error("expected refusal");
-    expect(probeResult.code).toBe("tmux_probe_failed");
+    expect(probeResult.code).toBe("terminal_probe_failed");
     expect(tmux.killed).toEqual([]);
 
     const rig = rigRepo.findRigsByName("s5-rig")[0]!;
@@ -537,7 +537,7 @@ describe("SeatLifecycleService", () => {
     const probeResult = await service.cleanSeat({ seatRef: probed.sessionName, reason: "x" });
     expect(probeResult.ok).toBe(false);
     if (probeResult.ok) throw new Error("expected refusal");
-    expect(probeResult.code).toBe("tmux_probe_failed");
+    expect(probeResult.code).toBe("terminal_probe_failed");
 
     const done = seatFixture("s5-rig", "dev.done");
     tmux.setAlive(done.sessionName, false);
@@ -685,7 +685,7 @@ describe("SeatLifecycleService", () => {
 
       expect(res.ok).toBe(false);
       if (res.ok) throw new Error("DEFECT: cleanSeat proceeded under a transport blip against a live seat");
-      expect(res.code).toBe("tmux_probe_failed");
+      expect(res.code).toBe("terminal_probe_failed");
       expect(res.message).toMatch(/not determined|indeterminate/i);
 
       // Nothing was destroyed: binding intact, session still running, no event.
@@ -736,7 +736,7 @@ describe("SeatLifecycleService", () => {
       expect(res.ok).toBe(false);
       if (res.ok) throw new Error("DEFECT: stopSeat acted under a transport blip");
       // The blip must be the INDETERMINATE refusal, never the positive-absence one.
-      expect(res.code).toBe("tmux_probe_failed");
+      expect(res.code).toBe("terminal_probe_failed");
       // The unsafe routing r1 flagged: under a blip the refusal must not point
       // at the destructive verb.
       expect(res.guidance ?? "").not.toContain("clean");
@@ -897,7 +897,7 @@ describe("SeatLifecycleService", () => {
 
       const result = await service.stopSeat({ seatRef: "dev.impl", reason: "x" });
 
-      expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+      expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
       expect(tmux.killed).toEqual([]);
       expect(row(newerSession.id)).toMatchObject({ status: "running" });
       expect(row(older.session.id)).toMatchObject({ status: "running" });
@@ -909,7 +909,7 @@ describe("SeatLifecycleService", () => {
 
       const result = await service.stopSeat({ seatRef: "dev.impl", reason: "x" });
 
-      expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+      expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
       if (result.ok) throw new Error("expected refusal");
       expect(result.message).toContain(older.sessionName);
       expect(result.message).toContain("boom");
@@ -954,7 +954,7 @@ describe("SeatLifecycleService", () => {
 
       const result = await service.stopSeat({ seatRef: "dev.impl", reason: "partial" });
 
-      expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+      expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
       if (result.ok) throw new Error("expected refusal");
       expect(result.message).toContain(`"${older.sessionName}" failed: boom`);
       expect(result.message).toContain(`The seat's latest session "${NEWER}" WAS stopped`);

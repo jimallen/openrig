@@ -7,7 +7,8 @@
 //
 // What it does now (decision row 20: `rig terminal open` opens SEPARATE VIEWERS, rig-here places seats). Each page of the
 // composed view becomes one tab of a new space, its panes the composer's own `hc attach` commands. A viewer is a pane
-// running `hc attach`; closing it leaves the seat running (spike 1.4), so nothing here parks or kills a seat. The commands
+// running `hc attach` (the argv it runs comes from the injected ViewPaneCommands port, workspaces-19wdz F521); closing it
+// leaves the seat running (spike 1.4), so nothing here parks or kills a seat. The commands
 // are the app's own (`herdr-app do space.new | tab.new | pane.split | tab.select`, `herdr-app ls`), the ones rig-here uses
 // (measured there on herdr-app 0.1.10) and the app's embedded guide lists.
 //
@@ -21,6 +22,7 @@
 // argv. The proof here is a fake `herdr-app` that records the calls, and a private hc core that runs the recorded argv.
 
 import type { AppOpenedTab, AppPort } from "./herdr-app-port.js";
+import type { ViewPaneCommands } from "./view-pane-commands.js";
 import type {
   AbsentSeat, ComposedPane, ComposedView, DegradedSeat, OpenViewResult, ProviderLiveness, ProviderStatus, TerminalProvider,
 } from "./terminal-provider.js";
@@ -65,11 +67,14 @@ export class HerdrAppCommandError extends Error {}
 
 export class HerdrAppProvider implements TerminalProvider {
   private readonly app: AppPort;
+  /** The argv a viewer pane runs for a composed pane's shell line: the terminal's grammar, not this provider's (workspaces-19wdz, F521). */
+  private readonly paneCommands: Pick<ViewPaneCommands, "run">;
   readonly name = "herdr";
   readonly panesPerPage: typeof HERDR_APP_PANES_PER_PAGE = HERDR_APP_PANES_PER_PAGE;
 
-  constructor(app: AppPort) {
+  constructor(app: AppPort, paneCommands: Pick<ViewPaneCommands, "run">) {
     this.app = app;
+    this.paneCommands = paneCommands;
   }
 
   async status(): Promise<ProviderStatus> {
@@ -138,7 +143,7 @@ export class HerdrAppProvider implements TerminalProvider {
     const fail = (pane: ComposedPane, err: unknown): void => {
       degraded.push({ seat: pane.seat, host: SURFACE_HOST, reason: `herdr-app could not open the pane: ${err instanceof Error ? err.message : String(err)}` });
     };
-    const argvOf = (pane: ComposedPane): string[] => ["sh", "-c", pane.paneCommand];
+    const argvOf = (pane: ComposedPane): string[] => this.paneCommands.run(pane);
     const lead = page[0];
     if (!lead) return null;
     let made: AppOpenedTab;

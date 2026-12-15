@@ -1,4 +1,5 @@
 import { NodePersonaDeliveryEvidence } from "../adapters/node-persona-delivery-evidence.js";
+import { DOMAIN_TERMINAL_PROBE_FAILED, seatWireResult } from "./seat-wire-code.js";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import { readGuardedStartupFile } from "../adapters/node-guarded-file-reader.js";
 import { randomUUID } from "node:crypto";
@@ -217,12 +218,12 @@ seatRoutes.get("/status/:seatRef", (c) => {
   }
 
   if (result.code === "seat_ambiguous") {
-    return c.json(result, 409);
+    return c.json(seatWireResult(result), 409);
   }
   if (result.code === "seat_ref_required") {
-    return c.json(result, 400);
+    return c.json(seatWireResult(result), 400);
   }
-  return c.json(result, 404);
+  return c.json(seatWireResult(result), 404);
 });
 
 /** One handover composition for the public route and the internal deferred executor. */
@@ -385,11 +386,11 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
       source: typeof body["source"] === "string" ? body["source"] : null, operator: typeof body["operator"] === "string" ? body["operator"] : null,
       requestedBy: transportSenderSession(c) ?? null, dryRun: body["dryRun"] === true, despite, withinMs: body["withinMs"],
     }, { preflight: (input) => service.handover(input), create: store ? (row) => store.create(row) : null, now: () => new Date(), newId: randomUUID });
-    if (result.ok) return c.json(result, 202);
-    if (result.code === "renewal_unavailable") return c.json(result, 503);
-    if (result.code === "seat_ambiguous" || result.code === "rig_archived" || result.code === "seat_not_running") return c.json(result, 409);
-    if (result.code === "seat_not_found") return c.json(result, 404);
-    return c.json(result, 400);
+    if (result.ok) return c.json(seatWireResult(result), 202);
+    if (result.code === "renewal_unavailable") return c.json(seatWireResult(result), 503);
+    if (result.code === "seat_ambiguous" || result.code === "rig_archived" || result.code === "seat_not_running") return c.json(seatWireResult(result), 409);
+    if (result.code === "seat_not_found") return c.json(seatWireResult(result), 404);
+    return c.json(seatWireResult(result), 400);
   }
   const result = await service.handover({
     seatRef: c.req.param("seatRef"),
@@ -407,17 +408,17 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
   }
 
   if (result.code === "missing_reason" || result.code === "invalid_source" || result.code === "invalid_despite") {
-    return c.json(result, 400);
+    return c.json(seatWireResult(result), 400);
   }
   if (result.code === "seat_ambiguous" || result.code === "rig_archived") {
-    return c.json(result, 409);
+    return c.json(seatWireResult(result), 409);
   }
   if (result.code === "successor_creation_not_implemented" ||
     result.code === "source_not_supported") {
-    return c.json(result, 501);
+    return c.json(seatWireResult(result), 501);
   }
-  if (result.code === "tmux_probe_failed") {
-    return c.json(result, 502);
+  if (result.code === DOMAIN_TERMINAL_PROBE_FAILED) {
+    return c.json(seatWireResult(result), 502);
   }
   if (result.code === "current_occupant_required" ||
     result.code === "adopted_occupant" || // OF-164: the person releases or stops it first
@@ -428,21 +429,21 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     result.code === "runtime_mismatch" ||
     result.code === "handover_unsupported_runtime" ||
     result.code === "relaunch_check_held") {
-    return c.json(result, 409);
+    return c.json(seatWireResult(result), 409);
   }
   if (result.code === "seat_ref_required") {
-    return c.json(result, 400);
+    return c.json(seatWireResult(result), 400);
   }
   if (result.code === "seat_cwd_unusable" || result.code === "claude_config_dir_missing"
     || result.code === "startup_source_unavailable" || result.code === "startup_source_changed" || result.code === "startup_source_untrusted") {
-    return c.json(result, 409); // the person can fix it: create the folder (OF-124), the seat's Claude home, or the recorded spec source
+    return c.json(seatWireResult(result), 409); // the person can fix it: create the folder (OF-124), the seat's Claude home, or the recorded spec source
   }
   if (result.code === "handover_commit_failed" ||
     result.code === "successor_create_failed" ||
     result.code === "context_delivery_failed") {
-    return c.json(result, 500);
+    return c.json(seatWireResult(result), 500);
   }
-  return c.json(result, 404);
+  return c.json(seatWireResult(result), 404);
 });
 
 // S5 (OPR.0.5.4.7) — the seat-lifecycle verb surface: set-model / stop / clean.
@@ -492,7 +493,7 @@ function seatLifecycleStatus(code: string): 400 | 404 | 409 | 500 | 502 {
     || code === "missing_actor" || code === "invalid_mcp_server" || code === "invalid_mcp_state" || code === "invalid_mcp_spec_file" || code === "apply_spec_invalid_spec_file"
     || code === "invalid_claude_config_dir" || code === "invalid_env_passthrough" || code === "env_passthrough_conflict" || code === "env_passthrough_invalid_spec_file" || code === "invalid_despite" || code === "invalid_lease_holder" || code === "invalid_lease_pid") return 400;
   if (code === "seat_not_found" || code === "lease_not_found") return 404;
-  if (code === "tmux_probe_failed" || code === "process_table_unavailable") return 502;
+  if (code === DOMAIN_TERMINAL_PROBE_FAILED || code === "process_table_unavailable") return 502;
   if (code === "launch_unavailable" || code === "runtime_adapter_missing" || code === "launch_failed" || code === "startup_failed"
     || code === "effort_unavailable" || code === "mcp_unavailable" || code === "apply_spec_not_saved" || code === "claude_home_unavailable"
     || code === "env_passthrough_not_saved" || code === "leases_unavailable") return 500;
@@ -510,7 +511,7 @@ seatRoutes.post("/set-permissions/:seatRef", async (c) => {
   const result = await seatLifecycleService(c).setPermissions({
     seatRef: c.req.param("seatRef"), mode: body.mode, reason: body.reason, actor,
   });
-  return c.json(result, result.ok ? 200 : seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), result.ok ? 200 : seatLifecycleStatus(result.code));
 });
 
 seatRoutes.post("/set-model/:seatRef", async (c) => {
@@ -522,7 +523,7 @@ seatRoutes.post("/set-model/:seatRef", async (c) => {
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // OPR.0.7.0.7 — save (or, with clear: true, remove) one seat's effort choice for its next
@@ -538,7 +539,7 @@ seatRoutes.post("/set-effort/:seatRef", async (c) => {
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // A Claude seat's own Claude config home for its next launch (or, with clear: true, back to the daemon's own). Audited.
@@ -553,7 +554,7 @@ seatRoutes.post("/set-claude-home/:seatRef", async (c) => {
     operator: transportSenderSession(c) ?? (typeof body["operator"] === "string" ? body["operator"] : null),
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // Per-seat Codex MCP servers: switch one declared server on or off for one seat instance (audited, actor required).
@@ -570,7 +571,7 @@ seatRoutes.post("/set-mcp/:seatRef", async (c) => {
     ...(typeof body["specFile"] === "string" ? { specFile: body["specFile"] } : {}),
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // workspaces-qfjq.3 — set or clear a Pi seat's retained env_passthrough names (audited; names only, never values; no relaunch).
@@ -591,7 +592,7 @@ seatRoutes.post("/set-env-passthrough/:seatRef", async (c) => {
     ...(typeof body["specFile"] === "string" ? { specFile: body["specFile"] } : {}),
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // OF-283 — apply a seat's retained spec fields from the spec: a Pi seat's env_passthrough, model_overrides and
@@ -608,14 +609,14 @@ seatRoutes.post("/apply-spec/:seatRef", async (c) => {
     ...(typeof body["specFile"] === "string" ? { specFile: body["specFile"] } : {}),
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // OPR.0.7.0.7 — read one seat's effort four ways: requested, saved, emitted at launch, observed natively.
 seatRoutes.get("/effort/:seatRef", async (c) => {
   const result = await seatLifecycleService(c).effortReport(c.req.param("seatRef"));
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 /** OF-32: where a fresh launch takes its startup policy from; absent means the spec as it is now. */
@@ -645,7 +646,7 @@ seatRoutes.post("/lease/:seatRef", async (c) => {
     ...(typeof body["pid"] === "number" ? { pid: body["pid"] } : {}),
     ...(typeof body["reason"] === "string" && body["reason"].trim() ? { reason: body["reason"].trim() } : {}),
   });
-  return result.ok ? c.json(result) : c.json(result, seatLifecycleStatus(result.code));
+  return result.ok ? c.json(result) : c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // A distinct route fails closed against older daemons that do not support previews.
@@ -659,7 +660,7 @@ seatRoutes.post("/launch-plan/:seatRef", async (c) => {
     seatRef: c.req.param("seatRef"), fresh: body["fresh"] === true, stop: body["stop"] === true, startupFrom,
     ...(despite.length > 0 ? { despite } : {}),
   });
-  return result.ok ? c.json(result) : c.json(result, seatLifecycleStatus(result.code));
+  return result.ok ? c.json(result) : c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 seatRoutes.post("/launch/:seatRef", async (c) => {
@@ -683,7 +684,7 @@ seatRoutes.post("/launch/:seatRef", async (c) => {
     ...(typeof body["handOverSince"] === "string" ? { handOverSince: body["handOverSince"] } : {}),
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // OPR.0.7.0.5 — in-place restart. A refusal (nothing was stopped) is an error status; once a restart ran,
@@ -691,7 +692,7 @@ seatRoutes.post("/launch/:seatRef", async (c) => {
 // reported, never retried by the transport.
 seatRoutes.post("/restart-plan/:seatRef", async (c) => {
   const result = await seatLifecycleService(c).restartInPlace({ seatRef: c.req.param("seatRef"), plan: true });
-  return result.ok ? c.json(result) : c.json(result, seatLifecycleStatus(result.code));
+  return result.ok ? c.json(result) : c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 seatRoutes.post("/restart/:seatRef", async (c) => {
@@ -701,7 +702,7 @@ seatRoutes.post("/restart/:seatRef", async (c) => {
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
   });
-  return result.ok ? c.json(result) : c.json(result, seatLifecycleStatus(result.code));
+  return result.ok ? c.json(result) : c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 seatRoutes.post("/restart-verify/:seatRef", async (c) => {
@@ -710,12 +711,12 @@ seatRoutes.post("/restart-verify/:seatRef", async (c) => {
     seatRef: c.req.param("seatRef"),
     expectAccount: typeof body["expectAccount"] === "string" ? body["expectAccount"] : null,
   });
-  return result.ok ? c.json(result) : c.json(result, seatLifecycleStatus(result.code));
+  return result.ok ? c.json(result) : c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 seatRoutes.post("/continue/:seatRef", async (c) => {
   const result = await seatLifecycleService(c).continueFreshStartup(c.req.param("seatRef"));
-  return c.json(result, result.ok ? 200 : 409);
+  return c.json(seatWireResult(result), result.ok ? 200 : 409);
 });
 
 seatRoutes.post("/stop/:seatRef", async (c) => {
@@ -726,7 +727,7 @@ seatRoutes.post("/stop/:seatRef", async (c) => {
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 seatRoutes.post("/clean/:seatRef", async (c) => {
@@ -737,7 +738,7 @@ seatRoutes.post("/clean/:seatRef", async (c) => {
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
   });
   if (result.ok) return c.json(result);
-  return c.json(result, seatLifecycleStatus(result.code));
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
 });
 
 // OPR.0.4.3.26 — seat-recovery VIEW retarget. Points an attached tmux client at
@@ -773,12 +774,12 @@ seatRoutes.post("/switch-client/:seatRef", async (c) => {
   }
 
   if (result.code === "seat_ref_required") {
-    return c.json(result, 400);
+    return c.json(seatWireResult(result), 400);
   }
   if (result.code === "seat_not_found" ||
     result.code === "client_not_found" ||
     result.code === "window_not_found") {
-    return c.json(result, 404);
+    return c.json(seatWireResult(result), 404);
   }
   if (result.code === "seat_ambiguous" ||
     result.code === "missing_canonical_session" ||
@@ -787,8 +788,8 @@ seatRoutes.post("/switch-client/:seatRef", async (c) => {
     result.code === "ambiguous_client" ||
     // hc has no attached clients: the host cannot do this. A refusal the operator can read (the CLI exits 1 on a 4xx), never the 502 of a tmux-layer failure.
     result.code === "not_supported_on_host") {
-    return c.json(result, 409);
+    return c.json(seatWireResult(result), 409);
   }
-  // switch_failed / tmux_probe_failed — a tmux-layer failure, not a client error.
-  return c.json(result, 502);
+  // switch_failed / terminal_probe_failed — a terminal-layer failure, not a client error.
+  return c.json(seatWireResult(result), 502);
 });

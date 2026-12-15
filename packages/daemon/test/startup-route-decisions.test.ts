@@ -72,6 +72,14 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     expect(await show(await post(rig.id, { action: "continue", revision: startupRevision(db, node) }))).toEqual({ status: 409, body: { ok: false, code: "continuation_unavailable", message: "fixture refuses" } });
   });
 
+  it("a terminal probe failure from continue or fresh goes out as the unchanged wire code tmux_probe_failed (workspaces-19wdz)", async () => {
+    const { rig, node } = seat();
+    vi.spyOn(SeatLifecycleService.prototype, "continueFreshStartup").mockResolvedValueOnce(standIn<Continued>({ ok: false, code: "terminal_probe_failed", message: "probe" }));
+    expect(await show(await post(rig.id, { action: "continue", revision: startupRevision(db, node) }))).toEqual({ status: 409, body: { ok: false, code: "tmux_probe_failed", message: "probe" } });
+    vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockResolvedValueOnce(standIn<Fresh>({ ok: false, code: "terminal_probe_failed", message: "probe" }));
+    expect(await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }))).toEqual({ status: 409, body: { ok: false, code: "tmux_probe_failed", message: "probe" } });
+  });
+
   it("a live terminal seat is reported running with 200 and nothing is launched, whatever the action", async () => {
     const { rig, node } = seat({ runtime: "terminal" });
     setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "present" as const }));

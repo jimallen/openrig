@@ -1,6 +1,7 @@
 // #707 — a seat's tile must not depend on the terminal provider's PATH to find hc, and a pane that
 // exits at once must not be reported as opened. The shell parsing below is real; no terminal
 // provider, hc core or machine link is claimed, and the herdr replies are fakes.
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -29,11 +30,11 @@ describe("#707 local tiles run the hc the daemon resolves", () => {
     const env = { PATH: narrow, OPR_ARGS: argsFile };
     try {
       for (const readOnly of [false, true]) {
-        const bare = composeView("v", [local("seat'a", readOnly)], { resolveHost: () => null });
+        const bare = composeView("v", [local("seat'a", readOnly)], { paneCommands: hcViewPaneCommands, resolveHost: () => null });
         // The reported failure: `sh: hc: command not found`, exit 127.
         expect(spawnSync("/bin/sh", ["-c", bare.opened[0]!.paneCommand], { env }).status).toBe(127);
 
-        const resolved = composeView("v", [local("seat'a", readOnly)], { resolveHost: () => null, localHc: hc });
+        const resolved = composeView("v", [local("seat'a", readOnly)], { paneCommands: hcViewPaneCommands, resolveHost: () => null, localHc: hc });
         execFileSync("/bin/sh", ["-c", resolved.opened[0]!.paneCommand], { env });
         expect(readFileSync(argsFile, "utf8").trimEnd().split("\n")).toEqual(["attach", ...(readOnly ? ["--observe"] : []), "--", hcName("seat'a")]);
         expect(resolved.opened[0]!.readOnly).toBe(readOnly);
@@ -46,20 +47,20 @@ describe("#707 local tiles run the hc the daemon resolves", () => {
   it("a machine tile runs the same local hc, which forwards over its machine link", () => {
     const remote: ViewMemberInput = { seat: "r", label: "r", tmuxSession: "t", host: "edge", readOnly: true, alive: true };
     const resolveHost = () => ({ id: "edge", transport: "ssh" as const, target: "fixture" });
-    const withPath = composeView("v", [remote], { resolveHost, localHc: "/opt/homebrew/bin/hc" });
+    const withPath = composeView("v", [remote], { paneCommands: hcViewPaneCommands, resolveHost, localHc: "/opt/homebrew/bin/hc" });
     expect(withPath.opened[0]!.paneCommand).toBe(`'/opt/homebrew/bin/hc' attach --observe -- 'edge/${hcName("t")}'`);
   });
 
   it("without a resolved path the composed view uses the bare hc token", () => {
     const members = [local("a"), local("b", true)];
-    const before = composeView("v", members, { resolveHost: () => null });
-    expect(JSON.stringify(composeView("v", members, { resolveHost: () => null, localHc: undefined }))).toBe(JSON.stringify(before));
+    const before = composeView("v", members, { paneCommands: hcViewPaneCommands, resolveHost: () => null });
+    expect(JSON.stringify(composeView("v", members, { paneCommands: hcViewPaneCommands, resolveHost: () => null, localHc: undefined }))).toBe(JSON.stringify(before));
     expect(before.opened.map((p) => p.paneCommand)).toEqual([`hc attach -- '${hcName("a")}'`, `hc attach --observe -- '${hcName("b")}'`]);
   });
 
   it("composes a bare hc path without an override", () => {
     const members = [local("a")];
-    const plain = composeView("v", members, { resolveHost: () => null });
+    const plain = composeView("v", members, { paneCommands: hcViewPaneCommands, resolveHost: () => null });
     expect(plain.opened[0]!.paneCommand).toBe(`hc attach -- '${hcName("a")}'`);
   });
 });
@@ -81,6 +82,7 @@ function service(resolveLocalHc?: TerminalServiceDeps["resolveLocalHc"]): { svc:
   const rows = [{ canonicalSessionName: "a@r", attachmentType: "hc" as const, tmuxSession: "a@r", rigName: "r", logicalId: "pod.a" }];
   const deps = {
     resolveProvider: (n: string) => (n === "herdr" ? herdr : null),
+    paneCommands: hcViewPaneCommands,
     viewsStore: { get: () => null, list: () => [] },
     listRigSeats: (r: string) => (r === "r" ? rows : null),
     listPodSeats: () => null,

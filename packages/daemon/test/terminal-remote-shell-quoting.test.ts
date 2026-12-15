@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +25,7 @@ it("keeps terminal names intact through the shell, locally and through an hc mac
         for (const readOnly of [false, true]) {
           const view = composeView("fixture", [{
             seat: session, label: session, tmuxSession: session, host, readOnly, alive: true,
-          }], { resolveHost: () => ({ id: "edge", transport: "ssh", target: "fixture" }) });
+          }], { paneCommands: hcViewPaneCommands, resolveHost: () => ({ id: "edge", transport: "ssh", target: "fixture" }) });
           execFileSync("/bin/sh", ["-c", view.opened[0]!.paneCommand], {
             env: { PATH: `${bin}:/usr/bin:/bin`, OPR_ARGS: argsFile },
           });

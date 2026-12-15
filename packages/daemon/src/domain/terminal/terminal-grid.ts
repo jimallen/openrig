@@ -4,7 +4,7 @@
 // lays panes out with rig-here's balanced splits, not this grid; this describes the page, it does not drive the app.
 
 import type { ComposedPane } from "./terminal-provider.js";
-import { isNativeRuntime, vendorOf } from "../runtime.js";
+import type { ViewPaneCommands } from "./view-pane-commands.js";
 
 /** A herdr layout-tree pane leaf — `command` is an ARGV array (capture-verified). */
 export interface HerdrPaneNode {
@@ -52,13 +52,8 @@ export function autoGridCols(n: number): number {
 }
 
 /** An inert blank pane — pads an incomplete grid rectangle. */
-function blankPane(): HerdrPaneNode {
-  return { type: "pane", label: "", command: ["sh"] };
-}
-
-function herdrPaneCommand(pane: ComposedPane): string {
-  const agent = isNativeRuntime(pane.runtime) ? vendorOf(pane.runtime) : null;
-  return agent ? `env HERDR_AGENT=${agent} ${pane.paneCommand}` : pane.paneCommand;
+function blankPane(commands: Pick<ViewPaneCommands, "blank">): HerdrPaneNode {
+  return { type: "pane", label: "", command: commands.blank() };
 }
 
 /**
@@ -67,22 +62,22 @@ function herdrPaneCommand(pane: ComposedPane): string {
  * cols = ceil(sqrt(N)), rows = ceil(N/cols): N=2 → 2×1, N=5 → 3×2, N=7 → 3×3
  * (cols×rows). An incomplete rectangle is padded with inert blank panes so
  * every cell is the same size; blanks are layout filler only — they are never
- * reported as opened seats. Each real leaf runs the composer's shell
- * `paneCommand` via `["sh","-c",…]` so the composed quoting (read-only `-r`,
- * ssh-wrap) is preserved; a known Claude/Codex runtime adds Herdr's detection
- * hint. Rows are built as equal `right` strips,
+ * reported as opened seats. Each real leaf runs the argv the terminal's
+ * ViewPaneCommands port gives for the composer's `paneCommand`, with the app's
+ * agent hint asked for (workspaces-19wdz, F521: the argv grammar is the
+ * adapter's). Rows are built as equal `right` strips,
  * then combined with equal `down` strips.
  */
-export function buildGridRoot(panes: ComposedPane[], columns?: number): { root: HerdrLayoutNode; blanks: number; columns: number; rows: number } {
+export function buildGridRoot(panes: ComposedPane[], columns: number | undefined, commands: Pick<ViewPaneCommands, "run" | "blank">): { root: HerdrLayoutNode; blanks: number; columns: number; rows: number } {
   const cols = Math.min(columns ?? autoGridCols(panes.length), panes.length || 1);
   const rows = Math.ceil(panes.length / cols);
   const blanks = rows * cols - panes.length;
   const leaves: HerdrLayoutNode[] = panes.map((pane) => ({
     type: "pane",
     label: pane.label,
-    command: ["sh", "-c", herdrPaneCommand(pane)],
+    command: commands.run(pane, { agentHint: true }),
   }));
-  for (let i = 0; i < blanks; i++) leaves.push(blankPane());
+  for (let i = 0; i < blanks; i++) leaves.push(blankPane(commands));
   const rowStrips: HerdrLayoutNode[] = [];
   for (let r = 0; r < rows; r++) {
     rowStrips.push(equalStrip(leaves.slice(r * cols, (r + 1) * cols), "right"));

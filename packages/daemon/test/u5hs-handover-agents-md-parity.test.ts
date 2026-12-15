@@ -173,7 +173,7 @@ function makePrivateFixture(runtime: NonClaudeRuntime, opts: { managedBlockLine?
     getPaneCommand: vi.fn(() => Promise.resolve(paneCmd)),
     capturePaneContent: vi.fn(() => Promise.resolve("Claude Code\n❯ ")),
     getDefaultShell: vi.fn(() => Promise.resolve("/bin/sh")),
-    setRemainOnExit: vi.fn(() => Promise.resolve({ ok: true as const })),
+    holdPane: vi.fn(() => Promise.resolve({ ok: true as const })),
     signalPaneProcess,
     isPaneDead: vi.fn(() => Promise.resolve(true)),
     respawnPane,

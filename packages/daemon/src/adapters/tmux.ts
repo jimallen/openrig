@@ -1300,6 +1300,11 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
    *  destroyed) when the retiree process exits — holding its scrollback for the successor's respawn.
    *  Set to `on` BEFORE the retiree is signalled to exit (else the pane is destroyed on exit and there
    *  is nothing to respawn into). */
+  /** The SeatTerminalSurface hold (workspaces-19wdz, F506): on tmux, a pane is held by turning `remain-on-exit` on. */
+  holdPane(paneTarget: string): Promise<TmuxResult> {
+    return this.setRemainOnExit(paneTarget, true);
+  }
+
   async setRemainOnExit(paneTarget: string, on: boolean): Promise<TmuxResult> {
     const exact = exactTarget(paneTarget, "pane");
     try {

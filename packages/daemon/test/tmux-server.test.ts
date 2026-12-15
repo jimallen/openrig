@@ -1,6 +1,7 @@
 // A daemon started from inside tmux on a non-default socket creates its sessions on that server,
 // and a person's new terminal reaches the default one. Every printed attach command must name the
 // daemon's server then, and keep today's form on the default server.
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -64,12 +65,12 @@ describe("the daemon's tmux server", () => {
     const local: ViewMemberInput = { seat: "dev-review@starter", label: "reviewer", tmuxSession: "dev-review@starter", host: null, readOnly: false, alive: true };
     const remote: ViewMemberInput = { seat: "dev-build@starter", label: "builder", tmuxSession: "dev-build@starter", host: "box", readOnly: false, alive: true };
     const resolveHost = () => ({ id: "box", transport: "ssh" as const, target: "box.example" });
-    const plain = composeView("v", [local, remote], { resolveHost });
+    const plain = composeView("v", [local, remote], { paneCommands: hcViewPaneCommands, resolveHost });
     expect(plain.opened.map((p) => p.paneCommand)).toEqual([
       `hc attach -- '${hcName("dev-review@starter")}'`,
       `hc attach -- 'box/${hcName("dev-build@starter")}'`,
     ]);
-    const onServer = composeView("v", [local, remote], { resolveHost, localHc: "/usr/bin/hc" });
+    const onServer = composeView("v", [local, remote], { paneCommands: hcViewPaneCommands, resolveHost, localHc: "/usr/bin/hc" });
     expect(onServer.opened.map((p) => p.paneCommand)).toEqual([
       `'/usr/bin/hc' attach -- '${hcName("dev-review@starter")}'`,
       `'/usr/bin/hc' attach -- 'box/${hcName("dev-build@starter")}'`,

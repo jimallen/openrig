@@ -20,6 +20,7 @@ import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { resolveRigSpecForHost } from "../domain/rigspec-schema.js";
 import "./spec-host-selector-context.js";
 import { seatLifecycleService } from "./seat.js";
+import { seatWireResult } from "./seat-wire-code.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { freshStartOffered, runtimeAvailable } from "../domain/seat/ports.js";
@@ -197,7 +198,7 @@ function startAnswer(decision: SeatStartDecision): { status: 200 | 409; body: Re
     case "selection_changed": return answer(false, { ok: false, code: "selection_changed", message: decision.when === "displayed"
       ? "The seat changed since this choice was displayed. Refresh and make a new decision."
       : "The seat changed while prerequisites were checked. Refresh before making a new decision." });
-    case "continued": return answer(decision.result.ok, { ...decision.result });
+    case "continued": return answer(decision.result.ok, { ...seatWireResult(decision.result) });
     case "pane_in_the_way": {
       const observed = observedBody(decision.observed);
       return answer(decision.running, { ok: decision.running, code: observed.state, message: observed.detail, sessionName: observed.sessionName });
@@ -206,7 +207,7 @@ function startAnswer(decision: SeatStartDecision): { status: 200 | 409; body: Re
       message: `${decision.runtime} is unavailable or unauthenticated. Repair it and retry. Starting a fresh conversation cannot repair authentication.` });
     case "history_present": return answer(false, { ok: false, code: "history_present",
       message: "This seat has prior history. Choose resume, or explicitly confirm a fresh conversation." });
-    case "fresh_launched": return answer(decision.result.ok, { ...decision.result });
+    case "fresh_launched": return answer(decision.result.ok, { ...seatWireResult(decision.result) });
     case "kernel_definition_differs": return answer(false, {
       ok: false,
       ...(decision.code ? { code: decision.code } : {}),

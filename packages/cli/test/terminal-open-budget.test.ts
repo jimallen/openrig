@@ -14,6 +14,7 @@ import type { TerminalDeps } from "../src/commands/terminal.js";
 import type { AppLayout, AppPort } from "../../daemon/src/adapters/hc-placement.js";
 import { HERDR_APP_PANES_PER_PAGE, HerdrAppProvider } from "../../daemon/src/domain/terminal/herdr-app-provider.js";
 import { composeView } from "../../daemon/src/domain/terminal/view-composer.js";
+import { hcViewPaneCommands } from "../../daemon/src/adapters/hc-view-pane-commands.js";
 import { terminalRoutes } from "../../daemon/src/routes/terminal.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
@@ -42,11 +43,11 @@ describe("terminal open request budget", () => {
       renameTab: () => Promise.reject(new Error("not used")),
       parkTerminal: () => Promise.reject(new Error("not used")),
     };
-    const provider = new HerdrAppProvider(appPort);
+    const provider = new HerdrAppProvider(appPort, hcViewPaneCommands);
     const view = composeView("rig:owned-rig", Array.from({ length: 17 }, (_, index) => ({
       seat: `agent-${String(index)}@owned-rig`, label: `Agent ${String(index)}`, tmuxSession: `owned-${String(index)}`,
       host: null, alive: true, readOnly: false,
-    })), { resolveHost: () => null, panesPerPage: HERDR_APP_PANES_PER_PAGE });
+    })), { resolveHost: () => null, panesPerPage: HERDR_APP_PANES_PER_PAGE, paneCommands: hcViewPaneCommands });
     const app = new Hono();
     app.use("*", async (c, next) => {
       c.set("terminalService", stubOf<NonNullable<ContextVariableMap["terminalService"]>>({

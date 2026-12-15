@@ -47,7 +47,7 @@ import type { SessionName } from "./session-name.js";
  */
 
 export type InPlaceRestartTmux = Pick<SeatTerminalSurface,
-  | "getPanePid" | "getPaneCommand" | "listPanes" | "getSessionEnv" | "signalPid" | "setRemainOnExit"
+  | "getPanePid" | "getPaneCommand" | "listPanes" | "getSessionEnv" | "signalPid" | "holdPane"
   | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "readPaneHold" | "restorePaneHold"
   | "capturePaneHistory"> & PaneListReads;
 
@@ -155,7 +155,7 @@ export interface InPlaceRestartTarget {
 
 export type InPlaceRestartRefusalCode =
   | "pane_unverified" | "pane_shape_unknown" | "resume_binding_unverified" | "settings_unverified"
-  | "settings_drift" | "restart_in_progress" | "relaunch_unavailable" | "tmux_probe_failed" | "seat_cwd_unusable"
+  | "settings_drift" | "restart_in_progress" | "relaunch_unavailable" | "terminal_probe_failed" | "seat_cwd_unusable"
   /** workspaces-hfdb.3: the seat's Codex is a remote TUI on the seat's own app-server; an in-place restart does not handle that seat. */
   | "socket_seat"
   /** The process table could not be read (workspaces-o9o.72): the seat's Codex is unknown, not absent. */
@@ -252,7 +252,7 @@ const NOT_VERIFIED = [
 
 interface Observed {
   ok: true; report: InPlaceRestartReport; codexPid: number; codexStartedAt: string | null; panePid: number;
-  relaunch: { command: string; core: string; socket?: CodexSocketRelaunch }; priorRemainOnExit: string | null;
+  relaunch: { command: string; core: string; socket?: CodexSocketRelaunch }; priorHoldSetting: string | null;
   cwd: string; oldExe: string | null;
   /** A socket seat's app-server, which must be gone (its thread writer lock released) before the relaunch. */
   server: NativeProcessRow | null;
@@ -341,7 +341,7 @@ export class CodexInPlaceRestart {
 
   /** The restart after its started event. Updates `progress` so a throw is reported at its stage. */
   private async restart(target: InPlaceRestartTarget, observed: Observed, progress: RestartProgress): Promise<InPlaceRestartReport> {
-    const { report, codexPid, codexStartedAt, panePid, relaunch, priorRemainOnExit, cwd, oldExe } = observed;
+    const { report, codexPid, codexStartedAt, panePid, relaunch, priorHoldSetting, cwd, oldExe } = observed;
     const { sessionName } = target;
     const pane = report.pane;
     // What resumes the original by hand: the exact relaunch command, without the seat environment wrapper.
@@ -407,19 +407,19 @@ export class CodexInPlaceRestart {
       return this.verifyReplacement(target, report, oldExe);
     }
 
-    // Hold the pane before any signal: without remain-on-exit, Codex exiting would destroy the pane and
-    // there would be nothing to respawn into. The hold counts only once tmux reads it back as on.
+    // Hold the pane before any signal: without the hold, Codex exiting would destroy the pane and
+    // there would be nothing to respawn into. The hold counts only once the terminal reads it back as held.
     progress.stage = "pane hold";
-    const set = await this.deps.tmux.setRemainOnExit(pane, true);
+    const set = await this.deps.tmux.holdPane(pane);
     const readBack = await this.deps.tmux.readPaneHold(pane);
     if (readBack === undefined || !readBack.held) {
-      const undo = readBack === undefined || readBack.setting !== priorRemainOnExit ? await this.deps.tmux.restorePaneHold(pane, priorRemainOnExit) : { ok: true as const };
+      const undo = readBack === undefined || readBack.setting !== priorHoldSetting ? await this.deps.tmux.restorePaneHold(pane, priorHoldSetting) : { ok: true as const };
       const why = !set.ok ? set.message : readBack === undefined ? "the setting could not be read back" : `it reads back as ${readBack.setting ?? "unset"}`;
       return { ...report, outcome: "not_started", recoveryCommand,
-        ...(undo.ok ? {} : { warnings: [...report.warnings, `remain-on-exit could not be put back to ${priorRemainOnExit ?? "unset"}: ${undo.message}`] }),
-        message: `Nothing was stopped: the pane could not be held with remain-on-exit (${why}), so the original Codex was not signalled and is still running.` };
+        ...(undo.ok ? {} : { warnings: [...report.warnings, `the pane hold could not be put back to ${priorHoldSetting ?? "unset"}: ${undo.message}`] }),
+        message: `Nothing was stopped: the pane could not be held (${why}), so the original Codex was not signalled and is still running.` };
     }
-    const held = { option: readBack.option, value: readBack.setting, previous: priorRemainOnExit,
+    const held = { option: readBack.option, value: readBack.setting, previous: priorHoldSetting,
       detail: "Left on so the pane survives for recovery; restored only after a verified live replacement." };
     progress.paneHeld = held;
     progress.stage = "stop";
@@ -440,10 +440,10 @@ export class CodexInPlaceRestart {
     progress.stage = "identity check";
     const verified = await this.verifyReplacement(target, report, oldExe);
     if (verified.outcome !== "restarted_account_unverified") return { ...verified, paneHeld: held };
-    progress.stage = "restoring remain-on-exit";
-    const restored = await this.deps.tmux.restorePaneHold(pane, priorRemainOnExit);
+    progress.stage = "restoring pane hold";
+    const restored = await this.deps.tmux.restorePaneHold(pane, priorHoldSetting);
     if (!restored.ok) {
-      return { ...verified, paneHeld: { ...held, detail: `The replacement is verified, but remain-on-exit could not be restored: ${restored.message}` } };
+      return { ...verified, paneHeld: { ...held, detail: `The replacement is verified, but the pane hold could not be restored: ${restored.message}` } };
     }
     progress.paneHeld = undefined;
     return verified;
@@ -498,7 +498,7 @@ export class CodexInPlaceRestart {
     const pane = registeredPaneOf(binding);
     let panes: Awaited<ReturnType<InPlaceRestartTmux["listPanes"]>>;
     try { panes = await this.deps.tmux.listPanes(sessionName); } catch (error) {
-      return { ok: false, code: "tmux_probe_failed", message: `tmux pane lookup failed: ${(error as Error).message}; nothing was stopped.` };
+      return { ok: false, code: "terminal_probe_failed", message: `tmux pane lookup failed: ${(error as Error).message}; nothing was stopped.` };
     }
     if (!pane || panes.length !== 1 || panes[0]?.id !== pane) {
       return { ok: false, code: "pane_unverified", message: `Session "${sessionName}" must have exactly the seat's bound pane ${pane ?? "(none)"}; observed ${panes.map((p) => p.id).join(", ") || "no panes"}. Nothing was stopped.` };
@@ -641,11 +641,11 @@ export class CodexInPlaceRestart {
           : "A saved model/profile choice applies at a managed launch that is meant to change settings, not here. Run rig seat restart --plan to compare." };
     }
 
-    let priorRemainOnExit: string | null = null;
+    let priorHoldSetting: string | null = null;
     if (paneShape === "direct_native") {
       const prior = await this.deps.tmux.readPaneHold(pane);
-      if (prior === undefined) return { ok: false, code: "tmux_probe_failed", message: "The pane's remain-on-exit setting could not be read, so it could not be put back; nothing was stopped." };
-      priorRemainOnExit = prior.setting;
+      if (prior === undefined) return { ok: false, code: "terminal_probe_failed", message: "The pane's hold setting could not be read, so it could not be put back; nothing was stopped." };
+      priorHoldSetting = prior.setting;
     }
 
     const report: InPlaceRestartReport = {
@@ -666,7 +666,7 @@ export class CodexInPlaceRestart {
       ...history,
       warnings: [],
     };
-    return { ok: true, report, codexPid: top.pid, codexStartedAt: top.startedAt ?? null, panePid, relaunch, priorRemainOnExit, cwd, oldExe: facts.exe,
+    return { ok: true, report, codexPid: top.pid, codexStartedAt: top.startedAt ?? null, panePid, relaunch, priorHoldSetting, cwd, oldExe: facts.exe,
       server: socket?.server ?? null };
   }
 

@@ -69,7 +69,7 @@ export type SeatSwitchClientResult =
         | "ambiguous_client"
         | "client_not_found"
         | "switch_failed"
-        | "tmux_probe_failed"
+        | "terminal_probe_failed"
         | "not_supported_on_host";
       message: string;
       guidance?: string;
@@ -99,12 +99,12 @@ export class SeatSwitchClientService {
   /** Honest probe-failure result. The tmux adapter intentionally RETHROWS
    *  unexpected probe failures (permission / socket errors). Every probe here
    *  (hasSession / listWindows / listClients) routes a throw through this so it
-   *  surfaces as a structured tmux_probe_failed (-> HTTP 502) that names the
+   *  surfaces as a structured terminal_probe_failed (-> HTTP 502) that names the
    *  failed operation, never an unstructured 500. */
   private probeFailed(operation: string, err: unknown): SeatSwitchClientResult {
     return {
       ok: false,
-      code: "tmux_probe_failed",
+      code: "terminal_probe_failed",
       message: `tmux ${operation} probe failed: ${err instanceof Error ? err.message : String(err)}`,
       guidance: RECONCILE_GUIDANCE,
     };

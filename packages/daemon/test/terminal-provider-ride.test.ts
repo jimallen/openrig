@@ -13,6 +13,7 @@
 //    first-vs-rest ratios; inert blank padding — the OPR.0.4.7.1 fix for the
 //    alternating-0.5 double-width-cell defect).
 
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { describe, it, expect } from "vitest";
 import { mkTemp } from "./helpers/temp-roots.js";
 import fs from "node:fs";
@@ -52,7 +53,7 @@ const HTTP_HOST: HostEntry = { id: "factory", transport: "http", url: "http://x:
 
 function ctxWith(hosts: HostEntry[]): ComposeContext {
   const byId = new Map(hosts.map((h) => [h.id, h]));
-  return { resolveHost: (id) => byId.get(id) ?? null };
+  return { resolveHost: (id) => byId.get(id) ?? null, paneCommands: hcViewPaneCommands };
 }
 
 function member(overrides: Partial<ViewMemberInput> & { seat: string }): ViewMemberInput {
@@ -189,7 +190,7 @@ describe("view-composer partition vectors", () => {
       { canonicalSessionName: mintSessionName("operator@rig"), attachmentType: "tmux", runtime: "terminal" },
     ]);
     const view = composeView("rig:rig", members, ctxWith([]));
-    const grid = buildGridRoot(view.opened).root;
+    const grid = buildGridRoot(view.opened, undefined, hcViewPaneCommands).root;
     const panes: HerdrPaneNode[] = [];
     const collect = (node: HerdrLayoutNode) => {
       if (node.type === "pane") panes.push(node);
@@ -298,7 +299,7 @@ describe("grid description of a page (preview grids, plan id) — equal auto-gri
   };
 
   it("one grid root per page (N=2 → 2×1) — pane leaves carry <agent> · <slice> AND the composed shell command via sh -c", () => {
-    const plan = { pages: view.pages.map((page) => buildGridRoot(page)) };
+    const plan = { pages: view.pages.map((page) => buildGridRoot(page, undefined, hcViewPaneCommands)) };
     expect(plan.pages).toHaveLength(1);
     expect(plan.pages[0]!.blanks).toBe(0);
     // N=2 is a single equal right strip at ratio 1/2 (argv command shape
@@ -343,7 +344,7 @@ describe("grid description of a page (preview grids, plan id) — equal auto-gri
       paneCommand: `attach s${String(i + 1)}`,
       readOnly: false,
     }));
-    const grid = buildGridRoot(panes);
+    const grid = buildGridRoot(panes, undefined, hcViewPaneCommands);
     expect(grid.blanks).toBe(blanks);
 
     const leaves = walkLeaves(grid.root);
@@ -388,14 +389,14 @@ describe("grid description of a page (preview grids, plan id) — equal auto-gri
 
   it("kernel geometry uses the composed three columns for the preview grid", () => {
     const panes = ["TUI", "advisor", "operator"].map(label => ({ seat: label, label, paneCommand: `attach ${label}`, readOnly: false }));
-    const grid = buildGridRoot(panes, 3);
+    const grid = buildGridRoot(panes, 3, hcViewPaneCommands);
     expect(grid).toMatchObject({ columns: 3, rows: 1, blanks: 0 });
     expect(grid.root).toMatchObject({
       type: "split", direction: "right", ratio: 1 / 3, first: { type: "pane", label: "TUI" },
       second: { type: "split", direction: "right", ratio: 1 / 2,
         first: { type: "pane", label: "advisor" }, second: { type: "pane", label: "operator" } },
     });
-    expect(buildGridRoot(panes)).toMatchObject({ columns: 2, rows: 2, blanks: 1 });
-    expect(buildGridRoot(panes.slice(0, 2), 3)).toMatchObject({ columns: 2, rows: 1, blanks: 0 });
+    expect(buildGridRoot(panes, undefined, hcViewPaneCommands)).toMatchObject({ columns: 2, rows: 2, blanks: 1 });
+    expect(buildGridRoot(panes.slice(0, 2), 3, hcViewPaneCommands)).toMatchObject({ columns: 2, rows: 1, blanks: 0 });
   });
 });

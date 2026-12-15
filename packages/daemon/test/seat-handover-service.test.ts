@@ -24,6 +24,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatHandoverService } from "./helpers/seat-services.js";
+import { SeatHandoverService as DomainSeatHandoverService } from "../src/domain/seat-handover-service.js";
 import type { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -76,7 +77,7 @@ describe("SeatHandoverService", () => {
   let listPanes: Mock<TmuxAdapter["listPanes"]>;
   let killSession: Mock<TmuxAdapter["killSession"]>;
   let respawnPane: Mock<TmuxAdapter["respawnPane"]>;
-  let setRemainOnExit: Mock<TmuxAdapter["setRemainOnExit"]>;
+  let holdPane: Mock<TmuxAdapter["holdPane"]>;
   let signalPaneProcess: Mock<TmuxAdapter["signalPaneProcess"]>;
   let isPaneDead: Mock<TmuxAdapter["isPaneDead"]>;
   let sendText: Mock<TmuxAdapter["sendText"]>;
@@ -108,7 +109,7 @@ describe("SeatHandoverService", () => {
     listPanes = vi.fn(() => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]));
     killSession = vi.fn(() => Promise.resolve({ ok: true as const }));
     respawnPane = vi.fn(() => Promise.resolve({ ok: true as const }));
-    setRemainOnExit = vi.fn(() => Promise.resolve({ ok: true as const }));
+    holdPane = vi.fn(() => Promise.resolve({ ok: true as const }));
     signalPaneProcess = vi.fn(() => Promise.resolve({ ok: true as const }));
     isPaneDead = vi.fn(() => Promise.resolve(true)); // cutover: retiree exits gracefully on SIGTERM
     sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
@@ -152,7 +153,7 @@ describe("SeatHandoverService", () => {
   });
 
   function tmuxMembers() {
-    return { hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys), capturePaneScreen, getDefaultShell, getPaneCommand };
+    return { hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys), capturePaneScreen, getDefaultShell, getPaneCommand };
   }
 
   function tmux(): TmuxAdapter {
@@ -1778,7 +1779,7 @@ describe("SeatHandoverService", () => {
     vi.spyOn(adapter, "listPanes").mockResolvedValue([
       { id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true },
     ]);
-    vi.spyOn(adapter, "setRemainOnExit").mockResolvedValue({ ok: false, code: "no_server", message: "no server running" });
+    vi.spyOn(adapter, "holdPane").mockResolvedValue({ ok: false, code: "no_server", message: "no server running" });
     vi.spyOn(adapter, "signalPaneProcess").mockResolvedValue({ ok: true });
     const respawnPane = vi.spyOn(adapter, "respawnPane").mockImplementation(() => {
       expect(store.readCurrent(node.id)).toBeNull();
@@ -1833,10 +1834,22 @@ describe("SeatHandoverService", () => {
 
     const result = await newService(dark).handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
 
-    expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+    expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
     expect((result as { message: string }).message).toContain("did not answer");
     expect(killSession).not.toHaveBeenCalled();
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
+  });
+
+  it("the route sends that probe failure as the unchanged wire code tmux_probe_failed, with 502 (workspaces-19wdz: the route translates the domain code)", async () => {
+    seedSeat();
+    vi.spyOn(DomainSeatHandoverService.prototype, "handover").mockResolvedValueOnce({ ok: false, code: "terminal_probe_failed", message: "the seat host did not answer", guidance: "retry" });
+    const { app } = createTestApp(db);
+
+    const res = await app.request("/api/seat/handover/dev-impl%40seat-rig", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "context-wall", source: "fresh" }),
+    });
+
+    expect({ status: res.status, body: await res.json() }).toEqual({ status: 502, body: { ok: false, code: "tmux_probe_failed", message: "the seat host did not answer", guidance: "retry" } });
   });
 
   it("fails before mutation when discovered id is missing", async () => {
@@ -1915,7 +1928,7 @@ describe("SeatHandoverService", () => {
       source: `discovered:${discovered.id}`,
     });
 
-    expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+    expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
     expect(durableRows()).toBe(before);
   });
 

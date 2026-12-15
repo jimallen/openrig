@@ -164,7 +164,7 @@ describe("SeatSwitchClientService", () => {
     probes.listWindows.mockImplementation((target) => actual.listWindows(target));
     const result = await new SeatSwitchClientService({ attachCommand: seatAttachCommand, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(db) })
       .switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 1 });
-    expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+    expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
     expect(probes.switchClientWindow).not.toHaveBeenCalled();
     expect(calls).toHaveLength(1);
   });
@@ -348,7 +348,7 @@ describe("SeatSwitchClientService", () => {
     expect(result.code).toBe("seat_not_found");
   });
 
-  it("surfaces tmux_probe_failed on an unexpected probe error (no silent switch)", async () => {
+  it("surfaces terminal_probe_failed on an unexpected probe error (no silent switch)", async () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({
       hasSessionThrows: new Error("EACCES: permission denied"),
@@ -360,11 +360,11 @@ describe("SeatSwitchClientService", () => {
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected failure");
-    expect(result.code).toBe("tmux_probe_failed");
+    expect(result.code).toBe("terminal_probe_failed");
     expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
-  it("catches a listClients THROW as tmux_probe_failed (never leaks the raw throw, never switches)", async () => {
+  it("catches a listClients THROW as terminal_probe_failed (never leaks the raw throw, never switches)", async () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [client("/dev/ttys003", "a")] });
     // Adapter intentionally rethrows unexpected probe failures (permission/socket).
@@ -375,13 +375,13 @@ describe("SeatSwitchClientService", () => {
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected failure");
-    expect(result.code).toBe("tmux_probe_failed");
+    expect(result.code).toBe("terminal_probe_failed");
     expect(result.message).toContain("list-clients");
     expect(result.message).toContain("Permission denied");
     expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
-  it("catches a listWindows THROW (explicit --to-window) as tmux_probe_failed (never switches)", async () => {
+  it("catches a listWindows THROW (explicit --to-window) as terminal_probe_failed (never switches)", async () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [client("/dev/ttys003", "a")] });
     probes.listWindows.mockRejectedValueOnce(new Error("EACCES: permission denied"));
@@ -391,7 +391,7 @@ describe("SeatSwitchClientService", () => {
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected failure");
-    expect(result.code).toBe("tmux_probe_failed");
+    expect(result.code).toBe("terminal_probe_failed");
     expect(result.message).toContain("list-windows");
     expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });

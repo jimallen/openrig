@@ -58,7 +58,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   let listPanes: ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>;
   let killSession: ReturnType<typeof vi.fn<TmuxAdapter["killSession"]>>;
   let respawnPane: ReturnType<typeof vi.fn<TmuxAdapter["respawnPane"]>>;
-  let setRemainOnExit: ReturnType<typeof vi.fn<TmuxAdapter["setRemainOnExit"]>>;
+  let holdPane: ReturnType<typeof vi.fn<TmuxAdapter["holdPane"]>>;
   let signalPaneProcess: ReturnType<typeof vi.fn<TmuxAdapter["signalPaneProcess"]>>;
   let isPaneDead: ReturnType<typeof vi.fn<TmuxAdapter["isPaneDead"]>>;
   let sendText: ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>;
@@ -85,7 +85,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     listPanes = vi.fn<TmuxAdapter["listPanes"]>(() => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]));
     killSession = vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true }));
     respawnPane = vi.fn<TmuxAdapter["respawnPane"]>(() => Promise.resolve({ ok: true }));
-    setRemainOnExit = vi.fn<TmuxAdapter["setRemainOnExit"]>(() => Promise.resolve({ ok: true }));
+    holdPane = vi.fn<TmuxAdapter["holdPane"]>(() => Promise.resolve({ ok: true }));
     signalPaneProcess = vi.fn<TmuxAdapter["signalPaneProcess"]>(() => Promise.resolve({ ok: true }));
     isPaneDead = vi.fn<TmuxAdapter["isPaneDead"]>(() => Promise.resolve(true));
     sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true }));
@@ -117,7 +117,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   });
 
   function tmux(): TmuxAdapter {
-    return stubOf<TmuxAdapter>({ hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys), capturePaneScreen, getDefaultShell, getPaneCommand });
+    return stubOf<TmuxAdapter>({ hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, submitInput: submitThrough(sendKeys), capturePaneScreen, getDefaultShell, getPaneCommand });
   }
 
   function codexAdapter(): RuntimeAdapter {

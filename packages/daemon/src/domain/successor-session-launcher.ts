@@ -358,7 +358,7 @@ export class SuccessorSessionLauncher {
 
     // 2. Terminate the retiree IN PLACE, then respawn the now-dead pane WITHOUT -k so native scrollback
     //    survives (respawn-pane -k CLEARS the pane history — verified on tmux 3.6a; that would defeat the
-    //    money-proof). The swap: set remain-on-exit so the pane survives the exit → graceful SIGTERM
+    //    money-proof). The swap: hold the pane so it survives the exit → graceful SIGTERM
     //    ("exits in place"; also protects the provider session state the successor's resume depends on) →
     //    bounded-timeout SIGKILL fallback (pinned degraded path) → respawn-pane (no -k) on the dead pane.
     if (input.beforeTermination && !await input.beforeTermination()) {

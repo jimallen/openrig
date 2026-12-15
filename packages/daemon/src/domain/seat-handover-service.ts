@@ -137,7 +137,7 @@ export type SeatHandoverResult =
   | { ok: false; code: "current_occupant_required" | "adopted_occupant" | "discovered_not_active" | "successor_tmux_absent" | "successor_already_managed" | "successor_is_current" | "runtime_mismatch"; message: string; guidance: string }
   | { ok: false; code: "discovered_not_found"; message: string; guidance: string }
   | { ok: false; code: "rig_archived"; message: string; guidance: string }
-  | { ok: false; code: "tmux_probe_failed" | "handover_commit_failed" | "successor_create_failed" | "context_delivery_failed" | "seat_cwd_unusable" | "claude_config_dir_missing" | "startup_source_unavailable" | "startup_source_changed" | "startup_source_untrusted"; message: string; guidance: string }
+  | { ok: false; code: "terminal_probe_failed" | "handover_commit_failed" | "successor_create_failed" | "context_delivery_failed" | "seat_cwd_unusable" | "claude_config_dir_missing" | "startup_source_unavailable" | "startup_source_changed" | "startup_source_untrusted"; message: string; guidance: string }
   | Extract<SeatStatusResult, { ok: false }>;
 
 /** What a seat handover asks of the terminal: delivering the packet, reading the departing screen, probing the successor, and launching it. */
@@ -1018,7 +1018,7 @@ export class SeatHandoverService {
     } catch (err) {
       return fail({
         ok: false,
-        code: "tmux_probe_failed",
+        code: "terminal_probe_failed",
         message: `Could not verify successor tmux session "${discovered.tmuxSession}": ${err instanceof Error ? err.message : String(err)}`,
         guidance: "Retry after tmux health is known; probe failures are not treated as absence.",
       });

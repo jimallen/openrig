@@ -3022,6 +3022,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const { TerminalService } = await import("./domain/terminal/terminal-service.js");
     const { HerdrAppProvider } = await import("./domain/terminal/herdr-app-provider.js");
     const { createHerdrAppCli } = await import("./adapters/herdr-app-cli.js");
+    const { hcViewPaneCommands } = await import("./adapters/hc-view-pane-commands.js");
     const { TerminalViewsStore } = await import("./domain/terminal/terminal-views-store.js");
     const { loadHostRegistry, resolveHost: resolveHostInRegistry } = await import(
       "./domain/hosts/hosts-registry-reader.js"
@@ -3046,7 +3047,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
     // hc cutover W37: `rig terminal open` opens viewers in the Herdr desktop app through `herdr-app`, never the old multiplexer's
     // socket. The daemon never starts the app: with no window open the open is refused by name.
-    const herdrProvider = new HerdrAppProvider(createHerdrAppCli(resolveOnPath("herdr-app", process.env["PATH"]) ?? "herdr-app"));
+    const herdrProvider = new HerdrAppProvider(createHerdrAppCli(resolveOnPath("herdr-app", process.env["PATH"]) ?? "herdr-app"), hcViewPaneCommands);
     const providerMap: Record<string, typeof herdrProvider> = {
       herdr: herdrProvider,
     };
@@ -3054,6 +3055,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.terminalService = new TerminalService({
       resolveProvider: (name) => providerMap[name] ?? null,
       resolveLocalHc: () => resolveOnPath("hc", process.env["PATH"]),
+      paneCommands: hcViewPaneCommands,
       viewsStore: new TerminalViewsStore(nodePath.join(hostEnvironment.openrigHome(), "terminal-views.yaml"), nodeTerminalViewsFiles),
       listRigSeatsBatch: (names) => {
         const selected = new Map(names.flatMap(name => {

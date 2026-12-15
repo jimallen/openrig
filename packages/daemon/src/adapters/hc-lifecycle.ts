@@ -366,6 +366,11 @@ export class HcLifecycle {
    *  history capped at 1,000 rows) until `terminal.rm`, and OpenRig never starts a seat with `rm`, so `on` holds
    *  already: this only proves the seat has a terminal. There is no way to turn it off for a running terminal, so `off`
    *  is accepted with a warning and changes nothing. */
+  /** The SeatTerminalSurface hold (workspaces-19wdz, F506): hc holds every finished terminal already, so this proves the seat has one. */
+  holdPane(seat: string): Promise<TmuxResult> {
+    return this.setRemainOnExit(seat, true);
+  }
+
   async setRemainOnExit(seat: string, on: boolean): Promise<TmuxResult> {
     try {
       if ((await this.find(seat)) === null) return { ok: false, code: "session_not_found", message: `${seat}: no terminal` };

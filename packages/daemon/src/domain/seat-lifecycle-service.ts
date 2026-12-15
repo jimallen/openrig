@@ -199,7 +199,7 @@ export interface SeatRefusal {
     | "claimed_session"
     | "session_not_live"
     | "session_live"
-    | "tmux_probe_failed"
+    | "terminal_probe_failed"
     | "nothing_to_clean"
     | "fresh_required"
     | "unmanaged_session_collision"
@@ -1313,7 +1313,7 @@ export class SeatLifecycleService {
       const names = failed.map((f) => `"${f.name}"`).join(", ");
       return {
         ok: false,
-        code: "tmux_probe_failed",
+        code: "terminal_probe_failed",
         message: `tmux kill-session for older session ${failed.map((f) => typeof f.message === "string"
           ? `"${f.name}" failed: ${f.message}` : `"${f.name}" failed without a reported reason`).join("; ")}. `
           + (stoppedLatest !== null
@@ -1561,7 +1561,7 @@ export class SeatLifecycleService {
     if (!observedPane.ok && observedPane.code === "tmux_unavailable") {
       return {
         ok: false,
-        code: "tmux_probe_failed",
+        code: "terminal_probe_failed",
         message: `${observedPane.detail}; fresh launch refuses rather than kill without live occupant identity.`,
       };
     }
@@ -1618,7 +1618,7 @@ export class SeatLifecycleService {
    */
   async planFresh(input: { seatRef: string; fresh: boolean; stop?: boolean; startupFrom?: StartupFrom | undefined; storedEscape?: StoredEscape; despite?: readonly RelaunchCheckName[] }): Promise<FreshLaunchPlan | FreshLaunchPlanRefusal> {
     const refusal = ({ previewMessage, ...error }: SeatRefusal) => ({
-      ...error, planOnly: true as const, complete: error.code !== "tmux_probe_failed", launchable: false as const,
+      ...error, planOnly: true as const, complete: error.code !== "terminal_probe_failed", launchable: false as const,
       // Parser/probe errors can embed persisted startup content or process output.
       message: previewMessage ?? `Fresh launch preview refused: ${error.code}.`,
     });
@@ -1636,7 +1636,7 @@ export class SeatLifecycleService {
     const guard = this.tmuxAdapter.deliveryGuard?.preference(node.id);
     if (guard?.effective || guard?.desired) blockers.push({ code: "typing_guard_enabled", message: "Typing protection blocks lifecycle operations for this seat." });
     const record = (error: SeatRefusal) => {
-      if (error.code === "tmux_probe_failed") {
+      if (error.code === "terminal_probe_failed") {
         complete = false;
         tmuxUnknown = true;
         warnings.push("tmux state is unknown; no server was started and no occupant was changed.");
@@ -2418,7 +2418,7 @@ export class SeatLifecycleService {
     if (kill && !kill.ok && kill.code !== "session_not_found") {
       return {
         ok: false,
-        code: "tmux_probe_failed",
+        code: "terminal_probe_failed",
         message: `tmux kill-session for "${session.sessionName}" failed: ${kill.message ?? kill.code}`,
       };
     }
@@ -2508,14 +2508,14 @@ export class SeatLifecycleService {
     } catch (err) {
       return {
         ok: false,
-        code: "tmux_probe_failed",
+        code: "terminal_probe_failed",
         message: `tmux liveness probe for "${sessionName}" failed (${err instanceof Error ? err.message : String(err)}) — liveness is INDETERMINATE, so ${refusalConsequence}.`,
       };
     }
     if (probe.state === "transport_unavailable") {
       return {
         ok: false,
-        code: "tmux_probe_failed",
+        code: "terminal_probe_failed",
         message: `tmux transport unavailable probing "${sessionName}" (${probe.cause}) — session existence was NOT determined (checked: classified tmux probe), so ${refusalConsequence}. Retry when the tmux transport is back.`,
       };
     }

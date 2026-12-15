@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { TerminalService } from "../../daemon/src/domain/terminal/terminal-service.js";
 import { HerdrAppProvider } from "../../daemon/src/domain/terminal/herdr-app-provider.js";
+import { hcViewPaneCommands } from "../../daemon/src/adapters/hc-view-pane-commands.js";
 import { terminalRoutes } from "../../daemon/src/routes/terminal.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
@@ -34,12 +35,12 @@ beforeEach(() => {
     renameSpace: () => Promise.reject(new Error("not used")),
     renameTab: () => Promise.reject(new Error("not used")),
     parkTerminal: () => Promise.reject(new Error("not used")),
-  });
+  }, hcViewPaneCommands);
   const saved = { id: "fixture", name: "Reading room", members: [
     ...Array.from({ length: 19 }, (_, i) => ({ seat: `member-${String(i + 1)}`, tmuxSession: `member-${String(i + 1)}`, readOnly: i === 0 })),
     { seat: "missing", tmuxSession: "missing" }, { seat: "remote-http", host: "http" },
   ] };
-  service = new TerminalService({ resolveProvider: name => name === "herdr" ? provider : null, viewsStore: { get: id => id === "fixture" ? saved : null, list: () => [saved] }, listRigNames: () => ["fixture"], listRigSeats: name => name === "fixture" ? [{ canonicalSessionName: mintSessionName("derived"), tmuxSession: mintSessionName("member-1"), attachmentType: "tmux", rigName: "fixture", logicalId: mintLogicalId("derived") }] : null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "http", transport: "http", url: "http://fixture" }), hasSession: name => name !== "missing" && (alive || name !== "member-1") });
+  service = new TerminalService({ paneCommands: hcViewPaneCommands, resolveProvider: name => name === "herdr" ? provider : null, viewsStore: { get: id => id === "fixture" ? saved : null, list: () => [saved] }, listRigNames: () => ["fixture"], listRigSeats: name => name === "fixture" ? [{ canonicalSessionName: mintSessionName("derived"), tmuxSession: mintSessionName("member-1"), attachmentType: "tmux", rigName: "fixture", logicalId: mintLogicalId("derived") }] : null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "http", transport: "http", url: "http://fixture" }), hasSession: name => name !== "missing" && (alive || name !== "member-1") });
   const app: Hono<{ Variables: { terminalService: TerminalService } }> = new Hono();
   app.use("*", async (c, next) => { c.set("terminalService", service); await next(); });
   app.get("/api/rigs/summary", c => c.json([]));
@@ -135,8 +136,8 @@ describe("terminal browser → preview → explicit Open", () => {
     providerAlive = false;
     const remote = { id: "remote view", name: "Remote", members: [{ seat: "quoted-seat", tmuxSession: "seat with spaces", host: "remote", readOnly: true }] };
     const passive = (): Promise<never> => Promise.reject(new Error("must remain passive"));
-    const provider = new HerdrAppProvider({ layout: () => Promise.reject(new Error("must remain passive: no window")), openSpace: passive, openTab: passive, splitPane: passive, selectTab: passive, renameSpace: passive, renameTab: passive, parkTerminal: passive });
-    service = new TerminalService({ resolveProvider: () => provider, viewsStore: { get: () => remote, list: () => [remote] }, listRigNames: () => [], listRigSeats: () => null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "remote", transport: "ssh", target: "other.example", user: "viewer" }), hasSession: () => { throw new Error("remote is not a local session"); } });
+    const provider = new HerdrAppProvider({ layout: () => Promise.reject(new Error("must remain passive: no window")), openSpace: passive, openTab: passive, splitPane: passive, selectTab: passive, renameSpace: passive, renameTab: passive, parkTerminal: passive }, hcViewPaneCommands);
+    service = new TerminalService({ paneCommands: hcViewPaneCommands, resolveProvider: () => provider, viewsStore: { get: () => remote, list: () => [remote] }, listRigNames: () => [], listRigSeats: () => null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "remote", transport: "ssh", target: "other.example", user: "viewer" }), hasSession: () => { throw new Error("remote is not a local session"); } });
     client = new DaemonClient({ baseUrl: "http://selected.example:7654", fetchImpl: (async (url, init) => {
       const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url);
       const app: Hono<{ Variables: { terminalService: TerminalService } }> = new Hono(); app.use("*", async (c, next) => { c.set("terminalService", service); await next(); }); app.route("/api/terminal", terminalRoutes());

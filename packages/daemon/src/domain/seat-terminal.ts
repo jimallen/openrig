@@ -195,8 +195,9 @@ export interface SessionLifecycle {
   /** Make sure the terminal server is running. */
   startServer(): Promise<TerminalResult>;
   listSessions(): Promise<TerminalSession[]>;
-  /** Keep a pane after its process ends, so what it printed can still be read. */
-  setRemainOnExit(paneTarget: string, on: boolean): Promise<TerminalResult>;
+  /** Hold a pane: keep it after its process ends, so what it printed can still be read and a respawn can reuse it. How the
+   *  terminal holds a pane is its own (workspaces-19wdz, F506); `restorePaneHold` puts the prior setting back. */
+  holdPane(paneTarget: string): Promise<TerminalResult>;
   /** Signal the process running in a pane. */
   signalPaneProcess(paneId: string, signal: "TERM" | "KILL"): Promise<TerminalResult>;
   /** Signal a process by pid. */

@@ -1,4 +1,5 @@
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // hc cutover, package W13: every consumer of a seat's binding must treat a row bound to an hc terminal as it treats a
@@ -179,7 +180,7 @@ function hcName(seat: string): string {
   return `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 }
 
-const NO_HOSTS: ComposeContext = { resolveHost: () => null };
+const NO_HOSTS: ComposeContext = { resolveHost: () => null, paneCommands: hcViewPaneCommands };
 
 describe("viewers: an hc seat is tiled and attached by its hc terminal name", () => {
   it("the restated name recipe matches a known vector (so the composer rows below pin a real digest)", () => {
@@ -213,7 +214,7 @@ describe("viewers: an hc seat is tiled and attached by its hc terminal name", ()
   });
 
   it("composeView attaches a seat on an ssh host through that host's hc machine, by hcTerminalName(seat)", () => {
-    const v = composeView("v", [member({ host: "vm1" })], { resolveHost: () => ({ id: "vm1", transport: "ssh", target: "x" }) });
+    const v = composeView("v", [member({ host: "vm1" })], { paneCommands: hcViewPaneCommands, resolveHost: () => ({ id: "vm1", transport: "ssh", target: "x" }) });
     expect(v.opened[0]!.paneCommand).toBe(`hc attach -- 'vm1/${hcName(SEAT)}'`);
   });
 

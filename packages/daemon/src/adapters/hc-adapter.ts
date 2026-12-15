@@ -178,6 +178,7 @@ export class HcAdapter extends TmuxAdapter {
   override respawnPane(...a: Parameters<HcLifecycle["respawnPane"]>): ReturnType<HcLifecycle["respawnPane"]> { return this.parts().lifecycle.respawnPane(...a); }
   override signalPid(...a: Parameters<HcLifecycle["signalPid"]>): ReturnType<HcLifecycle["signalPid"]> { return this.parts().lifecycle.signalPid(...a); }
   override signalPaneProcess(...a: Parameters<HcLifecycle["signalPaneProcess"]>): ReturnType<HcLifecycle["signalPaneProcess"]> { return this.parts().lifecycle.signalPaneProcess(...a); }
+  override holdPane(...a: Parameters<HcLifecycle["holdPane"]>): ReturnType<HcLifecycle["holdPane"]> { return this.parts().lifecycle.holdPane(...a); }
   override setRemainOnExit(...a: Parameters<HcLifecycle["setRemainOnExit"]>): ReturnType<HcLifecycle["setRemainOnExit"]> { return this.parts().lifecycle.setRemainOnExit(...a); }
   override isPaneDead(...a: Parameters<HcLifecycle["isPaneDead"]>): ReturnType<HcLifecycle["isPaneDead"]> { return this.parts().lifecycle.isPaneDead(...a); }
   override getPaneLocalOption(...a: Parameters<HcLifecycle["paneLocalOption"]>): ReturnType<HcLifecycle["paneLocalOption"]> { return this.parts().lifecycle.paneLocalOption(...a); }

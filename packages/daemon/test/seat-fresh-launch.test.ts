@@ -687,7 +687,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
     const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "transport discriminator" });
 
-    expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+    expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
     expect(alive.has(seat.sessionName)).toBe(false);
     expect(tmuxMocks.createSession).not.toHaveBeenCalled();
     expect(tmuxMocks.startServer).not.toHaveBeenCalled();
@@ -715,7 +715,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     });
 
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "replace occupant" });
-    expect(result).toMatchObject({ ok: false, code: mode === "collision" ? "unmanaged_session_collision" : "tmux_probe_failed" });
+    expect(result).toMatchObject({ ok: false, code: mode === "collision" ? "unmanaged_session_collision" : "terminal_probe_failed" });
     expect(killed).toEqual([seat.sessionName]);
     expect(alive.has(siblingSession.sessionName)).toBe(true);
     expect(tmuxMocks.createSession).not.toHaveBeenCalled();
@@ -852,7 +852,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
       const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "transport stays down" });
 
-      expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+      expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
       expect(killed).toEqual([seat.sessionName]);
       expect(tmuxMocks.createSession).not.toHaveBeenCalled();
     });
@@ -876,7 +876,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
       const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "server already down" });
 
-      expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+      expect(result).toMatchObject({ ok: false, code: "terminal_probe_failed" });
       expect(tmuxMocks.startServer).not.toHaveBeenCalled();
       expect(tmuxMocks.createSession).not.toHaveBeenCalled();
     });

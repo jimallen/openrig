@@ -58,7 +58,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
     const tmuxAdapter = Object.assign(mockTmuxAdapter(), {
       hasSession: vi.fn(() => Promise.resolve(true)), probeSession: probeSessionFromHasSession,
       listPanes: vi.fn(() => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }])),
-      respawnPane: vi.fn(() => Promise.resolve({ ok: true as const })), setRemainOnExit: vi.fn(() => Promise.resolve({ ok: true as const })),
+      respawnPane: vi.fn(() => Promise.resolve({ ok: true as const })), holdPane: vi.fn(() => Promise.resolve({ ok: true as const })),
       signalPaneProcess: vi.fn(() => Promise.resolve({ ok: true as const })), isPaneDead: vi.fn(() => Promise.resolve(true)),
       capturePaneScreen: vi.fn(() => Promise.resolve("predecessor screen tail")),
       getDefaultShell: vi.fn(() => Promise.resolve("/bin/zsh")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
@@ -199,7 +199,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
     const tmuxAdapter = Object.assign(mockTmuxAdapter(), {
       hasSession: vi.fn(() => Promise.resolve(true)), probeSession: probeSessionFromHasSession,
       listPanes: vi.fn(() => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }])),
-      respawnPane: vi.fn(() => Promise.resolve({ ok: true as const })), setRemainOnExit: vi.fn(() => Promise.resolve({ ok: true as const })),
+      respawnPane: vi.fn(() => Promise.resolve({ ok: true as const })), holdPane: vi.fn(() => Promise.resolve({ ok: true as const })),
       signalPaneProcess: vi.fn(() => Promise.resolve({ ok: true as const })), isPaneDead: vi.fn(() => Promise.resolve(true)),
       capturePaneScreen: vi.fn(() => Promise.resolve("predecessor screen tail")),
       getDefaultShell: vi.fn(() => Promise.resolve("/bin/zsh")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")),

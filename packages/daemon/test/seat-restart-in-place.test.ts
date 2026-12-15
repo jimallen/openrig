@@ -289,10 +289,10 @@ function world(options: WorldOptions = {}) {
       if (lingering > 0) { lingering -= 1; return false; }
       return true;
     }),
-    setRemainOnExit: (_pane: string, on: boolean): Promise<TmuxResult> => Promise.resolve().then(() => {
-      calls.push(`remain-on-exit ${on ? "on" : "off"}`);
+    holdPane: (_pane: string): Promise<TmuxResult> => Promise.resolve().then(() => {
+      calls.push("pane hold on");
       if (options.holdFails === "write") return { ok: false, code: "unknown", message: "injected write failure" };
-      if (options.holdFails !== "readback") remainOnExit = on ? "on" : "off";
+      if (options.holdFails !== "readback") remainOnExit = "on";
       return { ok: true };
     }),
     readPaneHold: (): Promise<PaneHoldReading | undefined> => Promise.resolve(options.remainOnExit === "unreadable" ? undefined
@@ -675,7 +675,7 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
 
   it("refuses a direct-native pane whose remain-on-exit cannot be read (it could not be put back)", async () => {
     const w = world({ shape: "direct_native", remainOnExit: "unreadable" });
-    expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: false, code: "tmux_probe_failed" });
+    expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: false, code: "terminal_probe_failed" });
   });
 
   it("names the shared seat refusals: reason, runtime, adopted session", async () => {
@@ -762,7 +762,7 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified", paneShape: "direct_native" });
     expect(result).not.toHaveProperty("paneHeld");
-    expect(w.calls).toEqual(["remain-on-exit on", "remain-on-exit on", "signalPaneProcess TERM", `respawn exec env CODEX_HOME='${HOME}' codex -m 'gpt-5.5' -s workspace-write resume '${TOKEN}'`,
+    expect(w.calls).toEqual(["pane hold on", "pane hold on", "signalPaneProcess TERM", `respawn exec env CODEX_HOME='${HOME}' codex -m 'gpt-5.5' -s workspace-write resume '${TOKEN}'`,
       "verifyResumeInPane", "restore remain-on-exit null"]);
   });
 
@@ -1215,7 +1215,7 @@ describe("#1196 round 1: every exit after started records a result; stale starts
     ["direct_native", "respawnPane", "respawn", true],
     ["direct_native", "verifyResumeInPane", "resume", true],
     ["direct_native", "readProcessAfter", "identity check", true],
-    ["direct_native", "restorePaneHold", "restoring remain-on-exit", true],
+    ["direct_native", "restorePaneHold", "restoring pane hold", true],
   ] as const)("%s: a throw at %s finishes as native_unknown (stage %s), and the seat can be previewed again", async (shape, throwAt, stage, held) => {
     const w = world({ shape, throwAt, remainOnExit: null });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });

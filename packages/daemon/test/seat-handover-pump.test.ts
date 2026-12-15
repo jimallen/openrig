@@ -104,7 +104,7 @@ describe("handover packets through the pump", () => {
     const adapter = Object.assign(new TmuxAdapter(() => Promise.resolve("")), {
       probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(true), createSession: () => Promise.resolve({ ok: true }),
       listPanes: () => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]),
-      killSession: () => Promise.resolve({ ok: true }), respawnPane: () => Promise.resolve({ ok: true }), setRemainOnExit: () => Promise.resolve({ ok: true }), signalPaneProcess: () => Promise.resolve({ ok: true }),
+      killSession: () => Promise.resolve({ ok: true }), respawnPane: () => Promise.resolve({ ok: true }), holdPane: () => Promise.resolve({ ok: true }), signalPaneProcess: () => Promise.resolve({ ok: true }),
       isPaneDead: () => Promise.resolve(true), sendText, sendKeys: vi.fn(() => Promise.resolve({ ok: true })), capturePaneScreen: () => Promise.resolve("predecessor screen tail"),
       getDefaultShell: () => Promise.resolve("/bin/zsh"), getPaneCommand: () => Promise.resolve("zsh"),
       deliveryGuard: composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target)),

@@ -7,6 +7,7 @@
 //  - honest-partial: a dead local seat (has-session false) lands in absent[];
 //  - the composed view handed to the provider carries the composer's partition.
 
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { buildGridRoot } from "../src/domain/terminal/terminal-grid.js";
@@ -76,6 +77,7 @@ function makeDeps(overrides: Partial<TerminalServiceDeps> = {}): {
   const providerMap: Record<string, TerminalProvider> = { herdr };
   const deps: TerminalServiceDeps = {
     resolveProvider: (name) => providerMap[name] ?? null,
+    paneCommands: hcViewPaneCommands,
     viewsStore: {
       get: (id) => (id === savedView.id ? savedView : null),
       list: () => [savedView],
@@ -404,7 +406,7 @@ describe("default saved kernel conversations", () => {
     const result = await service.openView({ view: "saved:kernel", expectedPlan: preview.planId });
     expect(result.ok).toBe(true);
     expect(herdr.lastView).toEqual({ ...preview.composed, planId: preview.planId });
-    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it.each([
@@ -428,7 +430,7 @@ describe("default saved kernel conversations", () => {
       ? ["dashboard · operator", "advisor"] : ["operator", "dashboard", "advisor"]);
     expect(preview.grids.every(grid => grid.blanks === 0)).toBe(true);
     expect((await service.openView({ view: "saved:kernel", viewportColumns, expectedPlan: preview.planId })).ok).toBe(true);
-    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it.each(["operator.agent", "operator.human"])("keeps the advisor separate at 160 columns when %s is absent", async missing => {
@@ -468,7 +470,7 @@ describe("default saved kernel conversations", () => {
     expect(preview.composed.columns).toBeUndefined();
     expect(preview.grids[0]).toMatchObject({ columns: 2, rows: 2, blanks: 1 });
     expect((await service.openView({ view, viewportColumns: 174, expectedPlan: preview.planId })).ok).toBe(true);
-    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it("kernel geometry caps partial views to available panes while retaining named absences", async () => {
@@ -486,7 +488,7 @@ describe("default saved kernel conversations", () => {
     const result = await service.openView({ view: "saved:kernel", expectedPlan: preview.planId });
     expect(result.opened).toEqual(["tui-bound", "advisor-bound"]);
     expect(result.absent.map(member => member.seat)).toEqual(["operator.agent"]);
-    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it("kernel geometry keeps auto-grid on each page without treating map indexes as columns", async () => {
@@ -505,7 +507,7 @@ describe("default saved kernel conversations", () => {
       provider: "herdr", composed: preview.composed, grids: preview.grids,
     })).digest("hex"));
     expect((await service.openView({ view: "saved:custom", expectedPlan: preview.planId })).ok).toBe(true);
-    expect(provider.lastView!.pages.map(page => buildGridRoot(page, provider.lastView!.columns).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(provider.lastView!.pages.map(page => buildGridRoot(page, provider.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it.each([["claude-code", "codex"], ["claude-code", "claude-code"], ["codex", "codex"]])("resolves the %s/%s layout from installed bindings without saving it", async (advisorRuntime, operatorRuntime) => {

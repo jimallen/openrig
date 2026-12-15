@@ -475,6 +475,13 @@ describe("HcLifecycle.setRemainOnExit", () => {
   });
 });
 
+describe("HcLifecycle.holdPane (workspaces-19wdz: the port's hold)", () => {
+  it("holds a seat that has a terminal, with no warning, and refuses a seat with none", async () => {
+    await expect(new HcLifecycle(new FakeClient(() => term())).holdPane("qa@rig")).resolves.toEqual({ ok: true });
+    await expect(new HcLifecycle(new FakeClient(() => notFound())).holdPane("qa@rig")).resolves.toMatchObject({ ok: false, code: "session_not_found" });
+  });
+});
+
 describe("HcLifecycle.isPaneDead", () => {
   it.each([
     ["finished", () => term({ state: "finished" }), true],

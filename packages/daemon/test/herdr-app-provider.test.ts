@@ -2,6 +2,7 @@
 // control socket, so against the Herdr app every open answered `herdr_unavailable` (live-pi-hc-20261101.md 4b). These rows pin
 // the app provider with an injected `AppPort` and, for the real `herdr-app` boundary, `createHerdrAppCli` over an injected exec.
 // The real-process and private-core proof is herdr-app-provider.real.test.ts. No app is started anywhere.
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { describe, expect, it } from "vitest";
 import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
 import type { AppOpenedTab } from "../src/domain/terminal/herdr-app-port.js";
@@ -84,7 +85,7 @@ function fakeApp(opts: { down?: boolean; failDo?: (command: string, args: Record
 describe("HerdrAppProvider.openView", () => {
   it("refuses by name, and touches nothing, when no app window answers", async () => {
     const f = fakeApp({ down: true });
-    const result = await new HerdrAppProvider(f.app).openView(view([[pane("a@r")]]));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r")]]));
     expect(result).toMatchObject({ provider: "herdr", ok: false, opened: [], pages: 0, code: "herdr_unavailable" });
     expect(result.error).toMatch(/Herdr app is not running.*nothing was opened/);
     expect(f.calls.map((c) => c.command)).toEqual(["ls"]);
@@ -92,7 +93,7 @@ describe("HerdrAppProvider.openView", () => {
 
   it("one seat: one new space and tab running the composed command as sh -c, named for the view, never rig:", async () => {
     const f = fakeApp();
-    const result = await new HerdrAppProvider(f.app).openView(view([[pane("a@r", "'/x/hc' attach -- 'term a'")]]));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r", "'/x/hc' attach -- 'term a'")]]));
     expect(result).toMatchObject({ ok: true, opened: ["a@r"], pages: 1, absent: [], degraded: [] });
     const made = f.calls.filter((c) => c.command !== "ls");
     expect(made).toEqual([{ command: "openSpace", args: { name: "view:demo", firstTabName: "view", argv: ["sh", "-c", "'/x/hc' attach -- 'term a'"] } }]);
@@ -101,7 +102,7 @@ describe("HerdrAppProvider.openView", () => {
 
   it("the kernel view keeps its own space label and names each tab for what it shows", async () => {
     const f = fakeApp();
-    await new HerdrAppProvider(f.app).openView(view([[pane("a@r"), pane("b@r")], [pane("c@r")]], { spaceLabel: "openrig kernel" }));
+    await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r"), pane("b@r")], [pane("c@r")]], { spaceLabel: "openrig kernel" }));
     const made = f.calls.filter((c) => c.command === "openSpace" || c.command === "openTab");
     expect(made[0]!.args).toMatchObject({ name: "openrig kernel", firstTabName: "a@r · b@r" });
     expect(made[1]!.args).toMatchObject({ name: "c@r" });
@@ -109,7 +110,7 @@ describe("HerdrAppProvider.openView", () => {
 
   it("three seats: splits in rig-here's order, each pane running its own command, all reported opened", async () => {
     const f = fakeApp();
-    const result = await new HerdrAppProvider(f.app).openView(view([[pane("a@r"), pane("b@r"), pane("c@r")]]));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r"), pane("b@r"), pane("c@r")]]));
     expect(result.opened.sort()).toEqual(["a@r", "b@r", "c@r"]);
     const splits = f.calls.filter((c) => c.command === "splitPane");
     expect(splits.map((c) => [c.args["direction"], (c.args["argv"] as string[])[2]])).toEqual([
@@ -123,13 +124,13 @@ describe("HerdrAppProvider.openView", () => {
   it("lists the opened seats in the composed view's order, though splits make the panes out of it", async () => {
     const f = fakeApp();
     const seats = ["a@r", "b@r", "c@r", "d@r", "e@r"];
-    const result = await new HerdrAppProvider(f.app).openView(view([seats.map((s) => pane(s))]));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([seats.map((s) => pane(s))]));
     expect(result.opened).toEqual(seats);
   });
 
   it("two pages: the first page makes the space, the second a tab in it, and the first tab is selected again", async () => {
     const f = fakeApp();
-    const result = await new HerdrAppProvider(f.app).openView(view([[pane("a@r")], [pane("b@r")]]));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r")], [pane("b@r")]]));
     expect(result).toMatchObject({ ok: true, pages: 2 });
     const made = f.calls.filter((c) => c.command !== "ls" && c.command !== "splitPane");
     expect(made.map((c) => c.command)).toEqual(["openSpace", "openTab", "selectTab"]);
@@ -141,7 +142,7 @@ describe("HerdrAppProvider.openView", () => {
   it("a split the app refuses degrades that seat alone; a seat whose own split does not depend on it stays opened", async () => {
     // three panes: b splits a's pane, c splits b's. Refusing c leaves a and b.
     const f = fakeApp({ failDo: (command, args) => command === "splitPane" && (args["argv"] as string[])[2]!.includes("term-c@r") });
-    const result = await new HerdrAppProvider(f.app).openView(view([[pane("a@r"), pane("b@r"), pane("c@r")]]));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r"), pane("b@r"), pane("c@r")]]));
     expect(result.opened.sort()).toEqual(["a@r", "b@r"]);
     expect(result.degraded).toEqual([{ seat: "c@r", host: "herdr", reason: expect.stringContaining("herdr-app could not open the pane") as string }]);
     expect(result.ok).toBe(true);
@@ -149,7 +150,7 @@ describe("HerdrAppProvider.openView", () => {
 
   it("a pane that was never made cannot be split: its dependants are degraded by name, not sent to the app", async () => {
     const f = fakeApp({ failDo: (command, args) => command === "splitPane" && (args["argv"] as string[])[2]!.includes("term-b@r") });
-    const result = await new HerdrAppProvider(f.app).openView(view([[pane("a@r"), pane("b@r"), pane("c@r")]]));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r"), pane("b@r"), pane("c@r")]]));
     expect(result.opened).toEqual(["a@r"]);
     expect(result.degraded.map((d) => d.seat).sort()).toEqual(["b@r", "c@r"]);
     expect(result.degraded.find((d) => d.seat === "c@r")!.reason).toMatch(/pane to split was not made/);
@@ -158,7 +159,7 @@ describe("HerdrAppProvider.openView", () => {
 
   it("a refused openSpace degrades every seat of the page and opens nothing", async () => {
     const f = fakeApp({ failDo: () => true });
-    const result = await new HerdrAppProvider(f.app).openView(view([[pane("a@r"), pane("b@r")]]));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r"), pane("b@r")]]));
     expect(result).toMatchObject({ ok: false, opened: [], pages: 0 });
     expect(result.degraded.map((d) => d.seat).sort()).toEqual(["a@r", "b@r"]);
     expect(f.calls.map((c) => c.command)).toEqual(["ls", "openSpace"]);
@@ -167,15 +168,15 @@ describe("HerdrAppProvider.openView", () => {
   it("carries the composer's absent and degraded seats through, and an all-absent view makes no space", async () => {
     const f = fakeApp();
     const absent = [{ seat: "z@r", host: null, reason: "hc terminal z@r is not alive" }];
-    const result = await new HerdrAppProvider(f.app).openView(view([], { absent }));
+    const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([], { absent }));
     expect(result).toMatchObject({ ok: true, opened: [], absent, pages: 0 });
     expect(f.calls.map((c) => c.command)).toEqual(["ls"]);
   });
 
   it("status and liveness follow the window: alive when ls answers, not alive with the reason when it does not", async () => {
-    expect(await new HerdrAppProvider(fakeApp().app).liveness()).toEqual({ alive: true });
-    expect(await new HerdrAppProvider(fakeApp().app).status()).toEqual({ provider: "herdr", available: true, capabilities: { app: true, openSpace: true, splitPane: true } });
-    const down = new HerdrAppProvider(fakeApp({ down: true }).app);
+    expect(await new HerdrAppProvider(fakeApp().app, hcViewPaneCommands).liveness()).toEqual({ alive: true });
+    expect(await new HerdrAppProvider(fakeApp().app, hcViewPaneCommands).status()).toEqual({ provider: "herdr", available: true, capabilities: { app: true, openSpace: true, splitPane: true } });
+    const down = new HerdrAppProvider(fakeApp({ down: true }).app, hcViewPaneCommands);
     expect(await down.liveness()).toEqual({ alive: false, detail: expect.stringContaining("not running") as string });
     expect(await down.status()).toEqual({ provider: "herdr", available: false, capabilities: { app: false, openSpace: false, splitPane: false } });
   });
@@ -368,7 +369,7 @@ describe("each cause of an unavailable app names its own fix (QA G14: the wordin
     ["no window", { code: 1, stdout: "", stderr: "" } as const, "Open the Herdr app"],
     ["not installed", { code: null, stdout: "", stderr: "", missing: true } as const, "Install the Herdr app"],
   ])("openView refusing for %s puts that fix in the result's error, with nothing opened", async (_name, answer, fix) => {
-    const result = await new HerdrAppProvider(createHerdrAppCli("h", exec(answer))).openView(view([[pane("a@r")]]));
+    const result = await new HerdrAppProvider(createHerdrAppCli("h", exec(answer)), hcViewPaneCommands).openView(view([[pane("a@r")]]));
     expect(result).toMatchObject({ ok: false, opened: [], code: "herdr_unavailable" });
     expect(result.error).toContain("nothing was opened");
     expect(result.error).toContain(fix);
@@ -376,7 +377,7 @@ describe("each cause of an unavailable app names its own fix (QA G14: the wordin
   });
   it("an unavailable error that carries no fix falls back to the generic one", async () => {
     const app: AppPort = { ...fakeApp().app, layout: () => Promise.reject(new HerdrAppUnavailableError("custom")) };
-    const result = await new HerdrAppProvider(app).openView(view([[pane("a@r")]]));
+    const result = await new HerdrAppProvider(app, hcViewPaneCommands).openView(view([[pane("a@r")]]));
     expect(result.error).toContain("Start the Herdr app, then run this again.");
   });
 });
