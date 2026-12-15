@@ -46,6 +46,30 @@ export interface PendingRenewalStore {
   finish(id: string, state: "completed" | "failed", detail?: string | null): void;
 }
 
+/**
+ * workspaces-1kzs3 (F522): canonical seat-ref resolution for reading pending renewals.
+ * Resolves the seat reference through SeatStatusService BEFORE reading raw renewal rows, so
+ * ambiguous references and rig-id precedence are never bypassed by raw string lookup; only
+ * `seat_not_found` falls back to historical/orphaned rows keyed by `seatRef`.
+ */
+export function resolveSeatRenewals<TErr extends { readonly ok: false; readonly code: string }>(
+  seatRef: string,
+  ports: {
+    getStatus(ref: string): { readonly ok: true; readonly status: { readonly current_occupant: string | null } } | TErr;
+    list(seat: string): PendingRenewal[];
+  },
+): { readonly ok: true; readonly rows: PendingRenewal[] } | { readonly ok: false; readonly refusal: TErr } {
+  const status = ports.getStatus(seatRef);
+  if (!status.ok) {
+    if (status.code === "seat_ambiguous" || status.code === "seat_ref_required") {
+      return { ok: false, refusal: status };
+    }
+    return { ok: true, rows: ports.list(seatRef) };
+  }
+  const rows = status.status.current_occupant ? ports.list(status.status.current_occupant) : [];
+  return { ok: true, rows };
+}
+
 /** Request admission is owned here; the persistence port stores only a validated request. */
 export async function requestPendingRenewal(input: {
   seatRef: string; reason: string | null; source: string | null; operator: string | null; requestedBy: string | null;

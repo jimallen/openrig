@@ -6,6 +6,8 @@ import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { resolveRigReference } from "../src/domain/rig-ref.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -43,18 +45,22 @@ describe("workspaces-pocg.9.3: SeatLookup over SQLite", () => {
     expect(lookup.latestSessionOfSeat(mintNodeId("no-such-node"))).toBeUndefined();
   });
 
-  it("rigNamed is an exact-name lookup (no case folding) and rigNames lists every name ascending", () => {
+  it("rigRefs resolves exact id first and unarchived names only; rigNames lists distinct unarchived names ascending", () => {
     const { rigs, lookup } = world();
     rigs.createRig("zeta");
     const alpha = rigs.createRig("alpha");
+    const archived = rigs.createRig("archived-only");
+    rigs.archiveRig(archived.id);
     rigs.createRig("Mid");
-    expect(lookup.rigNamed("alpha")).toEqual({ id: alpha.id, name: "alpha" });
-    expect(lookup.rigNamed("ALPHA")).toBeUndefined();
-    expect(lookup.rigNamed("nope")).toBeUndefined();
+    expect(resolveRigReference(lookup.rigRefs, "alpha")).toMatchObject({ kind: "found", rig: { id: alpha.id, name: "alpha" } });
+    expect(resolveRigReference(lookup.rigRefs, alpha.id)).toMatchObject({ kind: "found", rig: { id: alpha.id, name: "alpha" } });
+    expect(resolveRigReference(lookup.rigRefs, "ALPHA")).toEqual({ kind: "not_found" });
+    expect(resolveRigReference(lookup.rigRefs, "archived-only")).toEqual({ kind: "not_found" });
+    expect(resolveRigReference(lookup.rigRefs, "nope")).toEqual({ kind: "not_found" });
     expect(lookup.rigNames()).toEqual(["Mid", "alpha", "zeta"]);
   });
 
-  it("runningSeatsOfRig lists the named rig's seats whose NEWEST session is running: a seat whose newest session ended and another rig's seat are out", () => {
+  it("runningSeatsOfRigId lists only that exact rig id's seats whose NEWEST session is running", () => {
     const { rigs, sessions, lookup } = world();
     const rig = rigs.createRig("lookup-seats");
     const other = rigs.createRig("lookup-other");
@@ -69,9 +75,9 @@ describe("workspaces-pocg.9.3: SeatLookup over SQLite", () => {
     forceSessionStatus(sessions, endedNew.id, "exited");
     const foreignSession = sessions.registerSession(foreign.id, mintSessionName("dev-foreign@lookup-other"));
     forceSessionStatus(sessions, foreignSession.id, "running");
-    expect(lookup.runningSeatsOfRig("lookup-seats")).toEqual([{ nodeId: live.id, sessionName: "dev-live@lookup-seats" }]);
-    expect(lookup.runningSeatsOfRig("lookup-other")).toEqual([{ nodeId: foreign.id, sessionName: "dev-foreign@lookup-other" }]);
-    expect(lookup.runningSeatsOfRig("no-such-rig")).toEqual([]);
+    expect(lookup.runningSeatsOfRigId(rig.id)).toEqual([{ nodeId: live.id, logicalId: mintLogicalId("dev.live"), sessionName: "dev-live@lookup-seats" }]);
+    expect(lookup.runningSeatsOfRigId(other.id)).toEqual([{ nodeId: foreign.id, logicalId: mintLogicalId("dev.foreign"), sessionName: "dev-foreign@lookup-other" }]);
+    expect(lookup.runningSeatsOfRigId(mintRigId("no-such-rig"))).toEqual([]);
   });
 });
 

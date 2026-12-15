@@ -2,7 +2,8 @@ import { NodePersonaDeliveryEvidence } from "../adapters/node-persona-delivery-e
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import { readGuardedStartupFile } from "../adapters/node-guarded-file-reader.js";
 import { randomUUID } from "node:crypto";
-import { requestPendingRenewal } from "../domain/seat-pending-renewal.js";
+import { requestPendingRenewal, resolveSeatRenewals } from "../domain/seat-pending-renewal.js";
+import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeCodexSeatHomeFs } from "../adapters/node-codex-seat-home-fs.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
@@ -116,7 +117,10 @@ seatRoutes.get("/held-messages/:seatRef", c => {
     }
     const page = outbox.heldForNode(target.nodeId, Number(c.req.query("limit") ?? 100), Number(c.req.query("offset") ?? 0));
     return c.json({ ...page, items: messageBodiesForReader(page.items, reader, target.session) });
-  } catch (error) { return c.json({ error: (error as Error).message }, 400); }
+  } catch (error) {
+    const status = error instanceof DeliveryGuardError && error.code === "seat_identity_ambiguous" ? 409 : 400;
+    return c.json({ error: (error as Error).message }, status);
+  }
 });
 
 // workspaces-o9o.9: the rows `rig send` calls "queued" — open, owed a delivery by the pump — which held-messages (the guard's retained rows)
@@ -354,13 +358,15 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
 seatRoutes.get("/renewals/:seatRef", (c) => {
   const store = c.get("pendingRenewals");
   if (!store) return c.json({ error: "Deferred handover is unavailable." }, 503);
-  const ref = c.req.param("seatRef");
-  let rows = store.list(ref);
-  if (rows.length === 0) {
-    const status = seatStatusService(c).getStatus(ref);
-    if (status.ok && status.status.current_occupant) rows = store.list(status.status.current_occupant);
+  const resolved = resolveSeatRenewals(c.req.param("seatRef"), {
+    getStatus: (ref) => seatStatusService(c).getStatus(ref),
+    list: (seat) => store.list(seat),
+  });
+  if (!resolved.ok) {
+    const status = resolved.refusal.code === "seat_ambiguous" ? 409 : 400;
+    return c.json(resolved.refusal, status);
   }
-  return c.json({ renewals: rows.map((row) => ({ ...row, status: row.state === "claimed" ? "unknown" : row.state })) });
+  return c.json({ renewals: resolved.rows.map((row) => ({ ...row, status: row.state === "claimed" ? "unknown" : row.state })) });
 });
 
 seatRoutes.post("/renewals/:id/cancel", (c) => {
@@ -385,7 +391,8 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     }, { preflight: (input) => service.handover(input), create: store ? (row) => store.create(row) : null, now: () => new Date(), newId: randomUUID });
     if (result.ok) return c.json(result, 202);
     if (result.code === "renewal_unavailable") return c.json(result, 503);
-    if (result.code === "rig_archived" || result.code === "seat_not_running") return c.json(result, 409);
+    if (result.code === "seat_ambiguous" || result.code === "rig_archived" || result.code === "seat_not_running") return c.json(result, 409);
+    if (result.code === "seat_not_found") return c.json(result, 404);
     return c.json(result, 400);
   }
   const result = await service.handover({

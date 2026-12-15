@@ -16,8 +16,10 @@
 // S19 A7 RED: unwired.
 
 import type { ArbitratedSeatState, NeedsInput } from "./activity-taxonomy.js";
+import type { LogicalId } from "./logical-id.js";
 import type { QitemId } from "./qitem-id.js";
 import type { NodeId } from "./node-id.js";
+import { resolveNodeReference } from "./node-reference.js";
 import type { SessionName } from "./session-name.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
 import { operatorFacingActivity } from "./background-job-lift.js";
@@ -241,4 +243,22 @@ export function diagnoseRigParked(
     };
   }
   return { parked: false, reason: "no seat is parked", seats: diagnoses };
+}
+
+/**
+ * workspaces-1kzs3 (F511): resolve a seat coordinate within one rig's running seats using canonical
+ * node-id-first precedence (domain/node-reference.ts): exact nodeId first, then canonical sessionName,
+ * then logicalId when present.
+ */
+export function resolveParkedSeat<
+  T extends { readonly nodeId: NodeId; readonly sessionName: SessionName; readonly logicalId?: LogicalId | undefined },
+>(seats: readonly T[], ref: string): T | undefined {
+  const byNodeId = seats.find((seat) => seat.nodeId === ref);
+  if (byNodeId) return byNodeId;
+  const bySession = seats.find((seat) => seat.sessionName === ref);
+  if (bySession) return bySession;
+  const withLogical = seats.flatMap((seat) =>
+    seat.logicalId !== undefined ? [{ id: seat.nodeId, logicalId: seat.logicalId, seat }] : [],
+  );
+  return resolveNodeReference(withLogical, ref)?.seat;
 }

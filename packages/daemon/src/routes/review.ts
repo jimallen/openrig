@@ -58,7 +58,13 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
         400,
       );
     }
-    const band = gatherer.composeAgents(scope);
+    const mission = c.req.query("mission");
+    if (scope.startsWith("slice:")) {
+      const name = scope.slice("slice:".length);
+      const missions = gatherer.ambiguousMissions(name, mission);
+      if (missions) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
+    }
+    const band = gatherer.composeAgents(scope, mission);
     if (!band) return c.json({ error: "scope_not_found", scope }, 404);
     return c.json(band);
   });

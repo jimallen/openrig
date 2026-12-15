@@ -98,9 +98,12 @@ describe("workspaces-cit5: the parked diagnosis reads the same activity the inve
       setContextValue(c, "queueRepo", { list: () => [{ qitemId: "qitem-cit5", state: "in-progress", summary: "owed" }], getParkWakeStatus: () => null });
       setContextValue(c, "seatLookup", {
         latestSessionOfSeat: () => undefined,
-        rigNamed: () => ({ id: "rig-1", name: RIG }),
+        rigRefs: {
+          findRigById: () => null,
+          findUnarchivedRigsByName: () => [{ id: "rig-1", name: RIG }],
+        },
         rigNames: () => [RIG],
-        runningSeatsOfRig: () => [{ nodeId: SEAT, sessionName: SESSION }],
+        runningSeatsOfRigId: () => [{ nodeId: SEAT, sessionName: SESSION }],
       });
       await next();
     });

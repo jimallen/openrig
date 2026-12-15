@@ -31,7 +31,14 @@ function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}
     set("queueRepo", repo);
     if (!opts.withoutRigRepo) {
       set("rigRepo", {
-        findRigsByName: (name: string) => (workspaces[name] ?? []).map((rig) => ({ id: rig.id })),
+        findRigById: (id: string) => {
+          for (const [name, list] of Object.entries(workspaces)) {
+            const match = list.find((rig) => rig.id === id);
+            if (match) return { rig: { id: match.id, name }, archived: false };
+          }
+          return null;
+        },
+        findUnarchivedRigsByName: (name: string) => (workspaces[name] ?? []).map((rig) => ({ id: rig.id, name })),
         getRigWorkspace: (rigId: string) => {
           const rig = Object.values(workspaces).flat().find((entry) => entry.id === rigId);
           return rig?.repos ? { repos: rig.repos.map((name) => ({ name })) } : null;
@@ -130,11 +137,12 @@ describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () =
       .toEqual({ status: 400, body: REFUSAL("rig-a", [], "anything") });
   });
 
-  it("when two rigs share a name the FIRST one's workspace governs", async () => {
+  // workspaces-1kzs3 (F510): canonical rig resolution never silently picks rigs[0] on ambiguous duplicate names;
+  // an ambiguous rig name passes through rather than guessing one rig's workspace.
+  it("when two unarchived rigs share a name, neither is guessed as governing (passes through)", async () => {
     h = harness({ "rig-a": [{ id: "first", repos: ["from-first"] }, { id: "second", repos: ["from-second"] }] });
     expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "from-first", nudge: false })).status).toBe(201);
-    expect(await show(await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "from-second", nudge: false })))
-      .toEqual({ status: 400, body: REFUSAL("rig-a", ["from-first"], "from-second") });
+    expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "from-second", nudge: false })).status).toBe(201);
   });
 
   it("an inherited targetRepo (handoff without an override) is not validated again", async () => {

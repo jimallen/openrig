@@ -12,7 +12,7 @@ import type {
 } from "../domain/queue-repository.js";
 import { QueueRepositoryError, isHumanAttention, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
-import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue/queue-target-repo.js";
+import { decideTargetRepo, sourceWorkspacesFromRigs, type SourceWorkspaces } from "../domain/queue/queue-target-repo.js";
 import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER, transportSenderSession, requireActingIdentity } from "./require-sender-identity.js";
 import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
@@ -171,19 +171,10 @@ export function queueRoutes(): Hono {
     return c.get("eventBus");
   }
 
-  /** PL-007: the source rig's declared workspace repos, for the target_repo rule (domain/queue/queue-target-repo.ts). Absent when this daemon has
-   *  no rig records; null for a rig that is unknown here or has no workspace block (the rule then passes the tag through). */
+  /** PL-007 / workspaces-1kzs3 (F510): the source rig's declared workspace repos via the domain's canonical rig reference rule. */
   function sourceWorkspaces(c: Context): SourceWorkspaces | undefined {
     const rigRepo = c.get("rigRepo");
-    if (!rigRepo) return undefined;
-    return {
-      declaredRepos: (rigName) => {
-        const rigs = rigRepo.findRigsByName(rigName);
-        if (rigs.length === 0) return null;
-        const ws = rigRepo.getRigWorkspace(rigs[0]!.id);
-        return ws ? ws.repos.map((r) => r.name) : null;
-      },
-    };
+    return rigRepo ? sourceWorkspacesFromRigs(rigRepo) : undefined;
   }
 
   /** The refusal for a target_repo that is not acceptable, or null when it is. A target_repo is absent, null, or a non-empty string (request validation:

@@ -262,15 +262,22 @@ export class ReviewGatherer {
   }
 
   /** The scope-parameterized agents projection — ONE contract, all consumers. */
-  composeAgents(scope: AgentsScope): AgentsBand | null {
+  composeAgents(scope: AgentsScope, missionId?: string | null): AgentsBand | null {
     const nowIso = this.now();
     if (scope === "rig") {
       return composeAgentsBand(this.agentsForSlices(null), scope, [], nowIso);
     }
     if (scope.startsWith("slice:")) {
       const name = scope.slice("slice:".length);
-      if (!this.indexer.get(name)) return null;
-      return composeAgentsBand(this.agentsForSlices([name]), scope, [], nowIso);
+      if (this.indexer.ambiguousMissions(name, missionId) !== null) return null;
+      const slice = this.indexer.get(name, missionId);
+      if (!slice) return null;
+      return composeAgentsBand(
+        this.agentsForSlices([name], { sliceMission: slice.missionId }),
+        scope,
+        [],
+        nowIso,
+      );
     }
     const mission = scope.slice("mission:".length);
     const slices = this.indexer.list().filter((s) => s.missionId === mission);
