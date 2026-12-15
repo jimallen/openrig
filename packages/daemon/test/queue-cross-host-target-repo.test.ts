@@ -17,13 +17,10 @@ import { describe, it, expect, afterEach } from "vitest";
 import { Hono } from "hono";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
-import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
-import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -34,32 +31,28 @@ const REGISTRY: HostRegistry = {
 };
 process.env["MH3B"] = "remote-token";
 
-// The fake PL-007 authority: source rig "rig-a" declares exactly one repo.
-const FAKE_RIG_REPO = {
-  findRigById: (id: string) => (id === "rig-a-id" ? { rig: { id: "rig-a-id", name: "rig-a" }, archived: false } : null),
-  findUnarchivedRigsByName: (name: string) => (name === "rig-a" ? [{ id: "rig-a-id", name: "rig-a" }] : []),
-  findRigsByName: (name: string) => (name === "rig-a" ? [{ id: "rig-a-id", name: "rig-a" }] : []),
-  getRigWorkspace: (rigId: string) =>
-    rigId === "rig-a-id" ? { repos: [{ name: "repo-ok" }] } : null,
-};
-
 function makeHarness() {
   const db = createDb();
-  migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
+  migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+  const composedRigRepo = composeRigRepository(db);
+  const rigA = composedRigRepo.repository.createRig("rig-a");
+  composedRigRepo.connection.setRigWorkspace(rigA.id, {
+    workspaceRoot: "/tmp/ws",
+    repos: [{ name: "repo-ok", path: "/tmp/ws/repo-ok", kind: "project" }],
+  });
   let forwardCount = 0;
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (k: string, v: unknown) => void;
-    set("eventBus", bus);
-    set("queueRepo", repo);
-    set("rigRepo", FAKE_RIG_REPO);
-    set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
-    set("remoteFetchProtection", fakeCredentialProtection);
-    set("remoteFetchImpl", (_u: unknown, init?: RequestInit) => {
+    c.set("eventBus", bus);
+    c.set("queueRepo", repo);
+    c.set("rigRepo", composedRigRepo.repository);
+    c.set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    c.set("remoteFetchProtection", fakeCredentialProtection);
+    c.set("remoteFetchImpl", (_u, init) => {
       forwardCount += 1;
-      const b = JSON.parse(String((init as { body?: unknown })?.body)) as Record<string, unknown>;
+      const b = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
       return Promise.resolve(new Response(JSON.stringify({ qitemId: b["qitemId"] ?? "qitem-origin" }), {
         status: 201,
         headers: { "Content-Type": "application/json" },

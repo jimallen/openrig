@@ -6,13 +6,10 @@ import { describe, it, expect, afterEach } from "vitest";
 import { Hono } from "hono";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
-import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
-import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -21,29 +18,29 @@ type Workspaces = Record<string, { id: string; repos: string[] | null }[]>;
 
 function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}) {
   const db = createDb();
-  migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
+  migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+  const composedRigRepo = composeRigRepository(db);
+  if (!opts.withoutRigRepo) {
+    for (const [name, list] of Object.entries(workspaces)) {
+      for (const entry of list) {
+        const rig = composedRigRepo.repository.createRig(name);
+        if (entry.repos !== null) {
+          composedRigRepo.connection.setRigWorkspace(rig.id, {
+            workspaceRoot: "/tmp/ws",
+            repos: entry.repos.map((repoName) => ({ name: repoName, path: `/tmp/ws/${repoName}`, kind: "project" })),
+          });
+        }
+      }
+    }
+  }
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (k: string, v: unknown) => void;
-    set("eventBus", bus);
-    set("queueRepo", repo);
+    c.set("eventBus", bus);
+    c.set("queueRepo", repo);
     if (!opts.withoutRigRepo) {
-      set("rigRepo", {
-        findRigById: (id: string) => {
-          for (const [name, list] of Object.entries(workspaces)) {
-            const match = list.find((rig) => rig.id === id);
-            if (match) return { rig: { id: match.id, name }, archived: false };
-          }
-          return null;
-        },
-        findUnarchivedRigsByName: (name: string) => (workspaces[name] ?? []).map((rig) => ({ id: rig.id, name })),
-        getRigWorkspace: (rigId: string) => {
-          const rig = Object.values(workspaces).flat().find((entry) => entry.id === rigId);
-          return rig?.repos ? { repos: rig.repos.map((name) => ({ name })) } : null;
-        },
-      });
+      c.set("rigRepo", composedRigRepo.repository);
     }
     await next();
   });
