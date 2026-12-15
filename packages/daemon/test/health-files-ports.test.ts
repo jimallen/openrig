@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles } from "../src/adapters/node-health-files.js";
+import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { mergeProtectedPaths, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { userLoginPaths } from "../src/domain/user-login-paths.js";
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
@@ -140,5 +140,61 @@ describe("health file ports", () => {
       proofEntries: () => [],
     };
     expect(readHealthArtifact(files, "/workspace", "bom.md", 100, true)).toMatchObject({ state: "available", content: "\ufeffx" });
+  });
+
+  it("writes policy history before replacing policy.json so a history failure leaves policy.json intact", () => {
+    const home = mkdtempSync(join(tmpdir(), "health-policy-order-"));
+    try {
+      const historyDir = join(home, "health", "policy-history");
+      const policyFile = join(home, "health", "policy.json");
+      mkdirSync(historyDir, { recursive: true });
+      writeFileSync(policyFile, "old-policy");
+      writeFileSync(join(historyDir, "dup.json"), "existing-history");
+      const files = nodeHealthPolicyFiles(home);
+      expect(() => files.publish("dup", "new-history", "new-policy")).toThrow(/EEXIST/);
+      expect(readFileSync(policyFile, "utf8")).toBe("old-policy");
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
+
+  it("writes checkpoint history before replacing the checkpoint so a history failure leaves the checkpoint intact", () => {
+    const home = mkdtempSync(join(tmpdir(), "health-checkpoint-order-"));
+    try {
+      const checkpointsDir = join(home, "health", "checkpoints");
+      const historyDir = join(checkpointsDir, "history");
+      const checkpointFile = join(checkpointsDir, "checkpoint.json");
+      mkdirSync(historyDir, { recursive: true });
+      writeFileSync(checkpointFile, "old-checkpoint");
+      writeFileSync(join(historyDir, "dup.json"), "existing-history");
+      const files = nodeHealthCheckpointFiles(home);
+      expect(() => files.publish("dup", "checkpoint.json", "new-history", "new-checkpoint")).toThrow(/EEXIST/);
+      expect(readFileSync(checkpointFile, "utf8")).toBe("old-checkpoint");
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
+
+  it("replaces policy.json atomically via rename rather than writing through a symlink", () => {
+    const home = mkdtempSync(join(tmpdir(), "health-policy-atomic-"));
+    try {
+      const healthDir = join(home, "health");
+      const policyFile = join(healthDir, "policy.json");
+      const outside = join(home, "outside.json");
+      mkdirSync(healthDir, { recursive: true });
+      writeFileSync(outside, "outside-before");
+      symlinkSync(outside, policyFile);
+      const files = nodeHealthPolicyFiles(home);
+      files.publish("c1", "hist", "new-policy");
+      expect(lstatSync(policyFile).isSymbolicLink()).toBe(false);
+      expect(readFileSync(policyFile, "utf8")).toBe("new-policy");
+      expect(readFileSync(outside, "utf8")).toBe("outside-before");
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
+
+  it("propagates policy.json read errors instead of treating them as absent", () => {
+    const home = mkdtempSync(join(tmpdir(), "health-policy-read-err-"));
+    try {
+      const files = nodeHealthPolicyFiles(home);
+      expect(files.read()).toBeUndefined();
+      mkdirSync(join(home, "health", "policy.json"), { recursive: true });
+      expect(() => files.read()).toThrow(/EISDIR/);
+    } finally { rmSync(home, { recursive: true, force: true }); }
   });
 });
