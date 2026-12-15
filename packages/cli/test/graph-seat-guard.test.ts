@@ -10,6 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
+import { EdgRunner, type GraphId } from "@openrig/daemon/edg";
+import { instantOf } from "@openrig/daemon/stored-time";
+import { EdgFileStore } from "../src/adapters/edg-file-store.js";
+import { EdgWorkingDirectory } from "../src/adapters/edg-working-directory.js";
 import { GRAPH_EXIT_COMPLETE, GRAPH_EXIT_REFUSED, type GraphDeps } from "../src/commands/graph.js";
 import { createProgram } from "../src/index.js";
 
@@ -156,5 +160,62 @@ describe("workspaces-q0ygw.6: rig graph refuses exec nodes the seat guard would 
     expect(alive(victim)).toBe(false);
     expect(existsSync(join(repo, ".git", "HEAD"))).toBe(true);
     expect(readFileSync(join(repo, ".git", "HEAD"), "utf8")).toMatch(/^ref: /);
+  });
+
+  it("refuses rig graph resume when a stored graph's exec step is refused by the installed seat guard (L692 R2)", async () => {
+    const w = workspace();
+    const repo = join(w.dir, "repo");
+    const marker = join(w.dir, "resume-hook-ran");
+    const git = (args: string[]): Promise<number | null> => new Promise((resolve) => {
+      const child = spawn("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", ...args], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: w.dir } });
+      child.once("exit", resolve);
+    });
+    expect(await git(["init", "-q", repo])).toBe(0);
+    writeFileSync(join(repo, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho ran > '${marker}'\n`, { mode: 0o755 });
+
+    const graphId = `q06r-${w.tag}`;
+    const argv = ["/usr/bin/git", "-C", repo, "-c", "user.email=g@example.invalid", "-c", "user.name=g", "commit", "--allow-empty", "-m", "probe"];
+    const startedAt = instantOf(new Date("2026-12-14T12:00:00.000Z"));
+    const finishedAt = instantOf(new Date("2026-12-14T12:00:01.000Z"));
+    // Seed a stored graph/run on disk as if it had been saved before the seat guard blocked this step.
+    const seeder = new EdgRunner({
+      executor: {
+        execute: () => Promise.resolve({
+          outcome: { kind: "exited", code: 1 },
+          stdoutBytes: 0,
+          stderrBytes: 0,
+          stdoutTail: "",
+          stderrTail: "",
+          stdoutComplete: true,
+          stderrComplete: true,
+          startedAt,
+          finishedAt,
+        }),
+      },
+      store: new EdgFileStore(w.home),
+      workingDirectory: new EdgWorkingDirectory(w.dir),
+      seatGuard: { verdictOn: () => ({ kind: "allowed" }) },
+      clock: { now: () => startedAt },
+      ids: { mint: () => graphId as GraphId },
+    });
+    const seeded = await seeder.run({
+      version: 1,
+      graph_id: graphId,
+      nodes: [{ id: "step", kind: "exec", argv }],
+    });
+    expect(seeded.kind).toBe("finished");
+    const runJsonPath = join(w.home, "graphs", graphId, "run.json");
+    const runDocBefore = readFileSync(runJsonPath, "utf8");
+    expect(existsSync(marker)).toBe(false);
+
+    // Real CLI `rig graph resume` uses the real RigBodySeatGuard and must refuse before anything executes or rewrites run.json.
+    const result = await runGraph(["resume", graphId, "--from", "step", "--json"], w.home, w.dir);
+    expect(result.exitCode).toBe(GRAPH_EXIT_REFUSED);
+    const out = JSON.parse(result.stdout) as { ok: boolean; code: string; refusals: { step: string; reason: string }[] };
+    expect(out.ok).toBe(false);
+    expect(out.code).toBe("guard_refused");
+    expect(out.refusals.map((r) => r.step)).toEqual(["step"]);
+    expect(existsSync(marker)).toBe(false);
+    expect(readFileSync(runJsonPath, "utf8")).toBe(runDocBefore);
   });
 });

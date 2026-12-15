@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -69,5 +70,29 @@ describe("bin-wrapper", () => {
     );
 
     expect(reexecNode).toBeNull();
+  });
+
+  it("renders thrown CLI errors as JSON on stdout and exits nonzero through default runProgram IO (so0qs BW1/BW2/CE1/CE2)", () => {
+    const binWrapperPath = fileURLToPath(new URL("../dist/bin-wrapper.js", import.meta.url));
+    const cleanEnv = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith("OPENRIG_") && !key.startsWith("RIGGED_")),
+    );
+    cleanEnv["OPENRIG_BIN_REEXEC"] = "1";
+    const result = spawnSync(process.execPath, [binWrapperPath, "send", "--json", "--no-such-flag"], {
+      encoding: "utf8",
+      env: cleanEnv,
+      timeout: 15_000,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    const parsed = JSON.parse(result.stdout) as { ok: boolean; error: { code: string; message: string } };
+    expect(parsed).toEqual({
+      ok: false,
+      error: {
+        code: "commander.unknownOption",
+        message: "unknown option '--no-such-flag'",
+      },
+    });
   });
 });

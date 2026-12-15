@@ -1,7 +1,9 @@
 import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
-import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { OutboxHandler, MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
+import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-returns.js";
 import { createHash } from "node:crypto";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
+import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 // P16 — STARTUP-WIRING PIN GRADUATION (the UNINJECTED-SERVICE class, twice
 // recurred: validateRig-uninjected + the dead occupant-invalidator). A service
@@ -689,6 +691,57 @@ describe("projection manifest startup composition", () => {
       readable.mockRestore();
       warning.mockRestore();
       if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
+    }
+  }, 60000);
+});
+
+describe("pocg.34 M19 — pump-off transport cancel wiring in composed createDaemon", () => {
+  it("wires tmuxAdapter.messageCancel when the message pump is off so cancel-message seals the replacement return cohort", async () => {
+    const savedHome = process.env["OPENRIG_HOME"];
+    const savedPump = process.env["OPENRIG_TRANSPORT_MESSAGE_PUMP"];
+    process.env["OPENRIG_HOME"] = path.join(scratch, "pocg34-m19-home");
+    process.env["OPENRIG_TRANSPORT_MESSAGE_PUMP"] = "0";
+    try {
+      const result = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath: path.join(scratch, "pocg34-m19.sqlite") });
+      try {
+        expect(result.deps.sessionTransport?.messageHandOff, "pump must be off for this pin").toBeUndefined();
+        expect(result.deps.sessionTransport?.messageCancel, "startup must wire tmuxAdapter.messageCancel when pump is off").toBeTypeOf("function");
+
+        const rig = result.deps.rigRepo.createRig("m19");
+        result.deps.rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "codex" });
+        const store = new MessageStore(result.db);
+        const target = targetNode.node(mintNodeId("m19-old-node"));
+        store.accept({ id: messageId("m19-first"), seat: "worker@m19", sender: "orch-lead@m19", body: "first", messageClass: "content" }, target);
+        store.accept({ id: messageId("m19-last"), seat: "worker@m19", sender: "orch-lead@m19", body: "last", messageClass: "content" }, target);
+
+        const returns = new SqliteReplacementReturns(result.db);
+        returns.settle(
+          { id: messageId("m19-first"), seat: "worker@m19", sender: "orch-lead@m19", target, generation: null, verdict: "absent" },
+          () => store.recordUndeliverable(messageId("m19-first"), "retired", null, parseInstant("2026-12-15T10:00:00.000Z"), "target_replaced"),
+          () => "created",
+        );
+        expect(result.db.prepare("SELECT state, qitem_id FROM replacement_returns WHERE sender = 'orch-lead@m19'").get()).toEqual({ state: "open", qitem_id: null });
+        expect(result.db.prepare("SELECT count(*) AS n FROM queue_items WHERE destination_session = 'orch-lead@m19'").get()).toEqual({ n: 0 });
+
+        const response = await result.app.request("/api/transport/cancel-message/worker@m19/m19-last", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ reason: "pocg34-m19" }),
+        });
+        expect(response.status).toBe(200);
+        expect(store.outcomeOf(messageId("m19-last"))).toBe("undeliverable");
+        const cohort = result.db.prepare("SELECT state, qitem_id FROM replacement_returns WHERE sender = 'orch-lead@m19'").get() as { state: string; qitem_id: string | null } | undefined;
+        expect(cohort?.state).toBe("sealed");
+        expect(cohort?.qitem_id).toBeTypeOf("string");
+        expect(result.db.prepare("SELECT count(*) AS n FROM queue_items WHERE destination_session = 'orch-lead@m19'").get()).toEqual({ n: 1 });
+      } finally {
+        result.contextMonitor.stop();
+        result.eventLoopMonitor.stop();
+        result.db.close();
+      }
+    } finally {
+      if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
+      if (savedPump === undefined) delete process.env["OPENRIG_TRANSPORT_MESSAGE_PUMP"]; else process.env["OPENRIG_TRANSPORT_MESSAGE_PUMP"] = savedPump;
     }
   }, 60000);
 });

@@ -521,6 +521,25 @@ describe("adapter rendering parity with domain PermissionPosture", () => {
     expect(operationalLaunchArgs("pi", { kernelAuthority: true })).toEqual([]);
   });
 
+  it("operationalLaunchArgs forwards permissionMode on Claude full_bypass + nonInterruptive so non-bypass modes suppress skipDangerousModePermissionPrompt (pocg.36 M14)", () => {
+    for (const permissionMode of ["plan", "acceptEdits", "default"] as const) {
+      const settings = parseSettingsArg(operationalLaunchArgs("claude-code", {
+        launchPosture: "full_bypass",
+        nonInterruptive: true,
+        permissionMode,
+      }));
+      expect(settings["skipDangerousModePermissionPrompt"], `permissionMode=${permissionMode}`).toBeUndefined();
+    }
+    for (const permissionMode of [undefined, "bypassPermissions"] as const) {
+      const settings = parseSettingsArg(operationalLaunchArgs("claude-code", {
+        launchPosture: "full_bypass",
+        nonInterruptive: true,
+        ...(permissionMode !== undefined ? { permissionMode } : {}),
+      }));
+      expect(settings["skipDangerousModePermissionPrompt"], `permissionMode=${String(permissionMode)}`).toBe(true);
+    }
+  });
+
   it("resolveAgyPosture and agyPosture stay in exact lockstep with domain postureFor", () => {
     const agyCases: readonly {
       opts: Parameters<typeof resolveAgyPosture>[0];
