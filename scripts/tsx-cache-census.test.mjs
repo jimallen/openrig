@@ -110,6 +110,18 @@ for (const [name, file, source] of [
   });
 }
 
+test('private-core argument probes disable the shared tsx cache in their inherited environment', () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const source = readFileSync(join(root, 'packages/daemon/test/private-core-owner-death.real.test.ts'), 'utf8');
+  const start = source.indexOf('it("reports a missing worker helper argument explicitly"');
+  assert.notEqual(start, -1, 'the argument probe must remain present');
+  const end = source.indexOf('\n});', start);
+  assert.notEqual(end, -1, 'the argument probe must have an end');
+  const probe = source.slice(start, end);
+  assert.equal(literalTsxLaunches('private-core-owner-death.real.test.ts', probe).length, 2);
+  assert.match(probe, /const\s+env\s*=\s*\{\s*\.\.\.inheritedTestEnv\(process\.env\),\s*TSX_DISABLE_CACHE:\s*["']1["']\s*\}/);
+});
+
 test('new literal tsx launches in test sources require a cache review', () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   // Review a new launch's environment and cache location before updating this inventory.
