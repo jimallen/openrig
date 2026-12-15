@@ -169,7 +169,7 @@ const HEADER_COLLECTIONS: Record<string, { count: number; does: string }> = {
   "packages/daemon/src/adapters/node-request-arrival.ts": { count: 2, does: "reads Node raw headers only to retain diagnostic-attempt pairs" },
   "packages/daemon/src/adapters/node-websocket.ts": { count: 2, does: "reads upgrade host from raw headers and an outbound response content type" },
   "packages/daemon/src/adapters/pi-openrouter-charge.ts": { count: 1, does: "reads outbound response content length" },
-  "packages/daemon/src/adapters/pi-readiness.ts": { count: 1, does: "checks whether model configuration includes headers" },
+  "packages/daemon/src/domain/provider/pi/pi-credential-gate.ts": { count: 1, does: "checks whether model configuration includes headers" },
   "packages/daemon/src/adapters/remote-daemon-http.ts": { count: 6, does: "spreads adapter-created outbound request options, forwards caller-provided headers and reads response metadata; no inbound Authorization header read" },
   "packages/daemon/src/adapters/slack-http-transport.ts": { count: 3, does: "constructs three outbound Slack bearer headers for GET, form POST and JSON POST; returns response status/body metadata, never a request header" },
   "packages/daemon/src/adapters/verified-credential-fetch.ts": { count: 7, does: "constructs and validates outbound request headers and response metadata" },

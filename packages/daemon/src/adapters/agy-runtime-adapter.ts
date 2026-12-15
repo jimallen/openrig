@@ -18,7 +18,8 @@ import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
 import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../domain/launch-failure-classification.js";
-import { classifyAgyReadinessTimeout } from "../domain/provider/agy/agy-pane-patterns.js";
+import { isShellForeground } from "../domain/shell-classifier.js";
+import { classifyAgyReadinessTimeout, classifyAgyShellExit } from "../domain/provider/agy/agy-pane-patterns.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -40,8 +41,6 @@ import {
   type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
 import { isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
-
-const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
 
 export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
@@ -484,7 +483,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       return { ready: false, reason: "tmux session not responsive" };
     }
     const paneCommand = (await this.tmux.getPaneCommand(binding.tmuxSession)) ?? "";
-    const atShell = SHELL_COMMANDS.has(paneCommand.trim().toLowerCase());
+    const atShell = isShellForeground(paneCommand.trim().toLowerCase());
     if (atShell) {
       return { ready: false, reason: "agy process is not running (pane is back at a shell)", code: "process_exited" };
     }
@@ -567,7 +566,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       }
 
       const paneCommand = await this.tmux.getPaneCommand(sessionName);
-      const atShell = SHELL_COMMANDS.has((paneCommand ?? "").trim().toLowerCase());
+      const atShell = isShellForeground((paneCommand ?? "").trim().toLowerCase());
       lastAtShell = paneCommand?.trim() ? atShell : null;
       const paneContent = await this.joinedPane(sessionName);
 
@@ -597,12 +596,12 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       }
 
       // If agy exited back to a shell, fail fast with fixed classification and a response-only pane quote.
-      const shellDiagnosis = atShell && attempt >= 4 ? classifyLaunchFailurePane("agy", paneContent) : null;
-      if (atShell && attempt >= 4 && paneContent.trim().length > 0 && (shellDiagnosis !== null || /error|fatal|unknown flag|invalid model/i.test(paneContent))) {
+      const shellExit = atShell && attempt >= 4 ? classifyAgyShellExit(paneContent) : null;
+      if (shellExit?.matched) {
         const tail = paneTailQuote(paneContent);
         return {
           ok: false,
-          error: `agy launch failed: process exited back to shell${PANE_TAIL_NOT_STORED} [check=process_at_shell]${formatLaunchFailureDiagnosis(shellDiagnosis)}`,
+          error: `agy launch failed: process exited back to shell${PANE_TAIL_NOT_STORED} [check=process_at_shell]${formatLaunchFailureDiagnosis(shellExit.diagnosis)}`,
           recovery: "attention_required",
           ...(tail ? { paneTail: tail } : {}),
         };

@@ -209,13 +209,8 @@ export function parsePiRunnerState(raw: string): PiRunnerState | null {
 // never a convenience edit. Custom/local providers configure keys via the
 // seat's managed models.json instead (their vars are not ambient-forwarded).
 
-export const PI_PROVIDER_ENV_VARS: Record<string, string> = {
-  // Forward only the API key for the model's declared provider.
-  "openrouter": "OPENROUTER_API_KEY",
-  "zai": "ZAI_API_KEY",
-  "kimi-coding": "KIMI_API_KEY",
-  "minimax": "MINIMAX_API_KEY",
-};
+import { PI_PROVIDER_ENV_VARS, providerFromModel } from "../domain/provider/pi/pi-provider-env.js";
+export { PI_PROVIDER_ENV_VARS, providerFromModel } from "../domain/provider/pi/pi-provider-env.js";
 
 // Baseline process needs. No host credential families or shell customization. XDG_RUNTIME_DIR is the seat pane's own value, never a
 // default: without it a `rig` or `hc` run by the seat resolves the host's runtime dir (incident 2026-11-02). It is the one XDG name here:
@@ -254,15 +249,6 @@ export {
 } from "../domain/runner-vocabulary.js";
 import { SEAT_GIT_EDITOR_KEYS, seatGitEditorEnv } from "../domain/seat/seat-git-editor.js";
 import type { SessionName } from "../domain/session-name.js";
-
-/** Model declaration: Pi accepts `--model provider/id`. The provider segment
- *  (before the first "/") selects the env passthrough var, if any. */
-export function providerFromModel(model: string | undefined): string | null {
-  const trimmed = model?.trim() ?? "";
-  const slash = trimmed.indexOf("/");
-  if (slash <= 0) return null;
-  return trimmed.slice(0, slash);
-}
 
 /** Build the deny-by-default env for the pi child process (BR-3). `source` is
  *  the runner's own env; only allowlisted names cross the boundary. */
