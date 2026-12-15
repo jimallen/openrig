@@ -12,7 +12,7 @@
 //   - Timeout sends `SIGTERM` to `-pid` (entire process group), escalating to `SIGKILL` after
 //     `killGraceMs` (default 5_000ms), clearing all timers on exit and tracking live groups for shutdown.
 import { spawn } from "node:child_process";
-import { closeSync, constants, openSync, writeSync } from "node:fs";
+import { closeSync, constants, openSync as nodeOpenSync, writeSync } from "node:fs";
 import * as path from "node:path";
 import type { SpillTarget, StepExecution, StepObservation, StepOutcome } from "../domain/edg/ports.js";
 import { instantOf } from "../domain/time-values.js";
@@ -69,21 +69,21 @@ export interface NodeEdgProcessExecutorOpts {
   readonly envSource: () => Readonly<Record<string, string | undefined>>;
   /** Milliseconds between SIGTERM and SIGKILL on timeout escalation (default 5_000). */
   readonly killGraceMs?: number | undefined;
-  /** Optional observer invoked with the exact POSIX open(2) flags and mode used to open each spill file. */
-  readonly onSpillOpen?: ((filePath: string, flags: number, mode: number) => void) | undefined;
+  /** Optional open(2) implementation for spill files (defaults to `node:fs` `openSync`). */
+  readonly openSpill?: ((filePath: string, flags: number, mode: number) => number) | undefined;
 }
 
 export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
   private readonly envSource: () => Readonly<Record<string, string | undefined>>;
   private readonly killGraceMs: number;
-  private readonly onSpillOpen: ((filePath: string, flags: number, mode: number) => void) | undefined;
+  private readonly openSpill: (filePath: string, flags: number, mode: number) => number;
   private readonly activePids: Set<number> = new Set();
   private readonly activeWaiters: Set<Promise<void>> = new Set();
 
   constructor(opts: NodeEdgProcessExecutorOpts) {
     this.envSource = opts.envSource;
     this.killGraceMs = opts.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
-    this.onSpillOpen = opts.onSpillOpen;
+    this.openSpill = opts.openSpill ?? nodeOpenSync;
   }
 
   private buildStrippedEnv(stepEnv: StepExecution["env"]): Record<string, string> {
@@ -114,12 +114,11 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
       }
     }
 
+    const openSync = this.openSpill;
     const spillFlags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
-    this.onSpillOpen?.(spill.stdoutPath, spillFlags, 0o600);
     const stdoutFd = openSync(spill.stdoutPath, spillFlags, 0o600);
     let stderrFd: number;
     try {
-      this.onSpillOpen?.(spill.stderrPath, spillFlags, 0o600);
       stderrFd = openSync(spill.stderrPath, spillFlags, 0o600);
     } catch (err) {
       closeSync(stdoutFd);
