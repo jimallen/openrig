@@ -1,4 +1,4 @@
-// workspaces-q0ygw.9a, C2: a secret path is invisible to ws.gitRead - no name and no content, as Code Mode's own workspace walk
+// workspaces-q0ygw.9a, C2: a secret path is invisible to the git reader - no name and no content, as Code Mode's own workspace walk
 // hides it. Change sets and index listings pass through `withoutSecretPaths` once, before any rendering, so every output form
 // (names, status letters, stat, numstat, patch) omits the same entries. A path asked for by name (`<rev>:<secret>`) is refused
 // before it is looked up, so the answer never depends on whether it exists.
