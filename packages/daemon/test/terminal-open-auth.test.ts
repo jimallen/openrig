@@ -15,6 +15,7 @@ import {
   type TerminalServiceDeps,
   type TerminalStatusResult,
 } from "../src/domain/terminal/terminal-service.js";
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import type { OpenViewResult } from "../src/domain/terminal/terminal-provider.js";
 
 const THIS_HOST_TAILNET = "100.64.7.8";
@@ -31,6 +32,7 @@ const EMPTY_TERMINAL_DEPS: TerminalServiceDeps = {
   listRigNames: () => [],
   resolveHost: () => null,
   hasSession: () => false,
+  paneCommands: hcViewPaneCommands,
 };
 
 class RecordingTerminalService extends TerminalService {

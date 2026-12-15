@@ -19,6 +19,7 @@ import {
   type TerminalServiceDeps,
   type TerminalStatusResult,
 } from "../src/domain/terminal/terminal-service.js";
+import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 
 const EMPTY_TERMINAL_DEPS: TerminalServiceDeps = {
   resolveProvider: () => null,
@@ -29,6 +30,7 @@ const EMPTY_TERMINAL_DEPS: TerminalServiceDeps = {
   listRigNames: () => [],
   resolveHost: () => null,
   hasSession: () => false,
+  paneCommands: hcViewPaneCommands,
 };
 
 function okResult(view: string): OpenViewResult {
