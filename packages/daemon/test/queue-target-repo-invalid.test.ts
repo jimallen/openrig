@@ -7,13 +7,10 @@ import { describe, it, expect, afterEach } from "vitest";
 import { Hono } from "hono";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
-import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
-import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { qitemId } from "../src/domain/qitem-id.js";
@@ -24,24 +21,24 @@ process.env["F5B"] = "remote-token";
 
 function harness() {
   const db = createDb();
-  migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
+  migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+  const composedRigRepo = composeRigRepository(db);
+  const rigA = composedRigRepo.repository.createRig("rig-a");
+  composedRigRepo.connection.setRigWorkspace(rigA.id, {
+    workspaceRoot: "/tmp/ws",
+    repos: [{ name: "repo-ok", path: "/tmp/ws/repo-ok", kind: "project" }],
+  });
   let forwards = 0;
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (k: string, v: unknown) => void;
-    set("eventBus", bus);
-    set("queueRepo", repo);
-    set("rigRepo", {
-      findRigById: (id: string) => (id === "a1" ? { rig: { id: "a1", name: "rig-a" }, archived: false } : null),
-      findUnarchivedRigsByName: (name: string) => (name === "rig-a" ? [{ id: "a1", name: "rig-a" }] : []),
-      findRigsByName: (name: string) => (name === "rig-a" ? [{ id: "a1", name: "rig-a" }] : []),
-      getRigWorkspace: () => ({ repos: [{ name: "repo-ok" }] }),
-    });
-    set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
-    set("remoteFetchProtection", fakeCredentialProtection);
-    set("remoteFetchImpl", () => { forwards += 1; return Promise.resolve(new Response(JSON.stringify({ qitemId: "q" }), { status: 201, headers: { "Content-Type": "application/json" } })); });
+    c.set("eventBus", bus);
+    c.set("queueRepo", repo);
+    c.set("rigRepo", composedRigRepo.repository);
+    c.set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    c.set("remoteFetchProtection", fakeCredentialProtection);
+    c.set("remoteFetchImpl", () => { forwards += 1; return Promise.resolve(new Response(JSON.stringify({ qitemId: "q" }), { status: 201, headers: { "Content-Type": "application/json" } })); });
     await next();
   });
   app.route("/api/queue", queueRoutes());

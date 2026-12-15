@@ -39,6 +39,7 @@ import {
   stampSelfHostSuffix,
 } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { queueRoutes, CROSS_HOST_TAG, crossHostProvenanceTags } from "../src/routes/queue.js";
 import { ORIGIN_UNKNOWN_HEADER } from "../src/routes/require-sender-identity.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
@@ -70,12 +71,11 @@ function makeHarness(opts?: { fetchImpl?: typeof fetch; registry?: HostRegistry;
   const repo = composeQueueRepository(db, bus, { validateRig: () => true, destinationAdvisory: opts?.destinationAdvisory });
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (k: string, v: unknown) => void;
-    set("eventBus", bus);
-    set("queueRepo", repo);
-    set("hostRegistryLoader", () => ({ ok: true, registry: opts?.registry ?? REGISTRY }));
-    set("remoteFetchProtection", fakeCredentialProtection);
-    if (opts?.fetchImpl) set("remoteFetchImpl", opts.fetchImpl);
+    c.set("eventBus", bus);
+    c.set("queueRepo", repo);
+    c.set("hostRegistryLoader", () => ({ ok: true, registry: opts?.registry ?? REGISTRY }));
+    c.set("remoteFetchProtection", fakeCredentialProtection);
+    if (opts?.fetchImpl) c.set("remoteFetchImpl", opts.fetchImpl);
     await next();
   });
   app.route("/api/queue", queueRoutes());
@@ -572,27 +572,29 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
       transport: stubOf<SessionTransport>({ send: (destination: string) => { sends.push(destination); return Promise.resolve({ ok: true, sessionName: destination, sent: true, verified: true }); } }),
     });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    // The PL-007 authority: rig "rig" declares these repos (mutable, to model a workspace edit).
-    const workspaceRepos = ["repo-ok"];
+    // The PL-007 authority: real RigRepository over the migrated DB (mutable workspace to model edits).
+    const composedRigRepo = composeRigRepository(db);
+    const seededRig = composedRigRepo.repository.createRig("rig");
+    const setWorkspaceRepos = (names: string[]) => {
+      composedRigRepo.connection.setRigWorkspace(seededRig.id, {
+        workspaceRoot: "/tmp/ws",
+        repos: names.map((name) => ({ name, path: `/tmp/ws/${name}`, kind: "project" })),
+      });
+    };
+    setWorkspaceRepos(["repo-ok"]);
     const app = new Hono();
     app.use("*", async (c, next) => {
-      const set = c.set.bind(c) as (k: string, v: unknown) => void;
-      set("eventBus", bus);
-      set("queueRepo", repo);
-      set("rigRepo", {
-        findRigById: (id: string) => (id === "rig-id" ? { rig: { id: "rig-id", name: "rig" }, archived: false } : null),
-        findUnarchivedRigsByName: (name: string) => (name === "rig" ? [{ id: "rig-id", name: "rig" }] : []),
-        findRigsByName: (name: string) => (name === "rig" ? [{ id: "rig-id", name: "rig" }] : []),
-        getRigWorkspace: () => ({ repos: workspaceRepos.map((name) => ({ name })) }),
-      });
-      set("hostRegistryLoader", () => ({ ok: true, registry: SELF_REGISTRY }));
-      set("remoteFetchProtection", fakeCredentialProtection);
-      set("remoteFetchImpl", (() => { return Promise.reject(new Error("a self-addressed write must not forward")); }));
+      c.set("eventBus", bus);
+      c.set("queueRepo", repo);
+      c.set("rigRepo", composedRigRepo.repository);
+      c.set("hostRegistryLoader", () => ({ ok: true, registry: SELF_REGISTRY }));
+      c.set("remoteFetchProtection", fakeCredentialProtection);
+      c.set("remoteFetchImpl", () => Promise.reject(new Error("a self-addressed write must not forward")));
       await next();
     });
     app.route("/api/queue", queueRoutes());
     const rows = () => (db.prepare("SELECT COUNT(*) c FROM queue_items").get() as { c: number }).c;
-    return { db, repo, sends, app, rows, workspaceRepos };
+    return { db, repo, sends, app, rows, setWorkspaceRepos };
   }
 
   // The pre-upgrade route's committed state: the receiving /create got the forward body (stamped
@@ -703,7 +705,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
     const h = fullHarness();
     try {
       await preUpgradeSelfForward(h, verb, { targetRepo: "repo-ok", originUnknown: true });
-      h.workspaceRepos.splice(0, h.workspaceRepos.length, "repo-other");
+      h.setWorkspaceRepos(["repo-other"]);
       const res = await h.app.request(`/api/queue/source/${verb}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-OpenRig-Session": "worker@rig", [ORIGIN_UNKNOWN_HEADER]: "true" },
@@ -720,7 +722,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
     const h = fullHarness();
     try {
       await preUpgradeSelfForward(h, verb, { targetRepo: "repo-ok" });
-      h.workspaceRepos.splice(0, h.workspaceRepos.length, "repo-other");
+      h.setWorkspaceRepos(["repo-other"]);
       const res = await retry(h, verb);
       expect(res.status).toBe(201);
       expect(((await res.json()) as Out).closed.state).toBe(terminalState);
