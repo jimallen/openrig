@@ -1,9 +1,9 @@
-// The EDG context's published contract (workspaces-q0ygw.1.1): the outbound ports its runner needs from the world, in the context's own
-// words, and the names another package may import (through @openrig/daemon/edg). Phase 1's adapters live in the CLI (the steps run in the
-// invoking seat's own process context); Phase 3 adds daemon adapters for the same ports. Nothing here does I/O.
+// The EDG context's published contract (workspaces-q0ygw.1.1, workspaces-q0ygw.3.1): the outbound ports its runner needs from the world,
+// in the context's own words, and the names another package may import (through @openrig/daemon/edg). Phase 1's adapters live in the CLI;
+// Phase 3 adds daemon adapters for the same ports plus RigActionExecutor. Nothing here does I/O.
 import type { Instant } from "../time-values.js";
 import type { SelectorContext } from "./edg-receipt-cap.js";
-import type { GraphId, StepId, StepOutcome } from "./edg-types.js";
+import type { GraphId, ResolvedRigAction, StepId, StepOutcome } from "./edg-types.js";
 
 /** A working directory the WorkingDirectory port has confined (realpath inside the invocation directory). Minted only by the port. */
 export type ConfinedCwd = string & { readonly __edgConfinedCwd: unique symbol };
@@ -36,9 +36,31 @@ export interface StepObservation {
   readonly finishedAt: Instant;
 }
 
-/** Runs one step. Never throws for anything the step did: a missing program is an outcome (spawn_failed), so is a timeout. */
+/** Runs one exec step. Never throws for anything the step did: a missing program is an outcome (spawn_failed), so is a timeout. */
 export interface StepExecutor {
   execute(step: StepExecution, spill: SpillTarget): Promise<StepObservation>;
+}
+
+/** Context passed to a RigActionExecutor when dispatching one resolved literal rig_action step. */
+export interface RigActionContext {
+  readonly graphId: GraphId;
+  readonly stepId: StepId;
+  readonly attempt: number;
+  readonly timeoutMs: number;
+}
+
+/** What executing one rig_action step observably produced. */
+export interface RigActionObservation {
+  readonly outcome:
+    | { readonly kind: "action_completed"; readonly successorQitemId?: string }
+    | { readonly kind: "action_failed"; readonly reason: string };
+  readonly startedAt: Instant;
+  readonly finishedAt: Instant;
+}
+
+/** Outbound port executing one resolved Phase 3 rig_action step (queue.handoff, queue.close, workflow.project, seat.send). */
+export interface RigActionExecutor {
+  executeAction(action: ResolvedRigAction, context: RigActionContext): Promise<RigActionObservation>;
 }
 
 /** Turns a step's relative cwd (or none) into a confined working directory, or says why it cannot. */
@@ -68,15 +90,27 @@ export interface Clock { now(): Instant }
 
 export interface RunIdSource { mint(): GraphId }
 
-export type { ConflictPolicy, EdgGuard, ExecStep, GraphId, GraphLimits, GraphSpec, GraphSpecBody, GuardScalar, StepId, StepOutcome, StepReceipt } from "./edg-types.js";
-export { EDG_LIMITS, EDG_SPEC_VERSION, GRAPH_ID_PATTERN, STEP_ID_PATTERN } from "./edg-types.js";
-export { validateGraph, type EdgRefusal, type EdgRefusalCode, type GraphValidation } from "./edg-validator.js";
-export { evaluateGuard, lastBytes, type GuardView } from "./edg-guards.js";
+export type {
+  BypassedBoundary, ConflictPolicy, ContinuationGraphSpec, EdgGuard, EdgQueueCloseState, EdgQueueState, EdgSeatSendUrgency,
+  EdgStep, EdgWorkflowExitKind, ExecStep, GraphId, GraphLimits, GraphSpec, GraphSpecBody, GuardScalar, QueueItemTarget,
+  QueueReceiptObservation, ResolvedRigAction, RigActionSpec, RigActionStep, RigActionVerb, StepId, StepOutcome, StepReceipt,
+} from "./edg-types.js";
+export {
+  BYPASSED_BOUNDARIES, EDG_LIMITS, EDG_QUEUE_CLOSE_STATES, EDG_QUEUE_STATES, EDG_SPEC_VERSION, EDG_WORKFLOW_EXIT_KINDS,
+  GRAPH_ID_PATTERN, SELF_STEP_ID, STEP_ID_PATTERN, SUCCESSOR_REF_PREFIX,
+} from "./edg-types.js";
+export {
+  validateContinuationGraph, validateGraph, validateGuardedExecGuard,
+  type ContinuationGraphValidation, type EdgRefusal, type EdgRefusalCode, type GraphValidation, type GuardValidation,
+} from "./edg-validator.js";
+export {
+  evaluateGuard, lastBytes, resolveQueueItemTarget, resolveRigAction,
+  type GuardView, type RigActionResolution,
+} from "./edg-guards.js";
 export { canonicalHash, canonicalJson } from "./edg-hash.js";
 export { EdgRunner, type EdgRunnerPorts, type RunnerRefusal, type RunnerResult } from "./edg-runner.js";
 export { fromDocument as runFromDocument, toDocument as runToDocument, type GraphRun, type GraphRunBody, type HaltReason, type RunStatus, type StepRecord, type StepState } from "./edg-run.js";
 export { decideNext, type Decision } from "./edg-scheduler.js";
 export { receiptPacket, resumeStepOf, selectorContextOf, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary } from "./edg-receipt-cap.js";
-export { certificateFor, type SubstitutionCertificate } from "./edg-certificate.js";
-
+export { actionOf, certificateFor, type CertificateAction, type SubstitutionCertificate } from "./edg-certificate.js";
 export type { EdgGraphSnapshotWire } from "./edg-snapshot.js";

@@ -469,7 +469,7 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
             graphHash: checked.spec.graphHash,
             graphId: checked.spec.graphId ?? null,
             stepCount: checked.spec.steps.length,
-            steps: checked.spec.steps.map((s) => ({ id: s.id, argv: s.argv })),
+            steps: checked.spec.steps.map((s) => (s.kind === "exec" ? { id: s.id, argv: s.argv } : { id: s.id, action: s.action })),
           })}\n`,
         );
       } else {

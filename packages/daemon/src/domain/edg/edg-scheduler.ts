@@ -1,4 +1,4 @@
-// The EDG scheduler (workspaces-q0ygw.1.2, EDG U2): from a validated graph and a run, what happens next. Pure; the runner executes it.
+// The EDG scheduler (workspaces-q0ygw.1.2, workspaces-q0ygw.3.1): from a validated graph and a run, what happens next. Pure; the runner executes it.
 //   - A pending step whose dependencies all ran in this run is DECIDED: its guard true makes it eligible; its guard false is a guard
 //     miss, which halts the attempt at once (RFC invariant 4: fail-closed fallback; the seat gets the turn back).
 //   - One eligible step, or several that are all parallel_safe: dispatch them.
@@ -7,7 +7,7 @@
 //     skipped steps already halted, kept as the fail-closed default).
 import { evaluateGuard } from "./edg-guards.js";
 import { recordOf, type GraphRun, type HaltReason } from "./edg-run.js";
-import type { GraphSpec, StepId, StepReceipt } from "./edg-types.js";
+import type { GraphSpec, QueueReceiptObservation, StepId, StepReceipt } from "./edg-types.js";
 
 export type Decision =
   | { readonly kind: "dispatch"; readonly steps: readonly StepId[] }
@@ -15,7 +15,11 @@ export type Decision =
   | { readonly kind: "halt"; readonly reason: HaltReason }
   | { readonly kind: "complete" };
 
-export function decideNext(spec: GraphSpec, run: GraphRun): Decision {
+export function decideNext(
+  spec: GraphSpec,
+  run: GraphRun,
+  queueReceiptOf?: (qitemId: string) => QueueReceiptObservation | undefined,
+): Decision {
   const receiptOf = (step: StepId): StepReceipt | undefined => {
     const r = recordOf(run, step);
     return r?.state === "ran" ? r.receipt : undefined;
@@ -25,7 +29,10 @@ export function decideNext(spec: GraphSpec, run: GraphRun): Decision {
   const eligible: StepId[] = [];
   for (const step of pending) {
     if (!step.dependsOn.every((dep) => recordOf(run, dep)?.state === "ran")) continue;
-    if (!evaluateGuard(step.guard, { receiptOf, dependencies: step.dependsOn })) return { kind: "halt", reason: { kind: "guard_miss", step: step.id } };
+    const view = queueReceiptOf
+      ? { receiptOf, dependencies: step.dependsOn, queueReceiptOf }
+      : { receiptOf, dependencies: step.dependsOn };
+    if (!evaluateGuard(step.guard, view)) return { kind: "halt", reason: { kind: "guard_miss", step: step.id } };
     eligible.push(step.id);
   }
   if (eligible.length === 0) return { kind: "halt", reason: { kind: "no_eligible_step" } };

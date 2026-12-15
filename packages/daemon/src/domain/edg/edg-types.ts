@@ -1,7 +1,8 @@
-// Executable Decision Graphs (EDG), Phase 1 (workspaces-q0ygw.1.1; design .workspaces/handoffs/workspaces-q0ygw.1.md, rulings on the
-// q0ygw.1 bead). A seat hands OpenRig a graph of literal steps it already knows, gated on receipts it will observe; OpenRig runs the steps
+// Executable Decision Graphs (EDG), Phase 1 & Phase 3 seam (workspaces-q0ygw.1.1, workspaces-q0ygw.3.1).
+// A seat or daemon hands OpenRig a graph of literal steps it already knows, gated on receipts it will observe; OpenRig runs the steps
 // with no LLM turn between them and stops at the first thing it was not told to expect. This module holds the context's language: the
-// validated graph (GraphSpec), its steps, the closed guard language, and the receipt a step's attempt leaves. No I/O.
+// validated graph (GraphSpec / ContinuationGraphSpec), its steps (ExecStep | RigActionStep), the closed guard language, the structural
+// receipt pointer ($successor_of:<node_id>), and the receipt a step's attempt leaves. No I/O.
 
 /** A step's name inside its graph. Minted only by the validator. */
 export type StepId = string & { readonly __edgStepId: unique symbol };
@@ -12,6 +13,31 @@ export const EDG_SPEC_VERSION = 1;
 export const STEP_ID_PATTERN: RegExp = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const GRAPH_ID_PATTERN: RegExp = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 export const ENV_NAME_PATTERN: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** Structural pointer prefix referencing a daemon-minted successor qitem produced by an ancestor queue.handoff step. */
+export const SUCCESSOR_REF_PREFIX = "$successor_of:";
+/** Synthetic step id used by workflow guarded_exec outcome guards (validateGuardedExecGuard). */
+export const SELF_STEP_ID: StepId = "self" as StepId;
+
+/** The three reasoning boundaries a substitution certificate may structurally omit (RFC 3.4). */
+export type BypassedBoundary = "in_seat_turn" | "daemon_workflow_step" | "seat_wakeup";
+export const BYPASSED_BOUNDARIES: readonly BypassedBoundary[] = ["in_seat_turn", "daemon_workflow_step", "seat_wakeup"];
+
+/** Closed queue states accepted by queue_exit_eq guards. */
+export type EdgQueueState = "pending" | "in-progress" | "done" | "blocked" | "failed" | "denied" | "canceled" | "handed-off";
+export const EDG_QUEUE_STATES: readonly EdgQueueState[] = [
+  "pending", "in-progress", "done", "blocked", "failed", "denied", "canceled", "handed-off",
+];
+
+/** Closed target states accepted by rig_action verb queue.close. */
+export type EdgQueueCloseState = "done" | "failed" | "denied" | "canceled";
+export const EDG_QUEUE_CLOSE_STATES: readonly EdgQueueCloseState[] = ["done", "failed", "denied", "canceled"];
+
+/** Closed workflow exit kinds accepted by rig_action verb workflow.project (mirrors WORKFLOW_EXIT_KINDS). */
+export type EdgWorkflowExitKind = "handoff" | "waiting" | "done" | "failed";
+export const EDG_WORKFLOW_EXIT_KINDS: readonly EdgWorkflowExitKind[] = ["handoff", "waiting", "done", "failed"];
+
+/** Closed urgency values accepted by rig_action verb seat.send. */
+export type EdgSeatSendUrgency = "normal" | "urgent";
 
 /** Each limit's default and ceiling. A value over its ceiling is refused, never clamped. */
 export const EDG_LIMITS: {
@@ -24,6 +50,9 @@ export const EDG_LIMITS: {
   readonly labelChars: number;
   readonly jsonPathSegments: number;
   readonly jsonPathSegmentChars: number;
+  readonly verdictValues: number;
+  readonly verdictChars: number;
+  readonly actionTags: number;
 } = {
   maxNodes: { default: 12, min: 1, ceiling: 32 },
   maxWallMs: { default: 600_000, min: 1_000, ceiling: 1_800_000 },
@@ -34,6 +63,9 @@ export const EDG_LIMITS: {
   labelChars: 200,
   jsonPathSegments: 16,
   jsonPathSegmentChars: 128,
+  verdictValues: 32,
+  verdictChars: 64,
+  actionTags: 32,
 };
 
 export type ConflictPolicy = "fail_closed" | "jev";
@@ -49,7 +81,18 @@ export interface GraphLimits {
 /** A JSON value a json_field guard may compare against. */
 export type GuardScalar = string | number | boolean | null;
 
-/** The Phase 1 guard language (CoS ruling Q2): closed, serializable, evaluated only over receipts already observed. */
+/** A qitem reference in a Phase 3 guard or rig_action: either a literal qitem id or a validated $successor_of:<step> pointer. */
+export type QueueItemTarget =
+  | { readonly kind: "literal"; readonly qitemId: string }
+  | { readonly kind: "successor_of"; readonly step: StepId };
+
+/** Read-only queue observation supplied to guards via GuardView. Missing verdict always evaluates false (closure != acceptance). */
+export interface QueueReceiptObservation {
+  readonly state: string;
+  readonly acceptanceVerdict?: string;
+}
+
+/** The closed EDG guard language (Phase 1 + Phase 3): serializable, evaluated only over receipts already observed. */
 export type EdgGuard =
   | { readonly op: "always" }
   | { readonly op: "exit_code"; readonly step: StepId; readonly eq: number }
@@ -60,15 +103,17 @@ export type EdgGuard =
   | { readonly op: "stdout_not_matches"; readonly step: StepId; readonly regex: string; readonly maxBytes: number }
   | { readonly op: "json_field_eq"; readonly step: StepId; readonly path: readonly string[]; readonly value: GuardScalar }
   | { readonly op: "json_field_in"; readonly step: StepId; readonly path: readonly string[]; readonly values: readonly GuardScalar[] }
+  | { readonly op: "queue_exit_eq"; readonly qitem: QueueItemTarget; readonly state: EdgQueueState }
+  | { readonly op: "acceptance_verdict_in"; readonly qitem: QueueItemTarget; readonly verdicts: readonly string[] }
   | { readonly op: "and"; readonly guards: readonly EdgGuard[] }
   | { readonly op: "or"; readonly guards: readonly EdgGuard[] }
   | { readonly op: "not"; readonly guard: EdgGuard };
 
-/** The one Phase 1 step kind (Jim, Q1): any program, as literal argv, run with no shell, in a confined working directory. */
+/** Phase 1 step kind (Jim, Q1): any program, as literal argv, run with no shell, in a confined working directory. */
 export interface ExecStep {
   readonly id: StepId;
   readonly kind: "exec";
-  /** Never interpreted: no shell, no substitution. argv[0] is any program the seat itself could run. */
+  /** Never interpreted: no shell, no substitution, no $successor_of: pointers (INV-LITERAL-CLOSURE). */
   readonly argv: readonly string[];
   /** Relative to the invocation directory; the WorkingDirectory port confines it for real. Absent: the invocation directory. */
   readonly cwd?: string;
@@ -81,6 +126,107 @@ export interface ExecStep {
   readonly timeoutMs: number;
 }
 
+/** Closed Phase 3 rig_action verbs (RFC 5.2). */
+export type RigActionVerb = "queue.handoff" | "queue.close" | "workflow.project" | "seat.send";
+
+/** Authored rig_action specification (may contain validated $successor_of:<step> pointers in qitem fields). */
+export type RigActionSpec =
+  | {
+      readonly verb: "queue.handoff";
+      readonly qitem: QueueItemTarget;
+      readonly to: string;
+      readonly note?: string;
+      readonly body?: string;
+      readonly summary?: string;
+      readonly evidenceRef?: string;
+      readonly priority?: string;
+      readonly tier?: string;
+      readonly tags?: readonly string[];
+      readonly targetRepo?: string;
+      readonly host?: string;
+      readonly completeSource?: boolean;
+    }
+  | {
+      readonly verb: "queue.close";
+      readonly qitem: QueueItemTarget;
+      readonly state: EdgQueueCloseState;
+      readonly closureReason?: string;
+      readonly closureTarget?: string;
+      readonly note?: string;
+      readonly summary?: string;
+      readonly evidenceRef?: string;
+    }
+  | {
+      readonly verb: "workflow.project";
+      readonly workflowInstanceId: string;
+      readonly qitem: QueueItemTarget;
+      readonly exit: EdgWorkflowExitKind;
+      readonly summary?: string;
+      readonly evidenceRef?: string;
+    }
+  | {
+      readonly verb: "seat.send";
+      readonly to: string;
+      readonly message: string;
+      readonly urgency?: EdgSeatSendUrgency;
+    };
+
+/** Concrete resolved rig_action passed to RigActionExecutor and SubstitutionCertificate (every $successor_of resolved). */
+export type ResolvedRigAction =
+  | {
+      readonly verb: "queue.handoff";
+      readonly qitemId: string;
+      readonly to: string;
+      readonly note?: string;
+      readonly body?: string;
+      readonly summary?: string;
+      readonly evidenceRef?: string;
+      readonly priority?: string;
+      readonly tier?: string;
+      readonly tags?: readonly string[];
+      readonly targetRepo?: string;
+      readonly host?: string;
+      readonly completeSource?: boolean;
+    }
+  | {
+      readonly verb: "queue.close";
+      readonly qitemId: string;
+      readonly state: EdgQueueCloseState;
+      readonly closureReason?: string;
+      readonly closureTarget?: string;
+      readonly note?: string;
+      readonly summary?: string;
+      readonly evidenceRef?: string;
+    }
+  | {
+      readonly verb: "workflow.project";
+      readonly workflowInstanceId: string;
+      readonly qitemId: string;
+      readonly exit: EdgWorkflowExitKind;
+      readonly summary?: string;
+      readonly evidenceRef?: string;
+    }
+  | {
+      readonly verb: "seat.send";
+      readonly to: string;
+      readonly message: string;
+      readonly urgency?: EdgSeatSendUrgency;
+    };
+
+/** Phase 3 daemon-coordination step kind: closed rig_action verbs, zero arbitrary host subprocesses. */
+export interface RigActionStep {
+  readonly id: StepId;
+  readonly kind: "rig_action";
+  readonly action: RigActionSpec;
+  readonly dependsOn: readonly StepId[];
+  readonly guard: EdgGuard;
+  readonly parallelSafe: boolean;
+  readonly timeoutMs: number;
+}
+
+/** Discriminated union of all accepted EDG step kinds. */
+export type EdgStep = ExecStep | RigActionStep;
+
 /** The fields of an accepted graph. */
 export interface GraphSpecBody {
   readonly version: typeof EDG_SPEC_VERSION;
@@ -88,7 +234,7 @@ export interface GraphSpecBody {
   readonly label?: string;
   readonly limits: GraphLimits;
   readonly conflictPolicy: ConflictPolicy;
-  readonly steps: readonly ExecStep[];
+  readonly steps: readonly EdgStep[];
   /** sha256 over the canonical JSON of everything above (INV-GRAPH-HASH). */
   readonly graphHash: string;
 }
@@ -97,12 +243,20 @@ export interface GraphSpecBody {
  *  that skipped the invariants cannot be handed to a run (a plain object literal does not type as a GraphSpec). */
 export type GraphSpec = GraphSpecBody & { readonly __edgValidatedGraph: unique symbol };
 
+/** A validated continuation graph (INV-CONTINUATION-PROFILE): every step is a RigActionStep and uses continuation-compatible guards. */
+export type ContinuationGraphSpec = GraphSpec & {
+  readonly steps: readonly RigActionStep[];
+  readonly __edgValidatedContinuation: unique symbol;
+};
+
 /** How a step's attempt ended, as observed. A non-zero exit is an outcome like any other; the guards decide what follows. */
 export type StepOutcome =
   | { readonly kind: "exited"; readonly code: number }
   | { readonly kind: "signaled"; readonly signal: string }
   | { readonly kind: "timed_out" }
-  | { readonly kind: "spawn_failed"; readonly reason: string };
+  | { readonly kind: "spawn_failed"; readonly reason: string }
+  | { readonly kind: "action_completed"; readonly successorQitemId?: string }
+  | { readonly kind: "action_failed"; readonly reason: string };
 
 /** What one attempt of one step observably did. Written only from what the executor observed (INV-RECEIPT-OBSERVED). */
 export interface StepReceipt {

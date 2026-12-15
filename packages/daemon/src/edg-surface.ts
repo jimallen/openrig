@@ -1,13 +1,20 @@
-// The `@openrig/daemon/edg` public surface (workspaces-q0ygw.1.1): the Executable Decision Graph core for the CLI's `rig graph`. Imports
-// only the EDG context's own contract (domain/edg/ports.ts), which imports nothing but pure domain modules and node:crypto.
+// The `@openrig/daemon/edg` public surface (workspaces-q0ygw.1.1, workspaces-q0ygw.3.1): the Executable Decision Graph core for
+// `rig graph` and Phase 3 Layer 2 consumers. Imports only the EDG context's own contract (domain/edg/ports.ts), which imports nothing
+// but pure domain modules and node:crypto.
 export {
-  EDG_LIMITS, EDG_SPEC_VERSION, GRAPH_ID_PATTERN, STEP_ID_PATTERN,
-  EdgRunner, canonicalHash, canonicalJson, certificateFor, decideNext, evaluateGuard, lastBytes, receiptPacket, resumeStepOf, runFromDocument, runToDocument, validateGraph,
-  type Clock, type ConfinedCwd, type ConflictPolicy, type EdgGuard, type EdgRefusal, type EdgRefusalCode, type ExecStep, type GraphId,
-  type GraphLimits, type GraphSpec, type GraphSpecBody, type GraphStore, type GraphValidation, type GuardScalar, type GuardView, type RunIdSource,
-  type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary,
-  type SpillTarget, type StepExecution, type StepExecutor, type StepId, type StepObservation, type StepOutcome, type StepReceipt,
-  type StepSelector, type WorkingDirectory,
-  type Decision, type EdgRunnerPorts, type GraphRun, type GraphRunBody, type HaltReason, type RunStatus, type RunnerRefusal, type RunnerResult, type StepRecord, type StepState,
-  type SubstitutionCertificate, type EdgGraphSnapshotWire,
+  BYPASSED_BOUNDARIES, EDG_LIMITS, EDG_QUEUE_CLOSE_STATES, EDG_QUEUE_STATES, EDG_SPEC_VERSION, EDG_WORKFLOW_EXIT_KINDS,
+  EdgRunner, GRAPH_ID_PATTERN, SELF_STEP_ID, STEP_ID_PATTERN, SUCCESSOR_REF_PREFIX,
+  actionOf, canonicalHash, canonicalJson, certificateFor, decideNext, evaluateGuard, lastBytes, receiptPacket,
+  resolveQueueItemTarget, resolveRigAction, resumeStepOf, runFromDocument, runToDocument,
+  validateContinuationGraph, validateGraph, validateGuardedExecGuard,
+  type BypassedBoundary, type CertificateAction, type Clock, type ConfinedCwd, type ConflictPolicy, type ContinuationGraphSpec,
+  type ContinuationGraphValidation, type Decision, type EdgGraphSnapshotWire, type EdgGuard, type EdgQueueCloseState, type EdgQueueState,
+  type EdgRefusal, type EdgRefusalCode, type EdgRunnerPorts, type EdgSeatSendUrgency, type EdgStep, type EdgWorkflowExitKind, type ExecStep,
+  type GraphId, type GraphLimits, type GraphRun, type GraphSpec, type GraphSpecBody, type GraphStore, type GraphValidation,
+  type GuardScalar, type GuardValidation, type GuardView, type HaltReason, type QueueItemTarget, type QueueReceiptObservation,
+  type ResolvedRigAction, type RigActionContext, type RigActionExecutor, type RigActionObservation, type RigActionResolution,
+  type RigActionSpec, type RigActionStep, type RigActionVerb, type RunIdSource, type RunStatus, type RunnerRefusal,
+  type RunnerResult, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary, type SpillTarget,
+  type StepExecution, type StepExecutor, type StepId, type StepObservation, type StepOutcome, type StepReceipt, type StepRecord,
+  type StepSelector, type StepState, type SubstitutionCertificate, type WorkingDirectory,
 } from "./domain/edg/ports.js";

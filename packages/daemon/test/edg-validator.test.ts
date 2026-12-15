@@ -64,13 +64,15 @@ describe("EDG validateGraph", () => {
 
   it("Q1 (Jim): any program is accepted as argv[0], however unusual its name", () => {
     for (const program of ["npm", "/usr/bin/env", "./scripts/x.sh", "rig", "$HOME", "a b", "--weird"]) {
-      expect(accepted(withNode(0, { argv: [program] })).steps[0]!.argv, program).toEqual([program]);
+      const step = accepted(withNode(0, { argv: [program] })).steps[0]!;
+      expect(step.kind === "exec" ? step.argv : [], program).toEqual([program]);
     }
   });
 
   it("INV-LITERAL-CLOSURE: argv bytes are kept exactly, no substitution", () => {
     const words = ["sh", "-c", "echo $HOME; rm -rf *", "${X}", "`id`"];
-    expect(accepted(withNode(0, { argv: words })).steps[0]!.argv).toEqual(words);
+    const step = accepted(withNode(0, { argv: words })).steps[0]!;
+    expect(step.kind === "exec" ? step.argv : []).toEqual(words);
   });
 
   const refusals: [string, unknown, EdgRefusalCode][] = [
@@ -78,7 +80,7 @@ describe("EDG validateGraph", () => {
     ["version 2", { ...example(), version: 2 }, "version"],
     ["unknown graph field", { ...example(), extra: 1 }, "unknown_field"],
     ["unknown step field", withNode(0, { shell: true }), "unknown_field"],
-    ["kind rig_action (Phase 3)", withNode(0, { kind: "rig_action" }), "unsupported_kind"],
+    ["kind workflow_route (deferred)", withNode(0, { kind: "workflow_route" }), "unsupported_kind"],
     ["kind missing", withNode(0, {}, ["kind"]), "unsupported_kind"],
     ["bad step id", withNode(0, { id: "Build!" }), "step_id"],
     ["duplicate step id", withNode(1, { id: "build", depends_on: [] }), "duplicate_step_id"],
@@ -100,7 +102,7 @@ describe("EDG validateGraph", () => {
     ["all_deps_exit_code with no deps", withNode(0, { guard: { op: "all_deps_exit_code", eq: 0 } }), "guard_scope"],
     ["empty and", withNode(3, { guard: { op: "and", guards: [] } }), "guard_scope"],
     ["unknown guard op", withNode(3, { guard: { op: "maybe" } }), "guard_shape"],
-    ["deferred guard queue_exit_eq", withNode(3, { guard: { op: "queue_exit_eq", qitem_id: "q", state: "done" } }), "guard_shape"],
+    ["deferred guard file_exists", withNode(3, { guard: { op: "file_exists", path: "a" } }), "guard_shape"],
     ["dropped guard git_clean", withNode(3, { guard: { op: "git_clean" } }), "guard_shape"],
     ["guard extra field", withNode(3, { guard: { op: "exit_code", node: "lint", eq: 0, extra: 1 } }), "unknown_field"],
     ["json_field_eq non-scalar value", withNode(3, { guard: { op: "json_field_eq", node: "lint", path: ["a"], value: { x: 1 } } }), "guard_shape"],
@@ -124,12 +126,12 @@ describe("EDG validateGraph", () => {
     expect(codesOf(input)).toContain(code);
   });
 
-  it("a deferred or dropped guard is refused with the Phase 1 alternative, not as an unknown op", () => {
-    for (const op of ["queue_exit_eq", "acceptance_verdict_in", "file_exists", "git_clean"]) {
+  it("a dropped guard is refused with the exec alternative, not as an unknown op", () => {
+    for (const op of ["file_exists", "git_clean"]) {
       const result = validateGraph(withNode(3, { guard: { op } }));
       expect(result.ok, op).toBe(false);
       const messages = result.ok ? [] : result.refusals.map((r) => r.message);
-      expect(messages.join(" | "), op).toContain("is not a Phase 1 guard (use an exec step and an exit_code guard)");
+      expect(messages.join(" | "), op).toContain("is not supported (use an exec step and an exit_code guard)");
     }
   });
 

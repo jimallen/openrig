@@ -55,6 +55,10 @@ function formatTypedOutcome(outcome: SelectorStepOutcome): string {
       return "timed_out";
     case "spawn_failed":
       return "spawn_failed";
+    case "action_completed":
+      return "action_completed";
+    case "action_failed":
+      return "action_failed";
   }
 }
 

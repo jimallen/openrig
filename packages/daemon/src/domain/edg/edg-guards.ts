@@ -1,12 +1,17 @@
-// The guard evaluator (workspaces-q0ygw.1.1): decides a guard over receipts already observed, never over a prediction. Fail-closed
-// throughout: a step with no receipt yet, an exit code that is not an exit (a signal, a timeout, a failed spawn), a stdout that was cut
-// or is not JSON, a path that is not there: each makes a positive test false. Pure; the regex scans at most the guard's own byte bound.
-import type { EdgGuard, GuardScalar, StepId, StepReceipt } from "./edg-types.js";
+// The guard evaluator (workspaces-q0ygw.1.1, workspaces-q0ygw.3.1): decides a guard over receipts already observed, never over a
+// prediction. Fail-closed throughout: a step with no receipt yet, an exit code that is not an exit (a signal, a timeout, a failed spawn,
+// or a rig_action), a stdout that was cut or is not JSON, a path that is not there, a missing queue receipt or acceptance verdict, or an
+// unresolved $successor_of pointer: each makes a positive test false. Pure; the regex scans at most the guard's own byte bound.
+import type {
+  EdgGuard, GuardScalar, QueueItemTarget, QueueReceiptObservation, ResolvedRigAction, RigActionSpec, StepId, StepReceipt,
+} from "./edg-types.js";
 
-/** What a guard may look at: the receipts of this attempt, and the step's own dependencies (for all_deps_exit_code). */
+/** What a guard may look at: step receipts of this attempt, the step's dependencies, and optional read-only queue observations. */
 export interface GuardView {
   receiptOf(step: StepId): StepReceipt | undefined;
   readonly dependencies: readonly StepId[];
+  /** Optional read-only queue receipt lookup for Phase 3 queue_exit_eq / acceptance_verdict_in guards. Absent = fail closed (false). */
+  queueReceiptOf?(qitemId: string): QueueReceiptObservation | undefined;
 }
 
 const encoder = new TextEncoder();
@@ -39,6 +44,52 @@ function jsonFieldOf(receipt: StepReceipt | undefined, path: readonly string[]):
   return value;
 }
 
+/** Resolve a literal qitem id or a $successor_of:<step> pointer from observed receipts only; undefined when unresolved. */
+export function resolveQueueItemTarget(
+  target: QueueItemTarget,
+  receiptOf: (step: StepId) => StepReceipt | undefined,
+): string | undefined {
+  if (target.kind === "literal") return target.qitemId;
+  const receipt = receiptOf(target.step);
+  if (receipt?.outcome.kind !== "action_completed") return undefined;
+  const id = receipt.outcome.successorQitemId;
+  return typeof id === "string" && id.length > 0 ? id : undefined;
+}
+
+export type RigActionResolution =
+  | { readonly ok: true; readonly action: ResolvedRigAction }
+  | { readonly ok: false; readonly missingStep: StepId };
+
+/** Single-owner resolver converting an authored RigActionSpec into a concrete ResolvedRigAction over observed receipts. */
+export function resolveRigAction(
+  spec: RigActionSpec,
+  receiptOf: (step: StepId) => StepReceipt | undefined,
+): RigActionResolution {
+  if (spec.verb === "seat.send") return { ok: true, action: spec };
+  const qitemId = resolveQueueItemTarget(spec.qitem, receiptOf);
+  if (qitemId === undefined) {
+    if (spec.qitem.kind !== "successor_of") throw new Error("unreachable: literal QueueItemTarget always resolves");
+    return { ok: false, missingStep: spec.qitem.step };
+  }
+  switch (spec.verb) {
+    case "queue.handoff": {
+      const { qitem: _q, ...rest } = spec;
+      void _q;
+      return { ok: true, action: { ...rest, qitemId } };
+    }
+    case "queue.close": {
+      const { qitem: _q, ...rest } = spec;
+      void _q;
+      return { ok: true, action: { ...rest, qitemId } };
+    }
+    case "workflow.project": {
+      const { qitem: _q, ...rest } = spec;
+      void _q;
+      return { ok: true, action: { ...rest, qitemId } };
+    }
+  }
+}
+
 export function evaluateGuard(guard: EdgGuard, view: GuardView): boolean {
   switch (guard.op) {
     case "always": return true;
@@ -51,6 +102,19 @@ export function evaluateGuard(guard: EdgGuard, view: GuardView): boolean {
     // Strict equality: "0" is not 0, and an absent field (undefined) never equals null.
     case "json_field_eq": { const v = jsonFieldOf(view.receiptOf(guard.step), guard.path); return v !== undefined && v === guard.value; }
     case "json_field_in": { const v = jsonFieldOf(view.receiptOf(guard.step), guard.path); return v !== undefined && guard.values.includes(v as GuardScalar); }
+    case "queue_exit_eq": {
+      const qitemId = resolveQueueItemTarget(guard.qitem, (step) => view.receiptOf(step));
+      if (qitemId === undefined || !view.queueReceiptOf) return false;
+      const qr = view.queueReceiptOf(qitemId);
+      return qr !== undefined && qr.state === guard.state;
+    }
+    case "acceptance_verdict_in": {
+      const qitemId = resolveQueueItemTarget(guard.qitem, (step) => view.receiptOf(step));
+      if (qitemId === undefined || !view.queueReceiptOf) return false;
+      const qr = view.queueReceiptOf(qitemId);
+      return qr !== undefined && typeof qr.acceptanceVerdict === "string" && qr.acceptanceVerdict.length > 0
+        && guard.verdicts.includes(qr.acceptanceVerdict);
+    }
     case "and": return guard.guards.every((g) => evaluateGuard(g, view));
     case "or": return guard.guards.some((g) => evaluateGuard(g, view));
     case "not": return !evaluateGuard(guard.guard, view);

@@ -1,18 +1,18 @@
-// EdgRunner (workspaces-q0ygw.1.2, EDG U2): the context's inbound use cases, run, resume and inspect, over its outbound ports only.
-// The order of one attempt: take the graph's lock (INV-SINGLE-WRITER); ask the scheduler; run what it dispatches (in parallel only when
-// every step is parallel_safe), each in its confined cwd with its timeout cut to the wall budget left; record each receipt and, for a
-// step dispatched after a receipt of this attempt, its certificate; save the run after every batch; stop on complete or halt; unlock.
-// The stored spec is the seat's own wire form; resume validates it again and requires the hash the run recorded (INV-RESUME-SAME-GRAPH),
-// so validateGraph stays the only constructor of a GraphSpec.
+// EdgRunner (workspaces-q0ygw.1.2, workspaces-q0ygw.3.1): the context's inbound use cases, run, resume and inspect, over its outbound
+// ports only. The order of one attempt: take the graph's lock (INV-SINGLE-WRITER); ask the scheduler; run what it dispatches (in parallel
+// only when every step is parallel_safe), confining cwd for exec steps and resolving $successor_of for rig_action steps; record each
+// receipt and, for a step dispatched after a receipt of this attempt, its certificate; save the run after every batch; stop on complete
+// or halt; unlock.
 import type { Instant } from "../time-values.js";
 import { certificateFor } from "./edg-certificate.js";
+import { resolveRigAction } from "./edg-guards.js";
 import { canonicalJson } from "./edg-hash.js";
 import { completed, fromDocument, halted, newRun, recordOf, resumedFrom, runMatchesGraph, toDocument, withCertificate, withRan, withSkipped, type GraphRun } from "./edg-run.js";
 import { receiptPacket, selectorContextOf } from "./edg-receipt-cap.js";
 import { decideNext } from "./edg-scheduler.js";
-import type { GraphId, GraphSpec, StepId, StepReceipt } from "./edg-types.js";
+import type { BypassedBoundary, EdgStep, GraphId, GraphSpec, QueueReceiptObservation, ResolvedRigAction, StepId, StepReceipt } from "./edg-types.js";
 import { validateGraph, type EdgRefusal } from "./edg-validator.js";
-import type { Clock, GraphStore, RunIdSource, StepExecutor, StepSelector, WorkingDirectory } from "./ports.js";
+import type { Clock, ConfinedCwd, GraphStore, RigActionExecutor, RunIdSource, SpillTarget, StepExecutor, StepObservation, StepSelector, WorkingDirectory } from "./ports.js";
 
 export interface EdgRunnerPorts {
   readonly executor: StepExecutor;
@@ -22,6 +22,12 @@ export interface EdgRunnerPorts {
   readonly ids: RunIdSource;
   /** Only when the seat opted in (--allow-jev); without it an ambiguous choice halts. */
   readonly selector?: StepSelector;
+  /** Outbound port for Phase 3 rig_action steps. Without it, dispatching a rig_action step halts fail-closed. */
+  readonly actionExecutor?: RigActionExecutor;
+  /** Optional read-only queue receipt lookup for Phase 3 queue_exit_eq / acceptance_verdict_in guards. */
+  readonly queueReceiptOf?: (qitemId: string) => QueueReceiptObservation | undefined;
+  /** Bypassed boundary recorded on certificates (defaults to "in_seat_turn"). */
+  readonly bypassedBoundary?: BypassedBoundary;
 }
 
 export type RunnerRefusal =
@@ -31,6 +37,10 @@ export type RunnerRefusal =
 export type RunnerResult =
   | RunnerRefusal
   | { readonly kind: "finished"; readonly graphId: GraphId; readonly run: GraphRun; readonly packet: string };
+
+type PreparedStep =
+  | { readonly kind: "exec"; readonly step: Extract<EdgStep, { kind: "exec" }>; readonly cwd: ConfinedCwd }
+  | { readonly kind: "rig_action"; readonly step: Extract<EdgStep, { kind: "rig_action" }>; readonly resolvedAction: ResolvedRigAction };
 
 export class EdgRunner {
   private readonly ports: EdgRunnerPorts;
@@ -91,12 +101,13 @@ export class EdgRunner {
 
   private async attempt(graphId: GraphId, spec: GraphSpec, start: GraphRun): Promise<RunnerResult> {
     const { store, clock } = this.ports;
+    const bypassedBoundary: BypassedBoundary = this.ports.bypassedBoundary ?? "in_seat_turn";
     let run = start;
     let receiptsThisAttempt = 0;
     const save = (): void => { store.write(graphId, "run", toDocument(run)); };
     save();
     for (;;) {
-      const decision = decideNext(spec, run);
+      const decision = decideNext(spec, run, this.ports.queueReceiptOf);
       if (decision.kind === "complete") { run = completed(run); break; }
       if (decision.kind === "halt") {
         if (decision.reason.kind === "guard_miss") run = withSkipped(run, decision.reason.step);
@@ -118,35 +129,91 @@ export class EdgRunner {
 
       const remaining = spec.limits.maxWallMs - elapsedMs(run.attemptStartedAt, clock.now());
       if (remaining <= 0) { run = halted(run, { kind: "wall_budget" }); break; }
-      const prepared: { step: StepId; cwd: ReturnType<WorkingDirectory["confine"]> }[] = batch.map((id) => ({ step: id, cwd: this.ports.workingDirectory.confine(stepOf(spec, id).cwd) }));
-      const refusedCwd = prepared.find((p) => !p.cwd.ok);
-      if (refusedCwd && !refusedCwd.cwd.ok) { run = halted(run, { kind: "cwd_refused", step: refusedCwd.step, detail: refusedCwd.cwd.reason }); break; }
+
+      const receiptOf = (stepId: StepId): StepReceipt | undefined => {
+        const rec = recordOf(run, stepId);
+        return rec?.state === "ran" ? rec.receipt : undefined;
+      };
+
+      const prepared: PreparedStep[] = [];
+      let preHalt = false;
+      for (const id of batch) {
+        const step = stepOf(spec, id);
+        if (step.kind === "exec") {
+          const cwd = this.ports.workingDirectory.confine(step.cwd);
+          if (!cwd.ok) {
+            run = halted(run, { kind: "cwd_refused", step: step.id, detail: cwd.reason });
+            preHalt = true;
+            break;
+          }
+          prepared.push({ kind: "exec", step, cwd: cwd.cwd });
+        } else {
+          if (!this.ports.actionExecutor) {
+            run = halted(run, { kind: "action_executor_unavailable", step: step.id });
+            preHalt = true;
+            break;
+          }
+          const resolved = resolveRigAction(step.action, receiptOf);
+          if (!resolved.ok) {
+            run = halted(run, { kind: "unresolved_successor", step: step.id, missingStep: resolved.missingStep });
+            preHalt = true;
+            break;
+          }
+          prepared.push({ kind: "rig_action", step, resolvedAction: resolved.action });
+        }
+      }
+      if (preHalt) break;
 
       const afterReceipt = receiptsThisAttempt > 0;
-      const observed = await Promise.all(prepared.map(async (p) => {
-        const step = stepOf(spec, p.step);
-        const spill = store.spillTarget(graphId, step.id, run.attempt);
-        if (!p.cwd.ok) throw new Error("unreachable: refused cwd handled above");
-        const seen = await this.ports.executor.execute({
-          argv: step.argv, cwd: p.cwd.cwd,
-          env: step.envAllowlist ? { kind: "allowlist", names: step.envAllowlist } : { kind: "inherit" },
-          timeoutMs: Math.min(step.timeoutMs, remaining), tailBytes: spec.limits.maxOutputBytes,
-        }, spill);
-        return { step, seen, spill };
+      const observed = await Promise.all(prepared.map(async (p): Promise<{
+        readonly step: EdgStep;
+        readonly resolvedAction?: ResolvedRigAction;
+        readonly seen: StepObservation;
+        readonly spill?: SpillTarget;
+      }> => {
+        if (p.kind === "exec") {
+          const spill = store.spillTarget(graphId, p.step.id, run.attempt);
+          const seen = await this.ports.executor.execute({
+            argv: p.step.argv, cwd: p.cwd,
+            env: p.step.envAllowlist ? { kind: "allowlist", names: p.step.envAllowlist } : { kind: "inherit" },
+            timeoutMs: Math.min(p.step.timeoutMs, remaining), tailBytes: spec.limits.maxOutputBytes,
+          }, spill);
+          return { step: p.step, seen, spill };
+        }
+        const actionExecutor = this.ports.actionExecutor;
+        if (!actionExecutor) throw new Error("unreachable: missing actionExecutor handled above");
+        const obs = await actionExecutor.executeAction(p.resolvedAction, {
+          graphId, stepId: p.step.id, attempt: run.attempt, timeoutMs: Math.min(p.step.timeoutMs, remaining),
+        });
+        const seen: StepObservation = {
+          outcome: obs.outcome, stdoutTail: "", stderrTail: "", stdoutComplete: true, stderrComplete: true,
+          stdoutBytes: 0, stderrBytes: 0, startedAt: obs.startedAt, finishedAt: obs.finishedAt,
+        };
+        return { step: p.step, resolvedAction: p.resolvedAction, seen };
       }));
+
       let timedOut: StepId | null = null;
-      for (const { step, seen, spill } of observed) {
+      let actionFailed: { readonly step: StepId; readonly detail: string } | null = null;
+      for (const { step, resolvedAction, seen, spill } of observed) {
         run = withRan(run, step.id, seen, spill);
         receiptsThisAttempt += 1;
         const record = recordOf(run, step.id);
         if (afterReceipt && record?.receipt) {
-          run = withCertificate(run, certificateFor({ graphId: run.graphId, graphHash: run.graphHash, step, attempt: run.attempt, receipt: record.receipt,
+          run = withCertificate(run, certificateFor({
+            graphId: run.graphId, graphHash: run.graphHash, step,
+            ...(resolvedAction !== undefined ? { resolvedAction } : {}),
+            attempt: run.attempt, receipt: record.receipt,
             predecessorReceipts: step.dependsOn.map((d) => recordOf(run, d)?.receipt).filter((r): r is StepReceipt => r !== undefined),
-            selectorKind, createdAt: clock.now() }));
+            bypassedBoundary, selectorKind, createdAt: clock.now(),
+          }));
         }
         if (seen.outcome.kind === "timed_out" && timedOut === null) timedOut = step.id;
+        if (seen.outcome.kind === "action_failed" && actionFailed === null) {
+          actionFailed = { step: step.id, detail: seen.outcome.reason };
+        }
       }
       if (timedOut !== null) { run = halted(run, { kind: "timed_out", step: timedOut }); break; }
+      if (actionFailed !== null) { run = halted(run, { kind: "action_failed", step: actionFailed.step, detail: actionFailed.detail }); break; }
       save();
     }
     save();
@@ -154,7 +221,7 @@ export class EdgRunner {
   }
 }
 
-function stepOf(spec: GraphSpec, id: StepId): GraphSpec["steps"][number] {
+function stepOf(spec: GraphSpec, id: StepId): EdgStep {
   const step = spec.steps.find((s) => s.id === id);
   if (!step) throw new Error(`EDG: the scheduler named "${id}", which is not a step of the graph`);
   return step;

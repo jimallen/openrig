@@ -1,15 +1,19 @@
-// The GraphRun aggregate (workspaces-q0ygw.1.2, EDG U2): one execution history of one validated graph. Its invariants, by name
-// (design .workspaces/handoffs/workspaces-q0ygw.1.md section 1):
+// The GraphRun aggregate (workspaces-q0ygw.1.2, workspaces-q0ygw.3.1): one execution history of one validated graph. Its invariants:
 //   INV-AT-MOST-ONCE       a step runs at most once per attempt (a step leaves "pending" once, and only resume returns it).
 //   INV-ELIGIBILITY        decided by the scheduler over this run's own receipts (edg-scheduler.ts).
-//   INV-FAIL-CLOSED        a guard miss, an ambiguous choice, a timeout, a refused cwd or a spent wall budget halts the attempt.
+//   INV-FAIL-CLOSED        a guard miss, an ambiguous choice, a timeout, a refused cwd, an unavailable/failed action, or a spent wall budget halts the attempt.
 //   INV-RESUME-SAME-GRAPH  resume runs only the graph whose hash the run recorded (checked by the runner against the stored spec).
 //   INV-RECEIPT-OBSERVED   a receipt is made only from what the executor observed (receiptOf below).
 // The run's document form (toDocument/fromDocument) is the domain's: the GraphStore keeps it as opaque text.
 import { parseInstant, type Instant } from "../time-values.js";
 import type { SpillTarget, StepObservation } from "./ports.js";
-import { GRAPH_ID_PATTERN, STEP_ID_PATTERN, type GraphId, type GraphSpec, type StepId, type StepReceipt } from "./edg-types.js";
+import {
+  BYPASSED_BOUNDARIES, GRAPH_ID_PATTERN, STEP_ID_PATTERN,
+  type BypassedBoundary, type GraphId, type GraphSpec, type StepId, type StepReceipt,
+} from "./edg-types.js";
 import type { SubstitutionCertificate } from "./edg-certificate.js";
+
+const BYPASSED_BOUNDARY_SET: ReadonlySet<string> = new Set(BYPASSED_BOUNDARIES);
 
 export type RunStatus = "running" | "complete" | "halted";
 
@@ -19,6 +23,9 @@ export type HaltReason =
   | { readonly kind: "ambiguous"; readonly eligible: readonly StepId[]; readonly detail: string }
   | { readonly kind: "timed_out"; readonly step: StepId }
   | { readonly kind: "cwd_refused"; readonly step: StepId; readonly detail: string }
+  | { readonly kind: "action_executor_unavailable"; readonly step: StepId }
+  | { readonly kind: "unresolved_successor"; readonly step: StepId; readonly missingStep: StepId }
+  | { readonly kind: "action_failed"; readonly step: StepId; readonly detail: string }
   | { readonly kind: "wall_budget" }
   | { readonly kind: "no_eligible_step" };
 
@@ -75,11 +82,11 @@ export function receiptOf(step: StepId, attempt: number, seen: StepObservation):
 }
 
 /** The run with `step` ran: refuses a step that already left "pending" in this attempt (INV-AT-MOST-ONCE). */
-export function withRan(run: GraphRun, step: StepId, seen: StepObservation, spill: SpillTarget): GraphRun {
+export function withRan(run: GraphRun, step: StepId, seen: StepObservation, spill?: SpillTarget): GraphRun {
   const record = recordOf(run, step);
   if (record?.state !== "pending") throw new Error(`EDG: step "${step}" is not pending in attempt ${String(run.attempt)}; a step runs at most once per attempt`);
   return replace(run, step, { stepId: step, state: "ran", receipt: receiptOf(step, run.attempt, seen), startedAt: seen.startedAt,
-    finishedAt: seen.finishedAt, spill, stdoutBytes: seen.stdoutBytes, stderrBytes: seen.stderrBytes });
+    finishedAt: seen.finishedAt, ...(spill !== undefined ? { spill } : {}), stdoutBytes: seen.stdoutBytes, stderrBytes: seen.stderrBytes });
 }
 
 export function withSkipped(run: GraphRun, step: StepId): GraphRun {
@@ -204,6 +211,16 @@ function parseOutcome(value: unknown): StepReceipt["outcome"] {
     case "signaled": return { kind: "signaled", signal: str(o["signal"]) };
     case "timed_out": return { kind: "timed_out" };
     case "spawn_failed": return { kind: "spawn_failed", reason: str(o["reason"]) };
+    case "action_completed": {
+      const succ = o["successorQitemId"];
+      if (succ !== undefined) {
+        const s = str(succ);
+        if (s.length === 0) throw new Malformed();
+        return { kind: "action_completed", successorQitemId: s };
+      }
+      return { kind: "action_completed" };
+    }
+    case "action_failed": return { kind: "action_failed", reason: str(o["reason"]) };
     default: throw new Malformed();
   }
 }
@@ -222,9 +239,18 @@ function parseStep(value: unknown): StepRecord {
   if (state !== "ran") throw new Malformed();
   const receipt = parseReceipt(r["receipt"]);
   if (receipt.stepId !== id) throw new Malformed();
-  const spill = record(r["spill"]);
-  return { stepId: id, state, receipt, startedAt: instant(r["startedAt"]), finishedAt: instant(r["finishedAt"]),
-    spill: { stdoutPath: str(spill["stdoutPath"]), stderrPath: str(spill["stderrPath"]) }, stdoutBytes: int(r["stdoutBytes"]), stderrBytes: int(r["stderrBytes"]) };
+  const isActionOutcome = receipt.outcome.kind === "action_completed" || receipt.outcome.kind === "action_failed";
+  let spill: SpillTarget | undefined;
+  if (r["spill"] !== undefined) {
+    const rawSpill = record(r["spill"]);
+    spill = { stdoutPath: str(rawSpill["stdoutPath"]), stderrPath: str(rawSpill["stderrPath"]) };
+  } else if (!isActionOutcome) {
+    throw new Malformed();
+  }
+  return {
+    stepId: id, state, receipt, startedAt: instant(r["startedAt"]), finishedAt: instant(r["finishedAt"]),
+    ...(spill !== undefined ? { spill } : {}), stdoutBytes: int(r["stdoutBytes"]), stderrBytes: int(r["stderrBytes"]),
+  };
 }
 
 function parseHalt(value: unknown): HaltReason {
@@ -234,6 +260,9 @@ function parseHalt(value: unknown): HaltReason {
     case "ambiguous": return { kind: "ambiguous", eligible: list(h["eligible"]).map(stepId), detail: str(h["detail"]) };
     case "timed_out": return { kind: "timed_out", step: stepId(h["step"]) };
     case "cwd_refused": return { kind: "cwd_refused", step: stepId(h["step"]), detail: str(h["detail"]) };
+    case "action_executor_unavailable": return { kind: "action_executor_unavailable", step: stepId(h["step"]) };
+    case "unresolved_successor": return { kind: "unresolved_successor", step: stepId(h["step"]), missingStep: stepId(h["missingStep"]) };
+    case "action_failed": return { kind: "action_failed", step: stepId(h["step"]), detail: str(h["detail"]) };
     case "wall_budget": return { kind: "wall_budget" };
     case "no_eligible_step": return { kind: "no_eligible_step" };
     default: throw new Malformed();
@@ -244,11 +273,12 @@ function parseCertificate(value: unknown): SubstitutionCertificate {
   const c = record(value);
   const tokens = c["selectorTokens"];
   const kind = c["selectorKind"];
+  const boundary = c["bypassedBoundary"];
   if (kind !== "deterministic" && kind !== "jev") throw new Malformed();
-  if (c["bypassedBoundary"] !== "in_seat_turn") throw new Malformed();
+  if (typeof boundary !== "string" || !BYPASSED_BOUNDARY_SET.has(boundary)) throw new Malformed();
   return { certId: str(c["certId"]), graphId: graphId(c["graphId"]), graphHash: str(c["graphHash"]), stepId: stepId(c["stepId"]), attempt: int(c["attempt"], 1),
     predReceiptHashes: list(c["predReceiptHashes"]).map(str), exactArgsHash: str(c["exactArgsHash"]), receiptHash: str(c["receiptHash"]),
-    bypassedBoundary: "in_seat_turn", selectorKind: kind, selectorTokens: tokens === "unmeasured" ? "unmeasured" : int(tokens), createdAt: instant(c["createdAt"]) };
+    bypassedBoundary: boundary as BypassedBoundary, selectorKind: kind, selectorTokens: tokens === "unmeasured" ? "unmeasured" : int(tokens), createdAt: instant(c["createdAt"]) };
 }
 
 function parseRun(raw: unknown): GraphRun {
@@ -278,6 +308,7 @@ function parseRun(raw: unknown): GraphRun {
   if (status !== "halted" && halt !== undefined) throw new Malformed();
   if (halt !== undefined) {
     if ("step" in halt && !seenSteps.has(halt.step)) throw new Malformed();
+    if (halt.kind === "unresolved_successor" && !seenSteps.has(halt.missingStep)) throw new Malformed();
     if (halt.kind === "ambiguous" && (halt.eligible.length === 0 || halt.eligible.some((s) => !seenSteps.has(s)))) throw new Malformed();
   }
   return brandRun({ graphId: id, graphHash: hash, attempt, status,
