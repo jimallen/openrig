@@ -338,6 +338,14 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const failed = (await runSweep()).result; expect(failed.outcome).toBe("failed"); expect(failed.error).toContain("findings unreadable");
   });
 
+  it("reports a failed sweep when dedup finding lookup cannot be read", async () => {
+    const row = await mkRow(); ageCreated(row.qitemId, 120);
+    vi.spyOn(repo.itemReads, "sweepFindingByDedupTag").mockImplementation(() => { throw new Error("dedup finding unreadable"); });
+    const failed = (await runSweep()).result;
+    expect(failed.outcome).toBe("failed");
+    expect(failed.error).toContain("dedup finding unreadable");
+  });
+
   it("uses injected claimed candidates for the stalled-claim scan", async () => {
     const row = await mkRow(); repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" }); ageClaim(row.qitemId, 60);
     expect(repo.getById(row.qitemId)!.pickup?.state).toBe("stalled-after-claim");
