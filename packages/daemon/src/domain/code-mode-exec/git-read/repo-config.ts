@@ -1,7 +1,7 @@
 // workspaces-q0ygw.9a: the repository's own `config` file, read for the few keys that decide whether and how the reader may
 // read this repository. Nothing in config is ever executed. include/includeIf would pull a file from anywhere, so a config that
 // names one is refused rather than followed.
-import { GitReadError, type ObjectFormat } from "./git-objects.js";
+import { GitReadError, firstMatch, type ObjectFormat } from "./git-objects.js";
 
 export interface RepoConfig {
   readonly format: ObjectFormat;
@@ -44,7 +44,7 @@ export function parseConfigEntries(text: string): ConfigEntry[] {
     const line = rawLine.trim();
     if (line === "" || line.startsWith("#") || line.startsWith(";")) continue;
     if (line.startsWith("[")) {
-      const header = /^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\](.*)$/.exec(line);
+      const header = firstMatch(line, /^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\](.*)$/);
       if (!header?.[1]) throw new GitReadError("git_read_failed", "the repository config has a malformed section header");
       section = header[2] === undefined ? header[1].toLowerCase() : `${header[1].toLowerCase()}.${header[2].replace(/\\(.)/g, "$1")}`;
       const rest = header[3]?.trim() ?? "";
@@ -58,7 +58,7 @@ export function parseConfigEntries(text: string): ConfigEntry[] {
 }
 
 function parseKeyLine(section: string, line: string): ConfigEntry {
-  const match = /^([A-Za-z][A-Za-z0-9-]*)\s*(?:=(.*))?$/.exec(line);
+  const match = firstMatch(line, /^([A-Za-z][A-Za-z0-9-]*)\s*(?:=(.*))?$/);
   if (!match?.[1] || section === "") throw new GitReadError("git_read_failed", "the repository config has a malformed line");
   return { section, key: match[1].toLowerCase(), value: match[2] === undefined ? null : unquoteValue(match[2]) };
 }

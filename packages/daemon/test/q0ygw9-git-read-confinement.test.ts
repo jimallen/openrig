@@ -1,11 +1,13 @@
 // workspaces-q0ygw.9a: the invariant "a git read runs no program and reads no byte outside the workspace root", pinned on every
 // shape verify-sec measured against Phase 1's git-backed ws.gitRead (F1-F6, R6-R17, T1-T7), on the real adapter.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { buildSync } from "esbuild";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { runConfinedGitRead } from "../src/adapters/confined-repository-files.js";
+import { makeOwnedTemp, removeOwnedTemp } from "../src/adapters/owned-temp.js";
 import { GitReadError } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { makeFixtureRepo, type FixtureRepo } from "./helpers/git-read-fixture.js";
 
@@ -59,14 +61,14 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
 
   it("R6: a .git file (gitdir: to an outside repository) is refused", () => {
     layout = makeLayout();
-    rmSync(layout.workspace.gitDir, { recursive: true, force: true });
+    renameSync(layout.workspace.gitDir, path.join(layout.workspace.root, "git-moved-aside"));
     writeFileSync(layout.workspace.gitDir, `gitdir: ${layout.outside.gitDir}\n`);
     expectRefusedWithoutOutside(read(layout.workspace.root, ["show", "HEAD:notes.txt"]), "git_repo_denied");
   });
 
   it("R7: a .git symlink to an outside repository is refused", () => {
     layout = makeLayout();
-    rmSync(layout.workspace.gitDir, { recursive: true, force: true });
+    renameSync(layout.workspace.gitDir, path.join(layout.workspace.root, "git-moved-aside"));
     symlinkSync(layout.outside.gitDir, layout.workspace.gitDir);
     expectRefusedWithoutOutside(read(layout.workspace.root, ["show", "HEAD:notes.txt"]), "git_repo_denied");
   });
@@ -95,7 +97,7 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
     layout = makeLayout();
     const fan = layout.outsideCommit.slice(0, 2);
     const local = path.join(layout.workspace.gitDir, "objects", fan);
-    rmSync(local, { recursive: true, force: true });
+    if (existsSync(local)) renameSync(local, path.join(layout.workspace.root, "fan-out-moved-aside"));
     symlinkSync(path.join(layout.outside.gitDir, "objects", fan), local);
     expectRefusedWithoutOutside(read(layout.workspace.root, ["show", `${layout.outsideCommit}:notes.txt`]), "git_repo_denied");
   });
@@ -119,7 +121,7 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
   it.each(["HEAD", "packed-refs", "refs/heads/fifo"])("F3: a FIFO at .git/%s is refused at once, never blocking the host", (rel) => {
     layout = makeLayout();
     const target = path.join(layout.workspace.gitDir, rel);
-    rmSync(target, { force: true });
+    if (existsSync(target)) unlinkSync(target);
     expect(spawnSync("mkfifo", [target]).status).toBe(0);
     const started = Date.now();
     const argv = rel === "refs/heads/fifo" ? ["branch"] : ["log", "--oneline"];
@@ -299,7 +301,7 @@ describe("q0ygw.9a confinement: racing togglers (T1 alternates, T2 commondir, T3
     toggler.kill("SIGKILL");
     toggler = null;
     if (!existsSync(path.join(objects, "pack")) && existsSync(parked)) {
-      rmSync(objects, { force: true });
+      unlinkSync(objects);
       renameSync(parked, objects);
     }
     expect(tally.leaks).toBe(0);
@@ -318,20 +320,19 @@ describe("q0ygw.9a confinement: under Node's permission model (no child process;
     layout.outside.cleanup();
   });
 
-  const repoRoot = path.resolve(import.meta.dirname, "../../..");
   const probe = path.join(import.meta.dirname, "helpers", "git-read-permission-probe.ts");
+  let madeDir = "";
   let bundleDir = "";
   let bundle = "";
   beforeAll(() => {
     // Bundled here (this process may spawn), so the probe itself runs on plain node with no loader and no child process.
-    bundleDir = realpathSync(mkdtempSync(path.join(tmpdir(), "q0ygw9-probe-")));
+    madeDir = makeOwnedTemp(path.join(tmpdir(), "q0ygw9-probe-"));
+    bundleDir = realpathSync(madeDir);
     bundle = path.join(bundleDir, "probe.mjs");
-    const esbuild = path.join(repoRoot, "node_modules", ".bin", "esbuild");
-    const built = spawnSync(esbuild, [probe, "--bundle", "--platform=node", "--format=esm", `--outfile=${bundle}`, "--log-level=error"], { encoding: "utf8" });
-    if (built.status !== 0) throw new Error(`esbuild failed: ${built.stderr}`);
+    buildSync({ entryPoints: [probe], bundle: true, platform: "node", format: "esm", outfile: bundle, logLevel: "error" });
   });
   afterAll(() => {
-    if (bundleDir) rmSync(bundleDir, { recursive: true, force: true });
+    if (madeDir) removeOwnedTemp(madeDir);
   });
 
   function underPermission(args: readonly string[]): string[] {

@@ -1,7 +1,7 @@
 // workspaces-q0ygw.9a: reading objects (loose and packed) through the RepositoryFiles port, within a per-call budget.
 // Alternates are never consulted: an object that is only reachable through `objects/info/alternates` is missing here, and the
 // repository opener refuses a repository that has alternates at all (R8, R17).
-import { GitReadError, HEX_LENGTH, ObjectId, inflateBounded, parseLooseObject, type GitObject, type ObjectFormat } from "./git-objects.js";
+import { GitReadError, HEX_LENGTH, firstMatch, ObjectId, inflateBounded, parseLooseObject, type GitObject, type ObjectFormat } from "./git-objects.js";
 import { PackIndex, applyDelta, parsePackEntryHeader } from "./packs.js";
 import type { GitReadBudget, RepositoryFiles } from "./repository-files.js";
 
@@ -47,7 +47,7 @@ export class ObjectStore {
     const names = this.files.listGitDir(PACK_DIR, MAX_PACKS * 4) ?? [];
     const packs: LoadedPack[] = [];
     for (const file of [...names].sort()) {
-      const match = /^(pack-[0-9a-f]+)\.idx$/.exec(file);
+      const match = firstMatch(file, /^(pack-[0-9a-f]+)\.idx$/);
       if (!match?.[1]) continue;
       const name = match[1];
       const size = this.files.gitFileSize(`${PACK_DIR}/${name}.pack`);
