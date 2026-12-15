@@ -181,6 +181,7 @@ import { composeRigRepository } from "../../src/adapters/compose-rig-repository.
 import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { EventBus } from "../../src/domain/event-bus.js";
 import { composeQueueRepository } from "../../src/adapters/sqlite-queue-ports.js";
+import { sourceWorkspacesFromRigs } from "../../src/domain/queue/queue-target-repo.js";
 import { SqliteSeatRehydrateCapture } from "../../src/adapters/sqlite-seat-rehydrate-capture.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "../../src/adapters/sqlite-rigspec-composition.js";
 import { rigInstantiatorOverSqlite } from "./rig-instantiator.js";
@@ -460,7 +461,7 @@ export function createTestApp(
   const sessionRecords = new SqliteSessionRecords(db);
   const launchGenerations = testLaunchGenerations(db);
   const eventBus = new EventBus(new SqliteRigEventLog(db));
-  const queueRepo = composeQueueRepository(db, eventBus);
+  const queueRepo = composeQueueRepository(db, eventBus, { sourceWorkspaces: sourceWorkspacesFromRigs(rigRepo) });
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set

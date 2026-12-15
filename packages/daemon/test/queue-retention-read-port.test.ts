@@ -15,18 +15,21 @@ function fixture(): Database.Database {
 }
 
 describe("Queue retention reads", () => {
-  it("streams only old terminal candidates outside live frontiers, with their complete trails", () => {
+  // workspaces-pocg.34 F615: the store reports which workflow instances hold each candidate; the queue domain decides which are live.
+  it("streams old terminal candidates with their complete trails and the statuses of the workflow instances holding them", () => {
     const db = fixture();
     db.exec(`INSERT INTO queue_items VALUES ('a','done'),('b','handed-off'),('c','pending'),('d','done'),('e','done');
       INSERT INTO queue_transitions VALUES (1,'a','2020-01-01'),(2,'a','2020-01-02'),(3,'b','2020-01-03'),(4,'c','2020-01-01'),(5,'d','2020-01-01'),(6,'e','2026-07-01');
       INSERT INTO workflow_instances VALUES ('active','["b"]'),('done','["d"]');`);
     const port = new SqliteQueueTransitions(db);
     const iterator = port.retentionCandidates(["done", "handed-off"], "2026-01-02")[Symbol.iterator]();
-    expect(iterator.next().value).toEqual({ qitemId: "a", trail: [[1, "2020-01-01"], [2, "2020-01-02"]] });
+    expect(iterator.next().value).toEqual({ qitemId: "a", trail: [[1, "2020-01-01"], [2, "2020-01-02"]], frontierHolderStatuses: [] });
     expect(() => db.prepare("INSERT INTO queue_items VALUES ('x','done')").run()).toThrow();
     expect(iterator.return?.()).toBeDefined();
     expect(() => db.prepare("INSERT INTO queue_items VALUES ('x','done')").run()).not.toThrow();
-    expect(Array.from(port.retentionCandidates(["done", "handed-off"], "2026-01-02")).map(x => x.qitemId)).toEqual(["a", "d"]);
+    expect(Array.from(port.retentionCandidates(["done", "handed-off"], "2026-01-02")).map(x => [x.qitemId, x.frontierHolderStatuses]))
+      .toEqual([["a", []], ["b", ["active"]], ["d", ["done"]]]);
+    expect([port.isLiveWorkflowStatus("active"), port.isLiveWorkflowStatus("waiting"), port.isLiveWorkflowStatus("completed")]).toEqual([true, true, false]);
     expect(port.retentionTransitionCount()).toBe(6);
     db.close();
   });
@@ -35,7 +38,8 @@ describe("Queue retention reads", () => {
     const db = fixture();
     const reader = {
       retentionTransitionCount: () => 7,
-      retentionCandidates: function* () { yield { qitemId: qitemId("q"), trail: [[1, "2020-01-01T00:00:00.000Z"], [2, "broken"]] as [number, string][] }; },
+      retentionCandidates: function* () { yield { qitemId: qitemId("q"), trail: [[1, "2020-01-01T00:00:00.000Z"], [2, "broken"]] as [number, string][], frontierHolderStatuses: [] }; },
+      isLiveWorkflowStatus: () => false,
     };
     bindSqliteConnection(reader, db);
     expect(countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, reader)).toMatchObject({ total: 7, stale: 0 });
@@ -63,7 +67,8 @@ describe("Queue retention reads", () => {
     const writer = vi.spyOn(store, "archiveSelected");
     const reader = {
       retentionTransitionCount: () => 2,
-      retentionCandidates: function* () { yield { qitemId: qitemId("b"), trail: [[2, "2020-01-01T00:00:00.000Z"]] as [number, string][] }; },
+      retentionCandidates: function* () { yield { qitemId: qitemId("b"), trail: [[2, "2020-01-01T00:00:00.000Z"]] as [number, string][], frontierHolderStatuses: [] }; },
+      isLiveWorkflowStatus: () => false,
       archiveSelected: (...args: Parameters<SqliteQueueTransitions["archiveSelected"]>) => store.archiveSelected(...args),
     };
     bindSqliteConnection(reader, db);

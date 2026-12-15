@@ -255,6 +255,8 @@ export interface ReviewSettledCandidate {
 export interface RetentionTransitionCandidate {
   qitemId: QitemId;
   trail: [number, string][];
+  /** The status of every workflow instance whose current frontier names this qitem, as stored; the queue decides what they mean. */
+  frontierHolderStatuses: readonly string[];
 }
 
 /** Domain-level transition log features whose absence changes a public Queue outcome. */
@@ -267,7 +269,7 @@ export interface QueueTransitions {
   archivePresent(): boolean;
   /** Whether the store offers the named domain transition feature (probed once at adapter construction). */
   offers(feature: QueueTransitionFeature): boolean;
-  /** Stream terminal items with old stored trails and no live workflow frontier. */
+  /** Stream terminal items with old stored trails, each with the statuses of the workflow instances whose frontier holds it. */
   retentionCandidates(states: readonly string[], dayCeiling: string): Iterable<RetentionTransitionCandidate>;
   /** Number of transitions in the live history. */
   retentionTransitionCount(): number;

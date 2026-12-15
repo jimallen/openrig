@@ -15,6 +15,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import type { SourceWorkspaces } from "../src/domain/queue/queue-target-repo.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
@@ -48,6 +49,7 @@ function makeHarness(opts: {
   autoSubscribe?: boolean;
   failOnInsertGraph?: boolean;
   onError?: (context: string, err: unknown) => void;
+  sourceWorkspaces?: SourceWorkspaces;
 } = {}) {
   const db = createDb();
   cleanups.push(() => db.close());
@@ -65,6 +67,7 @@ function makeHarness(opts: {
   const queueRepo: ComposedQueueRepository = composeQueueRepository(db, bus, {
     validateRig: (session) => session.endsWith("@openrig") || session.endsWith("@kernel"),
     transport,
+    ...(opts.sourceWorkspaces ? { sourceWorkspaces: opts.sourceWorkspaces } : {}),
   });
   queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
 
@@ -745,6 +748,42 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
 
     expect(h.edgGraphStore.getGraph(bodySibling.continuation.graphId)?.status).toEqual({ kind: "completed" });
     expect(h.sentMessages.filter((m) => m.text === "sibling survived")).toHaveLength(1);
+  });
+
+  // workspaces-pocg.34 F602: PL-007 (an explicit target_repo names a repo the source rig declares) is the queue's rule, so a continuation
+  // that writes a successor without the HTTP route is refused too. A declared repo is the control: the same path writes it.
+  it("pocg.34 F602: a continuation's queue.handoff naming an undeclared target_repo is refused by the queue and falls back; a declared one is written", async () => {
+    const h = makeHarness({ autoSubscribe: false, sourceWorkspaces: { declaredRepos: (rig) => (rig === "openrig" ? ["openrig", "agents"] : null) } });
+    const run = async (id: string, targetRepo: string, to: string) => {
+      const src = await h.queueRepo.create({ qitemId: mintQitemId(id), sourceSession: "cos@openrig", destinationSession: "cos@openrig", body: id, nudge: false });
+      const res = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
+        toSession: "impl@openrig",
+        nudge: false,
+        onReceipt: {
+          version: 1,
+          nodes: [{
+            id: "to_qa",
+            kind: "rig_action",
+            guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+            action: { verb: "queue.handoff", qitem_id: "$root", to, target_repo: targetRepo },
+          }],
+        },
+      });
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as { created: { qitemId: QitemId }; continuation: { graphId: string } };
+      h.queueRepo.update({ qitemId: body.created.qitemId, actorSession: "impl@openrig", state: "done", closureReason: "no-follow-on" });
+      await h.service.onQueueItemClosed(body.created.qitemId);
+      return body.continuation.graphId;
+    };
+
+    const refused = await run("qitem-f602-undeclared", "nope", "verify-qa@openrig");
+    expect(h.queueRepo.list({ destinationSession: "verify-qa@openrig" })).toEqual([]);
+    expect(h.edgGraphStore.getGraph(refused)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(h.edgGraphStore.listExecutions(refused)[0]?.status).toEqual({ kind: "failed" });
+
+    const written = await run("qitem-f602-declared", "agents", "verify-sec@openrig");
+    expect(h.queueRepo.list({ destinationSession: "verify-sec@openrig" }).map((q) => q.targetRepo)).toEqual(["agents"]);
+    expect(h.edgGraphStore.getGraph(written)?.status).toEqual({ kind: "completed" });
   });
 
   it("F002 regression: queue.close commits atomically in Transaction 1, and boot reconciliation recovers pre-crash orphaned running async claims", async () => {

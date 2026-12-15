@@ -70,17 +70,10 @@ export function archiveAgedTerminalTransitions(
   // Eligible = terminal qitems whose newest transition Instant predates the cutoff (archivableQitems: SQL candidates driven off
   // queue_items with a correlated MAX(ts) on idx_queue_transitions_qitem, decided on the Instants, bounded by batchSize).
   //
-  // P2 (arch, frontier-liveness exclusion): the AND NOT EXISTS below NEVER
-  // archives a terminal qitem still referenced by a LIVE (active/waiting)
-  // workflow instance's current frontier. It MIRRORS the queue-CLOSE-path
-  // sibling `createWorkflowFrontierPredicate` (workflow-frontier-guard.ts,
-  // WF3 FR-6) — same invariant (`status IN ('active','waiting')` +
-  // `current_frontier_json LIKE '%"<qitemId>"%'`), enforced here at the
-  // ARCHIVAL-SELECTION seam instead of the close seam (orch ruling: keep this
-  // maintenance module standalone/DB-scoped rather than threading the injected
-  // predicate). It now protects packet-addressed parallel frontiers as well as
-  // the legacy serial case. `workflow_instances` is a core
-  // migrated table (always present when the tick runs post-migration).
+  // P2 (arch, frontier-liveness exclusion): archivableQitems NEVER archives a terminal qitem still held in a LIVE workflow instance's
+  // current frontier. The candidates carry the holders' statuses and the queue domain decides on the workflow's liveness rule (the same
+  // rule the queue-CLOSE-path sibling `createWorkflowFrontierPredicate` reads through findLiveFrontierHolder), workspaces-pocg.34 F615.
+  // It protects packet-addressed parallel frontiers as well as the legacy serial case. `workflow_instances` is a core migrated table.
   // workspaces-hxz2 S20: SQL selects the candidates; archivableQitems decides on the Instants and bounds the batch.
   const eligible = archivableQitems(transitions, terminalStates, cutoff, batchSize);
 

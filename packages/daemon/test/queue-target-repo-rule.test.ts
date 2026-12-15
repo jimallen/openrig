@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { sourceWorkspacesFromRigs } from "../src/domain/queue/queue-target-repo.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId } from "../src/domain/qitem-id.js";
@@ -20,8 +21,9 @@ function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true });
   const composedRigRepo = composeRigRepository(db);
+  // workspaces-pocg.34 F602: the rule is the queue's, so the queue gets the rigs' workspaces (as startup wires it); without them nothing is declared.
+  const repo = composeQueueRepository(db, bus, { validateRig: () => true, ...(opts.withoutRigRepo ? {} : { sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository) }) });
   if (!opts.withoutRigRepo) {
     for (const [name, list] of Object.entries(workspaces)) {
       for (const entry of list) {
@@ -144,7 +146,9 @@ describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () =
 
   it("an inherited targetRepo (handoff without an override) is not validated again", async () => {
     h = harness(WS);
-    await h.repo.create({ qitemId: qitemId("src"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", targetRepo: "no-longer-declared", nudge: false });
+    // The source row carries a repo rig-a does not declare. Since workspaces-pocg.34 F602 the queue refuses to author one, so the row is written
+    // from a rig that declares no workspace; the handoff from rig-a then inherits a repo rig-a does not declare, and is not refused for it.
+    await h.repo.create({ qitemId: qitemId("src"), sourceSession: "orch@rig-gone", destinationSession: "dev@rig-a", body: "work", targetRepo: "no-longer-declared", nudge: false });
     expect((await h.post("/api/queue/src/handoff", { fromSession: "dev@rig-a", toSession: "next@rig-a", nudge: false })).status).toBe(201);
   });
 

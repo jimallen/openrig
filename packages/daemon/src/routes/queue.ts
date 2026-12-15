@@ -1,8 +1,8 @@
 import { jsonBody } from "./json-body.js";
 import type { Hono, Context } from "hono";
 import { createRouteApp, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
-import { TargetNodeAdmissionError, targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
-import { isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus } from "../domain/queue/queue-destination-node.js";
+import { TargetNodeAdmissionError } from "../domain/seat-messaging/target-node.js";
+import { splitByDestinationNode, type QueueDestinationNodeMeta } from "../domain/queue/queue-destination-node.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type {
@@ -12,7 +12,6 @@ import type {
 } from "../domain/queue-repository.js";
 import { QueueRepositoryError, isHumanAttention, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix } from "../domain/queue-repository.js";
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
-import { decideTargetRepo, sourceWorkspacesFromRigs, type SourceWorkspaces } from "../domain/queue/queue-target-repo.js";
 import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER, transportSenderSession, requireActingIdentity } from "./require-sender-identity.js";
 import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
@@ -92,36 +91,7 @@ export function unmatchedDestinationAdvisory(unmatched: UnmatchedDestinationSeat
   };
 }
 
-export interface QueueDestinationNodeMeta {
-  destinationNodeId: string | null;
-  destinationNodeStatus: DestinationNodeStatus;
-}
-
-function destinationNodeMetaFor(
-  repo: QueueRepository,
-  item: { qitemId: QitemId; destinationSession: string },
-  target: TargetNode = repo.destinationTargetOf(item.qitemId),
-  classify: DestinationClassifier = (destination, recorded) => repo.classifyDestinationTarget(destination, recorded),
-): QueueDestinationNodeMeta {
-  return {
-    destinationNodeId: target.kind === "node" ? target.nodeId : null,
-    destinationNodeStatus: classify(item.destinationSession, target),
-  };
-}
-
-/** Label a listing's rows: one target read for the listing and one seat-directory read per distinct (seat, target) (workspaces-gw1w). */
-function withDestinationNodeMeta<T extends { qitemId: QitemId; destinationSession: string }>(
-  repo: QueueRepository,
-  items: readonly T[],
-): (T & QueueDestinationNodeMeta)[] {
-  if (items.length === 0) return [];
-  const targets = repo.destinationTargetsByIds(items.map((item) => item.qitemId));
-  const classify = listingDestinationClassifier((destination, recorded) => repo.classifyDestinationTarget(destination, recorded));
-  return items.map((item) => ({
-    ...item,
-    ...destinationNodeMetaFor(repo, item, targets.get(item.qitemId) ?? targetNode.unrecorded("missing row"), classify),
-  }));
-}
+export type { QueueDestinationNodeMeta };
 
 export function queueRoutes(): Hono {
   const app = createRouteApp();
@@ -172,16 +142,11 @@ export function queueRoutes(): Hono {
     return c.get("eventBus");
   }
 
-  /** PL-007 / workspaces-1kzs3 (F510): the source rig's declared workspace repos via the domain's canonical rig reference rule. */
-  function sourceWorkspaces(c: Context): SourceWorkspaces | undefined {
-    const rigRepo = c.get("rigRepo");
-    return rigRepo ? sourceWorkspacesFromRigs(rigRepo) : undefined;
-  }
-
   /** The refusal for a target_repo that is not acceptable, or null when it is. A target_repo is absent, null, or a non-empty string (request validation:
    *  `jsonBody<T>()` is only a type annotation, so 0, false, "", an object or an array reaches here as itself and must not be stored as a target); a
-   *  non-empty string is then decided by the source-workspace rule (a 3-part structured 400: code, message, rig, declared repos). Every path that takes a
-   *  target_repo uses this one. */
+   *  non-empty string is then decided by the queue's source-workspace rule (workspaces-pocg.34 F602: QueueRepository.targetRepoRefusal; a 3-part
+   *  structured 400: code, message, rig, declared repos). Every path that takes a target_repo uses this one, so the answer comes before a
+   *  cross-host forward too. */
   function targetRepoRefusal(
     c: Context,
     sourceSession: string,
@@ -191,14 +156,8 @@ export function queueRoutes(): Hono {
     if (typeof targetRepo !== "string" || targetRepo === "") {
       return c.json({ error: "invalid_target_repo", message: "target_repo must be a non-empty string when it is given" }, 400);
     }
-    const decision = decideTargetRepo({ sourceSession, targetRepo }, sourceWorkspaces(c));
-    if (decision.kind === "allowed") return null;
-    return c.json({
-      error: "unknown_target_repo",
-      message: `target_repo "${decision.targetRepo}" does not match any repo in rig ${decision.rigName}'s workspace; check rig whoami --full --json | jq .workspace.repos to see declared repos`,
-      rigName: decision.rigName,
-      knownRepos: decision.knownRepos,
-    }, 400);
+    const refusal = getRepo(c).targetRepoRefusal(sourceSession, targetRepo);
+    return refusal ? errorResponse(c, refusal) : null;
   }
 
   /** What the receiving /create checks before it writes, once the sender is
@@ -249,6 +208,7 @@ export function queueRoutes(): Hono {
         // the source meanwhile; surfaced, never overwritten.
         : err.code === "cross_host_close_conflict" ? 409
         : err.code === "unknown_destination_rig" ? 400
+        : err.code === "unknown_target_repo" ? 400
         : err.code === "human_registry_unavailable" ? 400
         : err.code === "human_route_fields_required" ? 400
         : err.code === "invalid_human_notification" ? 400
@@ -1177,17 +1137,10 @@ export function queueRoutes(): Hono {
     // projection, so a second in-progress baton past the cap would be invisible and the
     // ambiguity refusal would degrade into a confident wrong answer. The derivation reads
     // the unbounded in-progress set, which makes it independent of recentLimit.
-    const enrichedRecent = withDestinationNodeMeta(repo, position.asDestination.recent);
-    const currentRecent = enrichedRecent.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
-    const enrichedInProgress = withDestinationNodeMeta(repo, repo.listInProgressForDestination(session));
-    const currentInProgress = enrichedInProgress.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
-
-    const priorById: Map<QitemId, QueueItem & QueueDestinationNodeMeta> = new Map();
-    for (const item of [...enrichedRecent, ...enrichedInProgress]) {
-      if (isPriorNodeDestination(item.destinationNodeStatus) && !priorById.has(item.qitemId)) {
-        priorById.set(item.qitemId, item);
-      }
-    }
+    // workspaces-pocg.34 F603: whoami answers the seat's current work and names the prior-node rows (the ldf4 rule, in the domain).
+    const currentRecent = position.asDestination.recent;
+    const currentInProgress = position.inProgress;
+    const priorById: Map<QitemId, QueueItem & QueueDestinationNodeMeta> = new Map(position.prior.map((item) => [item.qitemId, item]));
 
     // workspaces-43k2.65 F429: the counts are the domain's (whoami answers QueueRepository.currentDestinationCounts, the countOpenFor rule).
     const currentCounts = position.asDestination;
@@ -1207,15 +1160,13 @@ export function queueRoutes(): Hono {
     // workspaces-ldf4.4: exclude removed/replaced prior-seat rows from current-seat next/held/recent
     // and surface them explicitly in priorSeatItems with destinationNodeId + destinationNodeStatus.
     if (c.req.query("candidates") === "1") {
-      const heldRaw = withDestinationNodeMeta(repo, repo.list({ destinationSession: session, state: ["blocked"], limit: WORK_CANDIDATE_LIST_LIMIT + 1 }));
-      const nextRaw = withDestinationNodeMeta(repo, repo.list({ destinationSession: session, state: ["pending"], limit: WORK_CANDIDATE_LIST_LIMIT + 1 }));
-      for (const item of [...heldRaw, ...nextRaw]) {
-        if (isPriorNodeDestination(item.destinationNodeStatus) && !priorById.has(item.qitemId)) {
-          priorById.set(item.qitemId, item);
-        }
+      const held = splitByDestinationNode(repo.labelDestinationNodes(repo.list({ destinationSession: session, state: ["blocked"], limit: WORK_CANDIDATE_LIST_LIMIT + 1 })));
+      const next = splitByDestinationNode(repo.labelDestinationNodes(repo.list({ destinationSession: session, state: ["pending"], limit: WORK_CANDIDATE_LIST_LIMIT + 1 })));
+      for (const item of [...held.prior, ...next.prior]) {
+        if (!priorById.has(item.qitemId)) priorById.set(item.qitemId, item);
       }
-      const currentHeld = heldRaw.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
-      const currentNext = nextRaw.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
+      const currentHeld = held.current;
+      const currentNext = next.current;
       const heldTruncated = currentHeld.length > WORK_CANDIDATE_LIST_LIMIT;
       const nextTruncated = currentNext.length > WORK_CANDIDATE_LIST_LIMIT;
       const candidateMetaById: Map<QitemId, QueueDestinationNodeMeta> = new Map();
@@ -1236,7 +1187,8 @@ export function queueRoutes(): Hono {
       );
       const priorSeatItems = [...priorById.values()];
       const adjustedPosition = {
-        ...position,
+        session: position.session,
+        asSource: position.asSource,
         asDestination: {
           pending: currentCounts.pending,
           inProgress: currentCounts.inProgress,
@@ -1268,7 +1220,8 @@ export function queueRoutes(): Hono {
     }
     const priorSeatItems = [...priorById.values()];
     const adjustedPosition = {
-      ...position,
+      session: position.session,
+      asSource: position.asSource,
       asDestination: {
         pending: currentCounts.pending,
         inProgress: currentCounts.inProgress,
@@ -1356,7 +1309,7 @@ export function queueRoutes(): Hono {
         rig,
         activeOnly,
       });
-      return c.json(withDestinationNodeMeta(repo, items));
+      return c.json(repo.labelDestinationNodes(items));
     }
 
     // OPR.0.3.2.20 — attention path goes through
@@ -1383,7 +1336,7 @@ export function queueRoutes(): Hono {
       targetRepo,
     });
     // The domain rule again over what the port returned (the SQL stage runs the same function before LIMIT).
-    return c.json(withDestinationNodeMeta(repo, items.filter(isHumanAttention)));
+    return c.json(repo.labelDestinationNodes(items.filter(isHumanAttention)));
   });
 
   // Hono query parameters are an open map; these two routes use these names.
@@ -1504,7 +1457,7 @@ export function queueRoutes(): Hono {
     // is also a seat with a pane is pane-bound, yet the gateway may still post the row to them.
     return c.json({
       ...item,
-      ...destinationNodeMetaFor(repo, item),
+      ...repo.labelDestinationNodes([item])[0],
       destinationClass: repo.classifyDestinationOf(item.destinationSession).class,
       ownerNotificationLevel: repo.transitionLog.latestOwnerNotificationForQitem(qitemId)?.ownerNotificationLevel ?? null,
       wakeReturnNotice: repo.transitionLog.listForQitem(qitemId).reverse().find((transition) =>

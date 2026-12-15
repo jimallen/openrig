@@ -121,8 +121,12 @@ export interface ArchiveBatchResult {
   archivedRows: number;
 }
 
-/** Queue history used by both archive and its would-archive count. */
-export type RetentionTransitions = Pick<QueueTransitions, "retentionCandidates" | "retentionTransitionCount">;
+/** Whether a workflow instance in a stored status still holds its frontier. The workflow owns the answer; the composition gives it to the
+ *  queue, which does not import the workflow domain. */
+export interface WorkflowFrontierLiveness { isLiveWorkflowStatus(status: string): boolean }
+
+/** Queue history used by both archive and its would-archive count, with the workflow liveness the active-frontier invariant asks. */
+export type RetentionTransitions = Pick<QueueTransitions, "retentionCandidates" | "retentionTransitionCount"> & WorkflowFrontierLiveness;
 
 /** One archivable qitem and its transitions, as the count reads them. */
 interface ArchivableQitem {
@@ -154,8 +158,11 @@ export function archivableQitems(transitions: RetentionTransitions, terminalStat
   const archivable: ArchivableQitem[] = [];
   const candidates = transitions.retentionCandidates(terminalStates, storedDayCeiling(cutoff));
   if (limit < 1) return archivable;
+  const liveness: WorkflowFrontierLiveness = transitions;
   // Leaving the loop early releases the candidate iterator.
-  for (const { qitemId, trail } of candidates) {
+  for (const { qitemId, trail, frontierHolderStatuses } of candidates) {
+    // P2, the live-frontier exclusion (workspaces-pocg.34 F615), decided here: a qitem a live workflow instance still holds is never archived, at any age.
+    if (frontierHolderStatuses.some((status) => liveness.isLiveWorkflowStatus(status))) continue;
     const rows = trail.map(([transitionId, ts]) => ({ transitionId, ts }));
     const transitions = agedOutTrail(rows, cutoffMs);
     if (transitions === null) continue;

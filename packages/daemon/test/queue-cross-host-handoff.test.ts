@@ -39,6 +39,7 @@ import {
   stampSelfHostSuffix,
 } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { sourceWorkspacesFromRigs } from "../src/domain/queue/queue-target-repo.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { queueRoutes, CROSS_HOST_TAG, crossHostProvenanceTags } from "../src/routes/queue.js";
 import { ORIGIN_UNKNOWN_HEADER } from "../src/routes/require-sender-identity.js";
@@ -566,14 +567,15 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     const sends: string[] = [];
+    // The PL-007 authority: real RigRepository over the migrated DB (mutable workspace to model edits), given to the queue as startup does.
+    const composedRigRepo = composeRigRepository(db);
     const repo = composeQueueRepository(db, bus, {
       validateRig: () => true,
+      sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository),
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
       transport: stubOf<SessionTransport>({ send: (destination: string) => { sends.push(destination); return Promise.resolve({ ok: true, sessionName: destination, sent: true, verified: true }); } }),
     });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    // The PL-007 authority: real RigRepository over the migrated DB (mutable workspace to model edits).
-    const composedRigRepo = composeRigRepository(db);
     const seededRig = composedRigRepo.repository.createRig("rig");
     const setWorkspaceRepos = (names: string[]) => {
       composedRigRepo.connection.setRigWorkspace(seededRig.id, {

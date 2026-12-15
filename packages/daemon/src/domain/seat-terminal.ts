@@ -11,7 +11,7 @@
  * A service takes the intersection of the ports it uses, never the whole adapter.
  */
 import type { SeatDeliveryGuard } from "./seat-delivery-guard.js";
-import type { MessageHandOff } from "./seat-messaging/ports.js";
+import type { MessageHandOff, MessageId } from "./seat-messaging/ports.js";
 import type { ShellExecOptions } from "./shell-exec.js";
 import type { SessionName } from "./session-name.js";
 import type { LogicalId } from "./logical-id.js";
@@ -117,6 +117,9 @@ export interface SeatDelivery {
   deliveryGuard?: SeatDeliveryGuard | undefined;
   /** The held-message pump's hand-off. Absent: the pump is off. */
   messageHandOff?: MessageHandOff | undefined;
+  /** Ends a message row nobody should still deliver and settles what its end settles (a replacement return whose last pending message it was,
+   *  workspaces-pocg.34 Q605). The pump's hand-off does this when the pump runs; this is the same settlement without it. Absent: tests, a bare daemon. */
+  messageCancel?: ((id: MessageId, reason: string, actor: string | null) => boolean) | undefined;
   /** Hand a message to the seat's terminal; `beforeInput` runs once the guard has admitted the write and before the first byte. */
   sendMessage(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean; blocked?: BlockedDeliveryPolicy }): Promise<TerminalResult>;
   /** Submit what is in the seat's input: what a person does by pressing Enter. The terminal adapter chooses the key (workspaces-43k2.69). */

@@ -93,3 +93,17 @@ export function listingDestinationClassifier(classify: DestinationClassifier): D
 export function isPriorNodeDestination(status: DestinationNodeStatus): boolean {
   return status === "removed" || status === "replaced";
 }
+
+/** A queue row's recorded destination node and its relation to the seat's live node (workspaces-ldf4.4). */
+export interface QueueDestinationNodeMeta {
+  destinationNodeId: string | null;
+  destinationNodeStatus: DestinationNodeStatus;
+}
+
+/** workspaces-pocg.34 F603: labelled rows split by the ldf4 rule into the seat's current work and the rows recorded for a prior node, order kept. */
+export function splitByDestinationNode<T extends QueueDestinationNodeMeta>(rows: readonly T[]): { current: T[]; prior: T[] } {
+  const current: T[] = [];
+  const prior: T[] = [];
+  for (const row of rows) (isPriorNodeDestination(row.destinationNodeStatus) ? prior : current).push(row);
+  return { current, prior };
+}

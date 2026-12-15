@@ -236,6 +236,21 @@ export interface WorkflowSpec {
 
 export type WorkflowInstanceStatus = "active" | "waiting" | "completed" | "failed" | "aborted";
 
+/** workspaces-pocg.34 (F615): which workflow instance statuses are live. A live instance still holds its current frontier, so the packets in it
+ *  are not finished with. The record names every status, so a new status does not compile until it is decided here. */
+const WORKFLOW_INSTANCE_LIVENESS: Readonly<Record<WorkflowInstanceStatus, boolean>> = {
+  active: true, waiting: true, completed: false, failed: false, aborted: false,
+};
+const LIVENESS_BY_STATUS: ReadonlyMap<string, boolean> = new Map(Object.entries(WORKFLOW_INSTANCE_LIVENESS));
+
+/** The live statuses, for a store that selects live instances (they bind this list; they do not restate it). */
+export const LIVE_WORKFLOW_INSTANCE_STATUSES: readonly string[] = [...LIVENESS_BY_STATUS].filter(([, live]) => live).map(([status]) => status);
+
+/** Whether an instance in `status` still holds its frontier. A stored status this daemon does not know is treated as live: what it holds is kept. */
+export function isLiveWorkflowInstanceStatus(status: string): boolean {
+  return LIVENESS_BY_STATUS.get(status) ?? true;
+}
+
 /** A damaged stored version cannot be used as an optimistic concurrency token. */
 export type WorkflowInstanceVersion = number | { kind: "unavailable"; reason: "stored value is not an integer" };
 

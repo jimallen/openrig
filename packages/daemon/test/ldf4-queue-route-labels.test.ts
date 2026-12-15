@@ -289,6 +289,29 @@ describe("workspaces-ldf4.4 — queue HTTP API destinationNodeId / destinationNo
     expect(capped.asDestination.recent.map((r) => r.qitemId)).toEqual([newPending.qitemId]);
   });
 
+  // workspaces-pocg.34 F603: a seat's current work excludes prior-node rows in the domain, so a caller that is not the HTTP route (no
+  // route filter) still sees only the seat's own rows, and the prior rows are named, not dropped.
+  it("pocg.34 F603: QueueRepository.whoami and listInProgressForDestination answer the current node's work, and name the prior-node rows", async () => {
+    const rig = rigRepo.createRig(RIG);
+    createRunningSeat(rig.id, "exec.cos", ORCH_SEAT, "orchestrator");
+    const oldNodeId = createRunningSeat(rig.id, WORKER_LOGICAL, WORKER_SEAT);
+    const oldPending = await queueRepo.create({ sourceSession: ORCH_SEAT, destinationSession: WORKER_SEAT, body: "old pending", nudge: false });
+    const oldInProgress = await queueRepo.create({ sourceSession: ORCH_SEAT, destinationSession: WORKER_SEAT, body: "old in-progress", nudge: false });
+    queueRepo.claim({ qitemId: oldInProgress.qitemId, destinationSession: WORKER_SEAT });
+    deleteNodeDirectly(oldNodeId);
+    const newNodeId = createRunningSeat(rig.id, WORKER_LOGICAL, WORKER_SEAT);
+    const newInProgress = await queueRepo.create({ sourceSession: ORCH_SEAT, destinationSession: WORKER_SEAT, body: "new in-progress", nudge: false });
+    queueRepo.claim({ qitemId: newInProgress.qitemId, destinationSession: WORKER_SEAT });
+
+    expect(queueRepo.listInProgressForDestination(WORKER_SEAT).map((r) => r.qitemId)).toEqual([newInProgress.qitemId]);
+    const position = queueRepo.whoami(WORKER_SEAT, { recentLimit: 25 });
+    expect(position.asDestination.recent.map((r) => r.qitemId)).toEqual([newInProgress.qitemId]);
+    expect(position.asDestination.recent[0]).toMatchObject({ destinationNodeId: newNodeId, destinationNodeStatus: "current" });
+    expect(position.inProgress.map((r) => r.qitemId)).toEqual([newInProgress.qitemId]);
+    expect(position.prior.map((r) => r.qitemId).sort()).toEqual([oldInProgress.qitemId, oldPending.qitemId].sort());
+    for (const row of position.prior) expect(row).toMatchObject({ destinationNodeId: oldNodeId, destinationNodeStatus: "replaced" });
+  });
+
   // workspaces-43k2.65 F429: whoami's counts are the domain's, the same rule countOpenFor (the idle-seat alert) applies. Distinct counts per
   // state on the current node, beside prior-node rows in every state, so a swapped or prior-including count cannot pass.
   it("F429: whoami's per-state counts are QueueRepository.currentDestinationCounts and sum to countOpenFor", async () => {

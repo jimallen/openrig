@@ -1,5 +1,5 @@
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
-import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, admitReplaceKeySender } from "./seat-messaging/ports.js";
+import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, admitReplaceKeySender } from "./seat-messaging/ports.js";
 import { describeQueuedForSend, queuedListCommand } from "./queued-for-send.js";
 import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
@@ -1831,6 +1831,9 @@ export class SessionTransport {
 
   /** Absent: the pump is off. A consumer that must follow a message past `send` (S4) reads it here, as it reads the guard. */
   get messageHandOff(): MessageHandOff | undefined { return this.tmuxAdapter.messageHandOff; }
+
+  /** A message's cancel that settles its replacement return, pump or no pump (workspaces-pocg.34 Q605). */
+  get messageCancel(): ((id: MessageId, reason: string, actor: string | null) => boolean) | undefined { return this.tmuxAdapter.messageCancel; }
 
   retentionTarget(sessionName: SessionName): GuardTarget | null {
     const guard = this.tmuxAdapter.deliveryGuard;

@@ -6,6 +6,7 @@ import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { BOOKKEEPING_ACTORS, isClaimNote, isClaimStep } from "../domain/queue/queue-waiting.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime, type TimeText } from "../domain/time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
+import { isLiveWorkflowInstanceStatus } from "../domain/workflow/workflow-types.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import {
   CONTINUATION_MARKER,
@@ -61,24 +62,42 @@ interface RecentQueueTransitionRow {
   identity_provenance: string | null;
 }
 
+/** The stored statuses of the workflow instances holding a qitem (a json_group_array). A status that is not a string (a NULL column) is passed on as
+ *  its text, which no liveness rule knows, so the queue keeps what it holds. */
+function frontierHolderStatusesOf(holders: string): string[] {
+  const parsed: unknown = JSON.parse(holders);
+  if (!Array.isArray(parsed)) throw new Error("retention candidate: frontier holders are not a JSON array");
+  return parsed.map((status: unknown) => (typeof status === "string" ? status : String(status)));
+}
+
 /** SQLite adapter for the queue's append-only transition log (queue_transitions and its archive). SQL moved verbatim from QueueTransitionLog. */
 export class SqliteQueueTransitions implements QueueTransitions {
   retentionCandidates(states: readonly string[], dayCeiling: string): Iterable<RetentionTransitionCandidate> {
     const placeholders = Array.from({ length: states.length }, () => "?").join(", ");
+    // Reports the status of every workflow instance whose current frontier names the qitem; whether one is live is the domain's decision
+    // (archivableQitems, workspaces-pocg.34 F615), not this query's.
     const candidates = this.db.prepare(`SELECT q.qitem_id AS qitemId,
-              (SELECT json_group_array(json_array(t.transition_id, t.ts)) FROM queue_transitions t WHERE t.qitem_id = q.qitem_id) AS trail
+              (SELECT json_group_array(json_array(t.transition_id, t.ts)) FROM queue_transitions t WHERE t.qitem_id = q.qitem_id) AS trail,
+              (SELECT json_group_array(wi.status) FROM workflow_instances wi
+                WHERE wi.current_frontier_json LIKE '%"' || q.qitem_id || '"%') AS holders
          FROM queue_items q
         WHERE q.state IN (${placeholders})
-          AND (SELECT MAX(t.ts) FROM queue_transitions t WHERE t.qitem_id = q.qitem_id) < ?
-          AND NOT EXISTS (SELECT 1 FROM workflow_instances wi
-             WHERE wi.status IN ('active','waiting')
-               AND wi.current_frontier_json LIKE '%"' || q.qitem_id || '"%')`);
+          AND (SELECT MAX(t.ts) FROM queue_transitions t WHERE t.qitem_id = q.qitem_id) < ?`);
     return (function* (): Iterable<RetentionTransitionCandidate> {
-      for (const row of candidates.iterate(...states, dayCeiling) as Iterable<{ qitemId: string; trail: string }>) {
+      for (const row of candidates.iterate(...states, dayCeiling) as Iterable<{ qitemId: string; trail: string; holders: string }>) {
         const trail = JSON.parse(row.trail) as [number, string][];
-        yield { qitemId: mintQitemId(row.qitemId), trail: trail.map(([id, ts]) => [safeSqliteInteger(id, "queue_transitions.transition_id"), ts]) };
+        yield {
+          qitemId: mintQitemId(row.qitemId),
+          trail: trail.map(([id, ts]) => [safeSqliteInteger(id, "queue_transitions.transition_id"), ts]),
+          frontierHolderStatuses: frontierHolderStatusesOf(row.holders),
+        };
       }
     })();
+  }
+
+  /** The workflow's liveness rule, for the queue's live-frontier exclusion (the queue does not import the workflow domain; this adapter wires it). */
+  isLiveWorkflowStatus(status: string): boolean {
+    return isLiveWorkflowInstanceStatus(status);
   }
 
   retentionTransitionCount(): number {

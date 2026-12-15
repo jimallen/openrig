@@ -391,6 +391,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   deliveryGuard?: SeatDeliveryGuard | undefined;
   /** Seat Messaging S3: set by startup, as `deliveryGuard` is, so every SessionTransport sees it. Absent: the pump is off. */
   messageHandOff?: import("../domain/seat-messaging/hand-off.js").MessageHandOff | undefined;
+  /** workspaces-pocg.34 Q605: the settled cancel startup composes (SeatDelivery.messageCancel). */
+  messageCancel?: ((id: import("../domain/seat-messaging/ports.js").MessageId, reason: string, actor: string | null) => boolean) | undefined;
   /** The latest window listing, shared by the poll loops (OF-176): a read in flight is joined, a recent one reused. */
   private windowSnapshot: { at: number; settled: boolean; value: SessionWindowSnapshot | null; result: Promise<SessionWindowSnapshot | null> } | null = null;
   private readonly freshProbes: Map<string, string> = new Map();

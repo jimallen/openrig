@@ -323,9 +323,14 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       () => store.isRedeliveryTo(id, seat) && store.actorSharesRigWith(actor, seat), false, () => store.senderOf(id))) {
       return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it${store.isRedeliveryTo(id, seat) ? `, or, since it is a re-delivery, a seat of ${seat}'s own rig` : ""}. Nothing was changed.` }, 403);
     }
-    // Through the pump when there is one: it also clears the message's text from the seat's spool.
-    const handOff = c.get("sessionTransport")?.messageHandOff;
-    const cancelled = handOff ? handOff.cancel(id, body.reason, actor) : store.cancel(id, body.reason, instantOf(new Date()), actor);
+    // Through the pump when there is one: it also clears the message's text from the seat's spool. Without it, through the transport's cancel,
+    // which settles the message's replacement return (workspaces-pocg.34 Q605); the bare row only where neither is composed.
+    const transport = c.get("sessionTransport");
+    const handOff = transport?.messageHandOff;
+    const settledCancel = transport?.messageCancel;
+    const cancelled = handOff ? handOff.cancel(id, body.reason, actor)
+      : settledCancel ? settledCancel(id, body.reason, actor)
+      : store.cancel(id, body.reason, instantOf(new Date()), actor);
     return cancelled ? c.json({ ok: true, id }) : c.json({ error: `Message ${id} is not open; nothing was changed.` }, 409);
   });
 
@@ -347,10 +352,14 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, operatorSeatName(c), () => store.actorSharesRigWith(actor, seat), false)) {
       return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
     }
-    const handOff = c.get("sessionTransport")?.messageHandOff;
+    const transport = c.get("sessionTransport");
+    const handOff = transport?.messageHandOff;
+    const settledCancel = transport?.messageCancel;
     const reason = body.reason;
     const atIso = instantOf(new Date());
-    const cancelled = store.openRedeliveries(seat).filter((id) => (handOff ? handOff.cancel(id, reason, actor) : store.cancel(id, reason, atIso, actor)));
+    const cancelled = store.openRedeliveries(seat).filter((id) => (handOff ? handOff.cancel(id, reason, actor)
+      : settledCancel ? settledCancel(id, reason, actor)
+      : store.cancel(id, reason, atIso, actor)));
     return c.json({ ok: true, seat, cancelled: [...cancelled].sort() });
   });
 

@@ -198,6 +198,7 @@ import { SqliteTelemetryHistoryFacts } from "./adapters/sqlite-telemetry-history
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
 import { composeQueueRepositoryFromPorts, sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
+import { sourceWorkspacesFromRigs } from "./domain/queue/queue-target-repo.js";
 import { occupantInvalidatorQueue, occupantInvalidatorWatchdog } from "./adapters/occupant-invalidator-ports.js";
 import { WorkflowSpecCache } from "./domain/workflow/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
@@ -680,6 +681,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
     validateRig: topologyValidateRig,
     destinationAdvisory: topologyDestinationAdvisory,
+    // PL-007 (workspaces-pocg.34 F602): the target_repo rule is the queue's; startup gives it the rigs' declared workspaces.
+    sourceWorkspaces: sourceWorkspacesFromRigs(rigRepo),
     // OPR.0.4.6.WF3 FR-6 — the frontier close-path guard's predicate,
     // INJECTED here (arch layering pin: the queue never imports the
     // workflow domain; startup wires them — the validateRig precedent).
@@ -3249,6 +3252,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const replacementReturns = new SqliteReplacementReturns(db);
     queueRepoInstance.attachReplacementReturns(replacementReturns);
     const retiredTargets = new ComposedRetiredTargetHandler(seatMessages, new RetiredReceiptJudge(new FileRetiredEvidence(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), piStateRoot), Date.now), replacementReturns, queueRepoInstance);
+    // workspaces-pocg.34 Q605: a cancel settles the message's replacement return whether or not the pump runs (the pump's hand-off cancels through
+    // the same handler); without this, the pump-off cancel routes ended the row and left its cohort unsealed until the next boot's sweep.
+    tmuxAdapter.messageCancel = (id, reason, actor) => retiredTargets.cancel(id, reason, instantOf(new Date()), actor);
     if (messagePumpEnabled) {
       messagePump = new MessagePump({
         store: seatMessages, ports: seatMessagingPorts, directory: seatDirectory, held: heldMessages,

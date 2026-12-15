@@ -9,11 +9,12 @@ import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQ
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, isUnconfirmedHcSend, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
-import { CLAIM_ADOPTED_NOTE_PREFIX, CLAIM_TRANSITION_NOTE, derivePickup, type PickupReceipt, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus, deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides, readWaitingView, type WaitingView, type WaitingActivityReader, renderQueueFallbackNudge, renderQueueHandoffNudge, USAGE_LIMIT_BLOCKER_TAG, type QueueWakes, type ParkWakeStatus, armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState, type FallbackActor } from "./queue/ports.js";
+import { CLAIM_ADOPTED_NOTE_PREFIX, CLAIM_TRANSITION_NOTE, derivePickup, type PickupReceipt, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, splitByDestinationNode, type DestinationClassifier, type DestinationNodeStatus, type QueueDestinationNodeMeta, deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides, readWaitingView, type WaitingView, type WaitingActivityReader, renderQueueFallbackNudge, renderQueueHandoffNudge, USAGE_LIMIT_BLOCKER_TAG, type QueueWakes, type ParkWakeStatus, armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState, type FallbackActor } from "./queue/ports.js";
 import { isQueueWait } from "./watchdog-due.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import type { NodeId } from "./node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { decideTargetRepo, type SourceWorkspaces } from "./queue/queue-target-repo.js";
 export { deriveCrossHostSuccessorId };
 import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
@@ -733,6 +734,9 @@ export interface QueueRepositoryOptions {
   settings?: SettingsReader;
   /** The operator's wake-suspend override, read once at the composition root (workspaces-egy6.13). */
   wakeSuspendOverride?: string | undefined;
+  /** PL-007 (workspaces-pocg.34 F602): what each source rig's workspace declares, for the target_repo rule the queue applies to every write that
+   *  authors one. Absent (tests, bootstrap) = no rig declares a workspace, so a target_repo stays a free-form tag. */
+  sourceWorkspaces?: SourceWorkspaces | undefined;
 }
 
 export class QueueRepository {
@@ -746,6 +750,7 @@ export class QueueRepository {
   /** The typed finding for a destination that names no seat of a locally known rig (domain/seat-destination.ts); the words an operator reads are the route's. */
   readonly destinationAdvisory: (sessionRef: string) => UnmatchedDestinationSeat | null;
   private readonly validateRig: (sessionRef: string) => boolean;
+  private readonly sourceWorkspaces: SourceWorkspaces | undefined;
   private transport: QueueNudgeTransport | undefined;
   /** Absent: the pump is off, and every wake takes the ladder's old path. */
   private messageHandOff: MessageHandOff | undefined;
@@ -816,6 +821,7 @@ export class QueueRepository {
     this.seats = queuePorts.seats;
     this.sessionNames = queuePorts.sessionNames;
     this.validateRig = opts?.validateRig ?? (() => true);
+    this.sourceWorkspaces = opts?.sourceWorkspaces;
     this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);
     this.transport = opts?.transport;
     this.workflowFrontierPredicate = opts?.workflowFrontierPredicate;
@@ -925,9 +931,44 @@ export class QueueRepository {
     return classifyDestinationNodeViaDirectory(this.seatDirectory, destinationSession, target);
   }
 
+  private predecessorTargetRepo(input: { handedOffFrom?: string | null }): string | null {
+    return input.handedOffFrom ? this.getById(mintQitemId(input.handedOffFrom))?.targetRepo ?? null : null;
+  }
+
+  /** PL-007, decided by the queue (workspaces-pocg.34 F602): the refusal for a target_repo the source rig's workspace does not declare, or null.
+   *  A caller that must answer before it writes (the HTTP route, a cross-host sender) asks here; every write that authors one is checked too. */
+  targetRepoRefusal(sourceSession: string, targetRepo: string): QueueRepositoryError | null {
+    const decision = decideTargetRepo({ sourceSession, targetRepo }, this.sourceWorkspaces);
+    if (decision.kind === "allowed") return null;
+    return new QueueRepositoryError(
+      "unknown_target_repo",
+      `target_repo "${decision.targetRepo}" does not match any repo in rig ${decision.rigName}'s workspace; check rig whoami --full --json | jq .workspace.repos to see declared repos`,
+      { rigName: decision.rigName, knownRepos: decision.knownRepos },
+    );
+  }
+
+  /** A target_repo is authored unless it is the one the row inherits from its predecessor (already admitted on the chain); an authored one is checked. */
+  private assertTargetRepoAdmitted(sourceSession: string, targetRepo: string | null | undefined, inherited: string | null): void {
+    if (typeof targetRepo !== "string" || targetRepo === inherited) return;
+    const refusal = this.targetRepoRefusal(sourceSession, targetRepo);
+    if (refusal) throw refusal;
+  }
+
   /** A classifier for one listing: one seat-directory read per distinct (seat, target), not per row (workspaces-gw1w). */
   private listingDestinationClassifier(): DestinationClassifier {
     return listingDestinationClassifier((destinationSession, target) => this.classifyDestinationTarget(destinationSession, target));
+  }
+
+  /** Label a listing's rows with their recorded destination node and its status: one target read for the listing and one seat-directory read
+   *  per distinct (seat, target) (workspaces-gw1w). Moved from routes/queue.ts (workspaces-pocg.34 F603): the ldf4 rule reads these labels. */
+  labelDestinationNodes<T extends { qitemId: QitemId; destinationSession: string }>(items: readonly T[]): (T & QueueDestinationNodeMeta)[] {
+    if (items.length === 0) return [];
+    const targets = this.destinationTargetsByIds(items.map((item) => item.qitemId));
+    const classify = this.listingDestinationClassifier();
+    return items.map((item) => {
+      const target = targets.get(item.qitemId) ?? targetNode.unrecorded("missing row");
+      return { ...item, destinationNodeId: target.kind === "node" ? target.nodeId : null, destinationNodeStatus: classify(item.destinationSession, target) };
+    });
   }
 
   /** The one transition-write classifier. It consumes structured state/action facts only. */
@@ -1742,6 +1783,7 @@ export class QueueRepository {
     if (!this.validateRig(input.destinationSession)) {
       throw destinationValidationError("destination_session", input.destinationSession, this.loadHumanRegistryFn);
     }
+    this.assertTargetRepoAdmitted(input.sourceSession, input.targetRepo, this.predecessorTargetRepo(input));
 
     let wakeStaged = false;
     const txn = this.transaction(() => {
@@ -1854,6 +1896,9 @@ export class QueueRepository {
     if (!this.validateRig(input.destinationSession)) {
       throw destinationValidationError("destination_session", input.destinationSession, this.loadHumanRegistryFn);
     }
+    // A successor (handedOffFrom) is checked like create; a row with no predecessor here is a workflow packet carrying its old packet's
+    // target_repo forward (sqlite-workflow-runtime-committer), which is inherited by construction and not re-decided.
+    if (input.handedOffFrom) this.assertTargetRepoAdmitted(input.sourceSession, input.targetRepo, this.predecessorTargetRepo(input));
     const result = this.createInTransactionalContext(input);
     return {
       qitemId: result.qitemId,
@@ -2090,6 +2135,8 @@ export class QueueRepository {
     if (!this.validateRig(input.toSession)) {
       throw destinationValidationError("to_session", input.toSession, this.loadHumanRegistryFn);
     }
+    // An explicit target_repo on a handoff is authored by the handing-off seat (an absent one inherits the source's).
+    this.assertTargetRepoAdmitted(input.fromSession, input.targetRepo, null);
 
     const newId = newQitemId();
     const ts = instantOf(new Date());
@@ -2450,21 +2497,32 @@ export class QueueRepository {
    */
   whoami(session: string, opts?: { recentLimit?: number | undefined }): {
     session: string;
-    asDestination: { pending: number; inProgress: number; blocked: number; recent: QueueItem[] };
+    asDestination: { pending: number; inProgress: number; blocked: number; recent: (QueueItem & QueueDestinationNodeMeta)[] };
     asSource: { total: number };
+    /** The current node's in-progress rows, unbounded (the input for anything that reasons about how many batons the seat holds). */
+    inProgress: (QueueItem & QueueDestinationNodeMeta)[];
+    /** Rows in `recent` or in progress that were recorded for a prior node of the seat, each once, first seen first. */
+    prior: (QueueItem & QueueDestinationNodeMeta)[];
   } {
     const limit = Math.max(1, Math.min(opts?.recentLimit ?? 25, 200));
     // Keep the selected rows on one read snapshot, as the former single SELECT did.
-    const recent = this.items.withReadSnapshot(() => this.items.recentActiveIdsForDestination(session, limit).map((id) => this.items.itemById(id)!));
+    const recentRows = this.items.withReadSnapshot(() => this.items.recentActiveIdsForDestination(session, limit).map((id) => this.items.itemById(id)!));
     const sourceTotal = this.items.countSource(session);
+    // workspaces-pocg.34 F603: the seat's current work is decided here, under the ldf4 rule countOpenFor applies; the route only shapes it.
+    const recent = splitByDestinationNode(this.labelDestinationNodes(this.rowsToItems(recentRows, true, "mark")));
+    const inProgress = splitByDestinationNode(this.labelDestinationNodes(this.rowsToItems(this.items.inProgressForDestination(session))));
+    const prior = new Map<QitemId, QueueItem & QueueDestinationNodeMeta>();
+    for (const row of [...recent.prior, ...inProgress.prior]) if (!prior.has(row.qitemId)) prior.set(row.qitemId, row);
     return {
       session,
       asDestination: {
         // 43k2.65 (census fork): the seat's own open work, under the rule countOpenFor applies (prior-node rows excluded).
         ...this.currentDestinationCounts(session),
-        recent: this.rowsToItems(recent, true, "mark"),
+        recent: recent.current,
       },
       asSource: { total: sourceTotal },
+      inProgress: inProgress.current,
+      prior: [...prior.values()],
     };
   }
 
@@ -2498,8 +2556,10 @@ export class QueueRepository {
     return { pending: of("pending"), inProgress: of("in-progress"), blocked: of("blocked") };
   }
 
+  /** The in-progress rows of the seat's CURRENT node (workspaces-pocg.34 F603): rows recorded for a prior node are not the seat's work. */
   listInProgressForDestination(session: string): QueueItem[] {
-    return this.rowsToItems(this.items.inProgressForDestination(session));
+    return splitByDestinationNode(this.labelDestinationNodes(this.rowsToItems(this.items.inProgressForDestination(session)))).current
+      .map(({ destinationNodeId: _id, destinationNodeStatus: _status, ...item }) => item);
   }
 
   /** A queue item entering pending or in-progress carries no closure metadata.
