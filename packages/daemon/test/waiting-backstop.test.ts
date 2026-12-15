@@ -146,6 +146,26 @@ describe("waiting face names the next action the existing ladder can actually ta
     expect(() => queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toThrow("pickup notes failed");
   });
 
+  it("short-circuits pickup evidence on lastHeartbeat without reading transition history", async () => {
+    const id = await handoff();
+    queue.recordNudgeAttempt(id, "delivered-ack-pending");
+    db.prepare("UPDATE queue_items SET last_heartbeat = ? WHERE qitem_id = ?").run("2026-09-08T00:05:00.000Z", id);
+    const row = queue.getById(mintQitemId(id));
+    const pickupNotesOf = vi.fn((): (string | null)[] => []);
+    const history = {
+      lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
+      ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
+      hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),
+      transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix),
+      pickupNotesOf,
+    };
+    expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(false);
+    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
+    expect(pickupNotesOf).not.toHaveBeenCalled();
+    advance(1900);
+    expect((await tick()).actions).toEqual([]);
+  });
+
   it("uses injected ladder history and propagates a failed read", async () => {
     const id = await handoff();
     const ladderHistoryAfter = vi.fn((item: ReturnType<typeof mintQitemId>, after: number) => item === id && after >= 0 ? [{ ts: { at: null, text: "bad" }, note: "ladder-exhausted: test" }] : []);
