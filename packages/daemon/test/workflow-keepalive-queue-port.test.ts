@@ -30,4 +30,10 @@ describe("workflow keepalive Queue frontier facts", () => {
     const source = readFileSync(new URL("../src/domain/policies/workflow-keepalive.ts", import.meta.url), "utf8");
     expect(source).not.toContain("FROM queue_items WHERE qitem_id IN");
   });
+  it("passes duplicate frontier ids directly to SQLite without deduplicating past its variable limit", () => {
+    const { db, items } = fixture();
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT PRIMARY KEY, destination_session TEXT, state TEXT, ts_created TEXT, claimed_at TEXT, closure_required_at TEXT);");
+    const duplicates = Array.from({ length: 32_767 }, () => qitemId("dup"));
+    expect(() => items.keepaliveFrontierOf(duplicates)).toThrow(/too many SQL variables/i);
+  });
 });
