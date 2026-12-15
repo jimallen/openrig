@@ -17,20 +17,11 @@ import {
 
 let scratchDir = "";
 let privateHome = "";
-let gitBin = "git";
-
-function resolveGitBinary(): string {
-  for (const candidate of ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return "git";
-}
 
 beforeAll(() => {
   scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "q0ygw9-line-diff-"));
   privateHome = path.join(scratchDir, "home");
   fs.mkdirSync(privateHome, { recursive: true });
-  gitBin = resolveGitBinary();
 });
 
 afterAll(() => {
@@ -55,7 +46,8 @@ function runGitDiffNoIndex(oldBytes: Buffer, newBytes: Buffer, extraArgs: readon
   fs.writeFileSync(newPath, newBytes);
   try {
     try {
-      const out = execFileSync(gitBin, ["diff", "--no-index", "--no-color", "--no-ext-diff", ...extraArgs, "--", oldPath, newPath], {
+      // "git" is looked up on gitEnv()'s PATH (homebrew, /usr/local, /usr/bin), a literal the scoped-delete census can read.
+      const out = execFileSync("git", ["diff", "--no-index", "--no-color", "--no-ext-diff", ...extraArgs, "--", oldPath, newPath], {
         env: gitEnv(),
         encoding: "utf8",
         maxBuffer: 32 * 1024 * 1024,
