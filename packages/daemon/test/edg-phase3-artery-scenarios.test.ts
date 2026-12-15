@@ -6,10 +6,13 @@
 //   Scenario 2: Guard-miss fallback (done without required verdict AND failed receipt -> aborted_fallback + author wake)
 //   Scenario 3: Daemon restart mid-guarded_exec (BR-2 boot sweep recovers via project() with 0 duplicate executions)
 //   Scenario 4: loop_guards.max_hops trips on repeated guarded_exec failures (honest failed + max_hops_guard evidence)
-//   Scenario 5 (local half; cross-host extends after P3e): local --on-receipt continuation preserving chain_of_record + seat_wakeup CCS
+//   Scenario 5: Local + cross-host --on-receipt continuations across two real local HTTP daemons (origin + far host):
+//               chain_of_record, seat_wakeup CCS, 0 author wakes, and fail-closed author wake on remote timeout/unreachable
 //   Scenario 6: 51-02 YAML conformance (all edg-*.yaml + all 20 existing scenarios pass validateScenario)
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import * as http from "node:http";
+import type { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
@@ -47,7 +50,14 @@ import type { ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import type { EdgGraphStore } from "../src/domain/edg/ports.js";
-import type { EdgContinuationService } from "../src/domain/edg-continuation/ports.js";
+import {
+  CrossHostContinuationObserver,
+  crossHostContinuationGraphIdOf,
+  type EdgContinuationService,
+} from "../src/domain/edg-continuation/ports.js";
+import { nodeRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import type { HostRegistryLoadResult, HttpHostEntry, RemoteDaemonClient } from "../src/domain/hosts/ports.js";
+import { deriveCrossHostSuccessorId } from "../src/domain/queue/ports.js";
 import type { QueueItem } from "../src/domain/queue-repository.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { queueRoutes } from "../src/routes/queue.js";
@@ -55,11 +65,13 @@ import { graphRoutes } from "../src/routes/graphs.js";
 
 interface TestAppEnv {
   Variables: {
+    eventBus: EventBus;
     queueRepo: ComposedQueueRepository;
     rigRepo: RigRepository;
     workflowRuntime: WorkflowRuntime;
     edgGraphStore: EdgGraphStore;
     edgContinuationService: EdgContinuationService<QueueItem>;
+    hostRegistryLoader?: () => HostRegistryLoadResult;
   };
 }
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -199,6 +211,14 @@ function bootDaemonStack(opts: {
   workspaceRoot: string;
   allowedCommands: Record<string, string[][]>;
   seedRig?: boolean;
+  hostRegistry?: () => HostRegistryLoadResult;
+  remoteClient?: RemoteDaemonClient;
+  observerConfig?: {
+    readonly requestDeadlineMs?: number;
+    readonly maxWatchTtlMs?: number;
+    readonly notFoundGraceMs?: number;
+    readonly minPollSpacingMs?: number;
+  };
 }) {
   const db = opts.dbPath ? createDb(opts.dbPath) : createDb();
   migrate(db, ALL_MIGRATIONS);
@@ -297,16 +317,30 @@ function bootDaemonStack(opts: {
     workflowRuntime: runtime,
     sessionTransport: transport,
     eventBus: bus,
+    remoteClient: opts.remoteClient,
+    hostRegistry: opts.hostRegistry,
   });
   const unsubCont = continuationService.subscribeToEventBus(bus);
 
+  const observer =
+    opts.remoteClient && opts.hostRegistry
+      ? new CrossHostContinuationObserver({
+          continuationService,
+          remoteClient: opts.remoteClient,
+          hostRegistry: opts.hostRegistry,
+          config: opts.observerConfig,
+        })
+      : null;
+
   const app: Hono<TestAppEnv> = new Hono();
   app.use("*", async (c, next) => {
+    c.set("eventBus", bus);
     c.set("queueRepo", queueRepo);
     c.set("rigRepo", rigRepo);
     c.set("workflowRuntime", runtime);
     c.set("edgGraphStore", edgGraphStore);
     c.set("edgContinuationService", continuationService);
+    if (opts.hostRegistry) c.set("hostRegistryLoader", opts.hostRegistry);
     await next();
   });
   app.route("/api/workflow", workflowRoutes());
@@ -332,9 +366,81 @@ function bootDaemonStack(opts: {
     runtime,
     executor,
     continuationService,
+    observer,
     sentWakes,
     shutdown,
   };
+}
+
+/** Host a Hono daemon app over real loopback TCP so two daemons communicate via real nodeRemoteDaemonClient HTTP. */
+async function startLoopbackDaemonHttp(
+  app: Hono<TestAppEnv>,
+  hooks?: {
+    readonly shouldHangGetQueue?: () => boolean;
+    readonly onRequest?: (method: string, url: string) => void;
+  },
+): Promise<{ url: string; close: () => Promise<void> }> {
+  const openSockets: Set<Socket> = new Set();
+  const pendingTimers: Set<ReturnType<typeof setTimeout>> = new Set();
+  const server = http.createServer((req, res) => {
+    const method = req.method ?? "GET";
+    const reqUrl = req.url ?? "/";
+    hooks?.onRequest?.(method, reqUrl);
+
+    if (method === "GET" && reqUrl.startsWith("/api/queue/") && hooks?.shouldHangGetQueue?.()) {
+      const timer = setTimeout(() => {
+        pendingTimers.delete(timer);
+        if (!res.writableEnded) {
+          res.statusCode = 504;
+          res.end("simulated hang");
+        }
+      }, 10_000);
+      pendingTimers.add(timer);
+      res.on("close", () => {
+        clearTimeout(timer);
+        pendingTimers.delete(timer);
+      });
+      return;
+    }
+
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      void (async () => {
+        const headers: Record<string, string> = {};
+        for (const [k, v] of Object.entries(req.headers)) {
+          if (typeof v === "string") headers[k] = v;
+        }
+        const rawBody = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
+        const response = await app.request(reqUrl, {
+          method,
+          headers,
+          ...(rawBody && method !== "GET" && method !== "HEAD" ? { body: rawBody } : {}),
+        });
+        res.statusCode = response.status;
+        response.headers.forEach((v, k) => res.setHeader(k, v));
+        res.end(await response.text());
+      })();
+    });
+  });
+  server.on("connection", (sock) => {
+    openSockets.add(sock);
+    sock.on("close", () => openSockets.delete(sock));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const addr = server.address() as { port: number };
+  let closed = false;
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    for (const t of pendingTimers) clearTimeout(t);
+    pendingTimers.clear();
+    for (const sock of openSockets) sock.destroy();
+    openSockets.clear();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  };
+  cleanups.push(close);
+  return { url: `http://127.0.0.1:${String(addr.port)}`, close };
 }
 
 async function httpJson<T>(
@@ -791,6 +897,297 @@ exit 1
     );
     expect(summary.data.bypassesByBoundary["seat_wakeup"]).toBe(1);
     expect(summary.data.fallbackGraphs).toBe(0);
+  });
+
+  it("Scenario 5 (cross-host happy path): two real loopback HTTP daemons (origin + far host) run --on-receipt continuation preserving chain_of_record, seat_wakeup CCS, and 0 author wakes", async () => {
+    const wsOrigin = initTrackedSpecRepo(bounceWorkflowYaml({ id: "p3f-s5x-origin", argv: ["/bin/true"] }));
+    const wsFar = initTrackedSpecRepo(bounceWorkflowYaml({ id: "p3f-s5x-far", argv: ["/bin/true"] }));
+
+    const farDaemon = bootDaemonStack({
+      openrigHome: wsFar.openrigHome,
+      builtinDir: wsFar.builtinDir,
+      specsRoot: wsFar.specsRoot,
+      workspaceRoot: wsFar.repoDir,
+      allowedCommands: {},
+    });
+    const farRequests: { method: string; url: string }[] = [];
+    const farHttp = await startLoopbackDaemonHttp(farDaemon.app, {
+      onRequest: (method, url) => farRequests.push({ method, url }),
+    });
+
+    const farHostEntry: HttpHostEntry = {
+      id: "far-host",
+      hostId: "far-host",
+      transport: "http",
+      url: farHttp.url,
+    };
+    const hostRegistry = (): HostRegistryLoadResult => ({
+      ok: true,
+      registry: { hosts: [farHostEntry] },
+    });
+
+    const originDaemon = bootDaemonStack({
+      openrigHome: wsOrigin.openrigHome,
+      builtinDir: wsOrigin.builtinDir,
+      specsRoot: wsOrigin.specsRoot,
+      workspaceRoot: wsOrigin.repoDir,
+      allowedCommands: {},
+      hostRegistry,
+      remoteClient: nodeRemoteDaemonClient(),
+      observerConfig: { minPollSpacingMs: 0, requestDeadlineMs: 2_000 },
+    });
+
+    const rootItem = await originDaemon.queueRepo.create({
+      sourceSession: "cos@openrig",
+      destinationSession: "cos@openrig",
+      body: "RFC 6.3 S5 cross-host root baton",
+      nudge: false,
+    });
+    const expectedFarQitemId = deriveCrossHostSuccessorId(rootItem.qitemId, "impl@openrig", "far-host");
+    const contGraph = {
+      version: 1,
+      label: "p3f-s5-cross-host-chain",
+      nodes: [
+        {
+          id: "handoff_qa_local",
+          kind: "rig_action",
+          guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+          action: {
+            verb: "queue.handoff",
+            qitem_id: "$root",
+            to: "qa@openrig",
+            body: "verify cross-host deliverable",
+            summary: "cross-host continuation handoff to local QA",
+            note: "origin polled far daemon done",
+          },
+        },
+      ],
+    };
+
+    // 1. Origin hands off across real HTTP to far-host with --on-receipt continuation
+    const handoffRes = await httpJson<{
+      closed: { state: string; closureTarget: string };
+      continuation: { graphId: string; status: string };
+    }>(
+      originDaemon.app,
+      "POST",
+      `/api/queue/${rootItem.qitemId}/handoff`,
+      {
+        toSession: "impl@openrig",
+        hostId: "far-host",
+        nudge: false,
+        body: "implement cross-host feature",
+        onReceipt: contGraph,
+      },
+      "cos@openrig",
+    );
+    expect(handoffRes.status).toBe(201);
+    expect(handoffRes.data.closed.state).toBe("handed-off");
+    expect(handoffRes.data.closed.closureTarget).toBe(`${expectedFarQitemId}@far-host`);
+    const graphId = handoffRes.data.continuation.graphId;
+    expect(graphId).toBe(crossHostContinuationGraphIdOf(expectedFarQitemId));
+    expect(handoffRes.data.continuation.status).toBe("active");
+
+    // Far daemon actually persisted the deterministic successor item with chain_of_record=[root]!
+    const farItem = farDaemon.queueRepo.getById(expectedFarQitemId);
+    expect(farItem).toBeDefined();
+    expect(farItem?.destinationSession).toBe("impl@openrig");
+    expect(farItem?.chainOfRecord).toEqual([rootItem.qitemId]);
+    originDaemon.sentWakes.length = 0;
+
+    // 2. Origin polls far daemon over real HTTP while item is still pending -> stays active, 0 QA handoffs, 0 author wakes
+    await originDaemon.observer!.pollOnce();
+    expect(originDaemon.edgGraphStore.getGraph(graphId)?.status).toEqual({ kind: "active" });
+    expect(originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig")).toHaveLength(0);
+
+    // 3. Far-host seat closes farItem as "done" on farDaemon
+    const farUpdate = await httpJson<unknown>(
+      farDaemon.app,
+      "POST",
+      `/api/queue/${expectedFarQitemId}/update`,
+      { state: "done", closureReason: "no-follow-on", transitionNote: "far-host impl complete" },
+      "impl@openrig",
+    );
+    expect(farUpdate.status).toBe(200);
+
+    // 4. Origin polls far daemon over real HTTP -> observes "done" -> fires local queue.handoff to qa@openrig!
+    await originDaemon.observer!.pollOnce();
+    const qaItems = originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig");
+    expect(qaItems).toHaveLength(1);
+    expect(qaItems[0]!.chainOfRecord).toEqual([rootItem.qitemId, expectedFarQitemId]);
+    expect(qaItems[0]!.handedOffFrom).toBe(expectedFarQitemId);
+
+    // Author seat (cos@openrig) received ZERO wakes and ZERO fallback items!
+    expect(originDaemon.sentWakes.filter((w) => w.destination === "cos@openrig")).toHaveLength(0);
+    expect(originDaemon.queueRepo.list({ destinationSession: "cos@openrig", tag: "edg:continuation-fallback" })).toHaveLength(0);
+
+    // Origin /api/graphs/:id & /api/graphs/summary record deterministic seat_wakeup CCS
+    const graphSnap = await httpJson<{
+      graph: { status: string };
+      certificates: { bypassedBoundary: string; selectorKind: string; selectorTokens: number }[];
+    }>(originDaemon.app, "GET", `/api/graphs/${graphId}`);
+    expect(graphSnap.status).toBe(200);
+    expect(graphSnap.data.graph.status).toBe("completed");
+    expect(graphSnap.data.certificates).toHaveLength(1);
+    expect(graphSnap.data.certificates[0]!.bypassedBoundary).toBe("seat_wakeup");
+    expect(graphSnap.data.certificates[0]!.selectorKind).toBe("deterministic");
+    expect(graphSnap.data.certificates[0]!.selectorTokens).toBe(0);
+
+    const summary = await httpJson<{ bypassesByBoundary: Record<string, number>; fallbackGraphs: number }>(
+      originDaemon.app,
+      "GET",
+      "/api/graphs/summary",
+    );
+    expect(summary.data.bypassesByBoundary["seat_wakeup"]).toBe(1);
+    expect(summary.data.fallbackGraphs).toBe(0);
+
+    // 5. Subsequent pollOnce after completion sends ZERO further HTTP requests to farDaemon!
+    const pollsBefore = farRequests.length;
+    await originDaemon.observer!.pollOnce();
+    expect(farRequests.length).toBe(pollsBefore);
+  });
+
+  it("Scenario 5 (cross-host remote-timeout & unreachable fail-closed fallback): hung or downed far daemon transitions to aborted_fallback with 0 certs and durable author wake", async () => {
+    const wsOrigin = initTrackedSpecRepo(bounceWorkflowYaml({ id: "p3f-s5f-origin", argv: ["/bin/true"] }));
+    const wsFar = initTrackedSpecRepo(bounceWorkflowYaml({ id: "p3f-s5f-far", argv: ["/bin/true"] }));
+
+    let hangReads = false;
+    const farDaemon = bootDaemonStack({
+      openrigHome: wsFar.openrigHome,
+      builtinDir: wsFar.builtinDir,
+      specsRoot: wsFar.specsRoot,
+      workspaceRoot: wsFar.repoDir,
+      allowedCommands: {},
+    });
+    const farHttp = await startLoopbackDaemonHttp(farDaemon.app, {
+      shouldHangGetQueue: () => hangReads,
+    });
+
+    const farHostEntry: HttpHostEntry = {
+      id: "far-host",
+      hostId: "far-host",
+      transport: "http",
+      url: farHttp.url,
+    };
+    const hostRegistry = (): HostRegistryLoadResult => ({
+      ok: true,
+      registry: { hosts: [farHostEntry] },
+    });
+
+    const originDaemon = bootDaemonStack({
+      openrigHome: wsOrigin.openrigHome,
+      builtinDir: wsOrigin.builtinDir,
+      specsRoot: wsOrigin.specsRoot,
+      workspaceRoot: wsOrigin.repoDir,
+      allowedCommands: {},
+      hostRegistry,
+      remoteClient: nodeRemoteDaemonClient(),
+      observerConfig: { minPollSpacingMs: 0, requestDeadlineMs: 150 },
+    });
+
+    const contGraph = {
+      version: 1,
+      label: "p3f-s5-cross-host-fallback",
+      nodes: [
+        {
+          id: "handoff_qa_local",
+          kind: "rig_action",
+          guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+          action: { verb: "queue.handoff", qitem_id: "$root", to: "qa@openrig", note: "should not fire on timeout/unreachable" },
+        },
+      ],
+    };
+
+    // Part A: Real TCP remote-timeout fail-closed fallback
+    const rootTimeout = await originDaemon.queueRepo.create({
+      sourceSession: "cos@openrig",
+      destinationSession: "cos@openrig",
+      body: "cross-host timeout test",
+      nudge: false,
+    });
+    const expectedFarTimeoutId = deriveCrossHostSuccessorId(rootTimeout.qitemId, "impl@openrig", "far-host");
+    const hTimeout = await httpJson<{ continuation: { graphId: string } }>(
+      originDaemon.app,
+      "POST",
+      `/api/queue/${rootTimeout.qitemId}/handoff`,
+      { toSession: "impl@openrig", hostId: "far-host", nudge: false, body: "far task A", onReceipt: contGraph },
+      "cos@openrig",
+    );
+    expect(hTimeout.status).toBe(201);
+    const timeoutGraphId = hTimeout.data.continuation.graphId;
+    originDaemon.sentWakes.length = 0;
+
+    hangReads = true;
+    await originDaemon.observer!.pollOnce();
+    hangReads = false;
+
+    const gTimeout = await httpJson<{ graph: { status: string }; certificates: unknown[] }>(
+      originDaemon.app,
+      "GET",
+      `/api/graphs/${timeoutGraphId}`,
+    );
+    expect(gTimeout.data.graph.status).toBe("aborted_fallback");
+    expect(gTimeout.data.certificates).toHaveLength(0);
+    expect(originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig")).toHaveLength(0);
+    const timeoutFallbacks = originDaemon.queueRepo.list({
+      destinationSession: "cos@openrig",
+      tag: "edg:continuation-fallback",
+    });
+    expect(timeoutFallbacks).toHaveLength(1);
+    expect(timeoutFallbacks[0]!.body).toContain("remote_timeout");
+    expect(timeoutFallbacks[0]!.body).toContain(`${expectedFarTimeoutId}@far-host`);
+    expect(originDaemon.sentWakes.some((w) => w.destination === "cos@openrig")).toBe(true);
+
+    // Part B: Real TCP remote-unreachable fail-closed fallback (shut down far daemon completely!)
+    const rootUnreach = await originDaemon.queueRepo.create({
+      sourceSession: "cos@openrig",
+      destinationSession: "cos@openrig",
+      body: "cross-host unreachable test",
+      nudge: false,
+    });
+    const expectedFarUnreachId = deriveCrossHostSuccessorId(rootUnreach.qitemId, "impl@openrig", "far-host");
+    const hUnreach = await httpJson<{ continuation: { graphId: string } }>(
+      originDaemon.app,
+      "POST",
+      `/api/queue/${rootUnreach.qitemId}/handoff`,
+      { toSession: "impl@openrig", hostId: "far-host", nudge: false, body: "far task B", onReceipt: contGraph },
+      "cos@openrig",
+    );
+    expect(hUnreach.status).toBe(201);
+    const unreachGraphId = hUnreach.data.continuation.graphId;
+    originDaemon.sentWakes.length = 0;
+
+    // Shut down far daemon TCP listener so subsequent poll hits ECONNREFUSED!
+    await farHttp.close();
+    await originDaemon.observer!.pollOnce();
+
+    const gUnreach = await httpJson<{ graph: { status: string }; certificates: unknown[] }>(
+      originDaemon.app,
+      "GET",
+      `/api/graphs/${unreachGraphId}`,
+    );
+    expect(gUnreach.data.graph.status).toBe("aborted_fallback");
+    expect(gUnreach.data.certificates).toHaveLength(0);
+    expect(originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig")).toHaveLength(0);
+    const allFallbacks = originDaemon.queueRepo.list({
+      destinationSession: "cos@openrig",
+      tag: "edg:continuation-fallback",
+    });
+    expect(allFallbacks).toHaveLength(2);
+    expect(
+      allFallbacks.some(
+        (f) => f.body.includes("remote_unreachable") && f.body.includes(`${expectedFarUnreachId}@far-host`),
+      ),
+    ).toBe(true);
+    expect(originDaemon.sentWakes.some((w) => w.destination === "cos@openrig")).toBe(true);
+
+    const summary = await httpJson<{ fallbackGraphs: number; certificates: number }>(
+      originDaemon.app,
+      "GET",
+      "/api/graphs/summary",
+    );
+    expect(summary.data.fallbackGraphs).toBe(2);
+    expect(summary.data.certificates).toBe(0);
   });
 
   it("Scenario 6: all 5 new edg-*.yaml scenarios and all 20 existing 51-02 scenarios pass validateScenario", () => {

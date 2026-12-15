@@ -308,6 +308,7 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
         const alias = typeof p["as"] === "string" ? p["as"] : undefined;
         const subcmd = p["complete"] === true ? "handoff-and-complete" : "handoff";
         const args = ["queue", subcmd, qitem, "--to", to];
+        if (typeof p["host"] === "string") args.push("--host", p["host"]);
         if (typeof p["on_receipt"] === "string") args.push("--on-receipt", resolveAssetPath(p["on_receipt"]));
         if (typeof p["body"] === "string") args.push("--body", p["body"]);
         if (typeof p["summary"] === "string") args.push("--summary", p["summary"]);

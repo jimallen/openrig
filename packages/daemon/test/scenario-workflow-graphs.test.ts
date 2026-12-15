@@ -137,6 +137,7 @@ describe("EDG P3f Part 1 — 51-02 scenario runner workflow & graphs extension (
         { expect: { surface: "workflow", view: "show", match: {} } },
         { expect: { surface: "graphs", view: "inspect", match: {} } },
         { expect: { surface: "graphs", view: "unknown_view", match: {} } },
+        { queue_handoff: { qitem: "q-1", from: "cos@rig", to: "impl@rig", host: "" } },
       ],
     });
     expect(bad.ok).toBe(false);
@@ -153,6 +154,7 @@ describe("EDG P3f Part 1 — 51-02 scenario runner workflow & graphs extension (
     expect(paths).toContain("steps[5].expect.instance");
     expect(paths).toContain("steps[6].expect.graph_id");
     expect(paths).toContain("steps[7].expect.view");
+    expect(paths).toContain("steps[8].queue_handoff.host");
   });
 
   it("reads graphs surface from daemon HTTP /api/graphs/summary and /api/graphs/:id (with honest 404 retry shape)", async () => {
@@ -252,6 +254,7 @@ describe("EDG P3f Part 1 — 51-02 scenario runner workflow & graphs extension (
             qitem: "$last_packet",
             from: "cos@openrig",
             to: "impl@openrig",
+            host: "far-host",
             on_receipt: "scripts/cont.yaml",
             as: "h1",
           },
@@ -292,7 +295,7 @@ describe("EDG P3f Part 1 — 51-02 scenario runner workflow & graphs extension (
     expect(calls[1]!.session).toBe("impl@openrig");
     expect(calls[2]!.args).toEqual([
       "queue", "handoff", "qitem-next-2", "--to", "impl@openrig",
-      "--on-receipt", "/tmp/scenarios/scripts/cont.yaml", "--json",
+      "--host", "far-host", "--on-receipt", "/tmp/scenarios/scripts/cont.yaml", "--json",
     ]);
     expect(calls[2]!.session).toBe("cos@openrig");
     expect(calls[3]!.args).toEqual([
