@@ -1,5 +1,29 @@
 import http from "node:http";
+import type { NetConnectOpts, Socket } from "node:net";
 import { expect, it, vi } from "vitest";
+
+const netOverride: { remoteAddress: string | null } = vi.hoisted(() => ({ remoteAddress: null }));
+vi.mock("node:net", async () => {
+  const actual = await vi.importActual<typeof import("node:net")>("node:net");
+  function connect(options: NetConnectOpts, connectionListener?: () => void): Socket;
+  function connect(port: number, host?: string, connectionListener?: () => void): Socket;
+  function connect(path: string, connectionListener?: () => void): Socket;
+  function connect(first: NetConnectOpts | number | string, second?: string | (() => void), third?: () => void): Socket {
+    const socket = typeof first === "number"
+      ? typeof second === "string"
+        ? actual.connect(first, second, third)
+        : actual.connect(first, undefined, second)
+      : typeof first === "string"
+        ? actual.connect(first, typeof second === "function" ? second : undefined)
+        : actual.connect(first, typeof second === "function" ? second : undefined);
+    if (netOverride.remoteAddress !== null) {
+      Object.defineProperty(socket, "remoteAddress", { value: netOverride.remoteAddress, configurable: true });
+    }
+    return socket;
+  }
+  return { ...actual, connect, default: { ...actual, connect } };
+});
+
 import { localConnectionOwnership } from "../src/adapters/connection-ownership.js";
 import { safeCredentialFetch, verifiedHomeFetch } from "../src/adapters/verified-credential-fetch.js";
 
@@ -59,6 +83,28 @@ it("keeps ownership checks for a non-loopback hostname even if it resolves to lo
     expect(inspect).toHaveBeenCalled();
     expect(received).toEqual([]);
   } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+it("keeps ownership checks for a loopback hostname when the connected peer address is non-loopback", async () => {
+  const received: string[] = [];
+  const server = http.createServer((_request, response) => { received.push("request"); response.end("ok"); });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  netOverride.remoteAddress = "192.0.2.1";
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("expected TCP listener");
+    const seenPeers: string[] = [];
+    const inspect = vi.fn((connection: { peer: { address: string } }) => { seenPeers.push(connection.peer.address); return false; });
+    await expect(verifiedHomeFetch(fetch, { ownedByCurrentUser: inspect })(`http://127.0.0.1:${String(address.port)}/`, {
+      method: "POST", headers: { authorization: "Bearer synthetic" }, body: "x",
+    })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
+    expect(inspect).toHaveBeenCalled();
+    expect(seenPeers).toEqual(["192.0.2.1"]);
+    expect(received).toEqual([]);
+  } finally {
+    netOverride.remoteAddress = null;
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
