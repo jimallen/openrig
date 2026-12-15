@@ -5,7 +5,6 @@ import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import {
   SimulatorLifecycle,
-  parseSimulatorClaimDirs,
   type RemovedSeat,
   type SimctlExec,
   type SimulatorClaimFiles,
@@ -14,6 +13,7 @@ import {
   type SimulatorRecords,
   type SimulatorSettings,
 } from "../domain/simulator-lifecycle.js";
+import { parseSimulatorClaimDirs } from "../domain/user-settings/ports.js";
 import { readResultOf } from "./node-file-io.js";
 
 const KERNEL_RIG_NAME = "kernel";

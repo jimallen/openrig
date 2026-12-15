@@ -682,6 +682,12 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     const fileBadStore = new SettingsStore(badFile, "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");
     const fileReader = new SettingsGuardedExecPolicyReader(fileBadStore);
     expect(fileReader.readForRig("openrig")).toEqual(FAIL_CLOSED_GUARDED_EXEC_POLICY);
+
+    // 3. Non-string allowed_commands in hand-edited config.json must fail closed (workspaces-mm6ov N3)
+    const nonStringFile = memorySettingsFile();
+    nonStringFile.write(JSON.stringify({ policies: { edg: { guardedExecEnabled: true, allowedCommands: 123 } } }));
+    const nonStringStore = new SettingsStore(nonStringFile, "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");
+    expect(new SettingsGuardedExecPolicyReader(nonStringStore).readForRig("openrig")).toEqual(FAIL_CLOSED_GUARDED_EXEC_POLICY);
   });
 
   it("WorkflowRuntime.validate and instantiate fail closed on default/unwired policy, evaluate live wired adapters, and refuse pre-P3c instantiate", async () => {
