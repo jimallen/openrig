@@ -26,6 +26,7 @@ import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
 import type { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
 import { decideSupersession, supersededReason, type RecordedDeparture, type Supersession, type SupersessionCandidate } from "../domain/seat-messaging/supersession.js";
 import type { ReplaceKey } from "../domain/seat-messaging/replace-key.js";
+import { DEFAULT_DELIVERY_LANE, DELIVERY_PRIORITY_RANK } from "../domain/seat-messaging/delivery-order.js";
 import { type HopPause, MESSAGE_LANES, defaultLane, type StoredMessage, type MessageAcceptInput, type AcceptedMessage, type MessageOutcome, type OpenSeatSummary, OPEN, type RetiringOccupantHandOver, type SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { deriveMessageWaitReason, parseMessagePauseReason, type OpenHeadSnapshot } from "../domain/seat-messaging/message-wait-reason.js";
 
@@ -1112,9 +1113,11 @@ function classOf(raw: string | null): SeatMessageClass { return raw === "nudge" 
 
 function urgencyOf(raw: string): SeatMessageUrgency { return raw === "urgent" ? "urgent" : "routine"; }
 
-/** Invariant 5's order (message-store.ts): the lane, then a row already attempted, then an urgent row, then the rest; by rowid within each.
- *  The one copy: every reader that lists a seat's messages in the pump's order (headOf, SqliteQueuedMessages) sorts by this. */
-export const DELIVERY_ORDER = "coalesce(lane, 2), CASE WHEN attempts > 0 THEN 0 WHEN urgency = 'urgent' THEN 1 ELSE 2 END, rowid";
+/** SQLite translation of domain Invariant 5 (`compareDeliveryOrder` in `domain/seat-messaging/delivery-order.ts`):
+ *  lowest lane (default `DEFAULT_DELIVERY_LANE`), then attempted (`DELIVERY_PRIORITY_RANK.attempted`), then urgent
+ *  (`DELIVERY_PRIORITY_RANK.urgent`), then routine (`DELIVERY_PRIORITY_RANK.routine`), then ascending `rowid`.
+ *  Checked against `compareDeliveryOrder` by `test/seat-delivery-order-contract.test.ts`. */
+export const DELIVERY_ORDER: string = `coalesce(lane, ${String(DEFAULT_DELIVERY_LANE)}), CASE WHEN attempts > 0 THEN ${String(DELIVERY_PRIORITY_RANK.attempted)} WHEN urgency = 'urgent' THEN ${String(DELIVERY_PRIORITY_RANK.urgent)} ELSE ${String(DELIVERY_PRIORITY_RANK.routine)} END, rowid`;
 
 function iso(ms: number | null): string | null { return ms === null ? null : new Date(ms).toISOString(); }
 
