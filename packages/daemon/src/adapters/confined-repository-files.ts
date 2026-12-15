@@ -1,0 +1,179 @@
+// workspaces-q0ygw.9a: the adapter behind the RepositoryFiles port. Every file is opened through Phase 1's C4 opener
+// (openWorkspaceFileC4: O_NOFOLLOW|O_NONBLOCK, regular files only, the open descriptor proved inside the workspace root), and every
+// byte is read from that descriptor. The repository must be the workspace's own `.git` directory: a `.git` file (gitdir:
+// indirection), a symlinked `.git`, or a missing one is refused, and the reader never walks up to a parent repository.
+import fs from "node:fs";
+import path from "node:path";
+import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
+import { Repository } from "../domain/code-mode-exec/git-read/repository.js";
+import { isDeniedRepositoryPath, isGitRelPath, type GitRelPath, type RepositoryFiles } from "../domain/code-mode-exec/git-read/repository-files.js";
+import { runGitRead, type GitReadResult } from "../domain/code-mode-exec/git-read/verbs.js";
+import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
+
+export interface ConfinedRepositoryFilesOptions {
+  readonly platform?: NodeJS.Platform | undefined;
+  readonly readlinkSync?: ((p: string) => string) | undefined;
+}
+
+/** Translate the C4 opener's refusals into the reader's error codes (anti-corruption at the edge). */
+function translate(error: unknown, rel: string): never {
+  if (error instanceof GitReadError) throw error;
+  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+  const message = error instanceof Error ? error.message : String(error);
+  if (code === "ELOOP" || /^(symlink_denied|symlink_race_detected|fd_verification_failed|fd_deleted_mismatch|secret_path_denied|not_regular_file|invalid_path|outside_workspace)/.test(message)) {
+    throw new GitReadError("git_repo_denied", `repository file ${rel} was refused: ${message.split(":")[0] ?? "denied"}`);
+  }
+  throw new GitReadError("git_read_failed", `repository file ${rel} could not be read (${code || "error"})`);
+}
+
+function isMissing(error: unknown): boolean {
+  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+export class ConfinedRepositoryFiles implements RepositoryFiles {
+  private readonly root: string;
+  private readonly opts: ConfinedRepositoryFilesOptions;
+
+  private constructor(workspaceRootReal: string, opts: ConfinedRepositoryFilesOptions) {
+    this.root = workspaceRootReal;
+    this.opts = opts;
+  }
+
+  /** The workspace's own repository, or a refusal naming why it cannot be read. */
+  static open(workspaceRootReal: string, opts: ConfinedRepositoryFilesOptions = {}): ConfinedRepositoryFiles {
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(path.join(workspaceRootReal, ".git"));
+    } catch {
+      throw new GitReadError("git_repo_denied", "the workspace root has no .git directory (the reader does not look in parent directories)");
+    }
+    if (stat.isSymbolicLink()) throw new GitReadError("git_repo_denied", "the workspace's .git is a symbolic link");
+    if (stat.isFile()) throw new GitReadError("git_repo_denied", "the workspace's .git is a file (a linked worktree or submodule); the reader does not follow gitdir:");
+    if (!stat.isDirectory()) throw new GitReadError("git_repo_denied", "the workspace's .git is not a directory");
+    return new ConfinedRepositoryFiles(workspaceRootReal, opts);
+  }
+
+  private relOf(rel: GitRelPath): string {
+    if (!isGitRelPath(rel)) throw new GitReadError("git_repo_denied", `repository path ${rel} is not a plain relative path`);
+    return `.git/${rel}`;
+  }
+
+  private withFile<T>(rel: GitRelPath, use: (fd: number, size: number) => T): T | null {
+    const workspaceRel = this.relOf(rel);
+    let opened: { readonly fd: number; readonly size: number };
+    try {
+      opened = openWorkspaceFileC4(this.root, workspaceRel, { ...this.opts, isDenied: isDeniedRepositoryPath });
+    } catch (error) {
+      if (isMissing(error)) return null;
+      return translate(error, rel);
+    }
+    try {
+      return use(opened.fd, opened.size);
+    } finally {
+      fs.closeSync(opened.fd);
+    }
+  }
+
+  private static readExactly(fd: number, offset: number, length: number, rel: string): Buffer {
+    const buf = Buffer.alloc(length);
+    let done = 0;
+    while (done < length) {
+      const n = fs.readSync(fd, buf, done, length - done, offset + done);
+      if (n <= 0) throw new GitReadError("git_read_failed", `repository file ${rel} changed size during the read`);
+      done += n;
+    }
+    return buf;
+  }
+
+  readGitFile(rel: GitRelPath, maxBytes: number): Buffer | null {
+    return this.withFile(rel, (fd, size) => {
+      if (size > maxBytes) throw new GitReadError("git_budget_exceeded", `repository file ${rel} is over ${String(maxBytes)} bytes`);
+      return ConfinedRepositoryFiles.readExactly(fd, 0, size, rel);
+    });
+  }
+
+  readGitRange(rel: GitRelPath, offset: number, length: number): Buffer {
+    const bytes = this.withFile(rel, (fd, size) => {
+      if (offset < 0 || length < 0 || offset + length > size) throw new GitReadError("git_read_failed", `repository file ${rel} is shorter than the read`);
+      return ConfinedRepositoryFiles.readExactly(fd, offset, length, rel);
+    });
+    if (!bytes) throw new GitReadError("git_read_failed", `repository file ${rel} disappeared`);
+    return bytes;
+  }
+
+  gitFileSize(rel: GitRelPath): number | null {
+    return this.withFile(rel, (_fd, size) => size);
+  }
+
+  /**
+   * Names in a repository directory. The walk refuses symlinked components before the read, and the directory's real path is
+   * checked after it, so a directory swapped mid-call is refused. A directory exposes names only; every file is still opened
+   * through the C4 opener.
+   */
+  listGitDir(rel: GitRelPath, maxEntries: number): readonly string[] | null {
+    const workspaceRel = this.relOf(rel);
+    let dir: string;
+    try {
+      dir = walkSafePathUnderRoot(this.root, workspaceRel, false, isDeniedRepositoryPath);
+      const stat = fs.lstatSync(dir);
+      if (!stat.isDirectory()) return null;
+    } catch (error) {
+      if (isMissing(error)) return null;
+      return translate(error, rel);
+    }
+    let names: string[];
+    try {
+      names = fs.readdirSync(dir);
+    } catch (error) {
+      if (isMissing(error)) return null;
+      return translate(error, rel);
+    }
+    let after: string | null;
+    try {
+      after = fs.realpathSync(dir);
+    } catch {
+      after = null;
+    }
+    if (after !== dir) throw new GitReadError("git_repo_denied", `repository directory ${rel} moved during the read`);
+    if (names.length > maxEntries) throw new GitReadError("git_budget_exceeded", `repository directory ${rel} has more than ${String(maxEntries)} entries`);
+    return names.sort();
+  }
+}
+
+/** Per-call limits for a git read (workspaces-q0ygw.9a design v1: object size, delta depth, bytes per call, wall clock). */
+export interface GitReadLimits {
+  readonly maxObjectBytes: number;
+  readonly maxDeltaDepth: number;
+  readonly maxBytesRead: number;
+  readonly timeoutMs: number;
+}
+
+export const GIT_READ_LIMITS: GitReadLimits = {
+  maxObjectBytes: 8_388_608,
+  maxDeltaDepth: 50,
+  maxBytesRead: 67_108_864,
+  timeoutMs: 5_000,
+};
+
+/**
+ * Run one read-only git verb against the workspace's own repository, with no git process. Not yet exposed in Code Mode
+ * (ws.gitRead arrives with 9b); the composition lives here so tests reach the real adapter.
+ */
+export function runConfinedGitRead(
+  workspaceRootReal: string,
+  argv: readonly string[],
+  opts: ConfinedRepositoryFilesOptions & { readonly now?: (() => number) | undefined; readonly limits?: Partial<GitReadLimits> } = {},
+): GitReadResult {
+  const limits: GitReadLimits = { ...GIT_READ_LIMITS, ...opts.limits };
+  const now = opts.now ?? Date.now;
+  const files = ConfinedRepositoryFiles.open(workspaceRootReal, opts);
+  const repo = Repository.open(files, {
+    maxObjectBytes: limits.maxObjectBytes,
+    maxDeltaDepth: limits.maxDeltaDepth,
+    maxBytesRead: limits.maxBytesRead,
+    deadlineMs: now() + limits.timeoutMs,
+    now,
+  });
+  return runGitRead({ repo, workTree: workspaceRootReal }, argv);
+}

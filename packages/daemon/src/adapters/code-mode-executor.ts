@@ -122,7 +122,12 @@ export interface NodeCodeModeExecutorOptions {
 /**
  * C4: Walk path segments from `workspaceRootReal` rejecting symlinks, traversal, and secret segments.
  */
-function walkSafePathUnderRoot(workspaceRootReal: string, rawRelPath: string, allowRootSelf: boolean): string {
+export function walkSafePathUnderRoot(
+  workspaceRootReal: string,
+  rawRelPath: string,
+  allowRootSelf: boolean,
+  isDenied: (candidatePath: string) => boolean = isSecretPath,
+): string {
   if (typeof rawRelPath !== "string" || rawRelPath.includes("\0")) {
     throw new Error("invalid_path: path must be a string without NUL bytes");
   }
@@ -131,13 +136,13 @@ function walkSafePathUnderRoot(workspaceRootReal: string, rawRelPath: string, al
     if (allowRootSelf) return workspaceRootReal;
     throw new Error("invalid_path: path must not be empty");
   }
-  if (isSecretPath(trimmed)) {
+  if (isDenied(trimmed)) {
     throw new Error(`secret_path_denied: "${rawRelPath}" matches secret-file denylist`);
   }
   const candidate = path.isAbsolute(trimmed)
     ? path.resolve(trimmed)
     : path.resolve(workspaceRootReal, trimmed);
-  const preCheck = validateWorkspaceRelativePath(workspaceRootReal, candidate, rawRelPath);
+  const preCheck = validateWorkspaceRelativePath(workspaceRootReal, candidate, rawRelPath, isDenied);
   if (!preCheck.ok) {
     throw new Error(`${preCheck.code}: ${preCheck.reason}`);
   }
@@ -148,7 +153,7 @@ function walkSafePathUnderRoot(workspaceRootReal: string, rawRelPath: string, al
   const parts = preCheck.relativePath.split(path.sep).filter(Boolean);
   let cur = workspaceRootReal;
   for (const part of parts) {
-    if (isSecretPathSegment(part)) {
+    if (isDenied === isSecretPath && isSecretPathSegment(part)) {
       throw new Error(`secret_path_denied: "${rawRelPath}" matches secret-file denylist`);
     }
     cur = path.join(cur, part);
@@ -162,25 +167,29 @@ function walkSafePathUnderRoot(workspaceRootReal: string, rawRelPath: string, al
 
 /**
  * C4: Open target with O_RDONLY | O_NOFOLLOW | O_NONBLOCK (so FIFOs never hang the host),
- * fstat the open fd (regular file only, size <= maxReadBytes),
+ * fstat the open fd (regular file only),
  * verify the open descriptor remains inside `workspaceRootReal` (Linux: readlink `/proc/self/fd/<fd>`
  * ONLY, never opening it; non-Linux: non-symlink lstat dev/ino match + realpath of parent),
- * re-check secret denylist on verified path, and read exclusively from `fd`.
+ * re-check secret denylist on verified path. Returns the verified descriptor; the caller reads exclusively
+ * from it and closes it. (workspaces-q0ygw.9a: shared by readWorkspaceFileC4 and the confined repository reader.)
  */
-export function readWorkspaceFileC4(
+export function openWorkspaceFileC4(
   workspaceRootReal: string,
   rawRelPath: string,
-  opts?: { platform?: NodeJS.Platform | undefined; readlinkSync?: ((p: string) => string) | undefined },
-): string {
-  const targetPath = walkSafePathUnderRoot(workspaceRootReal, rawRelPath, false);
+  opts?: {
+    platform?: NodeJS.Platform | undefined;
+    readlinkSync?: ((p: string) => string) | undefined;
+    /** The path denylist; the secret-file denylist unless a caller with its own content rule supplies one. */
+    isDenied?: ((candidatePath: string) => boolean) | undefined;
+  },
+): { readonly fd: number; readonly size: number } {
+  const isDenied = opts?.isDenied ?? isSecretPath;
+  const targetPath = walkSafePathUnderRoot(workspaceRootReal, rawRelPath, false, isDenied);
   const fd = fs.openSync(targetPath, fs.constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
     const fstat = fs.fstatSync(fd);
     if (!fstat.isFile()) {
       throw new Error(`not_regular_file: "${rawRelPath}" is not a regular file`);
-    }
-    if (fstat.size > CODE_MODE_LIMITS.maxReadBytes) {
-      throw new Error(`file_too_large: "${rawRelPath}" exceeds ${String(CODE_MODE_LIMITS.maxReadBytes)} byte read limit`);
     }
     const platform = opts?.platform ?? process.platform;
     if (platform === "linux") {
@@ -190,7 +199,7 @@ export function readWorkspaceFileC4(
       if (fdTarget.endsWith(" (deleted)")) {
         throw new Error(`fd_deleted_mismatch: open descriptor for "${rawRelPath}" was unlinked during open`);
       }
-      const postCheck = validateWorkspaceRelativePath(workspaceRootReal, fdTarget, rawRelPath);
+      const postCheck = validateWorkspaceRelativePath(workspaceRootReal, fdTarget, rawRelPath, isDenied);
       if (!postCheck.ok) {
         throw new Error(`fd_verification_failed (${postCheck.code}): ${postCheck.reason}`);
       }
@@ -201,16 +210,35 @@ export function readWorkspaceFileC4(
       }
       const parentReal = fs.realpathSync(path.dirname(targetPath));
       const verifiedPath = path.join(parentReal, path.basename(targetPath));
-      const postCheck = validateWorkspaceRelativePath(workspaceRootReal, verifiedPath, rawRelPath);
+      const postCheck = validateWorkspaceRelativePath(workspaceRootReal, verifiedPath, rawRelPath, isDenied);
       if (!postCheck.ok) {
         throw new Error(`fd_verification_failed (${postCheck.code}): ${postCheck.reason}`);
       }
     }
+    return { fd, size: fstat.size };
+  } catch (error) {
+    fs.closeSync(fd);
+    throw error;
+  }
+}
 
-    const buf = Buffer.alloc(fstat.size);
+/**
+ * C4: read a whole workspace file (at most `CODE_MODE_LIMITS.maxReadBytes`) through `openWorkspaceFileC4`.
+ */
+export function readWorkspaceFileC4(
+  workspaceRootReal: string,
+  rawRelPath: string,
+  opts?: { platform?: NodeJS.Platform | undefined; readlinkSync?: ((p: string) => string) | undefined },
+): string {
+  const { fd, size } = openWorkspaceFileC4(workspaceRootReal, rawRelPath, opts);
+  try {
+    if (size > CODE_MODE_LIMITS.maxReadBytes) {
+      throw new Error(`file_too_large: "${rawRelPath}" exceeds ${String(CODE_MODE_LIMITS.maxReadBytes)} byte read limit`);
+    }
+    const buf = Buffer.alloc(size);
     let offset = 0;
-    while (offset < fstat.size) {
-      const n = fs.readSync(fd, buf, offset, fstat.size - offset, offset);
+    while (offset < size) {
+      const n = fs.readSync(fd, buf, offset, size - offset, offset);
       if (n <= 0) break;
       offset += n;
     }

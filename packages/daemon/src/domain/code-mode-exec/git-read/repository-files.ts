@@ -32,3 +32,14 @@ export function isGitRelPath(rel: string): boolean {
   if (rel.length === 0 || rel.startsWith("/")) return false;
   return rel.split("/").every((part) => COMPONENT.test(part) && part !== "." && part !== "..");
 }
+
+/**
+ * The path rule the repository adapter opens with, in place of the workspace secret-file denylist. The reader opens only its
+ * own `.git` directory and never returns a raw repository file: it returns parsed objects, refs and config keys, and the secret
+ * denylist is applied where content leaves, to the path a blob is named by (C2). Anything not under `.git/` stays denied.
+ */
+export function isDeniedRepositoryPath(workspaceRel: string): boolean {
+  const normalized = workspaceRel.replace(/\\/g, "/");
+  if (!normalized.startsWith(".git/")) return true;
+  return !isGitRelPath(normalized.slice(5));
+}

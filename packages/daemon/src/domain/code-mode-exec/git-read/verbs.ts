@@ -1,5 +1,6 @@
 // workspaces-q0ygw.9a: the closed Phase 2 verb set (9a: the object verbs). Every verb and flag outside the set is refused with
 // git_verb_refused, by name; nothing is passed through to anything that could interpret it.
+import { isSecretPath } from "../policy.js";
 import { GitReadError, parseTag, type ObjectId } from "./git-objects.js";
 import { formatMediumCommit, formatTagHeader, subject } from "./format.js";
 import { abbreviate, defaultAbbrevLength, isAncestor, mergeBases, walk } from "./history.js";
@@ -350,8 +351,11 @@ function show(ctx: GitReadContext, args: Args): GitReadResult {
   for (const target of targets.length > 0 ? targets : ["HEAD"]) {
     if (target.includes("..")) refuse("show: ranges are not read");
     const isPath = target.includes(":");
-    const id = isPath ? resolveRevPath(repo, target).id : resolveRev(repo, target);
-    const piece = showObject(repo, id, target, { noPatch, oneline, output });
+    const atPath = isPath ? resolveRevPath(repo, target) : null;
+    // C2: the secret-file denylist covers content in history too, so `show <rev>:.env` is refused like ws.read(".env").
+    if (atPath && isSecretPath(atPath.path)) throw new GitReadError("git_repo_denied", `secret_path_denied: ${atPath.path} matches the secret-file denylist`);
+    const id = atPath ? atPath.id : resolveRev(repo, target);
+    const piece = showObject(repo, id, target, { noPatch, oneline, output, blobPath: atPath?.path ?? null });
     // git separates successive commits (and tags) in the medium format with a blank line.
     const separated = pieces.length > 0 && !oneline && repo.read(id).type !== "blob" && repo.read(id).type !== "tree";
     pieces.push(separated ? `\n${piece}` : piece);
@@ -359,16 +363,27 @@ function show(ctx: GitReadContext, args: Args): GitReadResult {
   return { stdout: pieces.join(""), exitCode: 0 };
 }
 
-function showObject(repo: Repository, id: ObjectId, named: string, opts: { noPatch: boolean; oneline: boolean; output: DiffOutput }): string {
+interface ShowOptions {
+  readonly noPatch: boolean;
+  readonly oneline: boolean;
+  readonly output: DiffOutput;
+  /** The path a blob was named by; null when it was named by id (or through a tag), whose path the denylist cannot check. */
+  readonly blobPath: string | null;
+}
+
+function showObject(repo: Repository, id: ObjectId, named: string, opts: ShowOptions): string {
   const object = repo.read(id);
-  if (object.type === "blob") return object.body.toString("utf8");
+  if (object.type === "blob") {
+    if (opts.blobPath === null) refuse("show: name a blob as <rev>:<path>, so the secret-file denylist can check its path");
+    return object.body.toString("utf8");
+  }
   if (object.type === "tree") {
     const names = repo.tree(id).map((entry) => (entry.mode === "40000" ? `${entry.name}/` : entry.name));
     return `tree ${named}\n\n${names.map((name) => `${name}\n`).join("")}`;
   }
   if (object.type === "tag") {
     const tag = parseTag(object.body, repo.format);
-    return `${formatTagHeader(tag)}\n${showObject(repo, tag.object, named, opts)}`;
+    return `${formatTagHeader(tag)}\n${showObject(repo, tag.object, named, { ...opts, blobPath: null })}`;
   }
   const commit = repo.commit(id);
   const changes = opts.noPatch ? [] : changesOf(repo, id);
