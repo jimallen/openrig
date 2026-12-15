@@ -172,7 +172,7 @@ export async function spawnScenarioDaemon(
     const start = await cli(["daemon", "start", "--port", String(port), "--db", db, "--no-kernel"]);
     if (start.code !== 0) {
       throw new Error(
-        `scenario-local daemon failed to start (exit ${String(start.code)}) on port ${String(port)}: ${start.stderr || start.stdout}`,
+        `scenario-local daemon failed to start (exit ${String(start.code)}, timedOut ${String(start.timedOut === true)}) on port ${String(port)}: ${start.stderr || start.stdout}`,
       );
     }
   };
