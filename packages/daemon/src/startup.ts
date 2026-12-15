@@ -216,7 +216,7 @@ import { parseAgyPreToolUseGuardCommand, type AgyPreToolUseGuardSetting } from "
 import { nodeAgyPreToolUseGuardBinaryProbe } from "./adapters/node-agy-pre-tool-use-guard-probe.js";
 import { isCwdAgentsSharedByOtherRuntime } from "./domain/managed-blocks.js";
 import { resolvePiLaunchMode } from "./domain/provider/pi/pi-launch-mode.js";
-import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
+import { createSeatSelfReportReader, readAgySelfReportForRenewal } from "./adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
 import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js";
 import { nodeSeatHomeAgentsFsOps } from "./adapters/node-seat-home-files.js";
@@ -1979,11 +1979,17 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const { jobs, backgroundEvidence } = await renewalBackgroundJobs(e.runtime, registered, async () =>
       claudeSeatBackgroundJobs({ target, tmux: tmuxAdapter, rows: await nativeListProcesses() }));
     const chief = renewalChiefOfStaff(rigTopologyFacts, e.rigId);
-    return { facts: {
-      seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: e.sessionStatus === "running" && e.startupStatus === "ready" && e.intentionallyStopped !== true },
-      history: agentActivityStore.recentRecorded(e.nodeId), ownedWork: queueRepoInstance.countOpenFor(e.canonicalSessionName, e.nodeId),
-      liveState: liveStateOf(e.agentActivity), backgroundJobs: jobs, orchestrator: chief.ok ? chief.session : null, now: new Date(), thresholdMinutes: 0,
-    }, backgroundEvidence };
+    const now = new Date();
+    return {
+      facts: {
+        seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: e.sessionStatus === "running" && e.startupStatus === "ready" && e.intentionallyStopped !== true },
+        history: agentActivityStore.recentRecorded(e.nodeId), ownedWork: queueRepoInstance.countOpenFor(e.canonicalSessionName, e.nodeId),
+        liveState: liveStateOf(e.agentActivity), backgroundJobs: jobs, orchestrator: chief.ok ? chief.session : null, now, thresholdMinutes: 0,
+      },
+      backgroundEvidence,
+      historyProvenance: agentActivityStore.historyProvenance(e.nodeId),
+      ...(e.runtime === "agy" ? { selfReport: readAgySelfReportForRenewal(getOpenRigHome(), e.canonicalSessionName, now.getTime()) } : {}),
+    };
   });
   // workspaces-o2ic U2: when a rig comes back, sweep its repos' worktrees and file one notice to its Chief of Staff listing those that need a look
   // (report only; started post-bind by index.ts). The core judges; these adapters read git, the process cwds (/proc on Linux, lsof on macOS) and the ledger file.

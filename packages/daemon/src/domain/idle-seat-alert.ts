@@ -78,7 +78,7 @@ interface SpellRow { readonly activity: AgentActivity; readonly kind: SpellKind;
 
 /** A runner that exits posts a Stop whose subtype ends _exited (pi_exited, omp_exited); Claude Code's SessionEnd ends a session. Both record
  *  as idle, and neither is a seat waiting for work: they end a spell and never start one. */
-function endsTheSeat(activity: AgentActivity): boolean {
+export function endsTheSeat(activity: AgentActivity): boolean {
   if (activity.rawEvent === "SessionEnd") return true;
   return (activity.rawEvent === "Stop" || activity.rawEvent === "stop") && typeof activity.rawSubtype === "string" && activity.rawSubtype.endsWith("_exited");
 }

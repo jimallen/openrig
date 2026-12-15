@@ -12,6 +12,14 @@ import { activityTimeOf, instantOf, storedInstantMs, timeTextOf, type Instant } 
 
 export const AGENT_ACTIVITY_FRESHNESS_MS: number = 5 * 60 * 1000;
 
+/** Provenance of `AgentActivityStore.recentRecorded(nodeId)` (workspaces-van9c F1). */
+export type ActivityHistoryProvenance =
+  | "resolved"
+  | "unresolvable"
+  | "unverifiable"
+  | "generation_mismatch"
+  | "resolver_error";
+
 export interface HookActivityInput {
   runtime: string | null;
   sessionName?: string | null;
@@ -204,7 +212,12 @@ export class AgentActivityStore {
    *  counts: the caller then has no idle spell and raises no alert. */
   recentRecorded(nodeId: NodeId): AgentActivity[] {
     const payloads = this.activityPayloads(nodeId);
-    const live = this.resolveOccupantGeneration?.(nodeId) ?? null;
+    let live: string | null;
+    try {
+      live = this.resolveOccupantGeneration?.(nodeId) ?? null;
+    } catch {
+      return [];
+    }
     if (live === null) return [];
     const own: AgentActivity[] = [];
     for (const payload of payloads) {
@@ -213,6 +226,54 @@ export class AgentActivityStore {
       own.push(activity);
     }
     return own;
+  }
+
+  /**
+   * Provenance of `recentRecorded(nodeId)` (workspaces-van9c F1): distinguishes a clean
+   * current-generation view (`"resolved"`) from every degradation that can collapse recorded
+   * open-turn/prompt hooks into `[]`:
+   * - `"unresolvable"`: no resolver, live generation is `null`, or a hook carries an unregistered generation.
+   * - `"unverifiable"`: an untagged (`generation: null`) or unreadable payload arrived in or without current-generation history.
+   * - `"generation_mismatch"`: only prior registered tenure hooks exist (zero hooks from the current occupant).
+   * - `"resolver_error"`: generation resolution threw (never crashes the read; fail closed).
+   */
+  historyProvenance(nodeId: NodeId): ActivityHistoryProvenance {
+    if (!this.resolveOccupantGeneration) return "unresolvable";
+    let live: string | null;
+    try {
+      live = this.resolveOccupantGeneration(nodeId);
+    } catch {
+      return "resolver_error";
+    }
+    if (live === null) return "unresolvable";
+    const payloads = this.activityPayloads(nodeId);
+    if (payloads.length === 0) return "resolved";
+
+    const parsed = payloads.map((payload) => parseActivityPayload(payload)?.activity ?? null);
+    let lastOwnIndex = -1;
+    for (let i = 0; i < parsed.length; i += 1) {
+      if (parsed[i]?.generation === live) lastOwnIndex = i;
+    }
+    const scanEnd = lastOwnIndex >= 0 ? lastOwnIndex : parsed.length - 1;
+    let sawPriorRegistered = false;
+    for (let i = 0; i <= scanEnd; i += 1) {
+      const activity = parsed[i];
+      if (!activity) return "unverifiable";
+      if (activity.generation === live) continue;
+      if (!activity.generation) return "unverifiable";
+      if (this.isRegisteredOccupantGeneration) {
+        let registered: boolean;
+        try {
+          registered = this.isRegisteredOccupantGeneration(nodeId, activity.generation);
+        } catch {
+          return "resolver_error";
+        }
+        if (!registered) return "unresolvable";
+      }
+      sawPriorRegistered = true;
+    }
+    if (lastOwnIndex < 0 && sawPriorRegistered) return "generation_mismatch";
+    return "resolved";
   }
 
   /** The node's newest ACTIVITY_SCAN_ROWS agent.activity payloads, newest first, as the log keeps them (workspaces-4h0f E1: asked of the bus's log). */

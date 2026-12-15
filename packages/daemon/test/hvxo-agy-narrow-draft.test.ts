@@ -446,8 +446,9 @@ describe("workspaces-hvxo: other runtimes draft detection remains unchanged", ()
       "             Gemini 4 Neon · high",
       "",
     ].join("\n");
-    expect(classifyPaneActivity(numberedSelector, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS }).reason)
-      .not.toBe("prompt_draft");
+    expect(classifyPaneActivity(numberedSelector, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS }))
+      .toMatchObject({ state: "attention", reason: "selection_prompt" });
+    expect(parseAgyPaneComposer(numberedSelector)).toBeNull();
   });
 
   it("still detects a Codex draft and empty placeholder unchanged", () => {

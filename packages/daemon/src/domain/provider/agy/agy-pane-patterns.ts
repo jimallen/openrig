@@ -136,14 +136,7 @@ function agyFooterWindow(paneContent: string): string {
   return nonEmpty.slice(-AGY_FOOTER_TAIL_LINES).join("\n");
 }
 
-/** Locate a complete `agy` framed `>` composer at the bottom of a pane capture, or null.
- *  `agy 1.5.25` renders its input box as two matching horizontal rules (`─{3,}`) framing a `>` prompt
- *  line (plus any wrapped continuation lines) above an optional framed background-task tray
- *  (`  ● [HH:MM:SS] ... running` sharing the composer's lower rule) and an optional footer:
- *  - empty prompt: `? for shortcuts` (narrow <= ~35 cols) or `? for shortcuts   <model/orchestrator>[ · N task(s) · /tasks]` (wide)
- *  - typed draft: right-aligned `<model> · <effort>` / `Orchestrator (<model>)` / `Orchestrator · <token>`
- *    (with optional `· N task(s) · /tasks` and `? for shortcuts` hidden), or no footer at all when narrow. */
-export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | null {
+function extractAgyFramedPromptLines(paneContent: string): string[] | null {
   const captured = paneContent.split("\n").slice(-50);
   const lines = captured.map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
   const lastIdx = lines.length - 1;
@@ -190,10 +183,32 @@ export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | n
   }
   if (upperAt < 0) return null;
 
-  const promptLines = lines
+  return lines
     .slice(upperAt + 1, lowerAt)
     .map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line.trimStart()));
-  if (promptLines.length === 1 && AGY_NUMBERED_SELECTOR_RE.test(promptLines[0]!)) return null;
+}
+
+function isAgyNumberedSelectorLines(promptLines: readonly string[]): boolean {
+  if (promptLines.length === 0 || !AGY_NUMBERED_SELECTOR_RE.test(promptLines[0]!)) return false;
+  return promptLines.slice(1).every((line) => /^\s*\d+\.\s/.test(line) || /^\s*$/.test(line));
+}
+
+function findAgyNumberedSelector(paneContent: string): string | null {
+  const promptLines = extractAgyFramedPromptLines(paneContent);
+  if (!promptLines || !isAgyNumberedSelectorLines(promptLines)) return null;
+  return promptLines[0]!;
+}
+
+/** Locate a complete `agy` framed `>` composer at the bottom of a pane capture, or null.
+ *  `agy 1.5.25` renders its input box as two matching horizontal rules (`─{3,}`) framing a `>` prompt
+ *  line (plus any wrapped continuation lines) above an optional framed background-task tray
+ *  (`  ● [HH:MM:SS] ... running` sharing the composer's lower rule) and an optional footer:
+ *  - empty prompt: `? for shortcuts` (narrow <= ~35 cols) or `? for shortcuts   <model/orchestrator>[ · N task(s) · /tasks]` (wide)
+ *  - typed draft: right-aligned `<model> · <effort>` / `Orchestrator (<model>)` / `Orchestrator · <token>`
+ *    (with optional `· N task(s) · /tasks` and `? for shortcuts` hidden), or no footer at all when narrow. */
+export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | null {
+  const promptLines = extractAgyFramedPromptLines(paneContent);
+  if (!promptLines || isAgyNumberedSelectorLines(promptLines)) return null;
 
   const hasDraft = promptLines.length > 1 || !AGY_EMPTY_PROMPT_RE.test(promptLines[0]!);
   return { text: promptLines.join("\n"), hasDraft };
@@ -241,6 +256,12 @@ export function classifyAgyPaneActivity(paneContent: string): AgyPaneActivityMat
   const attention = classifyAgyPaneAttention(paneContent);
   if (attention) {
     return { state: "attention", reason: attention.code, evidence: attention.reason };
+  }
+  // workspaces-au7ty: a framed agy numbered selector (`> 1. Allow once` / `> 1. Approve`) is an
+  // interactive prompt waiting on a person, never an idle status bar.
+  const selector = findAgyNumberedSelector(paneContent);
+  if (selector) {
+    return { state: "attention", reason: "selection_prompt", evidence: selector };
   }
   if (!isAgyPaneReady(paneContent)) return null;
   const footer = agyFooterWindow(paneContent);

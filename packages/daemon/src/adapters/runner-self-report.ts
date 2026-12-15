@@ -13,7 +13,9 @@
 // A sidecar with no `aliveAt` is no evidence that the runner lives (piSidecarAlive believes it, for the OF-88 question
 // frame; this rung does not), so the seat's hooks decide. The seq is the read clock, kept strictly increasing per seat by
 // createSeatSelfReportReader: a wall clock stepped back must not get the reader's newer answer dropped as stale.
+import fs from "node:fs";
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
+import type { RenewalSelfReport } from "../domain/seat-pending-renewal.js";
 import nodePath from "node:path";
 import {
   parsePiRunnerState, PI_SIDECAR_ALIVE_WINDOW_MS, piLaunchPending, piSeatPaths, piSidecarAlive, type PiRunnerState,
@@ -107,6 +109,60 @@ export function readAgySelfReportEvidence(input: {
     observedAt: new Date(state.statusUpdatedAt).toISOString(),
     activity: "unknown",
   };
+}
+
+/** Classify a bound agy `status.json` sidecar for deferred-handover agreement (workspaces-van9c F2).
+ *  Reuses `isAgyStatusBound` and `AGY_STATUS_STALE_MS`:
+ *  - Unbound, pending, or not ready -> `"absent"`.
+ *  - Fresh `idle` -> `"idle"`; fresh `error` -> `"error"`.
+ *  - Fresh `busy` -> `"busy"`; past `AGY_STATUS_STALE_MS`, an unclosed `PreInvocation`/`PostInvocation`
+ *    still reads `"busy"` (even if the HTTP hook POST failed open), while an expired `SessionStart`
+ *    alone yields `"absent"` (the quiet-boot state where no turn ever ran). */
+export function classifyAgySelfReport(input: {
+  state: AgyStatusState | null;
+  launch: AgyLaunchState | null;
+  sessionName: string;
+  nowMs: number;
+}): RenewalSelfReport {
+  const { state, launch } = input;
+  if (!isAgyStatusBound(state, launch, input.sessionName)) return "absent";
+  if (state.pending || !state.ready) return "absent";
+  const stale = input.nowMs - state.statusUpdatedAt > AGY_STATUS_STALE_MS;
+  if (state.state === "idle") return stale ? "absent" : "idle";
+  if (state.state === "error") return stale ? "absent" : "error";
+  if (state.state === "busy") {
+    if (!stale) return "busy";
+    if (state.event === "PreInvocation" || state.event === "PostInvocation") return "busy";
+    return "absent";
+  }
+  return "absent";
+}
+
+/** Read and classify an agy seat's `status.json` + `launch.json` sidecars for deferred handover.
+ *  Missing files (`ENOENT`) return `"absent"`; a present but corrupt/unreadable `status.json` fails closed as `"unreadable"`. */
+export function readAgySelfReportForRenewal(
+  openrigHome: string,
+  sessionName: string,
+  nowMs: number,
+  readFile: (path: string) => string = (p) => fs.readFileSync(p, "utf-8"),
+): RenewalSelfReport {
+  const { launchPath, statusPath } = agySeatPaths(nodePath.join(openrigHome, "state", "agy"), sessionName);
+  let rawLaunch: string;
+  let rawStatus: string;
+  try {
+    rawLaunch = readFile(launchPath);
+    rawStatus = readFile(statusPath);
+  } catch (err) {
+    if (err && typeof err === "object" && "code" in err && (err as NodeJS.ErrnoException).code === "ENOENT") {
+      return "absent";
+    }
+    return "unreadable";
+  }
+  const launch = parseAgyLaunchState(rawLaunch);
+  if (!launch) return "unreadable";
+  const state = parseAgyStatusState(rawStatus);
+  if (!state) return "unreadable";
+  return classifyAgySelfReport({ state, launch, sessionName, nowMs });
 }
 
 /** The daemon's one self-report reader (SeatActivityService's selfReportReader): a pi or omp seat reads its runner's sidecar

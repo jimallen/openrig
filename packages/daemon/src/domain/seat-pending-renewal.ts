@@ -1,7 +1,7 @@
 // A seat's requested future handover. The durable claim is the at-most-once boundary: an interrupted claim is unknown, never retried.
 import type { AgentActivity } from "./agent-activity.js";
-import { pickLatestByOrdering } from "./agent-activity-store.js";
-import { idleSpellStart, type IdleSeatFacts } from "./idle-seat-alert.js";
+import { pickLatestByOrdering, type ActivityHistoryProvenance } from "./agent-activity-store.js";
+import { endsTheSeat, type IdleSeatFacts } from "./idle-seat-alert.js";
 import { parseHandoverSource } from "./seat-handover-planner.js";
 import { blockingChecks, type RelaunchChecks } from "./relaunch-checks.js";
 
@@ -109,9 +109,16 @@ export async function requestPendingRenewal(input: {
 
 /** Unsupported is distinct from a failed observation: only the former can use two consecutive confirmed idle sweeps. */
 export type RenewalBackgroundEvidence = "observed" | "unsupported" | "failed";
+/** Self-report sidecar agreement for agy (`status.json`) where present. */
+export type RenewalSelfReport = "absent" | "idle" | "busy" | "error" | "unreadable";
 export interface RenewalObservation {
   readonly facts: IdleSeatFacts;
   readonly backgroundEvidence: RenewalBackgroundEvidence;
+  /** Occupant-generation provenance of `facts.history` (from `AgentActivityStore.historyProvenance`).
+   *  Omitted / undefined fails closed on the relaxed agy no-idle-spell path. */
+  readonly historyProvenance?: ActivityHistoryProvenance;
+  /** Self-report agreement for agy (`status.json` sidecar) where present. */
+  readonly selfReport?: RenewalSelfReport;
 }
 export interface PendingRenewalPorts {
   pending(): readonly PendingRenewal[];
@@ -134,13 +141,6 @@ interface HistoryBoundaryRow {
   readonly kind: Exclude<HistoryBoundary, "none">;
 }
 
-function endsTheSeatHook(activity: AgentActivity): boolean {
-  if (activity.rawEvent === "SessionEnd") return true;
-  return (activity.rawEvent === "Stop" || activity.rawEvent === "stop")
-    && typeof activity.rawSubtype === "string"
-    && activity.rawSubtype.endsWith("_exited");
-}
-
 /**
  * What the seat's current-generation recorded hook history says about its turn boundary (workspaces-van9c):
  * - `"idle"`: latest hook ended a turn (`Stop` / `idle_prompt`), matching `idleSpellStart !== null`.
@@ -155,7 +155,7 @@ function historyBoundary(newestFirst: readonly (AgentActivity | null | undefined
     const at = Date.parse(activity.eventAt ?? activity.sampledAt);
     if (!Number.isFinite(at)) continue;
     if (activity.state === "unknown") continue;
-    if (endsTheSeatHook(activity)) {
+    if (endsTheSeat(activity)) {
       rows.push({ activity, kind: "exited" });
     } else if (activity.state === "idle") {
       rows.push({ activity, kind: "idle" });
@@ -169,28 +169,65 @@ function historyBoundary(newestFirst: readonly (AgentActivity | null | undefined
   return latest ? latest.kind : "none";
 }
 
+function provenanceWaitReason(provenance: Exclude<ActivityHistoryProvenance, "resolved">): string {
+  switch (provenance) {
+    case "unresolvable": return "occupant activity history provenance is unresolvable";
+    case "unverifiable": return "occupant activity history provenance is unverifiable";
+    case "generation_mismatch": return "occupant activity history provenance is generation_mismatch (no hooks from current occupant)";
+    case "resolver_error": return "occupant activity history provenance could not be resolved (resolver_error)";
+  }
+}
+
+function selfReportWaitReason(report: Exclude<RenewalSelfReport, "absent" | "idle">): string {
+  switch (report) {
+    case "busy": return "agy self-report says the seat is busy";
+    case "error": return "agy self-report says the seat is in error";
+    case "unreadable": return "agy self-report sidecar is unreadable";
+  }
+}
+
+function evaluateRenewalObservation(observation: RenewalObservation | null): { readonly waitReason: string | null; readonly hasIdleSpell: boolean } {
+  if (observation === null) return { waitReason: "the seat was not found running", hasIdleSpell: false };
+  const { facts, backgroundEvidence, historyProvenance, selfReport } = observation;
+  if (!facts.seat.running) return { waitReason: "the seat is not running", hasIdleSpell: false };
+  if (facts.liveState === "working") return { waitReason: "the seat is working", hasIdleSpell: false };
+  if (facts.liveState === "needs_input") return { waitReason: "the seat needs input (waiting on a person)", hasIdleSpell: false };
+  if (facts.liveState !== "idle") return { waitReason: "the seat's live state is unknown", hasIdleSpell: false };
+  if (backgroundEvidence === "failed") return { waitReason: "background jobs could not be read", hasIdleSpell: false };
+  if (facts.backgroundJobs !== null && facts.backgroundJobs > 0) {
+    return { waitReason: `${String(facts.backgroundJobs)} background job${facts.backgroundJobs === 1 ? "" : "s"} running`, hasIdleSpell: false };
+  }
+  // F1: fail closed whenever occupant-generation provenance of hook history is degraded.
+  if (historyProvenance !== undefined && historyProvenance !== "resolved") {
+    return { waitReason: provenanceWaitReason(historyProvenance), hasIdleSpell: false };
+  }
+  // F2: for agy seats, self-report (status.json) must agree it is idle whenever present.
+  if (facts.seat.runtime === "agy" && selfReport !== undefined && selfReport !== "absent" && selfReport !== "idle") {
+    return { waitReason: selfReportWaitReason(selfReport), hasIdleSpell: false };
+  }
+  const boundary = historyBoundary(facts.history);
+  if (boundary === "idle") return { waitReason: null, hasIdleSpell: true };
+  if (boundary === "busy") return { waitReason: "an open turn is on record (no idle spell on record yet)", hasIdleSpell: false };
+  if (boundary === "needs_input") return { waitReason: "a prompt is still open on record (waiting on a person)", hasIdleSpell: false };
+  if (boundary === "exited") return { waitReason: "the seat's latest recorded hook reported exit (no idle spell on record yet)", hasIdleSpell: false };
+  // boundary === "none": relaxed no-idle-spell path is strictly for agy seats with resolved provenance.
+  // Non-agy runtimes (claude-code, codex, pi, ...) keep the exact base refusal.
+  if (facts.seat.runtime !== "agy" || historyProvenance !== "resolved") {
+    return { waitReason: "no idle spell on record yet", hasIdleSpell: false };
+  }
+  return { waitReason: null, hasIdleSpell: false };
+}
+
 /**
  * Why a seat is not at an idle boundary for a handover, or null when it is (workspaces-exp7, workspaces-van9c).
  * A handover "when idle" means between turns: the seat runs, its live state is idle, no background job of its own runs,
- * and its recorded current-generation hook history does not contradict idle (no open turn, no waiting prompt, no exit).
- * When no idle hook is on record yet (`historyBoundary === "none"`, e.g. a freshly started or resumed seat sitting at
- * an empty prompt with only `SessionStart`), `PendingRenewalSweep` requires two consecutive confirmed idle sweeps before
- * executing. It deliberately does not ask the idle alert's questions (open queue work, an orchestrator, a threshold).
+ * history provenance is not degraded, and for non-agy runtimes an idle spell is on record. For agy seats with resolved
+ * occupant-generation provenance and no turn hooks yet (`historyBoundary === "none"`), `status.json` self-report must
+ * also agree idle where present and `PendingRenewalSweep` requires two consecutive confirmed idle sweeps before executing.
+ * It deliberately does not ask the idle alert's questions (open queue work, an orchestrator, a threshold).
  */
 export function renewalWaitReason(observation: RenewalObservation | null): string | null {
-  if (observation === null) return "the seat was not found running";
-  const { facts, backgroundEvidence } = observation;
-  if (!facts.seat.running) return "the seat is not running";
-  if (facts.liveState === "working") return "the seat is working";
-  if (facts.liveState === "needs_input") return "the seat needs input (waiting on a person)";
-  if (facts.liveState !== "idle") return "the seat's live state is unknown";
-  if (backgroundEvidence === "failed") return "background jobs could not be read";
-  if (facts.backgroundJobs !== null && facts.backgroundJobs > 0) return `${String(facts.backgroundJobs)} background job${facts.backgroundJobs === 1 ? "" : "s"} running`;
-  const boundary = historyBoundary(facts.history);
-  if (boundary === "busy") return "an open turn is on record (no idle spell on record yet)";
-  if (boundary === "needs_input") return "a prompt is still open on record (waiting on a person)";
-  if (boundary === "exited") return "the seat's latest recorded hook reported exit (no idle spell on record yet)";
-  return null;
+  return evaluateRenewalObservation(observation).waitReason;
 }
 
 /** The detail a waiting request carries: when the sweep last looked, and what it saw. Expiry keeps it. */
@@ -213,13 +250,13 @@ export class PendingRenewalSweep {
       this.ports.expireDue(this.ports.now().toISOString());
       for (const row of this.ports.pending()) {
         const first = await this.ports.observe(row);
-        const waitReason = renewalWaitReason(first);
-        if (waitReason !== null || first === null) {
+        const firstEval = evaluateRenewalObservation(first);
+        if (firstEval.waitReason !== null || first === null) {
           this.consecutiveIdle.delete(row.id);
-          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), waitReason ?? "the seat was not found running"));
+          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), firstEval.waitReason ?? "the seat was not found running"));
           continue;
         }
-        const noIdleSpell = idleSpellStart(first.facts.history) === null;
+        const noIdleSpell = !firstEval.hasIdleSpell;
         if ((first.backgroundEvidence === "unsupported" || noIdleSpell) && !this.consecutiveIdle.has(row.id)) {
           this.consecutiveIdle.add(row.id);
           const secondSweepReason = first.backgroundEvidence === "unsupported"
@@ -235,11 +272,11 @@ export class PendingRenewalSweep {
           const result = await this.ports.handover(row, async () => {
             try {
               const inside = await this.ports.observe(row);
-              const insideReason = renewalWaitReason(inside);
-              const insideNoIdleSpell = inside === null || idleSpellStart(inside.facts.history) === null;
-              if (insideReason !== null || inside === null || inside.backgroundEvidence !== first.backgroundEvidence || (insideNoIdleSpell && !noIdleSpell)) {
+              const insideEval = evaluateRenewalObservation(inside);
+              const insideNoIdleSpell = inside === null || !insideEval.hasIdleSpell;
+              if (insideEval.waitReason !== null || inside === null || inside.backgroundEvidence !== first.backgroundEvidence || (insideNoIdleSpell && !noIdleSpell)) {
                 this.consecutiveIdle.delete(row.id);
-                const finalReason = insideReason
+                const finalReason = insideEval.waitReason
                   ?? (inside === null ? "the seat was not found running"
                     : insideNoIdleSpell && !noIdleSpell ? "no idle spell on record yet"
                     : "background evidence changed");
