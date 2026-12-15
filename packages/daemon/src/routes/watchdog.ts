@@ -185,12 +185,19 @@ export function watchdogRoutes(deps?: {
     const jobId = c.req.param("job_id");
     const body: { reason?: string } = await jsonBody<{ reason?: string }>(c);
     try {
-      const job = getJobsRepo(c).stop(jobId, body.reason ?? "operator_stopped");
-      getEventBus(c).emit({
-        type: "watchdog.job_stopped",
-        jobId: job.jobId,
-        reason: body.reason ?? "operator_stopped",
-      });
+      const reason = body.reason ?? "operator_stopped";
+      const { job, changed, event } = getJobsRepo(c).stop(jobId, reason);
+      if (changed) {
+        if (event) {
+          getEventBus(c).notifySubscribers(event);
+        } else {
+          getEventBus(c).emit({
+            type: "watchdog.job_stopped",
+            jobId: job.jobId,
+            reason: job.terminalReason ?? reason,
+          });
+        }
+      }
       return c.json(jobResponse(job));
     } catch (err) {
       return errorResponse(c, err);

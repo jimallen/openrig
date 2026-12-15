@@ -1,5 +1,12 @@
 import type { Instant, StoredTime } from "./time-values.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import type { EnsureAutoRegistrationInput, RegisterWatchdogJobInput, WatchdogJob } from "./watchdog-jobs-repository.js";
+
+export interface StopWatchdogJobResult {
+  readonly job: WatchdogJob;
+  readonly changed: boolean;
+  readonly event?: PersistedEvent | undefined;
+}
 
 /** Questions and transitions owned by the watchdog job aggregate. */
 export interface WatchdogJobs {
@@ -23,7 +30,7 @@ export interface WatchdogJobs {
   recordConditionReceipt(jobId: string, receipt: string): void;
   clearConditionReceipt(jobId: string): void;
   markTerminal(jobId: string, reason: string): void;
-  stop(jobId: string, reason?: string): WatchdogJob;
+  stop(jobId: string, reason?: string): StopWatchdogJobResult;
   dropArmedByRegisteringGeneration(generationUuid: string, keepJobIds?: readonly string[]): number;
   scheduleOf(jobId: string): { policy: string; intervalSeconds: number; lastEvaluationAt: StoredTime | null } | null;
   registeredAtOf(jobId: string): StoredTime | null;

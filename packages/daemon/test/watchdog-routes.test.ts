@@ -274,6 +274,41 @@ describe("watchdog routes (PL-004 Phase C)", () => {
     expect(captured.some((e) => e.type === "watchdog.job_stopped")).toBe(true);
   });
 
+  it("workspaces-pocg.43 (F608): stopping an already-stopped job twice records and broadcasts exactly one watchdog.job_stopped with the original reason", async () => {
+    const captured: { type: string; reason?: string }[] = [];
+    bus.subscribe((e) => {
+      if (e.type === "watchdog.job_stopped") captured.push({ type: e.type, reason: e.reason });
+    });
+    const job = jobsRepo.register(validRegisterBody);
+
+    const first = await app.request(`/api/watchdog/${job.jobId}/stop`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "first stop" }),
+    });
+    expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as { state: string; terminalReason: string | null };
+    expect(firstBody.state).toBe("stopped");
+    expect(firstBody.terminalReason).toBe("first stop");
+
+    const second = await app.request(`/api/watchdog/${job.jobId}/stop`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "contradicting second stop" }),
+    });
+    expect(second.status).toBe(200);
+    const secondBody = (await second.json()) as { state: string; terminalReason: string | null };
+    expect(secondBody.state).toBe("stopped");
+    expect(secondBody.terminalReason).toBe("first stop");
+
+    const rows = db
+      .prepare<[], { payload: string }>("SELECT payload FROM events WHERE type = 'watchdog.job_stopped' ORDER BY seq")
+      .all();
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!.payload)).toMatchObject({ type: "watchdog.job_stopped", jobId: job.jobId, reason: "first stop" });
+    expect(captured).toEqual([{ type: "watchdog.job_stopped", reason: "first stop" }]);
+  });
+
   it("POST /:job_id/stop on terminal job returns 409 + job_terminal", async () => {
     const job = jobsRepo.register(validRegisterBody);
     jobsRepo.markTerminal(job.jobId, "done");

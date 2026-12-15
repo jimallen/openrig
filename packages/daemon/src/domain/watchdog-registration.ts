@@ -116,6 +116,24 @@ export function watchdogStopDecision(job: WatchdogJob): "already-stopped" | "sto
   return job.state === "stopped" ? "already-stopped" : "stop";
 }
 
+export interface WatchdogStopEvent {
+  readonly type: "watchdog.job_stopped";
+  readonly jobId: string;
+  readonly reason: string;
+}
+
+export interface WatchdogStopTransition {
+  readonly decision: "already-stopped" | "stop";
+  readonly event: WatchdogStopEvent | null;
+}
+
+/** Decide whether a stop changes state and, only when it does, the domain event to commit with the write. */
+export function planWatchdogStop(job: WatchdogJob, reason: string): WatchdogStopTransition {
+  const decision = watchdogStopDecision(job);
+  if (decision === "already-stopped") return { decision, event: null };
+  return { decision, event: { type: "watchdog.job_stopped", jobId: job.jobId, reason } };
+}
+
 /** A stale terminal decision cannot override an operator's stop or a completed job. */
 export function watchdogTerminalDecision(job: WatchdogJob): "terminalize" | "unchanged" {
   return job.state === "active" ? "terminalize" : "unchanged";
