@@ -25,7 +25,7 @@ import {
   buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention,
   copyAgyConversationIntoSeatHome, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, parseAgyStatusState, prepareAgyLeanSeatManifests,
-  prepareAgyPerSeatHome, projectAgyExplicitSkills, resolveAgyPosture,
+  prepareAgyPerSeatHome, projectAgyCodeModeMcpConfig, projectAgyExplicitSkills, resolveAgyPosture,
   stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
   type AgyConfinementFsOps,
 } from "./agy-protocol.js";
@@ -38,6 +38,7 @@ import {
   type AgyPreToolUseGuardSetting,
 } from "../domain/provider/agy/agy-pre-tool-use-guard.js";
 import { nodeAgyPreToolUseGuardBinaryProbe } from "./node-agy-pre-tool-use-guard-probe.js";
+import { resolveCodeModeMcpServerPath } from "./code-mode-executor.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 
 export interface AgyResumeFsOps extends AgyConfinementFsOps {
@@ -136,6 +137,7 @@ export class AgyResumeAdapter implements AgySeatResume {
     model?: string | null,
     resolvedPosture?: "floor" | "full_bypass" | "auto",
     effort?: string | null,
+    codeMode?: boolean,
   ): Promise<ResumeResult> {
     if (!this.canResume(resumeType, resumeToken)) {
       return { ok: false, code: "no_resume", message: "Antigravity resume not available" };
@@ -207,6 +209,12 @@ export class AgyResumeAdapter implements AgySeatResume {
       if (!leanResult.ok) {
         return { ok: false, code: "resume_failed", message: leanResult.error };
       }
+      projectAgyCodeModeMcpConfig(this.fs, this.paths.stateRoot, seat, {
+        codeMode,
+        nodeBinary: this.options.nodeExecPath ?? process.execPath,
+        mcpServerPath: resolveCodeModeMcpServerPath(),
+        workspaceRoot: cwd,
+      });
       writeConfinedFile(
         this.fs,
         this.paths.stateRoot,

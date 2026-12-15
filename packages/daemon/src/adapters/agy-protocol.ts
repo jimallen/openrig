@@ -34,6 +34,7 @@ import {
   type AgyPreToolUseGuardLaunchSpec,
 } from "../domain/provider/agy/agy-pre-tool-use-guard.js";
 import { shellQuote } from "./shell-quote.js";
+import { buildAgyCodeModeMcpConfigJson, stripAgyCodeModeMcpConfigJson } from "../domain/provider/code-mode.js";
 
 export const AGY_RUNTIME = "agy" as const;
 
@@ -1882,6 +1883,45 @@ export function prepareAgyLeanSeatManifests(
   }
 
   return { ok: true };
+}
+
+/**
+ * workspaces-q0ygw.5: Project the read-only `openrig_code_mode` MCP server into the seat's confined
+ * `<seatDir>/workspace/.agents/mcp_config.json` when `codeMode === true`. Preserves any disabled
+ * ambient MCP entries already written by `prepareAgyLeanSeatManifests`. No-op when `codeMode !== true`.
+ */
+export function projectAgyCodeModeMcpConfig(
+  fsOps: AgyAmbientReadFsOps,
+  stateRoot: string,
+  seat: AgySeatPaths,
+  opts: {
+    readonly codeMode?: boolean | undefined;
+    readonly nodeBinary: string;
+    readonly mcpServerPath: string;
+    readonly workspaceRoot: string;
+  },
+): void {
+  let existing: string | null = null;
+  if (fsOps.exists(seat.mcpConfigPath)) {
+    try {
+      existing = fsOps.readFile(seat.mcpConfigPath);
+    } catch {
+      existing = null;
+    }
+  }
+  if (opts.codeMode !== true) {
+    const stripped = stripAgyCodeModeMcpConfigJson(existing);
+    if (stripped !== null) {
+      writeConfinedFile(fsOps, stateRoot, seat.mcpConfigPath, stripped);
+    }
+    return;
+  }
+  const merged = buildAgyCodeModeMcpConfigJson(existing, {
+    nodeBinary: opts.nodeBinary,
+    mcpServerPath: opts.mcpServerPath,
+    workspaceRoot: opts.workspaceRoot,
+  });
+  writeConfinedFile(fsOps, stateRoot, seat.mcpConfigPath, merged);
 }
 
 export function buildAgyHooksJson(opts: {

@@ -1,4 +1,9 @@
-import { claudeCodeModeHomeRequirement } from "./provider/ports.js";
+import {
+  CODE_MODE_SUPPORTED_RUNTIMES,
+  claudeCodeModeHomeRequirement,
+  codeModeDriverOf,
+  type CodeModeDriver,
+} from "./provider/ports.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
@@ -193,6 +198,9 @@ export interface SeatRefusal {
     | "apply_spec_source_unrecorded" | "apply_spec_source_unavailable" | "apply_spec_source_untrusted"
     | "apply_spec_file_unavailable" | "apply_spec_file_untrusted" | "apply_spec_rig_mismatch" | "apply_spec_host_ambiguous" | "apply_spec_host_identity_unavailable" | "apply_spec_fields_refused" | "apply_spec_not_saved"
     | "apply_spec_code_mode_needs_home" | "code_mode_needs_home"
+    // rig seat set-code-mode (workspaces-q0ygw.5)
+    | "invalid_code_mode_state" | "code_mode_unsupported_runtime" | "code_mode_unavailable"
+    | "code_mode_conflicts_remote_control" | "code_mode_kernel_refused"
     | "missing_model"
     | "invalid_model"
     | "missing_reason"
@@ -286,6 +294,21 @@ export type SetClaudeHomeResult =
       runningDetail?: string;
       /** What the home lacks for an unattended seat, names only (read-only; OpenRig never writes it). */
       findings: string[];
+      effect: string;
+    }
+  | SeatRefusal;
+
+export type SetCodeModeResult =
+  | {
+      ok: true;
+      seat: SeatDescriptor;
+      runtime: string;
+      driver: CodeModeDriver;
+      from: boolean;
+      to: boolean;
+      changed: boolean;
+      running: "yes" | "no" | "unknown";
+      runningDetail?: string;
       effect: string;
     }
   | SeatRefusal;
@@ -619,6 +642,120 @@ export class SeatLifecycleService {
       : `Saved: the seat's next launch, resume, restore or handover successor runs with CLAUDE_CONFIG_DIR=${to}.`)
       + " The running process is unchanged; nothing was restarted. Its conversation stays in the home it started in: a resume or restore in the new home cannot find it, so move a running seat with rig seat handover <seat> --source fresh (or rebuild).";
     return { ok: true, seat, from, to, changed, running: running.state, ...(running.detail ? { runningDetail: running.detail } : {}), findings, effect };
+  }
+
+  /**
+   * workspaces-q0ygw.5 (C6): switch one seat's Code Mode declaration (`nodes.code_mode`) on or off for its next
+   * FRESH launch. Never mutates `sessions.code_mode`, never restarts or disturbs a running seat, and preserves the
+   * two-column conversation-continuity invariant across all four supported runtimes (claude-code, codex, pi, agy).
+   */
+  async setCodeMode(input: {
+    seatRef: string;
+    state: string;
+    reason: string;
+    operator?: string | null;
+  }): Promise<SetCodeModeResult> {
+    const required = this.requireReason(input.reason);
+    if (required) return required;
+    if (input.state !== "on" && input.state !== "off") {
+      return {
+        ok: false,
+        code: "invalid_code_mode_state",
+        message: `Code Mode state must be "on" or "off" (got ${JSON.stringify(input.state)}).`,
+      };
+    }
+    const resolved = this.resolveSeat(input.seatRef);
+    if ("code" in resolved) return resolved;
+    const seat = this.describe(resolved);
+    const runtime = resolved.entry.runtime ?? "unknown";
+    const driver = codeModeDriverOf(runtime);
+    if (!driver) {
+      return {
+        ok: false,
+        code: "code_mode_unsupported_runtime",
+        message: `Seat "${input.seatRef}" runs ${runtime}; Code Mode is supported for ${CODE_MODE_SUPPORTED_RUNTIMES.join(", ")} only.`,
+      };
+    }
+    if (!this.seats.codeModeSupported()) {
+      return {
+        ok: false,
+        code: "code_mode_unavailable",
+        message: "This daemon's database has no per-seat Code Mode column (checked: nodes.code_mode); nothing was saved.",
+      };
+    }
+    const to = input.state === "on";
+    const retained = this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId);
+    const from = retained.codeMode;
+
+    // Preserve Claude-specific invariants strictly inside the native_claude driver branch.
+    if (driver === "native_claude" && to) {
+      if (seat.rigName === "kernel") {
+        return {
+          ok: false,
+          code: "code_mode_kernel_refused",
+          message: `Seat "${input.seatRef}" is a kernel Claude seat; Code Mode cannot be enabled on kernel Claude seats.`,
+        };
+      }
+      if (retained.remoteControl) {
+        return {
+          ok: false,
+          code: "code_mode_conflicts_remote_control",
+          message: `Seat "${input.seatRef}" has remote_control enabled; Claude Code turns Code Mode off under Remote Control. Disable remote_control first.`,
+        };
+      }
+      if (this.rigRepo.getNodeClaudeConfigDir(seat.nodeId) === null) {
+        return {
+          ok: false,
+          code: "code_mode_needs_home",
+          message: `Seat "${input.seatRef}" has no per-seat Claude home: ${claudeCodeModeHomeRequirement()}. Set one first with \`rig seat set-claude-home\`.`,
+        };
+      }
+    }
+
+    let changed = false;
+    if (from !== to) {
+      const written = this.seatWriter.changeCodeMode(seatId(seat.rigId, seat.logicalId), to, {
+        type: "node.code_mode_changed",
+        rigId: seat.rigId,
+        nodeId: seat.nodeId,
+        logicalId: seat.logicalId,
+        runtime,
+        driver,
+        from,
+        to,
+        reason: input.reason.trim(),
+        operator: input.operator ?? null,
+      });
+      if (written.kind === "no-seat") {
+        return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
+      }
+      if (written.kind === "written") {
+        changed = true;
+        this.eventBus.notifySubscribers(written.event);
+      }
+      if (!changed) {
+        return { ok: false, code: "code_mode_unavailable", message: `Code Mode for seat "${input.seatRef}" was not saved (no node row was updated); nothing changed.` };
+      }
+    }
+
+    const running = await this.runningState(seat.nodeId);
+    const effect =
+      (to
+        ? `Saved (${driver}): the seat's next fresh launch will run with Code Mode enabled.`
+        : `Saved (${driver}): the seat's next fresh launch will run with Code Mode disabled.`) +
+      " Effective on next fresh launch only; no running seat or active conversation was modified.";
+    return {
+      ok: true,
+      seat,
+      runtime,
+      driver,
+      from,
+      to,
+      changed,
+      running: running.state,
+      ...(running.detail ? { runningDetail: running.detail } : {}),
+      effect,
+    };
   }
 
   /** OPR.0.7.0.7 — save one seat's effort for its next managed continuation. Like set-model it

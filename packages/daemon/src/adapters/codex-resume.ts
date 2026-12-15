@@ -1,4 +1,6 @@
 import { codexTeamWorkspaceArg, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
+import { renderCodexCodeModeMcpArg } from "../domain/provider/code-mode.js";
+import { resolveCodeModeMcpServerPath } from "./code-mode-executor.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
 import { postureFor } from "../domain/permission-policy/ports.js";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -95,6 +97,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
     // The seat's switched-on Codex MCP servers (rig seat set-mcp). Restore passes it only for a seat that
     // has one, so every other call keeps its exact shape; absent renders nothing.
     mcpServers?: SeatMcpSelection,
+    codeMode?: boolean,
   ): Promise<ResumeResult> {
     if (!this.canResume(resumeType, resumeToken)) {
       return { ok: false, code: "no_resume", message: "Codex resume not available" };
@@ -154,6 +157,12 @@ export class CodexResumeAdapter implements CodexSeatResume {
     const workspaceArg = permissionPosture.codexWorkspaceRootsGrant
       ? codexTeamWorkspaceArg(this.options.prepareTeamWorkspace, tmuxSessionName)
       : "";
+    const codeModeArg = renderCodexCodeModeMcpArg(codeMode, {
+      nodeBinary: process.execPath,
+      mcpServerPath: resolveCodeModeMcpServerPath(),
+      workspaceRoot: cwd,
+      quote: shellQuote,
+    });
     const cmd = buildCodexResumeCore(
       resumeToken ?? "",
       codexConfigProfile,
@@ -161,7 +170,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
       workspaceArg.trim() || undefined,
       resolvedPosture,
       model,
-      `${postureArg}${networkArg}${mcp.arg}`,
+      `${postureArg}${networkArg}${mcp.arg}${codeModeArg}`,
       daemonSupport?.kind === "supported",
       effort,
     );

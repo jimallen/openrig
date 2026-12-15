@@ -1719,7 +1719,9 @@ export class RestoreOrchestrator {
         const resumeOutcome = await this.attemptResume(node.id, sessionName, resumeType, resumeToken, node.cwd ?? "/", node.codexConfigProfile, node.model, this.resolveRestorePosture(node.id, rigId), effortForRestore(), warnings, node.remoteControl === true, node.askInModal === true, resumedCodeMode, node.chrome === true);
         if (resumeOutcome.kind === "resumed") {
           baseStatus = "resumed";
-          if (launchedSessionId && this.claudeResume.canResume(resumeType, resumeToken)) this.sessionRecords.recordCodeMode(launchedSessionId, resumedCodeMode);
+          if (launchedSessionId && (this.claudeResume.canResume(resumeType, resumeToken) || this.codexResume.canResume(resumeType, resumeToken) || this.piResume?.canResume(resumeType, resumeToken) || this.agyResume?.canResume(resumeType, resumeToken))) {
+            this.sessionRecords.recordCodeMode(launchedSessionId, resumedCodeMode);
+          }
           if (launchedSessionId && this.claudeResume.canResume(resumeType, resumeToken)) {
             // The process this resume started, as the launch itself observes it (#1077): the one its
             // identity check proved, else one observed now.
@@ -2301,7 +2303,10 @@ export class RestoreOrchestrator {
       // the exact call shape. launchOverride keeps kernelAuthority and teamPermissionDefault exclusive, so the
       // full tail equals launchTail's precedence (the same reasoning as the Claude remote_control tail above).
       const mcp = this.seatMcpSelection.selection(nodeId);
-      const result = mcp.ok && mcp.servers.length === 0
+      const result = codeMode === true
+        ? await this.codexResume.resume(sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model,
+          effort, nonInterruptive, kernelAuthority && !teamPermissionDefault, teamPermissionDefault, mcp, true)
+        : mcp.ok && mcp.servers.length === 0
         ? await this.codexResume.resume(sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model, ...launchTail)
         : await this.codexResume.resume(sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model,
           effort, nonInterruptive, kernelAuthority && !teamPermissionDefault, teamPermissionDefault, mcp);
@@ -2331,7 +2336,9 @@ export class RestoreOrchestrator {
     // session file returns retry_fresh, which the caller maps to the
     // awaiting-decision stop-and-ask — never a silent fresh start (BR-6).
     if (this.piResume?.canResume(resumeType, resumeToken)) {
-      const result = await this.piResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture);
+      const result = codeMode === true
+        ? await this.piResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture, true)
+        : await this.piResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture);
       if (result.ok) {
         if (result.appliedLaunch && launchGeneration) this.appliedLaunchStore.recordGeneration(launchGeneration, result.appliedLaunch);
         return { kind: "resumed" };
@@ -2348,7 +2355,9 @@ export class RestoreOrchestrator {
     }
 
     if (this.agyResume?.canResume(resumeType, resumeToken)) {
-      const result = await this.agyResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture, effort);
+      const result = codeMode === true
+        ? await this.agyResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture, effort, true)
+        : await this.agyResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture, effort);
       if (result.ok) {
         if (result.appliedLaunch && launchGeneration) this.appliedLaunchStore.recordGeneration(launchGeneration, result.appliedLaunch);
         return { kind: "resumed" };

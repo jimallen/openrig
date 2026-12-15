@@ -999,7 +999,7 @@ identity remains unverified; a version number alone cannot clear it.
   // Thin CLI over the daemon's SeatLifecycleService; refusals print message +
   // guidance + match list exactly as the daemon named them.
   const runLifecycleVerb = async (
-    path: "set-model" | "set-effort" | "set-claude-home" | "set-env-passthrough" | "set-mcp" | "apply-spec" | "set-permissions" | "launch" | "launch-plan" | "continue" | "stop" | "clean" | "restart" | "restart-plan" | "restart-verify" | "lease",
+    path: "set-model" | "set-effort" | "set-claude-home" | "set-code-mode" | "set-env-passthrough" | "set-mcp" | "apply-spec" | "set-permissions" | "launch" | "launch-plan" | "continue" | "stop" | "clean" | "restart" | "restart-plan" | "restart-verify" | "lease",
     seat: string,
     body: Record<string, unknown>,
     opts: { json?: boolean },
@@ -1266,6 +1266,43 @@ Examples:
         console.log(`Switched on for this seat: ${on.length ? on.join(", ") : "none"}.`);
         console.log(String(data["effect"]));
         if (typeof data["warning"] === "string" && data["warning"]) console.log(`Warning: ${data["warning"]}`);
+      });
+    });
+
+  cmd
+    .command("set-code-mode")
+    .argument("<seat>", "Canonical session name or logical seat ref")
+    .argument("<state>", "on | off")
+    .requiredOption("--reason <text>", "Reason recorded on the node.code_mode_changed audit event")
+    .option("--operator <address>", "Operator recorded on the audit event when no session identity is present")
+    .option("--json", "JSON output for agents")
+    .description("Switch a seat's Code Mode declaration on or off for its next fresh launch (claude-code, codex, pi, agy); no relaunch")
+    .addHelpText("after", `
+Updates only nodes.code_mode (effective on the next fresh launch); never mutates a live seat or active conversation.
+Supported runtimes:
+  claude-code  native CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (requires claude_config_dir; incompatible with remote_control)
+  codex, agy   projects the read-only openrig_code_mode stdio MCP server exposing openrig_code_exec
+  pi           projects the read-only openrig-core/pi/code-mode-extension.cjs tool guarded by pi/rig-body-guard.cjs
+Examples:
+  rig seat set-code-mode build-impl@my-rig on --reason "enable read-only Code Mode for next fresh launch"
+  rig seat set-code-mode build-impl@my-rig off --reason "revert to standard tools"`)
+    .action(async (seat: string, state: string, opts: { reason: string; operator?: string; json?: boolean }) => {
+      if (state !== "on" && state !== "off") {
+        console.error(`Invalid state ${JSON.stringify(state)}: expected "on" or "off".`);
+        process.exitCode = 1;
+        return;
+      }
+      const body = { state, reason: opts.reason, operator: opts.operator };
+      await runLifecycleVerb("set-code-mode", seat, body, opts, (data) => {
+        const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
+        const name = formatSeatRef(s);
+        const driver = typeof data["driver"] === "string" ? ` (${data["driver"]})` : "";
+        console.log(
+          data["changed"] === false
+            ? `Code Mode for ${name}${driver} is already ${state}. No change recorded.`
+            : `Code Mode for ${name}${driver}: ${state}.`,
+        );
+        console.log(String(data["effect"]));
       });
     });
 

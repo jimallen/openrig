@@ -197,6 +197,8 @@ export interface SeatWriter {
   changeModel(id: SeatId, model: string, event: RigEvent): SeatCommandOutcome;
   /** setClaudeHome: the seat's Claude home (`not-written` on a database without the column), and node.claude_home_changed. */
   changeClaudeHome(id: SeatId, dir: string | null, event: RigEvent): SeatCommandOutcome;
+  /** setCodeMode: the seat's Code Mode declaration for its next fresh launch (`not-written` without the column), and node.code_mode_changed. Never touches live sessions. */
+  changeCodeMode(id: SeatId, codeMode: boolean, event: RigEvent): SeatCommandOutcome;
   /** setEnvPassthrough: a Pi seat's extra environment variable names (`not-written` on a missing row), and node.env_passthrough_changed. */
   changeEnvPassthrough(id: SeatId, envPassthrough: readonly string[], event: RigEvent): SeatCommandOutcome;
   /** setEffort: the seat's saved effort choice (`not-written` without the column), and node.effort_changed. */

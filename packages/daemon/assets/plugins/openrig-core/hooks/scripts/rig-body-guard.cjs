@@ -1327,202 +1327,32 @@ function backgroundRefusal(kind) {
 // Code the parser cannot parse is refused (fail closed). A name assembled at run time (globalThis["Func" + "tion"] — and globalThis itself is
 // now refused, so this needs a non-global handle) is the documented residual.
 
-let acornModule;
-function requireAcorn() {
-  if (acornModule === undefined) {
-    try {
-      const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
-      acornModule = loadLocal("./vendor/acorn.cjs");
-    } catch {
-      acornModule = null;
-    }
-  }
-  return acornModule;
-}
-
-// The global identifiers a reference to which refuses, however used (CoS ruling, round 4). A local binding of any of these names shadows
-// the global and is allowed (scope, below).
-const DANGEROUS_GLOBALS = new Set(["process", "require", "module", "Function", "global", "globalThis", "self", "window"]);
-
-/** Add every name a binding pattern introduces to `set`. */
-function collectPatternNames(node, set) {
-  if (!node || typeof node.type !== "string") return;
-  switch (node.type) {
-    case "Identifier": set.add(node.name); break;
-    case "ObjectPattern": for (const p of node.properties) collectPatternNames(p.type === "RestElement" ? p.argument : p.value, set); break;
-    case "ArrayPattern": for (const e of node.elements) if (e) collectPatternNames(e, set); break;
-    case "AssignmentPattern": collectPatternNames(node.left, set); break;
-    case "RestElement": collectPatternNames(node.argument, set); break;
-    default: break;
-  }
-}
-
-/** The names bound directly in a block/program body (let/const/class/function declarations and imports). */
-function hoistBlockBindings(body, set) {
-  for (const s of body) {
-    if (!s) continue;
-    if (s.type === "VariableDeclaration") for (const d of s.declarations) collectPatternNames(d.id, set);
-    else if (s.type === "FunctionDeclaration" && s.id) set.add(s.id.name);
-    else if (s.type === "ClassDeclaration" && s.id) set.add(s.id.name);
-    else if (s.type === "ImportDeclaration") for (const spec of s.specifiers) set.add(spec.local.name);
-  }
-}
-
-const AST_SKIP_KEYS = new Set(["type", "start", "end", "loc", "range"]);
-const FUNCTION_NODES = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
-
-/** Add every `var` name declared anywhere in a subtree to `set`, NOT crossing into a nested function (var is function-scoped, so a
- *  `var Function` in a nested block hoists to the enclosing function and shadows the global there). */
-function collectVarNames(node, set) {
-  if (!node || typeof node.type !== "string" || FUNCTION_NODES.has(node.type)) return;
-  if (node.type === "VariableDeclaration" && node.kind === "var") for (const d of node.declarations) collectPatternNames(d.id, set);
-  for (const key of Object.keys(node)) {
-    if (AST_SKIP_KEYS.has(key)) continue;
-    const child = node[key];
-    if (Array.isArray(child)) { for (const c of child) collectVarNames(c, set); }
-    else if (child && typeof child.type === "string") collectVarNames(child, set);
-  }
-}
-
-/** The non-computed property name of a member/property node, from an Identifier key or a string/single-quasi template literal. */
-function staticKeyName(node, computed) {
-  if (!computed) return node.type === "Identifier" ? node.name : null;
-  if (node.type === "Literal" && typeof node.value === "string") return node.value;
-  if (node.type === "TemplateLiteral" && node.expressions.length === 0 && node.quasis.length === 1) return node.quasis[0].value.cooked;
-  return null;
-}
-
-function isBound(name, scopes) { for (const s of scopes) if (s.has(name)) return true; return false; }
-
-/** Walk the AST, pushing a scope at each function/block/catch/for-head, and return the first API violation (or null). */
-function findReplApiViolation(ast) {
-  let found = null;
-  const strings = [];
-
-  function visit(node, scopes, role) {
-    if (found || !node || typeof node.type !== "string") return;
-    // String/template values feed the shell-rule scan.
-    if (node.type === "Literal" && typeof node.value === "string") strings.push(node.value);
-    if (node.type === "TemplateLiteral") for (const q of node.quasis) if (q.value.cooked != null) strings.push(q.value.cooked);
-
-    // Round 4: ANY unshadowed reference to a dangerous global identifier refuses, however used (no alias tracking).
-    if (node.type === "Identifier" && role === "ref" && DANGEROUS_GLOBALS.has(node.name) && !isBound(node.name, scopes)) {
-      found = { kind: "repl-api", command: `the global \`${node.name}\`` }; return;
-    }
-
-    // Defence in depth beyond the identifier rule (neither names a dangerous identifier):
-    //   - a `.constructor` member access reaches the Function constructor through any object's prototype chain;
-    if (node.type === "MemberExpression" && staticKeyName(node.property, node.computed) === "constructor") {
-      found = { kind: "repl-api", command: "a .constructor access (reaches the Function constructor)" }; return;
-    }
-    //   - `child_process` named in a REAL dynamic import() call (import is a keyword, not an identifier the rule above catches).
-    if (node.type === "ImportExpression" || (node.type === "CallExpression" && node.callee && node.callee.type === "Import")) {
-      const arg = node.type === "ImportExpression" ? node.source : (node.arguments && node.arguments[0]);
-      const spec = arg ? staticKeyName(arg, true) : null;
-      if (typeof spec === "string" && /(^|[:/])child_process$/.test(spec)) { found = { kind: "repl-api", command: "child_process" }; return; }
-    }
-
-    // A switch block is ONE lexical scope shared by every case (its let/const/class/function bindings), but the discriminant is evaluated
-    // OUTSIDE it (round-4 nit, verify-sec): without this a `case 1: let process = {}; process.x;` or a case-level `function process(){}` was
-    // refused, while `switch (process) {}` and a global reference after the switch must still refuse. acorn gives no BlockStatement for the
-    // cases, so pushScope cannot see them — handle the node here and skip the generic descent.
-    if (node.type === "SwitchStatement") {
-      const caseNames = new Set();
-      for (const c of node.cases) hoistBlockBindings(c.consequent, caseNames);
-      const inner = [...scopes, caseNames];
-      visit(node.discriminant, scopes, "ref");
-      for (const c of node.cases) {
-        if (c.test) visit(c.test, inner, "ref");
-        for (const s of c.consequent) visit(s, inner, "ref");
-      }
-      return;
-    }
-
-    // Generic descent with scope pushes and role-aware slots. A non-computed member property / object key is a NAME, not a reference (skip).
-    const childScopes = pushScope(node, scopes);
-    for (const key of Object.keys(node)) {
-      if (AST_SKIP_KEYS.has(key)) continue;
-      const child = node[key];
-      if (Array.isArray(child)) { for (const c of child) visit(c, childScopes, childRole(node, key)); }
-      else if (child && typeof child.type === "string") {
-        // Skip non-computed member property and non-computed object/class keys (handled above / are names, not refs).
-        if (node.type === "MemberExpression" && key === "property" && !node.computed) continue;
-        if ((node.type === "Property" || node.type === "MethodDefinition" || node.type === "PropertyDefinition") && key === "key" && !node.computed) continue;
-        visit(child, childScopes, childRole(node, key));
-      }
-    }
-  }
-
-  // A child in "ref" role is read as a value; binding ids/keys/labels are not references.
-  function childRole(node, key) {
-    if (node.type === "VariableDeclarator" && key === "id") return "bind";
-    if (FUNCTION_NODES.has(node.type) && (key === "id" || key === "params")) return "bind";
-    if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && key === "id") return "bind";
-    if (node.type === "CatchClause" && key === "param") return "bind";
-    // Import specifiers are binding names (and the module-export name they alias), never a reference to a local value.
-    if (node.type === "ImportSpecifier" || node.type === "ImportDefaultSpecifier" || node.type === "ImportNamespaceSpecifier") return "bind";
-    // A statement label is not a value reference (`process: for (...)`).
-    if ((node.type === "LabeledStatement" || node.type === "BreakStatement" || node.type === "ContinueStatement") && key === "label") return "bind";
-    return "ref";
-  }
-
-  function pushScope(node, scopes) {
-    let names = null;
-    if (FUNCTION_NODES.has(node.type)) {
-      names = new Set(); for (const p of node.params) collectPatternNames(p, names);
-      if (node.id && node.type !== "FunctionDeclaration") names.add(node.id.name);       // a named function expression binds its own name
-      if (node.body && node.body.type === "BlockStatement") hoistBlockBindings(node.body.body, names);
-      if (node.body) collectVarNames(node.body, names);                                    // `var` hoists to the whole function, nested blocks included
-    } else if (node.type === "ClassDeclaration" || node.type === "ClassExpression") {
-      names = new Set(); if (node.id) names.add(node.id.name);                             // the class name is in scope inside the class body
-    } else if (node.type === "BlockStatement" || node.type === "StaticBlock") {
-      names = new Set(); hoistBlockBindings(node.body, names);
-    } else if (node.type === "CatchClause") {
-      names = new Set(); if (node.param) collectPatternNames(node.param, names);
-    } else if (node.type === "ForStatement" || node.type === "ForInStatement" || node.type === "ForOfStatement") {
-      names = new Set();
-      const init = node.init || node.left;
-      if (init && init.type === "VariableDeclaration") for (const d of init.declarations) collectPatternNames(d.id, names);
-    }
-    return names ? [...scopes, names] : scopes;
-  }
-
-  const top = new Set();
-  if (ast.type === "Program") { hoistBlockBindings(ast.body, top); for (const s of ast.body) collectVarNames(s, top); }
-  visit(ast, [top], "ref");
-  return { violation: found, strings };
-}
+const loadAstGuard = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
+const astGuard = loadAstGuard("./code-mode-ast-guard.cjs");
 
 function checkReplCode(code, options) {
   if (typeof code !== "string" || code.length === 0) return { block: false, violations: [], reason: "" };
   const budget = options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS;
-  const acorn = requireAcorn();
-  if (!acorn) { const violations = [{ kind: "unparseable-repl", command: null }]; return { block: true, violations, reason: replRefusal(violations) }; }
-  let ast;
-  try {
-    ast = acorn.parse(code, { ecmaVersion: "latest", sourceType: "module", allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, allowImportExportEverywhere: true, allowSuperOutsideMethod: true });
-  } catch { const violations = [{ kind: "unparseable-repl", command: null }]; return { block: true, violations, reason: replRefusal(violations) }; }
-  let result;
-  try { result = findReplApiViolation(ast); } catch { const violations = [{ kind: "unparseable-repl", command: null }]; return { block: true, violations, reason: replRefusal(violations) }; }
-  if (result.violation) { const violations = [result.violation]; return { block: true, violations, reason: replRefusal(violations) }; }
-  deadline = clockOf(options)() + budget;
-  for (const literal of result.strings) {
-    const verdict = check(literal, options);
-    if (verdict.block) return verdict;
-  }
-  return { block: false, violations: [], reason: "" };
+  return astGuard.checkAstCode(code, {
+    mode: "repl",
+    checkStringLiteral: (literal) => {
+      deadline = clockOf(options)() + budget;
+      return check(literal, options);
+    },
+  });
 }
 
-function replRefusal(violations) {
-  const v = violations[0];
-  const why = v.kind === "repl-api"
-    ? `this code references ${v.command}, which reaches the host outside the tool calls this guard checks`
-    : "the guard could not parse this code with its JavaScript parser, so it refused it (fail closed)";
-  return [
-    "rig-body-guard BLOCKED this code before it ran. Nothing was executed.",
-    `Why: ${why}. This check is defence in depth over Claude Code's own refusal of module loading in REPL code, not a sandbox.`,
-    "Fix: run commands through the shell tool from code (await Bash({ command: \"...\" }) or the $ tag), whose commands this guard checks, and read files with the tool globals (Read, Glob, Grep). Do not reach for child_process, process.binding, process.dlopen or the Function constructor.",
-  ].join("\n");
+function checkCodeModeExec(code, options) {
+  const budget = options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS;
+  const maxBytes = options && typeof options.maxBytes === "number" ? options.maxBytes : undefined;
+  return astGuard.checkAstCode(code, {
+    mode: "code_exec",
+    ...(maxBytes !== undefined ? { maxBytes } : {}),
+    checkStringLiteral: (literal) => {
+      deadline = clockOf(options)() + budget;
+      return check(literal, options);
+    },
+  });
 }
 
 function hookDecision(rawInput) {
@@ -1566,4 +1396,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { check, checkBackground, checkReplCode, hookDecision, refusal, lex, bodyExpands, maskPieces, DEFAULT_BUDGET_MS, MESSAGE_COMMANDS, FLAG_COMMANDS };
+module.exports = { check, checkBackground, checkReplCode, checkCodeModeExec, hookDecision, refusal, lex, bodyExpands, maskPieces, DEFAULT_BUDGET_MS, MESSAGE_COMMANDS, FLAG_COMMANDS };

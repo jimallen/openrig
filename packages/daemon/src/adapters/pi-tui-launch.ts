@@ -43,6 +43,10 @@ export function piKilledCommandNotePath(fromDir: string = import.meta.dirname): 
   return nodePath.join(piAssetsDir(fromDir), "killed-command-note.cjs");
 }
 
+export function piCodeModeExtensionAssetPath(fromDir: string = import.meta.dirname): string {
+  return nodePath.join(piAssetsDir(fromDir), "code-mode-extension.cjs");
+}
+
 /** Default compiled path for `pi-tui-runner.js` beside `pi-runner.js`. */
 export function defaultPiTuiRunnerEntryPath(runnerEntryPath: string): string {
   return nodePath.join(nodePath.dirname(runnerEntryPath), "pi-tui-runner.js");
@@ -66,6 +70,7 @@ export interface BuildPiTuiChildPlanOptions {
   nodeId?: string | undefined;
   openrigHome?: string | undefined;
   openrigUrl?: string | undefined;
+  codeMode?: boolean | undefined;
 }
 
 export type BuildPiTuiChildPlanResult =
@@ -84,11 +89,13 @@ export function buildPiTuiChildPlan(opts: BuildPiTuiChildPlanOptions): BuildPiTu
   const guardPath = nodePath.join(dir, "rig-body-guard.cjs");
   const bridgePath = nodePath.join(dir, "openrig-tui-bridge.mjs");
   const killedPath = nodePath.join(dir, "killed-command-note.cjs");
+  const codeModePath = nodePath.join(dir, "code-mode-extension.cjs");
 
   const resolvedExt = resolvePiExtensions([
     { id: "rig-body-guard", path: guardPath, required: true, missingReason: "not starting Pi without rig-body-guard.cjs" },
     { id: "openrig-tui-bridge", path: bridgePath, required: true, missingReason: "not starting interactive Pi TUI without openrig-tui-bridge.mjs" },
     { id: "killed-command-note", path: killedPath, required: false, missingReason: "killed-command-note.cjs missing; continuing without killed-command note" },
+    ...(opts.codeMode === true ? [{ id: "openrig-code-mode", path: codeModePath, required: true, missingReason: "not starting Pi Code Mode without code-mode-extension.cjs" }] : []),
   ], exists);
   if (!resolvedExt.ok) {
     return { ok: false, error: resolvedExt.error };

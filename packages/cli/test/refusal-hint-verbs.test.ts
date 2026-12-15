@@ -1131,6 +1131,19 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     expect(json.exitCode).toBe(1);
   });
 
+  it("rig seat set-code-mode: prints the body's message, then the hint (human and --json)", async () => {
+    const d = daemon();
+    const human = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-code-mode", "dev@my-rig", "on", "--reason", "q0ygw5"]));
+    expect(d.seen).toContainEqual({ path: "/api/seat/set-code-mode/dev%40my-rig", status: 403 });
+    expectHintUnder(human.stderr, String(BODY["message"]).split(":")[0]!);
+    expect(human.exitCode).toBe(1);
+
+    const json = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-code-mode", "dev@my-rig", "on", "--reason", "q0ygw5", "--json"]));
+    expect(json.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
+    expect(json.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([HINT]);
+    expect(json.exitCode).toBe(1);
+  });
+
   it("rig context check: prints the guided refusal message, then the hint (human and --json)", async () => {
     const d = daemon();
     const human = await run(() => contextCommand(d.deps).parseAsync(["node", "context", "check"]));
@@ -1231,9 +1244,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     // workspaces-qfjq.3 classified seat.ts:1198 (set-env-passthrough -> runLifecycleVerb) as hint kept;
     // workspaces-h07j classified context.ts:956 (contextCommand:getClient, not applicable) and context.ts:957 (contextCommand:get -> throwIfGuidedRefusal/handleContextError, hint kept);
     // workspaces-cxgju classified adapters/edg-http-reporter.ts:52 (report:post, not applicable: best-effort report whose failure never alters local outcome; prior digest 517edc7453aff55eafecd4830b8a68e69aca84b46b0af7b19aabfdea8e0e8cef);
-    // workspaces-aw5h9 classified usage.ts:405 (usageCommand:getDeps, not applicable) and usage.ts:409 (usageCommand:get -> handleHttpError, hint kept) for `rig usage edg`.
+    // workspaces-aw5h9 classified usage.ts:405 (usageCommand:getDeps, not applicable) and usage.ts:409 (usageCommand:get -> handleHttpError, hint kept) for `rig usage edg`;
+    // workspaces-q0ygw.5 classified seat.ts:1296 (set-code-mode -> runLifecycleVerb, hint kept; prior digest b6e9fbd6e1d4116d214e4dd861e8e953e073a708b8ece227d7e543a86f85c895).
     expect(auditDigest(rows))
-      .toBe("b6e9fbd6e1d4116d214e4dd861e8e953e073a708b8ece227d7e543a86f85c895");
+      .toBe("1398880205211c4683f22f074f2c6529675d22a0bf98f5157447e1f58e866509");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)

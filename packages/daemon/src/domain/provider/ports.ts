@@ -50,6 +50,16 @@ export { validateClaudeActivityHookDelivery } from "./claude/claude-activity-hoo
 export { mcpArgFilePins } from "./codex/codex-mcp-servers.js";
 export type { McpArgFilePin } from "./codex/codex-mcp-servers.js";
 export { applyClaudeCodeModeToLaunch, claudeCodeModeHomeRequirement } from "./claude/claude-code-mode.js";
+export {
+  CODE_MODE_SUPPORTED_RUNTIMES,
+  applyCodeModeToLaunch,
+  buildAgyCodeModeMcpConfigJson,
+  stripAgyCodeModeMcpConfigJson,
+  codeModeDriverOf,
+  renderCodexCodeModeMcpArg,
+  supportsCodeMode,
+  type CodeModeDriver,
+} from "./code-mode.js";
 export { isCodexMidTurn } from "./codex/codex-pane-patterns.js";
 
 // Provider value types named by core and provider-facing adapters.

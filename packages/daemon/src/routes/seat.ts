@@ -491,12 +491,12 @@ function seatLifecycleStatus(code: string): 400 | 404 | 409 | 500 | 502 {
   if (code === "seat_ref_required" || code === "missing_model" || code === "invalid_model" || code === "missing_reason" || code === "fresh_required"
     || code === "missing_effort" || code === "invalid_effort" || code === "invalid_startup_from" || code === "invalid_hand_over_since"
     || code === "missing_actor" || code === "invalid_mcp_server" || code === "invalid_mcp_state" || code === "invalid_mcp_spec_file" || code === "apply_spec_invalid_spec_file"
-    || code === "invalid_claude_config_dir" || code === "invalid_env_passthrough" || code === "env_passthrough_conflict" || code === "env_passthrough_invalid_spec_file" || code === "invalid_despite" || code === "invalid_lease_holder" || code === "invalid_lease_pid") return 400;
+    || code === "invalid_claude_config_dir" || code === "invalid_code_mode_state" || code === "invalid_env_passthrough" || code === "env_passthrough_conflict" || code === "env_passthrough_invalid_spec_file" || code === "invalid_despite" || code === "invalid_lease_holder" || code === "invalid_lease_pid") return 400;
   if (code === "seat_not_found" || code === "lease_not_found") return 404;
   if (code === DOMAIN_TERMINAL_PROBE_FAILED || code === "process_table_unavailable") return 502;
   if (code === "launch_unavailable" || code === "runtime_adapter_missing" || code === "launch_failed" || code === "startup_failed"
     || code === "effort_unavailable" || code === "mcp_unavailable" || code === "apply_spec_not_saved" || code === "claude_home_unavailable"
-    || code === "env_passthrough_not_saved" || code === "leases_unavailable") return 500;
+    || code === "code_mode_unavailable" || code === "env_passthrough_not_saved" || code === "leases_unavailable") return 500;
   // seat_ambiguous / session_live / session_not_live / no_session / claimed_session /
   // nothing_to_clean — state conflicts, not client syntax errors.
   return 409;
@@ -550,6 +550,20 @@ seatRoutes.post("/set-claude-home/:seatRef", async (c) => {
   const result = await seatLifecycleService(c).setClaudeHome({
     seatRef: c.req.param("seatRef"),
     dir: clear ? null : typeof body["dir"] === "string" ? body["dir"] : "",
+    reason: typeof body["reason"] === "string" ? body["reason"] : "",
+    operator: transportSenderSession(c) ?? (typeof body["operator"] === "string" ? body["operator"] : null),
+  });
+  if (result.ok) return c.json(result);
+  return c.json(seatWireResult(result), seatLifecycleStatus(result.code));
+});
+
+// workspaces-q0ygw.5 (C6): switch a seat's Code Mode declaration (`nodes.code_mode`) on or off for its next fresh launch. Audited; never touches live sessions.
+seatRoutes.post("/set-code-mode/:seatRef", async (c) => {
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const state = typeof body["state"] === "string" ? body["state"] : "";
+  const result = await seatLifecycleService(c).setCodeMode({
+    seatRef: c.req.param("seatRef"),
+    state,
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     operator: transportSenderSession(c) ?? (typeof body["operator"] === "string" ? body["operator"] : null),
   });

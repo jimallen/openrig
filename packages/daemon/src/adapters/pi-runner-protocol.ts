@@ -316,6 +316,8 @@ export interface PiRunnerLaunchOpts {
   linkOperatorModels?: boolean;
   /** workspaces-sgwi: Pi only. The member's `pi.skills`: the runner reconciles "skills" into agent/settings.json. */
   piSkills?: readonly PiSkillOverride[] | undefined;
+  /** workspaces-q0ygw.5: Pi only. When true, the runner loads `openrig-core/pi/code-mode-extension.cjs` after `rig-body-guard.cjs`. */
+  codeMode?: boolean | undefined;
   /** Session file path or id to fork from via CLI --fork (FR-6). */
   forkRef?: string | undefined;
   /** Launch-attempt scope stamped into every runner sidecar write. */
@@ -356,6 +358,7 @@ export function buildPiRunnerCommand(opts: PiRunnerLaunchOpts): string {
   if (opts.linkOperatorModels) parts.push("--link-operator-models");
   const skills = opts.piSkills === undefined ? null : normalizePiSkills(opts.piSkills);
   if ((opts.runtime ?? "pi") === "pi" && skills) parts.push("--skills", shellQuote(JSON.stringify(skills)));
+  if ((opts.runtime ?? "pi") === "pi" && opts.codeMode === true) parts.push("--code-mode");
   return parts.join(" ");
 }
 

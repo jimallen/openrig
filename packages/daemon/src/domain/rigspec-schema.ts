@@ -3,7 +3,7 @@ import { relaunchCheckSettingsFrom } from "./relaunch-checks.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, piModelOverridesErrors, normalizePiModelOverrides } from "./runner-vocabulary.js";
 import { piSkillsErrors, normalizePiSkills } from "./provider/ports.js";
 import { normalizeRigSkillSources, rigSkillSourcesErrors } from "./rig-skill-sources.js";
-import { claudeConfigDirShapeError } from "./provider/ports.js";
+import { claudeConfigDirShapeError, CODE_MODE_SUPPORTED_RUNTIMES, supportsCodeMode } from "./provider/ports.js";
 import type {
   RigServicesSpec,
   RigServicesWaitTarget,
@@ -832,17 +832,18 @@ function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string,
       errors.push(`${prefix}.ask_in_modal: only valid when runtime is "claude-code"`);
     }
   }
-  // `code_mode: true` (workspaces-o9o.123) runs every Claude launch of this seat in Code Mode (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1).
-  // The same shape rules as remote_control, and one more: Code Mode turns itself off under Remote Control (measured on Claude Code
-  // 2.1.327: "isn't available ... with Remote Control. Starting with the ordinary tools"), so declaring both declares one that does nothing.
+  // `code_mode: true` (workspaces-o9o.123, generalized in workspaces-q0ygw.5):
+  // - claude-code: native CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (cannot combine with remote_control, requires claude_config_dir)
+  // - codex, agy: projects read-only openrig_code_mode stdio MCP server exposing openrig_code_exec
+  // - pi: projects Pi extension openrig-core/pi/code-mode-extension.cjs guarded by pi/rig-body-guard.cjs
   if (member["code_mode"] !== undefined) {
     if (typeof member["code_mode"] !== "boolean") {
       errors.push(`${prefix}.code_mode: must be a boolean (true or false)`);
-    } else if (member["code_mode"] === true && member["runtime"] !== "claude-code") {
-      errors.push(`${prefix}.code_mode: only valid when runtime is "claude-code"`);
-    } else if (member["code_mode"] === true && member["remote_control"] === true) {
+    } else if (member["code_mode"] === true && !supportsCodeMode(typeof member["runtime"] === "string" ? member["runtime"] : undefined)) {
+      errors.push(`${prefix}.code_mode: only valid when runtime is one of ${CODE_MODE_SUPPORTED_RUNTIMES.map((r) => `"${r}"`).join(", ")}`);
+    } else if (member["code_mode"] === true && member["runtime"] === "claude-code" && member["remote_control"] === true) {
       errors.push(`${prefix}.code_mode: cannot be combined with remote_control: true (Claude Code turns Code Mode off under Remote Control)`);
-    } else if (member["code_mode"] === true && member["claude_config_dir"] === undefined) {
+    } else if (member["code_mode"] === true && member["runtime"] === "claude-code" && member["claude_config_dir"] === undefined) {
       // verify-sec2's review of o9o.123: the launch records Code Mode's one-time answer only in the seat's own Claude home, never the
       // daemon's default or selected one, so a seat without its own home would stop at the picker.
       errors.push(`${prefix}.code_mode: requires the member's own claude_config_dir (OpenRig records Code Mode's one-time answer only in a seat's own Claude home)`);

@@ -7,5 +7,5 @@
     "session-source-types.ts",
     "startup-block.ts"
   ],
-  "enforcedCoreContexts": ["seat", "seat-messaging", "provider", "queue", "bundle", "terminal", "restore", "workspace", "user-settings", "workflow", "skill", "permission-policy", "seat-tasks", "agent-images", "topology", "hosts", "seat-identity", "policies", "gateway", "proof", "health", "files", "scope", "slices", "context-packs", "network", "worktree", "model-divergence", "edg"]
+  "enforcedCoreContexts": ["seat", "seat-messaging", "provider", "queue", "bundle", "terminal", "restore", "workspace", "user-settings", "workflow", "skill", "permission-policy", "seat-tasks", "agent-images", "topology", "hosts", "seat-identity", "policies", "gateway", "proof", "health", "files", "scope", "slices", "context-packs", "network", "worktree", "model-divergence", "edg", "code-mode-exec"]
 }

@@ -99,13 +99,19 @@ describe("code_mode: schema validation + normalization", () => {
     expect(result.errors.join("\n")).toMatch(/pods\[0\]\.members\[0\]\.code_mode: must be a boolean/);
   });
 
-  it.each(["codex", "pi", "omp", "terminal"])("rejects `true` on a %s member", (runtime) => {
+  it.each(["codex", "pi", "agy"])("accepts `true` on cross-harness runtime %s without requiring claude_config_dir (workspaces-q0ygw.5)", (runtime) => {
+    const spec = rawSpec([rawMember("cos", { runtime, code_mode: true })]);
+    expect(RigSpecSchema.validate(spec)).toMatchObject({ valid: true, errors: [] });
+    expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.codeMode).toBe(true);
+  });
+
+  it.each(["omp", "terminal"])("rejects `true` on unsupported runtime %s", (runtime) => {
     const member = runtime === "terminal"
       ? { id: "t", runtime, agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp", code_mode: true }
       : rawMember("cos", { runtime, code_mode: true });
     const result = RigSpecSchema.validate(rawSpec([member]));
     expect(result.valid).toBe(false);
-    expect(result.errors.join("\n")).toMatch(/code_mode: only valid when runtime is "claude-code"/);
+    expect(result.errors.join("\n")).toMatch(/code_mode: only valid when runtime is one of/);
   });
 
   it("`false` on a non-claude member stays legal", () => {

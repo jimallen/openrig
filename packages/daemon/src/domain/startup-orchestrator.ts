@@ -1,5 +1,5 @@
 import { seatWriteAllowsEvent } from "./seat/ports.js";
-import { applyClaudeCodeModeToLaunch } from "./provider/ports.js";
+import { applyCodeModeToLaunch, supportsCodeMode } from "./provider/ports.js";
 import { deliverStartupWithRoleEvidence, partitionStartupFiles } from "./startup-role-delivery.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
@@ -536,21 +536,24 @@ export class StartupOrchestrator {
               this.sessionRecords.recordResumeLaunch(input.sessionId, launchResumeToken ?? null);
             } catch { /* best-effort: without it a rotation stays unproved, as before */ }
           }
-          // workspaces-o9o.123, finding 4: a Claude launch that continues a conversation (this resume, or a fork of a native id) runs in
+          // workspaces-o9o.123 / workspaces-q0ygw.5: a launch that continues a conversation (resume or fork of a native id) runs in
           // that conversation's recorded Code Mode; a fresh one (including the fallback below) in the seat's declaration.
           const forkingId = input.forkSource && !launchResumeToken && input.forkSource.kind === "native_id" ? input.forkSource.value : undefined;
           const continuedConversation = launchResumeToken ?? forkingId;
-          const codeMode = input.adapter.runtime === "claude-code" && continuedConversation
-            ? this.sessionRecords.conversationCodeModeOf(continuedConversation, input.sessionId)
-            : input.binding.codeMode === true;
-          const launchResult = await input.adapter.launchHarness(applyClaudeCodeModeToLaunch(input.binding, codeMode), {
+          const runtimeSupportsCodeMode = supportsCodeMode(input.adapter.runtime);
+          const codeMode = !runtimeSupportsCodeMode
+            ? false
+            : continuedConversation
+              ? this.sessionRecords.conversationCodeModeOf(continuedConversation, input.sessionId)
+              : input.binding.codeMode === true;
+          const launchResult = await input.adapter.launchHarness(applyCodeModeToLaunch(input.binding, codeMode), {
             name: input.sessionName ?? input.binding.tmuxSession ?? "",
             resumeToken: launchResumeToken,
             ...(launchResumeToken && input.adapter.runtime === "claude-code" ? { readinessTimeoutMs: resolveReadinessTimeoutMs(input.readinessTimeoutMs, this.readinessSettings) } : {}),
             ...(input.forkSource && !launchResumeToken ? { forkSource: input.forkSource } : {}),
           });
           if (launchResult.ok) {
-            if (input.adapter.runtime === "claude-code") this.sessionRecords.recordCodeMode(input.sessionId, codeMode);
+            if (runtimeSupportsCodeMode) this.sessionRecords.recordCodeMode(input.sessionId, codeMode);
             appliedLaunch = launchResult.appliedLaunch;
             if (input.adapter.runtime === "claude-code" && launchResumeToken?.trim()) {
               await this.recordClaudeResumeLaunch(input.sessionId, registeredPaneOf(input.binding) ?? input.binding.tmuxSession, launchResumeToken.trim(), launchResult.launchedProcess);

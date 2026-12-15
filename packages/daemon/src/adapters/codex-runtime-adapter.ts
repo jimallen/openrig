@@ -1,4 +1,6 @@
 import { codexSocketSeatCommand, codexSocketSupervisorSh } from "./codex-socket-supervisor-sh.js";
+import { renderCodexCodeModeMcpArg } from "../domain/provider/code-mode.js";
+import { resolveCodeModeMcpServerPath } from "./code-mode-executor.js";
 import { codexSeatHomePath } from "../domain/provider/codex/codex-seat-home.js";
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
@@ -711,7 +713,12 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       this.mcpTrustIo);
     if (!mcp.ok) return { ok: false, error: mcp.error };
     for (const warning of mcp.warnings) console.warn(`[openrig] ${name}: ${warning}`);
-    const mcpArg = mcp.arg;
+    const mcpArg = mcp.arg + renderCodexCodeModeMcpArg(binding.codeMode, {
+      nodeBinary: process.execPath,
+      mcpServerPath: resolveCodeModeMcpServerPath(),
+      workspaceRoot: binding.cwd,
+      quote: shellQuote,
+    });
 
     if (running) {
       if (this.tmux.hostKind === "hc") {

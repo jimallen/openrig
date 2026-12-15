@@ -253,6 +253,10 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
     return this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
   }
 
+  codeModeSupported(): boolean {
+    return this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'code_mode'").get() !== undefined;
+  }
+
   permissionLaunchOverride(id: SeatId, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault"> {
     const node = nodeOfSeat(this.db, id);
     if (!node) throw new Error(`sqlite-seat-reader: no seat ${id.logicalId} in rig ${id.rig} to read a permission selection for`);

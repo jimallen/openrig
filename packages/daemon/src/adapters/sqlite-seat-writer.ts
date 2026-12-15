@@ -364,6 +364,15 @@ export class SqliteSeatWriter implements SeatWriter {
     })();
   }
 
+  changeCodeMode(id: SeatId, codeMode: boolean, event: RigEvent): SeatCommandOutcome {
+    return this.db.transaction((): SeatCommandOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      if (node === null) return { kind: "no-seat" };
+      if (!this.columns.setNodeCodeMode(asNodeId(node), codeMode)) return { kind: "not-written" };
+      return { kind: "written", event: appendEventInTransaction(this.db, event) };
+    })();
+  }
+
   changeMcpServer(id: SeatId, server: string, entry: StoredSeatMcpServer | null, event: RigEvent): SeatCommandOutcome {
     return this.db.transaction((): SeatCommandOutcome => {
       const node = nodeOfSeat(this.db, id);

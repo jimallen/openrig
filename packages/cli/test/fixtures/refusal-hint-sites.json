@@ -255,7 +255,7 @@
   "packages/cli/src/commands/seat.ts:seatCommand:getDeps": 11,
   "packages/cli/src/commands/seat.ts:seatCommand:guardRequest": 7,
   "packages/cli/src/commands/seat.ts:seatCommand:post": 4,
-  "packages/cli/src/commands/seat.ts:seatCommand:runLifecycleVerb": 14,
+  "packages/cli/src/commands/seat.ts:seatCommand:runLifecycleVerb": 15,
   "packages/cli/src/commands/seat.ts:seatCommand:runSeatHandover": 1,
   "packages/cli/src/commands/send.ts:submitStaged:post": 1,
   "packages/cli/src/commands/send.ts:capture:runRemoteHttpOp": 1,

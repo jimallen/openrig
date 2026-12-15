@@ -71,6 +71,7 @@ export interface PiTuiRunnerArgs {
   operatorLoginDir?: string;
   linkOperatorModels?: boolean;
   piSkills?: readonly PiSkillOverride[];
+  codeMode?: boolean;
   assetsDir?: string;
 }
 
@@ -98,6 +99,7 @@ export function parsePiTuiRunnerArgs(argv: string[]): PiTuiRunnerArgs {
       case "--assets-dir": args.assetsDir = next(); break;
       case "--operator-login-dir": args.operatorLoginDir = next(); break;
       case "--link-operator-models": args.linkOperatorModels = true; break;
+      case "--code-mode": args.codeMode = true; break;
       case "--skills": {
         let parsed: unknown;
         try { parsed = JSON.parse(next()); } catch { throw new Error("--skills must be valid JSON"); }
@@ -657,6 +659,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     nodeId: process.env["OPENRIG_NODE_ID"],
     openrigHome: process.env["OPENRIG_HOME"],
     openrigUrl: endpoint?.baseUrl ?? process.env["OPENRIG_URL"],
+    codeMode: args.codeMode,
   });
   if (!plan.ok) {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${plan.error}`));
