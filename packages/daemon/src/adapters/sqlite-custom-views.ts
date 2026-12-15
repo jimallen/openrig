@@ -88,7 +88,23 @@ export class SqliteCustomViews implements CustomViews {
     const sql = !this.acceptsLimit(definition) ? definition : `${definition.trim().replace(/;$/, "")} LIMIT ${String(limit)}`;
     const statement = this.db.prepare(sql);
     if (!statement.readonly || !statement.reader) throw new CustomViewDefinitionError("not-read-only");
-    return statement.all() as Record<string, unknown>[];
+    // SQLite's statement.readonly flag does not cover side effects of table-valued
+    // pragma functions. query_only is enforced by SQLite on the executing connection.
+    // This synchronous scope ends before markEvaluated writes on that same connection.
+    const priorQueryOnly = this.db.pragma("query_only", { simple: true });
+    this.db.pragma("query_only = ON");
+    try {
+      try {
+        return statement.all() as Record<string, unknown>[];
+      } catch (err) {
+        if (err instanceof Error && "code" in err && err.code === "SQLITE_READONLY") {
+          throw new CustomViewDefinitionError("not-read-only");
+        }
+        throw err;
+      }
+    } finally {
+      this.db.pragma(priorQueryOnly === 1 ? "query_only = ON" : "query_only = OFF");
+    }
   }
   markEvaluated(id: string, at: Instant): void {
     this.db.prepare("UPDATE views_custom SET last_evaluated_at = ? WHERE view_id = ?").run(at, id);

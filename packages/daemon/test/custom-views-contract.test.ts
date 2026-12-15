@@ -102,4 +102,36 @@ describe("SQLite custom view evaluation", () => {
       expect(views.runDefinition("SELECT 1 AS n UNION ALL SELECT 2 AS n LIMIT 2", 1)).toEqual([{ n: 1 }, { n: 2 }]);
     } finally { db.close(); }
   });
+
+  it.each([
+    "SELECT * FROM pragma_optimize(0x10002)",
+    "WITH x AS (SELECT * FROM pragma_optimize(0x10002)) SELECT * FROM x",
+    'SELECT * FROM "pragma_optimize"(0x10002)',
+    "SELECT * FROM [pragma_optimize](0x10002)",
+    "SELECT * FROM main.pragma_optimize(0x10002)",
+  ])("SQLite's query-only gate refuses a read-shaped statistics write: %s", (definition) => {
+    const db = createFullTestDb(); migrate(db, [viewsCustomSchema]);
+    try {
+      db.exec("CREATE TABLE probe(k TEXT); CREATE INDEX idx_k ON probe(k); WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n < 50) INSERT INTO probe(k) SELECT 'value-' || n FROM c");
+      const views = new SqliteCustomViews(db);
+      expect(() => views.runDefinition(definition, 10)).toThrow(CustomViewDefinitionError);
+      expect(db.pragma("query_only", { simple: true })).toBe(0);
+      expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'sqlite_stat%'").all()).toEqual([]);
+      db.prepare("INSERT INTO probe(k) VALUES ('after-refusal')").run();
+    } finally { db.close(); }
+  });
+
+  it("restores the connection's prior query_only setting after success and a query error", () => {
+    const db = createFullTestDb(); migrate(db, [viewsCustomSchema]);
+    try {
+      const views = new SqliteCustomViews(db);
+      db.pragma("query_only = ON");
+      expect(views.runDefinition("SELECT 1 AS answer", 1)).toEqual([{ answer: 1 }]);
+      expect(db.pragma("query_only", { simple: true })).toBe(1);
+      db.pragma("query_only = OFF");
+      expect(() => views.runDefinition("SELECT json_extract('bad', '$') AS value", 1)).toThrow("malformed JSON");
+      expect(db.pragma("query_only", { simple: true })).toBe(0);
+      db.exec("CREATE TABLE after_error(id INTEGER)");
+    } finally { db.close(); }
+  });
 });

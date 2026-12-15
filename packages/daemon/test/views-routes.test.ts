@@ -101,6 +101,32 @@ describe("views routes (PL-004 Phase B)", () => {
     expect(db.prepare("SELECT id FROM custom_view_probe").all()).toEqual([{ id: 1 }]);
   });
 
+  it("a registered read-shaped pragma cannot write statistics when shown", async () => {
+    db.exec("CREATE TABLE probe(k TEXT); CREATE INDEX idx_k ON probe(k); WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n < 50) INSERT INTO probe(k) SELECT 'value-' || n FROM c");
+    const response = await app.request("/api/views/custom/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ viewName: "optimize-tv", definition: "SELECT * FROM pragma_optimize(0x10002)", registeredBySession: "operator@rig" }),
+    });
+    expect(response.status).toBe(201);
+    const shown = await app.request("/api/views/optimize-tv");
+    expect(shown.status).toBe(400);
+    expect(await shown.json()).toMatchObject({ error: "view_definition_not_read_only" });
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'sqlite_stat%'").all()).toEqual([]);
+    expect(db.pragma("query_only", { simple: true })).toBe(0);
+  });
+
+  it("a stored read-shaped pragma cannot write statistics when shown", async () => {
+    db.exec("CREATE TABLE probe(k TEXT); CREATE INDEX idx_k ON probe(k); WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n < 50) INSERT INTO probe(k) SELECT 'value-' || n FROM c");
+    db.prepare("INSERT INTO views_custom (view_id, view_name, definition, registered_by_session, registered_at) VALUES (?, ?, ?, ?, ?)")
+      .run("stored-optimize", "stored-optimize", "WITH x AS (SELECT * FROM pragma_optimize(0x10002)) SELECT * FROM x", "operator@rig", "2026-12-15T00:00:00.000Z");
+    const response = await app.request("/api/views/stored-optimize");
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "view_definition_not_read_only" });
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'sqlite_stat%'").all()).toEqual([]);
+    expect(db.pragma("query_only", { simple: true })).toBe(0);
+  });
+
   it("GET /api/views/recently-active returns rows + viewName + generatedAt", async () => {
     const res = await app.request("/api/views/recently-active");
     expect(res.status).toBe(200);
