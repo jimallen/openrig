@@ -429,7 +429,10 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
     mkdirSync(ws, { recursive: true });
     const openrigHome = path.join(tmp, "arm-openrig-home");
     let downCalled = 0;
+    let daemonStarts = 0;
     let daemonHome: string | null = null;
+    const managedSettingsDir = path.join(tmp, "managed-settings");
+    mkdirSync(managedSettingsDir, { recursive: true });
     const execRig: LiveRigExecFn = (args) => {
       const ok = (stdout: string) => Promise.resolve({ code: 0, stdout, stderr: "" });
       if (args[0] === "up") {
@@ -450,7 +453,9 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
       return Promise.resolve({ code: 1, stdout: "", stderr: `unexpected ${args[0] ?? ""}` });
     };
     const runner = createLiveIsolatedRigArmRunner({
+      managedSettingsDir,
       startDaemon: (home) => {
+        daemonStarts += 1;
         mkdirSync(home, { recursive: true });
         const daemonEnv = buildPrivateArmDaemonEnv(home, 42_900, { isolateUserHome: true });
         daemonHome = daemonEnv["HOME"] ?? null;
@@ -476,7 +481,7 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
         openrigHome,
         ...(opts.claudeHome ? { claudeHome: opts.claudeHome } : {}),
       });
-      return { out, downCalled };
+      return { out, downCalled, daemonStarts };
     } finally {
       errSpy.mockRestore();
     }
@@ -511,9 +516,19 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
     expect(out.error).toMatch(/^claude_isolation_receipt: .*eval-claude-home\/\.claude\.json has no trust entry/);
   });
 
-  it("fails a claude-code arm that carries no eval home", async () => {
-    const { out } = await runArm({ trustInto: "eval-home", claudeHome: undefined });
-    expect(out.error).toBe("claude_isolation_receipt: a claude-code arm ran without an eval Claude home");
+  it("refuses a claude-code arm that carries no eval home before its daemon starts", async () => {
+    const { out, daemonStarts } = await runArm({ trustInto: "eval-home", claudeHome: undefined });
+    expect(out.error).toBe("Claude update preflight refused: a claude-code arm has no eval Claude home");
+    expect(daemonStarts).toBe(0);
     expect(existsSync(path.join(operatorHome, ".claude.json"))).toBe(false);
+  });
+
+  it("refuses the arm before its daemon starts when the eval home's settings.json re-enables updates", async () => {
+    const settings = path.join(evalHome, "settings.json");
+    writeFileSync(settings, JSON.stringify({ env: { DISABLE_UPDATES: "0" } }));
+    const { out, daemonStarts, downCalled } = await runArm({ trustInto: "eval-home", claudeHome: { evalHome, operatorHome, accountHome } });
+    expect(out.error).toBe(`Claude update preflight refused conflicting DISABLE_UPDATES setting: ${settings}`);
+    expect(daemonStarts).toBe(0);
+    expect(downCalled).toBe(0);
   });
 });

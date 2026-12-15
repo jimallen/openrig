@@ -300,7 +300,9 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       mkdirSync(path.join(repo, ".claude"), { recursive: true }); mkdirSync(managed);
       writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ env: { DISABLE_UPDATES: "0", SECRET_TOKEN: "private-marker" } }));
       const startDaemon = vi.fn(() => { throw new Error("must not start"); });
-      const driver = new RigPairedArmDriver({ fixtureReposRoot: root, liveArmDeps: { isolateUserHome: true, managedSettingsDir: managed, startDaemon } });
+      const claude = evalClaudeHomeFixture(root);
+      const driver = new RigPairedArmDriver({ fixtureReposRoot: root, ...claude.deps, liveArmDeps: { isolateUserHome: true, managedSettingsDir: managed, startDaemon } });
+      await driver.preflight(["claude-code"]);
       const result = await driver.executeArm({
         caseId: "p94rw-settings", prompt: "hi", fixtureRepo: "repo", runtime: "claude-code", pinnedModel: "fixture-model",
         arm: { id: "edg_off", includeEdgSkill: false }, repetition: 1, orderIndex: 0,
@@ -1698,12 +1700,14 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       let unsafeCoreCleaned = 0;
       const unsafeDriver = new RigPairedArmDriver({
         fixtureReposRoot: path.join(tmp, "repos"),
+        ...evalClaudeHomeFixture(tmp).deps,
         liveArmDeps: {
           rigBin: fakeRigBin,
           startHcCore: () => ({ ...fakeCore, env: { ...fakeCore.env, DISABLE_UPDATES: undefined }, cleanup: () => { unsafeCoreCleaned++; } }),
           execRig: () => { throw new Error("must refuse before starting the daemon"); },
         },
       });
+      await unsafeDriver.preflight(["claude-code"]);
       const unsafeOut = await unsafeDriver.executeArm({
         caseId: "p94rw-unsafe-core", prompt: "hi", fixtureRepo: "mini", runtime: "claude-code", pinnedModel: "test-model",
         arm: { id: "edg_off", includeEdgSkill: false }, repetition: 1, orderIndex: 0,

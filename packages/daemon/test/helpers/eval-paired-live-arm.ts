@@ -773,9 +773,12 @@ export function createLiveIsolatedRigArmRunner(
         const env = buildPrivateArmDaemonEnv(ctx.openrigHome, 1, { isolateUserHome, runtime: "claude-code" });
         const home = env["HOME"];
         if (!home) throw new Error("Claude update preflight cannot resolve the arm home");
+        // workspaces-o0fxd: the claude member runs with claude_config_dir = the eval home, so its user settings are
+        // <evalHome>/settings.json. That is the file the preflight must read; an arm with no eval home is refused.
+        if (!ctx.claudeHome) throw new Error("Claude update preflight refused: a claude-code arm has no eval Claude home");
         preflightClaudeUpdateSettings({
           home, workspaceDir: ctx.workspaceDir, managedDir: deps.managedSettingsDir ?? claudeManagedSettingsDir(process.platform),
-          ...(env["CLAUDE_CONFIG_DIR"] ? { configDir: env["CLAUDE_CONFIG_DIR"] } : {}),
+          configDir: ctx.claudeHome.evalHome,
           ...claudeSettingsGitRoots(ctx.workspaceDir),
         });
       }
