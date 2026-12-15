@@ -168,7 +168,7 @@ describe("hc styled recheck", () => {
   it("fails closed when the stream ends before a complete quiet paint", async () => {
     let detached = 0;
     const opener: HcAttachOpener = { open: (_params, handlers) => {
-      queueMicrotask(() => { handlers.onData(Buffer.from("❯\u00a0\x1b[2mx\x1b[0m\r\n")); handlers.onEnd({ reason: "core_lost" }); });
+      setTimeout(() => { handlers.onData(Buffer.from("❯\u00a0\x1b[2mx\x1b[0m\r\n")); handlers.onEnd({ reason: "core_lost" }); }, 1);
       return Promise.resolve({ terminal: terminal(), observe: true, write: () => {}, resize: () => {}, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });
     } };
     const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
