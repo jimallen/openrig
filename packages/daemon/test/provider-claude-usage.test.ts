@@ -64,6 +64,35 @@ describe("Claude windows: the seats' status-line samples", () => {
     expect(row!.source).toEqual({ kind: "claude_statusline_samples", host: "local" });
   });
 
+  it("ranks an unreadable sampledAt below any readable sample and keeps deterministic order among unreadable samples (workspaces-xi405)", () => {
+    const bad = sample("a@rig", "weekly", 99, "garbage");
+    const good = sample("z@rig", "weekly", 25, at(-1));
+    for (const ordered of [[bad, good], [good, bad]]) {
+      const [row] = windowsWith(() => ordered).project(NOW);
+      expect(row!.windows).toHaveLength(1);
+      expect(row!.windows[0]).toMatchObject({
+        window: "weekly",
+        seatSession: "z@rig",
+        usedPercent: 25,
+        observedAt: at(-1),
+        freshness: "fresh",
+      });
+    }
+
+    // Even a stale readable sample outranks an unreadable one on an earlier seat name.
+    const staleReadable = sample("z@rig", "weekly", 40, at(-30));
+    const [staleRow] = windowsWith(() => [bad, staleReadable]).project(NOW);
+    expect(staleRow!.windows[0]).toMatchObject({ seatSession: "z@rig", observedAt: at(-30), freshness: "stale" });
+
+    // Two unreadable samples keep a deterministic seat-name order independent of input order.
+    const badA = sample("a@rig", "weekly", 10, "garbage-a");
+    const badZ = sample("z@rig", "weekly", 90, "garbage-z");
+    for (const ordered of [[badZ, badA], [badA, badZ]]) {
+      const [unreadableRow] = windowsWith(() => ordered).project(NOW);
+      expect(unreadableRow!.windows[0]).toMatchObject({ seatSession: "a@rig", observedAt: "garbage-a", freshness: "unavailable" });
+    }
+  });
+
   it("an idle seat stops advancing, so its windows age to stale", () => {
     const [row] = windowsWith(() => [sample("a@rig", "weekly", 40, at(-20))]).project(NOW);
     expect(row!.windows[0]).toMatchObject({ freshness: "stale", freshnessReason: "observed 20 min ago (fresh for 15 min)" });
