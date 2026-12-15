@@ -48,6 +48,10 @@ describe("agy credits footer", () => {
 });
 
 describe("Orchestrator footers with tasks and credits", () => {
+  it("does not report readiness from an empty or unframed Orchestrator composer", () => {
+    expect(isAgyPaneReady(frame(">", "Orchestrator (Neon)"))).toBe(false);
+    expect(isAgyPaneReady(["Antigravity CLI 1.5.30", ">", "Orchestrator (Neon)"].join("\n"))).toBe(false);
+  });
   it("rejects credits without the required colon and space", () => {
     for (const footer of ["Orchestrator (Neon) · AI Credits 16752", "Orchestrator (Neon) · AI Credits:16752"]) {
       expect(parseAgyPaneComposer(frame("> unsent draft", footer))).toBeNull();
