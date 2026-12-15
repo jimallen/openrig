@@ -39,10 +39,10 @@ export function graphRoutes(
     if ("error" in body) return body.error;
     try {
       const { snapshot, codeModeExplicit } = parseGraphSnapshotInput(body.value);
-      if (!codeModeExplicit && snapshot.graph.ownerSession !== null && resolveSessionCodeMode) {
-        snapshot.graph.codeMode = resolveSessionCodeMode(snapshot.graph.ownerSession);
-      }
-      const result = store.recordSnapshot(snapshot);
+      const result = store.recordSnapshot(snapshot, {
+        codeModeExplicit,
+        ...(resolveSessionCodeMode ? { resolveSessionCodeMode } : {}),
+      });
       if (result.kind === "conflict") return c.json({ code: "graph_snapshot_conflict", reason: result.reason }, 409);
       return c.json({ ok: true, outcome: result.kind }, 200);
     } catch (error) {

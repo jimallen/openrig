@@ -279,4 +279,70 @@ describe("workspaces-q0ygw.8 Part B: sessions.code_mode in edg_graphs, /api/grap
       parseEdgSummaryQueryEntries([["code_mode", "on"]], "2026-12-15T16:30:00.000Z"),
     ).toThrow(/code_mode/);
   });
+
+  it("F2: POST /api/graphs/record preserves oldGraph.codeMode on pre-156 NULL replay/completion and after seat code_mode relaunch (never 409)", async () => {
+    const db = createFullTestDb();
+    try {
+      db.prepare(`INSERT INTO rigs (id, name, created_at) VALUES ('rig-a', 'alpha', '2026-12-15T00:00:00Z')`).run();
+      db.prepare(`INSERT INTO nodes (id, rig_id, logical_id, role, runtime, created_at) VALUES ('node-1', 'rig-a', 'impl', 'impl', 'claude-code', '2026-12-15T00:00:00Z')`).run();
+      db.prepare(`INSERT INTO sessions (id, node_id, session_name, status, code_mode, created_at) VALUES ('sess-1', 'node-1', 'impl@alpha', 'running', NULL, '2026-12-15T00:00:00Z')`).run();
+
+      // Scenario 1: Pre-156 active row with code_mode=NULL + matching session row with code_mode=NULL (standard).
+      const preSpec = validSpec("g-pre-156");
+      db.prepare(
+        `INSERT INTO edg_graphs (graph_id, graph_hash, scope, rig_id, owner_session, workflow_instance_id, root_qitem_id, spec_json, status, code_mode, created_at, updated_at)
+         VALUES (?, ?, 'in_seat', 'alpha', 'impl@alpha', NULL, NULL, ?, 'active', NULL, '2026-12-15T16:00:00.000Z', '2026-12-15T16:00:00.000Z')`,
+      ).run("g-pre-156", preSpec.graphHash, preSpec.specJson);
+
+      const { app } = createTestApp(db);
+
+      // Completing g-pre-156 while omitting codeMode (exact EdgHttpReporter wire shape) MUST succeed 200 and preserve NULL!
+      const preComplete = await app.request("/api/graphs/record", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(wireSnapshot("g-pre-156", { ownerSession: "impl@alpha", status: "completed" })),
+      });
+      expect(preComplete.status).toBe(200);
+      expect(await preComplete.json()).toEqual({ ok: true, outcome: "recorded" });
+      const preRead = (await (await app.request("/api/graphs/g-pre-156")).json()) as { graph: { codeMode: boolean | null; status: string } };
+      expect(preRead.graph.status).toBe("completed");
+      expect(preRead.graph.codeMode).toBeNull();
+
+      // Scenario 2: Graph recorded active while impl@alpha had sessions.code_mode=NULL (stored false),
+      // then impl@alpha relaunches with sessions.code_mode=1, then `rig graph resume` posts completion omitting codeMode.
+      const resInit = await app.request("/api/graphs/record", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(wireSnapshot("g-relaunch", { ownerSession: "impl@alpha", status: "active" })),
+      });
+      expect(resInit.status).toBe(200);
+      const beforeRelaunch = (await (await app.request("/api/graphs/g-relaunch")).json()) as { graph: { codeMode: boolean | null } };
+      expect(beforeRelaunch.graph.codeMode).toBe(false);
+
+      // Seat relaunches with Code Mode ON (newer session row with code_mode=1).
+      db.prepare(`INSERT INTO sessions (id, node_id, session_name, status, code_mode, created_at) VALUES ('sess-2', 'node-1', 'impl@alpha', 'running', 1, '2026-12-15T16:05:00Z')`).run();
+      expect(resolveSessionCodeModeForEdg(db, "impl@alpha")).toBe(true);
+
+      const resComplete = await app.request("/api/graphs/record", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(wireSnapshot("g-relaunch", { ownerSession: "impl@alpha", status: "completed" })),
+      });
+      expect(resComplete.status).toBe(200);
+      expect(await resComplete.json()).toEqual({ ok: true, outcome: "recorded" });
+      const afterRelaunch = (await (await app.request("/api/graphs/g-relaunch")).json()) as { graph: { codeMode: boolean | null; status: string } };
+      expect(afterRelaunch.graph.status).toBe("completed");
+      expect(afterRelaunch.graph.codeMode).toBe(false);
+
+      // Explicit conflicting codeMode MUST still return 409 graph_identity!
+      const explicitConflict = await app.request("/api/graphs/record", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(wireSnapshot("g-relaunch", { ownerSession: "impl@alpha", status: "completed", codeMode: true })),
+      });
+      expect(explicitConflict.status).toBe(409);
+    } finally {
+      db.close();
+    }
+  });
 });

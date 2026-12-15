@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { applyEdgSnapshot } from "../domain/edg/edg-snapshot-record.js";
-import type { EdgGraphSnapshot, EdgRecordResult } from "../domain/edg/edg-snapshot.js";
+import type { EdgGraphSnapshot, EdgRecordOptions, EdgRecordResult } from "../domain/edg/edg-snapshot.js";
 import { timeTextOf, type TimeText } from "../domain/time-values.js";
 import type { BypassedBoundary, EdgGraphStore, ExecutionStatus, GraphScope, GraphStatus, SelectorKind, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "../domain/edg/edg-graph-store.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
@@ -80,8 +80,8 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
       (col) => col.name === "code_mode",
     );
   }
-  recordSnapshot(snapshot: EdgGraphSnapshot): EdgRecordResult {
-    return this.db.transaction(() => applyEdgSnapshot(this, snapshot)).immediate();
+  recordSnapshot(snapshot: EdgGraphSnapshot, opts?: EdgRecordOptions): EdgRecordResult {
+    return this.db.transaction(() => applyEdgSnapshot(this, snapshot, opts)).immediate();
   }
   insertGraph(g: StoredEdgGraph): void {
     if (this.hasCodeModeColumn) {

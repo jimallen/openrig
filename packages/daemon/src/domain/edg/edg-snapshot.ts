@@ -8,6 +8,17 @@ export interface EdgGraphSnapshot {
 }
 export type EdgRecordResult = { kind: "recorded" | "replay" | "stale" } | { kind: "conflict"; reason: string };
 
+/**
+ * Atomic snapshot-recording options (workspaces-q0ygw.8 F2).
+ * When `codeModeExplicit === false` (wire omitted `graph.codeMode`, e.g. `rig graph run` / `resume`),
+ * `applyEdgSnapshot` preserves `oldGraph.codeMode` if the graph already exists and calls
+ * `resolveSessionCodeMode(ownerSession)` ONLY when inserting a brand-new graph — inside the store's transaction.
+ */
+export interface EdgRecordOptions {
+  readonly codeModeExplicit?: boolean;
+  readonly resolveSessionCodeMode?: (ownerSession: string) => boolean | null;
+}
+
 /** Values on the HTTP wire; times are the text already stored by Layer 1. */
 export interface EdgGraphSnapshotWire {
   graph: Omit<StoredEdgGraph, "scope" | "status" | "createdAt" | "updatedAt"> & {

@@ -327,6 +327,40 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     expect(text).toContain("seat=(unassigned)");
     expect(text).toContain("0 measured");
     expect(text).not.toContain("unmeasured");
+    // F1: when all graphs are unrecorded (no code_mode/standard data) and --code-mode is not set,
+    // rig usage edg output stays unchanged (no "by code mode:" block).
+    expect(text).not.toContain("by code mode:");
+    expect(text).not.toContain("code_mode=unrecorded");
+
+    // F1 explicit filter: passing --code-mode unrecorded DOES render the requested bucket.
+    const filteredUnrecorded = formatEdgSummaryLines({
+      graphs: 1,
+      executions: 1,
+      certificates: 1,
+      fallbackGraphs: 0,
+      resumes: 0,
+      bypassesByBoundary: { in_seat_turn: 1 },
+      jevSelectorCalls: 0,
+      jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+      window: { since: null, until: null, windowHours: null },
+      filters: { rig: null, seat: null, codeMode: "unrecorded" },
+      byCodeMode: [
+        {
+          codeMode: "unrecorded",
+          graphs: 1,
+          executions: 1,
+          certificates: 1,
+          fallbackGraphs: 0,
+          resumes: 0,
+          bypassesByBoundary: { in_seat_turn: 1 },
+          jevSelectorCalls: 0,
+          jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+        },
+      ],
+      byRigSeat: [],
+    }).join("\n");
+    expect(filteredUnrecorded).toContain("code_mode=unrecorded");
+    expect(filteredUnrecorded).toContain("by code mode:");
 
     // N1: when ALL Jev calls are unmeasured, print "1 unmeasured" WITHOUT misleading "0 measured"
     const allUnmeasuredLines = formatEdgSummaryLines({

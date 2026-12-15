@@ -254,7 +254,57 @@ export function buildPairedScratchRigName(
  * `edg_off` and `edg_on` share the exact same runtime, pinned `model:`, and workspace `cwd:`;
  * the ONLY difference between arms is whether the companion `agent.yaml` declares `edgSkillRef`.
  */
+/**
+ * Explicit refusal thrown when `buildPairedScratchRigYaml` is asked for `codeMode: true` on a
+ * runtime whose rigspec schema does not yet support `code_mode: true` (e.g., `codex`/`pi` on
+ * `release-7` prior to `workspaces-q0ygw.5`).
+ */
+export class UnsupportedPairedCodeModeError extends Error {
+  readonly runtime: PairedEvalRuntime;
+  constructor(runtime: PairedEvalRuntime) {
+    super(
+      `buildPairedScratchRigYaml: code_mode: true is not supported by the current rigspec schema for runtime "${runtime}"`,
+    );
+    this.name = "UnsupportedPairedCodeModeError";
+    this.runtime = runtime;
+  }
+}
+
+/**
+ * Capability probe against the live `validateRigSpecFromYaml` contract to check whether `runtime`
+ * accepts `code_mode: true` in a scratch v0.2 rig spec. On `release-7` before `workspaces-q0ygw.5`,
+ * only `claude-code` returns `true`; once `workspaces-q0ygw.5` lands, `codex` and `pi` return `true`
+ * automatically with zero code changes here.
+ */
+export function runtimeSupportsPairedCodeMode(runtime: PairedEvalRuntime): boolean {
+  const probeClaudeLines = runtime === "claude-code"
+    ? [`        claude_config_dir: "/tmp/openrig-paired-code-mode-probe"`]
+    : [];
+  const probeYaml = [
+    `version: "0.2"`,
+    `name: "probe-cm"`,
+    `permission_policy: builtin:yolo`,
+    `pods:`,
+    `  - id: eval`,
+    `    label: Eval`,
+    `    members:`,
+    `      - id: builder`,
+    `        agent_ref: "local:./agent"`,
+    `        profile: default`,
+    `        runtime: ${JSON.stringify(runtime)}`,
+    `        model: "probe-model"`,
+    `        cwd: "/tmp/openrig-paired-code-mode-ws"`,
+    ...probeClaudeLines,
+    `        code_mode: true`,
+    ``,
+  ].join("\n");
+  return validateRigSpecFromYaml(probeYaml).valid;
+}
+
 export function buildPairedScratchRigYaml(input: PairedScratchRigSpecInput): string {
+  if (input.codeMode === true && !runtimeSupportsPairedCodeMode(input.runtime)) {
+    throw new UnsupportedPairedCodeModeError(input.runtime);
+  }
   const piLines = input.runtime === "pi" && input.linkOperatorModels === true
     ? [
         `        pi:`,
@@ -444,6 +494,11 @@ export class RigPairedArmDriver implements PairedArmDriver {
     this.parentEnv = deps.parentEnv ?? process.env;
     this.accountHome = deps.accountHome;
     this.readClaudeHomeLogin = deps.readClaudeHomeLogin ?? defaultReadClaudeHomeLogin(this.parentEnv);
+  }
+
+  /** Capability predicate used by `runPairedEvals` to skip unsupported `(runtime, codeMode=true)` cells cleanly. */
+  supportsCodeMode(runtime: PairedEvalRuntime): boolean {
+    return runtimeSupportsPairedCodeMode(runtime);
   }
 
   /**

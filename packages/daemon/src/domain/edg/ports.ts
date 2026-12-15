@@ -142,7 +142,7 @@ export {
   type StoredEdgExecution,
   type StoredEdgGraph,
 } from "./edg-graph-store.js";
-export type { EdgGraphSnapshot, EdgGraphSnapshotWire, EdgRecordResult } from "./edg-snapshot.js";
+export type { EdgGraphSnapshot, EdgGraphSnapshotWire, EdgRecordOptions, EdgRecordResult } from "./edg-snapshot.js";
 export { applyEdgSnapshot } from "./edg-snapshot-record.js";
 export {
   EDG_CODE_MODE_ORDER, EdgSummaryFilterError, edgCodeModeKindOf, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,

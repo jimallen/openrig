@@ -206,7 +206,8 @@ export function formatEdgSummaryLines(
     `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
     `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatBoundarySplit(summary.bypassesByBoundary)})  guard_miss_fallbacks=${String(summary.fallbackGraphs)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
   ];
-  if (summary.byCodeMode.length > 0) {
+  const hasRecordedCodeMode = summary.byCodeMode.some((b) => b.codeMode !== "unrecorded");
+  if (summary.byCodeMode.length > 0 && (summary.filters.codeMode !== null || hasRecordedCodeMode)) {
     lines.push("by code mode:");
     for (const bucket of summary.byCodeMode) {
       lines.push(formatEdgCodeModeLine(bucket));

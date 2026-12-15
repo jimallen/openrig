@@ -83,6 +83,12 @@ export interface PairedArmDriver {
    * any arm starts. A rejection refuses the whole run.
    */
   preflight?(runtimes: readonly PairedEvalRuntime[]): Promise<void>;
+  /**
+   * workspaces-q0ygw.8 (F3): optional capability predicate for `codeMode: true` cells.
+   * When returning `false` for a runtime, the runner excludes `(runtime, codeMode: true)` cleanly
+   * with zero launches, zero budget count, `verdict: "not_run"`, and `code_mode_unsupported_for_runtime:<rt>`.
+   */
+  supportsCodeMode?(runtime: PairedEvalRuntime): boolean;
 }
 
 export interface PairedEvalBudgetConfig {
@@ -185,14 +191,19 @@ export function assertPairedBudgetPreflight(
   budget: PairedEvalBudgetConfig = {},
   includedRuntimeSet?: ReadonlySet<PairedEvalRuntime>,
   includedCodeModeSet?: ReadonlySet<boolean>,
+  supportsCodeModeForRuntime?: (runtime: PairedEvalRuntime) => boolean,
 ): Map<PairedEvalRuntime, { plannedPairs: number; projectedTokens: number | null; ceilingTokens: number | null }> {
   const plannedPairsByRuntime: Map<PairedEvalRuntime, number> = new Map();
   for (const c of cases) {
     const caseCodeModes = c.codeModes ?? [false];
-    const activeCodeModeCount = caseCodeModes.filter((cm) => !includedCodeModeSet || includedCodeModeSet.has(cm)).length;
-    if (activeCodeModeCount === 0) continue;
     for (const rt of c.runtimes) {
       if (includedRuntimeSet && !includedRuntimeSet.has(rt)) continue;
+      const activeCodeModeCount = caseCodeModes.filter(
+        (cm) =>
+          (!includedCodeModeSet || includedCodeModeSet.has(cm))
+          && (!cm || !supportsCodeModeForRuntime || supportsCodeModeForRuntime(rt)),
+      ).length;
+      if (activeCodeModeCount === 0) continue;
       plannedPairsByRuntime.set(rt, (plannedPairsByRuntime.get(rt) ?? 0) + c.repetitions * activeCodeModeCount);
     }
   }
@@ -316,8 +327,32 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     }
   }
 
-  // Enforce pre-flight budget projection refusal before starting any arm (active runtimes & codeModes only).
-  const preflight = assertPairedBudgetPreflight(validatedCases, budget, includedRuntimeSet, includedCodeModeSet);
+  const supportsCodeModeForRuntime = driver.supportsCodeMode
+    ? (rt: PairedEvalRuntime): boolean => driver.supportsCodeMode!(rt)
+    : undefined;
+  const unsupportedCodeModeRuntimes: PairedEvalRuntime[] = [];
+  if (supportsCodeModeForRuntime) {
+    for (const rt of activeRuntimes) {
+      const needsCodeMode = validatedCases.some(
+        (c) =>
+          c.runtimes.includes(rt)
+          && (c.codeModes ?? [false]).includes(true)
+          && (!includedCodeModeSet || includedCodeModeSet.has(true)),
+      );
+      if (needsCodeMode && !supportsCodeModeForRuntime(rt)) {
+        unsupportedCodeModeRuntimes.push(rt);
+      }
+    }
+  }
+
+  // Enforce pre-flight budget projection refusal before starting any arm (active & supported cells only).
+  const preflight = assertPairedBudgetPreflight(
+    validatedCases,
+    budget,
+    includedRuntimeSet,
+    includedCodeModeSet,
+    supportsCodeModeForRuntime,
+  );
   if (driver.preflight) await driver.preflight([...activeRuntimes]);
 
   const spentByRuntime: Map<PairedEvalRuntime, number> = new Map();
@@ -327,6 +362,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
   const warnings: string[] = [
     ...excludedRuntimes.map((rt) => `runtime_excluded_by_filter:${rt}`),
     ...excludedCodeModes.map((cm) => `code_mode_excluded_by_filter:${cm ? "on" : "off"}`),
+    ...unsupportedCodeModeRuntimes.map((rt) => `code_mode_unsupported_for_runtime:${rt}`),
   ];
   const allPairs: PairedRepetitionOutcome[] = [];
   const pairsByCellKey: Map<string, PairedRepetitionOutcome[]> = new Map();
@@ -470,6 +506,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
 
       for (const codeMode of caseCodeModes) {
         if (includedCodeModeSet && !includedCodeModeSet.has(codeMode)) continue;
+        if (codeMode && supportsCodeModeForRuntime && !supportsCodeModeForRuntime(runtime)) continue;
         const cellKey = `${evalCase.id}::${runtime}::${codeMode ? "on" : "off"}`;
         if (!pairsByCellKey.has(cellKey)) pairsByCellKey.set(cellKey, []);
 
@@ -523,7 +560,11 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     const caseCodeModes = evalCase.codeModes ?? [false];
     for (const runtime of evalCase.runtimes) {
       for (const codeMode of caseCodeModes) {
-        const isExcluded = !activeRuntimes.has(runtime) || (includedCodeModeSet !== undefined && !includedCodeModeSet.has(codeMode));
+        const isUnsupportedCodeMode = codeMode && supportsCodeModeForRuntime !== undefined && !supportsCodeModeForRuntime(runtime);
+        const isExcluded =
+          !activeRuntimes.has(runtime)
+          || (includedCodeModeSet !== undefined && !includedCodeModeSet.has(codeMode))
+          || isUnsupportedCodeMode;
         if (isExcluded) {
           cells.push(
             summarizeExcludedPairedCell({

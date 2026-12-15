@@ -25,6 +25,9 @@ import {
   buildPairedScratchRigName,
   buildPairedScratchRigYaml,
   MAX_PAIRED_RIG_NAME_LEN,
+  RigPairedArmDriver,
+  runtimeSupportsPairedCodeMode,
+  UnsupportedPairedCodeModeError,
 } from "./helpers/eval-paired-rig-driver.js";
 import { renderPairedMarkdownReport } from "./helpers/eval-paired-report.js";
 import { parseCodeModeOption, runPairedEvalCli } from "./helpers/eval-paired-cli.js";
@@ -296,6 +299,126 @@ describe("workspaces-q0ygw.8 Part A: code_mode axis in U7 paired evals", () => {
       codeMode: true,
     });
     expect(yamlOn).toContain("code_mode: true");
+
+    // F3: test ALL runtimes declared in checked-in edg-tasks.yaml (claude-code, codex, pi).
+    for (const rt of ["claude-code", "codex", "pi"] as const) {
+      const offYaml = buildPairedScratchRigYaml({
+        rigName: buildPairedScratchRigName("edg-green-chain", "edg_off", 1, false),
+        workspaceDir: "/tmp/ws",
+        runtime: rt,
+        pinnedModel: "test-model",
+        includeEdgSkill: false,
+        edgSkillRef: "skills/edg",
+        ...(rt === "claude-code" ? { claudeConfigDir: claudeHome } : {}),
+        codeMode: false,
+      });
+      expect(offYaml).not.toContain("code_mode:");
+
+      if (runtimeSupportsPairedCodeMode(rt)) {
+        const onYaml = buildPairedScratchRigYaml({
+          rigName: buildPairedScratchRigName("edg-green-chain", "edg_on", 1, true),
+          workspaceDir: "/tmp/ws",
+          runtime: rt,
+          pinnedModel: "test-model",
+          includeEdgSkill: true,
+          edgSkillRef: "skills/edg",
+          ...(rt === "claude-code" ? { claudeConfigDir: claudeHome } : {}),
+          codeMode: true,
+        });
+        expect(onYaml).toContain("code_mode: true");
+      } else {
+        expect(() =>
+          buildPairedScratchRigYaml({
+            rigName: buildPairedScratchRigName("edg-green-chain", "edg_on", 1, true),
+            workspaceDir: "/tmp/ws",
+            runtime: rt,
+            pinnedModel: "test-model",
+            includeEdgSkill: true,
+            edgSkillRef: "skills/edg",
+            codeMode: true,
+          }),
+        ).toThrow(UnsupportedPairedCodeModeError);
+      }
+    }
+  });
+
+  it("F3: runner skips unsupported (runtime, codeMode=true) cells cleanly via driver.supportsCodeMode with zero launches and accurate budget", async () => {
+    const parsed = validatePairedEvalCase(baseRawCase({ runtimes: ["claude-code", "codex", "pi"], repetitions: 1, codeModes: [false, true] }));
+    expect(parsed.ok).toBe(true);
+    const evalCase = parsed.ok ? parsed.case : (() => { throw new Error("unreachable"); })();
+
+    const rigDriver = new RigPairedArmDriver({ fixtureReposRoot: PAIRED_FIXTURES_ROOT });
+    expect(rigDriver.supportsCodeMode("claude-code")).toBe(runtimeSupportsPairedCodeMode("claude-code"));
+    expect(rigDriver.supportsCodeMode("codex")).toBe(runtimeSupportsPairedCodeMode("codex"));
+    expect(rigDriver.supportsCodeMode("pi")).toBe(runtimeSupportsPairedCodeMode("pi"));
+
+    // Simulate a driver where only claude-code supports codeMode=true (exact release-7 state).
+    const win: TaskTokenWindow = { startIso: "2026-12-15T00:00:00.000Z", endIso: "2026-12-15T00:01:00.000Z" };
+    const baseFixtures: Record<string, FakePairedArmFixture> = {};
+    for (const rt of ["claude-code", "codex", "pi"] as const) {
+      baseFixtures[fakePairedArmKey("cm-axis-case", rt, "edg_off", undefined, false)] = {
+        sessionName: `s-${rt}-off`,
+        window: win,
+        wallClockMs: 1_000,
+        acceptance: { pass: true, exitCode: 0, summary: "ok" },
+      };
+      baseFixtures[fakePairedArmKey("cm-axis-case", rt, "edg_on", undefined, false)] = {
+        sessionName: `s-${rt}-on`,
+        window: win,
+        wallClockMs: 800,
+        acceptance: { pass: true, exitCode: 0, summary: "ok" },
+      };
+    }
+    baseFixtures[fakePairedArmKey("cm-axis-case", "claude-code", "edg_off", undefined, true)] = {
+      sessionName: "s-claude-cm-off",
+      window: win,
+      wallClockMs: 700,
+      acceptance: { pass: true, exitCode: 0, summary: "ok" },
+    };
+    baseFixtures[fakePairedArmKey("cm-axis-case", "claude-code", "edg_on", undefined, true)] = {
+      sessionName: "s-claude-cm-on",
+      window: win,
+      wallClockMs: 500,
+      acceptance: { pass: true, exitCode: 0, summary: "ok" },
+    };
+
+    const inner = new FakePairedArmDriver(baseFixtures);
+    const gatedDriver = {
+      name: "gated-fake",
+      supportsCodeMode: (rt: "claude-code" | "codex" | "pi") => rt === "claude-code",
+      executeArm: (req: Parameters<FakePairedArmDriver["executeArm"]>[0]) => inner.executeArm(req),
+    };
+    const ledger: TaskTokenLedger = {
+      measure: (seat) =>
+        Promise.resolve(
+          makeMeasurement(
+            100,
+            50,
+            0,
+            0,
+            1,
+            seat.runtime === "claude-code" ? "m-claude" : seat.runtime === "codex" ? "m-codex" : "m-pi",
+          ),
+        ),
+    };
+
+    const report = await runPairedEvals({
+      cases: [evalCase],
+      driver: gatedDriver,
+      ledger,
+      pinnedModels: { "claude-code": "m-claude", codex: "m-codex", pi: "m-pi" },
+    });
+
+    // Zero launches for unsupported (codex, true) and (pi, true); 4 pairs total (2 claude + 1 codex + 1 pi).
+    expect(inner.executedOrder.some((e) => e.codeMode && e.runtime !== "claude-code")).toBe(false);
+    expect(report.pairs).toHaveLength(4);
+    expect(report.budgets.find((b) => b.runtime === "claude-code")?.plannedPairs).toBe(2);
+    expect(report.budgets.find((b) => b.runtime === "codex")?.plannedPairs).toBe(1);
+    expect(report.budgets.find((b) => b.runtime === "pi")?.plannedPairs).toBe(1);
+    expect(report.cells.find((c) => c.runtime === "codex" && c.codeMode)?.verdict).toBe("not_run");
+    expect(report.cells.find((c) => c.runtime === "pi" && c.codeMode)?.verdict).toBe("not_run");
+    expect(report.warnings).toContain("code_mode_unsupported_for_runtime:codex");
+    expect(report.warnings).toContain("code_mode_unsupported_for_runtime:pi");
   });
 
   it("CLI --code-mode parser accepts off|on|both and refuses invalid/empty/duplicate values with exit code 2", async () => {

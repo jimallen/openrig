@@ -1,6 +1,6 @@
 import { timeTextOf, type TimeText } from "../time-values.js";
 import type { SubstitutionCertificate } from "./edg-certificate.js";
-import type { EdgGraphSnapshot, EdgRecordResult } from "./edg-snapshot.js";
+import type { EdgGraphSnapshot, EdgRecordOptions, EdgRecordResult } from "./edg-snapshot.js";
 
 /** Durable EDG graph records and receipts. This port owns no storage technology. */
 export interface GraphScope { readonly kind: "in_seat" | "workflow" | "queue_continuation" }
@@ -36,7 +36,7 @@ export interface StoredEdgCertificate {
   exactArgsHash: string; receiptHash: string; bypassedBoundary: BypassedBoundary; selectorKind: SelectorKind; selectorTokens: SelectorTokens; createdAt: TimeText;
 }
 export interface EdgGraphStore {
-  recordSnapshot(snapshot: EdgGraphSnapshot): EdgRecordResult;
+  recordSnapshot(snapshot: EdgGraphSnapshot, opts?: EdgRecordOptions): EdgRecordResult;
   getExecution(executionId: string): StoredEdgExecution | null;
   getCertificate(certId: string): StoredEdgCertificate | null;
   insertGraph(graph: StoredEdgGraph): void;

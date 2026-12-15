@@ -1,19 +1,30 @@
 import { canonicalJson } from "./edg-hash.js";
 import type { EdgGraphStore, StoredEdgCertificate, StoredEdgExecution } from "./edg-graph-store.js";
-import type { EdgGraphSnapshot, EdgRecordResult } from "./edg-snapshot.js";
+import type { EdgGraphSnapshot, EdgRecordOptions, EdgRecordResult } from "./edg-snapshot.js";
 
 const equal = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
 const conflict = (reason: string): EdgRecordResult => ({ kind: "conflict", reason });
 
 /** Validate the entire snapshot before the first write. Caller supplies an atomic transaction. */
-export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapshot): EdgRecordResult {
+export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapshot, opts?: EdgRecordOptions): EdgRecordResult {
   const { graph, executions, certificates } = snapshot;
   const oldGraph = store.getGraph(graph.graphId);
-  if (oldGraph && (oldGraph.graphHash !== graph.graphHash || oldGraph.specJson !== graph.specJson || oldGraph.scope.kind !== graph.scope.kind
-    || oldGraph.rigId !== graph.rigId || oldGraph.ownerSession !== graph.ownerSession
-    || oldGraph.workflowInstanceId !== graph.workflowInstanceId || oldGraph.rootQitemId !== graph.rootQitemId
-    || (oldGraph.codeMode ?? null) !== (graph.codeMode ?? null)
-    || oldGraph.createdAt !== graph.createdAt)) return conflict("graph_identity");
+  let effectiveCodeMode: boolean | null = graph.codeMode ?? null;
+  if (opts?.codeModeExplicit === false) {
+    if (oldGraph) {
+      effectiveCodeMode = oldGraph.codeMode ?? null;
+    } else if (graph.ownerSession !== null && opts.resolveSessionCodeMode) {
+      effectiveCodeMode = opts.resolveSessionCodeMode(graph.ownerSession);
+    }
+  }
+  const effectiveGraph = effectiveCodeMode === (graph.codeMode ?? null)
+    ? graph
+    : { ...graph, codeMode: effectiveCodeMode };
+  if (oldGraph && (oldGraph.graphHash !== effectiveGraph.graphHash || oldGraph.specJson !== effectiveGraph.specJson || oldGraph.scope.kind !== effectiveGraph.scope.kind
+    || oldGraph.rigId !== effectiveGraph.rigId || oldGraph.ownerSession !== effectiveGraph.ownerSession
+    || oldGraph.workflowInstanceId !== effectiveGraph.workflowInstanceId || oldGraph.rootQitemId !== effectiveGraph.rootQitemId
+    || (oldGraph.codeMode ?? null) !== (effectiveGraph.codeMode ?? null)
+    || oldGraph.createdAt !== effectiveGraph.createdAt)) return conflict("graph_identity");
   const seenExecutions: Set<string> = new Set();
   const seenCertificates: Set<string> = new Set();
   const inserts: StoredEdgExecution[] = [];
@@ -64,7 +75,7 @@ export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapsho
     else changeStatus = true;
   }
   if (stale) return { kind: "stale" };
-  if (!oldGraph) store.insertGraph(graph);
+  if (!oldGraph) store.insertGraph(effectiveGraph);
   for (const execution of inserts) store.insertExecution(execution);
   for (const execution of updates) {
     if (!store.updateExecution(execution)) throw new Error("EDG execution changed during atomic snapshot");
