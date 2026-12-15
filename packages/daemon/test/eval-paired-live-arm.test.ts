@@ -296,6 +296,47 @@ function sampleEdgRunDocument(opts: {
 }
 
 describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2 scratch rig spec", () => {
+  it("waits for two fresh idle observations after a seat needs input", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "paired-needs-input-"));
+    try {
+      mkdirSync(path.join(root, "repo"));
+      const rigName = buildPairedScratchRigName("input-reset", "edg_off", 1);
+      const sessionName = canonicalPairedSeatSessionName(rigName);
+      const rigId = "01ARZ3NDEKTSV4RRFFQ69G5F99";
+      const states = ["running", "idle", "needs_input", "idle", "idle"];
+      let sent = false;
+      let turnPolls = 0;
+      const runner = createLiveIsolatedRigArmRunner({
+        startDaemon: (openrigHome) => Promise.resolve({
+          port: 42_100, baseUrl: "http://127.0.0.1:42100",
+          env: buildPrivateArmDaemonEnv(openrigHome, 42_100, { isolateUserHome: true }),
+          stop: () => Promise.resolve(),
+        }),
+        execRig: (args) => {
+          if (args[0] === "up") return Promise.resolve({ code: 0, stdout: JSON.stringify({ status: "completed", rigId }), stderr: "" });
+          if (args[0] === "whoami") return Promise.resolve({ code: 0, stdout: "{}", stderr: "" });
+          if (args[0] === "ps") {
+            const state = sent ? states[Math.min(turnPolls++, states.length - 1)] : "idle";
+            return Promise.resolve({ code: 0, stdout: JSON.stringify([{ rigName, canonicalSessionName: sessionName, agentActivity: { state } }]), stderr: "" });
+          }
+          if (args[0] === "send") sent = true;
+          return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+        },
+        sleep: () => Promise.resolve(), pollMs: 1, stableIdlePolls: 2, bootTimeoutMs: 2_000, turnTimeoutMs: 2_000,
+      });
+      const driver = new RigPairedArmDriver({ fixtureReposRoot: root, runIsolatedRigArm: runner });
+      const out = await driver.executeArm({
+        caseId: "input-reset", prompt: "work", fixtureRepo: "repo", runtime: "codex", pinnedModel: "test",
+        arm: { id: "edg_off", includeEdgSkill: false }, repetition: 1, orderIndex: 0,
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+      });
+      await out.dispose?.();
+      expect(out.error).toBeNull();
+      expect(turnPolls).toBe(5);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it("p94rw F1: refuses a conflicting fixture setting before starting a daemon", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "p94rw-fixture-"));
     try {
