@@ -289,7 +289,7 @@ function world(options: WorldOptions = {}) {
       if (lingering > 0) { lingering -= 1; return false; }
       return true;
     }),
-    holdPane: (_pane: string): Promise<TmuxResult> => Promise.resolve().then(() => {
+    holdPane: (): Promise<TmuxResult> => Promise.resolve().then(() => {
       calls.push("pane hold on");
       if (options.holdFails === "write") return { ok: false, code: "unknown", message: "injected write failure" };
       if (options.holdFails !== "readback") remainOnExit = "on";

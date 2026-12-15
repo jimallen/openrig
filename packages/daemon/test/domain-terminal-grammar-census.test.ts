@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 
 const DOMAIN = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src", "domain");
 
-type Hit = { file: string; line: number; form: string; text: string };
+interface Hit { file: string; line: number; form: string; text: string }
 
 function domainFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
