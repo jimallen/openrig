@@ -338,6 +338,7 @@ import { NodeWorkflowSpecProvenanceReader } from "./adapters/node-workflow-prove
 import { NodeGuardedExecutableResolver } from "./adapters/node-guarded-executable-resolver.js";
 import { SettingsGuardedExecPolicyReader } from "./adapters/settings-guarded-exec-policy-reader.js";
 import { NodeEdgProcessExecutor } from "./adapters/node-edg-process-executor.js";
+import { RigBodySeatGuard } from "./adapters/rig-body-seat-guard.js";
 import { NodeEdgSpillPaths, NodeEdgWorkingDirectory } from "./adapters/node-edg-working-directory.js";
 import { SqliteWorkflowRigDirectory } from "./adapters/sqlite-workflow-rig-directory.js";
 import { EdgWorkflowExecutor } from "./domain/workflow/ports.js";
@@ -2715,6 +2716,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       workingDirectoryFactory: (workspaceRoot) => new NodeEdgWorkingDirectory(workspaceRoot),
       processExecutor: new NodeEdgProcessExecutor({ envSource: () => process.env }),
       spillPaths: new NodeEdgSpillPaths(getOpenRigHome()),
+      // workspaces-q0ygw.7: guarded_exec steps also pass the seat's rig-body guard (fails closed when it cannot load).
+      seatGuard: new RigBodySeatGuard(),
       completeStep: async (completion) => {
         await wiredWorkflowRuntime.completeGuardedExecStep(completion);
       },

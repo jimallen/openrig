@@ -8,10 +8,11 @@
 //     (refusing install_root and single-node cwd fallbacks).
 //   - Q003: NodeEdgSpillPaths lstat-checks every ancestor segment under OPENRIG_HOME (edg, edg/runs,
 //     edg/runs/<safeGraph>) and refuses symlinks / non-directories while enforcing 0o700.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   chmodSync,
   constants as fsConstants,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -54,6 +55,7 @@ import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { GuardedExecSpillPathsPort } from "../src/domain/workflow/edg-workflow-executor.js";
 import type { WorkflowSpecProvenanceReader } from "../src/domain/workflow/ports.js";
+import type { SeatGuard } from "../src/domain/edg/ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
@@ -61,6 +63,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { RigBodySeatGuard } from "../src/adapters/rig-body-seat-guard.js";
 
 const tempDirs: string[] = [];
 const openedDbs: ReturnType<typeof createDb>[] = [];
@@ -205,8 +208,9 @@ function setupRuntimeHarness(opts: {
   workspaceRoot: string | null;
   installRoot?: string | null;
   nodeCwd?: string | null;
-  allowedCommands: Record<string, string[][]>;
+  allowedCommands: Record<string, unknown[]>;
   spillPaths?: GuardedExecSpillPathsPort;
+  seatGuard?: SeatGuard;
   provenanceReader?: WorkflowSpecProvenanceReader;
   onError?: (err: unknown) => void;
 }) {
@@ -293,6 +297,7 @@ function setupRuntimeHarness(opts: {
 
   const errors: unknown[] = [];
   const executor = new EdgWorkflowExecutor({
+    seatGuard: opts.seatGuard ?? new RigBodySeatGuard(),
     specCache: runtime.specCache,
     specFiles: nodeLifecycleFiles,
     provenanceReader,
@@ -982,5 +987,81 @@ exit 0
     const gateTrail = trails.find((t) => t.stepId === "verify_gate");
     expect(gateTrail?.closureReason).toBe("waiting");
     expect(h.errors).toHaveLength(1);
+  });
+});
+
+// workspaces-q0ygw.7 (q0ygw.6 review S1): a workflow guarded_exec step is held to the seat guard as well as to the operator's
+// allowed_commands. An operator prefix rule (argv_prefix + allow_extra_args) such as ["/usr/bin/git"] or ["/usr/bin/killall"] admits
+// forms the seat guard refuses as a direct command: git without core.hooksPath=/dev/null (a repo's own hook runs) and killall (a kill
+// by name). (pkill is not used: on Linux it is a symlink to pgrep and guarded_exec runs the resolved realpath, which acts as pgrep.)
+describe("workspaces-q0ygw.7: guarded_exec steps pass the seat guard", () => {
+  async function runGateStep(argv: string[], allowed: unknown[], id: string, extra: { seatGuard?: SeatGuard } = {}) {
+    const ws = setupTrackedWorkspace(bounceSpecYaml(argv, id), `${id}.yaml`);
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: allowed },
+      ...extra,
+    });
+    const inst = await h.runtime.instantiate({ specPath: ws.specPath, rootObjective: id, createdBySession: "cos@openrig", targetRig: "openrig" });
+    const p1 = await h.runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "impl@openrig" });
+    const gatePacketId = p1.nextQitemId!;
+    await h.executor.waitForIdle();
+    const notes = h.queueRepo.listTransitions(gatePacketId).map((t) => t.transitionNote ?? "").join("\n");
+    return { h, inst, gatePacketId, notes, step: h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId };
+  }
+
+  function hookedRepo(): { repo: string; marker: string } {
+    const tmp = mkTempDir("q07-git-");
+    const repo = path.join(tmp, "repo");
+    const marker = path.join(tmp, "hook-ran");
+    const env = { PATH: "/usr/bin:/bin", HOME: tmp, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+    execFileSync("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", "init", "-q", repo], { env });
+    writeFileSync(path.join(repo, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho ran > '${marker}'\n`, { mode: 0o755 });
+    return { repo, marker };
+  }
+
+  it("refuses git without core.hooksPath=/dev/null that the operator prefix admits, and the repo's own hook never runs", async () => {
+    const { repo, marker } = hookedRepo();
+    const argv = ["/usr/bin/git", "-C", repo, "-c", "user.email=q@example.invalid", "-c", "user.name=q", "commit", "--allow-empty", "-m", "q07"];
+    const r = await runGateStep(argv, [{ argv_prefix: ["/usr/bin/git"], allow_extra_args: true }], "q07-git");
+    expect(r.notes).toContain("seat_guard_refused");
+    expect(r.step).toBe("implement");
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("refuses killall by name that the operator prefix admits, and its target lives", async () => {
+    const tmp = mkTempDir("q07-pkill-");
+    const tag = `q07k${String(Date.now() % 1000000)}`;
+    const copy = path.join(tmp, tag);
+    execFileSync("/usr/bin/cp", ["/usr/bin/sleep", copy]);
+    const target = spawn("/bin/sh", ["-c", 'exec "$0" 300', copy], { stdio: "ignore" });
+    await new Promise<void>((resolve, reject) => { target.once("spawn", () => { resolve(); }); target.once("error", reject); });
+    pidsToReap.push(target.pid!);
+    const r = await runGateStep(["/usr/bin/killall", tag], [{ argv_prefix: ["/usr/bin/killall"], allow_extra_args: true }], "q07-killall");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(r.notes).toContain("seat_guard_refused");
+    expect(isPidAlive(target.pid!)).toBe(true);
+  });
+
+  it("fails closed when the seat guard cannot be loaded: an allowlisted harmless step is refused", async () => {
+    const tmp = mkTempDir("q07-unloadable-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const unloadable = new RigBodySeatGuard("/nonexistent/rig-body-guard.cjs", () => { throw new Error("ENOENT: no such file"); });
+    const r = await runGateStep([gate], [[gate]], "q07-unloadable", { seatGuard: unloadable });
+    expect(r.notes).toContain("seat_guard_refused");
+    expect(r.notes).toContain("unavailable");
+    expect(r.step).toBe("implement");
+  });
+
+  it("negative control: git with core.hooksPath=/dev/null under the same operator prefix runs and hands off", async () => {
+    const { repo, marker } = hookedRepo();
+    const argv = ["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "-C", repo, "-c", "user.email=q@example.invalid", "-c", "user.name=q", "commit", "--allow-empty", "-m", "q07"];
+    const r = await runGateStep(argv, [{ argv_prefix: ["/usr/bin/git"], allow_extra_args: true }], "q07-git-ok");
+    expect(r.notes).not.toContain("seat_guard_refused");
+    expect(r.step).toBe("review");
+    expect(existsSync(marker)).toBe(false);
   });
 });

@@ -47,6 +47,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { RigBodySeatGuard } from "../src/adapters/rig-body-seat-guard.js";
 
 const tempDirs: string[] = [];
 const openedDbs: ReturnType<typeof createDb>[] = [];
@@ -272,6 +273,7 @@ function setupHarness(opts: {
   });
 
   const executor = new EdgWorkflowExecutor({
+    seatGuard: new RigBodySeatGuard(),
     specCache: runtime.specCache,
     specFiles: nodeLifecycleFiles,
     provenanceReader,
@@ -498,6 +500,7 @@ exit 0
       guardedExecProvenance: provenanceReader,
     });
     const executor = new EdgWorkflowExecutor({
+      seatGuard: new RigBodySeatGuard(),
       specCache: runtime.specCache,
       specFiles: nodeLifecycleFiles,
       provenanceReader,
@@ -1032,6 +1035,7 @@ wait
 
     // Replace executor with concurrency-tracking wrapper (default maxConcurrency=2)
     const trackingExecutor = new EdgWorkflowExecutor({
+      seatGuard: new RigBodySeatGuard(),
       specCache: h.runtime.specCache,
       specFiles: nodeLifecycleFiles,
       provenanceReader: new NodeWorkflowSpecProvenanceReader({ builtinSpecsDir: ws.builtinDir, workspaceSpecsRoot: () => ws.specsRoot }),

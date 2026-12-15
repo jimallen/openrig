@@ -83,6 +83,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { validateScenario } from "./helpers/scenario-schema.js";
 import { defaultHostDaemon, runScenarioFile } from "./helpers/scenario-pipeline.js";
+import { RigBodySeatGuard } from "../src/adapters/rig-body-seat-guard.js";
 
 const tempDirs: string[] = [];
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -296,6 +297,7 @@ function bootDaemonStack(opts: {
   });
 
   const executor = new EdgWorkflowExecutor({
+    seatGuard: new RigBodySeatGuard(),
     specCache: runtime.specCache,
     specFiles: nodeLifecycleFiles,
     provenanceReader,

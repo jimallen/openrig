@@ -26,6 +26,7 @@ import {
   type StepExecutor,
   type StepOutcome,
   type StepReceipt,
+  type SeatGuard,
   type StoredEdgExecution,
   type WorkingDirectory,
 } from "../edg/ports.js";
@@ -87,6 +88,8 @@ export interface EdgWorkflowExecutorOpts {
   readonly workingDirectoryFactory: GuardedExecWorkingDirectoryFactory;
   readonly processExecutor: GuardedExecProcessExecutor;
   readonly spillPaths: GuardedExecSpillPathsPort;
+  /** The seat guard (workspaces-q0ygw.7): a step's resolved argv must also pass it, not only the operator's allowed_commands. */
+  readonly seatGuard: SeatGuard;
   readonly completeStep: (completion: GuardedExecStepCompletion) => Promise<void>;
   readonly now?: () => Instant;
   readonly onError?: (err: unknown, req: GuardedExecDispatchRequest) => void;
@@ -599,6 +602,14 @@ export class EdgWorkflowExecutor {
         const code = !verdict.allowed ? verdict.code : "unresolved_executable";
         const reason = !verdict.allowed ? verdict.reason : !resolvedExe.ok ? resolvedExe.reason : "unresolved executable";
         return { kind: "deny", code, reason };
+      }
+
+      // 4b. workspaces-q0ygw.7: the seat guard, on the argv that will actually run (the resolved realpath, then the authored args).
+      // The operator allowlist can admit a prefix (argv_prefix + allow_extra_args) whose extra args form a command the seat guard
+      // refuses as a direct command; both must allow the step. The adapter refuses when its guard cannot be loaded.
+      const guardVerdict = this.opts.seatGuard.verdictOn([resolvedExe.resolvedPath, ...ge.argv.slice(1)]);
+      if (guardVerdict.kind === "refused") {
+        return { kind: "deny", code: "seat_guard_refused", reason: guardVerdict.reason };
       }
 
       // 5. Confine working directory to the rig's registered workspace root via osRealPath adapter.
