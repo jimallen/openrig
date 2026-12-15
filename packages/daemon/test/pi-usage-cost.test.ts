@@ -430,6 +430,25 @@ describe("POST /api/activity/pi-usage", () => {
     expect((await app().post({ sessionName: SESSION })).status).toBe(400);
     expect(await (await app().post({ ...body, facts: [...body.facts, { entryId: "x" }] })).json()).toMatchObject({ stored: 7, rejected: 1 });
   });
+
+  it("stores facts with free-text or impossible-date entryTimestamp verbatim (workspaces-39r49 L144)", async () => {
+    const a = app();
+    const baseFact = body.facts[0]!;
+    const weirdFacts = [
+      { ...baseFact, entryId: "u-garbage", entryTimestamp: "garbage" },
+      { ...baseFact, entryId: "u-impossible", entryTimestamp: "9999-99-99T99:99:99Z" },
+    ];
+    const res = await a.post({ ...body, facts: weirdFacts });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, stored: 2, duplicates: 0, rejected: 0 });
+    const rows = a.d
+      .prepare("SELECT entry_id, entry_timestamp FROM pi_usage_entries ORDER BY entry_id")
+      .all() as { entry_id: string; entry_timestamp: string }[];
+    expect(rows).toEqual([
+      { entry_id: "u-garbage", entry_timestamp: "garbage" },
+      { entry_id: "u-impossible", entry_timestamp: "9999-99-99T99:99:99Z" },
+    ]);
+  });
 });
 
 describe("runner → authenticated route → SQLite → cost view", () => {
