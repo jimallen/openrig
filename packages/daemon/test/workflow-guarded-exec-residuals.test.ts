@@ -776,3 +776,211 @@ echo "trigger-stdout-write"
     expect(isPidAlive(childPid)).toBe(false);
   });
 });
+
+describe("EDG mutation-gap pins (workspaces-q0ygw.10)", () => {
+  it("q0ygw.3.2 M3: workflowRuntime.instantiate passes specRow.parsedContent into provenanceReader.inspect for guarded_exec specs", async () => {
+    const tmp = mkTempDir("q10-m3-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const yamlText = bounceSpecYaml([gate], "q0ygw10-m3");
+    const ws = setupTrackedWorkspace(yamlText, "q10-m3.yaml");
+
+    const realProv = new NodeWorkflowSpecProvenanceReader({
+      builtinSpecsDir: ws.builtinDir,
+      workspaceSpecsRoot: () => ws.specsRoot,
+    });
+    const inspectedRaws: (string | Uint8Array | undefined)[] = [];
+    const spyingProv: WorkflowSpecProvenanceReader = {
+      inspect: (specPath, raw) => {
+        inspectedRaws.push(raw);
+        return realProv.inspect(specPath, raw);
+      },
+    };
+
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+      provenanceReader: spyingProv,
+    });
+
+    await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "q0ygw.10 M3 instantiate parsedContent pin",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+
+    expect(inspectedRaws).toHaveLength(1);
+    expect(inspectedRaws[0]).toBe(yamlText);
+  });
+
+  it("q0ygw.3.2 M8: WorkflowSpecCache.readThrough cache-hit keeps parsedContent for guarded_exec validation", () => {
+    const tmp = mkTempDir("q10-m8-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const yamlText = bounceSpecYaml([gate], "q0ygw10-m8");
+    const ws = setupTrackedWorkspace(yamlText, "q10-m8.yaml");
+
+    const realProv = new NodeWorkflowSpecProvenanceReader({
+      builtinSpecsDir: ws.builtinDir,
+      workspaceSpecsRoot: () => ws.specsRoot,
+    });
+    const inspectedRaws: (string | Uint8Array | undefined)[] = [];
+    const spyingProv: WorkflowSpecProvenanceReader = {
+      inspect: (specPath, raw) => {
+        inspectedRaws.push(raw);
+        return realProv.inspect(specPath, raw);
+      },
+    };
+
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+      provenanceReader: spyingProv,
+    });
+
+    // 1st readThrough populates workflow_specs (cache miss).
+    const first = h.runtime.specCache.readThrough(ws.specPath);
+    expect(first.parsedContent).toBe(yamlText);
+
+    // 2nd readThrough hits the existing unchanged row (cache hit) and MUST keep parsedContent.
+    const cached = h.runtime.specCache.readThrough(ws.specPath);
+    expect(cached.parsedContent).toBe(yamlText);
+
+    // End-to-end validate on the warm cache also hands the exact parsed bytes to provenanceReader.inspect.
+    const validation = h.runtime.validate(ws.specPath);
+    expect(validation.ok).toBe(true);
+    expect(inspectedRaws).toEqual([yamlText]);
+  });
+
+  it("q0ygw.3.7 M4: timeout firing inside the post-exit grace window does not turn a normal exit into timed_out", async () => {
+    const tmp = mkTempDir("q10-m4-");
+    const pidFile = path.join(tmp, "grandchild.pid");
+    const script = writeExecutableScript(
+      path.join(tmp, "exit-before-timeout-inside-grace"),
+      `#!/bin/sh
+(
+  trap '' TERM
+  /bin/sleep 0.8
+) &
+echo $! > "${pidFile}"
+echo "exited-cleanly-before-timeout"
+exit 0
+`,
+    );
+
+    const wd = new NodeEdgWorkingDirectory(tmp).confine(undefined);
+    expect(wd.ok).toBe(true);
+    if (!wd.ok) return;
+
+    const spill = new NodeEdgSpillPaths(path.join(tmp, "home")).prepare("g-q10-m4", "verify");
+    // Timeline: parent exits (~30 ms) < timeoutMs (500 ms) < grandchild closes stdio (~800 ms) < killGraceMs (1500 ms).
+    // If exit fails to clear timeoutTimer AND timeout ignores exitOutcome, timeoutTimer fires at 500 ms
+    // inside the post-exit grace window and flips timedOut=true, causing close at 800 ms to resolve timed_out.
+    const exec = new NodeEdgProcessExecutor({ envSource: () => ({}), killGraceMs: 1_500 });
+
+    const obs = await exec.execute(
+      { argv: [script], cwd: wd.cwd, env: { kind: "allowlist", names: [] }, timeoutMs: 500, tailBytes: 4096 },
+      spill,
+    );
+
+    const grandchildPid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(Number.isInteger(grandchildPid) && grandchildPid > 1).toBe(true);
+    pidsToReap.push(grandchildPid);
+
+    expect(obs.outcome).toEqual({ kind: "exited", code: 0 });
+    expect(obs.stdoutTail).toContain("exited-cleanly-before-timeout");
+    await waitForPidDead(grandchildPid);
+    expect(isPidAlive(grandchildPid)).toBe(false);
+  });
+
+  it("q0ygw.3.7 M9: early throw in rigDirectory.boundRigId exits via ge.default_exit (distinct from failed)", async () => {
+    const tmp = mkTempDir("q10-m9-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const customDefaultSpec = `workflow:
+  id: q0ygw10-m9-custom-exit
+  version: "1.0"
+  target:
+    rig: openrig
+  entry:
+    role: implementer
+  roles:
+    implementer:
+      preferred_targets: ["impl@openrig"]
+    reviewer:
+      preferred_targets: ["qa@openrig"]
+  loop_guards:
+    max_hops: 6
+  steps:
+    - id: implement
+      actor_role: implementer
+      allowed_exits: [handoff, done]
+      next_hop:
+        on:
+          handoff: verify_gate
+    - id: verify_gate
+      executor: guarded_exec
+      guarded_exec:
+        argv: ${JSON.stringify([gate])}
+        outcomes:
+          - guard: { op: exit_code, node: self, eq: 0 }
+            exit: handoff
+            summary: "gate passed"
+        default_exit: waiting
+      allowed_exits: [handoff, waiting, failed]
+      next_hop:
+        on:
+          handoff: review
+          waiting: review
+          failed: implement
+    - id: review
+      actor_role: reviewer
+      allowed_exits: [done]
+`;
+    const ws = setupTrackedWorkspace(customDefaultSpec, "q10-m9.yaml");
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+    });
+
+    const inst = await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "q0ygw.10 M9 custom default_exit pin",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+
+    const origBound = h.rigDirectory.boundRigId.bind(h.rigDirectory);
+    let throwOnce = true;
+    h.rigDirectory.boundRigId = (name: string) => {
+      if (throwOnce) {
+        throwOnce = false;
+        throw new Error("simulated early boundRigId failure");
+      }
+      return origBound(name);
+    };
+
+    const p1 = await h.runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    const gatePacketId = p1.nextQitemId!;
+    await h.executor.waitForIdle();
+
+    const gatePacket = h.queueRepo.getById(gatePacketId);
+    expect(gatePacket?.state).toBe("blocked");
+    const trails = h.runtime.trailLog.listForInstance(inst.instance.instanceId);
+    const gateTrail = trails.find((t) => t.stepId === "verify_gate");
+    expect(gateTrail?.closureReason).toBe("waiting");
+    expect(h.errors).toHaveLength(1);
+  });
+});
