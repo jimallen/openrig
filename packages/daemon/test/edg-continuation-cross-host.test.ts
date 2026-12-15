@@ -800,4 +800,186 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     expect(publishedHandoffs).toEqual([]);
     expect(hAtom.edgGraphStore.getGraph(localCont.graphId)?.status).toEqual({ kind: "aborted_fallback" });
   });
+
+  it("N1 (create-far-queue-item only): pre-response network error is classified delivery-indeterminate with durable author wake and safe re-drive", async () => {
+    let attempt = 0;
+    let storedOnFar: string | null = null;
+    const farStore: Map<string, Record<string, unknown>> = new Map();
+
+    const dropFirstThenOkFetch: typeof fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/api/queue/create")) {
+        attempt += 1;
+        const parsed = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        const qid = typeof parsed["qitemId"] === "string" ? parsed["qitemId"] : "";
+        // Simulate far daemon storing the successor before the socket drops prior to response headers!
+        if (!farStore.has(qid)) {
+          farStore.set(qid, {
+            qitemId: qid,
+            state: "pending",
+            body: typeof parsed["body"] === "string" ? parsed["body"] : "run on far host",
+            priority: "routine",
+            tier: null,
+            tags: [],
+            chainOfRecord: Array.isArray(parsed["chainOfRecord"]) ? parsed["chainOfRecord"] : [],
+            targetRepo: null,
+          });
+        }
+        storedOnFar = qid;
+        if (attempt === 1) {
+          return Promise.reject(new Error("socket hang up"));
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ qitemId: qid, state: "pending" }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      if (url.includes("/api/queue/")) {
+        const qid = decodeURIComponent(url.slice(url.lastIndexOf("/") + 1));
+        const row = farStore.get(qid);
+        return Promise.resolve(
+          new Response(JSON.stringify(row ?? { error: "not found" }), {
+            status: row ? 200 : 404,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    };
+
+    const realClient = nodeRemoteDaemonClient(dropFirstThenOkFetch);
+    const h = makeHarness({ remoteClient: realClient, remoteFetchImpl: dropFirstThenOkFetch });
+
+    // Confirm scoping: read-far-queue-item pre-response network error is NOT delivery-indeterminate.
+    const dropReadClient = nodeRemoteDaemonClient(() => Promise.reject(new Error("socket hang up")));
+    const readAns = await dropReadClient.exchange(FAR_HOST_A, {
+      kind: "read-far-queue-item",
+      qitemId: "qitem-any",
+      deadlineMs: 2_000,
+    });
+    expect(readAns).toMatchObject({ ok: false, kind: "unreachable" });
+    expect("reason" in readAns ? readAns.reason : undefined).toBeUndefined();
+
+    // Create source item and issue cross-host --on-receipt handoff whose first create drops before headers
+    const src = await h.queueRepo.create({
+      sourceSession: "cos@openrig",
+      destinationSession: "cos@openrig",
+      body: "N1 source work",
+      nudge: false,
+    });
+    const contGraph = {
+      version: 1,
+      label: "n1-indeterminate",
+      nodes: [
+        {
+          id: "to_qa",
+          kind: "rig_action",
+          guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+          action: { verb: "queue.handoff", qitem_id: "$root", to: "qa@openrig", note: "follow-on" },
+        },
+      ],
+    };
+
+    const res1 = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
+      toSession: "impl@openrig",
+      hostId: FAR_HOST_A.id,
+      body: "run on far host",
+      onReceipt: contGraph,
+    });
+    expect(res1.status).toBe(502);
+    const errBody = (await res1.json()) as { outcome?: string; failureClass?: string };
+    expect(errBody.outcome).toBe("indeterminate");
+    expect(errBody.failureClass).toBe("unreachable");
+    // Source remains open, 0 graphs attached, AND 1 durable author wake recorded prompting safe re-drive!
+    expect(h.queueRepo.getById(src.qitemId)?.state).toBe("pending");
+    expect(h.edgGraphStore.listGraphs()).toHaveLength(0);
+    const wakes = h.queueRepo.list({}).filter((q) => q.destinationSession === "cos@openrig" && q.qitemId !== src.qitemId);
+    expect(wakes).toHaveLength(1);
+    expect(storedOnFar).toBeTruthy();
+
+    // Safe re-drive with same deterministic successorId succeeds 201, attaches 1 graph, fires follow-on once!
+    const res2 = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
+      toSession: "impl@openrig",
+      hostId: FAR_HOST_A.id,
+      body: "run on far host",
+      onReceipt: contGraph,
+    });
+    expect(res2.status).toBe(201);
+    expect(farStore.size).toBe(1);
+    expect(h.edgGraphStore.listGraphs()).toHaveLength(1);
+
+    // Far completes -> observer fires follow-on once
+    farStore.set(storedOnFar!, { ...farStore.get(storedOnFar!)!, state: "done", closureReason: "no-follow-on" });
+    await h.observer.pollOnce();
+    const qaItems = h.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig");
+    expect(qaItems).toHaveLength(1);
+    expect(h.edgGraphStore.listGraphs()[0]!.status).toEqual({ kind: "completed" });
+  });
+
+  it("B4: observer enforces maxGraphsPerTick per poll pass and advances cursor across remaining active watches", async () => {
+    let nowMs = Date.parse("2026-12-15T08:00:00.000Z");
+    const polledIds: string[] = [];
+    const countingClient: RemoteDaemonClient = {
+      exchange: (_host, op) => {
+        if (op.kind === "create-far-queue-item") {
+          return Promise.resolve({ ok: true, payload: { qitemId: op.item.qitemId, state: "pending" } });
+        }
+        if (op.kind === "read-far-queue-item") {
+          polledIds.push(op.qitemId);
+          return Promise.resolve({ ok: true, payload: { qitemId: op.qitemId, state: "in-progress" } });
+        }
+        return Promise.resolve({ ok: false, kind: "unreachable", diagnostic: "unexpected op" });
+      },
+    };
+
+    const h = makeHarness({
+      remoteClient: countingClient,
+      remoteFetchImpl: fakeCreateFetch(),
+      now: () => instantOf(new Date(nowMs)),
+      observerConfig: { maxGraphsPerTick: 50, maxConcurrency: 4, minPollSpacingMs: 1_000 },
+    });
+
+    const contGraph = {
+      version: 1,
+      label: "b4-cap",
+      nodes: [
+        {
+          id: "to_qa",
+          kind: "rig_action",
+          guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+          action: { verb: "queue.handoff", qitem_id: "$root", to: "qa@openrig", note: "done" },
+        },
+      ],
+    };
+
+    // Attach 65 active cross-host continuations (exceeds maxGraphsPerTick=50)
+    for (let i = 0; i < 65; i += 1) {
+      const src = await h.queueRepo.create({
+        sourceSession: "cos@openrig",
+        destinationSession: "cos@openrig",
+        body: `b4-src-${String(i)}`,
+        nudge: false,
+      });
+      const res = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
+        toSession: "impl@openrig",
+        hostId: FAR_HOST_A.id,
+        body: `b4-far-${String(i)}`,
+        onReceipt: contGraph,
+      });
+      expect(res.status).toBe(201);
+    }
+    expect(h.service.listActiveRemoteWatches()).toHaveLength(65);
+
+    // Tick 1: strictly capped at 50 polls (kills B4 mutant where maxGraphsPerTick is ignored!)
+    await h.observer.pollOnce();
+    expect(polledIds).toHaveLength(50);
+
+    // Tick 2 (100ms later, within minPollSpacingMs of first 50): polls the remaining 15 watches cleanly!
+    nowMs += 100;
+    await h.observer.pollOnce();
+    expect(polledIds).toHaveLength(65);
+    expect(new Set(polledIds).size).toBe(65);
+  });
 });

@@ -219,9 +219,13 @@ function remoteHostAnswer(result: RemoteJsonResult, host: HttpHostEntry, operati
       : operation.kind === "accept-far-message"
         ? `network${result.status === undefined ? "" : ` ${String(result.status)}`}: ${result.detail}`
         : result.detail;
+    // workspaces-q0ygw.3.4 (N1): for create-far-queue-item only, a pre-response network error is
+    // indeterminate because the far daemon may have already persisted the successor before the
+    // connection dropped; marking delivery-indeterminate triggers the durable author wake and safe
+    // idempotent re-drive via the deterministic successor id.
     const reason = result.tooLarge
       ? ("answer-too-large" as const)
-      : result.outcome === "indeterminate"
+      : result.outcome === "indeterminate" || operation.kind === "create-far-queue-item"
         ? ("delivery-indeterminate" as const)
         : undefined;
     return { ok: false, kind: "unreachable", diagnostic, ...(reason ? { reason } : {}) };
