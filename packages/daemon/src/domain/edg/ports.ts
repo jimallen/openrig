@@ -4,6 +4,7 @@
 import type { Instant } from "../time-values.js";
 import type { SelectorContext } from "./edg-receipt-cap.js";
 import type { GraphId, ResolvedRigAction, StepId, StepOutcome } from "./edg-types.js";
+import type { GraphRun } from "./edg-run.js";
 
 /** A working directory the WorkingDirectory port has confined (realpath inside the invocation directory). Minted only by the port. */
 export type ConfinedCwd = string & { readonly __edgConfinedCwd: unique symbol };
@@ -89,6 +90,11 @@ export interface StepSelector {
 export interface Clock { now(): Instant }
 
 export interface RunIdSource { mint(): GraphId }
+
+/** Publishes a locally saved attempt without owning or modifying the authoritative local run. */
+export interface EdgReporter {
+  report(input: { readonly specJson: string; readonly run: GraphRun; readonly reportedAt: Instant }): Promise<void>;
+}
 
 export type {
   BypassedBoundary, ConflictPolicy, ContinuationGraphSpec, EdgGuard, EdgQueueCloseState, EdgQueueState, EdgSeatSendUrgency,

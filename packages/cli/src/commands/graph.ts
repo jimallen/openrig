@@ -12,6 +12,7 @@ import {
   STEP_ID_PATTERN,
   validateGraph,
   type EdgRefusal,
+  type EdgReporter,
   type GraphId,
   type RunnerResult,
   type StepId,
@@ -20,11 +21,13 @@ import {
 } from "@openrig/daemon/edg";
 import { instantOf } from "@openrig/daemon/stored-time";
 import { EdgFileStore } from "../adapters/edg-file-store.js";
+import { EdgHttpReporter } from "../adapters/edg-http-reporter.js";
 import { EdgJevSelector } from "../adapters/edg-jev-selector.js";
 import { EdgProcessExecutor } from "../adapters/edg-process-executor.js";
 import { EdgWorkingDirectory } from "../adapters/edg-working-directory.js";
 import { GRAPH_INPUT_MAX_BYTES, readBoundedFile, readBoundedStdin } from "../edg-input.js";
 import { getOpenRigHome } from "../openrig-compat.js";
+import { resolveSenderSession } from "../sender-identity.js";
 import type { readBounded } from "./project-jev.js";
 
 export { GRAPH_INPUT_MAX_BYTES, readBoundedFile };
@@ -42,6 +45,8 @@ export interface GraphDeps {
   stderr?: (text: string) => void;
   setExitCode?: (code: number) => void;
   createRunner?: (openRigHome: string, cwd: string, selector?: StepSelector) => EdgRunner;
+  /** Override reporting for an isolated caller; null disables it. */
+  reporter?: EdgReporter | null;
   jevEnv?: NodeJS.ProcessEnv;
   jevFetch?: typeof fetch;
   jevReadFile?: typeof readBounded;
@@ -85,27 +90,31 @@ type ReadWireResult =
   | { readonly ok: true; readonly wire: unknown }
   | { readonly ok: false; readonly code: "invalid_input" | "parse_error"; readonly message: string };
 
-function defaultCreateRunner(openRigHome: string, cwd: string, selector?: StepSelector): EdgRunner {
+function defaultCreateRunner(openRigHome: string, cwd: string, selector: StepSelector | undefined, reporter: EdgReporter | null, stderr: (text: string) => void): EdgRunner {
   return new EdgRunner({
     executor: new EdgProcessExecutor(),
     store: new EdgFileStore(openRigHome),
     workingDirectory: new EdgWorkingDirectory(cwd),
     clock: { now: () => instantOf(new Date()) },
     ids: { mint: () => ulid() as GraphId },
+    ...(reporter ? { reporter, reportOwner: resolveSenderSession()?.trim() || null,
+      reportFailure: () => { stderr("graph: daemon report unavailable; local run was saved\n"); } } : {}),
     ...(selector ? { selector } : {}),
   });
 }
 
 function resolveDeps(override?: GraphDeps): ResolvedGraphDeps {
+  const stderr = override?.stderr ?? ((text: string) => { process.stderr.write(text); });
+  const reporter = override?.reporter === undefined ? new EdgHttpReporter() : override.reporter;
   return {
     openRigHome: override?.openRigHome ?? getOpenRigHome,
     cwd: override?.cwd ?? (() => process.cwd()),
     readFile: override?.readFile ?? readBoundedFile,
     readStdin: override?.readStdin ?? readBoundedStdin,
     stdout: override?.stdout ?? ((text: string) => { process.stdout.write(text); }),
-    stderr: override?.stderr ?? ((text: string) => { process.stderr.write(text); }),
+    stderr,
     setExitCode: override?.setExitCode ?? ((code: number) => { process.exitCode = code; }),
-    createRunner: override?.createRunner ?? defaultCreateRunner,
+    createRunner: override?.createRunner ?? ((home, cwd, selector) => defaultCreateRunner(home, cwd, selector, reporter, stderr)),
     ...(override?.jevEnv !== undefined ? { jevEnv: override.jevEnv } : {}),
     ...(override?.jevFetch !== undefined ? { jevFetch: override.jevFetch } : {}),
     ...(override?.jevReadFile !== undefined ? { jevReadFile: override.jevReadFile } : {}),

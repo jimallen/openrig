@@ -33,6 +33,40 @@ const id = (text: string): StepId => text as StepId;
 const failingTest: Record<string, Scripted> = { "npx vitest run x.test.ts": { outcome: { kind: "exited", code: 1 }, stderr: "AssertionError: expected 2 to be 3", stdout: "1 failed" } };
 
 describe("EdgRunner on fakes", () => {
+  it.each([{}, failingTest])("reports only after saving, and a reporter failure cannot change the run or its documents", async (script) => {
+    const make = (fail: boolean) => {
+      const clock = new SteppingClock(); const store = new MemoryStore(); const failures: unknown[] = [];
+      const reports: string[] = [];
+      const runner = new EdgRunner({ executor: new FakeExecutor(script, clock), store, workingDirectory: new FakeWorkingDirectory(), clock,
+        ids: new SequenceIds(), reportOwner: "dev-impl@rig", reporter: { report: ({ run }) => {
+          expect(store.read(run.graphId, "run")).toContain(`"status": "${run.status}"`);
+          reports.push(run.graphId);
+          return fail ? Promise.reject(new Error("offline")) : Promise.resolve();
+        } }, reportFailure: error => { failures.push(error); } });
+      return { store, reports, failures, runner };
+    };
+    const ok = make(false); const down = make(true);
+    const result = await ok.runner.run(example()); const failedReport = await down.runner.run(example());
+    expect(failedReport).toEqual(result);
+    expect([...down.store.docs]).toEqual([...ok.store.docs]);
+    expect(ok.reports).toEqual(["g1"]); expect(down.reports).toEqual(["g1"]);
+    expect(down.failures).toHaveLength(1);
+  });
+
+  it("retains the first reporting owner across resume with a different caller", async () => {
+    const h = harness(); const owners: (string | null | undefined)[] = []; const creationTimes: (string | undefined)[] = [];
+    const first = new EdgRunner({ executor: h.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(),
+      clock: h.clock, ids: new SequenceIds(), reportOwner: "first@rig", reporter: { report: ({ run }) => { owners.push(run.reportOwner); creationTimes.push(run.reportCreatedAt); return Promise.resolve(); } } });
+    expect((await first.run({})).kind).toBe("refused"); expect(owners).toEqual([]);
+    finished(await first.run(example()));
+    first.inspect("g1" as GraphId);
+    const later = new EdgRunner({ executor: h.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), clock: h.clock,
+      ids: new SequenceIds(), reportOwner: "later@rig", reporter: { report: ({ run }) => { owners.push(run.reportOwner); creationTimes.push(run.reportCreatedAt); return Promise.resolve(); } } });
+    const result = finished(await later.resume("g1" as GraphId, id("build")));
+    finished(await later.resume("g1" as GraphId, id("build")));
+    expect(result.run.reportOwner).toBe("first@rig"); expect(owners).toEqual(["first@rig", "first@rig", "first@rig"]);
+    expect(creationTimes).toHaveLength(3); expect(creationTimes.every(value => value === creationTimes[0])).toBe(true);
+  });
   it("happy path: every step runs once, in dependency order, lint and test as one batch; 3 certificates (every step after the first receipt)", async () => {
     const h = harness();
     const r = finished(await h.runner.run(example()));

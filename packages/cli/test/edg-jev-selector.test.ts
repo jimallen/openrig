@@ -33,6 +33,7 @@ async function runGraphCli(
   let stderr = "";
   let exitCode: number | undefined;
   const graphDeps: GraphDeps = {
+    reporter: null,
     openRigHome: () => opts.openRigHome,
     cwd: () => opts.cwd,
     stdout: (text) => { stdout += text; },

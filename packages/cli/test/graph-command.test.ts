@@ -5,9 +5,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { describe, expect, it } from "vitest";
 import type { GraphId } from "@openrig/daemon/edg";
 import { EdgFileStore } from "../src/adapters/edg-file-store.js";
+import { EdgHttpReporter, edgDaemonClient } from "../src/adapters/edg-http-reporter.js";
+import { graphSnapshotOf } from "../../daemon/src/routes/graph-snapshot-input.js";
+import { graphRoutes } from "../../daemon/src/routes/graphs.js";
+import { InMemoryEdgGraphStore } from "../../daemon/src/domain/edg/in-memory-edg-graph-store.js";
 import { runProgram } from "../src/cli-error.js";
 import {
   GRAPH_INPUT_MAX_BYTES,
@@ -36,6 +42,7 @@ async function runGraphCli(
   let stderr = "";
   let exitCode: number | undefined;
   const graphDeps: GraphDeps = {
+    reporter: null,
     openRigHome: () => opts.openRigHome,
     cwd: () => opts.cwd,
     stdout: (text) => { stdout += text; },
@@ -92,6 +99,102 @@ function rfc42GraphYaml(opts: {
 }
 
 describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes)", () => {
+  it.each([302, 409, 500, 0])("keeps a successful local run when a real daemon returns %s or stalls", async (status) => {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-edg-report-refusal-"));
+    const requests: string[] = [];
+    let savedAtReport = "";
+    let received: unknown;
+    const server = createServer((req, res) => {
+      requests.push(`${req.method ?? ""} ${req.url ?? ""}`); const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => { chunks.push(chunk); });
+      req.on("end", () => {
+        received = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+        savedAtReport = readFileSync(join(dir, "graphs", "report-refused", "run.json"), "utf8");
+        if (status !== 0) { res.writeHead(status, { "content-type": "application/json", ...(status === 302 ? { location: "/unexpected" } : {}) }); res.end('{"error":"refused"}'); }
+      });
+    });
+    try {
+      server.listen(0, "127.0.0.1"); await once(server, "listening");
+      const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
+      const url = `http://127.0.0.1:${String(address.port)}`;
+      const reporter = new EdgHttpReporter(() => edgDaemonClient(url));
+      const result = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir,
+        stdinText: `version: 1\ngraph_id: report-refused\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.exit(0)"]\n`, deps: { reporter } });
+      expect(result.exitCode).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, graphId: "report-refused", status: "complete" });
+      expect(result.stderr).toContain("daemon report unavailable");
+      expect(requests).toEqual(["POST /api/graphs/record"]);
+      expect(() => graphSnapshotOf(received)).not.toThrow();
+      expect(existsSync(join(dir, "graphs", "report-refused", "run.json"))).toBe(true);
+      expect(readFileSync(join(dir, "graphs", "report-refused", "run.json"), "utf8")).toBe(savedAtReport);
+    } finally { server.closeAllConnections(); server.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("keeps a successful local run when no daemon is listening", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-edg-report-down-"));
+    const server = createServer();
+    try {
+      server.listen(0, "127.0.0.1"); await once(server, "listening");
+      const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
+      const url = `http://127.0.0.1:${String(address.port)}`;
+      await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
+      const reporter = new EdgHttpReporter(() => edgDaemonClient(url));
+      const result = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir,
+        stdinText: `version: 1\ngraph_id: report-down\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.exit(0)"]\n`, deps: { reporter } });
+      expect(result.exitCode).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, status: "complete" });
+      expect(result.stderr).toContain("daemon report unavailable");
+      expect(existsSync(join(dir, "graphs", "report-down", "run.json"))).toBe(true);
+    } finally { server.closeAllConnections(); server.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("reuses the saved owner when a different seat resumes and the daemon accepts both reports", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-edg-report-owner-"));
+    const oldSession = process.env["OPENRIG_SESSION_NAME"];
+    const store = new InMemoryEdgGraphStore(); const app = graphRoutes(store); const statuses: number[] = []; const creationTimes: string[] = [];
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = []; req.on("data", (chunk: Buffer) => { chunks.push(chunk); });
+      req.on("end", () => { void (async () => {
+        const body = Buffer.concat(chunks).toString("utf8"); creationTimes.push(graphSnapshotOf(JSON.parse(body) as unknown).graph.createdAt);
+        const reply = await app.request("http://fixture/record", { method: "POST", headers: { "content-type": "application/json" }, body });
+        statuses.push(reply.status); res.writeHead(reply.status, { "content-type": "application/json" }); res.end(await reply.text());
+      })().catch(() => { res.writeHead(500); res.end(); }); });
+    });
+    try {
+      server.listen(0, "127.0.0.1"); await once(server, "listening");
+      const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
+      const reporter = new EdgHttpReporter(() => edgDaemonClient(`http://127.0.0.1:${String(address.port)}`));
+      process.env["OPENRIG_SESSION_NAME"] = "first@rig";
+      const run = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir,
+        stdinText: `version: 1\ngraph_id: report-owner\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.exit(0)"]\n  - id: two\n    kind: exec\n    depends_on: [one]\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.exit(0)"]\n`, deps: { reporter } });
+      process.env["OPENRIG_SESSION_NAME"] = "later@rig";
+      const resume = await runGraphCli(["resume", "report-owner", "--from", "one", "--json"], { openRigHome: dir, cwd: dir, deps: { reporter } });
+      process.env["OPENRIG_SESSION_NAME"] = "third@rig";
+      const again = await runGraphCli(["resume", "report-owner", "--from", "one", "--json"], { openRigHome: dir, cwd: dir, deps: { reporter } });
+      expect(run.exitCode).toBe(0); expect(resume.exitCode).toBe(0); expect(again.exitCode).toBe(0); expect(statuses).toEqual([200, 200, 200]);
+      expect(creationTimes).toHaveLength(3); expect(creationTimes.every(value => value === creationTimes[0])).toBe(true);
+      expect(store.getGraph("report-owner")?.ownerSession).toBe("first@rig");
+      expect(store.listExecutions("report-owner").map(e => e.attempt)).toEqual([1, 1, 2, 2, 3, 3]);
+      expect(store.listCertificates("report-owner")).toHaveLength(3);
+      expect(resume.stderr).toBe(""); expect(again.stderr).toBe("");
+    } finally {
+      if (oldSession === undefined) delete process.env["OPENRIG_SESSION_NAME"]; else process.env["OPENRIG_SESSION_NAME"] = oldSession;
+      server.closeAllConnections(); server.close(); rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("records no reporting owner outside a seat", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-edg-report-no-owner-"));
+    const oldSession = process.env["OPENRIG_SESSION_NAME"]; const oldLegacy = process.env["RIGGED_SESSION_NAME"];
+    const owners: (string | null | undefined)[] = [];
+    try {
+      delete process.env["OPENRIG_SESSION_NAME"]; delete process.env["RIGGED_SESSION_NAME"];
+      const result = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir,
+        stdinText: `version: 1\ngraph_id: report-no-owner\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.exit(0)"]\n`,
+        deps: { reporter: { report: ({ run }) => { owners.push(run.reportOwner); return Promise.resolve(); } } } });
+      expect(result.exitCode).toBe(0); expect(owners).toEqual([null]);
+    } finally {
+      if (oldSession === undefined) delete process.env["OPENRIG_SESSION_NAME"]; else process.env["OPENRIG_SESSION_NAME"] = oldSession;
+      if (oldLegacy === undefined) delete process.env["RIGGED_SESSION_NAME"]; else process.env["RIGGED_SESSION_NAME"] = oldLegacy;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("runs the RFC 4.2 4-step graph to completion (exit 0), shows 3 certificates and every argv in inspect, and never leaks env values", async () => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-u4-happy-"));
     const prevSecret = process.env["OPENRIG_EDG_TEST_CANARY"];

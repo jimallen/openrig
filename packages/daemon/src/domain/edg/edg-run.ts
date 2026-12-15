@@ -47,6 +47,10 @@ export interface StepRecord {
 export interface GraphRunBody {
   readonly graphId: GraphId;
   readonly graphHash: string;
+  /** The owner fixed when reporting is first enabled; null means there was no seat identity. */
+  readonly reportOwner?: string | null;
+  /** Creation time fixed with the reporting owner, preserved across attempts. */
+  readonly reportCreatedAt?: Instant;
   /** 1 for the first run; each resume adds one. */
   readonly attempt: number;
   readonly status: RunStatus;
@@ -69,6 +73,12 @@ function brandRun(body: GraphRunBody): GraphRun {
 export function newRun(spec: GraphSpec, graphId: GraphId, now: Instant): GraphRun {
   return brandRun({ graphId, graphHash: spec.graphHash, attempt: 1, status: "running", attemptStartedAt: now,
     steps: spec.steps.map((s) => ({ stepId: s.id, state: "pending" })), certificates: [] });
+}
+
+/** Bind reporting identity once; later attempts keep the original owner and creation time. */
+export function withReportIdentity(run: GraphRun, owner: string | null): GraphRun {
+  return brandRun({ ...run, reportOwner: run.reportOwner === undefined ? owner : run.reportOwner,
+    reportCreatedAt: run.reportCreatedAt ?? run.attemptStartedAt });
 }
 
 export function recordOf(run: GraphRun, step: StepId): StepRecord | undefined {
@@ -312,6 +322,8 @@ function parseRun(raw: unknown): GraphRun {
     if (halt.kind === "ambiguous" && (halt.eligible.length === 0 || halt.eligible.some((s) => !seenSteps.has(s)))) throw new Malformed();
   }
   return brandRun({ graphId: id, graphHash: hash, attempt, status,
+    ...(doc["reportOwner"] !== undefined ? { reportOwner: doc["reportOwner"] === null ? null : str(doc["reportOwner"]) } : {}),
+    ...(doc["reportCreatedAt"] !== undefined ? { reportCreatedAt: instant(doc["reportCreatedAt"]) } : {}),
     ...(halt !== undefined ? { halt } : {}),
     attemptStartedAt: instant(doc["attemptStartedAt"]), steps, certificates });
 }

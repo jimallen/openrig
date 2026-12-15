@@ -7,12 +7,12 @@ import type { Instant } from "../time-values.js";
 import { certificateFor } from "./edg-certificate.js";
 import { resolveRigAction } from "./edg-guards.js";
 import { canonicalJson } from "./edg-hash.js";
-import { completed, fromDocument, halted, newRun, recordOf, resumedFrom, runMatchesGraph, toDocument, withCertificate, withRan, withSkipped, type GraphRun } from "./edg-run.js";
+import { completed, fromDocument, halted, newRun, recordOf, resumedFrom, runMatchesGraph, toDocument, withCertificate, withRan, withReportIdentity, withSkipped, type GraphRun } from "./edg-run.js";
 import { receiptPacket, selectorContextOf } from "./edg-receipt-cap.js";
 import { decideNext } from "./edg-scheduler.js";
 import type { BypassedBoundary, EdgStep, GraphId, GraphSpec, QueueReceiptObservation, ResolvedRigAction, StepId, StepReceipt } from "./edg-types.js";
 import { validateGraph, type EdgRefusal } from "./edg-validator.js";
-import type { Clock, ConfinedCwd, GraphStore, RigActionExecutor, RunIdSource, SpillTarget, StepExecutor, StepObservation, StepSelector, WorkingDirectory } from "./ports.js";
+import type { Clock, ConfinedCwd, EdgReporter, GraphStore, RigActionExecutor, RunIdSource, SpillTarget, StepExecutor, StepObservation, StepSelector, WorkingDirectory } from "./ports.js";
 
 export interface EdgRunnerPorts {
   readonly executor: StepExecutor;
@@ -20,6 +20,10 @@ export interface EdgRunnerPorts {
   readonly workingDirectory: WorkingDirectory;
   readonly clock: Clock;
   readonly ids: RunIdSource;
+  readonly reporter?: EdgReporter;
+  readonly reportFailure?: (error: unknown) => void;
+  /** Captured only for a new graph or a legacy run without an owner; null is an absent seat identity. */
+  readonly reportOwner?: string | null;
   /** Only when the seat opted in (--allow-jev); without it an ambiguous choice halts. */
   readonly selector?: StepSelector;
   /** Outbound port for Phase 3 rig_action steps. Without it, dispatching a rig_action step halts fail-closed. */
@@ -57,7 +61,8 @@ export class EdgRunner {
     try {
       if (store.read(graphId, "run") !== null) return { kind: "refused", code: "exists", message: `graph ${graphId} already has a run; resume it, or give a new graph_id` };
       store.write(graphId, "spec", canonicalJson(input));
-      return await this.attempt(graphId, spec, newRun(spec, graphId, this.ports.clock.now()));
+      const start = newRun(spec, graphId, this.ports.clock.now());
+      return await this.attempt(graphId, spec, this.withReportOwner(start));
     } finally { store.unlock(graphId); }
   }
 
@@ -70,7 +75,7 @@ export class EdgRunner {
       if (loaded.kind === "refused") return loaded;
       const { spec, run } = loaded;
       if (!spec.steps.some((s) => s.id === from)) return { kind: "refused", code: "unknown_step", message: `"${from}" is not a step of graph ${graphId}` };
-      return await this.attempt(graphId, spec, resumedFrom(spec, run, from, this.ports.clock.now()));
+      return await this.attempt(graphId, spec, resumedFrom(spec, this.withReportOwner(run), from, this.ports.clock.now()));
     } finally { store.unlock(graphId); }
   }
 
@@ -217,7 +222,21 @@ export class EdgRunner {
       save();
     }
     save();
+    if (this.ports.reporter) {
+      try {
+        const specJson = store.read(graphId, "spec");
+        if (specJson === null) throw new Error("saved graph spec unavailable for reporting");
+        await this.ports.reporter.report({ specJson, run, reportedAt: clock.now() });
+      } catch (error) {
+        try { this.ports.reportFailure?.(error); } catch { /* Reporting cannot change the local outcome. */ }
+      }
+    }
     return { kind: "finished", graphId, run, packet: receiptPacket(spec, run) };
+  }
+
+  private withReportOwner(run: GraphRun): GraphRun {
+    if (!this.ports.reporter) return run;
+    return withReportIdentity(run, this.ports.reportOwner ?? null);
   }
 }
 
