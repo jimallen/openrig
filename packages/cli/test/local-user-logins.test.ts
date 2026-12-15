@@ -69,6 +69,13 @@ it("fails closed and names an unplaceable Pi override", () => {
   expect(() => read("ordinary.md")).toThrow("PI_CODING_AGENT_DIR");
 });
 
+it("treats an empty PI_CODING_AGENT_DIR as Pi's default instead of refusing local reads", () => {
+  vi.stubEnv("PI_CODING_AGENT_DIR", "");
+  for (const name of [".pi/agent/auth.json", ".pi/agent/models.json", "ordinary.md"]) write(name);
+  for (const name of [".pi/agent/auth.json", ".pi/agent/models.json"]) expectUserLoginRefused(name);
+  expect(read("ordinary.md")).toMatchObject({ content: "private fixture" });
+});
+
 it.each([".credentials.json", ".claude.json"])("refuses %s in any unknown seat home and through a benign symlink", (name) => {
   write(`unknown-seat/${name}`);
   fs.symlinkSync(path.join(home, "unknown-seat", name), path.join(home, "alias.txt"));
