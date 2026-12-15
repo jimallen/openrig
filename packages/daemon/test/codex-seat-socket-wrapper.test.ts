@@ -7,7 +7,7 @@
 // - a server that dies under a running TUI ends the TUI too, so the seat never sits on a TUI with no server.
 import { afterEach, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/adapters/codex-socket-supervisor-sh.js";
@@ -98,15 +98,26 @@ function fixture(opts: { cwdMissing?: boolean; restart?: boolean } = {}) {
     const timer = setTimeout(() => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } reject(waitTimedOut("the wrapper did not end", bound)); }, bound.ms);
     child.on("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal, stderr, ms: Date.now() - started }); });
   });
-  const records = () => existsSync(record) ? readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { who: string; argv?: string[]; home?: string; cwd?: string; pid?: number }) : [];
+  // Only newline-ended lines are records: the fake may have created the file and not yet written its line (u978v).
+  const records = () => existsSync(record) ? readFileSync(record, "utf8").split("\n").slice(0, -1).map((l) => JSON.parse(l) as { who: string; argv?: string[]; home?: string; cwd?: string; pid?: number }) : [];
   servers.push(() => records().flatMap((x) => (x.who === "server" && x.pid ? [x.pid] : [])));
-  return { seatHome, sock, work, run: run1, records, group: () => group };
+  return { seatHome, sock, work, record, run: run1, records, group: () => group };
 }
 
 /** kox5 F1 re-review: where a restart's wrapper records why it ended (the run folder of the seat home; the restart reads it there). */
 const causeFile = (seatHome: string) => path.join(seatHome, "run", "restart-cause");
 
 describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST_MS }, () => {
+  // workspaces-u978v: the fake appends its records while the test reads them. appendFileSync creates the file, then writes the
+  // line, so a reader can find the file empty or its last line not yet ended; only newline-ended lines are records.
+  it("records reads only complete lines: a record file just created, and one whose last line is not yet ended", () => {
+    const f = fixture();
+    closeSync(openSync(f.record, "a"));
+    expect(f.records()).toEqual([]);
+    appendFileSync(f.record, JSON.stringify({ who: "server", pid: 1 }) + "\n" + '{"who":');
+    expect(f.records()).toEqual([{ who: "server", pid: 1 }]);
+  });
+
   it("server first, then the remote TUI, both on the seat home; the TUI's status is the seat's; server stopped, socket removed", async () => {
     const f = fixture();
     const out = await f.run({ FAKE_TUI_RC: "7" });
