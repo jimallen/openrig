@@ -799,6 +799,16 @@ function wakeHumanRungConstraint(raw: string): void {
   }
 }
 
+/** Parse raw `simulators.claim_dirs` strictly: empty/unset yields no dirs; any non-string or non-absolute entry throws so claim checks fail closed. */
+export function parseSimulatorClaimDirs(raw: unknown): string[] {
+  if (raw === undefined || raw === null || raw === "") return [];
+  if (typeof raw !== "string") throw new Error("Invalid value for simulators.claim_dirs: expected a comma-separated string of absolute directory paths");
+  const entries = raw.split(",").map((e) => e.trim()).filter((e) => e.length > 0);
+  const bad = entries.find((e) => !e.startsWith("/"));
+  if (bad !== undefined) throw new Error(`Invalid value for simulators.claim_dirs: every entry must be an absolute directory path (comma-separated), got "${bad}"`);
+  return entries;
+}
+
 function percentageConstraint(key: string) {
   return (raw: string, coerced: string | number | boolean): void => {
     if (!/^\d+$/.test((raw ?? "").trim())
@@ -951,9 +961,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
     }
   },
   "simulators.claim_dirs": (raw) => {
-    const entries = (raw ?? "").split(",").map((e) => e.trim()).filter((e) => e.length > 0);
-    const bad = entries.find((e) => !e.startsWith("/"));
-    if (bad !== undefined) throw new Error(`Invalid value for simulators.claim_dirs: every entry must be an absolute directory path (comma-separated), got "${bad}"`);
+    parseSimulatorClaimDirs(raw ?? "");
   },
   "simulators.size_cap_gb": (raw, coerced) => {
     if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {

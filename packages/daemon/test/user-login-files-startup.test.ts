@@ -318,6 +318,8 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
         expect(await answer(fileBoot.app, "plain.md")).toBe("200 ");
         writeFileSync(join(userHome, "instance", "config.json"), JSON.stringify({ pi: { operatorLoginDir: "rel-pi" } }), { mode: 0o600 });
         for (const rel of [".codex/auth.json", "plain.md"]) expect(await answer(fileBoot.app, rel), `file ${rel}`).toBe("403 path_protected");
+        writeFileSync(join(userHome, "instance", "config.json"), JSON.stringify({ pi: { operatorLoginDir: "/abs\0pi" } }), { mode: 0o600 });
+        for (const rel of [".codex/auth.json", "plain.md"]) expect(await answer(fileBoot.app, rel), `nul ${rel}`).toBe("403 path_protected");
       } finally {
         fileBoot.db.close();
         vi.resetModules();
