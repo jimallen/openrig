@@ -1,5 +1,5 @@
 import { setOff } from "./active-occupant.js";
-import { storedClassForNudgeResult, wakeEndedEvidenceOf, type NudgeFailureClass, type NudgeFailureEvidence } from "./nudge-failure-class.js";
+import { storedClassForNudgeResult, wakeEndedEvidenceOf, type NudgeFailureEvidence } from "./nudge-failure-class.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode, settleRetiredTarget, type MessageHandOff, markableIdPart, type MessageObligations, type SeatDirectory, isNonSeatSender, replacementReturnFields, admitSteeredWake } from "./seat-messaging/ports.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
@@ -204,8 +204,6 @@ export interface QueueItem {
   lastNudgeResult: string | null;
   /** #165: the wake send's result exactly as recorded, never rewritten by a claim. */
   lastNudgeWireResult: string | null;
-  /** workspaces-tb12y: the class decided when a recorded failure was written (nudge-failure-class.ts); null for any other result. */
-  lastNudgeFailureClass: NudgeFailureClass | null;
   lastHeartbeat: string | null;
   resolution: string | null;
   /** PL-007 Workspace Primitive — typed repo scope for the qitem. Validated
@@ -3907,7 +3905,9 @@ export class QueueRepository {
             held = this.classifyDestinationOf(destination).class === "local-human-inbox";
             inboxByDestination.set(destination, held);
           }
-          if (!held) out.push(item);
+          // workspaces-tb12y: a pane-bound strand carries the class stored when its failure was written; the public item
+          // shape is otherwise unchanged (a row with no stored class gains no field).
+          if (!held) out.push(r.lastNudgeFailureClass === null ? item : { ...item, deliveryFailureClass: r.lastNudgeFailureClass });
         }
       }
       if (opts?.limit !== undefined && out.length >= opts.limit) break;
@@ -4353,7 +4353,6 @@ export class QueueRepository {
       lastNudgeAttempt: (row.lastNudgeAttempt?.text ?? null),
       lastNudgeResult: presentedNudgeResult(row.lastNudgeResult, (row.claimedAt?.text ?? null)),
       lastNudgeWireResult: row.lastNudgeResult,
-      lastNudgeFailureClass: row.lastNudgeFailureClass,
       lastHeartbeat: (row.lastHeartbeat?.text ?? null),
       resolution: row.resolution,
       // PL-007: target_repo present only when migration 038 has applied;

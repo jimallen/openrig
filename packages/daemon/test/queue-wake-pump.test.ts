@@ -146,6 +146,7 @@ describe("a wake on a seat the pump serves", () => {
   const row = (id: string) => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>;
   const rowsFor = (qitemId: string) => db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ?").all(qitemId) as { outbox_id: string }[];
   const item = (id: string) => db.prepare("SELECT state, last_nudge_result FROM queue_items WHERE qitem_id = ?").get(id) as { state: string; last_nudge_result: string | null };
+  const storedClass = (id: string) => (db.prepare("SELECT last_nudge_failure_class AS c FROM queue_items WHERE qitem_id = ?").get(id) as { c: string | null }).c;
   const notes = (id: string) => (db.prepare("SELECT transition_note AS n FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id").all(id) as { n: string | null }[]).map((r) => r.n ?? "");
   const escalations = () => db.prepare(`SELECT qitem_id, state FROM queue_items WHERE tags LIKE ?`).all(`%"${WAKE_ESCALATION_TAG}"%`) as { qitem_id: string; state: string }[];
   const advance = (minutes: number) => { nowMs += minutes * MINUTE; };
@@ -350,7 +351,7 @@ describe("a wake on a seat the pump serves", () => {
       expect(store.recordUndeliverable(messageId(wakeId), "the wake timed out", null, instantOf(new Date(nowMs)), evidence)).toBe(true);
       await ladder();
       expect(item(qitemId).last_nudge_result).toBe("failed:the wake timed out");
-      expect(repo.getById(mintQitemId(qitemId))?.lastNudgeFailureClass).toBe(cls);
+      expect(storedClass(qitemId)).toBe(cls);
     });
 
     it("workspaces-tb12y: a pump-ended wake with no typed evidence is unknown, whatever its closed reason says", async () => {
@@ -358,7 +359,7 @@ describe("a wake on a seat the pump serves", () => {
       db.prepare("UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = 'session not found', ack_evidence = NULL WHERE outbox_id = ?").run(wakeId);
       await ladder();
       expect(item(qitemId).last_nudge_result).toBe("failed:session not found");
-      expect(repo.getById(mintQitemId(qitemId))?.lastNudgeFailureClass).toBe("unknown");
+      expect(storedClass(qitemId)).toBe("unknown");
     });
 
     it("U20-M6: the pump's rows are read in the order they were written (rowid), not by outbox id: the newest row decides", async () => {

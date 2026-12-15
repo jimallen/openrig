@@ -70,9 +70,10 @@ describe("migration 155: queue_items.last_nudge_failure_class", () => {
   it("from an empty database: the column exists, nullable, with nothing written", () => {
     const db = createDb(); opened.push(db);
     migrate(db, ALL_MIGRATIONS);
-    const column = (db.prepare("PRAGMA table_info(queue_items)").all() as { name: string; type: string; notnull: number; dflt_value: unknown }[])
+    const column = (db.prepare("PRAGMA table_info(queue_items)").all() as { name: string; type: string; notnull: number; dflt_value: unknown; pk: number }[])
       .find((c) => c.name === "last_nudge_failure_class");
-    expect(column).toEqual({ cid: expect.any(Number), name: "last_nudge_failure_class", type: "TEXT", notnull: 0, dflt_value: null, pk: 0 });
+    expect(column && { name: column.name, type: column.type, notnull: column.notnull, dflt_value: column.dflt_value, pk: column.pk })
+      .toEqual({ name: "last_nudge_failure_class", type: "TEXT", notnull: 0, dflt_value: null, pk: 0 });
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 0 });
   });
 
@@ -106,7 +107,7 @@ describe("migration 155: queue_items.last_nudge_failure_class", () => {
     const db = olderDatabase(["failed:Session 'b@r' not found", "failed:transport timed out", "verified"]);
     db.exec("ALTER TABLE queue_items ADD COLUMN last_nudge_failure_class TEXT");
     db.prepare("UPDATE queue_items SET last_nudge_failure_class = 'transient' WHERE last_nudge_result = 'failed:Session ''b@r'' not found'").run();
-    const backfill = queueNudgeFailureClassSchema.sql.split("\n").filter((line) => !/ALTER TABLE/.test(line)).join("\n");
+    const backfill = queueNudgeFailureClassSchema.sql.split("\n").filter((line) => !line.includes("ALTER TABLE")).join("\n");
     db.exec(backfill);
     const once = classes(db);
     expect(once).toEqual([

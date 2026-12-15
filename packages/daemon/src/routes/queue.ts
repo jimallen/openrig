@@ -1151,7 +1151,7 @@ export function queueRoutes(): Hono {
     // (transport-failed / never-posted); a pane-bound strand shows the class
     // stored when its failure was written (workspaces-tb12y), never one read
     // out of the result text here.
-    const classified = items.map((it) => ({ ...it, deliveryFailureClass: it.deliveryFailureClass ?? it.lastNudgeFailureClass }));
+    const classified = items.map((it) => ({ ...it, deliveryFailureClass: it.deliveryFailureClass ?? null }));
     return c.json(classified);
   });
 
