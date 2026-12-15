@@ -48,6 +48,14 @@ describe("agy credits footer", () => {
 });
 
 describe("Orchestrator footers with tasks and credits", () => {
+  it("rejects credits without the required colon and space", () => {
+    for (const footer of ["Orchestrator (Neon) · AI Credits 16752", "Orchestrator (Neon) · AI Credits:16752"]) {
+      expect(parseAgyPaneComposer(frame("> unsent draft", footer))).toBeNull();
+    }
+  });
+  it("rejects credits joined tightly to the Orchestrator label", () => {
+    expect(parseAgyPaneComposer(frame("> unsent draft", "Orchestrator (Neon)·AI Credits: 16752"))).toBeNull();
+  });
   const taskSuffixes = ["", " · 1 task(s) · /tasks"];
   const creditSuffixes = ["", " · AI Credits: 16752"];
   for (const task of taskSuffixes) {
