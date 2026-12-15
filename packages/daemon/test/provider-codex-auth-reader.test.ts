@@ -1,5 +1,5 @@
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -84,5 +84,28 @@ describe("readCodexAuthMetadata — daemon-local, secret-safe", () => {
     const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir });
     expect(meta.seats).toHaveLength(1);
     expect(meta.seats[0]!.seat).toBe("seat-1");
+  });
+
+  it("lists auth-profiles names without opening or reading any auth-profiles/*.json file", () => {
+    writeProfile("alpha", { OPENAI_API_KEY: "sk-SECRET-NEVER-OPEN" });
+    writeProfile("beta", { OPENAI_API_KEY: "sk-ANOTHER-NEVER-OPEN" });
+    writeRegistry([["seat-1", "rig-a", "codex", "/w/a", "alpha", "2026-08-03T12:00:00.000Z"]]);
+    const profilesDir = path.join(dir, "auth-profiles");
+    const readSpy = vi.spyOn(fs, "readFileSync");
+    const openSpy = vi.spyOn(fs, "openSync");
+    try {
+      const listed = nodeCodexAuthFiles.listProfileNames(profilesDir);
+      expect(listed.kind).toBe("read");
+      if (listed.kind === "read") expect([...listed.value].sort()).toEqual(["alpha.json", "beta.json"]);
+      const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir });
+      expect(meta.profiles).toEqual(["alpha", "beta"]);
+      const readPaths = readSpy.mock.calls.map(([p]) => String(p));
+      const openPaths = openSpy.mock.calls.map(([p]) => String(p));
+      expect(readPaths.filter((p) => p.startsWith(profilesDir))).toEqual([]);
+      expect(openPaths.filter((p) => p.startsWith(profilesDir))).toEqual([]);
+    } finally {
+      readSpy.mockRestore();
+      openSpy.mockRestore();
+    }
   });
 });

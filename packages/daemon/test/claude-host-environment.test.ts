@@ -20,7 +20,7 @@ import { makeOwnedTemp, removeOwnedTemp } from "../src/adapters/owned-temp.js";
 import { daemonHomeForClaudeConfigDir } from "../src/domain/provider/claude/claude-config-dir.js";
 import { nativeClaudeFlag, NATIVE_CLAUDE_ENV } from "../src/domain/provider/claude/native-claude-setting.js";
 import { settingsFileSignature } from "../src/adapters/node-settings-signature.js";
-import { claudeAuthReaderEnv, claudeAuthStatusReader } from "../src/domain/provider/claude-auth-status-reader.js";
+import { claudeAuthReaderEnv, claudeAuthStatusReader, resolveClaudeExecutable } from "../src/domain/provider/claude-auth-status-reader.js";
 import type { ClaudeAuthStatusRequest, RunClaudeAuthStatus } from "../src/domain/provider/claude-auth-status-run.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
@@ -111,6 +111,33 @@ describe("the Claude auth status reader's child environment is the host's", () =
 
   it("claudeAuthReaderEnv takes its base from the caller", () => {
     expect(claudeAuthReaderEnv({ home: "/h" }, { KEEP: "k" }, TMUX_CLIENT_ENV_KEYS)).toEqual({ KEEP: "k", HOME: "/h", DISABLE_AUTOUPDATER: "1" });
+  });
+
+  it("requires an executable regular file for claude and returns an absolute path for a relative PATH hit", () => {
+    const probeDir = mkdtempSync(nodePath.join(tmpRoot, "l100-exec-"));
+    const dirNamedClaude = nodePath.join(probeDir, "claude");
+    const nonExecDir = mkdtempSync(nodePath.join(tmpRoot, "l100-nonexec-"));
+    const nonExecClaude = nodePath.join(nonExecDir, "claude");
+    const execBin = binWithClaude();
+    try {
+      mkdirSync(dirNamedClaude, { mode: 0o755 });
+      chmodSync(dirNamedClaude, 0o755);
+      writeFileSync(nonExecClaude, "#!/bin/sh\n");
+      chmodSync(nonExecClaude, 0o644);
+      expect(nodeClaudeExecutableFiles.isExecutableFile(dirNamedClaude)).toBe(false);
+      expect(nodeClaudeExecutableFiles.isExecutableFile(nonExecClaude)).toBe(false);
+      expect(nodeClaudeExecutableFiles.isExecutableFile(nodePath.join(execBin, "claude"))).toBe(true);
+      const relExecBin = nodePath.relative(process.cwd(), execBin);
+      expect(nodePath.isAbsolute(relExecBin)).toBe(false);
+      const resolved = resolveClaudeExecutable({ PATH: [probeDir, nonExecDir, relExecBin].join(nodePath.delimiter) }, nodeClaudeExecutableFiles);
+      expect(resolved).toBe(nodePath.resolve(execBin, "claude"));
+      expect(resolved !== null && nodePath.isAbsolute(resolved)).toBe(true);
+    } finally {
+      rmdirSync(dirNamedClaude);
+      rmdirSync(probeDir);
+      unlinkSync(nonExecClaude);
+      rmdirSync(nonExecDir);
+    }
   });
 });
 
