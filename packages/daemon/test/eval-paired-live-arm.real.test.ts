@@ -13,7 +13,6 @@
  *   2. Teardown removes the private `hc` core socket and stops the private core cleanly.
  *   3. The host's live `herdr-core` PID(s) and live default socket are completely unchanged before & after.
  */
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,11 +27,18 @@ import { RigPairedArmDriver } from "./helpers/eval-paired-rig-driver.js";
 import { HC_SCRATCH_ROOT_ENV, startHcScratch } from "./helpers/hc-scratch.js";
 
 interface LiveCoreSnapshot {
-  readonly herdrCorePids: readonly number[];
   readonly defaultSocketPath: string;
   readonly defaultSocketInode: number | null;
   readonly defaultSocketMtimeMs: number | null;
+  readonly defaultCorePid: number | null;
+  readonly defaultHolderPid: number | null;
   readonly defaultCoreId: string | null;
+}
+
+interface HcServerStatusReply {
+  readonly pid?: number;
+  readonly holder?: { readonly pid?: number } | null;
+  readonly core?: { readonly id?: string } | null;
 }
 
 function liveAccountDefaultHcSocket(): string {
@@ -45,36 +51,12 @@ function liveAccountDefaultHcSocket(): string {
   return path.join(accountHome, ".local", "state", "herdr-core", "default", "default.sock");
 }
 
-function listDefaultHerdrCorePids(): number[] {
-  try {
-    const out = execFileSync("ps", ["-eo", "pid=,command="], { encoding: "utf8", timeout: 5_000 });
-    const pids: number[] = [];
-    for (const line of out.split("\n")) {
-      const m = /^\s*(\d+)\s+(.*)$/.exec(line);
-      if (!m) continue;
-      const pid = Number(m[1]);
-      const cmd = m[2]!;
-      // Match live host default herdr-core daemon processes (exclude transient parallel-suite private scratch cores).
-      if (
-        cmd.includes("herdr-core")
-        && !/\b(?:hcs|hcp|hc)-/.test(cmd)
-        && !cmd.includes("/var/folders/")
-        && !cmd.includes("openrig-test")
-        && (cmd.includes("--hc-launchd") || (cmd.includes("server") && !cmd.includes("/tmp/")))
-      ) {
-        pids.push(pid);
-      }
-    }
-    return pids.sort((a, b) => a - b);
-  } catch {
-    return [];
-  }
-}
-
 async function snapshotLiveCore(): Promise<LiveCoreSnapshot> {
   const defaultSocketPath = liveAccountDefaultHcSocket();
   let defaultSocketInode: number | null = null;
   let defaultSocketMtimeMs: number | null = null;
+  let defaultCorePid: number | null = null;
+  let defaultHolderPid: number | null = null;
   let defaultCoreId: string | null = null;
   try {
     const st = statSync(defaultSocketPath);
@@ -85,17 +67,23 @@ async function snapshotLiveCore(): Promise<LiveCoreSnapshot> {
   }
   if (defaultSocketInode !== null) {
     try {
-      const hello = await new HcClient(defaultSocketPath, 2_000, false).hello();
-      defaultCoreId = hello.core?.id ?? null;
+      // Read-only RPC over the default socket (never auto-starts a core): works identically on Linux & macOS with zero ps scraping.
+      const status = await new HcClient(defaultSocketPath, 2_000, false).call<HcServerStatusReply>("server.status", {});
+      defaultCorePid = typeof status.pid === "number" ? status.pid : null;
+      defaultHolderPid = typeof status.holder?.pid === "number" ? status.holder.pid : null;
+      defaultCoreId = typeof status.core?.id === "string" ? status.core.id : null;
     } catch {
+      defaultCorePid = null;
+      defaultHolderPid = null;
       defaultCoreId = null;
     }
   }
   return {
-    herdrCorePids: listDefaultHerdrCorePids(),
     defaultSocketPath,
     defaultSocketInode,
     defaultSocketMtimeMs,
+    defaultCorePid,
+    defaultHolderPid,
     defaultCoreId,
   };
 }
@@ -262,12 +250,17 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
         rmSync(tmp, { recursive: true, force: true });
       }
 
-      // 3. Live host `herdr-core` PIDs, core ID, and default socket are completely untouched BEFORE vs AFTER.
+      // 3. Live host `herdr-core` PID, holder PID, core ID, and default socket are completely untouched BEFORE vs AFTER.
       const after = await snapshotLiveCore();
-      expect(after.herdrCorePids).toEqual(before.herdrCorePids);
+      if (before.defaultSocketInode !== null) {
+        expect(before.defaultCorePid).toBeGreaterThan(0);
+        expect(before.defaultCoreId).not.toBeNull();
+      }
+      expect(after.defaultCorePid).toBe(before.defaultCorePid);
+      expect(after.defaultHolderPid).toBe(before.defaultHolderPid);
+      expect(after.defaultCoreId).toBe(before.defaultCoreId);
       expect(after.defaultSocketInode).toBe(before.defaultSocketInode);
       expect(after.defaultSocketMtimeMs).toBe(before.defaultSocketMtimeMs);
-      expect(after.defaultCoreId).toBe(before.defaultCoreId);
     },
     90_000,
   );

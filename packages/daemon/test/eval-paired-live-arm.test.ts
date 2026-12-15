@@ -1571,6 +1571,133 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       expect(startCmdEnv?.["XDG_STATE_HOME"]).toBe(hcStateDir);
       expect(startCmdEnv?.["HC_SOCKET"]).toBeUndefined();
 
+      // 1d (N2 pin): normal arm completion tears down the private daemon and invokes hcCore.cleanup() exactly once.
+      let coreCleanedOnNormalStop = 0;
+      const normalStopExec: LiveRigExecFn = (args) => {
+        if (args[0] === "daemon" && args[1] === "start") return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+        if (args[0] === "up") return Promise.resolve({ code: 0, stdout: JSON.stringify({ status: "completed", rigId: "rig-normal-stop" }), stderr: "" });
+        if (args[0] === "ps") {
+          const rigIdx = args.indexOf("--rig");
+          const rigName = rigIdx >= 0 ? args[rigIdx + 1] : "paired-u7h-normal-stop-edg_off-r1";
+          return Promise.resolve({
+            code: 0,
+            stdout: JSON.stringify({
+              entries: [{ rigName, canonicalSessionName: `eval-builder@${rigName}`, agentActivity: { state: "idle" } }],
+            }),
+            stderr: "",
+          });
+        }
+        if (args[0] === "whoami") return Promise.resolve({ code: 0, stdout: JSON.stringify({ identity: { occupantGeneration: "gen-n2" } }), stderr: "" });
+        return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+      };
+      const normalStopDriver = new RigPairedArmDriver({
+        fixtureReposRoot: path.join(tmp, "repos"),
+        liveArmDeps: {
+          rigBin: fakeRigBin,
+          isolateUserHome: true,
+          pollMs: 1,
+          stableIdlePolls: 1,
+          bootTimeoutMs: 5_000,
+          turnTimeoutMs: 5_000,
+          sleep: () => Promise.resolve(),
+          startHcCore: () => ({
+            ...fakeCore,
+            cleanup: () => {
+              coreCleanedOnNormalStop += 1;
+            },
+          }),
+          execRig: normalStopExec,
+        },
+      });
+      const normalOut = await normalStopDriver.executeArm({
+        caseId: "u7h-normal-stop",
+        prompt: "hi",
+        fixtureRepo: "mini",
+        runtime: "pi",
+        pinnedModel: "ollamacloud/glm-5.2",
+        arm: { id: "edg_off", includeEdgSkill: false },
+        repetition: 1,
+        orderIndex: 0,
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+      });
+      await normalOut.dispose?.();
+      expect(normalOut.error).toBeNull();
+      expect(coreCleanedOnNormalStop).toBe(1);
+
+      // 1e (N1 pin): if daemon.stop() / hcCore.cleanup() throws, armError records the cleanup failure (never swallowed).
+      const cleanupThrowDriver = new RigPairedArmDriver({
+        fixtureReposRoot: path.join(tmp, "repos"),
+        liveArmDeps: {
+          rigBin: fakeRigBin,
+          isolateUserHome: true,
+          pollMs: 1,
+          stableIdlePolls: 1,
+          bootTimeoutMs: 5_000,
+          turnTimeoutMs: 5_000,
+          sleep: () => Promise.resolve(),
+          startHcCore: () => ({
+            ...fakeCore,
+            cleanup: () => {
+              throw new Error("private core cleanup refused");
+            },
+          }),
+          execRig: normalStopExec,
+        },
+      });
+      const cleanupThrowOut = await cleanupThrowDriver.executeArm({
+        caseId: "u7h-cleanup-throw",
+        prompt: "hi",
+        fixtureRepo: "mini",
+        runtime: "pi",
+        pinnedModel: "ollamacloud/glm-5.2",
+        arm: { id: "edg_off", includeEdgSkill: false },
+        repetition: 1,
+        orderIndex: 0,
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+      });
+      await cleanupThrowOut.dispose?.();
+      expect(cleanupThrowOut.error).toContain("daemon stop/cleanup failed");
+      expect(cleanupThrowOut.error).toContain("private core cleanup refused");
+
+      // 1f (N1 pin): when BOTH an arm error and daemon.stop() failure happen, both are preserved on armError.
+      const bothFailDriver = new RigPairedArmDriver({
+        fixtureReposRoot: path.join(tmp, "repos"),
+        liveArmDeps: {
+          rigBin: fakeRigBin,
+          isolateUserHome: true,
+          pollMs: 1,
+          stableIdlePolls: 1,
+          bootTimeoutMs: 5_000,
+          turnTimeoutMs: 5_000,
+          sleep: () => Promise.resolve(),
+          startHcCore: () => ({
+            ...fakeCore,
+            cleanup: () => {
+              throw new Error("teardown also failed");
+            },
+          }),
+          execRig: (args) => {
+            if (args[0] === "daemon" && args[1] === "start") return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+            if (args[0] === "up") return Promise.resolve({ code: 2, stdout: "", stderr: "rig up exploded" });
+            return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+          },
+        },
+      });
+      const bothFailOut = await bothFailDriver.executeArm({
+        caseId: "u7h-both-fail",
+        prompt: "hi",
+        fixtureRepo: "mini",
+        runtime: "pi",
+        pinnedModel: "ollamacloud/glm-5.2",
+        arm: { id: "edg_off", includeEdgSkill: false },
+        repetition: 1,
+        orderIndex: 0,
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+      });
+      await bothFailOut.dispose?.();
+      expect(bothFailOut.error).toContain("rig up exploded");
+      expect(bothFailOut.error).toContain("teardown also failed");
+
       // 2. DynamicPrivatePiLedger reports NEVER-RUN Pi arms (empty openrig.sqlite, no JSONL OR empty JSONL)
       // as all-4-columns "unmeasured" — NEVER "measured 0".
       const piHome = path.join(tmp, "pi-empty-home");

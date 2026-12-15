@@ -854,7 +854,13 @@ export function createLiveIsolatedRigArmRunner(
         await execRig(["down", spawnedRigId], daemon.env, ctx.workspaceDir, commandTimeoutMs).catch(() => {});
       }
       if (daemon) {
-        await daemon.stop().catch(() => {});
+        try {
+          await daemon.stop();
+        } catch (stopErr: unknown) {
+          const stopMsg = stopErr instanceof Error ? stopErr.message : String(stopErr);
+          const detail = `daemon stop/cleanup failed: ${stopMsg}`;
+          armError = armError === null ? detail : `${armError}; ${detail}`;
+        }
       }
     }
 
