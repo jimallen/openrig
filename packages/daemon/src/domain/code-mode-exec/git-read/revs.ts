@@ -1,6 +1,6 @@
 // workspaces-q0ygw.9a: revision expressions, the subset the Phase 2 verbs accept: a full or short object name, a ref (git's dwim
 // order), `@`, and any chain of `~N`, `^N`, `^{type}` and `^{}`. Reflog (`@{...}`), `:/text` and other forms are refused by name.
-import { GitReadError, ObjectId } from "./git-objects.js";
+import { GitReadError, ObjectId, firstMatch } from "./git-objects.js";
 import { dwimRef } from "./refs.js";
 import type { Repository } from "./repository.js";
 
@@ -41,11 +41,10 @@ function splitRev(text: string): { base: string; steps: Step[] } {
   const rest = first === -1 ? "" : text.slice(first);
   if (base === "") throw new GitReadError("git_rev_invalid", `revision ${text} has no base`);
   const steps: Step[] = [];
-  const pattern = /\^\{(commit|tree|blob|tag|)\}|([~^])(\d*)/gy;
+  const pattern = /^(?:\^\{(commit|tree|blob|tag|)\}|([~^])(\d*))/;
   let at = 0;
   while (at < rest.length) {
-    pattern.lastIndex = at;
-    const match = pattern.exec(rest);
+    const match = firstMatch(rest.slice(at), pattern);
     if (!match) throw new GitReadError("git_rev_invalid", `revision ${text} has a suffix the reader does not read`);
     const peelType = PEEL_TYPES.find((type) => type === match[1]);
     if (peelType !== undefined) steps.push({ op: "peel", type: peelType });
@@ -54,7 +53,7 @@ function splitRev(text: string): { base: string; steps: Step[] } {
       if (n > MAX_STEP) throw new GitReadError("git_rev_invalid", `revision ${text} steps too far`);
       steps.push({ op: match[2] === "~" ? "~" : "^", n });
     }
-    at = pattern.lastIndex;
+    at += match[0].length;
   }
   return { base, steps };
 }

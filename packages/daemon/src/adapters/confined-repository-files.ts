@@ -158,7 +158,7 @@ export const GIT_READ_LIMITS: GitReadLimits = {
 
 /**
  * Run one read-only git verb against the workspace's own repository, with no git process. Not yet exposed in Code Mode
- * (ws.gitRead arrives with 9b); the composition lives here so tests reach the real adapter.
+ * (the Code Mode verb arrives with 9b); the composition lives here so tests reach the real adapter.
  */
 export function runConfinedGitRead(
   workspaceRootReal: string,

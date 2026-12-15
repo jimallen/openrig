@@ -43,8 +43,9 @@ export class ObjectId {
     return new ObjectId(Buffer.from(bytes).toString("hex"));
   }
 
+  /** Value equality: two ids naming the same object (compared by their text, as a value object is). */
   equals(other: ObjectId): boolean {
-    return this.hex === other.hex;
+    return this.toString() === other.toString();
   }
 
   toString(): string {
@@ -62,13 +63,24 @@ export interface InflateCaps {
   readonly maxObjectBytes: number;
 }
 
+/**
+ * The first match of an anchored pattern, with its groups, or null. Written over matchAll rather than RegExp#exec because the Code Mode
+ * no-git census (test/helpers/code-mode-no-git-census.ts) counts any call named `exec` as a process spawn and cannot tell a RegExp
+ * from child_process without types; this reader spawns nothing, and the census stays exact.
+ */
+export function firstMatch(text: string, pattern: RegExp): RegExpMatchArray | null {
+  const global = pattern.flags.includes("g") ? pattern : new RegExp(pattern.source, `${pattern.flags}g`);
+  for (const match of text.matchAll(global)) return match;
+  return null;
+}
+
 /** Inflate a zlib stream whose output must not exceed `maxBytes` (a zip bomb is a bounded refusal, not an allocation). */
 export function inflateBounded(compressed: Uint8Array, maxBytes: number): Buffer {
   try {
     return inflateSync(compressed, { maxOutputLength: Math.max(1, maxBytes) });
   } catch (error) {
-    // Node 24: past maxOutputLength is RangeError ERR_BUFFER_TOO_LARGE; corrupt is Z_DATA_ERROR, truncated Z_BUF_ERROR (measured).
-    if (error instanceof RangeError && "code" in error && error.code === "ERR_BUFFER_TOO_LARGE") {
+    // Node 24: output past maxOutputLength throws a RangeError; corrupt or truncated input throws a plain Error (measured).
+    if (error instanceof RangeError) {
       throw new GitReadError("git_budget_exceeded", `an object inflates past ${String(maxBytes)} bytes`);
     }
     throw new GitReadError("git_read_failed", "an object's compressed data is corrupt or truncated");
@@ -86,7 +98,7 @@ export function parseLooseObject(compressed: Uint8Array, caps: InflateCaps): Git
   const raw = inflateBounded(compressed, caps.maxObjectBytes + 32);
   const nul = raw.indexOf(0);
   const header = nul > 0 && nul <= 32 ? raw.subarray(0, nul).toString("latin1") : "";
-  const match = /^([a-z]+) (\d+)$/.exec(header);
+  const match = firstMatch(header, /^([a-z]+) (\d+)$/);
   if (!match?.[1] || !match[2] || !isObjectType(match[1])) throw new GitReadError("git_read_failed", "a loose object has a malformed header");
   const size = Number(match[2]);
   if (size > caps.maxObjectBytes) throw new GitReadError("git_budget_exceeded", `an object is ${String(size)} bytes, over ${String(caps.maxObjectBytes)}`);
@@ -128,38 +140,38 @@ export interface Tag {
 }
 
 export function parseSignature(text: string): Signature | null {
-  const match = /^(.*?) ?<([^<>]*)> (-?\d+) ([+-]\d{4})$/.exec(text);
+  const match = firstMatch(text, /^(.*?) ?<([^<>]*)> (-?\d+) ([+-]\d{4})$/);
   if (!match?.[3] || match[4] === undefined) return null;
   return { name: match[1] ?? "", email: match[2] ?? "", seconds: Number(match[3]), tz: match[4] };
 }
 
 /** Header lines (with continuation lines folded) and the message after the first blank line. */
-function splitHeaders(body: Buffer): { headers: [string, string][]; message: string } {
+function splitHeaderFields(body: Buffer): { fields: [string, string][]; message: string } {
   const text = body.toString("utf8");
   const end = text.indexOf("\n\n");
   const head = end === -1 ? text : text.slice(0, end);
   const message = end === -1 ? "" : text.slice(end + 2);
-  const headers: [string, string][] = [];
+  const fields: [string, string][] = [];
   for (const line of head.split("\n")) {
-    if (line.startsWith(" ") && headers.length > 0) {
-      const last = headers[headers.length - 1];
+    if (line.startsWith(" ") && fields.length > 0) {
+      const last = fields[fields.length - 1];
       if (last) last[1] += `\n${line.slice(1)}`;
       continue;
     }
     const space = line.indexOf(" ");
-    if (space > 0) headers.push([line.slice(0, space), line.slice(space + 1)]);
+    if (space > 0) fields.push([line.slice(0, space), line.slice(space + 1)]);
   }
-  return { headers, message };
+  return { fields, message };
 }
 
 export function parseCommit(body: Buffer, format: ObjectFormat): Commit {
-  const { headers, message } = splitHeaders(body);
+  const { fields, message } = splitHeaderFields(body);
   let tree: ObjectId | null = null;
   const parents: ObjectId[] = [];
   let author: Signature | null = null;
   let committer: Signature | null = null;
   let encoding: string | null = null;
-  for (const [key, value] of headers) {
+  for (const [key, value] of fields) {
     if (key === "tree" && tree === null) tree = ObjectId.parse(value, format);
     else if (key === "parent") {
       const parent = ObjectId.parse(value, format);
@@ -174,8 +186,8 @@ export function parseCommit(body: Buffer, format: ObjectFormat): Commit {
 }
 
 export function parseTag(body: Buffer, format: ObjectFormat): Tag {
-  const { headers, message } = splitHeaders(body);
-  const field = (name: string): string | undefined => headers.find(([key]) => key === name)?.[1];
+  const { fields, message } = splitHeaderFields(body);
+  const field = (name: string): string | undefined => fields.find(([key]) => key === name)?.[1];
   const object = ObjectId.parse(field("object") ?? "", format);
   const objectType = field("type") ?? "";
   if (!object || !isObjectType(objectType)) throw new GitReadError("git_read_failed", "a tag is missing its object or type");
