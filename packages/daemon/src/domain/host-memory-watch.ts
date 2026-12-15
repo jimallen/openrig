@@ -567,10 +567,66 @@ export function isInterestingForTargetedProbes(row: ProcessMemoryRow): boolean {
   return false;
 }
 
+/** Known shared host infrastructure daemons (container VMs, container runtimes, host services) that may be
+ *  started from a seat's working directory but serve multiple rigs or the whole host (workspaces-a5487). */
+export const SHARED_HOST_DAEMON_EXECUTABLES: ReadonlySet<string> = new Set([
+  "krunkit",
+  "gvproxy",
+  "vfkit",
+  "limactl",
+  "podman",
+  "colima",
+  "dockerd",
+  "containerd",
+  "containerd-shim",
+  "containerd-shim-runc-v2",
+  "fseventsd",
+  "omlx-server",
+]);
+
+/** Whether a process is a known seat-scoped build/test orphan or runaway helper whose cwd remains
+ *  meaningful attribution evidence even after its parent shell exited (ppid === 1). */
+function isSeatBuildOrphanOrHelper(row: ProcessMemoryRow): boolean {
+  const observed = observedExecutableName(row);
+  if (ORPHAN_WATCH_EXECUTABLES.has(observed) || RUNAWAY_HELPER_EXECUTABLES.has(observed)) return true;
+  return isInterestingForTargetedProbes(row);
+}
+
+/** Whether a process (or any ancestor in the process table) is a shared host infrastructure daemon
+ *  that must not be attributed to a single seat by cwd alone (workspaces-a5487). */
+function isSharedHostDaemonOrDescendant(
+  row: ProcessMemoryRow,
+  rowsByPid: ReadonlyMap<number, ProcessMemoryRow>,
+): boolean {
+  const visited: Set<number> = new Set();
+  let cur: ProcessMemoryRow | undefined = row;
+  while (cur && !visited.has(cur.pid)) {
+    visited.add(cur.pid);
+    const ucommName = executableBasename(cur.ucomm).toLowerCase();
+    const obsName = observedExecutableName(cur).toLowerCase();
+    if (
+      SHARED_HOST_DAEMON_EXECUTABLES.has(ucommName)
+      || SHARED_HOST_DAEMON_EXECUTABLES.has(obsName)
+      || ucommName.startsWith("qemu-system-")
+      || obsName.startsWith("qemu-system-")
+      || ucommName.startsWith("containerd-shim")
+      || obsName.startsWith("containerd-shim")
+    ) {
+      return true;
+    }
+    if (cur.ppid <= 1) break;
+    cur = rowsByPid.get(cur.ppid);
+  }
+  return false;
+}
+
 /** Attribute a process to an owning rig & seat using the deterministic ladder (no argv inspection):
  *  1. pane_lineage (ancestor walk to live seat pane PID)
- *  2. seat_cwd / worktree_owner / rig_repo (via ProcessCwds)
- *  3. unowned */
+ *  2. detached / shared-daemon guard (workspaces-a5487): reparented (ppid <= 1) non-orphan processes and
+ *     shared host daemons (or their descendants) are NOT attributed to a seat/rig by cwd alone -> unowned
+ *  3. seat_cwd / worktree_owner / rig_repo (via ProcessCwds; skips seat_cwd if the matched seat has a live
+ *     panePid in rowsByPid that is not an ancestor of this non-orphan process)
+ *  4. unowned */
 export function attributeProcessOwner(row: ProcessMemoryRow, ctx: AttributionContext): ProcessOwnerAttribution {
   // 1. Ancestor walk against live seat pane PIDs (cycle-guarded).
   const seatByPanePid: Map<number, SeatOwnerRecord> = new Map();
@@ -593,18 +649,34 @@ export function attributeProcessOwner(row: ProcessMemoryRow, ctx: AttributionCon
     }
   }
 
-  // 2. Process CWD match (most-specific path wins: seat cwd -> worktree owner -> unique rig repo root).
+  // 2. Detached / reparented / shared host daemon guard (workspaces-a5487):
+  // A long-lived daemon reparented to ppid <= 1 (or a shared host daemon / its children) only inherited a seat's
+  // cwd when started; it is outside every seat's process tree and must report as unowned so pressure alerts route
+  // to human@kernel rather than a seat that cannot act on it. Known seat build/test orphans retain cwd attribution.
+  const isBuildOrphan = isSeatBuildOrphanOrHelper(row);
+  if (isSharedHostDaemonOrDescendant(row, ctx.rowsByPid)) {
+    return { rigId: null, rigName: null, seat: null, basis: "unowned" };
+  }
+  if (row.ppid <= 1 && !isBuildOrphan) {
+    return { rigId: null, rigName: null, seat: null, basis: "unowned" };
+  }
+
+  // 3. Process CWD match (most-specific path wins: seat cwd -> worktree owner -> unique rig repo root).
   const procCwd = ctx.cwdsByPid.get(row.pid);
   if (procCwd) {
-    const cwdMatch = matchPathToOwner(procCwd, ctx);
+    const cwdMatch = matchPathToOwner(procCwd, ctx, isBuildOrphan);
     if (cwdMatch) return cwdMatch;
   }
 
   return { rigId: null, rigName: null, seat: null, basis: "unowned" };
 }
 
-function matchPathToOwner(targetPath: string, ctx: AttributionContext): ProcessOwnerAttribution | null {
-  // 2a. Seat cwd match (longest matching cwd first; ambiguous across distinct seats -> skip to worktree/repo check).
+function matchPathToOwner(
+  targetPath: string,
+  ctx: AttributionContext,
+  isBuildOrphan: boolean,
+): ProcessOwnerAttribution | null {
+  // 3a. Seat cwd match (longest matching cwd first; ambiguous across distinct seats -> skip to worktree/repo check).
   const seatHits = ctx.seats
     .filter((s) => s.cwd !== null && s.cwd.length > 0 && surelyWithin(s.cwd, targetPath))
     .sort((a, b) => (b.cwd?.length ?? 0) - (a.cwd?.length ?? 0));
@@ -613,6 +685,11 @@ function matchPathToOwner(targetPath: string, ctx: AttributionContext): ProcessO
     const tied = seatHits.filter((s) => s.cwd!.length === bestLen);
     if (tied.length === 1) {
       const winner = tied[0]!;
+      // workspaces-a5487: if the matched seat's live panePid is present in rowsByPid yet pane_lineage did not match,
+      // this non-orphan process is outside the seat's process tree (e.g. a child of a detached daemon) -> unowned.
+      if (!isBuildOrphan && winner.panePid !== null && winner.panePid > 1 && ctx.rowsByPid.has(winner.panePid)) {
+        return null;
+      }
       return { rigId: winner.rigId, rigName: winner.rigName, seat: winner.seat, basis: "seat_cwd" };
     }
   }
