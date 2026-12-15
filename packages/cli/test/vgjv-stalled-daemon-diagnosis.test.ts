@@ -17,6 +17,7 @@ import { runRemoteHttpOp } from "../src/remote-host-ops.js";
 import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 import { verifiedLocalFetch } from "../src/verified-home-fetch.js";
 import type { LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { answersPeerProof, lacksPeerProofRoute } from "./helpers/peer-proof-daemon.js";
 
 const FAKE_CREDENTIAL = "orseat1_" + "V".repeat(43);
 
@@ -84,6 +85,8 @@ async function startServer(
     },
   };
   const server = http.createServer((req, res) => {
+    // workspaces-9rjou: a daemon without the proof route, so the socket-owner check this file pins decides (the one-release fallback).
+    if (lacksPeerProofRoute(req, res)) return;
     if (req.url === "/healthz") {
       state.healthzHits += 1;
       state.healthzHeaders.push({ ...req.headers });
@@ -690,6 +693,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
     async function runStartWithRestoreErr(restoreErr: Error): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {
       const openSockets: Set<Socket> = new Set();
       const srv = http.createServer((req, res) => {
+        if (answersPeerProof(req, res, FAKE_CREDENTIAL)) return; // workspaces-9rjou: this listener is the daemon that minted it
         if (req.url === "/api/rigs/summary") {
           res.writeHead(200, { "content-type": "application/json" }).end(
             JSON.stringify([{ id: "r1", name: "alpha", lifecycleState: "stopped", nodeCount: 1 }]),
@@ -772,6 +776,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
     async function runUpWithErrNoCast(upErr: Error): Promise<{ err: string[]; exitCode: number | undefined }> {
       const openSockets: Set<Socket> = new Set();
       const srv = http.createServer((req, res) => {
+        if (answersPeerProof(req, res, FAKE_CREDENTIAL)) return; // workspaces-9rjou: this listener is the daemon that minted it
         if (req.url === "/api/rigs/summary") {
           res.writeHead(200, { "content-type": "application/json" }).end(
             JSON.stringify([{ id: "r1", name: "alpha", lifecycleState: "stopped", nodeCount: 1 }]),

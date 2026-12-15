@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
 import { submitStartupProof } from "../src/commands/startup-proof.js";
 import { localConnectionOwnership } from "@openrig/daemon/credential-transport";
+import { answersPeerProof } from "./helpers/peer-proof-daemon.js";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -13,6 +14,7 @@ it("sends a loopback write with a seat credential despite an unsafe home token a
   const home = mkdtempSync(join(tmpdir(), "98yn-cli-"));
   const received: { auth?: string | undefined; seat?: string | undefined; body: string }[] = [];
   const server = http.createServer((request, response) => {
+    if (answersPeerProof(request, response, `orseat1_${"A".repeat(43)}`)) return; // workspaces-9rjou: this listener is the daemon that minted it
     let body = "";
     request.on("data", (part: Buffer) => { body += part.toString(); });
     request.on("end", () => { received.push({ auth: request.headers.authorization, seat: request.headers["x-openrig-seat-credential"] as string | undefined, body }); response.writeHead(200, { "content-type": "application/json" }).end("{}"); });

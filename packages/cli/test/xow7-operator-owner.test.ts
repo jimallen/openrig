@@ -1,6 +1,7 @@
 import http from "node:http";
 import { expect, it, vi } from "vitest";
 import { DaemonClient, remoteDaemonClient } from "../src/client.js";
+import { PEER_PROOF_PATH } from "./helpers/peer-proof-daemon.js";
 
 it("only sends a caller-supplied Authorization to a connection owned by the current user", async () => {
   const seen: (string | undefined)[] = [];
@@ -71,7 +72,18 @@ it("refuses a caller-supplied seat credential on an opaque injected fetch", asyn
 
 it("refuses an unverified seat-origin POST before its body reaches the peer", async () => {
   let requests = 0;
-  const server = http.createServer((_request, response) => { requests++; response.end("{}"); });
+  // workspaces-9rjou: the client first asks this peer (not ours) for a peer proof; that request carries neither the credential nor the body.
+  const proofAsks: { seat: unknown; body: string }[] = [];
+  const server = http.createServer((request, response) => {
+    if (request.url === PEER_PROOF_PATH) {
+      let body = "";
+      request.on("data", (chunk: Buffer) => { body += chunk.toString(); });
+      request.on("end", () => { proofAsks.push({ seat: request.headers["x-openrig-seat-credential"], body }); response.end("{}"); });
+      return;
+    }
+    requests++;
+    response.end("{}");
+  });
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
   vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", `orseat1_${"A".repeat(43)}`);
@@ -81,6 +93,10 @@ it("refuses an unverified seat-origin POST before its body reaches the peer", as
     const client = new DaemonClient(`http://localhost.:${String(address.port)}`, { homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port }, connectionOwnership: { ownedByCurrentUser: () => false } });
     await expect(client.post("/seat-probe", { private: "synthetic-body" })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     expect(requests).toBe(0);
+    expect(proofAsks).toHaveLength(1);
+    expect(proofAsks[0]?.seat).toBeUndefined();
+    expect(proofAsks[0]?.body).not.toContain("synthetic-body");
+    expect(proofAsks[0]?.body).not.toContain("orseat1_");
   } finally {
     vi.unstubAllEnvs();
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

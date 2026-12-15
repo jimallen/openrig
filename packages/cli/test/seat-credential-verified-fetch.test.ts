@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
 import { verifiedHomeFetch } from "../src/verified-home-fetch.js";
+import { answersPeerProof } from "./helpers/peer-proof-daemon.js";
 
 afterEach(() => vi.unstubAllEnvs());
 const credential = "orseat1_" + "A".repeat(43);
@@ -22,6 +23,7 @@ async function close(server: http.Server): Promise<void> {
 it.each([false, true])("sends the seat credential on loopback without ownership inspection; owned=%s", async (owned) => {
   let seen: string | undefined;
   const { server, url } = await listen((request, response) => {
+    if (answersPeerProof(request, response, credential)) return;
     seen = request.headers["x-openrig-seat-credential"] as string | undefined;
     response.writeHead(200, { "content-type": "application/json" }).end("{}");
   });
@@ -38,6 +40,7 @@ it.each([false, true])("sends the seat credential on loopback without ownership 
 it("sends the seat credential on loopback with caller Authorization", async () => {
   let seen: string | undefined;
   const { server, url } = await listen((request, response) => {
+    if (answersPeerProof(request, response, credential)) return;
     seen = request.headers["x-openrig-seat-credential"] as string | undefined;
     response.writeHead(200, { "content-type": "application/json" }).end("{}");
   });
@@ -64,7 +67,7 @@ it("does not send a seat credential through an opaque transport without an owner
 it("strips a seat credential on a cross-origin redirect even with no bearer", async () => {
   let destination: string | undefined;
   const target = await listen((request, response) => { destination = request.headers["x-openrig-seat-credential"] as string | undefined; response.writeHead(200).end("ok"); });
-  const source = await listen((_request, response) => response.writeHead(302, { location: `${target.url}/final` }).end());
+  const source = await listen((request, response) => { if (!answersPeerProof(request, response, credential)) response.writeHead(302, { location: `${target.url}/final` }).end(); });
   try {
     const fetchProtected = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => true });
     expect((await fetchProtected(`${source.url}/start`, { headers: { "X-OpenRig-Seat-Credential": credential } })).status).toBe(200);
@@ -75,6 +78,7 @@ it("strips a seat credential on a cross-origin redirect even with no bearer", as
 it("keeps a seat credential on an owned same-origin redirect", async () => {
   let destination: string | undefined;
   const source = await listen((request, response) => {
+    if (answersPeerProof(request, response, credential)) return;
     if (request.url === "/start") response.writeHead(302, { location: "/final" }).end();
     else { destination = request.headers["x-openrig-seat-credential"] as string | undefined; response.writeHead(200).end("ok"); }
   });
@@ -89,6 +93,7 @@ it("retains a seat credential on a same-origin loopback redirect without ownersh
   let destination: string | undefined;
   let checks = 0;
   const source = await listen((request, response) => {
+    if (answersPeerProof(request, response, credential)) return;
     if (request.url === "/start") response.writeHead(302, { location: "/final" }).end();
     else { destination = request.headers["x-openrig-seat-credential"] as string | undefined; response.writeHead(200).end("ok"); }
   });

@@ -29,6 +29,13 @@ import {
   type PeerProofVerdict,
 } from "../domain/seat-identity/peer-proof.js";
 
+/** workspaces-9rjou: when the peer has no proof route (404, an older daemon), whether the one-release fallback may trust a loopback
+ *  peer without inspecting the socket (the home path's rule since 67046bc71). False: the fallback inspects the socket owner. */
+const PEER_PROOF_ABSENT_TRUSTS_LOOPBACK = false;
+/** How long the peer has to answer the proof, as long as the probe's connect timeout. */
+const PEER_PROOF_TIMEOUT_MS = 10_000;
+/** A proof answer is a 64-character hex string in a small JSON object; anything larger is not one. */
+const PEER_PROOF_BODY_LIMIT = 4 * 1024;
 /** A 401 answered to a request whose credential was withheld on the way, with the reason (workspaces-clkz). */
 const withheldResponses: WeakMap<Response, WithheldReason> = new WeakMap();
 export function responseWithheldReason(response: Response): WithheldReason | undefined { return withheldResponses.get(response); }
@@ -434,13 +441,6 @@ interface ProofConnection {
   readonly agent: http.Agent;
 }
 
-/** workspaces-9rjou: when the peer has no proof route (404, an older daemon), whether the one-release fallback may trust a loopback
- *  peer without inspecting the socket (the home path's rule since 67046bc71). False: the fallback inspects the socket owner. */
-const PEER_PROOF_ABSENT_TRUSTS_LOOPBACK = false;
-/** How long the peer has to answer the proof, as long as the probe's connect timeout. */
-const PEER_PROOF_TIMEOUT_MS = 10_000;
-/** A proof answer is a 64-character hex string in a small JSON object; anything larger is not one. */
-const PEER_PROOF_BODY_LIMIT = 4 * 1024;
 
 /** TLS (for https) over the connected socket, then hand on the stream requests are written to. */
 function establish(url: URL, host: string, socket: Socket, reject: (error: Error) => void, then: (connected: Socket) => void): void {

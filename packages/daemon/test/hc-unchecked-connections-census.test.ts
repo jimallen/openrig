@@ -52,6 +52,7 @@ const CLASSIFIED: Record<string, Classified> = {
   "routes/hosts.ts:probeHost": { why: "not the hc core: a TCP reachability probe to a registered remote host's host and port", propagates: false },
   "adapters/verified-credential-fetch.ts:connectedFetch": { why: "not the hc core: a TCP connection to an HTTP credential destination, verified before local credentials are sent", propagates: false },
   "adapters/verified-credential-fetch.ts:verifyDaemonOwner": { why: "not the hc core: a TCP connection to an HTTP daemon origin that only runs the owner check and closes; nothing is sent on it (workspaces-0xcq)", propagates: false },
+  "adapters/verified-credential-fetch.ts:establish": { why: "not the hc core: connectedFetch's TLS step (https) over the socket connectedFetch opened, before its peer proof or ownership check sends anything (workspaces-9rjou)", propagates: false },
   "adapters/verified-credential-fetch.ts:finish": { why: "not the hc core: connectedFetch's own step that speaks HTTP (and TLS) over the socket connectedFetch opened, once its ownership check (verify) has run", propagates: false },
   "adapters/code-mode-executor.ts:loadSharedAstGuard": { why: "not the hc core: loads the bundled openrig-core CJS AST guard script (code-mode-ast-guard.cjs) via createRequire; opens no socket (workspaces-q0ygw.5)", propagates: false },
 };
