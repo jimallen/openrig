@@ -872,7 +872,7 @@ export class WorkflowRuntime {
     if (!entryOwner) {
       throw new WorkflowProjectorError(
         "entry_owner_unresolved",
-        `cannot instantiate: entry step "${entryStep.id}" (role "${entryStep.actor_role}") has no preferred_targets and no entryOwnerSession was supplied`,
+        `cannot instantiate: entry step "${entryStep.id}" (role "${String(entryStep.actor_role)}") has no preferred_targets and no entryOwnerSession was supplied`,
         { specPath: input.specPath, entryStepId: entryStep.id, entryRole: entryStep.actor_role },
       );
     }
@@ -1327,7 +1327,7 @@ export class WorkflowRuntime {
       if (!owner) {
         throw new WorkflowProjectorError(
           "next_owner_unresolved",
-          `cannot resolve an owner for failed step "${step.id}" (role "${step.actor_role}"); add preferred_targets to the role before resuming`,
+          `cannot resolve an owner for failed step "${step.id}" (role "${String(step.actor_role)}"); add preferred_targets to the role before resuming`,
           { instanceId: instance.instanceId, stepId: step.id, role: step.actor_role },
         );
       }
@@ -1358,7 +1358,7 @@ export class WorkflowRuntime {
               `WORKFLOW RESUME (redrive)\n` +
               `workflow: ${instance.workflowName} v${instance.workflowVersion}\n` +
               `instance: ${instance.instanceId}\n` +
-              `step: ${step.id} (role ${step.actor_role}) — re-driven from the recorded failure; completed steps are NOT re-run\n` +
+              `step: ${step.id} (role ${String(step.actor_role)}) — re-driven from the recorded failure; completed steps are NOT re-run\n` +
               `resumed by: ${input.actorSession} (redrive #${String(nextResumeCount)})\n` +
               (input.decision ? `decision: ${input.decision}\n` : "") +
               `history: rig workflow trace ${instance.instanceId}`,
@@ -1947,7 +1947,7 @@ function workflowInstantiateBody(input: {
     `### Workflow entry: ${input.spec.id}@${input.spec.version} step ${input.entryStep.id}`,
     "",
     `Workflow instance: ${input.instanceId}`,
-    `Entry step: ${input.entryStep.id} (${input.entryStep.actor_role})`,
+    `Entry step: ${input.entryStep.id} (${String(input.entryStep.actor_role)})`,
     "",
     `Root objective: ${input.rootObjective}`,
   ];

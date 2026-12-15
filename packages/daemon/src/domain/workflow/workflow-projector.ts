@@ -782,7 +782,7 @@ export class WorkflowProjector {
           if (!owner) {
             throw new WorkflowProjectorError(
               "next_owner_unresolved",
-              `cannot resolve next owner for step "${nextStep.id}" (role "${nextStep.actor_role}"); supply nextOwnerSession explicitly or add preferred_targets to the role in the spec`,
+              `cannot resolve next owner for step "${nextStep.id}" (role "${String(nextStep.actor_role)}"); supply nextOwnerSession explicitly or add preferred_targets to the role in the spec`,
               { instanceId: instance.instanceId, nextStepId: nextStep.id, nextRole: nextStep.actor_role },
             );
           }
@@ -1912,7 +1912,7 @@ export function compileGate(
     if (!owner) {
       throw new WorkflowProjectorError(
         "gate_owner_unresolved",
-        `step "${gatedStep.id}" gates on human seat ${gate.target} but its role "${gatedStep.actor_role}" declares no preferred_targets — the parked packet has no owner to resume after resolve. Add preferred_targets to the role.`,
+        `step "${gatedStep.id}" gates on human seat ${gate.target} but its role "${String(gatedStep.actor_role)}" declares no preferred_targets — the parked packet has no owner to resume after resolve. Add preferred_targets to the role.`,
         { stepId: gatedStep.id, target: gate.target, role: gatedStep.actor_role },
       );
     }
@@ -2016,8 +2016,8 @@ function workflowHandoffBody(input: {
       : `### Workflow handoff: ${input.spec.id}@${input.spec.version} step ${input.nextStep.id}`,
     "",
     `Workflow instance: ${input.instance.instanceId}`,
-    `Prior step: ${input.currentStep.id} (${input.currentStep.actor_role}) closed by ${input.actorSession}`,
-    `This step: ${input.nextStep.id} (${input.nextStep.actor_role})`,
+    `Prior step: ${input.currentStep.id} (${String(input.currentStep.actor_role)}) closed by ${input.actorSession}`,
+    `This step: ${input.nextStep.id} (${String(input.nextStep.actor_role)})`,
   ];
   if (input.gate) {
     lines.push(

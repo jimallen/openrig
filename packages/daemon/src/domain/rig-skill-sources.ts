@@ -49,7 +49,7 @@ export function rigSkillSourcesErrors(raw: unknown): string[] {
     return ["skill_sources: must be an array of directory paths"];
   }
   if (raw.length > MAX_RIG_SKILL_SOURCES) {
-    return [`skill_sources: at most ${MAX_RIG_SKILL_SOURCES} entries are allowed`];
+    return [`skill_sources: at most ${String(MAX_RIG_SKILL_SOURCES)} entries are allowed`];
   }
   const errors: string[] = [];
   const seen: Set<string> = new Set();
@@ -57,31 +57,31 @@ export function rigSkillSourcesErrors(raw: unknown): string[] {
   for (let i = 0; i < items.length; i++) {
     const entry = items[i];
     if (typeof entry !== "string") {
-      errors.push(`skill_sources[${i}]: must be a non-empty string`);
+      errors.push(`skill_sources[${String(i)}]: must be a non-empty string`);
       continue;
     }
     if (entry.length === 0 || entry.trim().length === 0) {
-      errors.push(`skill_sources[${i}]: must be a non-empty string`);
+      errors.push(`skill_sources[${String(i)}]: must be a non-empty string`);
       continue;
     }
     if (entry !== entry.trim()) {
-      errors.push(`skill_sources[${i}]: must not have leading or trailing whitespace`);
+      errors.push(`skill_sources[${String(i)}]: must not have leading or trailing whitespace`);
       continue;
     }
     if (holdsControlCharacter(entry)) {
-      errors.push(`skill_sources[${i}]: must not contain control characters`);
+      errors.push(`skill_sources[${String(i)}]: must not contain control characters`);
       continue;
     }
     if (new TextEncoder().encode(entry).length > MAX_RIG_SKILL_SOURCE_BYTES) {
-      errors.push(`skill_sources[${i}]: must be at most ${MAX_RIG_SKILL_SOURCE_BYTES} bytes`);
+      errors.push(`skill_sources[${String(i)}]: must be at most ${String(MAX_RIG_SKILL_SOURCE_BYTES)} bytes`);
       continue;
     }
     if (isAbsoluteSkillSourceEntry(entry)) {
-      errors.push(`skill_sources[${i}]: must be a relative path confined to the spec tree (absolute paths are refused)`);
+      errors.push(`skill_sources[${String(i)}]: must be a relative path confined to the spec tree (absolute paths are refused)`);
       continue;
     }
     if (seen.has(entry)) {
-      errors.push(`skill_sources[${i}]: duplicate entry ${JSON.stringify(entry)}`);
+      errors.push(`skill_sources[${String(i)}]: duplicate entry ${JSON.stringify(entry)}`);
       continue;
     }
     seen.add(entry);

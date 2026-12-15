@@ -475,7 +475,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     const refsDir = path.join(manySkillDir, "refs");
     fs.mkdirSync(refsDir, { recursive: true, mode: 0o700 });
     for (let i = 0; i < 2000; i += 1) {
-      fs.writeFileSync(path.join(refsDir, `f-${i}.txt`), "x");
+      fs.writeFileSync(path.join(refsDir, `f-${String(i)}.txt`), "x");
     }
 
     const countAdapter = new AgyRuntimeAdapter({
@@ -509,7 +509,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     const blobsDir = path.join(bigSkillDir, "blobs");
     fs.mkdirSync(blobsDir, { recursive: true, mode: 0o700 });
     for (let i = 0; i < 17; i += 1) {
-      const p = path.join(blobsDir, `blob-${i}.bin`);
+      const p = path.join(blobsDir, `blob-${String(i)}.bin`);
       fs.writeFileSync(p, "");
       fs.truncateSync(p, 1_000_000); // 17 * 1,000,000 = 17,000,000 B > 16 MiB (16,777,216 B)
     }
@@ -558,7 +558,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     writeFileDeep(path.join(deepRoot, "deep-skill", "SKILL.md"), "# Deep\n");
     let nested = path.join(deepRoot, "deep-skill");
     for (let d = 0; d < AGY_EXPLICIT_SKILLS_MAX_DEPTH + 1; d += 1) {
-      nested = path.join(nested, `d${d}`);
+      nested = path.join(nested, `d${String(d)}`);
     }
     writeFileDeep(path.join(nested, "leaf.md"), "too deep\n");
     const deepPreflight = preflightAgyExplicitSkills(

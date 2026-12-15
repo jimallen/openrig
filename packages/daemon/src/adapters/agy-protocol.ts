@@ -928,17 +928,17 @@ function inspectAgySkillFileOnFd(
     }
     if (st.nlink > 1) {
       throw new Error(
-        `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) has ${st.nlink} hard links; hard-linked files are refused`,
+        `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) has ${String(st.nlink)} hard links; hard-linked files are refused`,
       );
     }
     if (st.size > limits.maxFileBytes) {
       throw new Error(
-        `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) is ${st.size} bytes, exceeding the ${limits.maxFileBytes}-byte per-file limit`,
+        `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) is ${String(st.size)} bytes, exceeding the ${String(limits.maxFileBytes)}-byte per-file limit`,
       );
     }
     if (runningTotalBytes + st.size > limits.maxTotalBytes) {
       throw new Error(
-        `Refused: explicit agy skills exceed maximum total size (${limits.maxTotalBytes} bytes) at "${fileLabel}"`,
+        `Refused: explicit agy skills exceed maximum total size (${String(limits.maxTotalBytes)} bytes) at "${fileLabel}"`,
       );
     }
     return st.size;
@@ -950,7 +950,7 @@ function inspectAgySkillFileOnFd(
 function assertCopyFdSingleLink(nlink: number, fileLabel: string, sourceRealPath: string): void {
   if (nlink > 1) {
     throw new Error(
-      `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) has ${nlink} hard links at copy time; hard-linked files are refused`,
+      `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) has ${String(nlink)} hard links at copy time; hard-linked files are refused`,
     );
   }
 }
@@ -979,13 +979,13 @@ function readAgySkillFileOnFd(
     assertCopyFdSingleLink(st.nlink, fileLabel, item.sourceRealPath);
     if (st.size > limits.maxFileBytes) {
       throw new Error(
-        `Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) is ${st.size} bytes, exceeding the ${limits.maxFileBytes}-byte per-file limit at copy time`,
+        `Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) is ${String(st.size)} bytes, exceeding the ${String(limits.maxFileBytes)}-byte per-file limit at copy time`,
       );
     }
     const remaining = limits.maxTotalBytes - copiedBytes;
     if (st.size > remaining) {
       throw new Error(
-        `Refused: explicit agy skills exceed maximum total size (${limits.maxTotalBytes} bytes) at "${fileLabel}" at copy time`,
+        `Refused: explicit agy skills exceed maximum total size (${String(limits.maxTotalBytes)} bytes) at "${fileLabel}" at copy time`,
       );
     }
     const maxRead = Math.min(limits.maxFileBytes, remaining);
@@ -1000,8 +1000,8 @@ function readAgySkillFileOnFd(
       totalRead += got;
       if (totalRead > maxRead) {
         const limitLabel = maxRead === limits.maxFileBytes
-          ? `${limits.maxFileBytes}-byte per-file limit`
-          : `maximum total size (${limits.maxTotalBytes} bytes)`;
+          ? `${String(limits.maxFileBytes)}-byte per-file limit`
+          : `maximum total size (${String(limits.maxTotalBytes)} bytes)`;
         throw new Error(
           `Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) grew past the ${limitLabel} while being copied`,
         );
@@ -1160,7 +1160,7 @@ function collectValidatedAgySkillFiles(
             const nextDepth = depth + 1;
             if (nextDepth > limits.maxDepth) {
               throw new Error(
-                `Refused: explicit agy skill "${skillName}/${childRel}" exceeds maximum directory depth (${limits.maxDepth})`,
+                `Refused: explicit agy skill "${skillName}/${childRel}" exceeds maximum directory depth (${String(limits.maxDepth)})`,
               );
             }
             if (visitedRealDirs.has(childReal)) {
@@ -1171,7 +1171,7 @@ function collectValidatedAgySkillFiles(
           } else if (kind === "file") {
             if (files.length + 1 > limits.maxFiles) {
               throw new Error(
-                `Refused: explicit agy skills exceed maximum file count (${limits.maxFiles}) at "${skillName}/${childRel}"`,
+                `Refused: explicit agy skills exceed maximum file count (${String(limits.maxFiles)}) at "${skillName}/${childRel}"`,
               );
             }
             const fileSize = inspectAgySkillFileOnFd(
