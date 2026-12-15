@@ -386,6 +386,7 @@ export interface AppDeps {
   gatewaySubsystem?: import("./domain/gateway/gateway-subsystem.js").GatewaySubsystem;
   periodicSnapshotScheduler?: import("./domain/periodic-snapshot-scheduler.js").PeriodicSnapshotScheduler;
   workflowRuntime?: WorkflowRuntime;
+  edgWorkflowExecutor?: import("./domain/workflow/ports.js").EdgWorkflowExecutor;
   /**
    * Absolute path to the daemon's bundled built-in workflow-specs
    * directory. Used by `GET /api/workflow/specs` to
@@ -1205,7 +1206,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // SCOPES VIEW (d64d2f5c): the store-direct TUI read.
   app.route("/api/scopes", scopesRoutes());
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
-  app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(rigDb)));
+  app.route("/api/graphs", graphRoutes(deps.edgGraphStore ?? new SqliteEdgGraphStore(rigDb)));
   app.route("/api/telemetry", telemetryRoutes({
     history: (queue) => { if (!deps.telemetryHistory) throw new Error("telemetry_history_unavailable"); return deps.telemetryHistory(queue); },
     usageSamples: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.usageSamples(); },

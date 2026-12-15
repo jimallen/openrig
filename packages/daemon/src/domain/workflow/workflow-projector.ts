@@ -40,6 +40,9 @@ import type {
   WorkflowStepSpec,
 } from "./workflow-types.js";
 import { exceedsMaxHops, MAX_HOPS_BASELINE_V1 } from "./workflow-deadline.js";
+import type { EdgGraphSnapshot } from "../edg/ports.js";
+import { DAEMON_EDG_ACTOR } from "./workflow-guarded-exec-policy.js";
+import type { GuardedExecDispatchRequest } from "./edg-workflow-executor.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { isHumanSeatSessionRef } from "../session-name.js";
 import { selectRoleSeat } from "./workflow-role-resolver.js";
@@ -190,6 +193,10 @@ export interface ProjectStepInput {
   actorSession: string;
   /** workspaces-81xl / imsb: typed provenance stamp for actorSession (null = unstamped/daemon-initiated). */
   identityProvenance?: IdentityProvenance | null;
+  /** Optional evidence_ref to attach on packet closure (used by EDG P3c guarded_exec spill paths). */
+  evidenceRef?: string | undefined;
+  /** Optional atomic EDG graph + execution + CCS snapshot persisted inside Txn 2 (EDG P3c). */
+  edgSnapshot?: EdgGraphSnapshot | undefined;
   /**
    * Optional explicit override for the next-step destination session.
    * When omitted, the projector resolves from the next step's
@@ -212,6 +219,8 @@ export interface ProjectStepResult {
   /** All packets/steps projected by a dependency-graph advance. */
   nextQitemIds?: string[];
   nextStepIds?: string[];
+  /** Post-commit guarded_exec packets created in Txn 1 for async dispatch by EdgWorkflowExecutor (EDG P3c). */
+  guardedExecDispatches?: readonly GuardedExecDispatchRequest[];
   /** Composite fired events (step_closed + optional next_qitem_projected + optional completed). */
   emittedEventTypes: string[];
   /**
@@ -244,6 +253,9 @@ export interface ProjectedPacketCreate {
   readonly evidenceRef?: string | undefined;
   readonly chainOfRecord: QitemId[];
   readonly identityProvenance: IdentityProvenance | null;
+  /** EDG P3c: true when entering a daemon-executed `guarded_exec` step (creates `in-progress` owned by `daemon:edg` with 0 wake intents). */
+  readonly daemonInProgress?: true | undefined;
+  readonly nudge?: boolean | undefined;
   readonly gatePark?: {
     readonly blockedOn: string;
     readonly transitionNote: string;
@@ -343,6 +355,7 @@ export interface LinearProjectionPlan {
     | Extract<RigEvent, { type: "workflow.failed" }>
     | null;
   readonly failureException?: ProjectedFailureException | undefined;
+  readonly edgSnapshot?: EdgGraphSnapshot | undefined;
 }
 
 /** Atomic persistence plan for a dependency-graph (DAG) workflow step projection (workspaces-pocg.9.65, U9 Slice 2). */
@@ -379,6 +392,7 @@ export interface DependencyGraphProjectionPlan {
     readonly nextQitemId: QitemId | null;
   };
   readonly stepClosedEvent: Extract<RigEvent, { type: "workflow.step_closed" }>;
+  readonly edgSnapshot?: EdgGraphSnapshot | undefined;
 }
 
 export interface WorkflowProjectionCommitResult {
@@ -732,6 +746,7 @@ export class WorkflowProjector {
       // the gate destination instead of the step's role owner (FR-5).
       let resolvedNextOwner: string | null = null;
       let gateCompile: GateCompileResult | null = null;
+      const nextIsGuardedExec = routes && nextStep?.executor === "guarded_exec";
       if (routes) {
         if (!nextStep) {
           throw new WorkflowProjectorError(
@@ -740,7 +755,9 @@ export class WorkflowProjector {
             { instanceId: instance.instanceId, currentStepId: currentStep.id },
           );
         }
-        if (nextStep.gate) {
+        if (nextStep.executor === "guarded_exec") {
+          resolvedNextOwner = DAEMON_EDG_ACTOR;
+        } else if (nextStep.gate) {
           gateCompile = compileGate(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
           resolvedNextOwner = gateCompile.destinationSession;
         } else if (input.nextOwnerSession) {
@@ -760,7 +777,7 @@ export class WorkflowProjector {
           resolvedNextOwner = owner;
         }
         // A compiled gate's destination is the packet's owner too (human gate: role owner; handler-role gate: handler seat).
-        if (resolvedNextOwner) {
+        if (resolvedNextOwner && !nextIsGuardedExec) {
           refuseHumanStepOwner(resolvedNextOwner, { instanceId: instance.instanceId, stepId: nextStep.id });
         }
       }
@@ -833,6 +850,7 @@ export class WorkflowProjector {
           evidenceRef: gateCompile?.evidenceRef ?? undefined,
           chainOfRecord: [input.currentPacketId],
           identityProvenance: input.identityProvenance ?? null,
+          ...(nextIsGuardedExec ? { daemonInProgress: true as const, nudge: false } : {}),
           ...(gateCompile?.parkOn
             ? {
                 gatePark: {
@@ -908,7 +926,7 @@ export class WorkflowProjector {
       }
 
       const instanceKeepalive: LinearProjectionPlan["instanceKeepalive"] =
-        routes && resolvedNextOwner
+        routes && resolvedNextOwner && !nextIsGuardedExec
           ? { action: "arm", targetSession: resolvedNextOwner }
           : nextStatus === "completed" || nextStatus === "failed"
             ? { action: "disarm", reason: `workflow_${nextStatus}` }
@@ -926,7 +944,7 @@ export class WorkflowProjector {
           handedOffTo: closure.handedOffTo,
           blockedOn: closure.blockedOn,
           summary: closure.summary,
-          evidenceRef: closure.evidenceRef,
+          evidenceRef: closure.evidenceRef ?? input.evidenceRef,
           transitionNote: closure.transitionNote,
           wakeMaxSeconds: effectiveExit === "waiting" && !routes ? currentStep.re_present_max_seconds : undefined,
           wakeProgressEvidence: input.closureEvidence,
@@ -985,6 +1003,7 @@ export class WorkflowProjector {
         },
         terminalEvent,
         failureException,
+        ...(input.edgSnapshot ? { edgSnapshot: input.edgSnapshot } : {}),
       };
     });
 
@@ -993,7 +1012,7 @@ export class WorkflowProjector {
       this.eventBus.notifySubscribers(lastEvent);
     }
 
-    // OPR.0.4.6.WF5 FR-2: best-effort nudge for the exception item and projected successor.
+    // OPR.0.4.6.WF5 FR-2: best-effort nudge for the exception item and projected successor (skipped for daemon:edg).
     if (committed.failureExceptionWake) {
       await this.queueRepo.deliverWakeForSuccessor(
         committed.failureExceptionWake.qitemId,
@@ -1003,7 +1022,7 @@ export class WorkflowProjector {
       );
     }
     const createdPrimary = committed.createdPackets[0];
-    if (createdPrimary) {
+    if (createdPrimary && createdPrimary.destinationSession !== DAEMON_EDG_ACTOR) {
       await this.queueRepo.deliverWakeForSuccessor(
         createdPrimary.qitemId,
         createdPrimary.destinationSession,
@@ -1013,6 +1032,19 @@ export class WorkflowProjector {
     }
 
     const updatedInstance = this.instanceStore.getByIdOrThrow(instance.instanceId);
+    const guardedExecDispatches: GuardedExecDispatchRequest[] =
+      nextQitemId && nextStepId && nextOwnerSession === DAEMON_EDG_ACTOR
+        ? [
+            {
+              instanceId: instance.instanceId,
+              packetId: nextQitemId,
+              stepId: nextStepId,
+              workflowName: instance.workflowName,
+              workflowVersion: instance.workflowVersion,
+              rigName: instance.boundRig ?? spec.target?.rig ?? null,
+            },
+          ]
+        : [];
     return {
       instance: updatedInstance,
       closurePriorPacketId: input.currentPacketId,
@@ -1020,6 +1052,7 @@ export class WorkflowProjector {
       nextQitemId,
       nextOwnerSession,
       nextStepId,
+      ...(guardedExecDispatches.length > 0 ? { guardedExecDispatches } : {}),
       emittedEventTypes: committed.persistedEvents.map((e) => e.type),
     };
   }
@@ -1050,7 +1083,7 @@ export class WorkflowProjector {
       `WORKFLOW EXCEPTION (${exception.identity.exceptionClass})\n` +
       `workflow: ${instance.workflowName} v${instance.workflowVersion}\n` +
       `instance: ${instance.instanceId}\n` +
-      `step: ${currentStep.id} (role ${currentStep.actor_role})\n` +
+      `step: ${currentStep.id} (role ${currentStep.actor_role ?? "guarded_exec"})\n` +
       `occurrence: ${input.currentPacketId}\n` +
       `reason: ${exception.reason}\n` +
       `evidence: ${evidenceRef}\n` +
@@ -1176,6 +1209,9 @@ export class WorkflowProjector {
 
     const committed = this.projectionCommitter.commitDependencyGraphProjection((): DependencyGraphProjectionPlan => {
       const ownerPlans = nextSteps.map((step) => {
+        if (step.executor === "guarded_exec") {
+          return { step, gate: null, owner: DAEMON_EDG_ACTOR, packetId: newQitemId() };
+        }
         const gate = step.gate
           ? compileGate(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig))
           : null;
@@ -1225,6 +1261,7 @@ export class WorkflowProjector {
         evidenceRef: plan.gate?.evidenceRef ?? undefined,
         chainOfRecord: [input.currentPacketId],
         identityProvenance: input.identityProvenance ?? null,
+        ...(plan.step.executor === "guarded_exec" ? { daemonInProgress: true as const, nudge: false } : {}),
         ...(plan.gate?.parkOn
           ? {
               gatePark: {
@@ -1239,7 +1276,7 @@ export class WorkflowProjector {
           hopCount: packetBinding.hopCount + 1,
           hopsBaseline: packetBinding.hopsBaseline,
         },
-        armPacketKeepalive: true,
+        armPacketKeepalive: plan.step.executor !== "guarded_exec",
         projectedEvent: {
           type: "workflow.next_qitem_projected",
           instanceId: instance.instanceId,
@@ -1270,7 +1307,7 @@ export class WorkflowProjector {
           handedOffTo: closure.handedOffTo,
           blockedOn: closure.blockedOn,
           summary: closure.summary,
-          evidenceRef: closure.evidenceRef,
+          evidenceRef: closure.evidenceRef ?? input.evidenceRef,
           transitionNote: closure.transitionNote,
           wakeMaxSeconds: effectiveExit === "waiting" && ownerPlans.length === 0 ? currentStep.re_present_max_seconds : undefined,
           wakeProgressEvidence: input.closureEvidence,
@@ -1349,6 +1386,7 @@ export class WorkflowProjector {
           actorSession: input.actorSession,
           priorQitemId: input.currentPacketId,
         },
+        ...(input.edgSnapshot ? { edgSnapshot: input.edgSnapshot } : {}),
       };
     });
 
@@ -1366,8 +1404,20 @@ export class WorkflowProjector {
       );
     }
     for (const created of committed.createdPackets) {
-      await this.queueRepo.deliverWakeForSuccessor(created.qitemId, created.destinationSession, created.nudge, input.actorSession);
+      if (created.destinationSession !== DAEMON_EDG_ACTOR) {
+        await this.queueRepo.deliverWakeForSuccessor(created.qitemId, created.destinationSession, created.nudge, input.actorSession);
+      }
     }
+    const guardedExecDispatches: GuardedExecDispatchRequest[] = resolvedOwnerPlans
+      .filter((plan) => plan.step.executor === "guarded_exec")
+      .map((plan) => ({
+        instanceId: instance.instanceId,
+        packetId: plan.packetId,
+        stepId: plan.step.id,
+        workflowName: instance.workflowName,
+        workflowVersion: instance.workflowVersion,
+        rigName: instance.boundRig ?? spec.target?.rig ?? null,
+      }));
     return {
       instance: this.instanceStore.getByIdOrThrow(instance.instanceId),
       closurePriorPacketId: input.currentPacketId,
@@ -1377,6 +1427,7 @@ export class WorkflowProjector {
       nextStepId: resolvedOwnerPlans[0]?.step.id ?? null,
       nextQitemIds: resolvedOwnerPlans.map((plan) => plan.packetId),
       nextStepIds: resolvedOwnerPlans.map((plan) => plan.step.id),
+      ...(guardedExecDispatches.length > 0 ? { guardedExecDispatches } : {}),
       emittedEventTypes: committed.persistedEvents.map((event) => event.type),
     };
   }

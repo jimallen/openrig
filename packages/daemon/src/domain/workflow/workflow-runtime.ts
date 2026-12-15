@@ -65,12 +65,14 @@ import {
   WorkflowValidator,
 } from "./workflow-validator.js";
 import {
+  DAEMON_EDG_ACTOR,
   FAIL_CLOSED_EXECUTABLE_RESOLVER,
   FAIL_CLOSED_GUARDED_EXEC_POLICY,
   type GuardedExecPolicyReader,
   type GuardedExecutableResolver,
   type WorkflowSpecProvenanceReader,
 } from "./workflow-guarded-exec-policy.js";
+import type { EdgWorkflowExecutor, GuardedExecStepCompletion } from "./edg-workflow-executor.js";
 import type { WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
 import { evaluateStepDeadline, type WorkflowDeadlineVerdict } from "./workflow-deadline.js";
 import { isUnreadableRowError, UnreadableRowError } from "../unreadable-row.js";
@@ -160,6 +162,8 @@ export interface WorkflowRuntimeDeps {
   guardedExecPolicy?: GuardedExecPolicyReader;
   /** workspaces-q0ygw.3.2 (EDG P3b, verify-sec F2): OS-truth argv[0] realpath resolver (fails closed when omitted). */
   guardedExecResolver?: GuardedExecutableResolver;
+  /** workspaces-q0ygw.3.5 (EDG P3c): post-commit bounded async executor for `guarded_exec` workflow steps (omission keeps instantiate fail-closed). */
+  guardedExecExecutor?: EdgWorkflowExecutor | undefined;
 }
 
 export interface InstantiateInput {
@@ -244,6 +248,7 @@ export class WorkflowRuntime {
   private readonly guardedExecProvenance: WorkflowSpecProvenanceReader;
   private readonly guardedExecPolicy: GuardedExecPolicyReader;
   private readonly guardedExecResolver: GuardedExecutableResolver;
+  private guardedExecExecutor: EdgWorkflowExecutor | undefined;
 
   constructor(deps: WorkflowRuntimeDeps) {
     this.guidanceLibrary = deps.guidanceLibrary;
@@ -270,6 +275,7 @@ export class WorkflowRuntime {
       readForRig: () => FAIL_CLOSED_GUARDED_EXEC_POLICY,
     };
     this.guardedExecResolver = deps.guardedExecResolver ?? FAIL_CLOSED_EXECUTABLE_RESOLVER;
+    this.guardedExecExecutor = deps.guardedExecExecutor;
     this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.lifecycleFiles, this.now);
     this.workflowInstances = deps.workflowInstances;
     this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
@@ -615,10 +621,10 @@ export class WorkflowRuntime {
           { specPath: input.specPath, stepId: step.id, host: step.host, boundary: "MH-3" },
         );
       }
-      if (step.executor === "guarded_exec") {
+      if (step.executor === "guarded_exec" && !this.guardedExecExecutor) {
         throw new WorkflowProjectorError(
           "guarded_exec_execution_unsupported",
-          `cannot instantiate: step "${step.id}" uses executor "guarded_exec", which requires EDG P3c runtime execution (not yet shipped).`,
+          `cannot instantiate: step "${step.id}" uses executor "guarded_exec", which requires a wired EdgWorkflowExecutor runtime.`,
           { specPath: input.specPath, stepId: step.id, boundary: "EDG-P3c" },
         );
       }
@@ -980,10 +986,35 @@ export class WorkflowRuntime {
     };
   }
 
+  /** Attach (or replace) the post-commit async EdgWorkflowExecutor for `guarded_exec` workflow steps (EDG P3c). */
+  attachGuardedExecExecutor(executor: EdgWorkflowExecutor | undefined): void {
+    this.guardedExecExecutor = executor;
+  }
+
   async project(input: ProjectStepInput): Promise<ProjectStepResult> {
     const result = await this.projector.project(input);
     this.reconcileStuckExceptions(input.instanceId);
+    if (this.guardedExecExecutor && result.guardedExecDispatches && result.guardedExecDispatches.length > 0) {
+      for (const req of result.guardedExecDispatches) {
+        this.guardedExecExecutor.enqueue(req);
+      }
+    }
     return result;
+  }
+
+  /** Txn 2 handback from EdgWorkflowExecutor: closes the `daemon:edg` packet + persists `daemon_workflow_step` CCS exclusively through `project()`. */
+  async completeGuardedExecStep(completion: GuardedExecStepCompletion): Promise<ProjectStepResult> {
+    return this.project({
+      instanceId: completion.instanceId,
+      currentPacketId: completion.packetId,
+      exit: completion.exit,
+      resultNote: completion.resultNote,
+      evidenceRef: completion.evidenceRef,
+      closureEvidence: completion.closureEvidence,
+      edgSnapshot: completion.edgSnapshot,
+      actorSession: DAEMON_EDG_ACTOR,
+      identityProvenance: null,
+    });
   }
 
   /** Recheck each recorded overdue packet, never a sibling's verdict. The
@@ -1279,6 +1310,14 @@ export class WorkflowRuntime {
         );
       }
 
+      if (step.executor === "guarded_exec") {
+        throw new WorkflowProjectorError(
+          "guarded_exec_resume_unsupported",
+          `failed step "${step.id}" is a daemon guarded_exec step and cannot be re-driven as an agent seat step; instantiate a fresh run or route via an agent step`,
+          { instanceId: instance.instanceId, stepId: step.id },
+        );
+      }
+
       const owner = resolveDefaultOwner(
         spec,
         step,
@@ -1458,6 +1497,14 @@ export class WorkflowRuntime {
       if (!specRow) throw new WorkflowProjectorError("spec_not_cached", `workflow spec ${instance.workflowName}@${instance.workflowVersion} is not cached`);
       const step = specRow.spec.steps.find((candidate) => candidate.id === occurrence.stepId);
       if (!step) throw new WorkflowProjectorError("resume_step_missing_from_spec", `failed step "${occurrence.stepId}" no longer exists`, { instanceId: instance.instanceId, stepId: occurrence.stepId });
+      if (step.executor === "guarded_exec") {
+        throw new WorkflowProjectorError(
+          "guarded_exec_resume_unsupported",
+          `failed step "${step.id}" is a daemon guarded_exec step and cannot be re-driven as an agent seat step; instantiate a fresh run or route via an agent step`,
+          { instanceId: instance.instanceId, stepId: step.id },
+        );
+      }
+
       const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.rigDirectory, session, this.sessionNames), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
       if (!owner) throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve owner for failed step "${step.id}"`);
       refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });

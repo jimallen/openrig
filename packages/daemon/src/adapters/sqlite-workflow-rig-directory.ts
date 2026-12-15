@@ -49,4 +49,41 @@ export class SqliteWorkflowRigDirectory implements WorkflowRigDirectory {
     const row = this.db.prepare(`SELECT s.status AS status FROM sessions s WHERE s.id = ?`).get(sessionId) as { status: string } | undefined;
     return row?.status;
   }
+
+  rigWorkspaceRoot(rigName: string): string | null {
+    const rigId = this.boundRigId(rigName);
+    if (!rigId) return null;
+    const cols = new Set(
+      (this.db.prepare(`PRAGMA table_info(rigs)`).all() as { name: string }[]).map((c) => c.name),
+    );
+    if (cols.has("workspace_json")) {
+      const row = this.db
+        .prepare(`SELECT workspace_json FROM rigs WHERE id = ?`)
+        .get(rigId) as { workspace_json: string | null } | undefined;
+      if (row?.workspace_json) {
+        try {
+          const parsed = JSON.parse(row.workspace_json) as { workspaceRoot?: unknown };
+          if (typeof parsed.workspaceRoot === "string" && parsed.workspaceRoot.trim().length > 0) {
+            return parsed.workspaceRoot;
+          }
+        } catch {
+          return null;
+        }
+      }
+    }
+    if (cols.has("install_root")) {
+      const row = this.db
+        .prepare(`SELECT install_root FROM rigs WHERE id = ?`)
+        .get(rigId) as { install_root: string | null } | undefined;
+      if (row?.install_root && row.install_root.trim().length > 0) {
+        return row.install_root;
+      }
+    }
+    const cwds = (
+      this.db
+        .prepare(`SELECT DISTINCT cwd FROM nodes WHERE rig_id = ? AND cwd IS NOT NULL AND cwd != ''`)
+        .all(rigId) as { cwd: string }[]
+    ).map((r) => r.cwd);
+    return cwds.length === 1 ? cwds[0]! : null;
+  }
 }

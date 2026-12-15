@@ -23,6 +23,7 @@ export {
   type WorkflowGuardedExecOutcome, type WorkflowGuardedExecSpec, type WorkflowSpec, type WorkflowStepExecutor, type WorkflowStepSpec,
 } from "./workflow-types.js";
 export {
+  DAEMON_EDG_ACTOR,
   FAIL_CLOSED_EXECUTABLE_RESOLVER, FAIL_CLOSED_GUARDED_EXEC_POLICY, FORBIDDEN_GUARDED_EXEC_EXECUTABLES, GUARDED_EXEC_LIMITS,
   evaluateGuardedExecPolicy, isAllowedGuardedExecutable, matchesAllowedCommand, parseAllowedCommandsConfig,
   type ExecutableResolutionResult, type GuardedExecAllowedCommand, type GuardedExecAllowlistByRig,
@@ -30,5 +31,24 @@ export {
   type GuardedExecutableResolver, type UntrustedProvenanceReason,
   type WorkflowSpecProvenance, type WorkflowSpecProvenanceReader,
 } from "./workflow-guarded-exec-policy.js";
+export {
+  EdgWorkflowExecutor,
+  buildDeniedGuardedExecSnapshot,
+  buildGuardedExecGraphId,
+  buildGuardedExecSnapshot,
+  selectGuardedExecOutcome,
+  type EdgWorkflowExecutorOpts,
+  type GuardedExecDispatchRequest,
+  type GuardedExecProcessExecutor,
+  type GuardedExecSpillPathsPort,
+  type GuardedExecStepCompletion,
+  type GuardedExecWorkingDirectoryFactory,
+  type SelectedGuardedExecOutcome,
+} from "./edg-workflow-executor.js";
+export {
+  runWorkflowBootSweep,
+  type WorkflowBootSweepDeps,
+  type WorkflowBootSweepResult,
+} from "./workflow-boot-sweep.js";
 export { isRetainedWorkflowSpec } from "./workflow-specs.js";
 export type { StoredWorkflowSpec, WorkflowSpecs } from "./workflow-specs.js";
