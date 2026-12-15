@@ -736,6 +736,18 @@ describe("ResumeMetadataRefresher", () => {
 // workspaces-pocg.32.8 (F005 part 2): the directory a session without a cwd resolves against is an input the composition root supplies,
 // never the daemon process's own cwd. Both former process.cwd() sites are driven: the probe session and a relative Claude config dir.
 describe("workspaces-pocg.32.8: a session with no cwd uses the injected working directory", () => {
+  it("preserves underscores in the resume probe's seat name", async () => {
+    const { records } = mockRecords();
+    const createSession = vi.fn<TmuxAdapter["createSession"]>(() => Promise.resolve({ ok: false as const, code: "probe_refused", message: "stop here" }));
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: records,
+      tmuxAdapter: mockTmux({ createSession }), sleep: noopSleep, workingDirectory: () => "/injected" });
+    await refresher.refresh([
+      { sessionId: "sess-1", sessionName: mintSessionName("dev_design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: null },
+    ]);
+    expect(createSession).toHaveBeenCalledOnce();
+    expect(createSession.mock.calls[0]?.[0]).toMatch(/^rigged-refresh-dev_design-demo-rig-[a-z0-9]+$/);
+  });
+
   it.each([null, "."])("a session with no cwd probes in the injected working directory (cwd %s)", async (cwd) => {
     const { records } = mockRecords();
     const createSession = vi.fn<TmuxAdapter["createSession"]>(() => Promise.resolve({ ok: false as const, code: "probe_refused", message: "stop here" }));
