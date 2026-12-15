@@ -38,7 +38,7 @@ describe("workspaces-dlno.4 domain/provider/agy/agy-seat-home (pure domain)", ()
     expect(isAgyPerSeatHomeActive({ perSeatHome: true, platform: "linux", daemonHome: "/home/op" })).toBe(true);
   });
 
-  it("uses dlno.3-proven cache/onboarding.json (NOT config/config.json) and 3 auth seed paths", () => {
+  it("uses dlno.3-proven cache/onboarding.json (NOT config/config.json) and the 4 auth seed paths (dlno.7: the signed-in marker)", () => {
     expect(AGY_PER_SEAT_HOME_ONBOARDING_REL).toBe(path.join(".gemini", "antigravity-cli", "cache", "onboarding.json"));
     const parsed: unknown = JSON.parse(AGY_PER_SEAT_HOME_ONBOARDING_JSON);
     expect(parsed).toEqual({
@@ -50,6 +50,7 @@ describe("workspaces-dlno.4 domain/provider/agy/agy-seat-home (pure domain)", ()
       path.join(".gemini", "antigravity-cli", "jetski_state.pbtxt"),
       path.join(".gemini", "antigravity-cli", "installation_id"),
       path.join(".config", "antigravity", "credential-user-scope"),
+      path.join(".gemini", "antigravity-unified-session"),
     ]);
 
     const paths = agyPerSeatHomePaths("/openrig/state/agy/impl@rig", "/openrig/state/agy/impl@rig/daemon", "/home/op");
@@ -72,6 +73,11 @@ describe("workspaces-dlno.4 domain/provider/agy/agy-seat-home (pure domain)", ()
         relativePath: path.join(".config", "antigravity", "credential-user-scope"),
         sourcePath: "/home/op/.config/antigravity/credential-user-scope",
         targetPath: "/openrig/state/agy/impl@rig/home/.config/antigravity/credential-user-scope",
+      },
+      {
+        relativePath: path.join(".gemini", "antigravity-unified-session"),
+        sourcePath: "/home/op/.gemini/antigravity-unified-session",
+        targetPath: "/openrig/state/agy/impl@rig/home/.gemini/antigravity-unified-session",
       },
     ]);
   });

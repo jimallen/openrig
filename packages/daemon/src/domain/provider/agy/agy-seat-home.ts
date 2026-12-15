@@ -20,11 +20,16 @@ export const AGY_PER_SEAT_HOME_ONBOARDING_JSON: string = `${JSON.stringify({
 
 /** Auth/account-scope seed files copied 0600 from `<daemonHome>` into `<seatHome>` at launch/resume.
  *  On Linux, OAuth access/refresh tokens live in the shared OS Secret Service keyring (dlno.3 Probes B1–B3),
- *  so launch/resume-time seeding of these 3 read-only metadata files is sufficient for multi-day seats. */
-export const AGY_AUTH_SEED_REL_PATHS: readonly [string, string, string] = [
+ *  so launch/resume-time seeding of these read-only metadata files is sufficient for multi-day seats.
+ *  A source that does not exist is skipped, not refused: agy 1.5.30/1.5.31's login writes no credential-user-scope.
+ *  workspaces-dlno.7: agy 1.5.30/1.5.31 mark a signed-in HOME with a 0-byte `.gemini/antigravity-unified-session`; without it
+ *  `agy login --status` reports "not signed in" and a seat launches to the login screen (measured 2026-12-15 in the dlno.6
+ *  private instance: the two .gemini seeds alone = not signed in, plus the marker = signed in). */
+export const AGY_AUTH_SEED_REL_PATHS: readonly [string, string, string, string] = [
   nodePath.join(".gemini", "antigravity-cli", "jetski_state.pbtxt"),
   nodePath.join(".gemini", "antigravity-cli", "installation_id"),
   nodePath.join(".config", "antigravity", "credential-user-scope"),
+  nodePath.join(".gemini", "antigravity-unified-session"),
 ] as const;
 
 /** Shared operator files under `<daemonHome>/.gemini/antigravity-cli/` that MUST NEVER be copied or symlinked

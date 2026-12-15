@@ -481,3 +481,73 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
     expect(fs.existsSync(path.join(dstCli, "implicit", `${f.cidA}x.pb`))).toBe(false);
   });
 });
+
+// workspaces-dlno.7: agy 1.5.30/1.5.31 mark a signed-in HOME with a 0-byte ~/.gemini/antigravity-unified-session, and their login
+// writes no .config/antigravity/credential-user-scope (measured with `agy login --status` in the dlno.6 private instance,
+// 2026-12-15). A seat HOME without the marker launches to agy's login screen.
+describe("workspaces-dlno.7: the per-seat HOME auth seed carries agy's signed-in marker", () => {
+  function launchAdapter(f: ReturnType<typeof createFixture>, tmux: AgyTmuxSurface): AgyRuntimeAdapter {
+    return new AgyRuntimeAdapter({
+      tmux,
+      fsOps: makeRealFsOps(),
+      stateRoot: f.stateRoot,
+      statusHookPath: "/opt/openrig/agy-status-hook.mjs",
+      operatorGeminiConfigDir: f.operatorGeminiConfigDir,
+      daemonHome: f.daemonHome,
+      daemonXdgConfigHome: path.join(f.daemonHome, ".config"),
+      platform: "linux",
+      perSeatHome: true,
+      readinessPollMs: 1,
+      readinessAttempts: 3,
+      sleep: () => Promise.resolve(),
+    });
+  }
+  const markerRel = path.join(".gemini", "antigravity-unified-session");
+
+  it("seeds the 0-byte signed-in marker 0600 into the seat HOME, and a login without credential-user-scope still launches", async () => {
+    const f = createFixture();
+    writeFileDeep(path.join(f.daemonHome, markerRel), "");
+    fs.unlinkSync(path.join(f.daemonHome, ".config", "antigravity", "credential-user-scope"));
+    const { tmux } = makeTmux();
+    const binding = makeBinding(f.cwd);
+    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: binding.tmuxSession! });
+    expect(result.ok).toBe(true);
+
+    const seat = agySeatPaths(f.stateRoot, "build-impl@openrig");
+    const marker = path.join(seat.homeDir, markerRel);
+    expect(fs.lstatSync(marker).isFile()).toBe(true);
+    expect(fs.statSync(marker).size).toBe(0);
+    expect(fs.statSync(marker).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(path.join(seat.homeDir, ".gemini", "antigravity-cli", "jetski_state.pbtxt"), "utf-8")).toBe("account: op-v1\n");
+    expect(fs.readFileSync(path.join(seat.homeDir, ".gemini", "antigravity-cli", "installation_id"), "utf-8")).toBe("install-id-v1\n");
+    expect(fs.existsSync(path.join(seat.homeDir, ".config", "antigravity", "credential-user-scope"))).toBe(false);
+  });
+
+  it("refuses a signed-in marker that is a symbolic link, before any seat is launched", async () => {
+    const f = createFixture();
+    writeFileDeep(path.join(f.root, "elsewhere"), "");
+    fs.symlinkSync(path.join(f.root, "elsewhere"), path.join(f.daemonHome, markerRel));
+    const { tmux, sentCommands } = makeTmux();
+    const binding = makeBinding(f.cwd);
+    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: binding.tmuxSession! });
+    expect(result.ok).toBe(false);
+    expect(result.ok ? "" : result.error).toContain(`auth seed source "${path.join(f.daemonHome, markerRel)}"`);
+    expect(sentCommands).toEqual([]);
+  });
+
+  it("a seated HOME that agy still treats as signed out fails the launch visibly as login_required (agy 1.5.31 pane), never a silent wait", async () => {
+    const f = createFixture();
+    writeFileDeep(path.join(f.daemonHome, markerRel), "");
+    const { tmux } = makeTmux();
+    // Verbatim tail of the pane agy 1.5.31 showed in the dlno.6 real run (real-run3.txt): no "your", no "Google OAuth".
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve("Select login method:\n> 1. Continue with Google\n  2. Use enterprise SSO\n↑/↓ Navigate · enter Select"));
+    const binding = makeBinding(f.cwd);
+    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: binding.tmuxSession! });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.recovery).toBe("attention_required");
+      expect(result.error).toContain("agy launch blocked (login_required)");
+      expect(result.paneTail).toContain("Select login method");
+    }
+  });
+});

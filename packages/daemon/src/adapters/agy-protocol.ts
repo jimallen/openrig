@@ -1477,7 +1477,7 @@ export function projectAgyExplicitSkills(
   return { projected: [...projectedSkills].sort(), removed: removed.sort() };
 }
 
-/** Prepare the confined per-seat HOME (`<seatDir>/home`, mode 0700), seed the 3 auth/account-scope files
+/** Prepare the confined per-seat HOME (`<seatDir>/home`, mode 0700), seed the auth/account-scope files (AGY_AUTH_SEED_REL_PATHS)
  *  (0600 atomic, symlink-refusing, refreshed on source change or loosened permissions), write
  *  `<seatHome>/.gemini/antigravity-cli/cache/onboarding.json` (0600, per dlno.3 — NEVER config.json),
  *  write `<seatDir>/daemon/restore-child-home.sh` (0600, guarded self-unsetting BASH_ENV restore),
@@ -1498,7 +1498,7 @@ export function prepareAgyPerSeatHome(
     fsOps.chmod(homePaths.homeDir, 0o700);
   }
 
-  // 1. Seed the 3 auth/account-scope files (never logged; 0600 atomic; symlink-refusing).
+  // 1. Seed the auth/account-scope files (never logged; 0600 atomic; symlink-refusing; an absent source is skipped).
   for (const seed of homePaths.authSeeds) {
     const srcKind = inspectConfinedSourceLeaf(fsOps, opts.daemonHome, seed.sourcePath);
     if (srcKind === null) continue;
