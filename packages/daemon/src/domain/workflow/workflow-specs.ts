@@ -34,6 +34,41 @@ export function pinOfSpecVersion(statuses: readonly string[] | "unreadable"): Sp
   return statuses.every((status) => FINISHED_INSTANCE_STATUSES.has(status)) ? "free" : "unknown";
 }
 
+/**
+ * #511 / F607: extract the workflow `(name, version)` identity a cached spec row stands for.
+ * A blanked error row with no version still carries them in its stored `specJson`.
+ * Returns `null` when the row carries no stored identity, or `"unreadable"` when `specJson` is damaged.
+ */
+export function storedSpecIdentity(
+  row: Pick<StoredWorkflowSpec, "name" | "version" | "specJson">,
+): { name: string; version: string } | null | "unreadable" {
+  if (row.version) return { name: row.name, version: row.version };
+  if (!row.specJson) return null;
+  try {
+    const stored = JSON.parse(row.specJson) as { id?: unknown; version?: unknown };
+    return typeof stored.id === "string" && typeof stored.version === "string"
+      ? { name: stored.id, version: stored.version }
+      : null;
+  } catch {
+    return "unreadable";
+  }
+}
+
+/**
+ * F607 (DDD-003): whether a cached noise-directory spec row is safe to prune.
+ * Never prune a row whose identity is unreadable or whose pin status is not `"free"`
+ * (pinned by an active, waiting, or failed instance, or unknown because instances could not be read).
+ */
+export function isWorkflowSpecPrunable(
+  row: Pick<StoredWorkflowSpec, "name" | "version" | "specJson">,
+  instanceStatusesOf: (name: string, version: string) => readonly string[] | "unreadable",
+): boolean {
+  const identity = storedSpecIdentity(row);
+  if (identity === "unreadable") return false;
+  if (identity === null) return true;
+  return pinOfSpecVersion(instanceStatusesOf(identity.name, identity.version)) === "free";
+}
+
 /** One stored spec, as the store holds it. `status`, `errorMessage` and `specJson` are absent on a store older than the migration that added them. */
 export interface StoredWorkflowSpec {
   specId: string;
@@ -134,8 +169,8 @@ export interface WorkflowSpecs {
   retain(specId: string): void;
   removeBySpecId(specId: string): number;
   removeBySourcePath(sourcePath: string): number;
-  /** OPR.0.3.2.22 Bug 4: prune rows whose path lives in a noise directory; `installRoot` rows are kept (built-ins ship under it). Returns how many were removed. */
-  pruneNoiseDirRows(installRoot?: string): number;
+  /** OPR.0.3.2.22 Bug 4 / F607: prune rows whose path lives in a noise directory; `installRoot` rows and rows pinned by unfinished instances (`shouldPrune` / `isWorkflowSpecPrunable`) are kept. Returns how many were removed. */
+  pruneNoiseDirRows(installRoot?: string, shouldPrune?: (row: StoredWorkflowSpec) => boolean): number;
 
   /** The folder scan: the newest non-retained row of `sourcePath`, or none. */
   newestScanMark(sourcePath: string): WorkflowSpecScanMark | undefined;

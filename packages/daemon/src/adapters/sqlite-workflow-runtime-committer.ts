@@ -78,8 +78,8 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
           actorSession: commit.gatePark.actorSession,
           identityProvenance: commit.gatePark.identityProvenance,
           viaDaemonInternal: true,
-          state: "blocked",
-          closureReason: "blocked_on",
+          state: commit.gatePark.packetState,
+          closureReason: commit.gatePark.closureReason,
           closureTarget: commit.gatePark.blockedOn,
           blockedOn: commit.gatePark.blockedOn,
           transitionNote: commit.gatePark.transitionNote,
@@ -125,8 +125,8 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
           // workspaces-81xl (Y3): daemon-initiated overdue resolution never inherits the creator's provenance.
           identityProvenance: null,
           viaDaemonInternal: true,
-          state: "done",
-          closureReason: "no-follow-on",
+          state: item.packetState,
+          closureReason: item.closureReason,
           transitionNote: item.transitionNote,
         });
         persistedEvents.push(updated.persistedEvent);
@@ -146,8 +146,8 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
           actorSession: commit.actorSession,
           identityProvenance: commit.identityProvenance,
           viaWorkflowVerb: true,
-          state: "canceled",
-          transitionNote: `workflow abort by ${commit.actorSession}: ${commit.reason}`,
+          state: commit.packetState,
+          transitionNote: commit.transitionNote,
         });
         persistedEvents.push(closed.persistedEvent);
         this.trailLog.record({
@@ -155,7 +155,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
           stepId: packet.stepId,
           stepRole: packet.stepRole,
           closedAt: commit.closedAt,
-          closureReason: "failed",
+          closureReason: commit.closureReason,
           closureEvidence: { abort: { reason: commit.reason, actorSession: commit.actorSession } },
           actorSession: commit.actorSession,
           identityProvenance: commit.identityProvenance,
@@ -165,8 +165,8 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         this.instanceStore.removeFrontierBinding(commit.instanceId, packet.packetId);
         closedPacketIds.push(packet.packetId);
       }
-      this.instanceStore.updateFrontier(commit.instanceId, [], "aborted", {
-        currentStepId: "clear",
+      this.instanceStore.updateFrontier(commit.instanceId, [], commit.instanceStatus, {
+        currentStepId: commit.currentStepId,
         completedAt: commit.closedAt,
         expectedVersion: commit.expectedVersion,
         lastContinuationDecision: {
@@ -238,8 +238,8 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
           actorSession: commit.actorSession,
           identityProvenance: commit.identityProvenance,
           viaDaemonInternal: true,
-          state: "done",
-          closureReason: "no-follow-on",
+          state: exc.packetState,
+          closureReason: exc.closureReason,
           transitionNote: exc.transitionNote,
         });
         persistedEvents.push(closed.persistedEvent);
@@ -250,7 +250,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         : [];
       const currentStepId = commit.frontierUpdate.decideCurrentStepId(postBindings);
 
-      this.instanceStore.updateFrontier(commit.instanceId, commit.frontierUpdate.nextFrontier, "active", {
+      this.instanceStore.updateFrontier(commit.instanceId, commit.frontierUpdate.nextFrontier, commit.instanceStatus, {
         currentStepId,
         expectedVersion: commit.expectedVersion,
         resumeStamp: {
@@ -293,8 +293,8 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         actorSession: commit.actorSession,
         identityProvenance: commit.identityProvenance,
         viaWorkflowVerb: true,
-        state: "handed-off",
-        closureReason: "handed_off_to",
+        state: commit.closeOldPacket.packetState,
+        closureReason: commit.closeOldPacket.closureReason,
         closureTarget: commit.toSession,
         handedOffTo: commit.toSession,
         transitionNote: commit.closeOldPacket.transitionNote,
@@ -331,8 +331,8 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
           actorSession: commit.actorSession,
           identityProvenance: commit.identityProvenance,
           viaDaemonInternal: true,
-          state: "blocked",
-          closureReason: "blocked_on",
+          state: commit.repark.packetState,
+          closureReason: commit.repark.closureReason,
           closureTarget: commit.repark.blockedOn,
           blockedOn: commit.repark.blockedOn,
           transitionNote: commit.repark.transitionNote,

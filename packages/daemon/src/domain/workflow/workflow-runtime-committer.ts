@@ -2,13 +2,14 @@
 // Keeps WorkflowRuntime's policy (instantiation, stuck-exception recovery, abort, linear/DAG resume,
 // and re-routing) pure in domain/ while the SQLite adapter owns the multi-aggregate transactions
 // and appendEventInTransaction writes. No db.transaction or begin/commit primitive leaks onto this port.
+import type { ClosureReason } from "../hot-potato-enforcer.js";
 import type { IdentityProvenance } from "../identity-provenance.js";
 import type { QitemId } from "../qitem-id.js";
-import type { QueuePriority } from "../queue-repository.js";
+import type { QueuePriority, QueueState } from "../queue-repository.js";
 import type { Instant } from "../time-values.js";
 import type { PersistedEvent, RigEvent } from "../rig-event-types.js";
 import type { CreateWorkflowInstanceInput } from "./workflow-instance-store.js";
-import type { WorkflowInstanceStatus } from "./workflow-types.js";
+import type { WorkflowExitKind, WorkflowInstanceStatus } from "./workflow-types.js";
 
 export interface CreatedWorkflowPacketResult {
   readonly qitemId: QitemId;
@@ -34,6 +35,8 @@ export interface WorkflowInstantiationCommit {
   readonly gatePark?: {
     readonly actorSession: string;
     readonly identityProvenance: IdentityProvenance | null;
+    readonly packetState: QueueState;
+    readonly closureReason: ClosureReason;
     readonly blockedOn: string;
     readonly transitionNote: string;
   } | undefined;
@@ -56,6 +59,8 @@ export interface StuckExceptionClosuresCommit {
   readonly closures: readonly {
     readonly qitemId: QitemId;
     readonly actorSession: string;
+    readonly packetState: QueueState;
+    readonly closureReason: ClosureReason;
     readonly transitionNote: string;
   }[];
 }
@@ -67,6 +72,11 @@ export interface WorkflowAbortCommit {
   readonly reason: string;
   readonly closedAt: Instant;
   readonly expectedVersion: number;
+  readonly packetState: QueueState;
+  readonly closureReason: WorkflowExitKind;
+  readonly instanceStatus: WorkflowInstanceStatus;
+  readonly currentStepId: string;
+  readonly transitionNote: string;
   readonly packets: readonly {
     readonly packetId: QitemId;
     readonly stepId: string;
@@ -80,6 +90,7 @@ export interface WorkflowResumeCommit {
   readonly actorSession: string;
   readonly identityProvenance: IdentityProvenance | null;
   readonly expectedVersion: number;
+  readonly instanceStatus: WorkflowInstanceStatus;
   readonly redrivePacket: {
     readonly qitemId: QitemId;
     readonly sourceSession: string;
@@ -102,6 +113,8 @@ export interface WorkflowResumeCommit {
   };
   readonly closeExceptionPackets: readonly {
     readonly qitemId: QitemId;
+    readonly packetState: QueueState;
+    readonly closureReason: ClosureReason;
     readonly transitionNote: string;
   }[];
   readonly frontierUpdate: {
@@ -134,6 +147,8 @@ export interface WorkflowRouteCommit {
   readonly expectedVersion: number;
   readonly instanceStatus: WorkflowInstanceStatus;
   readonly closeOldPacket: {
+    readonly packetState: QueueState;
+    readonly closureReason: ClosureReason;
     readonly transitionNote: string;
   };
   readonly newPacket: {
@@ -150,6 +165,8 @@ export interface WorkflowRouteCommit {
     readonly targetRepo?: string | undefined;
   };
   readonly repark?: {
+    readonly packetState: QueueState;
+    readonly closureReason: ClosureReason;
     readonly blockedOn: string;
     readonly transitionNote: string;
     readonly wakeAfterSeconds?: number | undefined;

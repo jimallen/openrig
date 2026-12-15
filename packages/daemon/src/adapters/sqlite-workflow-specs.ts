@@ -4,6 +4,7 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import {
+  isWorkflowSpecPrunable,
   RETAINED_STATUS,
   type StoredWorkflowSpec,
   type WorkflowSpecDiagnostic,
@@ -264,22 +265,34 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
     return this.db.prepare(`DELETE FROM workflow_specs WHERE source_path = ?`).run(sourcePath).changes;
   }
 
-  pruneNoiseDirRows(installRoot?: string): number {
+  pruneNoiseDirRows(installRoot?: string, shouldPrune?: (row: StoredWorkflowSpec) => boolean): number {
     const guardClause = installRoot ? ` AND source_path NOT LIKE ? || '%'` : "";
     const params: string[] = installRoot ? [installRoot] : [];
-    return this.db
-      .prepare(
-        `DELETE FROM workflow_specs WHERE (
-           source_path LIKE '%/.worktrees/%'
-           OR source_path LIKE '%/node_modules/%'
-           OR source_path LIKE '%/.git/%'
-           OR source_path LIKE '%/dist/%'
-           OR source_path LIKE '%/build/%'
-           OR source_path LIKE '%/.turbo/%'
-           OR source_path LIKE '%/.next/%'
-         )${guardClause}`,
-      )
-      .run(...params).changes;
+    const decide =
+      shouldPrune ??
+      ((row: StoredWorkflowSpec) =>
+        isWorkflowSpecPrunable(row, (name, version) => this.instanceStatusesOf(name, version)));
+    return this.db.transaction((): number => {
+      const candidates = this.db
+        .prepare(
+          `SELECT * FROM workflow_specs WHERE (
+             source_path LIKE '%/.worktrees/%'
+             OR source_path LIKE '%/node_modules/%'
+             OR source_path LIKE '%/.git/%'
+             OR source_path LIKE '%/dist/%'
+             OR source_path LIKE '%/build/%'
+             OR source_path LIKE '%/.turbo/%'
+             OR source_path LIKE '%/.next/%'
+           )${guardClause}`,
+        )
+        .all(...params) as SpecRow[];
+      let removed = 0;
+      for (const candidate of candidates) {
+        if (!decide(stored(candidate))) continue;
+        removed += this.removeBySpecId(candidate.spec_id);
+      }
+      return removed;
+    })();
   }
 
   newestScanMark(sourcePath: string): WorkflowSpecScanMark | undefined {
