@@ -93,6 +93,9 @@ function enclosingName(node: ts.Node, source: ts.SourceFile): string {
 /** Per evaluation: a key in progress (null) is a cycle and proves nothing; a finished key keeps its answer. */
 type Memo = Map<string, boolean | null>;
 
+/** Preserve component boundaries and distinguish absent values from literal names. */
+const memoKey = (...parts: (string | number | null)[]): string => JSON.stringify(parts);
+
 /** Computes the answer for `key` once per evaluation; a key reached again while in progress (a cycle) is false. */
 function memo(seen: Memo, key: string, compute: () => boolean): boolean {
   if (seen.has(key)) return seen.get(key) ?? false;
@@ -272,7 +275,7 @@ const ARRAY_READS = new Set(["length", "slice", "includes", "indexOf", "forEach"
 /** Whether array `name` (read at `at`) only ever holds made directories: it starts as [] (or made elements), every push is made, and it is
  *  used for nothing else (no reassignment, no index write, no unshift or inserting splice, never handed to a function). */
 function arrayElementsMade(at: ts.Node, name: string, ctx: Ctx, seen: Memo, prop: string | null = null): boolean {
-  const key = `array:${ctx.abs}:${name}:${at.pos}:${prop}`;
+  const key = memoKey("array", ctx.abs, name, at.pos, prop);
   const element = (e: ts.Expression): boolean => prop === null ? madeValue(e, ctx, seen) : propertyMade(e, prop, ctx, seen);
   return memo(seen, key, () => {
     const scope = declaringScope(at, name);
@@ -324,7 +327,7 @@ function arraySource(e: ts.Expression): ts.Identifier | null {
 
 /** Whether identifier `name`, read at `at`, can only ever hold a made directory (or nothing). */
 function identifierMade(at: ts.Node, name: string, ctx: Ctx, seen: Memo): boolean {
-  const key = `id:${ctx.abs}:${name}:${declaringScope(at, name)?.pos}`;
+  const key = memoKey("id", ctx.abs, name, declaringScope(at, name)?.pos ?? null);
   return memo(seen, key, () => {
     const scope = declaringScope(at, name);
     if (scope && isFunctionLike(scope)) {
@@ -432,7 +435,7 @@ function returnsOf(fn: ts.FunctionLikeDeclaration): ts.Expression[] | null {
 function helperMade(callee: ts.Identifier, prop: string | null, ctx: Ctx, seen: Memo): boolean {
   const r = resolveFunction(callee, ctx);
   if (!r) return false;
-  const key = `fn:${r.ctx.abs}:${r.fn.pos}:${prop}`;
+  const key = memoKey("fn", r.ctx.abs, r.fn.pos, prop);
   return memo(seen, key, () => {
     const returns = returnsOf(r.fn);
     if (!returns) return false;
@@ -470,7 +473,7 @@ function propertyMade(e: ts.Expression, prop: string, ctx: Ctx, seen: Memo): boo
 function classFieldMade(at: ts.Node, prop: string, ctx: Ctx, seen: Memo): boolean {
   const cls = ts.findAncestor(at, (a): a is ts.ClassLikeDeclaration => ts.isClassDeclaration(a) || ts.isClassExpression(a));
   if (!cls) return false;
-  const key = `field:${ctx.abs}:${cls.pos}:${prop}`;
+  const key = memoKey("field", ctx.abs, cls.pos, prop);
   return memo(seen, key, () => {
     const values: ts.Expression[] = [];
     let ok = true;
@@ -862,7 +865,7 @@ function paramOnlyRead(callee: ts.Identifier, index: number, ctx: Ctx, seen: Set
   const r = resolveFunction(callee, ctx);
   const param = r?.fn.parameters[index];
   if (!r || !param || param.dotDotDotToken || !ts.isIdentifier(param.name) || !r.fn.body) return false;
-  const key = `${r.ctx.abs}:${r.fn.pos}:${index}`;
+  const key = memoKey("param", r.ctx.abs, r.fn.pos, index);
   if (seen.has(key)) return false;
   seen.add(key);
   const fb = bindingsOf(r.ctx.source); const name = param.name;
@@ -948,7 +951,7 @@ function rootValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
     // a helper (this file, or a relative import) whose every return is the root itself
     const r = resolveFunction(e.expression, ctx);
     if (!r) return false;
-    return memo(seen, `rootfn:${r.ctx.abs}:${r.fn.pos}`, () => {
+    return memo(seen, memoKey("rootfn", r.ctx.abs, r.fn.pos), () => {
       const returns = returnsOf(r.fn);
       return !!returns && returns.every((ret) => rootValue(ret, r.ctx, seen));
     });
@@ -956,7 +959,7 @@ function rootValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   if (!ts.isIdentifier(e)) return false;
   const scope = declaringScope(e, e.text);
   if (!scope) return false;
-  return memo(seen, `root:${ctx.abs}:${e.text}:${scope.pos}`, () => {
+  return memo(seen, memoKey("root", ctx.abs, e.text, scope.pos), () => {
     const values = valuesOf(scope, e.text);
     return !!values && values.length > 0 && values.every((g) => "expr" in g && rootValue(g.expr, ctx, seen));
   });
