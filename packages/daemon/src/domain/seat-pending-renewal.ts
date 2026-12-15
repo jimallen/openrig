@@ -1,4 +1,6 @@
 // A seat's requested future handover. The durable claim is the at-most-once boundary: an interrupted claim is unknown, never retried.
+import type { AgentActivity } from "./agent-activity.js";
+import { pickLatestByOrdering } from "./agent-activity-store.js";
 import { idleSpellStart, type IdleSeatFacts } from "./idle-seat-alert.js";
 import { parseHandoverSource } from "./seat-handover-planner.js";
 import { blockingChecks, type RelaunchChecks } from "./relaunch-checks.js";
@@ -126,11 +128,54 @@ export interface PendingRenewalPorts {
   finish(id: string, state: "completed" | "failed", detail?: string | null): void;
 }
 
+type HistoryBoundary = "idle" | "busy" | "needs_input" | "exited" | "none";
+interface HistoryBoundaryRow {
+  readonly activity: AgentActivity;
+  readonly kind: Exclude<HistoryBoundary, "none">;
+}
+
+function endsTheSeatHook(activity: AgentActivity): boolean {
+  if (activity.rawEvent === "SessionEnd") return true;
+  return (activity.rawEvent === "Stop" || activity.rawEvent === "stop")
+    && typeof activity.rawSubtype === "string"
+    && activity.rawSubtype.endsWith("_exited");
+}
+
 /**
- * Why a seat is not at an idle boundary for a handover, or null when it is (workspaces-exp7). A handover "when idle" means between turns: the
- * seat runs, its live state is idle, it has an idle spell on record, and no background job of its own runs. It deliberately does not ask the
- * idle alert's questions (open queue work, an orchestrator, a threshold): a successor inherits the seat's queue rows, and a Chief of Staff
- * almost always owns some, so its requests expired unexecuted while it sat idle at its prompt.
+ * What the seat's current-generation recorded hook history says about its turn boundary (workspaces-van9c):
+ * - `"idle"`: latest hook ended a turn (`Stop` / `idle_prompt`), matching `idleSpellStart !== null`.
+ * - `"busy"` / `"needs_input"` / `"exited"`: latest hook contradicts idle (open turn, waiting prompt, or exit,
+ *   even after the live 5-minute freshness window has expired).
+ * - `"none"`: no turn-lifecycle hook recorded in this generation yet (empty, or only `SessionStart` / unknown hooks).
+ */
+function historyBoundary(newestFirst: readonly (AgentActivity | null | undefined)[]): HistoryBoundary {
+  const rows: HistoryBoundaryRow[] = [];
+  for (const activity of newestFirst) {
+    if (!activity || activity.evidenceSource !== "runtime_hook") continue;
+    const at = Date.parse(activity.eventAt ?? activity.sampledAt);
+    if (!Number.isFinite(at)) continue;
+    if (activity.state === "unknown") continue;
+    if (endsTheSeatHook(activity)) {
+      rows.push({ activity, kind: "exited" });
+    } else if (activity.state === "idle") {
+      rows.push({ activity, kind: "idle" });
+    } else if (activity.state === "needs_input") {
+      rows.push({ activity, kind: "needs_input" });
+    } else {
+      rows.push({ activity, kind: "busy" });
+    }
+  }
+  const latest = pickLatestByOrdering(rows);
+  return latest ? latest.kind : "none";
+}
+
+/**
+ * Why a seat is not at an idle boundary for a handover, or null when it is (workspaces-exp7, workspaces-van9c).
+ * A handover "when idle" means between turns: the seat runs, its live state is idle, no background job of its own runs,
+ * and its recorded current-generation hook history does not contradict idle (no open turn, no waiting prompt, no exit).
+ * When no idle hook is on record yet (`historyBoundary === "none"`, e.g. a freshly started or resumed seat sitting at
+ * an empty prompt with only `SessionStart`), `PendingRenewalSweep` requires two consecutive confirmed idle sweeps before
+ * executing. It deliberately does not ask the idle alert's questions (open queue work, an orchestrator, a threshold).
  */
 export function renewalWaitReason(observation: RenewalObservation | null): string | null {
   if (observation === null) return "the seat was not found running";
@@ -141,7 +186,10 @@ export function renewalWaitReason(observation: RenewalObservation | null): strin
   if (facts.liveState !== "idle") return "the seat's live state is unknown";
   if (backgroundEvidence === "failed") return "background jobs could not be read";
   if (facts.backgroundJobs !== null && facts.backgroundJobs > 0) return `${String(facts.backgroundJobs)} background job${facts.backgroundJobs === 1 ? "" : "s"} running`;
-  if (idleSpellStart(facts.history) === null) return "no idle spell on record yet";
+  const boundary = historyBoundary(facts.history);
+  if (boundary === "busy") return "an open turn is on record (no idle spell on record yet)";
+  if (boundary === "needs_input") return "a prompt is still open on record (waiting on a person)";
+  if (boundary === "exited") return "the seat's latest recorded hook reported exit (no idle spell on record yet)";
   return null;
 }
 
@@ -171,11 +219,15 @@ export class PendingRenewalSweep {
           this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), waitReason ?? "the seat was not found running"));
           continue;
         }
-        if (first.backgroundEvidence === "unsupported" && !this.consecutiveIdle.has(row.id)) {
+        const noIdleSpell = idleSpellStart(first.facts.history) === null;
+        if ((first.backgroundEvidence === "unsupported" || noIdleSpell) && !this.consecutiveIdle.has(row.id)) {
           this.consecutiveIdle.add(row.id);
-          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), first.facts.seat.runtime === null
-            ? "idle once; waiting for a second idle sweep (background jobs cannot be observed because the runtime is not recorded)"
-            : `idle once; waiting for a second idle sweep (${first.facts.seat.runtime} background jobs cannot be observed)`));
+          const secondSweepReason = first.backgroundEvidence === "unsupported"
+            ? (first.facts.seat.runtime === null
+              ? "idle once; waiting for a second idle sweep (background jobs cannot be observed because the runtime is not recorded)"
+              : `idle once; waiting for a second idle sweep (${first.facts.seat.runtime} background jobs cannot be observed)`)
+            : "idle once; waiting for a second idle sweep (no idle spell on record yet)";
+          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), secondSweepReason));
           continue;
         }
         let claimed = false;
@@ -184,9 +236,14 @@ export class PendingRenewalSweep {
             try {
               const inside = await this.ports.observe(row);
               const insideReason = renewalWaitReason(inside);
-              if (insideReason !== null || inside === null || inside.backgroundEvidence !== first.backgroundEvidence) {
+              const insideNoIdleSpell = inside === null || idleSpellStart(inside.facts.history) === null;
+              if (insideReason !== null || inside === null || inside.backgroundEvidence !== first.backgroundEvidence || (insideNoIdleSpell && !noIdleSpell)) {
                 this.consecutiveIdle.delete(row.id);
-                this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), `final check: ${insideReason ?? "background evidence changed"}`));
+                const finalReason = insideReason
+                  ?? (inside === null ? "the seat was not found running"
+                    : insideNoIdleSpell && !noIdleSpell ? "no idle spell on record yet"
+                    : "background evidence changed");
+                this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), `final check: ${finalReason}`));
                 return false;
               }
               const held = await this.ports.hold(row);
