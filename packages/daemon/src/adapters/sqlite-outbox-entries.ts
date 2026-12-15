@@ -1,5 +1,6 @@
 import { decideHeldRetirement } from "../domain/held-message-retirement.js";
-import { nativeNewRowNotClaimable, planNativeClaim, type NativeClaim, type NativeClaimRequest } from "../domain/native-custody.js";
+import { decideNativeAck, nativeNewRowNotClaimable, planNativeClaim, type NativeClaim, type NativeClaimRequest } from "../domain/native-custody.js";
+import { filterTakenSince, isHandOverEligibleClass, planRetiringOccupantHandOver, type RetiringAttemptedCandidate, type RetiringTakenCandidate } from "../domain/seat-messaging/retiring-occupant-handover.js";
 import type Database from "better-sqlite3";
 import type { MessageLedger } from "../domain/seat-messaging/message-ledger.js";
 import { composeMessageLedger } from "./sqlite-message-ledger-composition.js";
@@ -24,7 +25,7 @@ import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
 import type { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
 import { decideSupersession, supersededReason, type RecordedDeparture, type Supersession, type SupersessionCandidate } from "../domain/seat-messaging/supersession.js";
 import type { ReplaceKey } from "../domain/seat-messaging/replace-key.js";
-import { type HopPause, MESSAGE_LANES, defaultLane, type StoredMessage, type MessageAcceptInput, type AcceptedMessage, type MessageOutcome, type OpenSeatSummary, OPEN, type RetiringOccupantHandOver, carryIdOf, redeliveryLabel, type SeatMessages } from "../domain/seat-messaging/message-store.js";
+import { type HopPause, MESSAGE_LANES, defaultLane, type StoredMessage, type MessageAcceptInput, type AcceptedMessage, type MessageOutcome, type OpenSeatSummary, OPEN, type RetiringOccupantHandOver, type SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { deriveMessageWaitReason, parseMessagePauseReason, type OpenHeadSnapshot } from "../domain/seat-messaging/message-wait-reason.js";
 
 // The two hc label sets are the domain's (domain/terminal/hc-unsettled-retirement.ts), written here as SQL lists.
@@ -513,24 +514,16 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     const row = this.db.prepare(`SELECT delivery_state AS state, delivery_path AS path, ack_evidence AS evidence, ack_detail AS detail, native_nonce AS nonce,
         destination_session AS dest, native_ack_prompt_id AS prompt FROM outbox_entries WHERE outbox_id = ?`).get(outboxId) as
       { state: string; path: string | null; evidence: string | null; detail: string | null; nonce: string | null; dest: string; prompt: string | null } | undefined;
-    if (!row || row.nonce !== nonce || row.dest !== destinationSession) return "no_match";
-    // A row the pump carries is settled by the gate's record alone, so this path neither settles it nor calls a copy of it a duplicate.
-    if (this.isPumpOwned(outboxId)) return "no_match";
+    const decision = decideNativeAck(
+      row ? { state: row.state, path: row.path, evidence: row.evidence, detail: row.detail, nonce: row.nonce, destinationSession: row.dest, ackPromptId: row.prompt, pumpOwned: this.isPumpOwned(outboxId) } : undefined,
+      { nonce, destinationSession, promptId },
+    );
+    if (decision.kind !== "settle") return decision.kind;
     const now = new Date().toISOString();
-    const settle = (fromState: string, detail: string | null) => this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'delivered', delivered_at = ?,
+    const updated = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'delivered', delivered_at = ?,
         delivery_path = 'native', ack_evidence = 'native_hook_delivered', ack_detail = ?, native_ack_prompt_id = ?
-      WHERE outbox_id = ? AND delivery_state = ?`).run(now, detail, promptId, outboxId, fromState).changes === 1;
-    if (row.state === "sending" && row.path === "native" && row.evidence === "native_written") return settle("sending", null) ? "acked" : "no_match";
-    if (row.state === "delivered") return promptId !== null && row.prompt === promptId ? "acked" : "already_delivered";
-    if (row.state === "indeterminate" && row.evidence === "native_unconfirmed") {
-      return settle("indeterminate", `late, after indeterminate (${row.detail ?? "unconfirmed"})`) ? "acked" : "no_match";
-    }
-    // ncomms-3b G1: an indeterminate row that is NOT native_unconfirmed is a tmux fallback that pasted without a confirmed
-    // render, or timed out: the paste may have landed, so a late native copy is a duplicate.
-    if (row.state === "indeterminate") return "already_delivered";
-    if (row.state === "failed" && row.evidence === "native_unconfirmed") return "already_delivered"; // its tmux copy is in flight
-    if (row.state === "failed" || row.state === "retained") return settle(row.state, "late, after a fallback that did not land") ? "acked" : "no_match";
-    return "no_match";
+      WHERE outbox_id = ? AND delivery_state = ?`).run(now, decision.detail, promptId, outboxId, decision.fromState).changes === 1;
+    return updated ? "acked" : "no_match";
   }
 
   /** Settles a native row the sweeper or a partial write decided; only a row still awaiting its ack moves. */
@@ -1529,50 +1522,52 @@ export class MessageStore implements SeatMessages {
    */
   handOverFromRetiringOccupant(seat: string, sinceIso: Instant, retiringTag: string, target: TargetNode): RetiringOccupantHandOver {
     return this.db.transaction(() => {
-      const taken = this.takenSince(seat, sinceIso);
+      const taken = this.readReceivedForSeat(seat);
+      const attempted = this.db.prepare(
+        `SELECT outbox_id AS id, class AS messageClass FROM outbox_entries WHERE destination_session = ? AND ${OPEN} AND native_nonce IS NOT NULL ORDER BY rowid`,
+      ).all(seat) as RetiringAttemptedCandidate[];
+      const plan = planRetiringOccupantHandOver({
+        seat,
+        sinceIso,
+        retiringTag,
+        taken,
+        attempted,
+        carryExists: (id) => this.outbox.getById(id) !== null,
+      });
       const carried: RetiringOccupantHandOver["carried"][number][] = [];
-      for (const row of taken) {
-        const id = carryIdOf(row.id, retiringTag);
-        if (this.outbox.getById(id)) continue;
-        this.accept({
-          id, seat, sender: row.sender, body: `${redeliveryLabel(row.id, row.gateAt)}\n${row.body}`,
-          messageClass: row.class === "nudge" ? "nudge" : "content", lane: MESSAGE_LANES.content, ...(row.auditPointer ? { auditPointer: row.auditPointer } : {}),
-        }, target);
+      for (const carry of plan.carries) {
+        this.accept(carry.accept, target);
         // workspaces-ulss: the one writer of message_redelivery_of (migration 134): what this row re-delivers, daemon-owned.
-        this.db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_redelivery_of = ? WHERE outbox_id = ?").run(row.id, id);
-        carried.push({ id, original: messageId(row.id), gateRecordedAt: storedTimeOf(row.gateAt) });
+        this.db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_redelivery_of = ? WHERE outbox_id = ?").run(carry.originalId, carry.accept.id);
+        carried.push({ id: carry.accept.id, original: carry.originalId, gateRecordedAt: carry.gateRecordedAt });
       }
-      const attempted = (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN} AND native_nonce IS NOT NULL
-          AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`).all(seat) as { id: string }[]).map((r) => messageId(r.id));
       const reissue = this.db.prepare(`UPDATE outbox_entries SET native_nonce = ?, message_socket_written_ms = NULL, next_attempt_at = NULL, message_pause_reason = NULL,
           message_parts_done = CASE WHEN message_parts IS NULL THEN message_parts_done ELSE 0 END WHERE outbox_id = ? AND ${OPEN}`);
-      for (const id of attempted) reissue.run(randomBytes(16).toString("hex"), id);
-      return { carried, reissued: attempted };
+      for (const id of plan.reissueIds) reissue.run(randomBytes(16).toString("hex"), id);
+      return { carried, reissued: [...plan.reissueIds] };
     })();
   }
 
   /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry, without carrying them. SELECT only. */
   countTakenSince(seat: string, sinceIso: Instant): number {
-    return this.takenSince(seat, sinceIso).length;
+    return filterTakenSince(this.readReceivedForSeat(seat), sinceIso).length;
   }
 
-  /** The one rule for what a hand-over carries: content and nudges the seat's occupant took (its gate recorded them) from `sinceIso` on. */
-  private takenSince(seat: string, sinceIso: Instant): { id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }[] {
-    const sinceMs = Date.parse(sinceIso);
-    if (!Number.isFinite(sinceMs)) throw new OutboxHandlerError("invalid_hand_over_since", `The hand-over time "${sinceIso}" is not a time.`);
-    return (this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, body, gate_recorded_at AS gateAt, class, audit_pointer AS auditPointer FROM outbox_entries
-        WHERE destination_session = ? AND message_state = 'received' AND gate_recorded_at IS NOT NULL AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
-      .all(seat) as { id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }[])
-      .filter((row) => Date.parse(row.gateAt) >= sinceMs);
+  /** Raw received rows with gate timestamps for a seat; class/cutoff filtering lives in retiring-occupant-handover.ts. */
+  private readReceivedForSeat(seat: string): RetiringTakenCandidate[] {
+    return this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, body, gate_recorded_at AS gateAt, class AS messageClass, audit_pointer AS auditPointer FROM outbox_entries
+        WHERE destination_session = ? AND message_state = 'received' AND gate_recorded_at IS NOT NULL ORDER BY rowid`)
+      .all(seat) as RetiringTakenCandidate[];
   }
 
   /** What a seat with no pump was delivered from `sinceIso` on: nothing here can carry it, so the launch names it. Content and nudges, SELECT only. */
   deliveredSinceUnpumped(seat: string, sinceIso: Instant): MessageId[] {
     const sinceMs = Date.parse(sinceIso);
-    return (this.db.prepare(`SELECT outbox_id AS id, coalesce(gate_recorded_at, delivered_at) AS at FROM outbox_entries
-        WHERE destination_session = ? AND delivery_state = 'delivered' AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
-      .all(seat) as { id: string; at: string | null }[])
-      .filter((row) => row.at !== null && Date.parse(row.at) >= sinceMs).map((row) => messageId(row.id));
+    return (this.db.prepare(`SELECT outbox_id AS id, coalesce(gate_recorded_at, delivered_at) AS at, class AS messageClass FROM outbox_entries
+        WHERE destination_session = ? AND delivery_state = 'delivered' ORDER BY rowid`)
+      .all(seat) as { id: string; at: string | null; messageClass: string | null }[])
+      .filter((row) => isHandOverEligibleClass(row.messageClass) && row.at !== null && Date.parse(row.at) >= sinceMs)
+      .map((row) => messageId(row.id));
   }
 
   /** Held rows still the guard's, oldest first. A binding that is not JSON reads as null: the seat is on the row. A command is not a

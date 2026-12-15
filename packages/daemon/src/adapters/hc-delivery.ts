@@ -2,12 +2,14 @@ import { setOff } from "../domain/active-occupant.js";
 import { createHash } from "node:crypto";
 import { type HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-seat.js";
-import type { BlockedPolicy, HcSubmitOptions, HcSubmitResult } from "./hc-input.js";
+import type { HcSubmitOptions, HcSubmitResult } from "./hc-input.js";
 import { HC_HELD_SEND_CAP_MS, HC_HELD_SEND_MEASURED_VERSIONS, type HeldSendState } from "./hc-held-sends.js";
-import type { SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
-import { type HcPendingSend, type HcDeliveryOutcome, type HcNotDelivered, type HcWaitingCause, PASTE_ECHOING_RUNTIMES, isBlindRetrySafe, startsLikeCommand } from "../domain/terminal/hc-delivery-outcome.js";
-export { PASTE_ECHOING_RUNTIMES, isBlindRetrySafe, startsLikeCommand };
-export type { HcPendingSend, HcDeliveryOutcome, HcNotDelivered, HcWaitingCause };
+import {
+  type BlockedPolicy, type HcPendingSend, type HcDeliveryOutcome, type HcNotDelivered, type HcWaitingCause, type HcEvidence, type HcVerdict,
+  CORE_RESTART_MARGIN_MS, PASTE_ECHOING_RUNTIMES, classifyEvidence, coreRestartedAfterSend, defaultBlockedPolicy, definiteRefusal, isBlindRetrySafe, noTurnSince, startsLikeCommand, turnAdvanced,
+} from "../domain/terminal/hc-delivery-outcome.js";
+export { CORE_RESTART_MARGIN_MS, PASTE_ECHOING_RUNTIMES, classifyEvidence, defaultBlockedPolicy, isBlindRetrySafe, startsLikeCommand };
+export type { BlockedPolicy, HcPendingSend, HcDeliveryOutcome, HcNotDelivered, HcWaitingCause, HcEvidence, HcVerdict };
 
 /**
  * Delivery to a seat on herdr-core, exactly once.
@@ -72,9 +74,6 @@ export type { HcPendingSend, HcDeliveryOutcome, HcNotDelivered, HcWaitingCause }
  *   The pending record is everything a later check needs, so a daemon restart loses nothing.
  */
 
-/** Shorter than the core's own start-up and a connect, so a restart that merely overlaps the send is never read as
- *  proof that the send went to the old core. */
-export const CORE_RESTART_MARGIN_MS = 2_000;
 /** How much history a token is looked for in. */
 export const TOKEN_HISTORY_LINES = 200;
 
@@ -203,7 +202,7 @@ export class HcDelivery {
       return { state: "not_delivered", reason: "refused", code: "hc_refused", message: `the hc core refused the send to ${pending.seat} after its caller gave up (${held.message}); nothing was typed.` };
     }
     const screen = await this.readScreen(pending.seat);
-    const restarted = coreStartedAtMs !== null && coreStartedAtMs >= pending.sendStartedAtMs + CORE_RESTART_MARGIN_MS;
+    const restarted = coreRestartedAfterSend(pending.sendStartedAtMs, coreStartedAtMs);
     const verdict = classifyEvidence({
       held: held.kind,
       screenRead: screen !== null,
@@ -284,47 +283,6 @@ export class HcDelivery {
   }
 }
 
-/** Statuses of a program at rest: not mid-turn, not on a dialog, not failed. */
-const AT_REST = new Set(["idle", "done"]);
-
-/** Everything verify reads about a send, as facts. The table at the top of this file is `classifyEvidence`. */
-export interface HcEvidence {
-  /** The screen (with history) was read. */
-  screenRead: boolean;
-  /** This send's token is on it. False when there is no token, and when the screen was not read. */
-  tokenOnScreen: boolean;
-  /** The turn counter moved past the send's baseline, for a program that reports status and was not mid-turn at the send. */
-  turnStarted: boolean;
-  /** The core now answering started more than the margin after the send was issued. */
-  restarted: boolean;
-  /** Reports status, at rest before and now, same turn. */
-  atRestNoTurn: boolean;
-  /** The text began like a slash command. */
-  commandLed: boolean;
-  /** The screen is byte-identical to the one read before the send (false when either was not read). */
-  screenUnchanged: boolean;
-  /** The caller declared that this program shows a paste on its screen. */
-  pasteEchoes: boolean;
-  /** What this daemon knows of the core connection it held for the send (default `unrecorded`: a record that says nothing about a hold). Only
-   *  row 8 reads it: with other evidence, rows 2-7 settle as before. */
-  held?: "open" | "lost" | "unrecorded";
-}
-
-export type HcVerdict = { state: "delivered" } | { state: "gone" } | { state: "waiting"; cause: HcWaitingCause };
-
-/** The table at the top of this file, row for row. Pure: no read, no clock. Anything not matched by a delivered or gone row waits. */
-export function classifyEvidence(e: HcEvidence): HcVerdict {
-  if (!e.screenRead) return { state: "waiting", cause: "screen_unreadable" };                                  // row 2
-  if (e.turnStarted && e.tokenOnScreen) return { state: "delivered" };                                         // row 3
-  if (e.tokenOnScreen) return { state: "waiting", cause: "text_present_no_turn" };                             // row 4
-  if (e.turnStarted) return { state: "waiting", cause: "turn_without_token" };                                 // row 5
-  if (e.restarted && e.atRestNoTurn && !e.commandLed && e.screenUnchanged && e.pasteEchoes) return { state: "gone" };  // row 6
-  if (e.restarted) return { state: "waiting", cause: "restart_unsettled" };                                    // row 7
-  if (e.held === "open") return { state: "waiting", cause: "held_by_core" };                                    // row 8a: a connection holds it now
-  if (e.held === "lost") return { state: "waiting", cause: "held_send_lost" };                                  // row 8b: the hold ended unanswered, or never was
-  return { state: "waiting", cause: "queued_in_core" };                                                         // row 8c: a record that says nothing about a hold
-}
-
 function waitingMessage(cause: HcWaitingCause, seat: string): string {
   switch (cause) {
     case "screen_unreadable": return `the screen of ${seat} could not be read to look for this message, so whether the text is there is not known. Do not resend: look at the seat (${setOff("rig capture")}) when it can be read, and close this row once it is dealt with.`;
@@ -341,42 +299,8 @@ function hashScreen(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-/** The turn counter moved past the send's baseline, for a program that reports status and was not already mid-turn (otherwise it
- *  advances for work this send did not start). The one evidence that the Enter reached the program. */
-function turnAdvanced(pending: HcPendingSend, now: HcTerminal): boolean {
-  return pending.preReported && pending.preStatus !== null && pending.preStatus !== "working" && (now.turn ?? 0) > pending.preTurn;
-}
-
 function textPresentMessage(seat: string, resend: boolean): string {
   return `${resend ? "this message is already on the screen of " : "the text for "}${seat}${resend ? " from an earlier attempt, and" : " is on its screen, but"} no turn that this send started is shown: it may be typed and never submitted (the Enter lost), the seat may have been busy or reports no status, or it may have been a command run without a turn. Not told apart. Do not resend: look at the seat (${setOff("rig capture")}), press Enter there if the text is waiting in the input, and close this row once it is dealt with.`;
-}
-
-/** A program that reports status was at rest before the send, is at rest now, and its turn counter is where it was. */
-function noTurnSince(pending: HcPendingSend, now: HcTerminal): boolean {
-  // `preStatus` is null for a program that reports none, so a status on both sides is also "reports status".
-  return pending.preStatus !== null && AT_REST.has(pending.preStatus)
-    && now.status != null && AT_REST.has(now.status.state)
-    && (now.turn ?? 0) === pending.preTurn;
-}
-
-
-/** The refusals after which nothing was typed, by the code HcInput gives them. Anything else is silence. */
-function definiteRefusal(code: string, message: string): HcDeliveryOutcome | null {
-  const reason = ((): HcNotDelivered | null => {
-    switch (code) {
-      case "session_not_found": return "not_found";
-      case "seat_blocked": return "blocked";
-      case "status_mismatch": return "status_mismatch";
-      case "transport_unavailable": return "core_unreachable";  // nothing reached the core: HcInput reads only its own pre-write failures this way
-      default: break;
-    }
-    // The delivery guard refuses before it writes (DeliveryGuardError codes).
-    if (code.startsWith("guard_") || code === "typing_guard_enabled") return "guard_refused";
-    // The core answered with an error of a kind HcInput does not name: it processed nothing.
-    if (code === "unknown" && message.startsWith("hc refused: ")) return "refused";
-    return null;
-  })();
-  return reason ? { state: "not_delivered", reason, message, code } : null;
 }
 
 /** The pid the native inbox walks up from: an ancestor of the agent, or the agent itself. Under the login-shell launch
@@ -387,15 +311,5 @@ export async function hcPanePid(client: HcClient, seat: string): Promise<number 
     return terminal.state === "live" && typeof terminal.pid === "number" && terminal.pid > 0 ? terminal.pid : null;
   } catch {
     return null;
-  }
-}
-
-/** Who is typing decides whether a blocked dialog may be answered: a person in the viewer may, an automatic send may
- *  not. The lease the broker takes for a person says so; no lease, or an automatic one, refuses. */
-export function defaultBlockedPolicy(guard: Pick<SeatDeliveryGuard, "leaseOrigin"> | undefined, target: string): BlockedPolicy {
-  try {
-    return guard?.leaseOrigin(target) === "human" ? "allow" : "refuse";
-  } catch {
-    return "refuse";
   }
 }

@@ -1,10 +1,17 @@
 import type Database from "better-sqlite3";
 import { isQueueWait } from "../domain/queue/queue-wait-backoff.js";
+import { isOpenState } from "../domain/queue/queue-states.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import {
   USAGE_LIMIT_BLOCKER_TAG,
+  classifyWaitReminderDisposition,
+  matchesWaitReminderPark,
   projectParkWakeStatus,
+  selectBlockedQitemsForWatchdog,
+  selectLiveAttachedWatchdogs,
   timerExpiresAt,
+  type ArmedWakeBindingFacts,
+  type AttachedWatchdogBindingFacts,
   type ParkWakeKind,
   type ParkWakePhase,
   type ParkWakeStatus,
@@ -47,10 +54,14 @@ export class SqliteQueueWakes implements QueueWakes {
 
   waitReminderDisposition(qitemId: QitemId, blocker: string | null, jobId: string): "waiting" | "attached" | "ended" {
     return this.db.transaction(() => {
-      const row = this.db.prepare("SELECT state, blocked_on FROM queue_items WHERE qitem_id = ?").get(qitemId) as { state: string; blocked_on: string | null } | undefined;
-      if (row && row.state === "blocked" && row.blocked_on === blocker) return "waiting";
-      const attached = this.db.prepare("SELECT 1 FROM queue_transition_wakes WHERE wake_ref = ? AND wake_kind = 'watchdog' LIMIT 1").get(jobId);
-      return attached ? "attached" : "ended";
+      const row = this.db.prepare("SELECT state, blocked_on AS blockedOn FROM queue_items WHERE qitem_id = ?").get(qitemId) as
+        | { state: string; blockedOn: string | null }
+        | undefined;
+      if (matchesWaitReminderPark(row, blocker)) {
+        return classifyWaitReminderDisposition({ row, expectedBlocker: blocker, hasWatchdogAttachment: false });
+      }
+      const attached = this.db.prepare("SELECT 1 FROM queue_transition_wakes WHERE wake_ref = ? AND wake_kind = 'watchdog' LIMIT 1").get(jobId) !== undefined;
+      return classifyWaitReminderDisposition({ row, expectedBlocker: blocker, hasWatchdogAttachment: attached });
     })();
   }
 
@@ -129,29 +140,39 @@ export class SqliteQueueWakes implements QueueWakes {
 
   findBlockedQitemsByWatchdog(jobId: string, latestArmedOnly = false): WakeBoundQitem[] {
     if (!this.available) return [];
-    return this.db.prepare(
-      `SELECT DISTINCT w.qitem_id, w.wake_kind
+    const rows = this.db.prepare(
+      `SELECT w.qitem_id, w.wake_kind, w.transition_id AS armed_transition_id,
+              f.transition_id AS fired_transition_id, f.delivery_status AS fired_delivery_status
          FROM queue_transition_wakes w
          JOIN queue_items q ON q.qitem_id = w.qitem_id
+         LEFT JOIN queue_transition_wakes f
+           ON f.qitem_id = w.qitem_id AND f.phase = 'fired'
+          AND f.wake_ref = w.wake_ref AND f.transition_id > w.transition_id
         WHERE w.phase = 'armed' AND w.wake_ref = ?
           AND w.wake_kind IN ('watchdog', 'timer') AND q.state = 'blocked'
-          -- An operator-owned job can outlive the park that attached it.
-          -- Only the latest armed continuation owns this row's wake receipt.
           AND (? = 0 OR w.transition_id = (
             SELECT MAX(a.transition_id) FROM queue_transition_wakes a
              WHERE a.qitem_id = w.qitem_id AND a.phase = 'armed'
-          ))
-          AND (? OR NOT EXISTS (
-            SELECT 1 FROM queue_transition_wakes f
-             WHERE f.qitem_id = w.qitem_id AND f.phase = 'fired'
-               AND f.wake_ref = w.wake_ref AND f.transition_id > w.transition_id
-               -- A retained attempt was not delivered: the one-shot binding still owns the next attempt.
-               AND (f.delivery_status IS NULL OR f.delivery_status != 'retained')
           ))`,
-    ).all(jobId, latestArmedOnly ? 1 : 0, this.isRepeatingTimer(jobId) ? 1 : 0).map((row) => {
-      const r = row as { qitem_id: QitemId; wake_kind: "watchdog" | "timer" };
-      return { qitemId: r.qitem_id, kind: r.wake_kind };
-    });
+    ).all(jobId, latestArmedOnly ? 1 : 0) as {
+      qitem_id: QitemId;
+      wake_kind: "watchdog" | "timer";
+      armed_transition_id: number;
+      fired_transition_id: number | null;
+      fired_delivery_status: string | null;
+    }[];
+    const grouped: Map<string, { qitemId: QitemId; kind: "watchdog" | "timer"; armedTransitionId: number; firedDeliveryStatuses: (string | null)[] }> = new Map();
+    for (const r of rows) {
+      const key = `${r.qitem_id}\0${r.wake_kind}\0${String(r.armed_transition_id)}`;
+      let entry = grouped.get(key);
+      if (!entry) {
+        entry = { qitemId: r.qitem_id, kind: r.wake_kind, armedTransitionId: r.armed_transition_id, firedDeliveryStatuses: [] };
+        grouped.set(key, entry);
+      }
+      if (r.fired_transition_id !== null) entry.firedDeliveryStatuses.push(r.fired_delivery_status);
+    }
+    const bindings: ArmedWakeBindingFacts[] = [...grouped.values()];
+    return selectBlockedQitemsForWatchdog(bindings, this.isRepeatingTimer(jobId));
   }
 
   findQitemsByGeneratedTimer(jobId: string): WakeBoundQitemState[] {
@@ -169,30 +190,39 @@ export class SqliteQueueWakes implements QueueWakes {
 
   findLiveQitemsByAttachedWatchdog(jobId: string): WakeBoundQitemState[] {
     if (!this.available) return [];
-    return this.db.prepare(
-      `SELECT DISTINCT w.qitem_id, q.state
+    const rows = this.db.prepare(
+      `SELECT w.qitem_id, q.state, w.transition_id AS armed_transition_id,
+              f.transition_id AS fired_transition_id, f.delivery_status AS fired_delivery_status
          FROM queue_transition_wakes w
          JOIN queue_items q ON q.qitem_id = w.qitem_id
+         LEFT JOIN queue_transition_wakes f
+           ON f.qitem_id = w.qitem_id AND f.phase = 'fired'
+          AND f.wake_ref = w.wake_ref AND f.transition_id > w.transition_id
         WHERE w.phase = 'armed' AND w.wake_ref = ? AND w.wake_kind = 'watchdog'
           AND q.state = 'blocked'
           AND w.transition_id = (
             SELECT MAX(a.transition_id) FROM queue_transition_wakes a
              WHERE a.qitem_id = w.qitem_id AND a.phase = 'armed'
-          )
-          AND NOT EXISTS (
-            SELECT 1 FROM queue_transition_wakes f
-             WHERE f.qitem_id = w.qitem_id AND f.phase = 'fired'
-               AND f.wake_ref = w.wake_ref AND f.transition_id > w.transition_id
-               -- A retained attempt never consumes an attachment; a failed one consumes it only on a one-shot timer.
-               AND (f.delivery_status IS NULL OR f.delivery_status != 'retained')
-               AND (? = 0 OR f.delivery_status IS NULL OR (
-                 f.delivery_status != 'failed' AND f.delivery_status NOT LIKE 'failed:%'
-               ))
           )`,
-    ).all(jobId, this.isRepeatingTimer(jobId) ? 1 : 0).map((row) => {
-      const r = row as { qitem_id: QitemId; state: string };
-      return { qitemId: r.qitem_id, state: r.state };
-    });
+    ).all(jobId) as {
+      qitem_id: QitemId;
+      state: string;
+      armed_transition_id: number;
+      fired_transition_id: number | null;
+      fired_delivery_status: string | null;
+    }[];
+    const grouped: Map<string, { qitemId: QitemId; state: string; armedTransitionId: number; firedDeliveryStatuses: (string | null)[] }> = new Map();
+    for (const r of rows) {
+      const key = `${r.qitem_id}\0${String(r.armed_transition_id)}`;
+      let entry = grouped.get(key);
+      if (!entry) {
+        entry = { qitemId: r.qitem_id, state: r.state, armedTransitionId: r.armed_transition_id, firedDeliveryStatuses: [] };
+        grouped.set(key, entry);
+      }
+      if (r.fired_transition_id !== null) entry.firedDeliveryStatuses.push(r.fired_delivery_status);
+    }
+    const bindings: AttachedWatchdogBindingFacts[] = [...grouped.values()];
+    return selectLiveAttachedWatchdogs(bindings, this.isRepeatingTimer(jobId));
   }
 
   findCurrentQitemsByGeneratedTimer(jobId: string): WakeBoundQitemState[] {
@@ -221,7 +251,7 @@ export class SqliteQueueWakes implements QueueWakes {
       const row = this.db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(ref) as
         | { state: string }
         | undefined;
-      return row !== undefined && ["pending", "in-progress", "blocked"].includes(row.state);
+      return row !== undefined && isOpenState(row.state);
     }
     const row = this.db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(ref) as
       | { state: string }

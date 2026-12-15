@@ -22,7 +22,8 @@ export type HcInputAdmission = Pick<HcLifecycle, "needsAdmission" | "admitted">;
  *  carry no blocked refusal of their own (spike 1+2: a key answered a permission dialog), so this module refuses by
  *  default. `allow` is for the callers whose job is to answer: a person typing in the viewer, an audited prompt answer,
  *  a startup step that presses a dialog's option. A program that never reports status cannot be seen blocked. */
-export type BlockedPolicy = "refuse" | "allow";
+import type { BlockedPolicy } from "../domain/terminal/hc-delivery-outcome.js";
+export type { BlockedPolicy };
 
 export interface HcInputOptions {
   /** The tmux adapter's deliveryGuard, when the daemon has one. */

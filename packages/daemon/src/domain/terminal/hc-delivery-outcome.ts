@@ -70,3 +70,108 @@ export function isBlindRetrySafe(outcome: HcDeliveryOutcome): boolean {
 export function startsLikeCommand(text: string): boolean {
   return /^\s*\//.test(text);
 }
+
+/**
+ * workspaces-6oe5x (F518): authoritative unsettled-send evidence classification, restart margin, turn/at-rest
+ * predicates, submit-refusal classification, and blocked-dialog policy (moved from adapters/hc-delivery.ts).
+ */
+
+/** Margin between send wall clock and core start time before a core is judged restarted after the send. */
+export const CORE_RESTART_MARGIN_MS: number = 2_000;
+
+/** What to do when the program says it is blocked on a dialog (OSC 7501 `blocked`). */
+export type BlockedPolicy = "refuse" | "allow";
+
+/** Minimal structural lease-origin port satisfied by SeatDeliveryGuard. */
+export interface LeaseOriginReader {
+  leaseOrigin(target: string): "automatic" | "human" | null;
+}
+
+/** Minimal structural terminal observation satisfied by adapter terminal DTOs. */
+export interface HcTerminalObservation {
+  readonly turn?: number | undefined;
+  readonly status?: { readonly state: string } | null | undefined;
+}
+
+/** Statuses of a program at rest: not mid-turn, not on a dialog, not failed. */
+const HC_AT_REST_STATUSES: ReadonlySet<string> = new Set(["idle", "done"]);
+
+/** Everything verify reads about a send, as facts. */
+export interface HcEvidence {
+  /** The screen (with history) was read. */
+  screenRead: boolean;
+  /** This send's token is on it. False when there is no token, and when the screen was not read. */
+  tokenOnScreen: boolean;
+  /** The turn counter moved past the send's baseline, for a program that reports status and was not mid-turn at the send. */
+  turnStarted: boolean;
+  /** The core now answering started at least CORE_RESTART_MARGIN_MS after the send was issued. */
+  restarted: boolean;
+  /** Reports status, at rest before and now, same turn. */
+  atRestNoTurn: boolean;
+  /** The text began like a slash command. */
+  commandLed: boolean;
+  /** The screen is byte-identical to the one read before the send (false when either was not read). */
+  screenUnchanged: boolean;
+  /** The caller declared that this program shows a paste on its screen. */
+  pasteEchoes: boolean;
+  /** What this daemon knows of the core connection it held for the send (default `unrecorded`). */
+  held?: "open" | "lost" | "unrecorded";
+}
+
+export type HcVerdict = { state: "delivered" } | { state: "gone" } | { state: "waiting"; cause: HcWaitingCause };
+
+/** Pure 8-row exact-once unsettled-send verdict state machine. Anything not matched by delivered or gone waits. */
+export function classifyEvidence(e: HcEvidence): HcVerdict {
+  if (!e.screenRead) return { state: "waiting", cause: "screen_unreadable" };                                          // row 2
+  if (e.turnStarted && e.tokenOnScreen) return { state: "delivered" };                                                 // row 3
+  if (e.tokenOnScreen) return { state: "waiting", cause: "text_present_no_turn" };                                     // row 4
+  if (e.turnStarted) return { state: "waiting", cause: "turn_without_token" };                                         // row 5
+  if (e.restarted && e.atRestNoTurn && !e.commandLed && e.screenUnchanged && e.pasteEchoes) return { state: "gone" };  // row 6
+  if (e.restarted) return { state: "waiting", cause: "restart_unsettled" };                                            // row 7
+  if (e.held === "open") return { state: "waiting", cause: "held_by_core" };                                           // row 8a
+  if (e.held === "lost") return { state: "waiting", cause: "held_send_lost" };                                         // row 8b
+  return { state: "waiting", cause: "queued_in_core" };                                                                // row 8c
+}
+
+/** Whether the core answering now started at least CORE_RESTART_MARGIN_MS after the send began. */
+export function coreRestartedAfterSend(sendStartedAtMs: number, coreStartedAtMs: number | null): boolean {
+  return coreStartedAtMs !== null && coreStartedAtMs >= sendStartedAtMs + CORE_RESTART_MARGIN_MS;
+}
+
+/** The turn counter moved past the send's baseline, for a program that reports status and was not already mid-turn. */
+export function turnAdvanced(pending: HcPendingSend, now: Pick<HcTerminalObservation, "turn">): boolean {
+  return pending.preReported && pending.preStatus !== null && pending.preStatus !== "working" && (now.turn ?? 0) > pending.preTurn;
+}
+
+/** A program that reports status was at rest before the send, is at rest now, and its turn counter is unchanged. */
+export function noTurnSince(pending: HcPendingSend, now: HcTerminalObservation): boolean {
+  return pending.preStatus !== null && HC_AT_REST_STATUSES.has(pending.preStatus)
+    && now.status != null && HC_AT_REST_STATUSES.has(now.status.state)
+    && (now.turn ?? 0) === pending.preTurn;
+}
+
+/** The refusals after which nothing was typed, by the code HcInput gives them. Anything else is silence. */
+export function definiteRefusal(code: string, message: string): HcDeliveryOutcome | null {
+  const reason = ((): HcNotDelivered | null => {
+    switch (code) {
+      case "session_not_found": return "not_found";
+      case "seat_blocked": return "blocked";
+      case "status_mismatch": return "status_mismatch";
+      case "transport_unavailable": return "core_unreachable";
+      default: break;
+    }
+    if (code.startsWith("guard_") || code === "typing_guard_enabled") return "guard_refused";
+    if (code === "unknown" && message.startsWith("hc refused: ")) return "refused";
+    return null;
+  })();
+  return reason ? { state: "not_delivered", reason, message, code } : null;
+}
+
+/** Who is typing decides whether a blocked dialog may be answered: a person in the viewer may, an automatic send may not. */
+export function defaultBlockedPolicy(guard: LeaseOriginReader | undefined, target: string): BlockedPolicy {
+  try {
+    return guard?.leaseOrigin(target) === "human" ? "allow" : "refuse";
+  } catch {
+    return "refuse";
+  }
+}

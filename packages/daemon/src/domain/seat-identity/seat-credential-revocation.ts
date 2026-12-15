@@ -15,6 +15,8 @@
 //     no reading recognises is never one, and a reason without a time is never restored to live.
 //  5. Archiving a rig revokes, under reason "archived", every credential of that rig's seats that clauses 2 and 3 apply to, and only when the
 //     archive changed the rig's record: archiving a rig already archived revokes nothing, and its records are not read.
+import type { NodeId } from "../node-id.js";
+import { storedInstantMs } from "../time-values.js";
 import type { SeatCredentialRevokeReason } from "./seat-credentials.js";
 
 /** A credential record's revocation as stored: its time and its reason, read as they are, never interpreted by the store. */
@@ -62,4 +64,50 @@ const ARCHIVED: SeatCredentialRevokeReason = "archived";
 /** Clause 5: what archiving a rig revokes. `rigSeatRecords` is read only when the archive changed the rig's record. */
 export function rigArchiveRevocations(archiveChanged: boolean, rigSeatRecords: () => readonly StoredCredentialRevocation[]): CredentialRevocations {
   return archiveChanged ? decideRevocations(rigSeatRecords(), ARCHIVED) : { reason: ARCHIVED, ids: [] };
+}
+
+/** Expired revocation audit records are kept for 30 days before pruning (Clause 6, workspaces-6oe5x F515). */
+export const REVOCATION_RETENTION_MS: number = 30 * 24 * 60 * 60 * 1000;
+
+/** A stored credential record scoped to its seat and generation, for retention pruning. */
+export interface StoredCredentialRetentionRecord extends StoredCredentialRevocation {
+  readonly seat: NodeId;
+  readonly generation: string;
+}
+
+/**
+ * Clause 6 (workspaces-6oe5x F515): which expired revocation audit rows may be pruned.
+ * - Fail-closed on non-finite clock/retention or malformed rows (missing reason, unparseable timestamp).
+ * - Prunes only rows strictly older than `nowMs - retentionMs` (`revokedAtMs < cutoff`).
+ * - Non-exposure guard per `(seat, generation)`: never prunes a row with `id > minExposableId`, where
+ *   `minExposableId` is the smallest `id` of any row in that `(seat, generation)` that is live under
+ *   Clause 1 (`isLiveCredential`) OR restorable by respawn give-back under Clause 4 (`respawnGiveBackRestores`).
+ *   Computed over the full set so multi-row pruning can never cascade-expose an older credential.
+ */
+export function decideExpiredRevocationPrunes(
+  records: readonly StoredCredentialRetentionRecord[],
+  nowMs: number,
+  retentionMs: number = REVOCATION_RETENTION_MS,
+): readonly number[] {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(retentionMs) || retentionMs < 0) return [];
+  const cutoffMs = nowMs - retentionMs;
+  const minExposableByTenure: Map<string, number> = new Map();
+  for (const record of records) {
+    if (!isLiveCredential(record) && !respawnGiveBackRestores(record)) continue;
+    const key = `${record.seat}\0${record.generation}`;
+    const current = minExposableByTenure.get(key);
+    if (current === undefined || record.id < current) minExposableByTenure.set(key, record.id);
+  }
+  const pruneIds: number[] = [];
+  for (const record of records) {
+    if (isLiveCredential(record)) continue;
+    if (record.revokedAt === null || record.reason === null) continue;
+    const revokedAtMs = storedInstantMs(record.revokedAt);
+    if (revokedAtMs === null || !(revokedAtMs < cutoffMs)) continue;
+    const key = `${record.seat}\0${record.generation}`;
+    const minExposable = minExposableByTenure.get(key);
+    if (minExposable !== undefined && record.id > minExposable) continue;
+    pruneIds.push(record.id);
+  }
+  return pruneIds;
 }
