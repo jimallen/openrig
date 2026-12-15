@@ -48,6 +48,8 @@ export interface SeatCredentialStore {
   restoreRespawnRevocations(ids: readonly number[]): void;
   /** Whether this seat's current tenure has a live (unrevoked) credential: the readiness question, asked without a value. */
   hasLive(seat: NodeId, generation: string): boolean;
+  /** Drop expired revocation audit records decided removable by the revocation retention rule (workspaces-6oe5x F515). */
+  pruneExpiredRevocations(nowMs?: number): number;
 }
 
 /** Where a credential's randomness comes from: 32 random bytes as 43 unpadded base64url characters (startup.ts supplies crypto). */
@@ -168,5 +170,10 @@ export class SeatCredentials {
   ready(seat: NodeId): boolean {
     const generation = this.deps.records.currentTenureOf(seat)?.generationUuid;
     return !!generation && this.deps.store.hasLive(seat, generation);
+  }
+
+  /** Drop expired revocation audit records through the store port (workspaces-6oe5x F515). */
+  pruneExpiredRevocations(nowMs?: number): number {
+    return this.deps.store.pruneExpiredRevocations(nowMs);
   }
 }

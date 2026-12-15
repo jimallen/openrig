@@ -12,7 +12,8 @@ import type {
   SeatCredentialRevokeReason, SeatCredentialSource, SeatCredentialStore, SeatLaunchKind, StoredSeatCredential,
 } from "../domain/seat-identity/seat-credentials.js";
 import {
-  decideRevocations, isLiveCredential, respawnGiveBackRestores, type CredentialRevocations, type StoredCredentialRevocation,
+  decideExpiredRevocationPrunes, decideRevocations, isLiveCredential, respawnGiveBackRestores,
+  type CredentialRevocations, type StoredCredentialRetentionRecord, type StoredCredentialRevocation,
 } from "../domain/seat-identity/seat-credential-revocation.js";
 
 const REVOCATION_COLUMNS = "id, revoked_at AS revokedAt, revoke_reason AS reason";
@@ -43,12 +44,19 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
     this.db = db;
   }
 
-  /** Drop expired audit records only when doing so cannot expose an older live credential. */
-  pruneExpiredRevocations(): number {
-    return this.db.prepare(`DELETE FROM seat_credentials AS expired
-      WHERE expired.revoked_at IS NOT NULL AND julianday(expired.revoked_at) < julianday('now', '-30 days')
-        AND NOT EXISTS (SELECT 1 FROM seat_credentials AS older WHERE older.node_id = expired.node_id
-          AND older.generation = expired.generation AND older.id < expired.id AND older.revoked_at IS NULL)`).run().changes;
+  /** Drop expired audit records decided removable by Clause 6 (seat-credential-revocation.ts), atomically under a write lock. */
+  pruneExpiredRevocations(nowMs: number = Date.now()): number {
+    return this.db.transaction(() => {
+      const rows = this.db
+        .prepare("SELECT id, node_id AS seat, generation, revoked_at AS revokedAt, revoke_reason AS reason FROM seat_credentials")
+        .all() as StoredCredentialRetentionRecord[];
+      const ids = decideExpiredRevocationPrunes(rows, nowMs);
+      if (ids.length === 0) return 0;
+      const del = this.db.prepare("DELETE FROM seat_credentials WHERE id = ?");
+      let count = 0;
+      for (const id of ids) count += del.run(id).changes;
+      return count;
+    }).immediate();
   }
 
   record(entry: { seat: NodeId; generation: string; kind: SeatLaunchKind; credential: SeatCredential }): number {

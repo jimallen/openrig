@@ -953,9 +953,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // workspaces-8en0 §8.3: the acting routes that enforce the credential. Read once at start (a change needs a daemon restart, like any other setting);
   // an id that names no acting route enforces nothing and is said loudly, never guessed into a route.
   const seatCredentialEnforce = parseSeatCredentialEnforce(String(daemonSettings.resolveOne("identity.seat_credential.enforce").value ?? ""));
-  const seatCredentialStore = new SqliteSeatCredentialStore(db);
-  try { seatCredentialStore.pruneExpiredRevocations(); } catch { console.warn("[seat-credentials] expired credential records could not be pruned."); }
-  const seatCredentials = new SeatCredentials({ store: seatCredentialStore, source: cryptoSeatCredentialSource, records: sessionRecords, enforcementEnabled: seatCredentialEnforce.routes.size > 0 });
+  const seatCredentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: sessionRecords, enforcementEnabled: seatCredentialEnforce.routes.size > 0 });
+  try { seatCredentials.pruneExpiredRevocations(); } catch { console.warn("[seat-credentials] expired credential records could not be pruned."); }
   tmuxAdapter.issueSeatCredentialsWith(seatCredentials.respawnIssuer());
   if (seatCredentialEnforce.unknown.length > 0) {
     console.error(`[openrig] identity.seat_credential.enforce names no acting route: ${seatCredentialEnforce.unknown.join(", ")} (ignored). Acting routes: ${SEAT_ACTING_ROUTES.join(", ")}`);
