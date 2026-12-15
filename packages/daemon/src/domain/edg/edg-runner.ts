@@ -12,12 +12,14 @@ import { receiptPacket, selectorContextOf } from "./edg-receipt-cap.js";
 import { decideNext } from "./edg-scheduler.js";
 import type { BypassedBoundary, EdgStep, GraphId, GraphSpec, QueueReceiptObservation, ResolvedRigAction, StepId, StepReceipt } from "./edg-types.js";
 import { validateGraph, type EdgRefusal } from "./edg-validator.js";
-import type { Clock, ConfinedCwd, EdgReporter, GraphStore, RigActionExecutor, RunIdSource, SpillTarget, StepExecutor, StepObservation, StepSelector, WorkingDirectory } from "./ports.js";
+import type { Clock, ConfinedCwd, EdgReporter, GraphStore, RigActionExecutor, RunIdSource, SeatGuard, SpillTarget, StepExecutor, StepObservation, StepSelector, WorkingDirectory } from "./ports.js";
 
 export interface EdgRunnerPorts {
   readonly executor: StepExecutor;
   readonly store: GraphStore;
   readonly workingDirectory: WorkingDirectory;
+  /** The seat's guard (workspaces-q0ygw.6): every exec step's argv is put to it before a run or resume runs anything. */
+  readonly seatGuard: SeatGuard;
   readonly clock: Clock;
   readonly ids: RunIdSource;
   readonly reporter?: EdgReporter;
@@ -34,8 +36,15 @@ export interface EdgRunnerPorts {
   readonly bypassedBoundary?: BypassedBoundary;
 }
 
+/** One exec step the seat guard refused, with the guard's reason (workspaces-q0ygw.6). */
+export interface GuardedStepRefusal {
+  readonly step: StepId;
+  readonly reason: string;
+}
+
 export type RunnerRefusal =
   | { readonly kind: "refused"; readonly code: "invalid_graph"; readonly refusals: readonly EdgRefusal[] }
+  | { readonly kind: "refused"; readonly code: "guard_refused"; readonly refusals: readonly GuardedStepRefusal[] }
   | { readonly kind: "refused"; readonly code: "locked" | "exists" | "unknown_graph" | "unknown_step" | "spec_changed" | "unreadable_run"; readonly message: string };
 
 export type RunnerResult =
@@ -55,6 +64,8 @@ export class EdgRunner {
     const checked = validateGraph(input);
     if (!checked.ok) return { kind: "refused", code: "invalid_graph", refusals: checked.refusals };
     const spec = checked.spec;
+    const guarded = this.guardRefusal(spec);
+    if (guarded) return guarded;
     const graphId = spec.graphId ?? this.ports.ids.mint();
     const { store } = this.ports;
     if (!store.lock(graphId)) return { kind: "refused", code: "locked", message: `graph ${graphId} is running elsewhere` };
@@ -75,6 +86,9 @@ export class EdgRunner {
       if (loaded.kind === "refused") return loaded;
       const { spec, run } = loaded;
       if (!spec.steps.some((s) => s.id === from)) return { kind: "refused", code: "unknown_step", message: `"${from}" is not a step of graph ${graphId}` };
+      // The guard is asked again on every resume: a stored graph is held to the guard installed now, not the one it first ran under.
+      const guarded = this.guardRefusal(spec);
+      if (guarded) return guarded;
       return await this.attempt(graphId, spec, resumedFrom(spec, this.withReportOwner(run), from, this.ports.clock.now()));
     } finally { store.unlock(graphId); }
   }
@@ -84,6 +98,17 @@ export class EdgRunner {
     const loaded = this.load(graphId);
     if (loaded.kind === "refused") return loaded;
     return { kind: "finished", graphId, run: loaded.run, packet: receiptPacket(loaded.spec, loaded.run) };
+  }
+
+  /** Every exec step's argv put to the seat guard; one refusal refuses the whole graph before anything is locked, written or run. */
+  private guardRefusal(spec: GraphSpec): RunnerRefusal | null {
+    const refusals: GuardedStepRefusal[] = [];
+    for (const step of spec.steps) {
+      if (step.kind !== "exec") continue;
+      const verdict = this.ports.seatGuard.verdictOn(step.argv);
+      if (verdict.kind === "refused") refusals.push({ step: step.id, reason: verdict.reason });
+    }
+    return refusals.length > 0 ? { kind: "refused", code: "guard_refused", refusals } : null;
   }
 
   private load(graphId: GraphId): RunnerRefusal | { readonly kind: "loaded"; readonly spec: GraphSpec; readonly run: GraphRun } {

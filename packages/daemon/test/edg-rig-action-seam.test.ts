@@ -31,7 +31,7 @@ import {
   type StepReceipt,
 } from "../src/domain/edg/ports.js";
 import { instantOf } from "../src/domain/time-values.js";
-import { FakeExecutor, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock } from "./helpers/edg-fakes.js";
+import { FakeExecutor, FakeSeatGuard, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock } from "./helpers/edg-fakes.js";
 
 const id = (text: string): StepId => text as StepId;
 const gid = (text: string): GraphId => text as GraphId;
@@ -538,7 +538,7 @@ describe("EDG P3a — INV-CCS-BOUNDARY, RigActionExecutor & EdgRunner", () => {
     const runner = new EdgRunner({
       executor: new FakeExecutor({}, clock),
       store,
-      workingDirectory: new FakeWorkingDirectory(),
+      workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(),
       clock,
       ids: new SequenceIds(),
       actionExecutor,
@@ -588,7 +588,7 @@ describe("EDG P3a — INV-CCS-BOUNDARY, RigActionExecutor & EdgRunner", () => {
     const noPortRunner = new EdgRunner({
       executor: new FakeExecutor({}, clock),
       store: new MemoryStore(),
-      workingDirectory: new FakeWorkingDirectory(),
+      workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(),
       clock,
       ids: new SequenceIds(),
       queueReceiptOf: () => ({ state: "done" }),
@@ -603,7 +603,7 @@ describe("EDG P3a — INV-CCS-BOUNDARY, RigActionExecutor & EdgRunner", () => {
     const failRunner = new EdgRunner({
       executor: new FakeExecutor({}, clock),
       store: new MemoryStore(),
-      workingDirectory: new FakeWorkingDirectory(),
+      workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(),
       clock,
       ids: new SequenceIds(),
       actionExecutor: failingAction,
@@ -620,7 +620,7 @@ describe("EDG P3a — INV-CCS-BOUNDARY, RigActionExecutor & EdgRunner", () => {
     const missingSuccRunner = new EdgRunner({
       executor: new FakeExecutor({}, clock),
       store: new MemoryStore(),
-      workingDirectory: new FakeWorkingDirectory(),
+      workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(),
       clock,
       ids: new SequenceIds(),
       actionExecutor: noSuccessorId,

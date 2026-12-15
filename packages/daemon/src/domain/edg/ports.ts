@@ -64,6 +64,18 @@ export interface RigActionExecutor {
   executeAction(action: ResolvedRigAction, context: RigActionContext): Promise<RigActionObservation>;
 }
 
+/** The seat guard's verdict on one exec step's argv (workspaces-q0ygw.6). `refused` carries the guard's own reason. */
+export type SeatGuardVerdict = { readonly kind: "allowed" } | { readonly kind: "refused"; readonly reason: string };
+
+/**
+ * Outbound port: would the seat's installed guard refuse this argv if the seat typed it as a direct Bash command? A graph exec step
+ * must be held to the same rules as the seat that writes it (the guard sees only `rig graph run …`, never a step's argv). An
+ * implementation that cannot reach its guard refuses: the port never answers `allowed` without having asked.
+ */
+export interface SeatGuard {
+  verdictOn(argv: readonly string[]): SeatGuardVerdict;
+}
+
 /** Turns a step's relative cwd (or none) into a confined working directory, or says why it cannot. */
 export interface WorkingDirectory {
   confine(relative: string | undefined): { readonly ok: true; readonly cwd: ConfinedCwd } | { readonly ok: false; readonly reason: string };
@@ -114,7 +126,7 @@ export {
   type GuardView, type RigActionResolution,
 } from "./edg-guards.js";
 export { canonicalHash, canonicalJson } from "./edg-hash.js";
-export { EdgRunner, type EdgRunnerPorts, type RunnerRefusal, type RunnerResult } from "./edg-runner.js";
+export { EdgRunner, type EdgRunnerPorts, type GuardedStepRefusal, type RunnerRefusal, type RunnerResult } from "./edg-runner.js";
 export { fromDocument as runFromDocument, toDocument as runToDocument, type GraphRun, type GraphRunBody, type HaltReason, type RunStatus, type StepRecord, type StepState } from "./edg-run.js";
 export { decideNext, type Decision } from "./edg-scheduler.js";
 export { receiptPacket, resumeStepOf, selectorContextOf, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary } from "./edg-receipt-cap.js";

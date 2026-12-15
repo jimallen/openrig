@@ -161,6 +161,10 @@
     "./os-resolved-path": {
       "types": "./dist/os-resolved-path-surface.d.ts",
       "import": "./dist/os-resolved-path-surface.js"
+    },
+    "./seat-guard": {
+      "types": "./dist/seat-guard-surface.d.ts",
+      "import": "./dist/seat-guard-surface.js"
     }
   },
   "scripts": {

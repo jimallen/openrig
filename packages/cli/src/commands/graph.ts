@@ -19,6 +19,7 @@ import {
   type StepSelector,
   type SubstitutionCertificate,
 } from "@openrig/daemon/edg";
+import { RigBodySeatGuard } from "@openrig/daemon/seat-guard";
 import { instantOf } from "@openrig/daemon/stored-time";
 import { EdgFileStore } from "../adapters/edg-file-store.js";
 import { EdgHttpReporter } from "../adapters/edg-http-reporter.js";
@@ -95,6 +96,7 @@ function defaultCreateRunner(openRigHome: string, cwd: string, selector: StepSel
     executor: new EdgProcessExecutor(),
     store: new EdgFileStore(openRigHome),
     workingDirectory: new EdgWorkingDirectory(cwd),
+    seatGuard: new RigBodySeatGuard(),
     clock: { now: () => instantOf(new Date()) },
     ids: { mint: () => ulid() as GraphId },
     ...(reporter ? { reporter, reportOwner: resolveSenderSession()?.trim() || null,
@@ -240,6 +242,16 @@ function emitRunnerResult(
         deps.stdout(`${JSON.stringify({ ok: false, code: result.code, refusals: result.refusals })}\n`);
       } else {
         deps.stderr(formatRefusalsHuman(result.refusals));
+      }
+      return;
+    }
+    if (result.code === "guard_refused") {
+      // workspaces-q0ygw.6: the seat guard refused an exec step; nothing ran. The guard's own reason, per step.
+      deps.setExitCode(GRAPH_EXIT_REFUSED);
+      if (json) {
+        deps.stdout(`${JSON.stringify({ ok: false, code: result.code, refusals: result.refusals })}\n`);
+      } else {
+        deps.stderr(result.refusals.map((r) => `guard_refused: step ${JSON.stringify(r.step)}: ${r.reason}\n`).join(""));
       }
       return;
     }

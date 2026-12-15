@@ -2,7 +2,7 @@
 import type { Instant } from "../../src/domain/time-values.js";
 import { instantOf } from "../../src/domain/time-values.js";
 import type {
-  Clock, ConfinedCwd, GraphId, GraphStore, RunIdSource, SelectorContext, SpillTarget, StepExecution, StepExecutor, StepId, StepObservation, StepOutcome, StepSelector,
+  Clock, ConfinedCwd, GraphId, GraphStore, RunIdSource, SeatGuard, SeatGuardVerdict, SelectorContext, SpillTarget, StepExecution, StepExecutor, StepId, StepObservation, StepOutcome, StepSelector,
   WorkingDirectory,
 } from "../../src/domain/edg/ports.js";
 
@@ -64,6 +64,18 @@ export class FakeWorkingDirectory implements WorkingDirectory {
   confine(relative: string | undefined): { readonly ok: true; readonly cwd: ConfinedCwd } | { readonly ok: false; readonly reason: string } {
     if (relative === "escape") return { ok: false, reason: "resolves outside the invocation directory" };
     return { ok: true, cwd: (relative ? `/work/${relative}` : "/work") as ConfinedCwd };
+  }
+}
+
+/** A seat guard that refuses the argv its predicate names (none by default) and records every argv it was asked about. */
+export class FakeSeatGuard implements SeatGuard {
+  readonly asked: (readonly string[])[] = [];
+  private readonly refuses: (argv: readonly string[]) => string | null;
+  constructor(refuses: (argv: readonly string[]) => string | null = () => null) { this.refuses = refuses; }
+  verdictOn(argv: readonly string[]): SeatGuardVerdict {
+    this.asked.push(argv);
+    const reason = this.refuses(argv);
+    return reason === null ? { kind: "allowed" } : { kind: "refused", reason };
   }
 }
 

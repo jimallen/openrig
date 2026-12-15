@@ -2,11 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { EdgRunner, type RunnerResult } from "../src/domain/edg/ports.js";
 import { firstBytes } from "../src/domain/edg/edg-receipt-cap.js";
-import { FakeExecutor, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock, type Scripted } from "./helpers/edg-fakes.js";
+import { FakeExecutor, FakeSeatGuard, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock, type Scripted } from "./helpers/edg-fakes.js";
 
 async function packetOf(graph: Record<string, unknown>, script: Record<string, Scripted>): Promise<string> {
   const clock = new SteppingClock();
-  const result: RunnerResult = await new EdgRunner({ executor: new FakeExecutor(script, clock), store: new MemoryStore(), workingDirectory: new FakeWorkingDirectory(),
+  const result: RunnerResult = await new EdgRunner({ executor: new FakeExecutor(script, clock), store: new MemoryStore(), workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(),
     clock, ids: new SequenceIds() }).run(graph);
   if (result.kind !== "finished") throw new Error("refused");
   return result.packet;

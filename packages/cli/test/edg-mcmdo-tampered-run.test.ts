@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EdgRunner, type GraphId, type StepId } from "@openrig/daemon/edg";
+import { RigBodySeatGuard } from "@openrig/daemon/seat-guard";
 import { instantOf } from "@openrig/daemon/stored-time";
 import { EdgFileStore } from "../src/adapters/edg-file-store.js";
 import { EdgProcessExecutor } from "../src/adapters/edg-process-executor.js";
@@ -18,6 +19,7 @@ function makeRunner(home: string, work: string): EdgRunner {
     executor: new EdgProcessExecutor(),
     store: new EdgFileStore(home),
     workingDirectory: new EdgWorkingDirectory(work),
+    seatGuard: new RigBodySeatGuard(),
     clock: { now: () => instantOf(new Date()) },
     ids: { mint: () => `minted-${String(++seq)}` as GraphId },
   });

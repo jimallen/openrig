@@ -2,7 +2,7 @@
 // guard miss with the resume command, resume from the failing step; ambiguity, timeout, wall budget, refused cwd; resume refusals.
 import { describe, expect, it } from "vitest";
 import { EdgRunner, runFromDocument, type GraphId, type RunnerResult, type StepId } from "../src/domain/edg/ports.js";
-import { FakeExecutor, FakeSelector, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock, type Scripted } from "./helpers/edg-fakes.js";
+import { FakeExecutor, FakeSeatGuard, FakeSelector, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock, type Scripted } from "./helpers/edg-fakes.js";
 
 function example(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -21,7 +21,7 @@ function harness(script: Record<string, Scripted> = {}, selector?: FakeSelector)
   const clock = new SteppingClock();
   const executor = new FakeExecutor(script, clock);
   const store = new MemoryStore();
-  const runner = new EdgRunner({ executor, store, workingDirectory: new FakeWorkingDirectory(), clock, ids: new SequenceIds(), ...(selector ? { selector } : {}) });
+  const runner = new EdgRunner({ executor, store, workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(), clock, ids: new SequenceIds(), ...(selector ? { selector } : {}) });
   return { clock, executor, store, runner };
 }
 
@@ -37,7 +37,7 @@ describe("EdgRunner on fakes", () => {
     const make = (fail: boolean) => {
       const clock = new SteppingClock(); const store = new MemoryStore(); const failures: unknown[] = [];
       const reports: string[] = [];
-      const runner = new EdgRunner({ executor: new FakeExecutor(script, clock), store, workingDirectory: new FakeWorkingDirectory(), clock,
+      const runner = new EdgRunner({ executor: new FakeExecutor(script, clock), store, workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(), clock,
         ids: new SequenceIds(), reportOwner: "dev-impl@rig", reporter: { report: ({ run }) => {
           expect(store.read(run.graphId, "run")).toContain(`"status": "${run.status}"`);
           reports.push(run.graphId);
@@ -63,7 +63,7 @@ describe("EdgRunner on fakes", () => {
       const runner = new EdgRunner({
         executor: new FakeExecutor({}, clock),
         store,
-        workingDirectory: new FakeWorkingDirectory(),
+        workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(),
         clock,
         ids: new SequenceIds(),
         reportOwner: "dev-impl@rig",
@@ -109,12 +109,12 @@ describe("EdgRunner on fakes", () => {
 
   it("retains the first reporting owner across resume with a different caller", async () => {
     const h = harness(); const owners: (string | null | undefined)[] = []; const creationTimes: (string | undefined)[] = [];
-    const first = new EdgRunner({ executor: h.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(),
+    const first = new EdgRunner({ executor: h.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(),
       clock: h.clock, ids: new SequenceIds(), reportOwner: "first@rig", reporter: { report: ({ run }) => { owners.push(run.reportOwner); creationTimes.push(run.reportCreatedAt); return Promise.resolve(); } } });
     expect((await first.run({})).kind).toBe("refused"); expect(owners).toEqual([]);
     finished(await first.run(example()));
     first.inspect("g1" as GraphId);
-    const later = new EdgRunner({ executor: h.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), clock: h.clock,
+    const later = new EdgRunner({ executor: h.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(), clock: h.clock,
       ids: new SequenceIds(), reportOwner: "later@rig", reporter: { report: ({ run }) => { owners.push(run.reportOwner); creationTimes.push(run.reportCreatedAt); return Promise.resolve(); } } });
     const result = finished(await later.resume("g1" as GraphId, id("build")));
     finished(await later.resume("g1" as GraphId, id("build")));
@@ -150,7 +150,7 @@ describe("EdgRunner on fakes", () => {
     const h = harness(failingTest);
     finished(await h.runner.run(example()));
     const fixed = harness();  // the same store, a fixed program: rebuild the runner over the first harness's store
-    const runner = new EdgRunner({ executor: fixed.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), clock: fixed.clock, ids: new SequenceIds() });
+    const runner = new EdgRunner({ executor: fixed.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(), clock: fixed.clock, ids: new SequenceIds() });
     const r = finished(await runner.resume("g1" as GraphId, id("test")));
     expect(fixed.executor.ran()).toEqual(["npx vitest run x.test.ts", "rig queue handoff q1"]);
     expect(r.run.status).toBe("complete");
@@ -164,7 +164,7 @@ describe("EdgRunner on fakes", () => {
     const h = harness();
     finished(await h.runner.run(example()));
     const again = harness();
-    const runner = new EdgRunner({ executor: again.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), clock: again.clock, ids: new SequenceIds() });
+    const runner = new EdgRunner({ executor: again.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(), seatGuard: new FakeSeatGuard(), clock: again.clock, ids: new SequenceIds() });
     const r = finished(await runner.resume("g1" as GraphId, id("build")));
     expect(again.executor.ran()).toEqual(["npm run build", "npm run lint", "npx vitest run x.test.ts", "rig queue handoff q1"]);
     expect(r.run.steps.every((s) => s.receipt?.attempt === 2)).toBe(true);
