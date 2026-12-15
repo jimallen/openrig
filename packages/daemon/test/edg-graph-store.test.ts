@@ -12,7 +12,7 @@ import { validateGraph } from "../src/domain/edg/edg-validator.js";
 
 const graph: StoredEdgGraph = { graphId: "g", graphHash: "hash", scope: { kind: "in_seat" }, rigId: null, ownerSession: "seat", workflowInstanceId: null, rootQitemId: null, specJson: "{}", status: { kind: "active" }, createdAt: timeTextOf("t1"), updatedAt: timeTextOf("t2") };
 const execution: StoredEdgExecution = { executionId: "e", graphId: "g", nodeId: "n", attempt: 1, status: { kind: "ok" }, exitCode: 0, stdoutTail: "out", stderrTail: "", spillPath: null, receiptHash: "r", startedAt: timeTextOf("t1"), finishedAt: timeTextOf("t2") };
-const certificate: StoredEdgCertificate = { certId: "c", graphId: "g", graphHash: "hash", nodeId: "n", predReceiptHashesJson: "[]", exactArgsHash: "args", receiptHash: "r", bypassedBoundary: "wake", selectorKind: "literal", selectorTokens: { kind: "measured", value: 2 }, createdAt: timeTextOf("t2") };
+const certificate: StoredEdgCertificate = { certId: "c", graphId: "g", graphHash: "hash", nodeId: "n", predReceiptHashesJson: "[]", exactArgsHash: "args", receiptHash: "r", bypassedBoundary: { kind: "in_seat_turn" }, selectorKind: { kind: "deterministic" }, selectorTokens: { kind: "measured", value: 2 }, createdAt: timeTextOf("t2") };
 const dbs: ReturnType<typeof createDb>[] = [];
 afterEach(() => dbs.splice(0).forEach(db => db.close()));
 function sqlite() { const db = createDb(); dbs.push(db); migrate(db, ALL_MIGRATIONS); return { db, store: new SqliteEdgGraphStore(db) }; }
@@ -62,6 +62,23 @@ describe("EDG graph storage", () => {
     const { db, store } = sqlite(); store.insertGraph(graph); store.insertExecution(execution);
     db.prepare("UPDATE edg_node_executions SET exit_code = ? WHERE execution_id = 'e'").run(value);
     expect(() => store.listExecutions("g")).toThrow("invalid stored EDG exit_code");
+  });
+  it.each(["in_seat_turn", "daemon_workflow_step", "seat_wakeup"] as const)("reads bypass boundary %s", kind => {
+    const { store } = sqlite(); store.insertGraph(graph); store.insertCertificate({ ...certificate, bypassedBoundary: { kind } });
+    expect(() => store.listCertificates("g")).not.toThrow();
+    expect(store.listCertificates("g")[0]?.bypassedBoundary).toEqual({ kind });
+  });
+  it.each(["deterministic", "jev"] as const)("reads selector kind %s", kind => {
+    const { store } = sqlite(); store.insertGraph(graph); store.insertCertificate({ ...certificate, selectorKind: { kind } });
+    expect(() => store.listCertificates("g")).not.toThrow();
+    expect(store.listCertificates("g")[0]?.selectorKind).toEqual({ kind });
+  });
+  it("refuses unknown stored bypass boundaries and selector kinds", () => {
+    const { db, store } = sqlite(); store.insertGraph(graph); store.insertCertificate(certificate);
+    db.prepare("UPDATE edg_substitution_certificates SET bypassed_boundary = 'other'").run();
+    expect(() => store.listCertificates("g")).toThrow("invalid stored EDG bypassed_boundary");
+    db.prepare("UPDATE edg_substitution_certificates SET bypassed_boundary = 'in_seat_turn', selector_kind = 'other'").run();
+    expect(() => store.listCertificates("g")).toThrow("invalid stored EDG selector_kind");
   });
   it.each([1.5, 9007199254740992, "bad", Buffer.from("2")])("refuses malformed selector tokens: %s", value => {
     const { db, store } = sqlite(); store.insertGraph(graph); store.insertCertificate(certificate);

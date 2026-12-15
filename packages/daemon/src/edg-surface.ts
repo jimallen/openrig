@@ -11,3 +11,5 @@ export {
   type Decision, type EdgRunnerPorts, type GraphRun, type GraphRunBody, type HaltReason, type RunStatus, type RunnerRefusal, type RunnerResult, type StepRecord, type StepState,
   type SubstitutionCertificate,
 } from "./domain/edg/ports.js";
+
+export type { EdgGraphSnapshotWire } from "./domain/edg/edg-snapshot.js";

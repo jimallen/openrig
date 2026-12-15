@@ -1,6 +1,8 @@
 import type Database from "better-sqlite3";
+import { applyEdgSnapshot } from "../domain/edg/edg-snapshot-record.js";
+import type { EdgGraphSnapshot, EdgRecordResult } from "../domain/edg/edg-snapshot.js";
 import { timeTextOf, type TimeText } from "../domain/time-values.js";
-import type { EdgGraphStore, ExecutionStatus, GraphScope, GraphStatus, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "../domain/edg/edg-graph-store.js";
+import type { BypassedBoundary, EdgGraphStore, ExecutionStatus, GraphScope, GraphStatus, SelectorKind, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "../domain/edg/edg-graph-store.js";
 
 type Row = Record<string, unknown>;
 function text(row: Row, key: string): string {
@@ -22,6 +24,8 @@ function member<T extends string>(row: Row, key: string, values: readonly T[]): 
   if (found === undefined) throw new Error(`invalid stored EDG ${key}`);
   return found;
 }
+const boundaries: readonly BypassedBoundary["kind"][] = ["in_seat_turn", "daemon_workflow_step", "seat_wakeup"];
+const selectorKinds: readonly SelectorKind["kind"][] = ["deterministic", "jev"];
 const graphScopes: readonly GraphScope["kind"][] = ["in_seat", "workflow", "queue_continuation"];
 const graphStatuses: readonly GraphStatus["kind"][] = ["active", "completed", "aborted_fallback", "failed"];
 const executionStatuses: readonly ExecutionStatus["kind"][] = ["running", "ok", "failed", "skipped", "timeout"];
@@ -29,6 +33,9 @@ const executionStatuses: readonly ExecutionStatus["kind"][] = ["running", "ok", 
 export class SqliteEdgGraphStore implements EdgGraphStore {
   private readonly db: Database.Database;
   constructor(db: Database.Database) { this.db = db; }
+  recordSnapshot(snapshot: EdgGraphSnapshot): EdgRecordResult {
+    return this.db.transaction(() => applyEdgSnapshot(this, snapshot)).immediate();
+  }
   insertGraph(g: StoredEdgGraph): void {
     this.db.prepare(`INSERT INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,g.createdAt,g.updatedAt);
@@ -47,7 +54,7 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
   }
   insertCertificate(c: StoredEdgCertificate): void {
     this.db.prepare(`INSERT INTO edg_substitution_certificates (cert_id,graph_id,graph_hash,node_id,pred_receipt_hashes_json,exact_args_hash,receipt_hash,bypassed_boundary,selector_kind,selector_tokens,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(c.certId,c.graphId,c.graphHash,c.nodeId,c.predReceiptHashesJson,c.exactArgsHash,c.receiptHash,c.bypassedBoundary,c.selectorKind,c.selectorTokens.kind === "unmeasured" ? null : c.selectorTokens.value,c.createdAt);
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(c.certId,c.graphId,c.graphHash,c.nodeId,c.predReceiptHashesJson,c.exactArgsHash,c.receiptHash,c.bypassedBoundary.kind,c.selectorKind.kind,c.selectorTokens.kind === "unmeasured" ? null : c.selectorTokens.value,c.createdAt);
   }
   getGraph(id: string): StoredEdgGraph | null {
     const r = this.db.prepare("SELECT * FROM edg_graphs WHERE graph_id = ?").get(id) as Row | undefined;
@@ -64,15 +71,29 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
   }
   listExecutions(id: string): StoredEdgExecution[] {
     const rows = this.db.prepare("SELECT * FROM edg_node_executions WHERE graph_id = ? ORDER BY rowid").all(id) as Row[];
-    return rows.map(r => ({ executionId: text(r,"execution_id"), graphId: text(r,"graph_id"), nodeId: text(r,"node_id"),
+    return rows.map(r => this.executionFromRow(r));
+  }
+  getExecution(id: string): StoredEdgExecution | null {
+    const r = this.db.prepare("SELECT * FROM edg_node_executions WHERE execution_id = ?").get(id) as Row | undefined;
+    return r === undefined ? null : this.executionFromRow(r);
+  }
+  private executionFromRow(r: Row): StoredEdgExecution {
+    return { executionId: text(r,"execution_id"), graphId: text(r,"graph_id"), nodeId: text(r,"node_id"),
       attempt: integer(r,"attempt"), status: { kind: member(r,"status",executionStatuses) }, exitCode: r["exit_code"] === null ? null : integer(r,"exit_code"),
       stdoutTail: nullableText(r,"stdout_tail"), stderrTail: nullableText(r,"stderr_tail"), spillPath: nullableText(r,"spill_path"),
-      receiptHash: text(r,"receipt_hash"), startedAt: timeTextOf(text(r,"started_at")), finishedAt: r["finished_at"] === null ? null : timeTextOf(text(r,"finished_at")) }));
+      receiptHash: text(r,"receipt_hash"), startedAt: timeTextOf(text(r,"started_at")), finishedAt: r["finished_at"] === null ? null : timeTextOf(text(r,"finished_at")) };
   }
   listCertificates(id: string): StoredEdgCertificate[] {
     const rows = this.db.prepare("SELECT * FROM edg_substitution_certificates WHERE graph_id = ? ORDER BY rowid").all(id) as Row[];
-    return rows.map(r => ({ certId: text(r,"cert_id"), graphId: text(r,"graph_id"), graphHash: text(r,"graph_hash"), nodeId: text(r,"node_id"),
+    return rows.map(r => this.certificateFromRow(r));
+  }
+  getCertificate(id: string): StoredEdgCertificate | null {
+    const r = this.db.prepare("SELECT * FROM edg_substitution_certificates WHERE cert_id = ?").get(id) as Row | undefined;
+    return r === undefined ? null : this.certificateFromRow(r);
+  }
+  private certificateFromRow(r: Row): StoredEdgCertificate {
+    return { certId: text(r,"cert_id"), graphId: text(r,"graph_id"), graphHash: text(r,"graph_hash"), nodeId: text(r,"node_id"),
       predReceiptHashesJson: text(r,"pred_receipt_hashes_json"), exactArgsHash: text(r,"exact_args_hash"), receiptHash: text(r,"receipt_hash"),
-      bypassedBoundary: text(r,"bypassed_boundary"), selectorKind: text(r,"selector_kind"), selectorTokens: r["selector_tokens"] === null ? { kind: "unmeasured" } : { kind: "measured", value: integer(r,"selector_tokens") }, createdAt: timeTextOf(text(r,"created_at")) }));
+      bypassedBoundary: { kind: member(r,"bypassed_boundary",boundaries) }, selectorKind: { kind: member(r,"selector_kind",selectorKinds) }, selectorTokens: r["selector_tokens"] === null ? { kind: "unmeasured" } : { kind: "measured", value: integer(r,"selector_tokens") }, createdAt: timeTextOf(text(r,"created_at")) };
   }
 }

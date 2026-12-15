@@ -1,3 +1,5 @@
+import { applyEdgSnapshot } from "./edg-snapshot-record.js";
+import type { EdgGraphSnapshot, EdgRecordResult } from "./edg-snapshot.js";
 import type { TimeText } from "../time-values.js";
 import type { EdgGraphStore, GraphStatus, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "./edg-graph-store.js";
 
@@ -6,6 +8,22 @@ export class InMemoryEdgGraphStore implements EdgGraphStore {
   private readonly graphs: Map<string, StoredEdgGraph> = new Map();
   private readonly executions: Map<string, StoredEdgExecution> = new Map();
   private readonly certificates: Map<string, StoredEdgCertificate> = new Map();
+  recordSnapshot(snapshot: EdgGraphSnapshot): EdgRecordResult {
+    const draft = new InMemoryEdgGraphStore();
+    for (const [k,v] of this.graphs) draft.graphs.set(k, structuredClone(v));
+    for (const [k,v] of this.executions) draft.executions.set(k, structuredClone(v));
+    for (const [k,v] of this.certificates) draft.certificates.set(k, structuredClone(v));
+    const result = applyEdgSnapshot(draft, snapshot);
+    if (result.kind !== "conflict") {
+      this.graphs.clear(); this.executions.clear(); this.certificates.clear();
+      for (const [k,v] of draft.graphs) this.graphs.set(k,v);
+      for (const [k,v] of draft.executions) this.executions.set(k,v);
+      for (const [k,v] of draft.certificates) this.certificates.set(k,v);
+    }
+    return result;
+  }
+  getExecution(id: string): StoredEdgExecution | null { return structuredClone(this.executions.get(id) ?? null); }
+  getCertificate(id: string): StoredEdgCertificate | null { return structuredClone(this.certificates.get(id) ?? null); }
   insertGraph(graph: StoredEdgGraph): void {
     if (this.graphs.has(graph.graphId)) throw new Error("duplicate graph");
     this.graphs.set(graph.graphId, structuredClone(graph));
