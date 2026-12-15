@@ -4,6 +4,7 @@
 // judgments belong to the consumer (the oversight detector). --json is
 // verbatim route payload for the scripted detector.
 import { Command } from "commander";
+import type { EdgSummaryBucket, EdgSummaryReport } from "@openrig/daemon/edg";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import {
@@ -126,9 +127,78 @@ export function costLine(seat: CostPayload["seats"][number]): string {
   return `${seat.seatSession}  cost: unknown (${reason})`;
 }
 
+export type EdgSummaryPayload = EdgSummaryReport;
+
+function formatBoundarySplit(bypassesByBoundary: Readonly<Record<string, number>>): string {
+  const inSeat = bypassesByBoundary["in_seat_turn"] ?? 0;
+  const workflow = bypassesByBoundary["daemon_workflow_step"] ?? 0;
+  const wakeup = bypassesByBoundary["seat_wakeup"] ?? 0;
+  return `in_seat_turn=${String(inSeat)}, daemon_workflow_step=${String(workflow)}, seat_wakeup=${String(wakeup)}`;
+}
+
+function formatJevTokens(tokens: { readonly measured: number; readonly unmeasuredCalls: number }): string {
+  const parts = [`${String(tokens.measured)} measured`];
+  if (tokens.unmeasuredCalls > 0) parts.push(`${String(tokens.unmeasuredCalls)} unmeasured`);
+  return parts.join(", ");
+}
+
+function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
+  const rig = bucket.rigId ?? "(unassigned)";
+  const seat = bucket.ownerSession ?? "(unassigned)";
+  return [
+    `  rig=${rig}`,
+    `seat=${seat}`,
+    `graphs=${String(bucket.graphs)}`,
+    `executions=${String(bucket.executions)}`,
+    `certified_bypasses=${String(bucket.certificates)} (${formatBoundarySplit(bucket.bypassesByBoundary)})`,
+    `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
+    `resumes=${String(bucket.resumes)}`,
+    `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorTokens)})`,
+  ].join("  ");
+}
+
+/** Pure human formatter for GET /api/graphs/summary (RFC §7.1): factual counts only, never synthetic savings. */
+export function formatEdgSummaryLines(
+  summary: EdgSummaryReport,
+  opts?: { readonly windowLabel?: string | undefined },
+): string[] {
+  const scopeParts: string[] = [];
+  if (opts?.windowLabel) {
+    scopeParts.push(`last ${opts.windowLabel}`);
+  } else if (summary.window.windowHours !== null) {
+    scopeParts.push(`last ${String(summary.window.windowHours)}h`);
+  } else if (summary.window.since !== null || summary.window.until !== null) {
+    scopeParts.push(`${summary.window.since ?? "-inf"}..${summary.window.until ?? "now"}`);
+  } else {
+    scopeParts.push("all time");
+  }
+  if (summary.filters.rig !== null) scopeParts.push(`rig=${summary.filters.rig}`);
+  if (summary.filters.seat !== null) scopeParts.push(`seat=${summary.filters.seat}`);
+
+  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0) {
+    return [
+      `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
+      "no EDG graphs recorded for this filter/window",
+    ];
+  }
+
+  const lines: string[] = [
+    `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
+    `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatBoundarySplit(summary.bypassesByBoundary)})  guard_miss_fallbacks=${String(summary.fallbackGraphs)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatJevTokens(summary.jevSelectorTokens)})`,
+  ];
+  if (summary.byRigSeat.length > 0) {
+    lines.push("by rig / seat:");
+    for (const bucket of summary.byRigSeat) {
+      lines.push(formatEdgBucketLine(bucket));
+    }
+  }
+  lines.push("factual counts only — use paired evals to measure token delta");
+  return lines;
+}
+
 export function usageCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("usage").description(
-    "Per-seat token telemetry over time (series + top-N burn) — facts for the oversight detector",
+    "Per-seat token telemetry and factual EDG counts (top, cost, series, edg) — facts only",
   );
   const getDeps = (): StatusDeps =>
     depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
@@ -297,6 +367,53 @@ outcomes recorded while it was on stay visible.
           ? `${r.window ?? "unknown"} ${String(r.windowUsedPercent ?? "?")}%`
           : `tokens ${String(r.totalInputTokens ?? "?")}/${String(r.totalOutputTokens ?? "?")} used ${String(r.usedPercentage ?? "?")}%`;
         console.log(`${r.capturedAt ?? "unknown"}  ${r.seatSession ?? "unknown"}  [${r.lane ?? "unknown"}] ${lane}`);
+      }
+    });
+
+  cmd
+    .command("edg")
+    .description("factual EDG counts per rig, seat, and window (bypasses by boundary, fallbacks, resumes, Jev calls)")
+    .option("--rig <rig>", "filter to one rig")
+    .option("--seat <session>", "filter to one seat session")
+    .option("--window <duration>", "look-back window (90m, 1h, 2d, or bare hours)")
+    .option("--since <iso>", "absolute lower bound (inclusive ISO timestamp)")
+    .option("--until <iso>", "absolute upper bound (exclusive ISO timestamp)")
+    .option("--json", "machine-readable (verbatim GET /api/graphs/summary payload)")
+    .action(async (opts: { rig?: string; seat?: string; window?: string; since?: string; until?: string; json?: boolean }) => {
+      if (opts.window !== undefined && opts.since !== undefined) {
+        console.error("cannot combine --window and --since — pass one or the other");
+        process.exitCode = 1;
+        return;
+      }
+      const params = new URLSearchParams();
+      if (opts.window !== undefined) {
+        const hours = parseWindowToHours(opts.window);
+        if (hours === null) {
+          console.error(
+            `invalid --window "${opts.window}" — accepted forms: 90m, 1h, 2d, or bare hours like 1.5`,
+          );
+          process.exitCode = 1;
+          return;
+        }
+        params.set("window_hours", String(hours));
+      }
+      if (opts.rig !== undefined) params.set("rig", opts.rig);
+      if (opts.seat !== undefined) params.set("seat", opts.seat);
+      if (opts.since !== undefined) params.set("since", opts.since);
+      if (opts.until !== undefined) params.set("until", opts.until);
+
+      const deps = getDeps();
+      const client = await getClient(deps, opts.json);
+      if (!client) return;
+      const qs = params.toString();
+      const res = await client.get<EdgSummaryReport>(`/api/graphs/summary${qs ? `?${qs}` : ""}`);
+      if (handleHttpError(res, "usage edg", opts.json)) return;
+      if (opts.json) {
+        console.log(JSON.stringify(res.data, null, 2));
+        return;
+      }
+      for (const line of formatEdgSummaryLines(res.data, { windowLabel: opts.window })) {
+        console.log(line);
       }
     });
 

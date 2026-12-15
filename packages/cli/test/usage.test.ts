@@ -65,6 +65,48 @@ const TOP_PAYLOAD = {
   totalRankedSeats: 1,
 };
 const SERIES_PAYLOAD = { rows: [{ id: 1, lane: "context", seatSession: "a@r", capturedAt: "t1", totalInputTokens: 5 }] };
+const EDG_SUMMARY_PAYLOAD = {
+  graphs: 3,
+  executions: 5,
+  certificates: 4,
+  fallbackGraphs: 1,
+  resumes: 2,
+  bypassesByBoundary: {
+    in_seat_turn: 2,
+    daemon_workflow_step: 1,
+    seat_wakeup: 1,
+  },
+  jevSelectorCalls: 2,
+  jevSelectorTokens: { measured: 420, unmeasuredCalls: 1 },
+  window: { since: "2026-12-15T10:30:00.000Z", until: null, windowHours: 1.5 },
+  filters: { rig: "openrig", seat: null },
+  byRigSeat: [
+    {
+      rigId: "openrig",
+      ownerSession: "daemon:edg",
+      graphs: 1,
+      executions: 1,
+      certificates: 1,
+      fallbackGraphs: 1,
+      resumes: 0,
+      bypassesByBoundary: { daemon_workflow_step: 1 },
+      jevSelectorCalls: 1,
+      jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+    },
+    {
+      rigId: "openrig",
+      ownerSession: "impl@openrig",
+      graphs: 2,
+      executions: 4,
+      certificates: 3,
+      fallbackGraphs: 0,
+      resumes: 2,
+      bypassesByBoundary: { in_seat_turn: 2, seat_wakeup: 1 },
+      jevSelectorCalls: 1,
+      jevSelectorTokens: { measured: 420, unmeasuredCalls: 0 },
+    },
+  ],
+};
 
 describe("rig usage CLI grammar (daemon-backed)", () => {
   let server: http.Server;
@@ -84,6 +126,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
         return;
       }
       if ((req.url ?? "").includes("/usage/top")) res.end(JSON.stringify(TOP_PAYLOAD));
+      else if ((req.url ?? "").includes("/api/graphs/summary")) res.end(JSON.stringify(EDG_SUMMARY_PAYLOAD));
       else res.end(JSON.stringify(SERIES_PAYLOAD));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
@@ -128,7 +171,240 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     expect(seen.length).toBe(0);
   });
 
-  describe.each(["top", "series", "cost"])("usage %s HTTP errors", (command) => {
+  it("usage edg forwards --rig, --seat, --window (as window_hours), --since, --until to GET /api/graphs/summary and keeps --json verbatim", async () => {
+    seen.length = 0;
+    const { logs, errors, exitCode } = await run(
+      ["edg", "--rig", "openrig", "--seat", "impl@openrig", "--window", "90m", "--json"],
+      runningDeps(port),
+    );
+    expect(exitCode).toBeUndefined();
+    expect(errors).toEqual([]);
+    expect(seen[0]!.url).toContain("/api/graphs/summary");
+    expect(seen[0]!.url).toContain("rig=openrig");
+    expect(seen[0]!.url).toContain("seat=impl%40openrig");
+    expect(seen[0]!.url).toContain("window_hours=1.5");
+    expect(JSON.parse(logs.join("\n"))).toEqual(EDG_SUMMARY_PAYLOAD);
+
+    seen.length = 0;
+    const r2 = await run(
+      ["edg", "--since", "2026-12-15T10:00:00.000Z", "--until", "2026-12-15T12:00:00.000Z", "--json"],
+      runningDeps(port),
+    );
+    expect(r2.exitCode).toBeUndefined();
+    expect(seen[0]!.url).toContain("since=2026-12-15T10%3A00%3A00.000Z");
+    expect(seen[0]!.url).toContain("until=2026-12-15T12%3A00%3A00.000Z");
+  });
+
+  it("usage edg human render shows factual bypasses by boundary, fallbacks, resumes, Jev calls & tokens, and per-rig/seat breakdown without synthetic tokens saved", async () => {
+    const { logs, errors, exitCode } = await run(["edg", "--rig", "openrig", "--window", "90m"], runningDeps(port));
+    expect(exitCode).toBeUndefined();
+    expect(errors).toEqual([]);
+    const out = logs.join("\n");
+    expect(out).toContain("EDG FACTUAL COUNTS");
+    expect(out).toContain("in_seat_turn=2");
+    expect(out).toContain("daemon_workflow_step=1");
+    expect(out).toContain("seat_wakeup=1");
+    expect(out).toContain("guard_miss_fallbacks=1");
+    expect(out).toContain("resumes=2");
+    expect(out).toContain("jev_selector_calls=2");
+    expect(out).toContain("420 measured");
+    expect(out).toContain("1 unmeasured");
+    expect(out).toContain("impl@openrig");
+    expect(out).toContain("daemon:edg");
+    expect(out.toLowerCase()).not.toContain("tokens saved");
+    expect(out.toLowerCase()).not.toContain("tokens_saved");
+  });
+
+  it("usage edg rejects invalid --window or conflicting --window + --since before making any request", async () => {
+    seen.length = 0;
+    const badWin = await run(["edg", "--window", "soon"], runningDeps(port));
+    expect(badWin.exitCode).toBe(1);
+    expect(badWin.logs).toEqual([]);
+    expect(badWin.errors.join("\n")).toMatch(/--window/);
+    expect(seen.length).toBe(0);
+
+    const both = await run(["edg", "--window", "1h", "--since", "2026-12-15T00:00:00.000Z"], runningDeps(port));
+    expect(both.exitCode).toBe(1);
+    expect(both.logs).toEqual([]);
+    expect(both.errors.join("\n")).toMatch(/--window.*--since|--since.*--window/);
+    expect(seen.length).toBe(0);
+  });
+
+  it("formatEdgSummaryLines renders empty state, unassigned null rig/seat, since/until bounds, and zero synthetic savings", async () => {
+    const { formatEdgSummaryLines } = await import("../src/commands/usage.js");
+    const emptyLines = formatEdgSummaryLines({
+      graphs: 0,
+      executions: 0,
+      certificates: 0,
+      fallbackGraphs: 0,
+      resumes: 0,
+      bypassesByBoundary: {},
+      jevSelectorCalls: 0,
+      jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+      window: { since: "2026-12-15T10:00:00.000Z", until: "2026-12-15T12:00:00.000Z", windowHours: null },
+      filters: { rig: "openrig", seat: "qa@openrig" },
+      byRigSeat: [],
+    });
+    expect(emptyLines.join("\n")).toContain("2026-12-15T10:00:00.000Z..2026-12-15T12:00:00.000Z");
+    expect(emptyLines.join("\n")).toContain("rig=openrig");
+    expect(emptyLines.join("\n")).toContain("seat=qa@openrig");
+    expect(emptyLines.join("\n")).toContain("no EDG graphs recorded");
+
+    const unassignedLines = formatEdgSummaryLines({
+      graphs: 1,
+      executions: 1,
+      certificates: 1,
+      fallbackGraphs: 0,
+      resumes: 0,
+      bypassesByBoundary: { in_seat_turn: 1 },
+      jevSelectorCalls: 0,
+      jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+      window: { since: null, until: null, windowHours: null },
+      filters: { rig: null, seat: null },
+      byRigSeat: [
+        {
+          rigId: null,
+          ownerSession: null,
+          graphs: 1,
+          executions: 1,
+          certificates: 1,
+          fallbackGraphs: 0,
+          resumes: 0,
+          bypassesByBoundary: { in_seat_turn: 1 },
+          jevSelectorCalls: 0,
+          jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+        },
+      ],
+    });
+    const text = unassignedLines.join("\n");
+    expect(text).toContain("all time");
+    expect(text).toContain("rig=(unassigned)");
+    expect(text).toContain("seat=(unassigned)");
+    expect(text).toContain("0 measured");
+    expect(text).not.toContain("unmeasured");
+  });
+
+  it("usage edg end-to-end against real SqliteEdgGraphStore + graphRoutes returns exact SQLite-backed counts", async () => {
+    const { createDb } = await import("../../daemon/src/db/connection.js");
+    const { migrate } = await import("../../daemon/src/db/migrate.js");
+    const { ALL_MIGRATIONS } = await import("../../daemon/src/db/all-migrations.js");
+    const { SqliteEdgGraphStore } = await import("../../daemon/src/adapters/sqlite-edg-graph-store.js");
+    const { graphRoutes } = await import("../../daemon/src/routes/graphs.js");
+    const { validateGraph } = await import("../../daemon/src/domain/edg/edg-validator.js");
+    const { Hono } = await import("hono");
+
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    const store = new SqliteEdgGraphStore(db);
+    const app: InstanceType<typeof Hono> = new Hono();
+    app.route("/api/graphs", graphRoutes(store, { now: () => new Date("2026-12-15T12:00:00.000Z") }));
+
+    const raw = { version: 1, graph_id: "e2e-g1", nodes: [{ id: "n", kind: "exec", argv: ["true"] }] };
+    const checked = validateGraph(raw);
+    if (!checked.ok) throw new Error("invalid fixture");
+    await app.request("/api/graphs/record", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        graph: {
+          graphId: "e2e-g1",
+          graphHash: checked.spec.graphHash,
+          scope: "workflow",
+          rigId: "openrig",
+          ownerSession: "daemon:edg",
+          workflowInstanceId: null,
+          rootQitemId: null,
+          specJson: JSON.stringify(raw),
+          status: "aborted_fallback",
+          createdAt: "2026-12-15T11:30:00.000Z",
+          updatedAt: "2026-12-15T11:40:00.000Z",
+        },
+        executions: [
+          {
+            executionId: "e2e-e1",
+            graphId: "e2e-g1",
+            nodeId: "n",
+            attempt: 1,
+            status: "failed",
+            exitCode: 1,
+            stdoutTail: "",
+            stderrTail: "",
+            spillPath: null,
+            receiptHash: "a".repeat(64),
+            startedAt: "2026-12-15T11:30:00.000Z",
+            finishedAt: "2026-12-15T11:31:00.000Z",
+          },
+          {
+            executionId: "e2e-e2",
+            graphId: "e2e-g1",
+            nodeId: "n",
+            attempt: 2,
+            status: "ok",
+            exitCode: 0,
+            stdoutTail: "",
+            stderrTail: "",
+            spillPath: null,
+            receiptHash: "a".repeat(64),
+            startedAt: "2026-12-15T11:40:00.000Z",
+            finishedAt: "2026-12-15T11:40:01.000Z",
+          },
+        ],
+        certificates: [
+          {
+            certId: "f".repeat(64),
+            graphId: "e2e-g1",
+            graphHash: checked.spec.graphHash,
+            nodeId: "n",
+            predReceiptHashesJson: "[]",
+            exactArgsHash: "c".repeat(64),
+            receiptHash: "a".repeat(64),
+            bypassedBoundary: "daemon_workflow_step",
+            selectorKind: "jev",
+            selectorTokens: 250,
+            createdAt: "2026-12-15T11:40:01.000Z",
+          },
+        ],
+      }),
+    });
+
+    const liveServer = http.createServer((req, res) => {
+      void (async () => {
+        const response = await app.request(req.url ?? "/");
+        res.statusCode = response.status;
+        response.headers.forEach((v, k) => res.setHeader(k, v));
+        res.end(await response.text());
+      })();
+    });
+    await new Promise<void>((resolve) => liveServer.listen(0, "127.0.0.1", () => resolve()));
+    const livePort = (liveServer.address() as { port: number }).port;
+    try {
+      const jsonRun = await run(["edg", "--rig", "openrig", "--window", "1h", "--json"], runningDeps(livePort));
+      expect(jsonRun.exitCode).toBeUndefined();
+      expect(JSON.parse(jsonRun.logs.join("\n"))).toMatchObject({
+        graphs: 1,
+        executions: 2,
+        certificates: 1,
+        fallbackGraphs: 1,
+        resumes: 1,
+        bypassesByBoundary: { daemon_workflow_step: 1 },
+        jevSelectorCalls: 1,
+        jevSelectorTokens: { measured: 250, unmeasuredCalls: 0 },
+      });
+
+      const humanRun = await run(["edg", "--rig", "openrig", "--window", "1h"], runningDeps(livePort));
+      expect(humanRun.exitCode).toBeUndefined();
+      const out = humanRun.logs.join("\n");
+      expect(out).toContain("daemon_workflow_step=1");
+      expect(out).toContain("guard_miss_fallbacks=1");
+      expect(out).toContain("resumes=1");
+      expect(out).toContain("jev_selector_calls=1 (tokens: 250 measured)");
+    } finally {
+      await new Promise<void>((resolve) => liveServer.close(() => resolve()));
+      db.close();
+    }
+  });
+
+  describe.each(["top", "series", "cost", "edg"])("usage %s HTTP errors", (command) => {
     it.each([false, true])("preserves refusal guidance (json=%s)", async (json) => {
       failure = { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } };
       const { logs, errors, exitCode } = await run([command, ...(json ? ["--json"] : [])], runningDeps(port));

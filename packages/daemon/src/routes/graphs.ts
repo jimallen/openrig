@@ -3,6 +3,7 @@ import { graphSnapshotOf, GraphInputError, GRAPH_BODY_MAX_BYTES } from "./graph-
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { EdgGraphStore } from "../domain/edg/edg-graph-store.js";
 import { edgSnapshotWireOf } from "../domain/edg/edg-snapshot.js";
+import { EdgSummaryFilterError, parseEdgSummaryFilter, summarizeEdgGraphs } from "../domain/edg/ports.js";
 
 async function readBody(c: Context): Promise<{ value: unknown } | { error: Response }> {
   const tooLarge = () => ({ error: c.json({ code: "graph_body_too_large", error: "Graph snapshot exceeds the body limit." }, 413) });
@@ -26,7 +27,8 @@ async function readBody(c: Context): Promise<{ value: unknown } | { error: Respo
 }
 
 /** Read and record the daemon's EDG mirror through the domain-owned store. */
-export function graphRoutes(store: EdgGraphStore): Hono {
+export function graphRoutes(store: EdgGraphStore, opts?: { now?: () => Date }): Hono {
+  const now = opts?.now ?? (() => new Date());
   const app = createRouteApp();
   app.post("/record", async c => {
     const body = await readBody(c);
@@ -42,20 +44,24 @@ export function graphRoutes(store: EdgGraphStore): Hono {
     }
   });
   app.get("/summary", c => {
+    let filter;
     try {
-      const graphs = store.listGraphs();
-      let executions = 0;
-      let certificates = 0;
-      const boundaries: Map<string, number> = new Map();
-      for (const graph of graphs) {
-        executions += store.listExecutions(graph.graphId).length;
-        const certs = store.listCertificates(graph.graphId);
-        certificates += certs.length;
-        for (const cert of certs) boundaries.set(cert.bypassedBoundary.kind, (boundaries.get(cert.bypassedBoundary.kind) ?? 0) + 1);
+      filter = parseEdgSummaryFilter({
+        rig: c.req.query("rig"),
+        seat: c.req.query("seat"),
+        windowHours: c.req.query("window_hours"),
+        since: c.req.query("since"),
+        until: c.req.query("until"),
+        nowIso: now().toISOString(),
+      });
+    } catch (error) {
+      if (error instanceof EdgSummaryFilterError) {
+        return c.json({ code: "invalid_graph_summary_query", error: error.message }, 400);
       }
-      return c.json({ graphs: graphs.length, executions, certificates,
-        fallbackGraphs: graphs.filter(g => g.status.kind === "aborted_fallback").length,
-        bypassesByBoundary: Object.fromEntries(boundaries) });
+      return c.json({ code: "invalid_graph_summary_query", error: "Invalid graph summary query." }, 400);
+    }
+    try {
+      return c.json(summarizeEdgGraphs(store, filter));
     } catch { return c.json({ code: "graphs_unavailable", error: "Graph records could not be read." }, 503); }
   });
   app.get("/:graphId", c => {
