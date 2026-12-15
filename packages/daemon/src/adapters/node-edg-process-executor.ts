@@ -4,8 +4,9 @@
 // Security guarantees:
 //   - Requires absolute resolved executable path in step.argv[0] (never relies on PATH lookup or shell).
 //   - Spawns with `{ shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] }`.
-//   - NEVER inherits full daemon process.env: builds a minimal safe base environment plus explicit
-//     `step.env.names` allowlist entries only (env.kind === "inherit" is refused / stripped to base).
+//   - NEVER inherits full daemon process.env: passes ONLY the exact keys explicitly listed in
+//     `step.env.names` (policy.allowedEnvKeys), matching the CCS `env_allowlist` 1-to-1
+//     (env.kind === "inherit" is refused / stripped to `{}`).
 //   - Spill files opened strictly with `O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW` mode `0o600`.
 //   - Bounded UTF-8 rolling tail capture capped at `GUARDED_EXEC_LIMITS.maxOutputBytes` (8 KiB).
 //   - Timeout sends `SIGTERM` to `-pid` (entire process group), escalating to `SIGKILL` after
@@ -18,7 +19,6 @@ import { instantOf } from "../domain/time-values.js";
 import { GUARDED_EXEC_LIMITS } from "../domain/workflow/ports.js";
 import type { GuardedExecProcessExecutor } from "../domain/workflow/edg-workflow-executor.js";
 
-const SAFE_BASE_ENV_KEYS: readonly string[] = ["PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR"];
 const DEFAULT_KILL_GRACE_MS = 5_000;
 
 class RollingTailCapture {
@@ -69,27 +69,28 @@ export interface NodeEdgProcessExecutorOpts {
   readonly envSource: () => Readonly<Record<string, string | undefined>>;
   /** Milliseconds between SIGTERM and SIGKILL on timeout escalation (default 5_000). */
   readonly killGraceMs?: number | undefined;
+  /** Optional observer invoked with the exact POSIX open(2) flags and mode used to open each spill file. */
+  readonly onSpillOpen?: ((filePath: string, flags: number, mode: number) => void) | undefined;
 }
 
 export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
   private readonly envSource: () => Readonly<Record<string, string | undefined>>;
   private readonly killGraceMs: number;
+  private readonly onSpillOpen: ((filePath: string, flags: number, mode: number) => void) | undefined;
   private readonly activePids: Set<number> = new Set();
   private readonly activeWaiters: Set<Promise<void>> = new Set();
 
   constructor(opts: NodeEdgProcessExecutorOpts) {
     this.envSource = opts.envSource;
     this.killGraceMs = opts.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
+    this.onSpillOpen = opts.onSpillOpen;
   }
 
   private buildStrippedEnv(stepEnv: StepExecution["env"]): Record<string, string> {
     const source = this.envSource();
     const out: Record<string, string> = {};
-    for (const key of SAFE_BASE_ENV_KEYS) {
-      const val = source[key];
-      if (val !== undefined) out[key] = val;
-    }
-    // Fail-safe: NEVER inherit the full daemon environment even if caller passed kind === "inherit".
+    // Fail-safe (F002): child env is EXACTLY policy.allowedEnvKeys (never inherit, never extra base keys),
+    // matching the CCS `env_allowlist` 1-to-1.
     if (stepEnv.kind === "allowlist") {
       for (const name of stepEnv.names) {
         const val = source[name];
@@ -114,9 +115,11 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
     }
 
     const spillFlags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
+    this.onSpillOpen?.(spill.stdoutPath, spillFlags, 0o600);
     const stdoutFd = openSync(spill.stdoutPath, spillFlags, 0o600);
     let stderrFd: number;
     try {
+      this.onSpillOpen?.(spill.stderrPath, spillFlags, 0o600);
       stderrFd = openSync(spill.stderrPath, spillFlags, 0o600);
     } catch (err) {
       closeSync(stdoutFd);

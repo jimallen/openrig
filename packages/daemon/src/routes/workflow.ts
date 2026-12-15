@@ -10,6 +10,7 @@ import {
   WorkflowProjectorError,
   type WorkflowRuntime,
 } from "../domain/workflow/workflow-runtime.js";
+import { DAEMON_EDG_ACTOR } from "../domain/workflow/workflow-guarded-exec-policy.js";
 import { WorkflowSpecError } from "../domain/workflow/workflow-spec-cache.js";
 import { WorkflowHumanDestinationError } from "../domain/workflow/workflow-human-destination.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
@@ -51,9 +52,27 @@ export function workflowRoutes(): Hono {
     if (enforcesSeatCredential(c, route)) {
       const enforced = requireActingIdentity(c, { verb: route, route, bodyClaim: claim });
       if (!enforced.ok) return enforced;
+      if (enforced.session === DAEMON_EDG_ACTOR) {
+        return {
+          ok: false,
+          response: c.json(
+            { error: "guarded_exec_actor_forbidden", message: `${DAEMON_EDG_ACTOR} is a daemon-internal actor and cannot be claimed over HTTP` },
+            403,
+          ),
+        };
+      }
       return { ok: true, session: enforced.session, identityProvenance: resolveRecordedProvenance(c, enforced) };
     }
     if (!claim) return null;
+    if (claim === DAEMON_EDG_ACTOR) {
+      return {
+        ok: false,
+        response: c.json(
+          { error: "guarded_exec_actor_forbidden", message: `${DAEMON_EDG_ACTOR} is a daemon-internal actor and cannot be claimed over HTTP` },
+          403,
+        ),
+      };
+    }
     // workspaces-81xl (Y1): preserve label-mode body actor selection verbatim; only stamp transport/relay
     // provenance when the transport header established that exact same actor (preserving workspaces-imsb),
     // otherwise stamp claimed:v1 so a disagreeing body claim is never laundered into another seat's header.
@@ -133,7 +152,8 @@ export function workflowRoutes(): Hono {
         // -> 409 (wrong instance state), unrecoverable-binding /
         // spec-drift -> 409 (state-vs-spec conflict, operator-fixable).
         : err.code === "instance_not_failed" ? 409
-        : err.code === "resume_step_unrecoverable" || err.code === "resume_step_missing_from_spec" || err.code === "guarded_exec_resume_unsupported" ? 409
+        : err.code === "resume_step_unrecoverable" || err.code === "resume_step_missing_from_spec" || err.code === "guarded_exec_resume_unsupported" || err.code === "guarded_exec_route_unsupported" ? 409
+        : err.code === "guarded_exec_actor_forbidden" ? 403
         : err.code === "branch_target_missing" ? 409
         // OPR.0.4.6.FAC1 (guard code-review blocker at 6e991a9d): the new
         // bound-rig errors are EXPECTED operator/spec rejections, not 500s

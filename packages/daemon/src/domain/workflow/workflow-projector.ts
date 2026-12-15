@@ -553,6 +553,18 @@ export class WorkflowProjector {
         { instanceId: instance.instanceId, currentStepId: instance.currentStepId, frontier: instance.currentFrontier },
       );
     }
+    // workspaces-q0ygw.3.5 (F001): an in-flight daemon:edg guarded_exec packet may ONLY be projected
+    // internally by daemon:edg (EdgWorkflowExecutor Txn 2 or workflow-boot-sweep recovery), never by an external actor.
+    if (
+      (currentPacket.destinationSession === DAEMON_EDG_ACTOR || currentStep.executor === "guarded_exec") &&
+      (input.actorSession !== DAEMON_EDG_ACTOR || (input.identityProvenance !== undefined && input.identityProvenance !== null))
+    ) {
+      throw new WorkflowProjectorError(
+        "guarded_exec_actor_forbidden",
+        `step "${currentStep.id}" (packet ${input.currentPacketId}) is owned by ${DAEMON_EDG_ACTOR}; external actor "${input.actorSession}" cannot project an in-flight guarded_exec step`,
+        { instanceId: instance.instanceId, currentPacketId: input.currentPacketId, stepId: currentStep.id, actorSession: input.actorSession },
+      );
+    }
 
     // R2 fix (guard blocker 2): enforce currentStep.allowed_exits at
     // projection time. POC contract: an exit not in the step's
