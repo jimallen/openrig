@@ -4,10 +4,15 @@ import { DaemonClient } from "../client.js";
 /** A single bounded report, after the local attempt has been saved. No retry. */
 export const EDG_REPORT_TIMEOUT_MS: number = 1_500;
 
-/** Do not follow redirects: every non-2xx response is a failed report. */
+const NO_REDIRECT_POLICY = { stopAt: () => Promise.resolve(true) };
+
+/** Do not follow redirects and skip the /healthz locality probe: one bounded POST, peer-UID verified on loopback. */
 export function edgDaemonClient(url?: string): DaemonClient {
-  const manualRedirect: typeof fetch = (input, init) => fetch(input, { ...init, redirect: "manual" });
-  return new DaemonClient(url, { timeoutMs: EDG_REPORT_TIMEOUT_MS, redirectPolicy: null, fetchImpl: manualRedirect });
+  return new DaemonClient(url, {
+    timeoutMs: EDG_REPORT_TIMEOUT_MS,
+    redirectPolicy: NO_REDIRECT_POLICY,
+    skipIdentityHeaders: true,
+  });
 }
 
 type ReportInput = Parameters<EdgReporter["report"]>[0];

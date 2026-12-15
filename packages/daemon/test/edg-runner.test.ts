@@ -53,6 +53,60 @@ describe("EdgRunner on fakes", () => {
     expect(down.failures).toHaveLength(1);
   });
 
+  it("contains a synchronously throwing reporter, a late-rejecting reporter, and a throwing reportFailure callback", async () => {
+    const runWith = async (
+      reporter: { report: () => Promise<void> },
+      reportFailure?: (error: unknown) => void,
+    ) => {
+      const clock = new SteppingClock();
+      const store = new MemoryStore();
+      const runner = new EdgRunner({
+        executor: new FakeExecutor({}, clock),
+        store,
+        workingDirectory: new FakeWorkingDirectory(),
+        clock,
+        ids: new SequenceIds(),
+        reportOwner: "dev-impl@rig",
+        reporter,
+        ...(reportFailure ? { reportFailure } : {}),
+      });
+      const result = await runner.run(example());
+      return { result, docs: [...store.docs] };
+    };
+
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const baseline = await runWith({ report: () => Promise.resolve() });
+
+      const syncFailures: unknown[] = [];
+      const syncThrow = await runWith(
+        { report: () => { throw new Error("sync reporter boom"); } },
+        (err) => { syncFailures.push(err); },
+      );
+      expect(syncThrow).toEqual(baseline);
+      expect(syncFailures).toHaveLength(1);
+
+      const lateFailures: unknown[] = [];
+      const lateReject = await runWith(
+        { report: () => new Promise<void>((_, reject) => { setTimeout(() => { reject(new Error("late reporter boom")); }, 10); }) },
+        (err) => { lateFailures.push(err); },
+      );
+      expect(lateReject).toEqual(baseline);
+      expect(lateFailures).toHaveLength(1);
+
+      const throwingCallback = await runWith(
+        { report: () => Promise.reject(new Error("reporter down")) },
+        () => { throw new Error("reportFailure callback boom"); },
+      );
+      expect(throwingCallback).toEqual(baseline);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
   it("retains the first reporting owner across resume with a different caller", async () => {
     const h = harness(); const owners: (string | null | undefined)[] = []; const creationTimes: (string | undefined)[] = [];
     const first = new EdgRunner({ executor: h.executor, store: h.store, workingDirectory: new FakeWorkingDirectory(),

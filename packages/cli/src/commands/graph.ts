@@ -1,7 +1,7 @@
 // workspaces-q0ygw.1.4 (EDG U4): `rig graph run | resume | inspect | validate`.
 // Thin CLI command wiring the pure EDG core (@openrig/daemon/edg: EdgRunner, validateGraph)
 // to U3's local outbound adapters (EdgProcessExecutor, EdgFileStore, EdgWorkingDirectory).
-// Runs 100% locally in the invoking seat's process (no daemon HTTP calls).
+// Runs locally in the invoking seat's process; run/resume report the saved snapshot to /api/graphs/record best-effort (local-first stays authoritative).
 // Exit codes: 0 complete/valid/inspected, 2 halted, 3 invalid graph/input/syntax, 4 refused/locked/unknown.
 import { Command } from "commander";
 import { ulid } from "ulid";

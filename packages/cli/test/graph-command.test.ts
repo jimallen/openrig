@@ -1,16 +1,18 @@
 // workspaces-q0ygw.1.4 (EDG U4): end-to-end tests for `rig graph run | resume | inspect | validate`
 // using the real U3 adapters (EdgFileStore, EdgProcessExecutor, EdgWorkingDirectory), temp OPENRIG_HOME,
 // and real child processes.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { PassThrough } from "node:stream";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { describe, expect, it } from "vitest";
 import type { GraphId } from "@openrig/daemon/edg";
 import { EdgFileStore } from "../src/adapters/edg-file-store.js";
-import { EdgHttpReporter, edgDaemonClient } from "../src/adapters/edg-http-reporter.js";
+import { EdgHttpReporter, edgDaemonClient, edgReportSnapshot } from "../src/adapters/edg-http-reporter.js";
+import { readLocalOrigin } from "../src/local-origin.js";
+import { sqlite } from "../src/sqlite-binding.js";
 import { graphSnapshotOf } from "../../daemon/src/routes/graph-snapshot-input.js";
 import { graphRoutes } from "../../daemon/src/routes/graphs.js";
 import { InMemoryEdgGraphStore } from "../../daemon/src/domain/edg/in-memory-edg-graph-store.js";
@@ -35,6 +37,7 @@ async function runGraphCli(
     openRigHome: string;
     cwd: string;
     stdinText?: string;
+    useDefaultReporter?: boolean;
     deps?: Partial<GraphDeps>;
   },
 ): Promise<RunCapture> {
@@ -42,7 +45,7 @@ async function runGraphCli(
   let stderr = "";
   let exitCode: number | undefined;
   const graphDeps: GraphDeps = {
-    reporter: null,
+    ...(opts.useDefaultReporter ? {} : { reporter: null }),
     openRigHome: () => opts.openRigHome,
     cwd: () => opts.cwd,
     stdout: (text) => { stdout += text; },
@@ -63,6 +66,45 @@ async function runGraphCli(
   const program = createProgram({ graphDeps });
   await program.parseAsync(["node", "rig", "graph", ...args]);
   return { exitCode, stdout, stderr };
+}
+
+function normalizeRunText(raw: string, home: string): string {
+  return raw
+    .replaceAll(home, "<HOME>")
+    .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, "<ISO>")
+    .replace(/"certId":\s*"[0-9a-f]{64}"/g, '"certId":"<CERT>"')
+    .replace(/exit 0 \d+\.\ds/g, "exit 0 <DUR>");
+}
+
+function snapshotGraphsTree(home: string): { paths: string[]; files: Record<string, string> } {
+  const root = join(home, "graphs");
+  const paths: string[] = [];
+  const files: Record<string, string> = {};
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      const rel = relative(root, full);
+      paths.push(rel);
+      if (entry.name.endsWith(".sqlite")) continue;
+      const raw = readFileSync(full, "utf8");
+      files[rel] = entry.name === "run.json" ? normalizeRunText(raw, home) : raw;
+    }
+  };
+  walk(root);
+  return { paths: paths.sort(), files };
+}
+
+function seedSelfHostIdentityDb(home: string, hostId: string): string {
+  const dbPath = join(home, "rig.db");
+  const db = new (sqlite())(dbPath);
+  try {
+    db.exec("CREATE TABLE IF NOT EXISTS self_host_identity (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), host_id TEXT NOT NULL, minted_at TEXT NOT NULL, reconciled_at TEXT NOT NULL);");
+    db.prepare("INSERT OR REPLACE INTO self_host_identity (singleton, host_id, minted_at, reconciled_at) VALUES (1, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')").run(hostId);
+  } finally {
+    db.close();
+  }
+  return dbPath;
 }
 
 function rfc42GraphYaml(opts: {
@@ -99,6 +141,172 @@ function rfc42GraphYaml(opts: {
 }
 
 describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes)", () => {
+  it("live seat with OPENRIG_SEAT_CREDENTIAL, daemon.json and OPENRIG_URL delivers POST /api/graphs/record directly (no /healthz, no redirects, no secret in body)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-edg-live-seat-"));
+    const prevEnv = {
+      OPENRIG_HOME: process.env["OPENRIG_HOME"],
+      OPENRIG_DB: process.env["OPENRIG_DB"],
+      OPENRIG_URL: process.env["OPENRIG_URL"],
+      RIGGED_URL: process.env["RIGGED_URL"],
+      OPENRIG_SESSION_NAME: process.env["OPENRIG_SESSION_NAME"],
+      OPENRIG_SEAT_CREDENTIAL: process.env["OPENRIG_SEAT_CREDENTIAL"],
+      OPENRIG_EDG_ENV_CANARY: process.env["OPENRIG_EDG_ENV_CANARY"],
+    };
+    const credCanary = ["seat-cred", "cxgju-live-918273"].join("-");
+    const envCanary = ["sk-edg-env", "cxgju-canary-445566"].join("-");
+    const requests: string[] = [];
+    const credHeaders: (string | undefined)[] = [];
+    const bodies: string[] = [];
+    let responseStatus = 200;
+    const server = createServer((req, res) => {
+      requests.push(`${req.method ?? ""} ${req.url ?? ""}`);
+      credHeaders.push(typeof req.headers["x-openrig-seat-credential"] === "string" ? req.headers["x-openrig-seat-credential"] : undefined);
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => { chunks.push(chunk); });
+      req.on("end", () => {
+        bodies.push(Buffer.concat(chunks).toString("utf8"));
+        if (responseStatus === 302) {
+          res.writeHead(302, { "content-type": "application/json", location: "/redirect-target" });
+          res.end('{"error":"redirect"}');
+        } else {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end('{"ok":true,"outcome":"inserted"}');
+        }
+      });
+    });
+    try {
+      server.listen(0, "127.0.0.1"); await once(server, "listening");
+      const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
+      const url = `http://127.0.0.1:${String(address.port)}`;
+      const dbPath = seedSelfHostIdentityDb(dir, "local-edg-box");
+      const daemonJson = join(dir, "daemon.json");
+      writeFileSync(daemonJson, JSON.stringify({ pid: process.pid, host: "127.0.0.1", port: address.port, db: dbPath }), { encoding: "utf8", mode: 0o600 });
+      chmodSync(daemonJson, 0o600);
+      process.env["OPENRIG_HOME"] = dir;
+      delete process.env["OPENRIG_DB"];
+      delete process.env["RIGGED_URL"];
+      process.env["OPENRIG_URL"] = url;
+      process.env["OPENRIG_SESSION_NAME"] = "live-seat@rig";
+      process.env["OPENRIG_SEAT_CREDENTIAL"] = credCanary;
+      process.env["OPENRIG_EDG_ENV_CANARY"] = envCanary;
+      // Positive control: local origin is readable, so DaemonClient.identityHeaders() would probe GET /healthz unless skipped.
+      expect(readLocalOrigin()).toBe("local-edg-box");
+
+      const okRun = await runGraphCli(["run", "--stdin", "--json"], {
+        openRigHome: dir, cwd: dir, useDefaultReporter: true,
+        stdinText: `version: 1\ngraph_id: live-seat-ok\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.stdout.write('ok\\n')"]\n`,
+      });
+      expect(okRun.exitCode).toBe(0);
+      expect(okRun.stderr).toBe("");
+      expect(requests).toEqual(["POST /api/graphs/record"]);
+      expect(credHeaders).toEqual([credCanary]);
+      expect(bodies[0]).toBeDefined();
+      expect(bodies[0]).not.toContain(credCanary);
+      expect(bodies[0]).not.toContain(envCanary);
+      expect(graphSnapshotOf(JSON.parse(bodies[0]!) as unknown).graph.ownerSession).toBe("live-seat@rig");
+
+      requests.length = 0; credHeaders.length = 0; bodies.length = 0;
+      responseStatus = 302;
+      const redirectRun = await runGraphCli(["run", "--stdin", "--json"], {
+        openRigHome: dir, cwd: dir, useDefaultReporter: true,
+        stdinText: `version: 1\ngraph_id: live-seat-302\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.stdout.write('ok\\n')"]\n`,
+      });
+      expect(redirectRun.exitCode).toBe(0);
+      expect(redirectRun.stderr).toContain("daemon report unavailable");
+      expect(requests).toEqual(["POST /api/graphs/record"]);
+      expect(credHeaders).toEqual([credCanary]);
+    } finally {
+      if (prevEnv.OPENRIG_HOME === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = prevEnv.OPENRIG_HOME;
+      if (prevEnv.OPENRIG_DB === undefined) delete process.env["OPENRIG_DB"]; else process.env["OPENRIG_DB"] = prevEnv.OPENRIG_DB;
+      if (prevEnv.OPENRIG_URL === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = prevEnv.OPENRIG_URL;
+      if (prevEnv.RIGGED_URL === undefined) delete process.env["RIGGED_URL"]; else process.env["RIGGED_URL"] = prevEnv.RIGGED_URL;
+      if (prevEnv.OPENRIG_SESSION_NAME === undefined) delete process.env["OPENRIG_SESSION_NAME"]; else process.env["OPENRIG_SESSION_NAME"] = prevEnv.OPENRIG_SESSION_NAME;
+      if (prevEnv.OPENRIG_SEAT_CREDENTIAL === undefined) delete process.env["OPENRIG_SEAT_CREDENTIAL"]; else process.env["OPENRIG_SEAT_CREDENTIAL"] = prevEnv.OPENRIG_SEAT_CREDENTIAL;
+      if (prevEnv.OPENRIG_EDG_ENV_CANARY === undefined) delete process.env["OPENRIG_EDG_ENV_CANARY"]; else process.env["OPENRIG_EDG_ENV_CANARY"] = prevEnv.OPENRIG_EDG_ENV_CANARY;
+      server.closeAllConnections(); server.close(); rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("produces the exact same stdout and $OPENRIG_HOME/graphs folder across down, 4xx, 5xx, slow and 302 as on 200", async () => {
+    const stepOne = JSON.stringify("process.stdout.write('step-one-out\\n'); process.stderr.write('step-one-err\\n')");
+    const stepTwo = JSON.stringify("process.stdout.write('step-two-out\\n')");
+    const spec = `version: 1\ngraph_id: parity-graph\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", ${stepOne}]\n  - id: two\n    kind: exec\n    depends_on: [one]\n    argv: [${JSON.stringify(process.execPath)}, "-e", ${stepTwo}]\n`;
+    const runMode = async (mode: 200 | 302 | 409 | 500 | 0 | "down") => {
+      const dir = mkdtempSync(join(tmpdir(), `openrig-edg-parity-${String(mode)}-`));
+      const requests: string[] = [];
+      let savedAtReport = "";
+      const server = createServer((req, res) => {
+        requests.push(`${req.method ?? ""} ${req.url ?? ""}`);
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => { chunks.push(chunk); });
+        req.on("end", () => {
+          savedAtReport = readFileSync(join(dir, "graphs", "parity-graph", "run.json"), "utf8");
+          if (mode === 0) return;
+          const headers: Record<string, string> = { "content-type": "application/json", ...(mode === 302 ? { location: "/unexpected" } : {}) };
+          res.writeHead(typeof mode === "number" ? mode : 500, headers);
+          res.end(mode === 200 ? '{"ok":true}' : '{"error":"refused"}');
+        });
+      });
+      try {
+        server.listen(0, "127.0.0.1"); await once(server, "listening");
+        const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
+        const url = `http://127.0.0.1:${String(address.port)}`;
+        if (mode === "down") {
+          await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
+        }
+        const reporter = new EdgHttpReporter(() => edgDaemonClient(url));
+        const result = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir, stdinText: spec, deps: { reporter } });
+        const tree = snapshotGraphsTree(dir);
+        const runAfter = readFileSync(join(dir, "graphs", "parity-graph", "run.json"), "utf8");
+        return { result: { ...result, stdout: normalizeRunText(result.stdout, dir) }, tree, requests, savedAtReport, runAfter };
+      } finally {
+        server.closeAllConnections(); server.close(); rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    const baseline = await runMode(200);
+    expect(baseline.result.exitCode).toBe(0);
+    expect(baseline.result.stderr).toBe("");
+    expect(baseline.tree.paths).toEqual([
+      "parity-graph/lock.sqlite", "parity-graph/one-1.stderr", "parity-graph/one-1.stdout",
+      "parity-graph/run.json", "parity-graph/spec.json", "parity-graph/two-1.stderr", "parity-graph/two-1.stdout",
+    ]);
+    expect(baseline.tree.files["parity-graph/one-1.stdout"]).toBe("step-one-out\n");
+    expect(baseline.tree.files["parity-graph/one-1.stderr"]).toBe("step-one-err\n");
+    expect(baseline.tree.files["parity-graph/two-1.stdout"]).toBe("step-two-out\n");
+
+    for (const mode of ["down", 409, 500, 0, 302] as const) {
+      const observed = await runMode(mode);
+      expect(observed.result.exitCode, `mode=${String(mode)}`).toBe(baseline.result.exitCode);
+      expect(observed.result.stdout, `mode=${String(mode)}`).toBe(baseline.result.stdout);
+      expect(observed.result.stderr, `mode=${String(mode)}`).toContain("daemon report unavailable");
+      expect(observed.tree, `mode=${String(mode)}`).toEqual(baseline.tree);
+      if (mode !== "down") {
+        expect(observed.requests, `mode=${String(mode)}`).toEqual(["POST /api/graphs/record"]);
+        expect(observed.runAfter, `mode=${String(mode)}`).toBe(observed.savedAtReport);
+      }
+    }
+  });
+
+  it("maps a timed_out step receipt to execution status timeout with null exitCode in edgReportSnapshot", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-edg-timeout-snap-"));
+    const snapshots: ReturnType<typeof edgReportSnapshot>[] = [];
+    try {
+      const slowScript = JSON.stringify("setTimeout(() => {}, 10_000)");
+      const result = await runGraphCli(["run", "--stdin", "--json"], {
+        openRigHome: dir, cwd: dir,
+        stdinText: `version: 1\ngraph_id: report-timeout\nnodes:\n  - id: slow\n    kind: exec\n    timeout_ms: 1000\n    argv: [${JSON.stringify(process.execPath)}, "-e", ${slowScript}]\n`,
+        deps: { reporter: { report: (input) => { snapshots.push(edgReportSnapshot(input)); return Promise.resolve(); } } },
+      });
+      expect(result.exitCode).toBe(2);
+      expect(snapshots).toHaveLength(1);
+      expect(snapshots[0]?.executions).toHaveLength(1);
+      expect(snapshots[0]?.executions[0]).toMatchObject({ nodeId: "slow", status: "timeout", exitCode: null });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it.each([302, 409, 500, 0])("keeps a successful local run when a real daemon returns %s or stalls", async (status) => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-edg-report-refusal-"));
     const requests: string[] = [];

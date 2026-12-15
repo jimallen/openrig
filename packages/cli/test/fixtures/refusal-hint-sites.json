@@ -1,4 +1,5 @@
 {
+  "packages/cli/src/adapters/edg-http-reporter.ts:report:post": 1,
   "packages/cli/src/client.ts:homeFetch:fetch#stored": 1,
   "packages/cli/src/commands/add.ts:addMemberCommand:getDeps": 1,
   "packages/cli/src/commands/add.ts:addMemberCommand:post": 1,

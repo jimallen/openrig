@@ -1229,9 +1229,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     // and classified its three http host sites; since the g6os rebase (ruling A) the http capture site keeps the hint;
     // workspaces-fr8q re-classified the local capture site (capture:post) as kept, which it has been since g6os;
     // workspaces-qfjq.3 classified seat.ts:1198 (set-env-passthrough -> runLifecycleVerb) as hint kept;
-    // workspaces-h07j classified context.ts:956 (contextCommand:getClient, not applicable) and context.ts:957 (contextCommand:get -> throwIfGuidedRefusal/handleContextError, hint kept).
+    // workspaces-h07j classified context.ts:956 (contextCommand:getClient, not applicable) and context.ts:957 (contextCommand:get -> throwIfGuidedRefusal/handleContextError, hint kept);
+    // workspaces-cxgju classified adapters/edg-http-reporter.ts:52 (report:post, not applicable: best-effort report whose failure never alters local outcome; prior digest 517edc7453aff55eafecd4830b8a68e69aca84b46b0af7b19aabfdea8e0e8cef).
     expect(auditDigest(rows))
-      .toBe("517edc7453aff55eafecd4830b8a68e69aca84b46b0af7b19aabfdea8e0e8cef");
+      .toBe("db85c1b702a064caa77d293cde40502b69ab7b1654fedde49f3ffb0f46352f59");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)
@@ -1674,6 +1675,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     "packages/cli/src/commands/ui.ts": "checks daemon health and probes the UI root before opening it",
     "packages/cli/src/commands/tui.ts": "delegates to front-door and shared-tui, whose existing hint losses are recorded separately",
     "packages/cli/src/index.ts": "registers and dispatches commands; their response handling is classified separately",
+    "packages/cli/src/adapters/edg-http-reporter.ts": "best-effort EDG report to /api/graphs/record; non-2xx throws to EdgRunner, which logs a one-line warning without altering the local run outcome or exit code",
   };
   // Verified losses (partial), one example per file. Follow-up workspaces-t0hf
   // audits the remaining existing call sites and fixes the losses.

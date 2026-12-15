@@ -3,6 +3,14 @@
   "scope": "Classification records base behavior, even for sites repaired by t0hf. Not applicable denotes an intermediate call with downstream handling recorded elsewhere, or an out-of-scope route; it does not assert delivery. A loss in either output mode is classified hint lost. Code-reading observations, not runtime verification.",
   "occurrences": [
     {
+      "file": "packages/cli/src/adapters/edg-http-reporter.ts",
+      "line": 52,
+      "site": "report:post",
+      "verdict": "workspaces-cxgju: best-effort EDG snapshot report to /api/graphs/record; non-2xx throws to EdgRunner, which logs a one-line warning without altering the local run outcome or exit code",
+      "evidence": "packages/cli/src/adapters/edg-http-reporter.ts:51-56; packages/cli/src/commands/graph.ts:166-167; packages/cli/test/graph-command.test.ts",
+      "classification": "not applicable"
+    },
+    {
       "file": "packages/cli/src/context-resolve.ts",
       "line": 32,
       "site": "resolveContextRef:get",

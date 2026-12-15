@@ -225,6 +225,8 @@ interface DaemonClientOptions {
   redirectPolicy?: RedirectPolicy | null;
   /** Optional bounded owner-verification retry budget override (clamped to the domain ceiling). */
   ownerVerificationBudgetMs?: number;
+  /** Skip P18 sender-identity header stamping and its /healthz locality probe on routes that do not read X-OpenRig-Session. */
+  skipIdentityHeaders?: boolean;
 }
 
 /** The endpoints this home's daemon serves beyond loopback: this host's tailnet address and the host its daemon.json records, on the port
@@ -316,6 +318,7 @@ export class DaemonClient {
   private protectFetch?: ((transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch) | undefined;
   private injectedOwnership = false;
   private redirectPolicy?: RedirectPolicy | undefined;
+  private skipIdentityHeaders = false;
 
   /** workspaces-annq (CoS ruling 2026-11-27), workspaces-8en0, workspaces-p4o6: whether this client's address is one this home's
    *  daemon serves, so the seat's launch credential may go there (seatCredentialMaySendTo). Decided once per client. */
@@ -403,6 +406,7 @@ export class DaemonClient {
     this.injectedOwnership = options?.connectionOwnership !== undefined;
     this.protectFetch = options?.protectFetch;
     this.redirectPolicy = options?.redirectPolicy === null ? undefined : (options?.redirectPolicy ?? guidedRedirectPolicy);
+    this.skipIdentityHeaders = options?.skipIdentityHeaders === true;
   }
 
   async get<T = unknown>(path: string, options?: DaemonRequestOptions): Promise<DaemonResponse<T>> {
@@ -489,8 +493,10 @@ export class DaemonClient {
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a
     // caller-supplied header or a request body — decides the caller identity the channel of record records.
     // Known remote or unproved direct endpoints carry origin; proven local requests remain bare.
-    this.identity ??= this.identityHeaders();
-    for (const [key, value] of Object.entries(await this.identity)) requestHeaders.set(key, value);
+    if (!this.skipIdentityHeaders) {
+      this.identity ??= this.identityHeaders();
+      for (const [key, value] of Object.entries(await this.identity)) requestHeaders.set(key, value);
+    }
     init = { ...init, headers: requestHeaders };
     let responseStatus: number | undefined;
     try {
