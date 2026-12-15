@@ -78,7 +78,7 @@ export function writeGuardedClaudeState(fs: GuardedStateFs, statePath: string, o
     if (warning !== undefined) return { ok: false, refused: false, message: warning };
     if (!written.ok) {
       const refused = written.problem === "symlink" || written.problem === "not_regular_file" || written.problem === "hard_linked" || written.problem === "swapped_during_write";
-      return refused ? { ok: false, refused: true, path: statePath, message: written.message } : { ok: false, refused: false, message: written.message };
+      return refused ? { ok: false, refused: true, path: statePath, message: `${prefix}${written.message}` } : { ok: false, refused: false, message: `${prefix}${written.message}` };
     }
     return { ok: true };
   } catch (err) {

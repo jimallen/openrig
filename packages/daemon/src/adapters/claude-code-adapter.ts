@@ -1045,7 +1045,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
    *  - never the daemon's default or selected home (one the spec author did not choose for the seat; a seat home shared on purpose
    *    is fine, CoS ruling): no per-seat home means nothing is written (spec validation refuses that declaration; a home
    *    cleared later lands here);
-   *  - never through a link: the home and its .claude.json are checked with lstat, and the write itself does not follow one (O_NOFOLLOW),
+   *  - never through a link: the home and its .claude.json are checked with lstat, and the guarded atomic rewrite does not follow one,
    *    so a link swapped in after the check is refused too; a file system that offers neither is refused;
    *  - only ABSENT keys (codeModeAnswerPlan): a present answer that is not true is kept, and said so.
    *  Every field other than the keys is kept, an answered file is not rewritten (running Claude processes write it too), and nothing

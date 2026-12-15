@@ -120,7 +120,10 @@ describe("writeGuardedClaudeState", () => {
     const alias = path.join(d, "alias.json");
     fs.writeFileSync(sp, JSON.stringify({ keep: true }));
     fs.linkSync(sp, alias);
-    expect(writeGuardedClaudeState(realFs(), sp, { subject: "s", mutate: setTrue("added") })).toMatchObject({ ok: false, refused: true, path: sp });
+    const outcome = writeGuardedClaudeState(realFs(), sp, { subject: "s", prefix: "code_mode: ", mutate: setTrue("added") });
+    expect(outcome).toMatchObject({ ok: false, refused: true, path: sp });
+    if (outcome.ok) throw new Error("expected refusal");
+    expect(outcome.message).toMatch(/^code_mode: /);
     expect(JSON.parse(fs.readFileSync(sp, "utf8"))).toEqual({ keep: true });
     expect(JSON.parse(fs.readFileSync(alias, "utf8"))).toEqual({ keep: true });
   });
