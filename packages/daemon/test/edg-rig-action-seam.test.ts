@@ -783,4 +783,80 @@ describe("EDG P3a — INV-CCS-BOUNDARY, RigActionExecutor & EdgRunner", () => {
     }
     expect(runFromDocument(phase1Json.replace('"in_seat_turn"', '"invented_boundary"'))).toBeNull();
   });
+
+  it("pins byte-identical Phase 1 exec certificate exactArgsHash and certId computed at base 29f69b949", () => {
+    // Golden hashes computed directly from base 29f69b94905b3c800f6251e111f3960f608bb69d
+    // packages/daemon/src/domain/edg/edg-certificate.ts (kills M13: adding kind:"exec" to actionOf).
+    const fullExecCert = certificateFor({
+      graphId: gid("g-phase1-golden"),
+      graphHash: "1".repeat(64),
+      step: {
+        id: id("test"),
+        kind: "exec",
+        argv: ["npm", "test", "--", "--run"],
+        cwd: "packages/daemon",
+        envAllowlist: ["NODE_ENV", "PATH"],
+        dependsOn: [id("build")],
+        guard: { op: "exit_code", step: id("build"), eq: 0 },
+        parallelSafe: false,
+        timeoutMs: 30_000,
+      },
+      attempt: 1,
+      receipt: {
+        stepId: id("test"),
+        attempt: 1,
+        outcome: { kind: "exited", code: 0 },
+        stdoutTail: "pass\n",
+        stderrTail: "",
+        stdoutComplete: true,
+        stderrComplete: true,
+      },
+      predecessorReceipts: [
+        {
+          stepId: id("build"),
+          attempt: 1,
+          outcome: { kind: "exited", code: 0 },
+          stdoutTail: "ok\n",
+          stderrTail: "",
+          stdoutComplete: true,
+          stderrComplete: true,
+        },
+      ],
+      selectorKind: "deterministic",
+      createdAt: instantOf(new Date("2026-12-14T12:00:00.000Z")),
+    });
+    expect(fullExecCert.exactArgsHash).toBe("7c0a9d4816ea05693c75575cfe5b72628795fc907c2d569aa713031bb6626159");
+    expect(fullExecCert.certId).toBe("f8964eca436cc2d9aad13388b2c7ea03dfa0b15a6c0801ae66a0084ae5cc840f");
+    expect(fullExecCert.bypassedBoundary).toBe("in_seat_turn");
+
+    const minimalExecCert = certificateFor({
+      graphId: gid("g-phase1-minimal"),
+      graphHash: "2".repeat(64),
+      step: {
+        id: id("lint"),
+        kind: "exec",
+        argv: ["npm", "run", "lint"],
+        dependsOn: [],
+        guard: { op: "always" },
+        parallelSafe: true,
+        timeoutMs: 30_000,
+      },
+      attempt: 1,
+      receipt: {
+        stepId: id("lint"),
+        attempt: 1,
+        outcome: { kind: "exited", code: 0 },
+        stdoutTail: "",
+        stderrTail: "",
+        stdoutComplete: true,
+        stderrComplete: true,
+      },
+      predecessorReceipts: [],
+      selectorKind: "jev",
+      createdAt: instantOf(new Date("2026-12-14T12:05:00.000Z")),
+    });
+    expect(minimalExecCert.exactArgsHash).toBe("841898e644e47c2905b952eab51081e36c3583583c04e2916d66365b7aa844ac");
+    expect(minimalExecCert.certId).toBe("8de3f9dbdcd9472383c83197cf2a7f0cf96d4dd0d8e39126eeb621cecfed6e9a");
+    expect(minimalExecCert.selectorTokens).toBe("unmeasured");
+  });
 });
