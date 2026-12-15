@@ -300,7 +300,7 @@ function codeExecRefusalMessage(violations) {
   return [
     "openrig_code_exec BLOCKED this script before it ran. Nothing was executed.",
     `Why: ${why}.`,
-    "Fix: use only the read-only ws helpers (ws.readText, ws.listFiles, ws.grep, ws.gitRead, ws.rigRead) and plain JavaScript values. File edits stay on native harness tools.",
+    "Fix: use only the read-only ws helpers (ws.readText, ws.listFiles, ws.grep, ws.rigRead) and plain JavaScript values. File edits stay on native harness tools.",
   ].join("\n");
 }
 

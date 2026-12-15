@@ -1,48 +1,35 @@
 // workspaces-q0ygw.5: Host-side adapter implementing `CodeModeExecutorPort`.
-// Enforces all 4 trust-boundary layers & CoS conditions C1-C5:
+// Enforces all 4 trust-boundary layers & CoS conditions C3-C5 (git reading is deferred to a dedicated follow-on unit):
 //   - Layer 1: Shared vendored Acorn 8.19.0 AST guard (`rig-body-guard.cjs:checkCodeModeExec`) BEFORE spawning a worker.
 //   - Layer 2 (C3): Short-lived detached worker under Node `--permission` (`--allow-fs-read` scoped strictly to
 //     workerScriptReal only; zero workspace fs-read, zero write/child/worker/addons) + `--disallow-code-generation-from-strings`,
 //     stripped zero-secret env, hard timeout + pgroup kill. Residual: network sockets and same-UID `process.kill`.
 //   - Layer 3 (C4): Symlink-race-safe workspace file reader (O_RDONLY|O_NOFOLLOW|O_NONBLOCK + fstat regular file + Linux readlink /proc/self/fd/<fd>
 //     never opening it / POSIX dev+ino match + parent realpath + domain secret denylist).
-//   - Layer 4 (C1, C2, C5): Host IPC bridge serving `ws.gitRead` (fail-closed git-dir confinement: real `.git`
-//     directory in workspace root only, no file/symlink `.git`, no alternates/commondir/in-`.git` symlinks,
-//     no enclosing-repo walk-up, pinned GIT_DIR/GIT_WORK_TREE/GIT_CEILING_DIRECTORIES, `rev-parse` git-dir &
-//     git-common-dir check + repo-config preflight audit + host -c overrides + secret denylist)
-//     and `ws.rigRead` (closed verb+flag allowlist + --json + secret token redaction + 64 KiB cap).
+//   - Layer 4 (C5): Host IPC bridge serving `ws.rigRead` (closed verb+flag allowlist + --json + secret token redaction + 64 KiB cap).
+//     Phase 1 ships without git reading (deferred to a dedicated follow-on design+build unit).
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import {
   CODE_MODE_LIMITS,
-  GIT_CONFIG_PREFLIGHT_ARGS,
-  GIT_REPO_CONFINEMENT_PREFLIGHT_ARGS,
-  auditGitRepoConfigForCodeMode,
-  buildSafeGitEnv,
   buildWorkerPermissionArgs,
   buildWorkerStrippedEnv,
   capCodeModeExecOutput,
   clampCodeModeTimeout,
-  filterGitOutputSecretPaths,
   isSecretPath,
   isSecretPathSegment,
   isSkippedWorkspaceDir,
   redactSecretTokens,
   truncateUtf8Output,
   validateCodeModeScript,
-  validateConfinedGitDirs,
-  validateGitConfinementUnchanged,
   validateGrepPattern,
-  validateReadOnlyGitArgs,
   validateReadOnlyRigArgs,
   validateWorkspaceRelativePath,
   type CodeModeExecRequest,
   type CodeModeExecResult,
   type CodeModeExecutorPort,
-  type GitConfinementSnapshot,
-  type GitPathStatFingerprint,
 } from "../domain/code-mode-exec/ports.js";
 
 const requireCjs = createRequire(import.meta.url);
@@ -124,8 +111,6 @@ export interface NodeCodeModeExecutorOptions {
   readonly nodeBinary?: string | undefined;
   /** Optional custom worker script path (defaults to shipped `code-mode-worker.cjs`). */
   readonly workerScriptPath?: string | undefined;
-  /** Optional custom git binary path (defaults to `"git"` resolved via stripped PATH). */
-  readonly gitBinary?: string | undefined;
   /** Optional custom rig CLI runner for `ws.rigRead` (defaults to spawning `rig`). */
   readonly rigReadRunner?: RigReadRunner | undefined;
   /** Optional custom platform override for testing Linux `/proc/self/fd` verification paths. */
@@ -370,241 +355,9 @@ function spawnBoundedChild(
   });
 }
 
-const FORBIDDEN_DOT_GIT_RELATIVE_PATHS: readonly string[] = [
-  "commondir",
-  path.join("objects", "info", "alternates"),
-  path.join("objects", "info", "http-alternates"),
-];
-
-const ANCHOR_DOT_GIT_WATCH_PATHS: readonly string[] = [
-  "",
-  "objects",
-  path.join("objects", "info"),
-  path.join("objects", "pack"),
-  "config",
-  "config.worktree",
-  "info",
-];
-
-function statGitConfinementPath(dotGitReal: string, relPath: string): GitPathStatFingerprint {
-  const absPath = relPath.length === 0 ? dotGitReal : path.join(dotGitReal, relPath);
-  try {
-    const st = fs.lstatSync(absPath, { bigint: true });
-    return {
-      relPath,
-      exists: true,
-      dev: st.dev,
-      ino: st.ino,
-      mode: st.mode,
-      nlink: st.nlink,
-      size: st.size,
-      mtimeNs: st.mtimeNs,
-      ctimeNs: st.ctimeNs,
-    };
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      return {
-        relPath,
-        exists: false,
-        dev: 0n,
-        ino: 0n,
-        mode: 0n,
-        nlink: 0n,
-        size: 0n,
-        mtimeNs: 0n,
-        ctimeNs: 0n,
-      };
-    }
-    throw new Error(`git_repo_denied: failed to stat .git/${relPath} (fail closed)`, { cause: err });
-  }
-}
-
-function captureGitConfinementSnapshot(
-  dotGitReal: string,
-  watchedRelPaths: readonly string[],
-): GitConfinementSnapshot {
-  return watchedRelPaths.map((relPath) => statGitConfinementPath(dotGitReal, relPath));
-}
-
-function assertNoForbiddenDotGitEntries(dotGitReal: string): void {
-  for (const forbiddenRel of FORBIDDEN_DOT_GIT_RELATIVE_PATHS) {
-    const forbiddenPath = path.join(dotGitReal, forbiddenRel);
-    let exists = false;
-    try {
-      fs.lstatSync(forbiddenPath);
-      exists = true;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code !== "ENOENT" && code !== "ENOTDIR") {
-        throw new Error(`git_repo_denied: unable to inspect .git/${forbiddenRel} (fail closed)`, { cause: err });
-      }
-    }
-    if (exists) {
-      throw new Error(`git_repo_denied: .git/${forbiddenRel} is refused (outside object/common stores forbidden)`);
-    }
-  }
-}
-
-interface ConfinedGitRunContext {
-  readonly gitEnv: Readonly<Record<string, string>>;
-  readonly dotGitReal: string;
-  readonly watchedRelPaths: readonly string[];
-  readonly preSnapshot: GitConfinementSnapshot;
-}
-
-/**
- * C1 & C2 (F4 + F5): Fail-closed repository confinement check + TOCTOU pre-snapshot before every `ws.gitRead` call.
- *
- * Enforces:
- * - R12: A workspace root without its own `.git` directory gets NO git reads (never walks up into an enclosing repo).
- * - R6 / R7: `.git` must be a real directory directly inside `workspaceRootReal` (files with `gitdir:` and symlinks are refused).
- * - R8: Refuses `.git/objects/info/alternates`, `.git/objects/info/http-alternates`, `.git/commondir`, and any symlink inside `.git/`.
- * - F5 (R17): Captures `bigint` `(dev, ino, mode, nlink, size, mtimeNs, ctimeNs)` for `.git`, `.git/objects`,
- *   `.git/objects/info`, `.git/objects/pack`, `.git/config`, `.git/config.worktree`, `.git/info`, and every walked
- *   subdirectory inside `.git/` BEFORE any git spawn, so `assertPostGitConfinementUnchanged` detects any concurrent
- *   mutation or toggle-and-restore race after git exits and drops all output.
- * - Env pinning: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_CEILING_DIRECTORIES`, `GIT_NO_REPLACE_OBJECTS=1`, `GIT_OPTIONAL_LOCKS=0`
- *   (never inheriting `GIT_ALTERNATE_OBJECT_DIRECTORIES`).
- * - Live git probe: `git rev-parse --absolute-git-dir --git-common-dir` must return two real non-symlink directories equal to `<workspaceRootReal>/.git`.
- */
-async function assertConfinedGitRepository(
-  workspaceRootReal: string,
-  gitBinary: string,
-  remainingMs: number,
-): Promise<ConfinedGitRunContext> {
-  const dotGitPath = path.join(workspaceRootReal, ".git");
-  let dotGitStat: fs.Stats;
-  try {
-    dotGitStat = fs.lstatSync(dotGitPath);
-  } catch (err) {
-    throw new Error(
-      "git_repo_denied: workspace root has no own .git directory (parent repository walk-up is forbidden)",
-      { cause: err },
-    );
-  }
-  if (dotGitStat.isSymbolicLink() || !dotGitStat.isDirectory()) {
-    throw new Error(
-      "git_repo_denied: workspace .git must be a real directory inside the workspace root (files and symlinks are refused)",
-    );
-  }
-  const dotGitReal = fs.realpathSync(dotGitPath);
-  if (dotGitReal !== dotGitPath) {
-    throw new Error(
-      "git_repo_denied: workspace .git canonical path does not match workspace root",
-    );
-  }
-
-  // Refuse alternates and commondir files/symlinks before spawning git (R8 + commondir escape).
-  assertNoForbiddenDotGitEntries(dotGitReal);
-
-  // Bounded walk of `.git` refusing any symlink anywhere inside `.git/` (blocks symlinked objects/pack/refs/config/HEAD)
-  // while collecting every subdirectory inside `.git/` for F5 pre/post stat fingerprinting.
-  const watchedSet: Set<string> = new Set(ANCHOR_DOT_GIT_WATCH_PATHS);
-  const dirStack: string[] = [dotGitReal];
-  let inspected = 0;
-  while (dirStack.length > 0) {
-    const current = dirStack.pop()!;
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch (err) {
-      throw new Error("git_repo_denied: failed to inspect workspace .git directory (fail closed)", { cause: err });
-    }
-    for (const ent of entries) {
-      inspected += 1;
-      if (inspected > CODE_MODE_LIMITS.maxGitDirWalkEntries) {
-        throw new Error("git_repo_denied: workspace .git directory exceeded inspection bound (fail closed)");
-      }
-      if (ent.isSymbolicLink()) {
-        const rel = path.relative(dotGitReal, path.join(current, ent.name));
-        throw new Error(`git_repo_denied: symlink inside .git is refused (${rel})`);
-      }
-      if (ent.isDirectory()) {
-        const fullDir = path.join(current, ent.name);
-        watchedSet.add(path.relative(dotGitReal, fullDir));
-        dirStack.push(fullDir);
-      }
-    }
-  }
-
-  const watchedRelPaths = [...watchedSet].sort();
-  const preSnapshot = captureGitConfinementSnapshot(dotGitReal, watchedRelPaths);
-
-  const gitEnv = buildSafeGitEnv(workspaceRootReal);
-  const probe = await spawnBoundedChild(gitBinary, GIT_REPO_CONFINEMENT_PREFLIGHT_ARGS, {
-    cwd: workspaceRootReal,
-    env: gitEnv,
-    timeoutMs: remainingMs,
-    maxBytes: 8_192,
-  });
-  if (probe.exitCode !== 0 || probe.truncated) {
-    throw new Error(
-      `git_repo_denied: failed to resolve confined git-dir/git-common-dir (exit=${String(probe.exitCode)}, truncated=${String(probe.truncated)})`,
-    );
-  }
-  const lines = probe.stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  if (lines.length !== 2) {
-    throw new Error(
-      `git_repo_denied: unexpected rev-parse confinement output (${String(lines.length)} lines)`,
-    );
-  }
-  const resolveRealDir = (rawPath: string, label: string): string => {
-    const absPath = path.isAbsolute(rawPath) ? rawPath : path.resolve(workspaceRootReal, rawPath);
-    let st: fs.Stats;
-    try {
-      st = fs.lstatSync(absPath);
-    } catch (err) {
-      throw new Error(`git_repo_denied: ${label} "${absPath}" does not exist`, { cause: err });
-    }
-    if (st.isSymbolicLink() || !st.isDirectory()) {
-      throw new Error(`git_repo_denied: ${label} "${absPath}" must be a real directory`);
-    }
-    return fs.realpathSync(absPath);
-  };
-  const resolvedGitDirReal = resolveRealDir(lines[0]!, "git-dir");
-  const resolvedCommonDirReal = resolveRealDir(lines[1]!, "git-common-dir");
-  const confinement = validateConfinedGitDirs(workspaceRootReal, resolvedGitDirReal, resolvedCommonDirReal);
-  if (!confinement.ok) {
-    throw new Error(`${confinement.code}: ${confinement.reason}`);
-  }
-  return { gitEnv, dotGitReal, watchedRelPaths, preSnapshot };
-}
-
-/**
- * C1 & C2 (F5): Post-run TOCTOU verification executed AFTER git exits and BEFORE returning any
- * stdout/stderr to the worker. Any change in `.git` identity, `ctimeNs`/`mtimeNs`, or appearance
- * of forbidden files throws `git_repo_denied` and discards all output.
- */
-function assertPostGitConfinementUnchanged(
-  workspaceRootReal: string,
-  ctx: ConfinedGitRunContext,
-): void {
-  const dotGitPath = path.join(workspaceRootReal, ".git");
-  let dotGitStat: fs.Stats;
-  try {
-    dotGitStat = fs.lstatSync(dotGitPath);
-  } catch (err) {
-    throw new Error("git_repo_denied: workspace .git disappeared during ws.gitRead (output discarded)", { cause: err });
-  }
-  if (dotGitStat.isSymbolicLink() || !dotGitStat.isDirectory() || fs.realpathSync(dotGitPath) !== ctx.dotGitReal) {
-    throw new Error("git_repo_denied: workspace .git identity changed during ws.gitRead (output discarded)");
-  }
-  assertNoForbiddenDotGitEntries(ctx.dotGitReal);
-  const postSnapshot = captureGitConfinementSnapshot(ctx.dotGitReal, ctx.watchedRelPaths);
-  const unchanged = validateGitConfinementUnchanged(ctx.preSnapshot, postSnapshot);
-  if (!unchanged.ok) {
-    throw new Error(`${unchanged.code}: ${unchanged.reason}`);
-  }
-}
-
 export class NodeCodeModeExecutor implements CodeModeExecutorPort {
   private readonly nodeBinary: string;
   private readonly workerScriptPath: string;
-  private readonly gitBinary: string;
   private readonly rigReadRunner: RigReadRunner | undefined;
   private readonly platform: NodeJS.Platform | undefined;
   private readonly readlinkSync: ((p: string) => string) | undefined;
@@ -612,7 +365,6 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
   constructor(opts: NodeCodeModeExecutorOptions = {}) {
     this.nodeBinary = opts.nodeBinary ?? process.execPath;
     this.workerScriptPath = opts.workerScriptPath ?? resolveCodeModeWorkerScriptPath();
-    this.gitBinary = opts.gitBinary ?? "git";
     this.rigReadRunner = opts.rigReadRunner;
     this.platform = opts.platform;
     this.readlinkSync = opts.readlinkSync;
@@ -848,52 +600,6 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         if (typeof pattern !== "string") throw new Error("grep requires a string pattern");
         if (relDir !== undefined && typeof relDir !== "string") throw new Error("grep relDir must be a string");
         return grepWorkspaceFilesC4(workspaceRootReal, pattern, relDir ?? ".", c4Opts);
-      }
-      case "gitRead": {
-        const args = payload["args"];
-        if (!Array.isArray(args)) throw new Error("gitRead requires an array of string arguments");
-        const validated = validateReadOnlyGitArgs(args as readonly string[]);
-        if (!validated.ok) throw new Error(`${validated.code}: ${validated.reason}`);
-        // C1 & C2 (F4 + F5): Verify workspace root owns a real, confined `.git` directory (no file/symlink `.git`,
-        // no alternates/commondir/in-`.git` symlinks, no parent repo walk-up), pin GIT_DIR/GIT_WORK_TREE/GIT_CEILING_DIRECTORIES/GIT_OPTIONAL_LOCKS,
-        // and capture pre-run bigint stat fingerprints across `.git` to detect check-then-run TOCTOU races.
-        const confinementCtx = await assertConfinedGitRepository(workspaceRootReal, this.gitBinary, remainingMs);
-        // C1 preflight: audit repo-local + worktree + included git config fail-closed before running the subcommand
-        // so dynamic subsection drivers (`filter.<x>.clean/smudge/process`, `diff.<x>.command/textconv`,
-        // `merge.<x>.driver`, `hook.<x>.command`, `trailer.<x>.cmd/command`, custom `gpg.<fmt>.program`,
-        // `core.worktree`, etc.) can never execute a program or redirect workspace reads.
-        const preflight = await spawnBoundedChild(this.gitBinary, GIT_CONFIG_PREFLIGHT_ARGS, {
-          cwd: workspaceRootReal,
-          env: confinementCtx.gitEnv,
-          timeoutMs: remainingMs,
-          maxBytes: CODE_MODE_LIMITS.maxGitConfigBytes,
-        });
-        if (preflight.exitCode !== 0 || preflight.truncated) {
-          throw new Error(
-            `git_config_denied: failed to audit repository git config (exit=${String(preflight.exitCode)}, truncated=${String(preflight.truncated)})`,
-          );
-        }
-        const configAudit = auditGitRepoConfigForCodeMode(preflight.stdout);
-        if (!configAudit.ok) {
-          throw new Error(`${configAudit.code}: ${configAudit.reason}`);
-        }
-        const res = await spawnBoundedChild(this.gitBinary, validated.safeArgv, {
-          cwd: workspaceRootReal,
-          env: confinementCtx.gitEnv,
-          timeoutMs: remainingMs,
-          maxBytes: CODE_MODE_LIMITS.maxGitOutputBytes,
-        });
-        // F5 (R17): Re-verify `.git` identity, absence of alternates/commondir, and unchanged bigint stat
-        // fingerprints AFTER git exits and BEFORE returning any stdout/stderr (drops all output on any change).
-        assertPostGitConfinementUnchanged(workspaceRootReal, confinementCtx);
-        const filtered = filterGitOutputSecretPaths(validated.subcommand, res.stdout);
-        const capped = truncateUtf8Output(filtered, CODE_MODE_LIMITS.maxGitOutputBytes);
-        return {
-          exitCode: res.exitCode,
-          stdout: capped.text,
-          stderr: res.stderr,
-          truncated: res.truncated || capped.truncated,
-        };
       }
       case "rigRead": {
         const args = payload["args"];

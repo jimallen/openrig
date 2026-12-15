@@ -3,9 +3,10 @@
 // workspaces-q0ygw.5: Isolated read-only Code Mode worker launched under Node's `--permission` model (C3).
 // - Layer 2 (C3): Fail-closed permission-model startup check (refuses if inactive or write/child/worker/root-read/cwd-read granted)
 //   plus `--disallow-code-generation-from-strings`. Documented C3 residual: network sockets and same-UID `process.kill`.
-// - Layer 3 & 4 (C1/C2/C4/C5): All `ws.*` capabilities (readText, listFiles, grep, gitRead, rigRead) relay over IPC
-//   to the parent host executor, which enforces O_RDONLY|O_NOFOLLOW|O_NONBLOCK+fstat+/proc/self/fd readlink (C4),
-//   secret denylist (C2), repo-config preflight + host git-config overrides (C1), and closed rigRead allowlist + redaction (C5) outside the worker.
+// - Layer 3 & 4 (C4/C5): All `ws.*` capabilities (readText, listFiles, grep, rigRead) relay over IPC
+//   to the parent host executor, which enforces O_RDONLY|O_NOFOLLOW|O_NONBLOCK+fstat+/proc/self/fd readlink +
+//   secret denylist (C4) and closed rigRead allowlist + redaction (C5) outside the worker.
+//   (Read-only git reads are deferred to a dedicated follow-on unit; Phase 1 exposes no git helper.)
 // - Null-prototype node:vm context with codeGeneration { strings: false, wasm: false }, frozen ws + bounded console (16 KiB cap).
 //
 // Zero external dependencies (Node built-ins only) so `--allow-fs-read` is scoped strictly to this script alone.
@@ -101,7 +102,6 @@ async function runCodeMessage(msg) {
     readText: (relPath) => callHostBridge("readText", { relPath }),
     listFiles: (relDir) => callHostBridge("listFiles", { relDir: relDir ?? "." }),
     grep: (pattern, relDir) => callHostBridge("grep", { pattern, relDir: relDir ?? "." }),
-    gitRead: (args) => callHostBridge("gitRead", { args }),
     rigRead: (args) => callHostBridge("rigRead", { args }),
   });
 

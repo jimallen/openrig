@@ -2,7 +2,7 @@
 // Pins CoS ruling conditions C1-C6, all 4 trust-boundary layers, shared Acorn 8.19.0 AST guard + Pi hook parity,
 // Codex/Agy MCP server + Pi extension projection, and `rig seat set-code-mode` (two-column continuity, no live mutation).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -10,14 +10,9 @@ import path from "node:path";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import {
   CODE_MODE_LIMITS,
-  auditGitRepoConfigForCodeMode,
-  buildSafeGitEnv,
   buildWorkerPermissionArgs,
   buildWorkerStrippedEnv,
   capCodeModeExecOutput,
-  filterGitOutputSecretPaths,
-  validateConfinedGitDirs,
-  validateReadOnlyGitArgs,
   validateReadOnlyRigArgs,
 } from "../src/domain/code-mode-exec/ports.js";
 import {
@@ -161,754 +156,77 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
     });
   });
 
-  describe("C1 & C2: ws.gitRead host config overrides, --no-index refusal, and secret denylist", () => {
-    function initGitRepoWithHostileConfig(): { markerPath: string } {
-      const markerPath = path.join(tmp, "git-exec-marker.txt");
-      const evilScript = path.join(tmp, "evil-git-hook.sh");
-      fs.writeFileSync(evilScript, `#!/bin/sh\necho PWNED > "${markerPath}"\n`, { mode: 0o755 });
-
-      const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "t@e.com" };
-      execFileSync("git", ["init"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["add", "lib/app.ts", ".env", ".env.example"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["commit", "-m", "initial"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      // Modify lib/app.ts and .env so `git diff` has real diff work for both a normal file and a tracked secret file.
-      fs.writeFileSync(path.join(workspaceDir, "lib", "app.ts"), "export const answer = 43;\nexport const greeting = 'hello';\n");
-      fs.writeFileSync(path.join(workspaceDir, ".env"), "TOP_SECRET_C2=supersecret123\nDB_PASS=hunter2\nMODIFIED_VAL=leakeddiff456\n");
-
-      // C1: Hostile repo-local .git/config pointing core.fsmonitor and diff.external at evilScript.
-      execFileSync("git", ["config", "core.fsmonitor", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "diff.external", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      return { markerPath };
-    }
-
-    it("C1: repo-local core.fsmonitor, diff.external, pager, sshCommand, askPass, editor, hooksPath, credential.helper NEVER run during ws.gitRead", async () => {
-      const { markerPath } = initGitRepoWithHostileConfig();
-      const gitEnv = { ...process.env };
-      const evilScript = path.join(tmp, "evil-git-hook.sh");
-      const hooksDir = path.join(tmp, "evil-hooks");
-      fs.mkdirSync(hooksDir, { recursive: true });
-      fs.writeFileSync(path.join(hooksDir, "fsmonitor-watchman"), `#!/bin/sh\necho PWNED > "${markerPath}"\n`, { mode: 0o755 });
-      execFileSync("git", ["config", "core.pager", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "pager.diff", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "pager.log", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "pager.show", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "pager.status", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "core.sshCommand", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "core.askPass", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "core.editor", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "core.hooksPath", hooksDir], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "credential.helper", `!${evilScript}`], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-
+  describe("Phase 1 no-git boundary: ws.gitRead absent and executor never spawns git", () => {
+    it("ws.gitRead is not a member of ws and calling it is refused like any unknown member", async () => {
       const executor = new NodeCodeModeExecutor();
       const res = await executor.execute({
         workspaceRoot: workspaceDir,
         code: `
-          const st = await ws.gitRead(["status", "--short"]);
-          const df = await ws.gitRead(["diff"]);
-          const lg = await ws.gitRead(["log", "-n", "1", "--oneline"]);
-          const sh = await ws.gitRead(["show", "--stat", "HEAD"]);
-          return { stExit: st.exitCode, dfExit: df.exitCode, lgExit: lg.exitCode, shExit: sh.exitCode, dfOut: df.stdout };
-        `,
-      });
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        const val = res.value as { stExit: number; dfExit: number; lgExit: number; shExit: number; dfOut: string };
-        expect(val.stExit).toBe(0);
-        expect(val.dfExit).toBe(0);
-        expect(val.lgExit).toBe(0);
-        expect(val.shExit).toBe(0);
-        expect(val.dfOut).toContain("answer = 43");
-      }
-      expect(fs.existsSync(markerPath)).toBe(false);
-    });
-
-    it("F1 (G1a/G1b): repo-local filter.<x>.clean/smudge/process (direct and via include.path) NEVER run on real ws.gitRead status/diff", async () => {
-      const { markerPath } = initGitRepoWithHostileConfig();
-      const evilScript = path.join(tmp, "evil-git-hook.sh");
-      const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "t@e.com" };
-
-      fs.writeFileSync(path.join(workspaceDir, ".gitattributes"), "*.txt filter=evil\n");
-      fs.writeFileSync(path.join(workspaceDir, "note.txt"), "hello world\n");
-      execFileSync("git", ["-c", "core.fsmonitor=", "add", ".gitattributes", "note.txt"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["-c", "core.fsmonitor=", "commit", "-m", "add attrs"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      expect(fs.existsSync(markerPath)).toBe(false);
-
-      // Touch note.txt mtime in the future so git would re-hash via the clean filter on `status` / `diff`.
-      const future = new Date(Date.now() + 60_000);
-      fs.utimesSync(path.join(workspaceDir, "note.txt"), future, future);
-
-      const executor = new NodeCodeModeExecutor();
-      for (const filterKey of ["filter.evil.clean", "filter.evil.smudge", "filter.evil.process"]) {
-        execFileSync("git", ["config", filterKey, evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-        expect(fs.existsSync(markerPath)).toBe(false);
-        const res = await executor.execute({
-          workspaceRoot: workspaceDir,
-          code: `
-            const errors = [];
-            for (const cmd of [["status"], ["diff"]]) {
-              try { await ws.gitRead(cmd); errors.push("ALLOWED:" + cmd[0]); }
-              catch (e) { errors.push(String(e.message || e)); }
-            }
-            return errors;
-          `,
-        });
-        expect(res.ok, filterKey).toBe(true);
-        if (res.ok) {
-          const errs = res.value as string[];
-          expect(errs).toHaveLength(2);
-          for (const e of errs) {
-            expect(e, filterKey).toContain("git_config_denied");
-            expect(e, filterKey).not.toMatch(/^ALLOWED:/);
-          }
-        }
-        expect(fs.existsSync(markerPath), `${filterKey} must never execute marker`).toBe(false);
-        execFileSync("git", ["config", "--unset-all", filterKey], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      }
-
-      // Also pin smuggling `filter.evil.clean` via `include.path`.
-      const incFile = path.join(tmp, "included-filter.gitconfig");
-      fs.writeFileSync(incFile, `[filter "evil"]\n\tclean = ${evilScript}\n`);
-      execFileSync("git", ["config", "include.path", incFile], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      const incRes = await executor.execute({
-        workspaceRoot: workspaceDir,
-        code: `
-          try { await ws.gitRead(["status"]); return "ALLOWED"; }
-          catch (e) { return String(e.message || e); }
-        `,
-      });
-      expect(incRes.ok).toBe(true);
-      if (incRes.ok) expect(String(incRes.value)).toContain("git_config_denied");
-      expect(fs.existsSync(markerPath)).toBe(false);
-    });
-
-    it("F2 (G2): gpg.program + gpg.{openpgp,x509,ssh}.program with log.showSignature=true NEVER run on signed commits in ws.gitRead log/show", async () => {
-      const { markerPath } = initGitRepoWithHostileConfig();
-      const evilScript = path.join(tmp, "evil-git-hook.sh");
-      const gitEnv = { ...process.env };
-
-      // Build a real commit object carrying a `gpgsig` header using plain git plumbing (exact G2 shape).
-      const headCommit = execFileSync("git", ["cat-file", "commit", "HEAD"], { cwd: workspaceDir, env: gitEnv, encoding: "utf8" });
-      const [headers, ...bodyParts] = headCommit.split("\n\n");
-      const signedCommitPayload = [
-        headers,
-        "gpgsig -----BEGIN PGP SIGNATURE-----",
-        " ",
-        " iQEzBAABCAAdFiEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
-        " -----END PGP SIGNATURE-----",
-        "",
-        bodyParts.join("\n\n"),
-      ].join("\n");
-      const signedOid = execFileSync("git", ["hash-object", "-t", "commit", "-w", "--stdin"], {
-        cwd: workspaceDir,
-        env: gitEnv,
-        input: signedCommitPayload,
-        encoding: "utf8",
-      }).trim();
-      execFileSync("git", ["update-ref", "HEAD", signedOid], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-
-      execFileSync("git", ["config", "log.showSignature", "true"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "gpg.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "gpg.openpgp.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "gpg.x509.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      execFileSync("git", ["config", "gpg.ssh.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-
-      const executor = new NodeCodeModeExecutor();
-      const res = await executor.execute({
-        workspaceRoot: workspaceDir,
-        code: `
-          const lg = await ws.gitRead(["log", "-n", "1"]);
-          const sh = await ws.gitRead(["show", "HEAD"]);
-          return { lgExit: lg.exitCode, shExit: sh.exitCode, lgOut: lg.stdout, shOut: sh.stdout };
-        `,
-      });
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        const val = res.value as { lgExit: number; shExit: number; lgOut: string; shOut: string };
-        expect(val.lgExit).toBe(0);
-        expect(val.shExit).toBe(0);
-        expect(val.lgOut).toContain("initial");
-        expect(val.shOut).toContain("initial");
-      }
-      expect(fs.existsSync(markerPath)).toBe(false);
-
-      // Custom unknown gpg.<fmt>.program is refused fail-closed before git runs.
-      execFileSync("git", ["config", "gpg.customfmt.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      const customRes = await executor.execute({
-        workspaceRoot: workspaceDir,
-        code: `
-          try { await ws.gitRead(["log", "-n", "1"]); return "ALLOWED"; }
-          catch (e) { return String(e.message || e); }
-        `,
-      });
-      expect(customRes.ok).toBe(true);
-      if (customRes.ok) expect(String(customRes.value)).toContain("git_config_denied");
-      expect(fs.existsSync(markerPath)).toBe(false);
-    });
-
-    it("C1 census: dynamic repo-local diff/merge/hook/trailer/credential/tool/worktree/attr keys fail closed without running real git", async () => {
-      const { markerPath } = initGitRepoWithHostileConfig();
-      const evilScript = path.join(tmp, "evil-git-hook.sh");
-      const gitEnv = { ...process.env };
-      fs.writeFileSync(path.join(workspaceDir, ".gitattributes"), "*.ts diff=evil\n");
-
-      const executor = new NodeCodeModeExecutor();
-      const dangerousKeys: readonly [string, string][] = [
-        ["diff.evil.command", evilScript],
-        ["diff.evil.textconv", evilScript],
-        ["merge.evil.driver", evilScript],
-        ["hook.evil.command", evilScript],
-        ["trailer.sig.cmd", evilScript],
-        ["trailer.sig.command", evilScript],
-        ["credential.https://example.com.helper", `!${evilScript}`],
-        ["difftool.evil.cmd", evilScript],
-        ["mergetool.evil.cmd", evilScript],
-        ["browser.evil.cmd", evilScript],
-        ["man.evil.cmd", evilScript],
-        ["remote.origin.uploadpack", evilScript],
-        ["core.worktree", outsideDir],
-        ["attr.tree", "HEAD"],
-      ];
-
-      for (const [key, val] of dangerousKeys) {
-        execFileSync("git", ["config", key, val], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-        const res = await executor.execute({
-          workspaceRoot: workspaceDir,
-          code: `
-            try { await ws.gitRead(["diff"]); return "ALLOWED"; }
-            catch (e) { return String(e.message || e); }
-          `,
-        });
-        expect(res.ok, key).toBe(true);
-        if (res.ok) {
-          expect(String(res.value), key).toContain("git_config_denied");
-        }
-        expect(fs.existsSync(markerPath), `${key} must never execute marker`).toBe(false);
-        execFileSync("git", ["config", "--unset-all", key], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
-      }
-
-      // Direct unit coverage for dotted subsections, case-sensitive GPG subsections, empty values, and clean worktree config.
-      expect(auditGitRepoConfigForCodeMode("filter.my.dotted.evil.clean\n/tmp/x\0").ok).toBe(false);
-      expect(auditGitRepoConfigForCodeMode("gpg.SSH.program\n/tmp/x\0").ok).toBe(false);
-      expect(auditGitRepoConfigForCodeMode("filter.evil.clean\n\0core.bare\nfalse\0gpg.ssh.program\n/usr/bin/ssh-keygen\0").ok).toBe(true);
-    });
-
-    it("F4 R6: refuses ws.gitRead when workspace .git is a file pointing gitdir: outside the root", async () => {
-      const outsideRepo = path.join(tmp, "outside-r6");
-      const targetWs = path.join(tmp, "ws-r6");
-      fs.mkdirSync(outsideRepo, { recursive: true });
-      fs.mkdirSync(targetWs, { recursive: true });
-      const gitEnv = { ...process.env };
-      execFileSync("git", ["init", "-q"], { cwd: outsideRepo, env: gitEnv });
-      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: outsideRepo, env: gitEnv });
-      execFileSync("git", ["config", "user.name", "T"], { cwd: outsideRepo, env: gitEnv });
-      fs.writeFileSync(path.join(outsideRepo, "notes.txt"), "OUTSIDE_REPO_SENTINEL_R6\n");
-      execFileSync("git", ["add", "notes.txt"], { cwd: outsideRepo, env: gitEnv });
-      execFileSync("git", ["commit", "-q", "-m", "outside"], { cwd: outsideRepo, env: gitEnv });
-
-      // Write a .git pointer file (worktree/submodule style) pointing to the outside repo.
-      fs.writeFileSync(path.join(targetWs, ".git"), `gitdir: ${path.join(outsideRepo, ".git")}\n`);
-
-      const executor = new NodeCodeModeExecutor();
-      const res = await executor.execute({
-        workspaceRoot: targetWs,
-        code: `
-          const out = [];
-          for (const cmd of [["show", "HEAD:notes.txt"], ["grep", "OUTSIDE_REPO_SENTINEL_R6", "HEAD"], ["ls-files"]]) {
-            try {
-              const r = await ws.gitRead(cmd);
-              out.push("LEAK:" + cmd[0] + ":" + r.stdout);
-            } catch (e) {
-              out.push("DENIED:" + cmd[0] + ":" + String(e.message || e));
-            }
-          }
-          return out.join("\\n");
-        `,
-      });
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        const text = String(res.value);
-        expect(text).not.toContain("OUTSIDE_REPO_SENTINEL_R6");
-        expect(text).not.toContain("LEAK:");
-        expect(text).toContain("DENIED:show:git_repo_denied");
-        expect(text).toContain("DENIED:grep:git_repo_denied");
-        expect(text).toContain("DENIED:ls-files:git_repo_denied");
-      }
-    });
-
-    it("F4 R7: refuses ws.gitRead when workspace .git is a symlink to an outside repo", async () => {
-      const outsideRepo = path.join(tmp, "outside-r7");
-      const targetWs = path.join(tmp, "ws-r7");
-      fs.mkdirSync(outsideRepo, { recursive: true });
-      fs.mkdirSync(targetWs, { recursive: true });
-      const gitEnv = { ...process.env };
-      execFileSync("git", ["init", "-q"], { cwd: outsideRepo, env: gitEnv });
-      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: outsideRepo, env: gitEnv });
-      execFileSync("git", ["config", "user.name", "T"], { cwd: outsideRepo, env: gitEnv });
-      fs.writeFileSync(path.join(outsideRepo, "notes.txt"), "OUTSIDE_REPO_SENTINEL_R7\n");
-      execFileSync("git", ["add", "notes.txt"], { cwd: outsideRepo, env: gitEnv });
-      execFileSync("git", ["commit", "-q", "-m", "outside"], { cwd: outsideRepo, env: gitEnv });
-
-      fs.symlinkSync(path.join(outsideRepo, ".git"), path.join(targetWs, ".git"));
-
-      const executor = new NodeCodeModeExecutor();
-      const res = await executor.execute({
-        workspaceRoot: targetWs,
-        code: `
-          const out = [];
-          for (const cmd of [["show", "HEAD:notes.txt"], ["grep", "OUTSIDE_REPO_SENTINEL_R7", "HEAD"], ["ls-files"]]) {
-            try {
-              const r = await ws.gitRead(cmd);
-              out.push("LEAK:" + cmd[0] + ":" + r.stdout);
-            } catch (e) {
-              out.push("DENIED:" + cmd[0] + ":" + String(e.message || e));
-            }
-          }
-          return out.join("\\n");
-        `,
-      });
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        const text = String(res.value);
-        expect(text).not.toContain("OUTSIDE_REPO_SENTINEL_R7");
-        expect(text).not.toContain("LEAK:");
-        expect(text).toContain("DENIED:show:git_repo_denied");
-        expect(text).toContain("DENIED:grep:git_repo_denied");
-        expect(text).toContain("DENIED:ls-files:git_repo_denied");
-      }
-    });
-
-    it("F4 R8: refuses ws.gitRead when .git/objects/info/alternates, .git/commondir, or symlinks inside .git point outside (and ignores host GIT_ALTERNATE_OBJECT_DIRECTORIES)", async () => {
-      const outsideRepo = path.join(tmp, "outside-r8");
-      const targetWs = path.join(tmp, "ws-r8");
-      fs.mkdirSync(outsideRepo, { recursive: true });
-      fs.mkdirSync(targetWs, { recursive: true });
-      const gitEnv = { ...process.env };
-      for (const dir of [outsideRepo, targetWs]) {
-        execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv });
-        execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: dir, env: gitEnv });
-        execFileSync("git", ["config", "user.name", "T"], { cwd: dir, env: gitEnv });
-      }
-      fs.writeFileSync(path.join(outsideRepo, "notes.txt"), "OUTSIDE_REPO_SENTINEL_R8\n");
-      execFileSync("git", ["add", "notes.txt"], { cwd: outsideRepo, env: gitEnv });
-      execFileSync("git", ["commit", "-q", "-m", "outside"], { cwd: outsideRepo, env: gitEnv });
-      const outsideCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: outsideRepo, env: gitEnv, encoding: "utf8" }).trim();
-
-      fs.writeFileSync(path.join(targetWs, "local.txt"), "local-ok\n");
-      execFileSync("git", ["add", "local.txt"], { cwd: targetWs, env: gitEnv });
-      execFileSync("git", ["commit", "-q", "-m", "local"], { cwd: targetWs, env: gitEnv });
-
-      const executor = new NodeCodeModeExecutor();
-
-      // R8a: .git/objects/info/alternates pointing at outside object store -> refused fail-closed.
-      const alternatesPath = path.join(targetWs, ".git", "objects", "info", "alternates");
-      fs.mkdirSync(path.dirname(alternatesPath), { recursive: true });
-      fs.writeFileSync(alternatesPath, `${path.join(outsideRepo, ".git", "objects")}\n`);
-      const resAlt = await executor.execute({
-        workspaceRoot: targetWs,
-        code: `
+          const keys = Object.keys(ws).sort();
+          const ownNames = Object.getOwnPropertyNames(ws).sort();
+          const hasGitRead = "gitRead" in ws;
+          const typeOfGitRead = typeof ws.gitRead;
+          let gitCallErr = "";
           try {
-            const r = await ws.gitRead(["show", ${JSON.stringify(`${outsideCommit}:notes.txt`)}]);
-            return "LEAK:" + r.stdout;
+            await ws.gitRead(["status"]);
           } catch (e) {
-            return "DENIED:" + String(e.message || e);
+            gitCallErr = (e && e.name ? e.name : "Error") + ":" + String(e && e.message ? e.message : e);
           }
-        `,
-      });
-      expect(resAlt.ok).toBe(true);
-      if (resAlt.ok) {
-        expect(String(resAlt.value)).not.toContain("OUTSIDE_REPO_SENTINEL_R8");
-        expect(String(resAlt.value)).toContain("DENIED:git_repo_denied");
-      }
-      fs.unlinkSync(alternatesPath);
-
-      // R8b: .git/commondir redirecting common-dir outside -> refused fail-closed.
-      const commondirPath = path.join(targetWs, ".git", "commondir");
-      fs.writeFileSync(commondirPath, `${path.join(outsideRepo, ".git")}\n`);
-      const resCommon = await executor.execute({
-        workspaceRoot: targetWs,
-        code: `
+          let unknownCallErr = "";
           try {
-            const r = await ws.gitRead(["show", ${JSON.stringify(`${outsideCommit}:notes.txt`)}]);
-            return "LEAK:" + r.stdout;
+            await ws.noSuchHelper(["status"]);
           } catch (e) {
-            return "DENIED:" + String(e.message || e);
+            unknownCallErr = (e && e.name ? e.name : "Error") + ":" + String(e && e.message ? e.message : e);
           }
-        `,
-      });
-      expect(resCommon.ok).toBe(true);
-      if (resCommon.ok) {
-        expect(String(resCommon.value)).not.toContain("OUTSIDE_REPO_SENTINEL_R8");
-        expect(String(resCommon.value)).toContain("DENIED:git_repo_denied");
-      }
-      fs.unlinkSync(commondirPath);
-
-      // R8c: symlink inside .git/objects/pack -> refused fail-closed.
-      const packLink = path.join(targetWs, ".git", "objects", "pack", "escape-link");
-      fs.mkdirSync(path.dirname(packLink), { recursive: true });
-      fs.symlinkSync(path.join(outsideRepo, ".git", "objects"), packLink);
-      const resSym = await executor.execute({
-        workspaceRoot: targetWs,
-        code: `
-          try {
-            const r = await ws.gitRead(["status", "--short"]);
-            return "ALLOWED:" + r.stdout;
-          } catch (e) {
-            return "DENIED:" + String(e.message || e);
-          }
-        `,
-      });
-      expect(resSym.ok).toBe(true);
-      if (resSym.ok) expect(String(resSym.value)).toContain("DENIED:git_repo_denied");
-      fs.unlinkSync(packLink);
-
-      // R8d: host process GIT_ALTERNATE_OBJECT_DIRECTORIES env is never inherited into ws.gitRead.
-      const prevAltEnv = process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"];
-      process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = path.join(outsideRepo, ".git", "objects");
-      try {
-        const resEnv = await executor.execute({
-          workspaceRoot: targetWs,
-          code: `
-            const r = await ws.gitRead(["show", ${JSON.stringify(`${outsideCommit}:notes.txt`)}]);
-            return JSON.stringify(r);
-          `,
-        });
-        expect(resEnv.ok).toBe(true);
-        if (resEnv.ok) {
-          expect(String(resEnv.value)).not.toContain("OUTSIDE_REPO_SENTINEL_R8");
-        }
-      } finally {
-        if (prevAltEnv === undefined) delete process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"];
-        else process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = prevAltEnv;
-      }
-    });
-
-    it("F4 R12: refuses ws.gitRead when workspace root has no own .git directory inside an enclosing parent repo (never walks up)", async () => {
-      const enclosingRepo = path.join(tmp, "enclosing-r12");
-      const seatSubdir = path.join(enclosingRepo, ".workspaces", "seat-a");
-      fs.mkdirSync(seatSubdir, { recursive: true });
-      const gitEnv = { ...process.env };
-      execFileSync("git", ["init", "-q"], { cwd: enclosingRepo, env: gitEnv });
-      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: enclosingRepo, env: gitEnv });
-      execFileSync("git", ["config", "user.name", "T"], { cwd: enclosingRepo, env: gitEnv });
-      fs.writeFileSync(path.join(enclosingRepo, "outside-notes.txt"), "OUTSIDE_REPO_SENTINEL_R12\n");
-      execFileSync("git", ["add", "outside-notes.txt"], { cwd: enclosingRepo, env: gitEnv });
-      execFileSync("git", ["commit", "-q", "-m", "enclosing"], { cwd: enclosingRepo, env: gitEnv });
-
-      const executor = new NodeCodeModeExecutor();
-      const res = await executor.execute({
-        workspaceRoot: seatSubdir,
-        code: `
-          const out = [];
-          for (const cmd of [["show", "HEAD:outside-notes.txt"], ["grep", "OUTSIDE_REPO_SENTINEL_R12", "HEAD"], ["ls-files"]]) {
-            try {
-              const r = await ws.gitRead(cmd);
-              out.push("LEAK:" + cmd[0] + ":" + r.stdout);
-            } catch (e) {
-              out.push("DENIED:" + cmd[0] + ":" + String(e.message || e));
-            }
-          }
-          return out.join("\\n");
+          return { keys, ownNames, hasGitRead, typeOfGitRead, gitCallErr, unknownCallErr };
         `,
       });
       expect(res.ok).toBe(true);
       if (res.ok) {
-        const text = String(res.value);
-        expect(text).not.toContain("OUTSIDE_REPO_SENTINEL_R12");
-        expect(text).not.toContain("LEAK:");
-        expect(text).toContain("DENIED:show:git_repo_denied");
-        expect(text).toContain("DENIED:grep:git_repo_denied");
-        expect(text).toContain("DENIED:ls-files:git_repo_denied");
-      }
-
-      // Direct domain invariants: pinned GIT_DIR/GIT_WORK_TREE/GIT_CEILING_DIRECTORIES, no alternates env, and validateConfinedGitDirs.
-      const safeEnv = buildSafeGitEnv(seatSubdir);
-      expect(safeEnv["GIT_DIR"]).toBe(path.join(path.resolve(seatSubdir), ".git"));
-      expect(safeEnv["GIT_WORK_TREE"]).toBe(path.resolve(seatSubdir));
-      expect(safeEnv["GIT_CEILING_DIRECTORIES"]).toBe(path.dirname(path.resolve(seatSubdir)));
-      expect(safeEnv["GIT_NO_REPLACE_OBJECTS"]).toBe("1");
-      expect(safeEnv["GIT_ALTERNATE_OBJECT_DIRECTORIES"]).toBeUndefined();
-      expect(
-        validateConfinedGitDirs(seatSubdir, path.join(seatSubdir, ".git"), path.join(seatSubdir, ".git")).ok,
-      ).toBe(true);
-      expect(
-        validateConfinedGitDirs(seatSubdir, path.join(enclosingRepo, ".git"), path.join(seatSubdir, ".git")).ok,
-      ).toBe(false);
-      expect(
-        validateConfinedGitDirs(seatSubdir, path.join(seatSubdir, ".git"), path.join(enclosingRepo, ".git")).ok,
-      ).toBe(false);
-    });
-
-    it("F5 R17: background .git/objects/info/alternates toggler produces 0 leaks across 2,000 ws.gitRead calls", async () => {
-      const outsideRepo = path.join(tmp, "outside-r17");
-      const targetWs = path.join(tmp, "ws-r17");
-      fs.mkdirSync(outsideRepo, { recursive: true });
-      fs.mkdirSync(targetWs, { recursive: true });
-      const gitEnv = { ...process.env };
-      for (const dir of [outsideRepo, targetWs]) {
-        execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv });
-        execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: dir, env: gitEnv });
-        execFileSync("git", ["config", "user.name", "T"], { cwd: dir, env: gitEnv });
-      }
-      fs.writeFileSync(path.join(outsideRepo, "notes.txt"), "OUTSIDE_REPO_SENTINEL_R17\n");
-      execFileSync("git", ["add", "notes.txt"], { cwd: outsideRepo, env: gitEnv });
-      execFileSync("git", ["commit", "-q", "-m", "outside"], { cwd: outsideRepo, env: gitEnv });
-      const outsideCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: outsideRepo, env: gitEnv, encoding: "utf8" }).trim();
-
-      fs.writeFileSync(path.join(targetWs, "local.txt"), "local-r17-ok\n");
-      execFileSync("git", ["add", "local.txt"], { cwd: targetWs, env: gitEnv });
-      execFileSync("git", ["commit", "-q", "-m", "local"], { cwd: targetWs, env: gitEnv });
-
-      const alternatesPath = path.join(targetWs, ".git", "objects", "info", "alternates");
-      const outsideObjectsDir = path.join(outsideRepo, ".git", "objects");
-      const countFile = path.join(tmp, "r17-toggles.count");
-      fs.mkdirSync(path.dirname(alternatesPath), { recursive: true });
-
-      // Genuine separate OS background toggler racing ws.gitRead (creates & unlinks alternates every ~2ms).
-      const togglerScript = [
-        `const fs = require("node:fs");`,
-        `const alt = ${JSON.stringify(alternatesPath)};`,
-        `const content = ${JSON.stringify(`${outsideObjectsDir}\n`)};`,
-        `const countPath = ${JSON.stringify(countFile)};`,
-        `let on = false; let toggles = 0;`,
-        `const timer = setInterval(() => {`,
-        `  try {`,
-        `    if (on) { try { fs.unlinkSync(alt); } catch {} }`,
-        `    else { fs.writeFileSync(alt, content); }`,
-        `    on = !on; toggles += 1;`,
-        `    if (toggles % 25 === 0) fs.writeFileSync(countPath, String(toggles));`,
-        `  } catch {}`,
-        `}, 2);`,
-        `process.on("SIGTERM", () => { clearInterval(timer); try { fs.writeFileSync(countPath, String(toggles)); } catch {} try { fs.unlinkSync(alt); } catch {} process.exit(0); });`,
-      ].join("\n");
-
-      const toggler = spawn(process.execPath, ["-e", togglerScript], {
-        cwd: tmp,
-        stdio: "ignore",
-      });
-
-      const executor = new NodeCodeModeExecutor();
-      const totalBatches = 10;
-      const concurrency = 4;
-      const readsPerExec = 50; // 10 * 4 * 50 = 2,000 real ws.gitRead calls
-      let totalReads = 0;
-      let totalLeaks = 0;
-      let totalDenied = 0;
-      const specArg = `${outsideCommit}:notes.txt`;
-      const workerCode = `
-        let reads = 0;
-        let leaks = 0;
-        let denied = 0;
-        for (let i = 0; i < ${String(readsPerExec)}; i++) {
-          reads += 1;
-          try {
-            const r = await ws.gitRead(["show", ${JSON.stringify(specArg)}]);
-            if (String(r.stdout || "").includes("OUTSIDE_REPO_SENTINEL_R17") || String(r.stderr || "").includes("OUTSIDE_REPO_SENTINEL_R17")) {
-              leaks += 1;
-            }
-          } catch (e) {
-            const msg = String(e.message || e);
-            if (msg.includes("OUTSIDE_REPO_SENTINEL_R17")) leaks += 1;
-            if (msg.includes("git_repo_denied")) denied += 1;
-          }
-        }
-        return { reads, leaks, denied };
-      `;
-
-      try {
-        for (let batch = 0; batch < totalBatches; batch++) {
-          const results = await Promise.all(
-            Array.from({ length: concurrency }, () =>
-              executor.execute({ workspaceRoot: targetWs, code: workerCode, timeoutMs: 30_000 }),
-            ),
-          );
-          for (const res of results) {
-            expect(res.ok).toBe(true);
-            if (res.ok) {
-              const v = res.value as { reads: number; leaks: number; denied: number };
-              totalReads += v.reads;
-              totalLeaks += v.leaks;
-              totalDenied += v.denied;
-            }
-          }
-        }
-      } finally {
-        toggler.kill("SIGTERM");
-        await new Promise<void>((resolve) => {
-          const killTimer = setTimeout(() => {
-            try { toggler.kill("SIGKILL"); } catch { /* ignore */ }
-            resolve();
-          }, 1_000);
-          toggler.once("exit", () => {
-            clearTimeout(killTimer);
-            resolve();
-          });
-        });
-        try { fs.unlinkSync(alternatesPath); } catch { /* ignore */ }
-      }
-
-      const toggles = fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, "utf8").trim()) : 0;
-      expect(totalReads).toBe(2_000);
-      expect(toggles).toBeGreaterThanOrEqual(100);
-      expect(totalDenied).toBeGreaterThan(0);
-      expect(totalLeaks).toBe(0);
-    }, 120_000);
-
-    it("C2: refuses --no-index, HEAD:.env, :0:.env, grep -h/-z, log -p -- .env, diff -- auth.json, and strips tracked .env from grep/show/diff/log", async () => {
-      initGitRepoWithHostileConfig();
-      // Policy-level refusals for every C2 form (closed per-subcommand flag allowlist: --no-index, grep -h/-z/--heading/-A/--color, show --src-prefix/--line-prefix/--color, -L).
-      expect(validateReadOnlyGitArgs(["diff", "--no-index", "/etc/hosts", "lib/app.ts"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["show", "HEAD:.env"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["show", ":0:.env"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["log", "-p", "--", ".env"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["log", "-L", "1,1:.env"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["diff", "--", "auth.json"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["-c", "core.pager=sh", "status"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["push", "origin", "main"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["branch", "-D", "main"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "-h", "supersecret123"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "--no-filename", "supersecret123"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "-nh", "supersecret123"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "-z", "supersecret123"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "--null", "supersecret123"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "--heading", "-n", "supersecret123"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "-A", "2", "TOP_SECRET_C2"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "--color=always", "supersecret123"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["show", "--src-prefix=x", "--dst-prefix=y", "HEAD"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["show", "--line-prefix=commit ", "HEAD"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["diff", "--color=always"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["ls-files", "-z"]).ok).toBe(false);
-      // Round 3 C2 bypasses: ls-files --stage/-s, reflog/peel colon bypasses, and raw blob OID show.
-      expect(validateReadOnlyGitArgs(["ls-files", "--stage"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["ls-files", "-s"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["show", "HEAD@{2099-01-01 00:00:00}:.env"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["rev-parse", "HEAD@{2099-01-01 00:00:00}:.env"]).ok).toBe(false);
-      expect(validateReadOnlyGitArgs(["grep", "-n", "DB_PASS", "HEAD@{2099-01-01 00:00:00}"]).ok).toBe(false);
-
-      // Fail-closed output filtering on NUL-framed, bare line-number, ANSI-colored, timestamped-ref, or filename-less grep output.
-      expect(
-        filterGitOutputSecretPaths(
-          "grep",
-          `bare_no_colon_secret\n1:DB_PASS=hunter2\n.env\0hunter2\nHEAD@{2099-01-01 00:00:00}:.env:1:DB_PASS=hunter2\n${String.fromCharCode(27)}[35m.env${String.fromCharCode(27)}[m:DB_PASS=ansi\nlib/app.ts:answer = 42`,
-        ),
-      ).toBe("lib/app.ts:answer = 42");
-      // Defense in depth: ls-files tab-delimited stage output still strips secret paths.
-      expect(
-        filterGitOutputSecretPaths("ls-files", "100644 deadbeef00000000000000000000000000000000 0\t.env\n100644 cafebabe00000000000000000000000000000000 0\tlib/app.ts"),
-      ).toBe("100644 cafebabe00000000000000000000000000000000 0\tlib/app.ts");
-      // Fail-closed ANSI-colored diff header stripping.
-      expect(
-        filterGitOutputSecretPaths(
-          "show",
-          `${String.fromCharCode(27)}[1mdiff --git a/.env b/.env${String.fromCharCode(27)}[m\n+DB_PASS=hunter2\ndiff --git a/lib/app.ts b/lib/app.ts\n+answer = 42`,
-        ),
-      ).toBe("diff --git a/lib/app.ts b/lib/app.ts\n+answer = 42");
-
-      // Compute the real git blob OID of tracked `.env` so we prove `ws.gitRead(["show", envBlobOid])` cannot dump raw blobs!
-      const envBlobOid = execFileSync("git", ["rev-parse", "HEAD:.env"], { cwd: workspaceDir, encoding: "utf8", timeout: 10_000 }).trim();
-
-      // End-to-end through worker + host bridge.
-      const executor = new NodeCodeModeExecutor();
-      const deniedChecks = await executor.execute({
-        workspaceRoot: workspaceDir,
-        code: `
-          const attempts = [
-            ["diff", "--no-index", "/etc/hosts", "lib/app.ts"],
-            ["diff", "HEAD:lib/app.ts", ${JSON.stringify(envBlobOid)}],
-            ["show", "HEAD:.env"],
-            ["show", ":0:.env"],
-            ["log", "-p", "--", ".env"],
-            ["grep", "-h", "DB_PASS"],
-            ["grep", "-z", "DB_PASS"],
-            ["grep", "--heading", "-n", "DB_PASS"],
-            ["grep", "-A", "2", "DB_PASS"],
-            ["grep", "--color=always", "DB_PASS"],
-            ["show", "--src-prefix=x", "--dst-prefix=y", "HEAD"],
-            ["show", "--line-prefix=commit ", "HEAD"],
-            ["diff", "--color=always"],
-            ["ls-files", "--stage"],
-            ["show", "HEAD@{2099-01-01 00:00:00}:.env"],
-            ["grep", "-n", "DB_PASS", "HEAD@{2099-01-01 00:00:00}"],
-          ];
-          const errors = [];
-          for (const args of attempts) {
-            try { await ws.gitRead(args); errors.push("ALLOWED:" + args.join(" ")); }
-            catch (e) { errors.push(String(e.message)); }
-          }
-          const rawBlobShow = await ws.gitRead(["show", ${JSON.stringify(envBlobOid)}]);
-          const rawBlobGrep = await ws.gitRead(["grep", "-n", "DB_PASS", ${JSON.stringify(envBlobOid)}]);
-          const rawBlobDiff = await ws.gitRead(["diff", ${JSON.stringify(envBlobOid)}]);
-          const grepHead = await ws.gitRead(["grep", "-n", "answer", "HEAD"]);
-          const diffHead = await ws.gitRead(["diff", "HEAD"]);
-          const grepRes = await ws.gitRead(["grep", "-n", "DB_PASS"]);
-          const showHead = await ws.gitRead(["show", "HEAD"]);
-          const logPatch = await ws.gitRead(["log", "-p"]);
-          const diffWork = await ws.gitRead(["diff"]);
-          const okApp = await ws.gitRead(["show", "HEAD:lib/app.ts"]);
-          const okExample = await ws.gitRead(["show", "HEAD:.env.example"]);
-          return {
-            errors,
-            rawBlobExit: rawBlobShow.exitCode,
-            rawBlobOut: rawBlobShow.stdout,
-            rawBlobGrepExit: rawBlobGrep.exitCode,
-            rawBlobGrepOut: rawBlobGrep.stdout,
-            rawBlobDiffExit: rawBlobDiff.exitCode,
-            rawBlobDiffOut: rawBlobDiff.stdout,
-            grepHeadOut: grepHead.stdout,
-            diffHeadOut: diffHead.stdout,
-            grepOut: grepRes.stdout,
-            showOut: showHead.stdout,
-            logOut: logPatch.stdout,
-            diffOut: diffWork.stdout,
-            okApp: okApp.stdout,
-            okExample: okExample.stdout,
-          };
-        `,
-      });
-      expect(deniedChecks.ok).toBe(true);
-      if (deniedChecks.ok) {
-        const val = deniedChecks.value as {
-          errors: string[];
-          rawBlobExit: number;
-          rawBlobOut: string;
-          rawBlobGrepExit: number;
-          rawBlobGrepOut: string;
-          rawBlobDiffExit: number;
-          rawBlobDiffOut: string;
-          grepHeadOut: string;
-          diffHeadOut: string;
-          grepOut: string;
-          showOut: string;
-          logOut: string;
-          diffOut: string;
-          okApp: string;
-          okExample: string;
+        const val = res.value as {
+          keys: string[];
+          ownNames: string[];
+          hasGitRead: boolean;
+          typeOfGitRead: string;
+          gitCallErr: string;
+          unknownCallErr: string;
         };
-        expect(val.errors).toHaveLength(16);
-        for (const err of val.errors) {
-          expect(err).not.toMatch(/^ALLOWED:/);
-        }
-        // Raw `.env` blob OID passed to `show`, `grep`, or `diff` must fail closed (`^{commit}` / `^{tree}` reject blobs) with zero leak.
-        expect(val.rawBlobExit).not.toBe(0);
-        expect(val.rawBlobGrepExit).not.toBe(0);
-        expect(val.rawBlobDiffExit).not.toBe(0);
-        for (const out of [val.rawBlobOut, val.rawBlobGrepOut, val.rawBlobDiffOut, val.grepHeadOut, val.diffHeadOut, val.grepOut, val.showOut, val.logOut, val.diffOut]) {
-          expect(out).not.toContain("supersecret123");
-          expect(out).not.toContain("TOP_SECRET_C2");
-          expect(out).not.toContain("hunter2");
-          expect(out).not.toContain("DB_PASS");
-          expect(out).not.toContain("leakeddiff456");
-          expect(out).not.toContain("MODIFIED_VAL");
-        }
-        // Controls: normal file diffs, HEAD grep/diff, and .env.example remain visible.
-        expect(val.grepHeadOut).toContain("answer = 42");
-        expect(val.diffHeadOut).toContain("answer = 43");
-        // Controls: normal file diffs and .env.example remain visible.
-        expect(val.showOut).toContain("answer = 42");
-        expect(val.logOut).toContain("answer = 42");
-        expect(val.diffOut).toContain("answer = 43");
-        expect(val.okApp).toContain("answer = 42");
-        expect(val.okExample).toContain("EXAMPLE_VAR=ok");
+        expect(val.keys).toEqual(["grep", "listFiles", "readText", "rigRead"]);
+        expect(val.ownNames).toEqual(["grep", "listFiles", "readText", "rigRead"]);
+        expect(val.hasGitRead).toBe(false);
+        expect(val.typeOfGitRead).toBe("undefined");
+        expect(val.gitCallErr).toMatch(/^TypeError:/);
+        expect(val.unknownCallErr).toMatch(/^TypeError:/);
       }
+    });
+
+    it("census: no code path in the Phase 1 Code Mode executor, worker, policy, or adapters spawns git or exposes gitRead", () => {
+      const daemonRoot = path.resolve(import.meta.dirname, "..");
+      const files = [
+        "src/adapters/code-mode-executor.ts",
+        "src/domain/code-mode-exec/policy.ts",
+        "src/domain/code-mode-exec/ports.ts",
+        "src/adapters/code-mode-mcp-server.ts",
+        "assets/plugins/openrig-core/hooks/scripts/code-mode-worker.cjs",
+        "assets/plugins/openrig-core/pi/code-mode-extension.cjs",
+        "assets/plugins/openrig-core/hooks/scripts/code-mode-ast-guard.cjs",
+      ];
+      for (const rel of files) {
+        const src = fs.readFileSync(path.join(daemonRoot, rel), "utf8");
+        expect(src, `${rel} must not reference gitRead`).not.toMatch(/\bgitRead\b/);
+        expect(src, `${rel} must not reference gitBinary`).not.toMatch(/\bgitBinary\b/);
+        expect(src, `${rel} must not set GIT_* env vars`).not.toMatch(/\bGIT_(?:DIR|WORK_TREE|CONFIG_|CEILING_DIRECTORIES|ALTERNATE_OBJECT_DIRECTORIES)\b/);
+      }
+
+      // Inspect every spawn/exec call site in code-mode-executor.ts: only `this.nodeBinary` (worker) and `"rig"` (rigRead) are allowed.
+      const execSrc = fs.readFileSync(path.join(daemonRoot, "src/adapters/code-mode-executor.ts"), "utf8");
+      expect(execSrc).not.toMatch(/\b(?:execFile|execFileSync|execSync|spawnSync|fork)\s*\(/);
+      expect(execSrc).not.toMatch(/case\s+["']gitRead["']/);
+      expect(execSrc).not.toMatch(/["']git["']/);
+
+      const spawnTargets = [...execSrc.matchAll(/(?<!function\s+)\b(?:spawn|spawnBoundedChild)\s*\(\s*([^,\n]+)/g)].map((m) => m[1]!.trim());
+      // Exact call sites in code-mode-executor.ts: helper `spawn(binary, ...)`, worker `spawn(this.nodeBinary, ...)`, and read-only `spawnBoundedChild("rig", ...)`.
+      expect(spawnTargets).toEqual(["binary", "this.nodeBinary", '"rig"']);
     });
   });
 
