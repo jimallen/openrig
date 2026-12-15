@@ -207,11 +207,15 @@ export function waitTimedOut(
 ): Error {
   const now = (at.now ?? Date.now)();
   const end = (at.read ?? hostLoad)();
-  const progress = bound.changes() > 0
+  const progressEvidence = bound.changes() > 0
     ? `; ${bound.rule()} rule: ${String(bound.changes())} change(s) of the observed value, the last ${String(now - bound.lastChangeAt())} ms before the end, absolute ceiling ${String(bound.ceiling - bound.startedAt)} ms after the start`
     : "";
-  const evidence = `after ${String(now - bound.startedAt)} ms (bound ${String(bound.baseMs)} ms x ${bound.scale.toFixed(2)} = ${String(bound.ms)} ms; `
-    + `1-minute load ${bound.reading.load1.toFixed(2)} on ${String(bound.reading.cores)} cores at the start, ${end.load1.toFixed(2)} at the end)${progress}`;
+  const windowMs = progress.get(bound)!.windowMs;
+  const effective = windowMs > bound.ms
+    ? `; effective bound ${String(bound.baseMs)} ms x ${(windowMs / bound.baseMs).toFixed(2)} = ${String(windowMs)} ms`
+    : "";
+  const evidence = `after ${String(now - bound.startedAt)} ms (bound ${String(bound.baseMs)} ms x ${bound.scale.toFixed(2)} = ${String(bound.ms)} ms${effective}; `
+    + `1-minute load ${bound.reading.load1.toFixed(2)} on ${String(bound.reading.cores)} cores at the start, ${end.load1.toFixed(2)} at the end)${progressEvidence}`;
   return new Error(`${lead} ${evidence}${last === undefined ? "" : `; last: ${last}`}`);
 }
 

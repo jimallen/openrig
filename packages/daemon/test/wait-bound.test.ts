@@ -167,6 +167,31 @@ describe("workspaces-w8uy: the stall rule and the absolute ceiling", () => {
     t3 = 400; expect(b3.expired()).toBe(true);               // 100 x MAX_LOAD_SCALE
   });
 
+  it("reports the effective bound after rising load stretches the wait", () => {
+    let t = 0;
+    let load = 20;
+    const bound = waitBound(100, () => ({ load1: load, cores: 20 }), () => t);
+    t = 100; load = 50;
+    expect(bound.expired()).toBe(false);
+    t = 250;
+    expect(bound.expired()).toBe(true);
+    expect(waitTimedOut("wait ended", bound, undefined, { now: () => t, read: () => ({ load1: load, cores: 20 }) }).message)
+      .toContain("effective bound 100 ms x 2.50 = 250 ms");
+  });
+
+  it("reports the fourfold effective bound even if load later falls", () => {
+    let t = 0;
+    let load = 29.42;
+    const bound = waitBound(600_000, () => ({ load1: load, cores: 20 }), () => t);
+    expect(bound.ms).toBe(882_600);
+    t = 882_600; load = 80;
+    expect(bound.expired()).toBe(false);
+    t = 2_400_000; load = 31.53;
+    expect(bound.expired()).toBe(true);
+    expect(waitTimedOut("wait ended", bound, undefined, { now: () => t, read: () => ({ load1: load, cores: 20 }) }).message)
+      .toContain("effective bound 600000 ms x 4.00 = 2400000 ms");
+  });
+
   it("the timeout message names the rule, the changes seen, the time since the last change and the ceiling when progress was observed, and stays as before when it was not", () => {
     let t = 0;
     const noProgress = waitBound(20_000, reading(24.48), () => t);
