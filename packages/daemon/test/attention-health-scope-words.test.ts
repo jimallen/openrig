@@ -87,6 +87,26 @@ it("a rig's health scope names the rig", async () => {
   expect(await scopes({ type: "rig", rigId: mintRigId(RIG) })).toEqual(["instance health · rig refused-rig"]);
 });
 
+it("keeps informational health records out of the attention feed", async () => {
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const service = new HealthProjectionService([{ read: () => [observation({ type: "rig", rigId: mintRigId(RIG) }, "material")] }]);
+  const material = service.records()[0]!;
+  vi.spyOn(service, "records").mockReturnValue([material, { ...material, id: "informational", severity: "info" }]);
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
+  app.use("*", async (c, next) => {
+    c.set("queueRepo", queue);
+    c.set("attentionBoard", new SqliteAttentionBoard(db));
+    c.set("seatInventory", inventoryOver(db));
+    c.set("healthProjection", service);
+    c.set("settingsStore", { resolveOne: () => ({ value: "/nonexistent-9cx-workspace/workspace.yaml" }) });
+    await next();
+  });
+  app.route("/api/attention", attentionRoutes());
+  const read = (await (await app.request("/api/attention")).json()) as AttentionRead;
+  expect(read.sources.find((source) => source.source === "health")?.state).toBe("available");
+  expect(read.items.filter((item) => item.id.startsWith("health:")).map((item) => item.id)).toEqual([`health:${material.id}`]);
+});
+
 it("a seat with no session yet is named by its member id in its rig", async () => {
   expect(await scopes({ type: "seat", rigId: mintRigId(RIG), seatId: NEVER_LAUNCHED })).toEqual(["instance health · seat work.spare in rig refused-rig"]);
 });
