@@ -284,6 +284,22 @@ describe("waiting face names the next action the existing ladder can actually ta
     await tick(); expect(sends).toHaveLength(count + 1);
   });
 
+  it("ignores invalid destination wake-attempt timestamps in both the retry budget and waiting backstop", async () => {
+    vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS", "40");
+    vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_CAP", "1");
+    const id = await handoff();
+    const other = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "older", nudge: false });
+    db.prepare(
+      "INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'wake-ladder@system', 'wake-attempt: 1/1 outcome=failed:synthetic')",
+    ).run(other.qitemId, "not-a-timestamp");
+    advance(41);
+    expect(view(id).nextBackstop).toMatchObject({ owner: "worker@rig", mechanism: "queue-wake-ladder:retry", dueAt: "2026-09-08T00:00:40.000Z" });
+    const count = sends.length;
+    const result = await tick();
+    expect(result.actions).toContainEqual({ qitemId: id, action: "retry", target: "worker@rig" });
+    expect(sends).toHaveLength(count + 1);
+  });
+
   it("uses configured retry cadence and the shared destination budget", async () => {
     vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS", "40");
     vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_CAP", "1");
