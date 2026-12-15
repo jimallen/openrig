@@ -1,7 +1,7 @@
 // workspaces-dlno.6 item 1: the agy per-seat HOME (dlno.4/dlno.5) against the REAL agy binary, signed in, in a private instance.
 //
 // Runs only against a private agy instance a person has signed in to (a throwaway account; nobody's own login), named by
-// OPENRIG_AGY_PRIVATE_INSTANCE: a 0700 folder holding env.sh (the whole environment the instance's agy sees: a private HOME, a private
+// OPENRIG_TEST_AGY_PRIVATE_INSTANCE: a 0700 folder holding env.sh (the whole environment the instance's agy sees: a private HOME, a private
 // session bus whose Secret Service is a private gnome-keyring, PATH) and agy-check.sh (exit 0 only when that agy is signed in). Without
 // one, every row is NOT RUN. Never point it at a live HOME: the instance's HOME is the "operator" whose files a seat must not see.
 //
@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agySeatPaths, parseAgyStatusState, type AgyLstatKind } from "../src/adapters/agy-protocol.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps } from "../src/adapters/agy-runtime-adapter.js";
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -30,7 +31,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
 
-const INSTANCE = process.env["OPENRIG_AGY_PRIVATE_INSTANCE"];
+const INSTANCE = process.env["OPENRIG_TEST_AGY_PRIVATE_INSTANCE"];
 const HOOK_SCRIPT = fileURLToPath(new URL("../assets/agy-status-hook.mjs", import.meta.url));
 const LIVE_GEMINI_CONFIG = path.join(userInfo().homedir, ".gemini", "config");
 
@@ -71,6 +72,8 @@ function realFsOps(): AgyAdapterFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     readFileBytes: (p) => fs.readFileSync(p),
+    // The production guarded reader (startup.ts wires the same one): dlno.5 F1 refuses explicit skill projection without it.
+    guardedRead: nodeGuardedReadOps,
     writeFile: (p, content) => fs.writeFileSync(p, content, "utf-8"),
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
@@ -98,7 +101,7 @@ async function waitFor<T>(what: string, read: () => T | null | undefined, timeou
 
 const readIfPresent = (p: string): string | null => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null);
 
-describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, signed-in agy (needs OPENRIG_AGY_PRIVATE_INSTANCE, signed in)", () => {
+describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, signed-in agy (needs OPENRIG_TEST_AGY_PRIVATE_INSTANCE, signed in)", () => {
   const ROOT = INSTANCE ?? "";
   let ie: Record<string, string>;
   let opHome: string;

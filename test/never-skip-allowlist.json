@@ -302,7 +302,7 @@
  {
   "file": "packages/daemon/test/dlno-agy-per-seat-home.real.test.ts",
   "kind": "skipIf",
-  "task": "workspaces-dlno.6: agy per-seat HOME against the real, signed-in agy (needs OPENRIG_AGY_PRIVATE_INSTANCE, signed in)",
+  "task": "workspaces-dlno.6: agy per-seat HOME against the real, signed-in agy (needs OPENRIG_TEST_AGY_PRIVATE_INSTANCE, signed in)",
   "when": "!READY"
  },
  {
