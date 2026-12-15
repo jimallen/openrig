@@ -5,23 +5,63 @@ import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { allowFetchTarget, resetFetchAllowlist } from "./fetch-guard.js";
 
-// Keep the real waiter and HTTP path; only shorten the command's 60s test budget.
+// workspaces-2ngyr: keep the real waiter, DaemonClient.homeFetch(), and HTTP path, while driving the polling deadline
+// with a deterministic virtual clock (3 polls before deadline, 0 ms sleep) and a separate per-request abort bound so
+// host CPU load never aborts the first /api/kernel/status probe while a genuinely hung endpoint still fails fast.
+const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
+let activeRequestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS;
 vi.mock("../src/daemon-lifecycle.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/daemon-lifecycle.js")>();
-  return { ...actual, waitForKernelReady: (url: string) => actual.waitForKernelReady(url, 100, 10) };
+  return {
+    ...actual,
+    waitForKernelReady: (url: string) => {
+      let virtualNow = 0;
+      return actual.waitForKernelReady(url, 30, 10, {
+        now: () => virtualNow,
+        sleep: (ms: number) => { virtualNow += ms; return Promise.resolve(); },
+        requestTimeoutMs: activeRequestTimeoutMs,
+      });
+    },
+  };
 });
 const servers: http.Server[] = [];
+const timers: ReturnType<typeof setTimeout>[] = [];
 afterEach(async () => {
+  for (const timer of timers.splice(0)) clearTimeout(timer);
   for (const server of servers.splice(0)) { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+  activeRequestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS;
   vi.restoreAllMocks(); resetFetchAllowlist(); process.exitCode = 0;
 });
-async function run(kernelState?: string, httpStatus = 200, summaryStatus = 200, kernelDetail = "fixture detail", kernelBody?: unknown, json = false) {
+interface RunOptions {
+  readonly kernelDelayMs?: number;
+  readonly hangKernel?: boolean;
+  readonly requestTimeoutMs?: number;
+}
+async function run(
+  kernelState?: string,
+  httpStatus = 200,
+  summaryStatus = 200,
+  kernelDetail = "fixture detail",
+  kernelBody?: unknown,
+  json = false,
+  opts?: RunOptions,
+) {
+  activeRequestTimeoutMs = opts?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const received: string[] = [];
   const server = http.createServer((request, response) => {
     received.push(request.url!);
     const kernel = request.url === "/api/kernel/status";
-    response.writeHead(kernel ? httpStatus : request.url === "/api/rigs/summary" ? summaryStatus : 200, { "Content-Type": "application/json" });
-    response.end(JSON.stringify(kernel ? (kernelBody ?? { kernel_state: kernelState, detail: kernelDetail }) : request.url === "/api/rigs/summary" ? (summaryStatus === 200 ? [] : [{ id: "restorable-rig", name: "work", nodeCount: 1, lifecycleState: "recoverable" }]) : { ok: true }));
+    if (kernel && opts?.hangKernel) return;
+    const write = () => {
+      if (response.destroyed || response.writableEnded) return;
+      response.writeHead(kernel ? httpStatus : request.url === "/api/rigs/summary" ? summaryStatus : 200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(kernel ? (kernelBody ?? { kernel_state: kernelState, detail: kernelDetail }) : request.url === "/api/rigs/summary" ? (summaryStatus === 200 ? [] : [{ id: "restorable-rig", name: "work", nodeCount: 1, lifecycleState: "recoverable" }]) : { ok: true }));
+    };
+    if (kernel && opts?.kernelDelayMs && opts.kernelDelayMs > 0) {
+      timers.push(setTimeout(write, opts.kernelDelayMs));
+    } else {
+      write();
+    }
   });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); }); servers.push(server);
   const port = (server.address() as { port: number }).port;
@@ -49,6 +89,23 @@ describe("rig start kernel wait evidence", () => {
     expect(result.exitCode).toBe(1);
     if (json) expect(JSON.parse(result.logs)).toMatchObject(refusal);
     else expect(result.errors).toContain(refusal.what_to_do);
+  });
+  it.each([false, true])("workspaces-2ngyr: preserves a kernel refusal hint when /api/kernel/status is delayed 150ms (exceeding old 100ms budget) with json=%s", async (json) => {
+    const refusal = { error: "outside_tailnet", message: "Denied", what_to_do: "Resolve kernel peer trust." };
+    const result = await run(undefined, 403, 200, "unused", refusal, json, { kernelDelayMs: 150 });
+    expect(result.received).toContain("/api/kernel/status");
+    expect(result.received).not.toContain("/api/rigs/summary");
+    expect(result.exitCode).toBe(1);
+    if (json) expect(JSON.parse(result.logs)).toMatchObject(refusal);
+    else expect(result.errors).toContain(refusal.what_to_do);
+  });
+  it("workspaces-2ngyr negative control: a genuinely hung /api/kernel/status still aborts at requestTimeoutMs and reports deadline state=unknown", async () => {
+    const result = await run(undefined, 200, 200, "unused", undefined, false, { hangKernel: true, requestTimeoutMs: 40 });
+    expect(result.received).toContain("/api/kernel/status");
+    expect(result.received).not.toContain("/api/rigs/summary");
+    expect(result.exitCode).toBe(1);
+    expect(result.errors).toContain("Kernel did not report ready before the deadline");
+    expect(result.errors).toContain("state=unknown");
   });
   it.each([undefined, "booting"])("reports deadline evidence without asserting a kernel failure: %s", async (state) => {
     const result = await run(state);

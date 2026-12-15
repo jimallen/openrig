@@ -1612,19 +1612,31 @@ export interface KernelReadyResult {
   refusalBody?: unknown;
 }
 
+export interface WaitForKernelReadyOptions {
+  readonly now?: () => number;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly requestTimeoutMs?: number;
+}
+
 export async function waitForKernelReady(
   baseUrl: string,
   timeoutMs: number,
   pollIntervalMs = 500,
+  opts?: WaitForKernelReadyOptions,
 ): Promise<KernelReadyResult> {
-  const deadline = Date.now() + timeoutMs;
+  const now = opts?.now ?? Date.now;
+  const sleep = opts?.sleep ?? ((ms: number) => new Promise<void>((r) => { setTimeout(r, ms); }));
+  const deadline = now() + timeoutMs;
   let last: KernelReadyResult = { ok: false, kernelState: null, variant: null, detail: null };
-  while (Date.now() < deadline) {
-    const remainingMs = Math.max(1, deadline - Date.now());
+  while (now() < deadline) {
+    const remainingMs = Math.max(1, deadline - now());
+    const requestAbortMs = opts?.requestTimeoutMs !== undefined
+      ? Math.max(1, opts.requestTimeoutMs)
+      : remainingMs;
     try {
       // workspaces-8m9u: through DaemonClient, the one chokepoint to this home's daemon (no token since workspaces-06u5).
       const res = await new DaemonClient(baseUrl).homeFetch()(`${baseUrl}/api/kernel/status`, {
-        signal: AbortSignal.timeout(remainingMs),
+        signal: AbortSignal.timeout(requestAbortMs),
       });
       const responseBody: unknown = await res.json();
       if (refusalHintLine(responseBody) !== null) return { ...last, refusalBody: responseBody };
@@ -1655,9 +1667,9 @@ export async function waitForKernelReady(
     } catch {
       // Transient fetch failure; keep polling until the deadline.
     }
-    const sleepMs = Math.min(pollIntervalMs, Math.max(0, deadline - Date.now()));
+    const sleepMs = Math.min(pollIntervalMs, Math.max(0, deadline - now()));
     if (sleepMs <= 0) break;
-    await new Promise((r) => setTimeout(r, sleepMs));
+    await sleep(sleepMs);
   }
   return last;
 }
