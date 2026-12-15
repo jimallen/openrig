@@ -22,6 +22,8 @@ import type { PersistedEvent } from "../rig-event-types.js";
 /** Which kind of process start minted a credential, kept for the audit row. */
 export type SeatLaunchKind = "launch" | "handover" | "respawn";
 export type SeatCredentialRevokeReason = "archived" | "operator" | "respawn";
+/** Closed domain set of valid seat-credential revocation reasons (workspaces-6oe5x F515). */
+export const SEAT_CREDENTIAL_REVOKE_REASONS: readonly SeatCredentialRevokeReason[] = ["archived", "operator", "respawn"];
 
 /** A recorded credential, as the store reads it back: never its value. */
 export interface StoredSeatCredential {

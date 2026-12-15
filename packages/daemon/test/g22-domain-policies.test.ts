@@ -69,6 +69,49 @@ describe("workspaces-6oe5x F515: seat-credential revocation retention & non-expo
   const RECENT_AT = "2026-12-01T00:00:00.000Z"; // 14 days old
   const SEAT_A = mintNodeId("node-a");
 
+  it("F1 (verify-sec, domain): prunes only closed-set known revocation reasons and retains unknown/empty/malformed reasons", () => {
+    expect(
+      decideExpiredRevocationPrunes(
+        [
+          { id: 101, seat: SEAT_A, generation: "g-known", revokedAt: EXPIRED_AT, reason: "archived" },
+          { id: 102, seat: SEAT_A, generation: "g-known", revokedAt: EXPIRED_AT, reason: "operator" },
+          { id: 103, seat: SEAT_A, generation: "g-known", revokedAt: EXPIRED_AT, reason: "respawn" },
+          { id: 104, seat: SEAT_A, generation: "g-unk", revokedAt: EXPIRED_AT, reason: "unknown_reason" },
+          { id: 105, seat: SEAT_A, generation: "g-unk", revokedAt: EXPIRED_AT, reason: "" },
+          { id: 106, seat: SEAT_A, generation: "g-unk", revokedAt: EXPIRED_AT, reason: "operator " },
+          { id: 107, seat: SEAT_A, generation: "g-unk", revokedAt: EXPIRED_AT, reason: "Operator" },
+        ],
+        NOW_MS,
+      ),
+    ).toEqual([101, 102, 103]);
+  });
+
+  it("F1 (verify-sec, real SQLite): SqliteSeatCredentialStore retains unknown/empty revocation reasons and prunes known expired rows", () => {
+    const db = createFullTestDb();
+    cleanups.push(() => db.close());
+    db.prepare("INSERT INTO rigs (id, name, created_at, updated_at) VALUES ('r-f1', 'r-f1', datetime('now'), datetime('now'))").run();
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, created_at) VALUES ('n-f1', 'r-f1', 'dev', 'claude-code', datetime('now'))").run();
+    db.prepare(
+      "INSERT INTO seat_credentials (node_id, generation, digest, launch_kind, revoked_at, revoke_reason) VALUES ('n-f1', 'g-unk', 'digest-unk', 'launch', ?, 'unknown_reason')",
+    ).run(EXPIRED_AT);
+    db.prepare(
+      "INSERT INTO seat_credentials (node_id, generation, digest, launch_kind, revoked_at, revoke_reason) VALUES ('n-f1', 'g-empty', 'digest-empty', 'launch', ?, '')",
+    ).run(EXPIRED_AT);
+    db.prepare(
+      "INSERT INTO seat_credentials (node_id, generation, digest, launch_kind, revoked_at, revoke_reason) VALUES ('n-f1', 'g-ok', 'digest-ok', 'launch', ?, 'operator')",
+    ).run(EXPIRED_AT);
+
+    const store = new SqliteSeatCredentialStore(db);
+    expect(store.pruneExpiredRevocations(NOW_MS)).toBe(1);
+    const remaining = db
+      .prepare("SELECT digest, revoke_reason AS reason FROM seat_credentials WHERE node_id = 'n-f1' ORDER BY id")
+      .all() as { digest: string; reason: string }[];
+    expect(remaining).toEqual([
+      { digest: "digest-unk", reason: "unknown_reason" },
+      { digest: "digest-empty", reason: "" },
+    ]);
+  });
+
   it("prunes strictly older than 30 days, preserves boundary/recent/live/malformed, and blocks exposure of older live or respawn-restorable rows", () => {
     expect(REVOCATION_RETENTION_MS).toBe(30 * 24 * 60 * 60 * 1000);
     // Prunes strictly past 30d with valid reason, keeps exact 30d boundary, keeps recent, keeps malformed missing reason, keeps unparseable time
