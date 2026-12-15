@@ -30,6 +30,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const INSTANCE = process.env["OPENRIG_TEST_AGY_PRIVATE_INSTANCE"];
 const HOOK_SCRIPT = fileURLToPath(new URL("../assets/agy-status-hook.mjs", import.meta.url));
@@ -89,12 +90,14 @@ function realFsOps(): AgyAdapterFsOps {
   };
 }
 
-async function waitFor<T>(what: string, read: () => T | null | undefined, timeoutMs: number): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
+/** Polls `read` until it yields a value, giving up through the shared load-scaled bound (wait-timeout census, workspaces-o9o.179).
+ *  `baseMs` stretches up to MAX_LOAD_SCALE x under load, so each test's timeout is at least 4 x the base of its waits. */
+async function waitFor<T>(what: string, read: () => T | null | undefined, baseMs: number): Promise<T> {
+  const bound = waitBound(baseMs);
   for (;;) {
     const value = read();
     if (value !== null && value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`timed out after ${String(timeoutMs)} ms waiting for ${what}`);
+    if (bound.expired()) throw waitTimedOut(`waiting for ${what}`, bound);
     await new Promise((r) => setTimeout(r, 500));
   }
 }
@@ -191,21 +194,21 @@ describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, 
     await launch("seat-a");
     const paths = agySeatPaths(stateRoot, "seat-a");
     // A bare launch makes no conversation, so agy reports no transcriptPath yet (measured on agy 1.5.31); 1.2 checks it after a turn.
-    await waitFor("the seat's own status.json", () => parseAgyStatusState(readIfPresent(paths.statusPath) ?? ""), 180_000);
+    await waitFor("the seat's own status.json", () => parseAgyStatusState(readIfPresent(paths.statusPath) ?? ""), 60_000);
     expect(fs.existsSync(operatorHookMarker()), "the operator's global hook fired inside the seat").toBe(false);
   }, 240_000);
 
   it("1.2 run_command in the seat: HOME restored to the operator HOME, BASH_ENV unset, the shared HEAVY_RUN_DIR, git's config", async () => {
     const out = path.join(base, "env-probe.txt");
     ask("seat-a", `Use your run_command tool to run exactly this one shell command, then reply DONE: printf '%s\\n' "$HOME" "\${BASH_ENV-unset}" "\${HEAVY_RUN_DIR-unset}" "$(git config --get user.name)" > ${out}`);
-    const lines = (await waitFor("the env probe file", () => { const t = readIfPresent(out); return t && t.split("\n").length >= 5 ? t : null; }, 240_000)).split("\n");
+    const lines = (await waitFor("the env probe file", () => { const t = readIfPresent(out); return t && t.split("\n").length >= 5 ? t : null; }, 60_000)).split("\n");
     expect(lines.slice(0, 4)).toEqual([opHome, "unset", path.join(opHome, ".local", "state", "heavy-run"), "dlno6-git-canary"]);
     // After a turn the seat's hook binds the transcript, under the seat HOME (1.1's transcriptPath half).
     const paths = agySeatPaths(stateRoot, "seat-a");
     const status = await waitFor("a status.json with a transcriptPath", () => {
       const st = parseAgyStatusState(readIfPresent(paths.statusPath) ?? "");
       return st?.transcriptPath ? st : null;
-    }, 120_000);
+    }, 30_000);
     expect(status.transcriptPath?.startsWith(`${paths.homeDir}/`), status.transcriptPath ?? "").toBe(true);
     expect(fs.existsSync(operatorHookMarker()), "the operator's global hook fired inside the seat").toBe(false);
   }, 300_000);
@@ -213,7 +216,7 @@ describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, 
   it("1.4 the operator's ambient skill does not reach the seat; the explicitly projected skill does", async () => {
     const out = path.join(base, "skills-probe.txt");
     ask("seat-a", `Write the name of every skill available to you in this session, one per line and nothing else, into the file ${out} using your file-writing tool, then reply DONE.`);
-    const names = (await waitFor("the skills probe file", () => readIfPresent(out), 240_000)).split("\n").map((l) => l.trim()).filter(Boolean);
+    const names = (await waitFor("the skills probe file", () => readIfPresent(out), 60_000)).split("\n").map((l) => l.trim()).filter(Boolean);
     expect(names).toContain("proj-canary");
     expect(names).not.toContain("leak-canary");
   }, 300_000);
@@ -236,7 +239,7 @@ describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, 
     expect(fs.existsSync(path.join(seatConv, "conversation_summaries.db"))).toBe(false);
     const out = path.join(base, "canary-probe.txt");
     ask("seat-b", `Write the canary word I gave you earlier in this conversation, in UPPERCASE followed by -OK, into the file ${out} using your file-writing tool, then reply DONE.`);
-    const answer = await waitFor("the canary probe file", () => readIfPresent(out), 240_000);
+    const answer = await waitFor("the canary probe file", () => readIfPresent(out), 120_000);
     expect(answer.trim()).toBe(`${canary.toUpperCase()}-OK`);
   }, 600_000);
 
