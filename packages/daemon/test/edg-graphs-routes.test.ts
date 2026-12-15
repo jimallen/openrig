@@ -50,13 +50,50 @@ describe("EDG graph HTTP routes", () => {
       const post = (body: unknown) => app.request("/api/graphs/record", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const empty = await app.request("/api/graphs/summary");
       expect(empty.status).toBe(200);
-      expect(await empty.json()).toEqual({ graphs: 0, executions: 0, certificates: 0, fallbackGraphs: 0, bypassesByBoundary: {} });
+      expect(await empty.json()).toEqual({
+        graphs: 0,
+        executions: 0,
+        certificates: 0,
+        fallbackGraphs: 0,
+        resumes: 0,
+        bypassesByBoundary: {},
+        jevSelectorCalls: 0,
+        jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+        window: { since: null, until: null, windowHours: null },
+        filters: { rig: null, seat: null },
+        byRigSeat: [],
+      });
       expect(await (await post(snapshot)).json()).toEqual({ ok: true, outcome: "recorded" });
       expect(await (await post(snapshot)).json()).toEqual({ ok: true, outcome: "replay" });
       const read = await app.request("/api/graphs/g"); expect(read.status).toBe(200);
       const wire = await read.json(); expect(wire).toEqual(snapshot);
       expect(await (await post(wire)).json()).toEqual({ ok: true, outcome: "replay" });
-      expect(await (await app.request("/api/graphs/summary")).json()).toEqual({ graphs: 1, executions: 1, certificates: 1, fallbackGraphs: 0, bypassesByBoundary: { in_seat_turn: 1 } });
+      expect(await (await app.request("/api/graphs/summary")).json()).toEqual({
+        graphs: 1,
+        executions: 1,
+        certificates: 1,
+        fallbackGraphs: 0,
+        resumes: 0,
+        bypassesByBoundary: { in_seat_turn: 1 },
+        jevSelectorCalls: 1,
+        jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+        window: { since: null, until: null, windowHours: null },
+        filters: { rig: null, seat: null },
+        byRigSeat: [
+          {
+            rigId: null,
+            ownerSession: null,
+            graphs: 1,
+            executions: 1,
+            certificates: 1,
+            fallbackGraphs: 0,
+            resumes: 0,
+            bypassesByBoundary: { in_seat_turn: 1 },
+            jevSelectorCalls: 1,
+            jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+          },
+        ],
+      });
       expect((await app.request("/api/graphs/missing")).status).toBe(404);
       const completed: EdgGraphSnapshotWire = { ...snapshot, graph: { ...graph, status: "completed" }, executions: [{ ...execution, status: "ok", exitCode: 0, finishedAt: time }] };
       expect(await (await post(completed)).json()).toEqual({ ok: true, outcome: "recorded" });

@@ -1230,9 +1230,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     // workspaces-fr8q re-classified the local capture site (capture:post) as kept, which it has been since g6os;
     // workspaces-qfjq.3 classified seat.ts:1198 (set-env-passthrough -> runLifecycleVerb) as hint kept;
     // workspaces-h07j classified context.ts:956 (contextCommand:getClient, not applicable) and context.ts:957 (contextCommand:get -> throwIfGuidedRefusal/handleContextError, hint kept);
-    // workspaces-cxgju classified adapters/edg-http-reporter.ts:52 (report:post, not applicable: best-effort report whose failure never alters local outcome; prior digest 517edc7453aff55eafecd4830b8a68e69aca84b46b0af7b19aabfdea8e0e8cef).
+    // workspaces-cxgju classified adapters/edg-http-reporter.ts:52 (report:post, not applicable: best-effort report whose failure never alters local outcome; prior digest 517edc7453aff55eafecd4830b8a68e69aca84b46b0af7b19aabfdea8e0e8cef);
+    // workspaces-aw5h9 classified usage.ts:405 (usageCommand:getDeps, not applicable) and usage.ts:409 (usageCommand:get -> handleHttpError, hint kept) for `rig usage edg`.
     expect(auditDigest(rows))
-      .toBe("db85c1b702a064caa77d293cde40502b69ab7b1654fedde49f3ffb0f46352f59");
+      .toBe("b6e9fbd6e1d4116d214e4dd861e8e953e073a708b8ece227d7e543a86f85c895");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)

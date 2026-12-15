@@ -4060,6 +4060,22 @@
       "resolution": "Daemon refusal guidance is retained in human and JSON command output."
     },
     {
+      "file": "packages/cli/src/commands/usage.ts",
+      "line": 405,
+      "site": "usageCommand:getDeps",
+      "verdict": "dependency construction; no refusal response handled at this call",
+      "evidence": "packages/cli/src/commands/usage.ts:206 getDeps returns injected/default dependencies; daemon.ts constructs lifecycle dependencies",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/cli/src/commands/usage.ts",
+      "line": 409,
+      "site": "usageCommand:get",
+      "verdict": "handleHttpError retains daemon refusal guidance in human and JSON output for usage edg",
+      "evidence": "packages/cli/src/commands/usage.ts:215-238 and call 409",
+      "classification": "hint kept"
+    },
+    {
       "file": "packages/cli/src/commands/telemetry.ts",
       "line": 38,
       "site": "read:realDeps",
