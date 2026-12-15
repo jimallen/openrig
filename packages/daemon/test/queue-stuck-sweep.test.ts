@@ -225,6 +225,25 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(result.error).toContain("evidence unavailable");
   });
 
+  it("reports a failed sweep when custody verification evidence cannot be read", async () => {
+    const row = await mkRow();
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "qitem-20990101000000-missing" });
+    vi.spyOn(repo.transitionLog, "custodyVerificationNotesOf").mockImplementation(() => { throw new Error("custody evidence unavailable"); });
+    const result = (await runSweep()).result;
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toContain("custody evidence unavailable");
+  });
+
+  it("reports a failed sweep when last-transition evidence cannot be read", async () => {
+    const row = await mkRow();
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    makeOverdue(row.qitemId);
+    vi.spyOn(repo.transitionLog, "sweepLastTransitionOf").mockImplementation(() => { throw new Error("last-transition evidence unavailable"); });
+    const result = (await runSweep()).result;
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toContain("last-transition evidence unavailable");
+  });
+
   it("OVERDUE FINDING LAST TRANSITION: shows claimant's last transition, skipping daemon closure-overdue note", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
