@@ -7,6 +7,10 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 
 describe("composition policy", () => {
+  it("fails a renewal when handover fails without a deferral or held check", () => {
+    expect(renewalHandoverOutcome({ ok: false, code: "other", message: "handover failed" }, false))
+      .toEqual({ ok: false, deferred: false, message: "handover failed" });
+  });
   it("reads jobs only for Claude and fails closed on unknown or failed reads", async () => {
     const read = vi.fn(() => Promise.resolve(2));
     expect(await renewalBackgroundJobs("claude-code", true, read)).toEqual({ jobs: 2, backgroundEvidence: "observed" });
