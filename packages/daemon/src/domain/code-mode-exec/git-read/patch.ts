@@ -1,5 +1,6 @@
 // workspaces-q0ygw.9a: a commit's changes rendered as git renders them for `-p`, `--numstat` and `--stat` (with --no-renames, as a
 // pipe rather than a terminal), from the tree diff and the line diff. Pure: blobs come from the repository aggregate.
+import { isSecretPath } from "../policy.js";
 import { GitReadError, type ObjectId } from "./git-objects.js";
 import { diffHunks, isBinaryContent, lineCounts, type Hunk } from "./line-diff.js";
 import type { Repository } from "./repository.js";
@@ -62,6 +63,19 @@ interface FilePair {
   readonly new: Side | null;
 }
 
+/**
+ * C2 for diffs: a diff renders blob content (hunks, or line and byte counts derived from it), so no content output is given
+ * for a change set that touches a path on the secret denylist. Every renderer below passes through here before reading a
+ * blob; names alone (--name-only, --name-status) are not content and stay available.
+ */
+function refuseSecretContent(changes: readonly TreeChange[]): void {
+  for (const change of changes) {
+    if (isSecretPath(change.path)) {
+      throw new GitReadError("git_repo_denied", `${change.path} matches the secret denylist; its diff is not shown (--name-only and --name-status list names)`);
+    }
+  }
+}
+
 function refuseSubmodule(change: TreeChange): void {
   if (change.oldMode === "160000" || change.newMode === "160000") {
     throw new GitReadError("git_repo_unsupported", `${change.path} is a submodule; its diff is not read`);
@@ -74,6 +88,7 @@ function sideOf(mode: string | null, id: ObjectId | null): Side | null {
 
 /** git's file pairs for -p: a type change (file to symlink, say) is a deletion followed by an addition. */
 function filePairs(changes: readonly TreeChange[]): FilePair[] {
+  refuseSecretContent(changes);
   const pairs: FilePair[] = [];
   for (const change of changes) {
     refuseSubmodule(change);
@@ -143,6 +158,7 @@ interface StatEntry {
 }
 
 function statEntries(ctx: PatchContext, changes: readonly TreeChange[]): StatEntry[] {
+  refuseSecretContent(changes);
   return changes.map((change) => {
     refuseSubmodule(change);
     const name = quotePath(change.path);

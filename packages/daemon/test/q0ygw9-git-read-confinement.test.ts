@@ -207,6 +207,8 @@ describe("q0ygw.9a confinement: C2, the secret denylist over history", () => {
     layout.workspace.write("config/secrets.yaml", "key: hunter2-q0ygw9\n");
     layout.workspace.commit("secrets", 1_700_000_300);
     layout.workspace.git(["tag", "-a", "blobtag", "-m", "tag of a blob", "HEAD:.env"]);
+    layout.workspace.write("readme.txt", "plain\n");
+    layout.workspace.commit("a plain change on top", 1_700_000_360);
   });
   afterAll(() => {
     layout.workspace.cleanup();
@@ -218,6 +220,15 @@ describe("q0ygw.9a confinement: C2, the secret denylist over history", () => {
     [["show", "HEAD:config/secrets.yaml"], "git_repo_denied"],
     [["show", "HEAD:./.env"], "git_repo_denied"],
     [["show", "blobtag"], "git_verb_refused"],
+    // F001: a diff renders blob content, so any content output over a commit that changes a secret path is refused too
+    [["show", "HEAD~1"], "git_repo_denied"],
+    [["show", "-p", "HEAD~1"], "git_repo_denied"],
+    [["show", "--stat", "HEAD~1"], "git_repo_denied"],
+    [["show", "--numstat", "HEAD~1"], "git_repo_denied"],
+    [["log", "-p"], "git_repo_denied"],
+    [["log", "--oneline", "-p"], "git_repo_denied"],
+    [["log", "--stat"], "git_repo_denied"],
+    [["log", "--numstat"], "git_repo_denied"],
   ] as const)("refuses %j", (argv, code) => {
     const result = read(layout.workspace.root, argv);
     expect(result.ok ? result.stdout : result.code).toBe(code);
@@ -228,6 +239,20 @@ describe("q0ygw.9a confinement: C2, the secret denylist over history", () => {
     const id = layout.workspace.git(["rev-parse", "HEAD:.env"]).trim();
     const result = read(layout.workspace.root, ["show", id]);
     expect(result.ok ? result.stdout : result.code).toBe("git_verb_refused");
+  });
+
+  it("names are not content: --name-only and --name-status list a secret path's name", () => {
+    const names = read(layout.workspace.root, ["show", "--name-only", "--oneline", "HEAD~1"]);
+    expect(names.ok ? names.stdout : names.code).toMatch(/\n\.env\nconfig\/secrets\.yaml\n$/);
+    const status = read(layout.workspace.root, ["log", "--name-status", "--oneline", "-n", "1", "HEAD~1"]);
+    expect(status.ok ? status.stdout : status.code).toContain("A\t.env\n");
+  });
+
+  it("control: content output over a commit that changes no secret path reads", () => {
+    for (const argv of [["show", "HEAD"], ["show", "--stat", "HEAD"], ["show", "--numstat", "HEAD"], ["log", "-p", "-n", "1"]]) {
+      const result = read(layout.workspace.root, argv);
+      expect(result.ok ? result.stdout : result.code, argv.join(" ")).toContain("readme.txt");
+    }
   });
 
   it("control: a non-secret path at the same revision reads", () => {
