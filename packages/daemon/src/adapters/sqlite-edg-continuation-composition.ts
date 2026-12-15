@@ -1,6 +1,7 @@
-// workspaces-q0ygw.3.3 (EDG P3d): SQLite composition adapter for local queue handoff --on-receipt continuations.
-// Composes QueueRepository + SqliteEdgGraphStore + WorkflowStepTrails + WorkflowRuntime + SessionTransport over one shared
-// SQLite connection while keeping QueueRepository and domain/edg strictly decoupled (INV-QUEUE-DECOUPLED).
+// workspaces-q0ygw.3.3 & workspaces-q0ygw.3.4 (EDG P3d/P3e): SQLite composition adapter for local & cross-host
+// queue handoff --on-receipt continuations.
+// Composes QueueRepository + SqliteEdgGraphStore + WorkflowStepTrails + WorkflowRuntime + SessionTransport + RemoteDaemonClient
+// over one shared SQLite connection while keeping QueueRepository and domain/edg strictly decoupled (INV-QUEUE-DECOUPLED).
 // Thin persistence & transport adapter only: all execution-ID, receipt, fallback, handoff, close, and recovery policies
 // live in domain/edg-continuation/edg-continuation-service.ts.
 import { randomUUID } from "node:crypto";
@@ -15,8 +16,10 @@ import type {
   StoredEdgGraph,
 } from "../domain/edg/ports.js";
 import {
+  EdgContinuationError,
   EdgContinuationService,
   buildActionStepReceipt,
+  buildAsyncCrossHostHandoffPlan,
   buildCompletedStepExecution,
   buildFailedStepExecution,
   buildFallbackWakeFailureExecution,
@@ -28,17 +31,33 @@ import {
   continuationExecutionIdOf,
   continuationStepExecutionMode,
   extractWatchedQitemIds,
+  listActiveRemoteWatchesForGraph,
+  parseRootWatchTarget,
+  type AsyncRigActionCloseLocalSource,
   type ClaimedAsyncStep,
   type ContinuationDecision,
   type ContinuationHandoffOutcome,
   type ContinuationHandoffPayload,
+  type ContinuationQueueItemSnapshot,
+  type ContinuationQueuePriority,
+  type CrossHostHandoffCommitOutcome,
+  type CrossHostHandoffSourcePlan,
   type EdgContinuationCommitter,
   type EvaluateAndClaimOutcome,
   type FallbackWakePlan,
   type InterruptedClaimRecoveryPlan,
+  type PreparedCrossHostContinuation,
+  type RemoteObservedReceiptContext,
 } from "../domain/edg-continuation/ports.js";
+import {
+  getSelfHostId,
+  resolveHost,
+  type HostRegistryLoadResult,
+  type RemoteDaemonClient,
+} from "../domain/hosts/ports.js";
 import type { QueueItem, QueueRepository } from "../domain/queue-repository.js";
 import { wakeIntentIdOf } from "../domain/queue-repository.js";
+import { isTerminalState, planCrossHostHandoff } from "../domain/queue/ports.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { SessionTransport } from "../domain/session-transport.js";
@@ -49,6 +68,8 @@ import type { WorkflowStepTrails } from "../domain/workflow/workflow-step-trails
 import { instantOf, timeTextOf, type Instant, type TimeText } from "../domain/time-values.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
+const REMOTE_HANDOFF_DEADLINE_MS = 10_000;
+
 export interface EdgContinuationCompositionDeps {
   readonly db: Database.Database;
   readonly queueRepo: QueueRepository;
@@ -57,6 +78,9 @@ export interface EdgContinuationCompositionDeps {
   readonly workflowRuntime?: WorkflowRuntime | undefined;
   readonly sessionTransport?: SessionTransport | undefined;
   readonly eventBus?: EventBus | undefined;
+  readonly remoteClient?: RemoteDaemonClient | undefined;
+  readonly hostRegistry?: (() => HostRegistryLoadResult) | undefined;
+  readonly selfHostId?: (() => string | null) | undefined;
   readonly now?: () => Instant;
   readonly onError?: ((context: string, err: unknown) => void) | undefined;
 }
@@ -89,6 +113,9 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
   private readonly workflowStepTrails?: WorkflowStepTrails | undefined;
   private readonly workflowRuntime?: WorkflowRuntime | undefined;
   private readonly sessionTransport?: SessionTransport | undefined;
+  private readonly remoteClient?: RemoteDaemonClient | undefined;
+  private readonly hostRegistry?: (() => HostRegistryLoadResult) | undefined;
+  private readonly selfHostId: () => string | null;
   private readonly now: () => Instant;
   private readonly onError: (context: string, err: unknown) => void;
 
@@ -99,6 +126,9 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     this.workflowStepTrails = deps.workflowStepTrails;
     this.workflowRuntime = deps.workflowRuntime;
     this.sessionTransport = deps.sessionTransport;
+    this.remoteClient = deps.remoteClient;
+    this.hostRegistry = deps.hostRegistry;
+    this.selfHostId = deps.selfHostId ?? getSelfHostId;
     this.now = deps.now ?? (() => instantOf(new Date()));
     this.onError =
       deps.onError ??
@@ -184,13 +214,172 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     };
   }
 
+  planCrossHostHandoffSource(input: {
+    readonly qitemId: QitemId;
+    readonly toSession: string;
+    readonly hostId: string;
+    readonly overrides: {
+      readonly body?: string | undefined;
+      readonly priority?: ContinuationQueuePriority | undefined;
+      readonly tier?: string | undefined;
+      readonly tags?: string[] | undefined;
+      readonly targetRepo?: string | undefined;
+    };
+  }): CrossHostHandoffSourcePlan {
+    const source = this.queueRepo.getById(input.qitemId);
+    if (!source) return { kind: "not_found" };
+    const plan = planCrossHostHandoff(source, {
+      toSession: input.toSession,
+      hostId: input.hostId,
+      overrides: input.overrides,
+    });
+    if (plan.kind === "conflict") {
+      return {
+        kind: "conflict",
+        existingClosureTarget: plan.existingClosureTarget,
+        attemptedClosureTarget: plan.attemptedClosureTarget,
+      };
+    }
+    return {
+      kind: "ready",
+      successorId: plan.successorId,
+      successor: plan.successor,
+    };
+  }
+
+  getGraphById(graphId: string): StoredEdgGraph | null {
+    return this.edgGraphStore.getGraph(graphId);
+  }
+
+  listGraphExecutions(graphId: string): readonly StoredEdgExecution[] {
+    return this.edgGraphStore.listExecutions(graphId);
+  }
+
+  commitCrossHostHandoffWithContinuation(input: {
+    readonly qitemId: QitemId;
+    readonly fromSession: string;
+    readonly toSession: string;
+    readonly terminalState: "handed-off" | "done";
+    readonly transitionNote?: string | undefined;
+    readonly prepared: PreparedCrossHostContinuation;
+  }): CrossHostHandoffCommitOutcome<QueueItem> {
+    const { prepared } = input;
+    const nowText = timeTextOf(this.now());
+
+    const committed = this.db.transaction(() => {
+      const closedRes = this.queueRepo.closeCrossHostHandoffSourceWithinTransaction({
+        qitemId: input.qitemId,
+        fromSession: input.fromSession,
+        toSession: input.toSession,
+        closureTarget: prepared.rootTarget,
+        terminalState: input.terminalState,
+        transitionNote: input.transitionNote,
+      });
+      const inserted = this.edgGraphStore.insertGraphIfAbsent({
+        graphId: prepared.graphId,
+        graphHash: prepared.graphHash,
+        scope: { kind: "queue_continuation" },
+        rigId: extractRigFromSession(input.fromSession),
+        ownerSession: input.fromSession,
+        workflowInstanceId: null,
+        rootQitemId: prepared.rootTarget,
+        specJson: prepared.specJson,
+        status: { kind: "active" },
+        createdAt: nowText,
+        updatedAt: nowText,
+      });
+      if (!inserted) {
+        const existing = this.edgGraphStore.getGraph(prepared.graphId);
+        if (existing && existing.graphHash !== prepared.graphHash) {
+          throw new EdgContinuationError(
+            "continuation_redrive_conflict",
+            `Cross-host continuation ${prepared.graphId} already exists with graph_hash=${existing.graphHash}; refusing mismatched re-drive graph_hash=${prepared.graphHash}.`,
+            { graphId: prepared.graphId, existingGraphHash: existing.graphHash, attemptedGraphHash: prepared.graphHash },
+          );
+        }
+      }
+      return closedRes;
+    })();
+
+    if (committed.persistedEvents.length > 0) {
+      this.queueRepo.publishCommittedEventsAndWake(committed.persistedEvents, null);
+    }
+
+    return {
+      closed: committed.item,
+      absorbed: committed.absorbed,
+      continuation: {
+        graphId: prepared.graphId,
+        graphHash: prepared.graphHash,
+        rootQitemId: prepared.successorId,
+        status: "active",
+      },
+    };
+  }
+
+  commitDurableFallbackWake(plan: FallbackWakePlan): { readonly qitemId: QitemId } {
+    const committed = this.db.transaction(() => {
+      const created = this.queueRepo.createWithinTransaction({
+        sourceSession: plan.sourceSession,
+        destinationSession: plan.destinationSession,
+        body: plan.body,
+        priority: plan.priority,
+        tags: [...plan.tags],
+        summary: plan.summary,
+        evidenceRef: plan.evidenceRef,
+        nudge: plan.nudge,
+        identityProvenance: plan.identityProvenance,
+      });
+      this.queueRepo.stageWakeIntent(created.qitemId, plan.sourceSession, plan.destinationSession, null, plan.nudge);
+      return {
+        qitemId: created.qitemId,
+        events: [created.persistedEvent],
+        wakeOutboxId: wakeIntentIdOf(created.qitemId),
+      };
+    })();
+
+    this.queueRepo.publishCommittedEventsAndWake(committed.events, committed.wakeOutboxId);
+    return { qitemId: committed.qitemId };
+  }
+
+  abortContinuationWithFallbackInTransaction(
+    graphId: string,
+    reason: string,
+    detail: string,
+  ): boolean {
+    let postCommitEvents: PersistedEvent[] = [];
+    let postCommitWakeOutboxId: string | null = null;
+
+    const aborted = this.db.transaction((): boolean => {
+      const graph = this.edgGraphStore.getGraph(graphId);
+      if (!graph || graph.status.kind !== "active") return false;
+      const nowText = timeTextOf(this.now());
+      const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, detail), nowText);
+      if (!fb.committed) return false;
+      postCommitEvents = fb.events;
+      postCommitWakeOutboxId = fb.wakeOutboxId;
+      return true;
+    })();
+
+    if (postCommitEvents.length > 0 || postCommitWakeOutboxId !== null) {
+      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWakeOutboxId);
+    }
+    return aborted;
+  }
+
   listActiveContinuations(): readonly StoredEdgGraph[] {
     return this.edgGraphStore.listActiveGraphsByScope({ kind: "queue_continuation" });
   }
 
   listWatchedQitemIds(graph: StoredEdgGraph): readonly QitemId[] {
     const executions = this.edgGraphStore.listExecutions(graph.graphId);
-    return [...extractWatchedQitemIds(graph.rootQitemId, executions)] as QitemId[];
+    const remoteTargets = new Set(listActiveRemoteWatchesForGraph(graph, executions).map((w) => w.qitemId));
+    const rootParsed = parseRootWatchTarget(graph.rootQitemId);
+    if (rootParsed && rootParsed.remoteHostId !== null) {
+      remoteTargets.add(rootParsed.qitemId);
+    }
+    return [...extractWatchedQitemIds(graph.rootQitemId, executions)]
+      .filter((qid) => !remoteTargets.has(qid as QitemId)) as QitemId[];
   }
 
   readQueueItemState(qitemId: QitemId): string | null {
@@ -280,6 +469,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       readonly predecessorReceipts: readonly StepReceipt[];
       readonly now: Instant;
     }) => StoredEdgCertificate,
+    remoteContext?: RemoteObservedReceiptContext,
   ): EvaluateAndClaimOutcome {
     let postCommitEvents: PersistedEvent[] = [];
     let postCommitWakeOutboxId: string | null = null;
@@ -292,6 +482,9 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       const nowText = timeTextOf(now);
 
       const receiptOf = (qid: string): QueueReceiptObservation | undefined => {
+        if (remoteContext && qid === remoteContext.qitemId) {
+          return remoteContext.observation;
+        }
         const item = this.queueRepo.getById(qid as QitemId);
         if (!item) return undefined;
         const acceptanceVerdict = readWorkflowAcceptanceVerdict(this.workflowStepTrails, qid as QitemId);
@@ -374,9 +567,11 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         };
       };
 
-      // Synchronous atomic local `queue.handoff` inside Transaction 1 (with SAVEPOINT failure trapping into fallback).
+      // Synchronous atomic local `queue.handoff` inside Transaction 1 (supports local OR polled remote closed source).
       if (mode === "sync_queue_handoff" && action.verb === "queue.handoff") {
-        const source = this.queueRepo.getById(action.qitemId as QitemId);
+        const localSource = this.queueRepo.getById(action.qitemId as QitemId);
+        const source: ContinuationQueueItemSnapshot | null =
+          localSource ?? (remoteContext && action.qitemId === remoteContext.qitemId ? remoteContext.snapshot : null);
         if (!source) {
           return commitSyncFailure(`watched qitem ${action.qitemId} not found`);
         }
@@ -427,7 +622,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         return commitSyncSuccess();
       }
 
-      // Truly async verb (`seat.send`, `workflow.project`): return the committed single-fire claim.
+      // Truly async verb (`seat.send`, `workflow.project`, cross-host `queue.handoff`): return the committed single-fire claim.
       return {
         kind: "claimed_async",
         claim: {
@@ -441,6 +636,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
           untakenSiblingSteps: decision.untakenSiblingSteps,
           willCompleteGraph: decision.willCompleteGraph,
           startedAt: now,
+          ...(remoteContext ? { remoteSnapshot: remoteContext.snapshot } : {}),
         },
       };
     })();
@@ -525,6 +721,65 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       };
     }
 
+    if (action.verb === "queue.handoff" && action.host !== undefined) {
+      if (!this.remoteClient || !this.hostRegistry) {
+        return { ok: false, detail: "remoteClient/hostRegistry unavailable for cross-host queue.handoff" };
+      }
+      const reg = this.hostRegistry();
+      if (!reg.ok) {
+        return { ok: false, detail: `host registry unavailable: ${reg.error}` };
+      }
+      const resolved = resolveHost(reg.registry, action.host);
+      if (!resolved.ok) {
+        return { ok: false, detail: `host "${action.host}" not found: ${resolved.error}` };
+      }
+      if (resolved.host.transport !== "http") {
+        return { ok: false, detail: `host "${action.host}" does not use http transport` };
+      }
+      const localSource = this.queueRepo.getById(action.qitemId as QitemId);
+      const source: ContinuationQueueItemSnapshot | null =
+        localSource ?? (claim.remoteSnapshot && claim.remoteSnapshot.qitemId === action.qitemId ? claim.remoteSnapshot : null);
+      if (!source) {
+        return { ok: false, detail: `source qitem ${action.qitemId} not found for cross-host queue.handoff` };
+      }
+      const plan = buildAsyncCrossHostHandoffPlan(action, source, claim.ownerSession, this.selfHostId());
+      const answer = await this.remoteClient.exchange(resolved.host, {
+        kind: "create-far-queue-item",
+        item: plan.item,
+        deadlineMs: REMOTE_HANDOFF_DEADLINE_MS,
+      });
+      if (!answer.ok) {
+        return { ok: false, detail: `remote create-far-queue-item on ${action.host} failed (${answer.kind}): ${answer.diagnostic}` };
+      }
+      const createdRec =
+        answer.payload && typeof answer.payload === "object" && !Array.isArray(answer.payload)
+          ? (answer.payload as Record<string, unknown>)
+          : null;
+      if (!createdRec || createdRec["qitemId"] !== plan.successorId) {
+        return {
+          ok: false,
+          detail: `remote create-far-queue-item on ${action.host} returned mismatched qitemId (expected ${plan.successorId}, got ${String(createdRec?.["qitemId"])})`,
+        };
+      }
+      const closeLocalSource: AsyncRigActionCloseLocalSource | undefined =
+        localSource && !isTerminalState(localSource.state)
+          ? {
+              qitemId: localSource.qitemId,
+              fromSession: claim.ownerSession,
+              toSession: action.to,
+              closureTarget: `${plan.successorId}@${action.host}`,
+              terminalState: plan.sourceCloseState,
+              transitionNote: action.note,
+            }
+          : undefined;
+      return {
+        ok: true,
+        successorQitemId: plan.successorId,
+        ...(closeLocalSource ? { closeLocalSource } : {}),
+        detail: `forwarded ${plan.successorId}@${action.host}`,
+      };
+    }
+
     return { ok: false, detail: `unsupported async rig_action verb ${action.verb}` };
   }
 
@@ -533,11 +788,20 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     readonly completedExecution: StoredEdgExecution;
     readonly skippedSiblings: readonly StoredEdgExecution[];
     readonly certificate: StoredEdgCertificate;
+    readonly closeLocalSource?: AsyncRigActionCloseLocalSource | undefined;
     readonly finishedAt: Instant;
   }): void {
-    const { claim, completedExecution, skippedSiblings, certificate, finishedAt } = input;
+    const { claim, completedExecution, skippedSiblings, certificate, closeLocalSource, finishedAt } = input;
     const finishedText = timeTextOf(finishedAt);
+    let postCommitEvents: PersistedEvent[] = [];
     this.db.transaction(() => {
+      if (closeLocalSource) {
+        const current = this.queueRepo.getById(closeLocalSource.qitemId);
+        if (current && !isTerminalState(current.state)) {
+          const closed = this.queueRepo.closeCrossHostHandoffSourceWithinTransaction(closeLocalSource);
+          postCommitEvents = closed.persistedEvents;
+        }
+      }
       this.edgGraphStore.updateExecution(completedExecution);
       this.edgGraphStore.insertCertificate(certificate);
       this.persistSkippedSiblingsInTxn(skippedSiblings);
@@ -545,6 +809,9 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         this.edgGraphStore.compareAndSwapGraphStatus(claim.graphId, { kind: "active" }, { kind: "completed" }, finishedText);
       }
     })();
+    if (postCommitEvents.length > 0) {
+      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, null);
+    }
   }
 
   commitAsyncStepFailureWithFallback(input: {

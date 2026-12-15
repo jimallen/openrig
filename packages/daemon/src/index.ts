@@ -480,6 +480,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         deps.hostMemoryWatch?.start();
         // workspaces-l6g3 (b) — tell the rig when a seat's conversation moved to a Claude background session.
         deps.backgroundHeldSeatNotifier?.start();
+        // workspaces-q0ygw.3.4 (EDG P3e) — origin-polls-far-daemon observer for cross-host --on-receipt continuations.
+        deps.edgCrossHostContinuationObserver?.start();
         startPeriodicSnapshotScheduler(deps);
         // OPR.0.4.6.FS-1 W2 — boot sweep + daily retention tick (bounded,
         // yields between batches; a sweep failure is logged, never fatal).
@@ -565,6 +567,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["worktree-sweep", () => deps.worktreeSweep?.stop()],
       ["host-memory-watch", () => deps.hostMemoryWatch?.stop()],
       ["background-held-seat-notice", () => deps.backgroundHeldSeatNotifier?.stop()],
+      ["edg-cross-host-continuation-observer", () => deps.edgCrossHostContinuationObserver?.stop()],
       ["periodic-snapshot", () => deps.periodicSnapshotScheduler?.stop()],
       ["gateway", () => deps.gatewaySubsystem?.stop()],
       ["wake-ladder", () => wakeLadderScheduler?.stop()],

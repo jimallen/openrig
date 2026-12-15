@@ -133,6 +133,8 @@ export class HttpRemoteDaemonClient implements RemoteDaemonClient {
   }
 }
 
+const REMOTE_QUEUE_ITEM_MAX_BYTES = 256 * 1024;
+
 function requestForOperation(operation: RemoteHostOperation): { path: string; request: RemoteJsonRequest } {
   const timeoutMs = operation.deadlineMs;
   switch (operation.kind) {
@@ -153,6 +155,40 @@ function requestForOperation(operation: RemoteHostOperation): { path: string; re
         ...(message.targetNodeId ? { targetNodeId: message.targetNodeId } : {}),
         ...(message.urgency ? { urgency: message.urgency } : {}),
       }, timeoutMs } };
+    }
+    case "read-far-queue-item":
+      return {
+        path: `/api/queue/${encodeURIComponent(operation.qitemId)}`,
+        request: { method: "GET", timeoutMs, maxBytes: REMOTE_QUEUE_ITEM_MAX_BYTES, redirect: "manual" },
+      };
+    case "create-far-queue-item": {
+      const item = operation.item;
+      return {
+        path: "/api/queue/create",
+        request: {
+          method: "POST",
+          body: {
+            qitemId: item.qitemId,
+            sourceSession: item.sourceSession,
+            destinationSession: item.destinationSession,
+            body: item.text,
+            ...(item.priority !== undefined ? { priority: item.priority } : {}),
+            ...(item.tier !== undefined ? { tier: item.tier } : {}),
+            ...(item.tags !== undefined ? { tags: [...item.tags] } : {}),
+            ...(item.chainOfRecord !== undefined ? { chainOfRecord: [...item.chainOfRecord] } : {}),
+            ...(item.handedOffFrom !== undefined ? { handedOffFrom: item.handedOffFrom } : {}),
+            ...(item.targetRepo !== undefined ? { targetRepo: item.targetRepo } : {}),
+            ...(item.summary !== undefined ? { summary: item.summary } : {}),
+            ...(item.evidenceRef !== undefined ? { evidenceRef: item.evidenceRef } : {}),
+            ...(item.nudge !== undefined ? { nudge: item.nudge } : {}),
+            ...(item.steer === true ? { steer: true } : {}),
+          },
+          ...(item.originUnknown === true ? { headers: { "x-openrig-origin-unknown": "true" } } : {}),
+          timeoutMs,
+          maxBytes: REMOTE_QUEUE_ITEM_MAX_BYTES,
+          redirect: "manual",
+        },
+      };
     }
   }
 }
@@ -183,10 +219,20 @@ function remoteHostAnswer(result: RemoteJsonResult, host: HttpHostEntry, operati
       : operation.kind === "accept-far-message"
         ? `network${result.status === undefined ? "" : ` ${String(result.status)}`}: ${result.detail}`
         : result.detail;
-    return { ok: false, kind: "unreachable", diagnostic, ...(result.tooLarge ? { reason: "answer-too-large" as const } : {}) };
+    const reason = result.tooLarge
+      ? ("answer-too-large" as const)
+      : result.outcome === "indeterminate"
+        ? ("delivery-indeterminate" as const)
+        : undefined;
+    return { ok: false, kind: "unreachable", diagnostic, ...(reason ? { reason } : {}) };
   }
   const code = result.status ?? 0;
-  const refusesRedirects = operation.kind === "read-provider-status" || operation.kind === "read-provider-settings" || operation.kind === "refresh-provider-usage";
+  const refusesRedirects =
+    operation.kind === "read-provider-status" ||
+    operation.kind === "read-provider-settings" ||
+    operation.kind === "refresh-provider-usage" ||
+    operation.kind === "read-far-queue-item" ||
+    operation.kind === "create-far-queue-item";
   if (refusesRedirects && code >= 300 && code < 400) return { ok: false, kind: "rejected", reason: "redirect-refused", diagnostic: `redirected (HTTP ${String(code)}); not followed` };
   const reason = operation.kind === "read-far-row" && code === 404 && result.detail === "message_not_found" ? "message-not-found"
     : operation.kind === "accept-far-message" && code === 404 && result.detail.startsWith("seat_unresolved:") ? "seat-unresolved"

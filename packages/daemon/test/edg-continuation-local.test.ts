@@ -211,21 +211,21 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(h.queueRepo.getById(src.qitemId)?.state).toBe("pending");
     expect(h.edgGraphStore.listGraphs()).toHaveLength(0);
 
-    // 3. Cross-host + onReceipt refused cleanly with 501 on BOTH /handoff and /handoff-and-complete until P3e ships
+    // 3. Cross-host + onReceipt to an unregistered host fails closed (502) on BOTH /handoff and /handoff-and-complete without mutating local state (P3e enables registered hosts)
     const remoteRes = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
       toSession: "impl@openrig",
       hostId: "far-host",
       nudge: false,
       onReceipt: twoHopRfcContinuation("$root"),
     });
-    expect(remoteRes.status).toBe(501);
+    expect(remoteRes.status).toBe(502);
     const remoteHacRes = await h.post(`/api/queue/${src.qitemId}/handoff-and-complete`, "cos@openrig", {
       toSession: "impl@openrig",
       hostId: "far-host",
       nudge: false,
       onReceipt: twoHopRfcContinuation("$root"),
     });
-    expect(remoteHacRes.status).toBe(501);
+    expect(remoteHacRes.status).toBe(502);
     expect(h.queueRepo.getById(src.qitemId)?.state).toBe("pending");
     expect(h.edgGraphStore.listGraphs()).toHaveLength(0);
   });

@@ -258,7 +258,8 @@ import { instantOf, mintBootEpoch } from "./domain/time-values.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getSelfHostId, setSelfHostId, setSelfHostIdSource } from "./domain/hosts/fanout-contract.js";
 import { FarDaemons, OriginPollsSenderReturn, FarSeatDirectory, withFarSeats } from "./domain/seat-messaging/far-daemon.js";
-import { hostRegistryPath } from "./domain/hosts/hosts-registry-reader.js";
+import { loadHostRegistry, hostRegistryPath } from "./domain/hosts/hosts-registry-reader.js";
+import { CrossHostContinuationObserver } from "./domain/edg-continuation/ports.js";
 import { UpCommandRouter } from "./domain/up-command-router.js";
 import { ResumeMetadataRefresher } from "./domain/resume-metadata-refresher.js";
 import { nativeProcessListerOf, observeClaudePaneStartedAt } from "./domain/native-process-lineage.js";
@@ -2675,9 +2676,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
     deps.workflowRuntime = workflowRuntime;
 
-    // workspaces-q0ygw.3.3 (EDG P3d): wire SqliteEdgGraphStore and local --on-receipt continuation service.
+    // workspaces-q0ygw.3.3 & workspaces-q0ygw.3.4 (EDG P3d/P3e): wire SqliteEdgGraphStore, local & cross-host --on-receipt continuation service, and bounded origin poller.
     const edgGraphStore = new SqliteEdgGraphStore(db);
     deps.edgGraphStore = edgGraphStore;
+    const edgRemoteClient = nodeRemoteDaemonClient();
+    const edgHostRegistry = () => loadHostRegistry(nodeCredentialFileReader, hostRegistryPath(hostEnvironment));
     const edgContinuationService = composeEdgContinuationService({
       db,
       queueRepo: queueRepoForWorkflow,
@@ -2686,8 +2689,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       workflowRuntime,
       sessionTransport: deps.sessionTransport,
       eventBus,
+      remoteClient: edgRemoteClient,
+      hostRegistry: edgHostRegistry,
     });
     deps.edgContinuationService = edgContinuationService;
+    deps.edgCrossHostContinuationObserver = new CrossHostContinuationObserver({
+      continuationService: edgContinuationService,
+      remoteClient: edgRemoteClient,
+      hostRegistry: edgHostRegistry,
+    });
 
     // OPR.0.4.6.WF5 FR-2 class (b): the shared detection-time exception
     // ensurer — sweep + keepalive both call it; dedup by occurrence tags.

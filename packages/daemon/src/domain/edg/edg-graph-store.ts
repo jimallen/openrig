@@ -38,6 +38,8 @@ export interface EdgGraphStore {
   getExecution(executionId: string): StoredEdgExecution | null;
   getCertificate(certId: string): StoredEdgCertificate | null;
   insertGraph(graph: StoredEdgGraph): void;
+  /** Atomically insert graph iff `graph_id` does not yet exist (returns true if inserted, false if already present). */
+  insertGraphIfAbsent(graph: StoredEdgGraph): boolean;
   updateGraphStatus(graphId: string, status: GraphStatus, updatedAt: TimeText): boolean;
   /** Atomic CAS graph status transition (workspaces-q0ygw.3.3): returns true iff current status matched expectedStatus. */
   compareAndSwapGraphStatus(graphId: string, expectedStatus: GraphStatus, nextStatus: GraphStatus, updatedAt: TimeText): boolean;

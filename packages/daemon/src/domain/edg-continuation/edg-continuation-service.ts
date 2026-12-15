@@ -34,6 +34,7 @@ import {
   type StoredEdgGraph,
 } from "../edg/ports.js";
 import {
+  deriveCrossHostSuccessorId,
   inheritHandoffSuccessor,
   isClosedState,
   isTerminalState,
@@ -425,7 +426,160 @@ export function planInterruptedClaimRecovery(
 export type EdgContinuationErrorCode =
   | "continuation_invalid"
   | "continuation_unwatched_qitem"
-  | "continuation_cross_host_unsupported";
+  | "continuation_cross_host_unsupported"
+  | "continuation_redrive_conflict";
+
+/** Deterministic cross-host continuation graph ID keyed by deterministic successor ID (INV-CROSSHOST-ID-DETERMINISM). */
+export function crossHostContinuationGraphIdOf(successorId: QitemId): string {
+  return `edg-xh-${successorId}`;
+}
+
+/** Format cross-host watched root key `<successorId>@<hostId>` (mirrors MH3 closure_target convention). */
+export function formatCrossHostRootTarget(successorId: QitemId, hostId: string): string {
+  return `${successorId}@${hostId}`;
+}
+
+/** Parse `edg_graphs.root_qitem_id` into concrete `qitemId` and optional `remoteHostId` (null = local). */
+export function parseRootWatchTarget(
+  rootQitemId: string | null,
+): { readonly qitemId: QitemId; readonly remoteHostId: string | null } | null {
+  if (!rootQitemId) return null;
+  const at = rootQitemId.lastIndexOf("@");
+  if (at > 0 && at < rootQitemId.length - 1) {
+    return {
+      qitemId: rootQitemId.slice(0, at) as QitemId,
+      remoteHostId: rootQitemId.slice(at + 1),
+    };
+  }
+  return { qitemId: rootQitemId as QitemId, remoteHostId: null };
+}
+
+export interface RemoteWatchTarget {
+  readonly graphId: string;
+  readonly qitemId: QitemId;
+  readonly hostId: string;
+  readonly graphCreatedAt: TimeText;
+  readonly watchStartedAt: TimeText;
+  readonly ownerSession: string | null;
+}
+
+export interface PreparedCrossHostContinuation {
+  readonly graphId: string;
+  readonly graphHash: string;
+  readonly successorId: QitemId;
+  readonly hostId: string;
+  readonly rootTarget: string;
+  readonly specJson: string;
+}
+
+export interface CrossHostHandoffCommitOutcome<TItem = unknown> {
+  readonly closed: TItem;
+  readonly absorbed: boolean;
+  readonly continuation: AttachedContinuationSummary;
+}
+
+export interface RemoteObservedReceiptContext {
+  readonly qitemId: QitemId;
+  readonly hostId: string;
+  readonly observation: QueueReceiptObservation;
+  readonly snapshot: ContinuationQueueItemSnapshot;
+}
+
+export interface AsyncCrossHostHandoffPlan {
+  readonly hostId: string;
+  readonly successorId: QitemId;
+  readonly sourceCloseState: "handed-off" | "done";
+  readonly item: {
+    readonly qitemId: QitemId;
+    readonly sourceSession: string;
+    readonly destinationSession: string;
+    readonly text: string;
+    readonly priority: ContinuationQueuePriority;
+    readonly tier?: string | undefined;
+    readonly tags: readonly string[];
+    readonly chainOfRecord: readonly string[];
+    readonly handedOffFrom: QitemId;
+    readonly targetRepo: string | null;
+    readonly summary: string | null;
+    readonly evidenceRef: string | null;
+    readonly nudge: true;
+  };
+}
+
+/** Single-owner domain planner for step-level cross-host `queue.handoff` (`action.host !== undefined`). */
+export function buildAsyncCrossHostHandoffPlan(
+  action: Extract<ResolvedRigAction, { readonly verb: "queue.handoff" }>,
+  source: ContinuationQueueItemSnapshot,
+  actor: string,
+  selfHostId: string | null,
+): AsyncCrossHostHandoffPlan {
+  const hostId = action.host!;
+  const successorId = deriveCrossHostSuccessorId(source.qitemId, action.to, hostId);
+  const priority = toContinuationQueuePriority(action.priority);
+  const inherited = inheritHandoffSuccessor(source, {
+    ...(action.body !== undefined ? { body: action.body } : {}),
+    ...(priority !== undefined ? { priority } : {}),
+    ...(action.tier !== undefined ? { tier: action.tier } : {}),
+    ...(action.tags ? { tags: [...action.tags] } : {}),
+    ...(action.targetRepo !== undefined ? { targetRepo: action.targetRepo } : {}),
+  });
+  const baseTags = inherited.tags ? [...inherited.tags] : [];
+  const candidateProvenance =
+    selfHostId && selfHostId.length > 0 ? ["cross-host", `from-host:${selfHostId}`] : ["cross-host"];
+  const provenanceTags = candidateProvenance.filter((t) => !baseTags.includes(t));
+  const stampedSource =
+    actor.split("@").length === 2 && selfHostId && selfHostId.length > 0 ? `${actor}@${selfHostId}` : actor;
+  let sourceCloseState: "handed-off" | "done" = "handed-off";
+  if (action.completeSource) {
+    sourceCloseState = "done";
+  }
+  return {
+    hostId,
+    successorId,
+    sourceCloseState,
+    item: {
+      qitemId: successorId,
+      sourceSession: stampedSource,
+      destinationSession: action.to,
+      text: inherited.body,
+      priority: toContinuationQueuePriority(inherited.priority) ?? "routine",
+      ...(inherited.tier !== null ? { tier: inherited.tier } : {}),
+      tags: [...baseTags, ...provenanceTags],
+      chainOfRecord: [...inherited.chainOfRecord],
+      handedOffFrom: source.qitemId,
+      targetRepo: inherited.targetRepo,
+      summary: action.summary ?? action.note ?? null,
+      evidenceRef: action.evidenceRef ?? null,
+      nudge: true,
+    },
+  };
+}
+
+export function buildIndeterminateCrossHostWakePlan(input: {
+  readonly sourceQitemId: QitemId;
+  readonly fromSession: string;
+  readonly toSession: string;
+  readonly hostId: string;
+  readonly successorId: QitemId;
+  readonly detail: string;
+}): FallbackWakePlan {
+  const target = formatCrossHostRootTarget(input.successorId, input.hostId);
+  return {
+    sourceSession: "daemon:edg",
+    destinationSession: input.fromSession,
+    body: `aborted_fallback (remote_outcome_unknown): cross-host --on-receipt handoff of ${input.sourceQitemId} to ${input.toSession} on host ${input.hostId} (target ${target}) ended with indeterminate remote outcome: ${input.detail}. Local source was kept open for safe re-drive; verify remote state before retrying.`,
+    priority: "urgent",
+    tags: [
+      CONTINUATION_FALLBACK_TAG,
+      "edg:reason:remote_outcome_unknown",
+      `edg:target:${target}`,
+    ],
+    summary: `Cross-host --on-receipt handoff ${target} indeterminate; author wake required.`,
+    evidenceRef: `edg:target:${target}`,
+    nudge: true,
+    identityProvenance: null,
+  };
+}
 
 export class EdgContinuationError extends Error {
   readonly code: EdgContinuationErrorCode;
@@ -499,6 +653,7 @@ export interface ClaimedAsyncStep {
   readonly untakenSiblingSteps: readonly StepId[];
   readonly willCompleteGraph: boolean;
   readonly startedAt: Instant;
+  readonly remoteSnapshot?: ContinuationQueueItemSnapshot | undefined;
 }
 
 export type EvaluateAndClaimOutcome =
@@ -506,6 +661,74 @@ export type EvaluateAndClaimOutcome =
   | { readonly kind: "completed_sync"; readonly graphId: string; readonly stepId: StepId; readonly successorQitemId?: QitemId }
   | { readonly kind: "fallback_committed"; readonly graphId: string; readonly reason: string }
   | { readonly kind: "claimed_async"; readonly claim: ClaimedAsyncStep };
+
+export interface AsyncRigActionCloseLocalSource {
+  readonly qitemId: QitemId;
+  readonly fromSession: string;
+  readonly toSession: string;
+  readonly closureTarget: string;
+  readonly terminalState: "handed-off" | "done";
+  readonly transitionNote?: string | undefined;
+}
+
+export type CrossHostHandoffSourcePlan =
+  | { readonly kind: "not_found" }
+  | {
+      readonly kind: "conflict";
+      readonly existingClosureTarget: string | null;
+      readonly attemptedClosureTarget: string;
+    }
+  | {
+      readonly kind: "ready";
+      readonly successorId: QitemId;
+      readonly successor: {
+        readonly body: string;
+        readonly priority: ContinuationQueuePriority;
+        readonly tier: string | null;
+        readonly tags: string[] | null;
+        readonly chainOfRecord: string[];
+        readonly targetRepo: string | null;
+      };
+    };
+
+export type CrossHostSuccessorCreateResult<TRawFailure = unknown> =
+  | { readonly ok: true; readonly payload: unknown }
+  | {
+      readonly ok: false;
+      readonly failureClass: string;
+      readonly detail: string;
+      readonly remoteStatus?: number | undefined;
+      readonly indeterminate?: boolean | undefined;
+      readonly rawFailure?: TRawFailure | undefined;
+    };
+
+export type CrossHostHandoffWithContinuationResult<TItem = unknown, TRawFailure = unknown> =
+  | { readonly kind: "not_found" }
+  | {
+      readonly kind: "conflict";
+      readonly existingClosureTarget: string | null;
+      readonly attemptedClosureTarget: string;
+    }
+  | {
+      readonly kind: "indeterminate";
+      readonly failureClass: string;
+      readonly detail: string;
+      readonly remoteStatus?: number | undefined;
+      readonly fallbackWakeQitemId: QitemId;
+    }
+  | {
+      readonly kind: "remote_failed";
+      readonly failureClass: string;
+      readonly detail: string;
+      readonly remoteStatus?: number | undefined;
+      readonly rawFailure?: TRawFailure | undefined;
+    }
+  | {
+      readonly kind: "ok";
+      readonly closed: TItem;
+      readonly created: unknown;
+      readonly continuation: AttachedContinuationSummary;
+    };
 
 /** Outbound persistence & action-execution port implemented at the SQLite composition edge (never inside domain/edg). */
 export interface EdgContinuationCommitter<TItem = unknown> {
@@ -519,13 +742,56 @@ export interface EdgContinuationCommitter<TItem = unknown> {
     };
   }): ContinuationHandoffOutcome<TItem>;
 
-  /** List all active local `queue_continuation` graphs. */
+  /** Read the local source item and run `planCrossHostHandoff` (pre-forward conflict & inheritance planning). */
+  planCrossHostHandoffSource(input: {
+    readonly qitemId: QitemId;
+    readonly toSession: string;
+    readonly hostId: string;
+    readonly overrides: {
+      readonly body?: string | undefined;
+      readonly priority?: ContinuationQueuePriority | undefined;
+      readonly tier?: string | undefined;
+      readonly tags?: string[] | undefined;
+      readonly targetRepo?: string | undefined;
+    };
+  }): CrossHostHandoffSourcePlan;
+
+  /** Read one stored continuation graph by ID (used for pre-forward cross-host re-drive hash verification). */
+  getGraphById(graphId: string): StoredEdgGraph | null;
+
+  /** List stored executions for one continuation graph (used to derive active remote watches). */
+  listGraphExecutions(graphId: string): readonly StoredEdgExecution[];
+
+  /**
+   * Atomically close the local cross-host source item and attach the deterministic origin-side continuation graph
+   * in ONE SQLite transaction (absorbing identical re-drives with zero duplicate graphs, refusing mismatched hashes).
+   */
+  commitCrossHostHandoffWithContinuation(input: {
+    readonly qitemId: QitemId;
+    readonly fromSession: string;
+    readonly toSession: string;
+    readonly terminalState: "handed-off" | "done";
+    readonly transitionNote?: string | undefined;
+    readonly prepared: PreparedCrossHostContinuation;
+  }): CrossHostHandoffCommitOutcome<TItem>;
+
+  /** Durably persist and wake the author with a standalone fallback queue item (used for indeterminate remote creates). */
+  commitDurableFallbackWake(plan: FallbackWakePlan): { readonly qitemId: QitemId };
+
+  /** Atomically CAS an active continuation graph to `aborted_fallback` and wake `ownerSession` via `buildFallbackWakePlan`. */
+  abortContinuationWithFallbackInTransaction(
+    graphId: string,
+    reason: string,
+    detail: string,
+  ): boolean;
+
+  /** List all active `queue_continuation` graphs (both local and cross-host). */
   listActiveContinuations(): readonly StoredEdgGraph[];
 
-  /** List all qitem IDs watched by an active continuation graph (rootQitemId plus any minted successor qitems). */
+  /** List all local qitem IDs watched by an active continuation graph (excludes remote-hosted targets). */
   listWatchedQitemIds(graph: StoredEdgGraph): readonly QitemId[];
 
-  /** Read current state of a watched qitem (used by boot reconciliation). */
+  /** Read current state of a local watched qitem (used by boot reconciliation). */
   readQueueItemState(qitemId: QitemId): string | null;
 
   /**
@@ -533,7 +799,7 @@ export interface EdgContinuationCommitter<TItem = unknown> {
    * invoke `decide`, and atomically either:
    *   - execute a synchronous local `queue.handoff` or `queue.close` + record execution + `seat_wakeup` CCS + optional graph completion
    *     (trapping QueueRepository/admission failures into `failed` + `aborted_fallback` + durable author wake),
-   *   - claim an async verb (`seat.send` / `workflow.project`) via `insertExecutionIfAbsent`, or
+   *   - claim an async verb (`seat.send` / `workflow.project` / cross-host `queue.handoff`) via `insertExecutionIfAbsent`, or
    *   - CAS `active -> aborted_fallback` + create durable fallback queue item waking `ownerSession`.
    */
   evaluateAndClaimInTransaction(
@@ -553,6 +819,7 @@ export interface EdgContinuationCommitter<TItem = unknown> {
       readonly predecessorReceipts: readonly StepReceipt[];
       readonly now: Instant;
     }) => StoredEdgCertificate,
+    remoteContext?: RemoteObservedReceiptContext,
   ): EvaluateAndClaimOutcome;
 
   /**
@@ -569,18 +836,24 @@ export interface EdgContinuationCommitter<TItem = unknown> {
     ) => InterruptedClaimRecoveryPlan | null,
   ): boolean;
 
-  /** Execute an async `rig_action` verb (`seat.send` / `workflow.project`) outside the SQLite transaction after winning the single-fire claim. */
+  /** Execute an async `rig_action` verb (`seat.send` / `workflow.project` / cross-host `queue.handoff`) outside the SQLite transaction after winning the single-fire claim. */
   executeAsyncRigAction(claim: ClaimedAsyncStep): Promise<
-    | { readonly ok: true; readonly detail?: string; readonly successorQitemId?: QitemId }
+    | {
+        readonly ok: true;
+        readonly detail?: string;
+        readonly successorQitemId?: QitemId;
+        readonly closeLocalSource?: AsyncRigActionCloseLocalSource | undefined;
+      }
     | { readonly ok: false; readonly detail: string }
   >;
 
-  /** Atomically commit `"ok"` + `seat_wakeup` CCS + untaken siblings + optional `"completed"` for a finished async step. */
+  /** Atomically commit `"ok"` + `seat_wakeup` CCS + untaken siblings + optional local source close + optional `"completed"` for a finished async step. */
   commitAsyncStepSuccess(input: {
     readonly claim: ClaimedAsyncStep;
     readonly completedExecution: StoredEdgExecution;
     readonly skippedSiblings: readonly StoredEdgExecution[];
     readonly certificate: StoredEdgCertificate;
+    readonly closeLocalSource?: AsyncRigActionCloseLocalSource | undefined;
     readonly finishedAt: Instant;
   }): void;
 
@@ -683,7 +956,8 @@ export function deserializeVerifiedStepReceipt(exec: StoredEdgExecution): StepRe
 
 export function extractWatchedQitemIds(rootQitemId: string | null, executions: readonly StoredEdgExecution[]): Set<string> {
   const watched: Set<string> = new Set();
-  if (rootQitemId) watched.add(rootQitemId);
+  const rootTarget = parseRootWatchTarget(rootQitemId);
+  if (rootTarget) watched.add(rootTarget.qitemId);
   for (const exec of executions) {
     const receipt = deserializeVerifiedStepReceipt(exec);
     if (receipt && receipt.outcome.kind === "action_completed" && receipt.outcome.successorQitemId) {
@@ -691,6 +965,81 @@ export function extractWatchedQitemIds(rootQitemId: string | null, executions: r
     }
   }
   return watched;
+}
+
+/**
+ * Derive all currently active remote `(hostId, qitemId)` watches for one continuation graph:
+ * returns ONLY remote targets that have at least one ready unfinished step triggered by them
+ * (and returns empty when a step is already running or the graph is inactive).
+ */
+export function listActiveRemoteWatchesForGraph(
+  graph: StoredEdgGraph,
+  executions: readonly StoredEdgExecution[],
+): readonly RemoteWatchTarget[] {
+  if (graph.status.kind !== "active") return [];
+  const rootTarget = parseRootWatchTarget(graph.rootQitemId);
+  if (!rootTarget) return [];
+  if (executions.some((e) => e.status.kind === "running")) return [];
+
+  let wire: unknown;
+  try {
+    wire = JSON.parse(graph.specJson) as unknown;
+  } catch {
+    return [];
+  }
+  const validated = validateContinuationGraph(wire);
+  if (!validated.ok) return [];
+  const spec = validated.spec;
+
+  const rigSteps = spec.steps.filter((s): s is RigActionStep => s.kind === "rig_action");
+  const stepsById: Map<StepId, RigActionStep> = new Map(rigSteps.map((s) => [s.id, s]));
+  const receiptsByStep: Map<StepId, StepReceipt> = new Map();
+  const doneSteps: Set<StepId> = new Set();
+  const finishedSteps: Set<StepId> = new Set();
+  const remoteHostByQitem: Map<string, { readonly hostId: string; readonly startedAt: TimeText }> = new Map();
+
+  if (rootTarget.remoteHostId !== null) {
+    remoteHostByQitem.set(rootTarget.qitemId, { hostId: rootTarget.remoteHostId, startedAt: graph.createdAt });
+  }
+
+  for (const exec of executions) {
+    finishedSteps.add(exec.nodeId as StepId);
+    if (exec.status.kind === "ok") {
+      const receipt = deserializeVerifiedStepReceipt(exec);
+      if (receipt) {
+        receiptsByStep.set(exec.nodeId as StepId, receipt);
+        doneSteps.add(exec.nodeId as StepId);
+        if (receipt.outcome.kind === "action_completed" && receipt.outcome.successorQitemId) {
+          const producer = stepsById.get(exec.nodeId as StepId);
+          if (producer?.action.verb === "queue.handoff" && producer.action.host !== undefined) {
+            remoteHostByQitem.set(receipt.outcome.successorQitemId, {
+              hostId: producer.action.host,
+              startedAt: exec.finishedAt ?? graph.createdAt,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (remoteHostByQitem.size === 0) return [];
+  const readySteps = rigSteps.filter((s) => !finishedSteps.has(s.id) && s.dependsOn.every((dep) => doneSteps.has(dep)));
+  if (readySteps.length === 0) return [];
+
+  const watches: RemoteWatchTarget[] = [];
+  for (const [qid, meta] of remoteHostByQitem.entries()) {
+    if (readySteps.some((step) => stepIsTriggeredBy(step, qid, rootTarget.qitemId, receiptsByStep))) {
+      watches.push({
+        graphId: graph.graphId,
+        qitemId: qid as QitemId,
+        hostId: meta.hostId,
+        graphCreatedAt: graph.createdAt,
+        watchStartedAt: meta.startedAt,
+        ownerSession: graph.ownerSession,
+      });
+    }
+  }
+  return watches;
 }
 
 function stepIsTriggeredBy(
@@ -753,7 +1102,8 @@ export function decideContinuationTransition(input: {
   readonly receiptOf: (qitemId: string) => QueueReceiptObservation | undefined;
 }): ContinuationDecision {
   const { graph, executions, closedQitemId, receiptOf } = input;
-  if (graph.status.kind !== "active" || !graph.rootQitemId) return { kind: "ignore" };
+  const rootTarget = parseRootWatchTarget(graph.rootQitemId);
+  if (graph.status.kind !== "active" || !rootTarget) return { kind: "ignore" };
 
   let wire: unknown;
   try {
@@ -798,7 +1148,7 @@ export function decideContinuationTransition(input: {
   }
 
   const readySteps = pendingSteps.filter((s) => s.dependsOn.every((dep) => doneSteps.has(dep)));
-  const triggeredReady = readySteps.filter((s) => stepIsTriggeredBy(s, closedQitemId, graph.rootQitemId!, receiptsByStep));
+  const triggeredReady = readySteps.filter((s) => stepIsTriggeredBy(s, closedQitemId, rootTarget.qitemId, receiptsByStep));
   if (triggeredReady.length === 0) {
     return { kind: "ignore" };
   }
@@ -1004,6 +1354,356 @@ export class EdgContinuationService<TItem = unknown> {
     });
   }
 
+  /**
+   * Pre-forward validation & deterministic binding for a cross-host `--on-receipt` handoff (INV-CROSSHOST-ID-DETERMINISM).
+   * Runs strictly BEFORE forwarding `POST /api/queue/create` to the far daemon so invalid graphs or tampered re-drives
+   * fail closed with zero remote side effects.
+   */
+  prepareCrossHostContinuation(input: {
+    readonly sourceQitemId: QitemId;
+    readonly toSession: string;
+    readonly hostId: string;
+    readonly onReceipt: unknown;
+  }): PreparedCrossHostContinuation {
+    const checked = validateContinuationGraph(input.onReceipt);
+    if (!checked.ok) {
+      throw new EdgContinuationError(
+        "continuation_invalid",
+        `Invalid --on-receipt continuation graph: ${formatContinuationRefusals(checked.refusals)}`,
+        { refusals: checked.refusals },
+      );
+    }
+    const scopeCheck = validateContinuationWatchedScope(
+      checked.spec,
+      new Set([CONTINUATION_ROOT_TOKEN, input.sourceQitemId]),
+    );
+    if (!scopeCheck.ok) {
+      throw new EdgContinuationError(
+        "continuation_unwatched_qitem",
+        `Continuation graph references unwatched qitem(s): ${scopeCheck.unwatched.join(", ")}. Root steps may only target "$root" or the handed-off qitem "${input.sourceQitemId}", and downstream steps may use "$successor_of:<node_id>".`,
+        { unwatched: scopeCheck.unwatched, sourceQitemId: input.sourceQitemId },
+      );
+    }
+
+    const successorId = deriveCrossHostSuccessorId(input.sourceQitemId, input.toSession, input.hostId);
+    const boundWire = bindContinuationWireRoot(input.onReceipt, input.sourceQitemId, successorId);
+    const boundChecked = validateContinuationGraph(boundWire);
+    if (!boundChecked.ok) {
+      throw new EdgContinuationError(
+        "continuation_invalid",
+        `Bound cross-host continuation failed validation: ${formatContinuationRefusals(boundChecked.refusals)}`,
+        { refusals: boundChecked.refusals },
+      );
+    }
+    const boundScope = validateContinuationWatchedScope(boundChecked.spec, new Set([successorId]));
+    if (!boundScope.ok) {
+      throw new EdgContinuationError(
+        "continuation_unwatched_qitem",
+        `Bound cross-host continuation references unwatched qitem(s): ${boundScope.unwatched.join(", ")}`,
+        { unwatched: boundScope.unwatched },
+      );
+    }
+
+    const graphId = crossHostContinuationGraphIdOf(successorId);
+    const existing = this.committer.getGraphById(graphId);
+    if (existing !== null && existing.graphHash !== boundChecked.spec.graphHash) {
+      throw new EdgContinuationError(
+        "continuation_redrive_conflict",
+        `Cross-host continuation ${graphId} already exists with graph_hash=${existing.graphHash}; refusing mismatched re-drive graph_hash=${boundChecked.spec.graphHash}.`,
+        { graphId, existingGraphHash: existing.graphHash, attemptedGraphHash: boundChecked.spec.graphHash },
+      );
+    }
+
+    return {
+      graphId,
+      graphHash: boundChecked.spec.graphHash,
+      successorId,
+      hostId: input.hostId,
+      rootTarget: formatCrossHostRootTarget(successorId, input.hostId),
+      specJson: JSON.stringify(boundWire),
+    };
+  }
+
+  /**
+   * Composite cross-host `--on-receipt` handoff use case (EDG P3e, Q-c order):
+   *   1. Validate continuation graph, scope, and pre-forward re-drive hash conflict (0 remote writes on failure).
+   *   2. Plan local source handoff and surface pre-forward close conflicts (0 remote writes on conflict).
+   *   3. Create remote successor via caller's transport (`createSuccessor`), verifying echoed `qitemId === prepared.successorId`.
+   *   4. On indeterminate outcome (or mismatched echo), keep local source open and durably wake the author.
+   *   5. On verified success, atomically close local source + attach active origin-side continuation in ONE SQLite transaction.
+   */
+  async handoffAcrossHostsWithContinuation<TRawFailure = unknown>(
+    input: {
+      readonly qitemId: QitemId;
+      readonly fromSession: string;
+      readonly toSession: string;
+      readonly hostId: string;
+      readonly terminalState: "handed-off" | "done";
+      readonly transitionNote?: string | undefined;
+      readonly overrides: {
+        readonly body?: string | undefined;
+        readonly priority?: ContinuationQueuePriority | undefined;
+        readonly tier?: string | undefined;
+        readonly tags?: string[] | undefined;
+        readonly targetRepo?: string | undefined;
+      };
+      readonly onReceipt: unknown;
+    },
+    createSuccessor: (planned: {
+      readonly successorId: QitemId;
+      readonly fields: {
+        readonly body: string;
+        readonly priority: ContinuationQueuePriority;
+        readonly tier: string | null;
+        readonly tags: string[] | null;
+        readonly chainOfRecord: string[];
+        readonly targetRepo: string | null;
+      };
+    }) => Promise<CrossHostSuccessorCreateResult<TRawFailure>>,
+  ): Promise<CrossHostHandoffWithContinuationResult<TItem, TRawFailure>> {
+    const prepared = this.prepareCrossHostContinuation({
+      sourceQitemId: input.qitemId,
+      toSession: input.toSession,
+      hostId: input.hostId,
+      onReceipt: input.onReceipt,
+    });
+    const planned = this.committer.planCrossHostHandoffSource({
+      qitemId: input.qitemId,
+      toSession: input.toSession,
+      hostId: input.hostId,
+      overrides: input.overrides,
+    });
+    if (planned.kind === "not_found") return { kind: "not_found" };
+    if (planned.kind === "conflict") {
+      return {
+        kind: "conflict",
+        existingClosureTarget: planned.existingClosureTarget,
+        attemptedClosureTarget: planned.attemptedClosureTarget,
+      };
+    }
+
+    const fwd = await createSuccessor({
+      successorId: planned.successorId,
+      fields: planned.successor,
+    });
+    if (!fwd.ok) {
+      if (fwd.indeterminate === true) {
+        const { fallbackWakeQitemId } = this.recordIndeterminateCrossHostWake({
+          sourceQitemId: input.qitemId,
+          fromSession: input.fromSession,
+          toSession: input.toSession,
+          hostId: input.hostId,
+          successorId: prepared.successorId,
+          detail: fwd.detail,
+        });
+        return {
+          kind: "indeterminate",
+          failureClass: fwd.failureClass,
+          detail: fwd.detail,
+          ...(fwd.remoteStatus !== undefined ? { remoteStatus: fwd.remoteStatus } : {}),
+          fallbackWakeQitemId,
+        };
+      }
+      return {
+        kind: "remote_failed",
+        failureClass: fwd.failureClass,
+        detail: fwd.detail,
+        ...(fwd.remoteStatus !== undefined ? { remoteStatus: fwd.remoteStatus } : {}),
+        ...(fwd.rawFailure !== undefined ? { rawFailure: fwd.rawFailure } : {}),
+      };
+    }
+
+    // Fail closed if the remote daemon's create reply omits or spoofs the deterministic successor qitemId.
+    const createdRec =
+      fwd.payload && typeof fwd.payload === "object" && !Array.isArray(fwd.payload)
+        ? (fwd.payload as Record<string, unknown>)
+        : null;
+    if (!createdRec || createdRec["qitemId"] !== prepared.successorId) {
+      const detail = `remote create echoed mismatched qitemId (expected ${prepared.successorId}, got ${String(createdRec?.["qitemId"])})`;
+      const { fallbackWakeQitemId } = this.recordIndeterminateCrossHostWake({
+        sourceQitemId: input.qitemId,
+        fromSession: input.fromSession,
+        toSession: input.toSession,
+        hostId: input.hostId,
+        successorId: prepared.successorId,
+        detail,
+      });
+      return {
+        kind: "indeterminate",
+        failureClass: "unexpected-response",
+        detail,
+        fallbackWakeQitemId,
+      };
+    }
+
+    const committed = this.commitCrossHostHandoffWithContinuation({
+      qitemId: input.qitemId,
+      fromSession: input.fromSession,
+      toSession: input.toSession,
+      terminalState: input.terminalState,
+      transitionNote: input.transitionNote,
+      prepared,
+    });
+    return {
+      kind: "ok",
+      closed: committed.closed,
+      created: fwd.payload,
+      continuation: committed.continuation,
+    };
+  }
+
+  /** Atomically close the local source item and attach (or idempotently absorb) the prepared cross-host continuation. */
+  commitCrossHostHandoffWithContinuation(input: {
+    readonly qitemId: QitemId;
+    readonly fromSession: string;
+    readonly toSession: string;
+    readonly terminalState: "handed-off" | "done";
+    readonly transitionNote?: string | undefined;
+    readonly prepared: PreparedCrossHostContinuation;
+  }): CrossHostHandoffCommitOutcome<TItem> {
+    return this.committer.commitCrossHostHandoffWithContinuation(input);
+  }
+
+  /** Durably wake the author when a cross-host `--on-receipt` handoff ends with `outcome: "indeterminate"`. */
+  recordIndeterminateCrossHostWake(input: {
+    readonly sourceQitemId: QitemId;
+    readonly fromSession: string;
+    readonly toSession: string;
+    readonly hostId: string;
+    readonly successorId: QitemId;
+    readonly detail: string;
+  }): { readonly fallbackWakeQitemId: QitemId } {
+    const plan = buildIndeterminateCrossHostWakePlan(input);
+    const created = this.committer.commitDurableFallbackWake(plan);
+    return { fallbackWakeQitemId: created.qitemId };
+  }
+
+  /** List all active remote `(hostId, qitemId)` watches across active origin-side continuations. */
+  listActiveRemoteWatches(): readonly RemoteWatchTarget[] {
+    const active = this.committer.listActiveContinuations();
+    const out: RemoteWatchTarget[] = [];
+    for (const graph of active) {
+      const executions = this.committer.listGraphExecutions(graph.graphId);
+      out.push(...listActiveRemoteWatchesForGraph(graph, executions));
+    }
+    return out;
+  }
+
+  /** Atomically transition an active continuation to `aborted_fallback` and durably wake its author. */
+  abortContinuationWithFallback(graphId: string, reason: string, detail: string): boolean {
+    return this.committer.abortContinuationWithFallbackInTransaction(graphId, reason, detail);
+  }
+
+  private async finishAsyncClaim(graph: StoredEdgGraph, claim: ClaimedAsyncStep): Promise<void> {
+    const startedText = timeTextOf(claim.startedAt);
+    try {
+      const execResult = await this.committer.executeAsyncRigAction(claim);
+      const finishedAt = this.now();
+      const finishedText = timeTextOf(finishedAt);
+      if (!execResult.ok) {
+        const reason = "action_failed";
+        const detail = `aborted_fallback (${reason}): continuation step "${claim.step.id}" (${claim.resolvedAction.verb}) failed: ${execResult.detail}`;
+        this.committer.commitAsyncStepFailureWithFallback({
+          claim,
+          failedExecution: buildFailedStepExecution({
+            executionId: claim.executionId,
+            graphId: claim.graphId,
+            stepId: claim.step.id,
+            reason,
+            detail,
+            startedAt: startedText,
+            finishedAt: finishedText,
+          }),
+          fallbackWakePlan: buildFallbackWakePlan(graph, reason, detail),
+          finishedAt,
+        });
+        return;
+      }
+      const receipt = buildActionStepReceipt(claim.step.id, execResult.successorQitemId);
+      const certificate = buildContinuationCertificate({
+        graphId: claim.graphId,
+        graphHash: claim.graphHash,
+        step: claim.step,
+        resolvedAction: claim.resolvedAction,
+        receipt,
+        predecessorReceipts: claim.predecessorReceipts,
+        now: finishedAt,
+      });
+      this.committer.commitAsyncStepSuccess({
+        claim,
+        completedExecution: buildCompletedStepExecution({
+          graphId: claim.graphId,
+          stepId: claim.step.id,
+          receipt,
+          startedAt: startedText,
+          finishedAt: finishedText,
+        }),
+        skippedSiblings: buildSkippedSiblingExecutions(claim.graphId, claim.untakenSiblingSteps, finishedText),
+        certificate,
+        ...(execResult.closeLocalSource ? { closeLocalSource: execResult.closeLocalSource } : {}),
+        finishedAt,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const finishedAt = this.now();
+      const finishedText = timeTextOf(finishedAt);
+      const reason = "action_failed";
+      const detail = `aborted_fallback (${reason}): continuation step "${claim.step.id}" threw: ${msg}`;
+      this.committer.commitAsyncStepFailureWithFallback({
+        claim,
+        failedExecution: buildFailedStepExecution({
+          executionId: claim.executionId,
+          graphId: claim.graphId,
+          stepId: claim.step.id,
+          reason,
+          detail,
+          startedAt: startedText,
+          finishedAt: finishedText,
+        }),
+        fallbackWakePlan: buildFallbackWakePlan(graph, reason, detail),
+        finishedAt,
+      });
+    }
+  }
+
+  /** Evaluate one active cross-host continuation when origin polling observes a verified closed remote receipt. */
+  async onRemoteQueueItemClosed(input: {
+    readonly graphId: string;
+    readonly qitemId: QitemId;
+    readonly hostId: string;
+    readonly observation: QueueReceiptObservation;
+    readonly snapshot: ContinuationQueueItemSnapshot;
+  }): Promise<void> {
+    const graph = this.committer.getGraphById(input.graphId);
+    if (!graph || graph.status.kind !== "active") return;
+    let outcome: EvaluateAndClaimOutcome;
+    try {
+      outcome = this.committer.evaluateAndClaimInTransaction(
+        input.graphId,
+        input.qitemId,
+        ({ graph: currentGraph, executions, receiptOf }) =>
+          decideContinuationTransition({
+            graph: currentGraph,
+            executions,
+            closedQitemId: input.qitemId,
+            receiptOf,
+          }),
+        buildContinuationCertificate,
+        {
+          qitemId: input.qitemId,
+          hostId: input.hostId,
+          observation: input.observation,
+          snapshot: input.snapshot,
+        },
+      );
+    } catch (err) {
+      this.onError(`onRemoteQueueItemClosed(${input.graphId}, ${input.qitemId}@${input.hostId})`, err);
+      return;
+    }
+    if (outcome.kind !== "claimed_async") return;
+    await this.finishAsyncClaim(graph, outcome.claim);
+  }
+
   /** Idempotently evaluate all active local continuations watching `closedQitemId`. */
   async onQueueItemClosed(closedQitemId: QitemId): Promise<void> {
     const activeGraphs = this.committer.listActiveContinuations();
@@ -1023,76 +1723,7 @@ export class EdgContinuationService<TItem = unknown> {
         continue;
       }
       if (outcome.kind !== "claimed_async") continue;
-
-      const claim = outcome.claim;
-      const startedText = timeTextOf(claim.startedAt);
-      try {
-        const execResult = await this.committer.executeAsyncRigAction(claim);
-        const finishedAt = this.now();
-        const finishedText = timeTextOf(finishedAt);
-        if (!execResult.ok) {
-          const reason = "action_failed";
-          const detail = `aborted_fallback (${reason}): continuation step "${claim.step.id}" (${claim.resolvedAction.verb}) failed: ${execResult.detail}`;
-          this.committer.commitAsyncStepFailureWithFallback({
-            claim,
-            failedExecution: buildFailedStepExecution({
-              executionId: claim.executionId,
-              graphId: claim.graphId,
-              stepId: claim.step.id,
-              reason,
-              detail,
-              startedAt: startedText,
-              finishedAt: finishedText,
-            }),
-            fallbackWakePlan: buildFallbackWakePlan(graph, reason, detail),
-            finishedAt,
-          });
-          continue;
-        }
-        const receipt = buildActionStepReceipt(claim.step.id, execResult.successorQitemId);
-        const certificate = buildContinuationCertificate({
-          graphId: claim.graphId,
-          graphHash: claim.graphHash,
-          step: claim.step,
-          resolvedAction: claim.resolvedAction,
-          receipt,
-          predecessorReceipts: claim.predecessorReceipts,
-          now: finishedAt,
-        });
-        this.committer.commitAsyncStepSuccess({
-          claim,
-          completedExecution: buildCompletedStepExecution({
-            graphId: claim.graphId,
-            stepId: claim.step.id,
-            receipt,
-            startedAt: startedText,
-            finishedAt: finishedText,
-          }),
-          skippedSiblings: buildSkippedSiblingExecutions(claim.graphId, claim.untakenSiblingSteps, finishedText),
-          certificate,
-          finishedAt,
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        const finishedAt = this.now();
-        const finishedText = timeTextOf(finishedAt);
-        const reason = "action_failed";
-        const detail = `aborted_fallback (${reason}): continuation step "${claim.step.id}" threw: ${msg}`;
-        this.committer.commitAsyncStepFailureWithFallback({
-          claim,
-          failedExecution: buildFailedStepExecution({
-            executionId: claim.executionId,
-            graphId: claim.graphId,
-            stepId: claim.step.id,
-            reason,
-            detail,
-            startedAt: startedText,
-            finishedAt: finishedText,
-          }),
-          fallbackWakePlan: buildFallbackWakePlan(graph, reason, detail),
-          finishedAt,
-        });
-      }
+      await this.finishAsyncClaim(graph, outcome.claim);
     }
   }
 

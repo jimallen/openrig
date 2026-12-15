@@ -2303,17 +2303,28 @@ export class QueueRepository {
    *     stays the two-part `member@rig` (BR-1 — session-string carriers
    *     never gain `@host`).
    */
-  closeCrossHostHandoffSource(input: {
-    qitemId: QitemId;
-    fromSession: string;
-    /** Two-part `member@rig` destination — the session-string carrier (BR-1). */
-    toSession: string;
-    /** Host-qualified successor `<qitem-id>@<host>` closure target. */
-    closureTarget: string;
-    /** `handed-off` for /handoff; `done` for /handoff-and-complete. */
-    terminalState: "handed-off" | "done";
-    transitionNote?: string | undefined;
-  }): { item: QueueItem; absorbed: boolean } {
+  /**
+   * Composable within-transaction counterpart of {@link closeCrossHostHandoffSource} (workspaces-q0ygw.3.4, EDG P3e):
+   * executes the exact same idempotent source-close and blocker propagation inside the caller's enclosing SQLite transaction,
+   * returning persisted events for strictly post-commit publication.
+   */
+  closeCrossHostHandoffSourceWithinTransaction(
+    input: {
+      qitemId: QitemId;
+      fromSession: string;
+      toSession: string;
+      closureTarget: string;
+      terminalState: "handed-off" | "done";
+      transitionNote?: string | undefined;
+    },
+    recordHandoff: (
+      id: QitemId,
+      state: "handed-off" | "done",
+      at: Instant,
+      toSession: string,
+      closureTarget: string,
+    ) => void = (id, state, at, to, target) => this.items.recordHandoff(id, state, at, to, target),
+  ): { item: QueueItem; absorbed: boolean; persistedEvents: PersistedEvent[] } {
     const source = this.getById(input.qitemId);
     if (!source) {
       throw new QueueRepositoryError(
@@ -2323,7 +2334,7 @@ export class QueueRepository {
     }
     if (isTerminalState(source.state)) {
       if (source.closureTarget === input.closureTarget) {
-        return { item: source, absorbed: true };
+        return { item: source, absorbed: true, persistedEvents: [] };
       }
       throw new QueueRepositoryError(
         "cross_host_close_conflict",
@@ -2339,56 +2350,62 @@ export class QueueRepository {
     const ts = instantOf(new Date());
     const events: PersistedEvent[] = [];
 
-    const txn = this.transaction(() => {
-      this.items.recordHandoff(input.qitemId, input.terminalState, ts, input.toSession, input.closureTarget);
+    recordHandoff(input.qitemId, input.terminalState, ts, input.toSession, input.closureTarget);
 
-      this.transitions.append({
-        qitemId: input.qitemId,
-        state: input.terminalState,
-        actorSession: input.fromSession,
-        // BR-1: the minted note carries the TWO-PART toSession only — the
-        // host-qualified successor key is allowed in closure_target and nowhere
-        // else, and transition_note is a durable carrier.
-        transitionNote: input.transitionNote ?? `cross-host handoff to ${input.toSession}`,
-        closureReason: "handed_off_to",
-        closureTarget: input.closureTarget,
-      });
-
-      // OPR.0.5.8.1 S1b — third member of the handoff family, same bypass.
-      this.retireParkGeneratedTimer(input.qitemId, `park_ended:${input.terminalState}`);
-
-      const handoffEvent = this.events.recordInTransaction({
-        type: "queue.handed_off",
-        qitemId: input.qitemId,
-        fromSession: input.fromSession,
-        // The event body is a session-string carrier — two-part only (BR-1).
-        toSession: input.toSession,
-        closureReason: "handed_off_to",
-        summary: source.summary ?? null,
-      });
-      events.push(handoffEvent);
-
-      // OPR.0.5.6.26 (R2 B-1) — the cross-host terminal close is the third
-      // handoff-family caller of the one propagation site: attached rows actuate
-      // with the update path's exact effect set, at this close's actual terminal
-      // state. Absorbed redrives return above this transaction and never re-run it.
-      for (const dependentEvent of this.propagateBlockerCompletion({
-        qitemId: input.qitemId,
-        terminalState: input.terminalState,
-        actorSession: input.fromSession,
-        identityProvenance: null,
-        ts,
-      })) {
-        events.push(dependentEvent);
-      }
+    this.transitions.append({
+      qitemId: input.qitemId,
+      state: input.terminalState,
+      actorSession: input.fromSession,
+      transitionNote: input.transitionNote ?? `cross-host handoff to ${input.toSession}`,
+      closureReason: "handed_off_to",
+      closureTarget: input.closureTarget,
     });
 
-    txn();
-    for (const e of events) {
-      this.events.publishCommitted(e);
+    this.retireParkGeneratedTimer(input.qitemId, `park_ended:${input.terminalState}`);
+
+    const handoffEvent = this.events.recordInTransaction({
+      type: "queue.handed_off",
+      qitemId: input.qitemId,
+      fromSession: input.fromSession,
+      toSession: input.toSession,
+      closureReason: "handed_off_to",
+      summary: source.summary ?? null,
+    });
+    events.push(handoffEvent);
+
+    for (const dependentEvent of this.propagateBlockerCompletion({
+      qitemId: input.qitemId,
+      terminalState: input.terminalState,
+      actorSession: input.fromSession,
+      identityProvenance: null,
+      ts,
+    })) {
+      events.push(dependentEvent);
     }
 
-    return { item: this.getByIdOrThrow(input.qitemId), absorbed: false };
+    return { item: this.getByIdOrThrow(input.qitemId), absorbed: false, persistedEvents: events };
+  }
+
+  closeCrossHostHandoffSource(input: {
+    qitemId: QitemId;
+    fromSession: string;
+    /** Two-part `member@rig` destination — the session-string carrier (BR-1). */
+    toSession: string;
+    /** Host-qualified successor `<qitem-id>@<host>` closure target. */
+    closureTarget: string;
+    /** `handed-off` for /handoff; `done` for /handoff-and-complete. */
+    terminalState: "handed-off" | "done";
+    transitionNote?: string | undefined;
+  }): { item: QueueItem; absorbed: boolean } {
+    const result = this.transaction(() =>
+      this.closeCrossHostHandoffSourceWithinTransaction(input, (id, state, at, to, target) =>
+        this.items.recordHandoff(id, state, at, to, target),
+      ),
+    )();
+    for (const e of result.persistedEvents) {
+      this.events.publishCommitted(e);
+    }
+    return { item: result.item, absorbed: result.absorbed };
   }
 
   /**

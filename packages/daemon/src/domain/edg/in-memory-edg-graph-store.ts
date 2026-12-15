@@ -28,6 +28,11 @@ export class InMemoryEdgGraphStore implements EdgGraphStore {
     if (this.graphs.has(graph.graphId)) throw new Error("duplicate graph");
     this.graphs.set(graph.graphId, structuredClone(graph));
   }
+  insertGraphIfAbsent(graph: StoredEdgGraph): boolean {
+    if (this.graphs.has(graph.graphId)) return false;
+    this.graphs.set(graph.graphId, structuredClone(graph));
+    return true;
+  }
   updateGraphStatus(id: string, status: GraphStatus, updatedAt: TimeText): boolean {
     const graph = this.graphs.get(id);
     if (graph === undefined) return false;

@@ -31,7 +31,7 @@ import { nodeCurrentWorkFiles } from "../adapters/node-current-work-files.js";
 import type { HumanQuestion } from "../domain/human-questions.js";
 import { queryLimit } from "./query-limit.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
-import { EdgContinuationError } from "../domain/edg-continuation/ports.js";
+import { EdgContinuationError, type CrossHostSuccessorCreateResult } from "../domain/edg-continuation/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { UnmatchedDestinationSeat } from "../domain/seat-destination.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
@@ -280,7 +280,10 @@ export function queueRoutes(): Hono {
     // OF-117: a damaged saved row is a named refusal (422), the same answer the read routes give.
     if (err instanceof UnreadableRowError) return unreadableRowErrorResponse(err);
     if (err instanceof EdgContinuationError) {
-      const status = err.code === "continuation_cross_host_unsupported" ? 501 : 400;
+      const status =
+        err.code === "continuation_cross_host_unsupported" ? 501
+        : err.code === "continuation_redrive_conflict" ? 409
+        : 400;
       return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
     }
     const message = err instanceof Error ? err.message : "internal error";
@@ -312,13 +315,40 @@ export function queueRoutes(): Hono {
     forwardBody: Record<string, unknown>,
   ): Promise<
     | { ok: true; payload: unknown; status: number }
-    | { ok: false; response: Response }
+    | {
+        ok: false;
+        response: Response;
+        failureClass: string;
+        detail: string;
+        remoteStatus?: number | undefined;
+        outcome?: "indeterminate" | undefined;
+        timedOut?: boolean | undefined;
+      }
   > {
     const registryLoader =
       (c.get("hostRegistryLoader") as (() => ReturnType<typeof loadHostRegistry>) | undefined) ??
       (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
-    const fail = (detail: string, failureClass: string, remoteStatus?: number, outcome?: "indeterminate"): { ok: false; response: Response } => ({
+    const fail = (
+      detail: string,
+      failureClass: string,
+      remoteStatus?: number,
+      outcome?: "indeterminate",
+      timedOut?: boolean,
+    ): {
+      ok: false;
+      response: Response;
+      failureClass: string;
+      detail: string;
+      remoteStatus?: number | undefined;
+      outcome?: "indeterminate" | undefined;
+      timedOut?: boolean | undefined;
+    } => ({
       ok: false,
+      failureClass,
+      detail,
+      ...(remoteStatus !== undefined ? { remoteStatus } : {}),
+      ...(outcome ? { outcome } : {}),
+      ...(timedOut ? { timedOut } : {}),
       response: c.json(
         { error: "remote_queue_write_failed", hostId, failureClass, ...(remoteStatus !== undefined ? { remoteStatus } : {}), ...(outcome ? { outcome } : {}), detail },
         502,
@@ -353,6 +383,8 @@ export function queueRoutes(): Hono {
             : `remote queue write timed out after ${String(QUEUE_FORWARD_TIMEOUT_MS)}ms`,
           "unreachable",
           res.status,
+          undefined,
+          true,
         );
       case "network":
         return fail(res.detail, "unreachable", res.status, res.outcome);
@@ -395,9 +427,195 @@ export function queueRoutes(): Hono {
       nudge?: boolean | undefined;
       steer?: boolean;
     },
-    createSuccessor: (forwardBody: QueueCreateInput) => Promise<{ ok: true; payload: unknown } | { ok: false; response: Response }> =
-      (forwardBody) => forwardQueueWrite(c, hostId, "/api/queue/create", { ...forwardBody }),
+    createSuccessor?: (forwardBody: QueueCreateInput) => Promise<
+      | { ok: true; payload: unknown }
+      | {
+          ok: false;
+          response: Response;
+          failureClass?: string | undefined;
+          detail?: string | undefined;
+          remoteStatus?: number | undefined;
+          outcome?: "indeterminate" | undefined;
+          timedOut?: boolean | undefined;
+        }
+    >,
+    onReceipt?: unknown,
   ): Promise<Response> {
+    if (onReceipt !== undefined) {
+      const contSvc = c.get("edgContinuationService");
+      if (!contSvc) {
+        return c.json({ error: "continuation_unavailable", message: "EDG continuation service is not wired on this daemon." }, 503);
+      }
+      const originUnknown = c.req.header(ORIGIN_UNKNOWN_HEADER) === "true";
+      const createRemoteSuccessor = async (planned: {
+        readonly successorId: QitemId;
+        readonly fields: {
+          readonly body: string;
+          readonly priority: QueuePriority;
+          readonly tier: string | null;
+          readonly tags: string[] | null;
+          readonly chainOfRecord: string[];
+          readonly targetRepo: string | null;
+        };
+      }): Promise<CrossHostSuccessorCreateResult<Response>> => {
+        const { fields } = planned;
+        const sourceSession = originUnknown ? body.fromSession : stampSelfHostSuffix(body.fromSession);
+        const provenanceTags = crossHostProvenanceTags(fields.tags ?? undefined);
+        if (createSuccessor) {
+          const fwd = await createSuccessor({
+            qitemId: planned.successorId,
+            sourceSession,
+            destinationSession: body.toSession,
+            body: fields.body,
+            priority: fields.priority,
+            ...(fields.tier !== null ? { tier: fields.tier } : {}),
+            tags: provenanceTags,
+            chainOfRecord: fields.chainOfRecord,
+            ...(fields.targetRepo !== null ? { targetRepo: fields.targetRepo } : {}),
+            ...(body.summary !== undefined ? { summary: body.summary } : {}),
+            ...(body.evidenceRef !== undefined ? { evidenceRef: body.evidenceRef } : {}),
+            ...(body.nudge !== undefined ? { nudge: body.nudge } : {}),
+            ...(body.steer === true ? { steer: true } : {}),
+          });
+          if (fwd.ok) return { ok: true, payload: fwd.payload };
+          return {
+            ok: false,
+            failureClass: fwd.failureClass ?? "unreachable",
+            detail: fwd.detail ?? "self-forward create failed",
+            ...(fwd.remoteStatus !== undefined ? { remoteStatus: fwd.remoteStatus } : {}),
+            ...(fwd.outcome === "indeterminate" || fwd.timedOut === true ? { indeterminate: true } : {}),
+            rawFailure: fwd.response,
+          };
+        }
+        const registryLoader =
+          c.get("hostRegistryLoader") ??
+          (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
+        const reg = registryLoader();
+        if (!reg.ok) return { ok: false, failureClass: "registry", detail: reg.error };
+        const resolved = resolveHost(reg.registry, hostId);
+        if (!resolved.ok) return { ok: false, failureClass: "unknown-host", detail: resolved.error };
+        if (resolved.host.transport !== "http") {
+          return {
+            ok: false,
+            failureClass: "unsupported-transport",
+            detail: `host '${hostId}' is SSH-declared; cross-host queue writes require an http-transport registry entry (url)`,
+          };
+        }
+        const answer = await contextRemoteDaemonClient(c).exchange(resolved.host, {
+          kind: "create-far-queue-item",
+          item: {
+            qitemId: planned.successorId,
+            sourceSession,
+            destinationSession: body.toSession,
+            text: fields.body,
+            priority: fields.priority,
+            ...(fields.tier !== null ? { tier: fields.tier } : {}),
+            tags: provenanceTags,
+            chainOfRecord: fields.chainOfRecord,
+            ...(fields.targetRepo !== null ? { targetRepo: fields.targetRepo } : {}),
+            ...(body.summary !== undefined ? { summary: body.summary } : {}),
+            ...(body.evidenceRef !== undefined ? { evidenceRef: body.evidenceRef } : {}),
+            ...(body.nudge !== undefined ? { nudge: body.nudge } : {}),
+            ...(body.steer === true ? { steer: true } : {}),
+            ...(originUnknown ? { originUnknown: true } : {}),
+          },
+          deadlineMs: QUEUE_FORWARD_TIMEOUT_MS,
+        });
+        if (answer.ok) return { ok: true, payload: answer.payload };
+        if (answer.kind === "timeout") {
+          return { ok: false, failureClass: "unreachable", detail: answer.diagnostic, indeterminate: true };
+        }
+        if (answer.kind === "unreachable") {
+          return {
+            ok: false,
+            failureClass: "unreachable",
+            detail: answer.diagnostic,
+            ...(answer.reason === "delivery-indeterminate" || answer.reason === "answer-too-large"
+              ? { indeterminate: true }
+              : {}),
+          };
+        }
+        return {
+          ok: false,
+          failureClass:
+            answer.reason === "permission-denied"
+              ? "auth-failed"
+              : answer.reason === "redirect-refused"
+                ? "redirect-refused"
+                : "remote-error",
+          detail: answer.diagnostic,
+        };
+      };
+      try {
+        const result = await contSvc.handoffAcrossHostsWithContinuation(
+          {
+            qitemId,
+            fromSession: body.fromSession,
+            toSession: body.toSession,
+            hostId,
+            terminalState,
+            transitionNote: body.transitionNote,
+            overrides: {
+              body: body.body,
+              priority: body.priority,
+              tier: body.tier,
+              tags: body.tags,
+              targetRepo: body.targetRepo,
+            },
+            onReceipt,
+          },
+          createRemoteSuccessor,
+        );
+        switch (result.kind) {
+          case "not_found":
+            return c.json({ error: "qitem_not_found", message: `qitem ${qitemId} not found` }, 404);
+          case "conflict":
+            return c.json(
+              {
+                error: "cross_host_close_conflict",
+                message: `qitem ${qitemId} is already closed toward ${result.existingClosureTarget ?? "<no closure_target>"} — this re-drive names ${result.attemptedClosureTarget}; surfacing the conflict, never overwriting`,
+                existingClosureTarget: result.existingClosureTarget,
+                attemptedClosureTarget: result.attemptedClosureTarget,
+              },
+              409,
+            );
+          case "indeterminate":
+            return c.json(
+              {
+                error: "remote_queue_write_failed",
+                hostId,
+                failureClass: result.failureClass,
+                ...(result.remoteStatus !== undefined ? { remoteStatus: result.remoteStatus } : {}),
+                outcome: "indeterminate",
+                detail: result.detail,
+                fallbackWakeQitemId: result.fallbackWakeQitemId,
+              },
+              502,
+            );
+          case "remote_failed":
+            if (result.rawFailure) return result.rawFailure;
+            return c.json(
+              {
+                error: "remote_queue_write_failed",
+                hostId,
+                failureClass: result.failureClass,
+                ...(result.remoteStatus !== undefined ? { remoteStatus: result.remoteStatus } : {}),
+                detail: result.detail,
+              },
+              502,
+            );
+          case "ok":
+            return c.json(
+              { closed: result.closed, created: result.created, continuation: result.continuation },
+              201,
+            );
+        }
+      } catch (err) {
+        return errorResponse(c, err);
+      }
+    }
+    const createPlainSuccessor =
+      createSuccessor ?? ((forwardBody: QueueCreateInput) => forwardQueueWrite(c, hostId, "/api/queue/create", { ...forwardBody }));
     const outcome = await getRepo(c).handoffAcrossHosts<Response>(
       {
         qitemId,
@@ -428,7 +646,7 @@ export function queueRoutes(): Hono {
           ...(body.nudge !== undefined ? { nudge: body.nudge } : {}),
           ...(body.steer === true ? { steer: true } : {}),
         };
-        const fwd = await createSuccessor(forwardBody);
+        const fwd = await createPlainSuccessor(forwardBody);
         return fwd.ok ? { ok: true, payload: fwd.payload } : { ok: false, failure: fwd.response };
       },
     );
@@ -744,24 +962,12 @@ export function queueRoutes(): Hono {
       ...(body.steer === true ? { steer: true } : {}),
     };
     if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, getSelfHostId())) {
-      if (body.onReceipt !== undefined) {
-        return c.json({
-          error: "continuation_cross_host_unsupported",
-          message: "Cross-host --on-receipt continuations require EDG P3e (not yet shipped).",
-        }, 501);
-      }
-      return crossHostHandoff(c, qitemId, body.hostId, "handed-off", crossHostBody);
+      return crossHostHandoff(c, qitemId, body.hostId, "handed-off", crossHostBody, undefined, body.onReceipt);
     }
     // Exact self id: finish a handoff that an earlier self-forward already started.
     if (typeof body.hostId === "string" && body.hostId === getSelfHostId()
       && priorSelfForwardSuccessor(c, qitemId, crossHostBody.toSession, body.hostId)) {
-      if (body.onReceipt !== undefined) {
-        return c.json({
-          error: "continuation_cross_host_unsupported",
-          message: "Cross-host --on-receipt continuations require EDG P3e (not yet shipped).",
-        }, 501);
-      }
-      return crossHostHandoff(c, qitemId, body.hostId, "handed-off", crossHostBody, createSuccessorInProcess(c));
+      return crossHostHandoff(c, qitemId, body.hostId, "handed-off", crossHostBody, createSuccessorInProcess(c), body.onReceipt);
     }
 
     try {
@@ -864,24 +1070,12 @@ export function queueRoutes(): Hono {
       ...(body.steer === true ? { steer: true } : {}),
     };
     if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, getSelfHostId())) {
-      if (body.onReceipt !== undefined) {
-        return c.json({
-          error: "continuation_cross_host_unsupported",
-          message: "Cross-host --on-receipt continuations require EDG P3e (not yet shipped).",
-        }, 501);
-      }
-      return crossHostHandoff(c, qitemId, body.hostId, "done", crossHostBody);
+      return crossHostHandoff(c, qitemId, body.hostId, "done", crossHostBody, undefined, body.onReceipt);
     }
     // Exact self id: finish a handoff that an earlier self-forward already started.
     if (typeof body.hostId === "string" && body.hostId === getSelfHostId()
       && priorSelfForwardSuccessor(c, qitemId, crossHostBody.toSession, body.hostId)) {
-      if (body.onReceipt !== undefined) {
-        return c.json({
-          error: "continuation_cross_host_unsupported",
-          message: "Cross-host --on-receipt continuations require EDG P3e (not yet shipped).",
-        }, 501);
-      }
-      return crossHostHandoff(c, qitemId, body.hostId, "done", crossHostBody, createSuccessorInProcess(c));
+      return crossHostHandoff(c, qitemId, body.hostId, "done", crossHostBody, createSuccessorInProcess(c), body.onReceipt);
     }
 
     try {

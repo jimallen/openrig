@@ -44,6 +44,11 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
     this.db.prepare(`INSERT INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,g.createdAt,g.updatedAt);
   }
+  insertGraphIfAbsent(g: StoredEdgGraph): boolean {
+    const res = this.db.prepare(`INSERT OR IGNORE INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,g.createdAt,g.updatedAt);
+    return res.changes > 0;
+  }
   updateGraphStatus(id: string, status: GraphStatus, updatedAt: TimeText): boolean {
     return this.db.prepare("UPDATE edg_graphs SET status = ?, updated_at = ? WHERE graph_id = ?").run(status.kind, updatedAt, id).changes === 1;
   }

@@ -342,6 +342,8 @@ export interface AppDeps {
   /** workspaces-q0ygw.3.3 (EDG P3d): durable EDG graph store and local --on-receipt continuation service. */
   edgGraphStore?: import("./domain/edg/ports.js").EdgGraphStore | undefined;
   edgContinuationService?: import("./domain/edg-continuation/ports.js").EdgContinuationService<import("./domain/queue-repository.js").QueueItem> | undefined;
+  /** workspaces-q0ygw.3.4 (EDG P3e): bounded origin-polls-far-daemon observer for cross-host `--on-receipt` continuations. */
+  edgCrossHostContinuationObserver?: import("./domain/edg-continuation/ports.js").CrossHostContinuationObserver | undefined;
   /** S02 — the standing stuck sweep's observable heartbeat (ADDITIVE on healthz;
    *  absent = legacy body). Set by the index.ts scheduler when the loop starts. */
   stuckSweepStatus?: import("./domain/queue/queue-stuck-sweep.js").StuckSweepStatus;

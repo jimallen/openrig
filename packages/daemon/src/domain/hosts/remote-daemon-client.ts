@@ -7,7 +7,7 @@ import type { HttpHostEntry } from "./hosts-registry-reader.js";
 export type RemoteHostAnswer =
   | { ok: true; payload: unknown }
   | { ok: false; kind: "timeout"; diagnostic: string }
-  | { ok: false; kind: "unreachable"; reason?: "answer-too-large"; diagnostic: string }
+  | { ok: false; kind: "unreachable"; reason?: "answer-too-large" | "delivery-indeterminate"; diagnostic: string }
   | { ok: false; kind: "rejected"; reason: "redirect-refused" | "permission-denied" | "not-found" | "conflict" | "bad-request" | "service-unavailable" | "remote-error" | "unexpected-response" | "message-not-found" | "seat-unresolved" | "seat-not-gated" | "target-replaced"; diagnostic: string };
 
 /** A named reason to speak to another daemon. The adapter alone chooses paths, verbs, headers and redirect handling. */
@@ -17,7 +17,29 @@ export type RemoteHostOperation =
   | { kind: "launch-rig"; launch: { sourceRef: string; autoApprove?: boolean | undefined; nonInterruptive?: boolean | undefined }; deadlineMs: number }
   | { kind: "read-far-seat" | "read-far-bound-seat"; seat: string; deadlineMs: number }
   | { kind: "read-far-row"; messageId: string; deadlineMs: number }
-  | { kind: "accept-far-message"; bound: boolean; message: { id: string; seat: string; text: string; messageClass: string; origin: { host: string; sender: string; label?: string }; targetNodeId?: string; urgency?: "urgent" }; deadlineMs: number };
+  | { kind: "accept-far-message"; bound: boolean; message: { id: string; seat: string; text: string; messageClass: string; origin: { host: string; sender: string; label?: string }; targetNodeId?: string; urgency?: "urgent" }; deadlineMs: number }
+  | { kind: "read-far-queue-item"; qitemId: string; deadlineMs: number }
+  | {
+      kind: "create-far-queue-item";
+      item: {
+        qitemId: string;
+        sourceSession: string;
+        destinationSession: string;
+        text: string;
+        priority?: string | undefined;
+        tier?: string | undefined;
+        tags?: readonly string[] | undefined;
+        chainOfRecord?: readonly string[] | undefined;
+        handedOffFrom?: string | undefined;
+        targetRepo?: string | null | undefined;
+        summary?: string | null | undefined;
+        evidenceRef?: string | null | undefined;
+        nudge?: boolean | undefined;
+        steer?: boolean | undefined;
+        originUnknown?: boolean | undefined;
+      };
+      deadlineMs: number;
+    };
 
 /** The domain port accepts named remote-host operations and typed outcomes only. */
 export interface RemoteDaemonClient {
