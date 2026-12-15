@@ -797,7 +797,8 @@ export function createLiveIsolatedRigArmRunner(
 
       const upRes = await execRig(["up", ctx.rigSpecPath, "--json"], daemon.env, ctx.workspaceDir, commandTimeoutMs);
       if (upRes.code !== 0) {
-        throw new Error(`rig up failed (code=${String(upRes.code)}): ${(upRes.stderr || upRes.stdout).trim().slice(0, 400)}`);
+        // workspaces-keq00: the whole output; a 400-character cut ended r2's arm-2 report at `"reason":"`.
+        throw new Error(`rig up failed (code=${String(upRes.code)}): ${(upRes.stderr || upRes.stdout).trim()}`);
       }
       const up = parseRigUpJson(upRes.stdout);
       spawnedRigId = up.rigId;

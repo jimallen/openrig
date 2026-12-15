@@ -14,9 +14,9 @@
  * default home.
  */
 
-import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { normalizeClaudeConfigDir } from "../../src/domain/provider/claude/claude-config-dir.js";
+import { claudeConfigDirFindings, normalizeClaudeConfigDir } from "../../src/domain/provider/claude/claude-config-dir.js";
 import { osAccountHome as readAccountHome } from "./trusted-scaffold.js";
 
 /** The operator setting naming the eval Claude home. */
@@ -158,6 +158,47 @@ function readProjects(file: string): ProjectsRead {
   if (projects === undefined) return { ok: true, projects: null };
   if (typeof projects !== "object" || projects === null || Array.isArray(projects)) return { ok: false, detail: `${file} has a projects value that is not an object` };
   return { ok: true, projects: projects as Record<string, unknown> };
+}
+
+/** A JSON file's top-level object, or null when it is absent, unreadable, not JSON or not an object (each a "does not set"). */
+function readJsonObject(file: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * workspaces-keq00: the first-run state a Claude home gets from one interactive run (`CLAUDE_CONFIG_DIR=<home> claude`) and an
+ * operator's own home has long had, which a home logged in some other way (`claude auth login`) lacks; each is a dialog that holds
+ * an unattended arm's pane. Read only, names only, never a credential file. Empty when the home is ready.
+ * - `<home>/settings.json` `theme`: the first screen of a fresh home is the theme picker, and choosing writes `theme` there
+ *   (measured on Claude Code 2.1.347 in a fresh home: `{"theme":"auto"}`, not in `.claude.json`).
+ * - `<home>/settings.json` `skipDangerousModePermissionPrompt: true`: the bypass-permissions warning, through the seat-home rule
+ *   OpenRig already applies to a full-bypass seat (claudeConfigDirFindings), so there is one reading of it.
+ * - `<home>/.claude.json` `hasCompletedOnboarding: true`: the onboarding flow.
+ * Not checkable as a file, so stated rather than checked: workspace trust (each arm's workspace is new; the bootstrap writes its
+ * entry and claudeIsolationReceipt checks it) and account-level notices (they live with the account, not the home).
+ */
+export function evalClaudeHomeFirstRunGaps(home: string): string[] {
+  const settingsPath = path.join(home, "settings.json");
+  const statePath = path.join(home, ".claude.json");
+  const gaps: string[] = [];
+  const theme = readJsonObject(settingsPath)?.["theme"];
+  if (typeof theme !== "string" || theme.length === 0) {
+    gaps.push(`${settingsPath} does not set theme: Claude opens a fresh home on its theme picker`);
+  }
+  gaps.push(...claudeConfigDirFindings(home, { fullBypass: true, nonInterruptive: false }, {
+    exists: existsSync,
+    isDirectory: (p) => statSync(p).isDirectory(),
+    readFile: (p) => readFileSync(p, "utf8"),
+  }));
+  if (readJsonObject(statePath)?.["hasCompletedOnboarding"] !== true) {
+    gaps.push(`${statePath} does not set hasCompletedOnboarding: true: Claude runs its onboarding flow`);
+  }
+  return gaps;
 }
 
 /**

@@ -8,7 +8,7 @@
  * No real login: the login reader is a fake, and every HOME is a temp folder.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +51,18 @@ afterEach(() => {
 });
 
 const env = (extra: Record<string, string | undefined> = {}) => ({ HOME: operatorHome, ...extra });
+
+/** workspaces-keq00: the first-run state an operator's own home has after one interactive run, merged into a test home. */
+const READY_SETTINGS = { theme: "dark", skipDangerousModePermissionPrompt: true };
+const READY_STATE = { hasCompletedOnboarding: true };
+function mergeJson(file: string, keys: Record<string, unknown>): void {
+  const current = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>) : {};
+  writeFileSync(file, JSON.stringify({ ...current, ...keys }));
+}
+function seedReadyHome(home: string, settings: Record<string, unknown> = READY_SETTINGS, state: Record<string, unknown> = READY_STATE): void {
+  mergeJson(path.join(home, "settings.json"), settings);
+  mergeJson(path.join(home, ".claude.json"), state);
+}
 
 function expectRefused(r: EvalClaudeHomeResolution, reason: RegExp): void {
   expect(r.ok).toBe(false);
@@ -224,11 +236,12 @@ function claudeRequest(armId: "edg_off" | "edg_on" = "edg_off"): PairedArmExecut
 }
 
 describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", () => {
-  function driverWith(over: { evalClaudeHome?: string | null; readClaudeHomeLogin?: (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>>; parentEnv?: Record<string, string | undefined> } = {}) {
+  function driverWith(over: { evalClaudeHome?: string | null; readClaudeHomeLogin?: (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>>; parentEnv?: Record<string, string | undefined>; seedHome?: boolean } = {}) {
     mkdirSync(path.join(tmp, "repo"), { recursive: true });
     const contexts: LiveArmRunContext[] = [];
     const logins: string[] = [];
     const read = over.readClaudeHomeLogin ?? loggedIn;
+    if (over.seedHome !== false) seedReadyHome(evalHome);
     const driver = new RigPairedArmDriver({
       fixtureReposRoot: tmp,
       parentEnv: over.parentEnv ?? env(),
@@ -266,6 +279,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
   it("reads OPENRIG_EVAL_CLAUDE_HOME from the runner's environment when no explicit home is given", async () => {
     mkdirSync(path.join(tmp, "repo"), { recursive: true });
     const logins: string[] = [];
+    seedReadyHome(evalHome);
     const driver = new RigPairedArmDriver({
       fixtureReposRoot: tmp,
       parentEnv: env({ [EVAL_CLAUDE_HOME_ENV]: evalHome }),
@@ -315,6 +329,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
 
   it("by default asks the real reader, with the eval home as CLAUDE_CONFIG_DIR (fake claude on PATH)", async () => {
     const fake = makeFakeClaude();
+    seedReadyHome(fake.configDir);
     const driver = new RigPairedArmDriver({
       fixtureReposRoot: tmp,
       evalClaudeHome: fake.configDir,
@@ -330,6 +345,46 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
       `eval_claude_home_not_logged_in: ${fake.configDir} (not_logged_in: claude auth status reports no login (exit 1))`,
     );
     expect(fake.otherStarts()).toEqual([]);
+  });
+
+  // workspaces-keq00: r2's claude arm stopped at a first-run dialog the operator's own home had long since answered. A home logged in
+  // without the interactive first run lacks that state, so the preflight refuses it, naming each file and key, before the login read.
+  it("refuses a home with none of the first-run state, naming every file and key, before reading the login", async () => {
+    const { driver, contexts, logins } = driverWith({ seedHome: false });
+    const settings = path.join(evalHome, "settings.json");
+    const state = path.join(evalHome, ".claude.json");
+    const refusal = driver.preflight(["claude-code"]);
+    await expect(refusal).rejects.toThrow(`RigPairedArmDriver: claude-code arms refused: eval_claude_home_first_run_incomplete: ${evalHome}: `);
+    await expect(refusal).rejects.toThrow(`${settings} does not set theme`);
+    await expect(refusal).rejects.toThrow(`${settings} does not set skipDangerousModePermissionPrompt`);
+    await expect(refusal).rejects.toThrow(`${state} does not set hasCompletedOnboarding`);
+    expect(logins).toEqual([]);
+    await expect(driver.executeArm(claudeRequest())).rejects.toThrow(/no preflight confirmed/);
+    expect(contexts).toEqual([]);
+  });
+
+  it.each([
+    ["theme", { skipDangerousModePermissionPrompt: true }, READY_STATE],
+    ["theme", { theme: "", skipDangerousModePermissionPrompt: true }, READY_STATE],
+    ["skipDangerousModePermissionPrompt", { theme: "dark" }, READY_STATE],
+    ["skipDangerousModePermissionPrompt", { theme: "dark", skipDangerousModePermissionPrompt: "true" }, READY_STATE],
+    ["hasCompletedOnboarding", READY_SETTINGS, {}],
+    ["hasCompletedOnboarding", READY_SETTINGS, { hasCompletedOnboarding: false }],
+  ] as const)("refuses a home missing only %s, and names only that key", async (key, settings, state) => {
+    seedReadyHome(evalHome, settings, state);
+    const { driver, logins } = driverWith({ seedHome: false });
+    const error = await driver.preflight(["claude-code"]).then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)));
+    expect(error).toMatch(/eval_claude_home_first_run_incomplete/);
+    const named = ["theme", "skipDangerousModePermissionPrompt", "hasCompletedOnboarding"].filter((k) => error!.includes(`does not set ${k}`));
+    expect(named).toEqual([key]);
+    expect(logins).toEqual([]);
+  });
+
+  it("refuses a home whose settings.json is not JSON, naming it", async () => {
+    writeFileSync(path.join(evalHome, "settings.json"), "{ not json");
+    mergeJson(path.join(evalHome, ".claude.json"), READY_STATE);
+    const { driver } = driverWith({ seedHome: false });
+    await expect(driver.preflight(["claude-code"])).rejects.toThrow(`${path.join(evalHome, "settings.json")} does not set theme`);
   });
 
   it("refuses a claude arm when no preflight ran at all", async () => {

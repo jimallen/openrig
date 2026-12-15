@@ -746,7 +746,8 @@ export class StartupOrchestrator {
       const initialPrompt = await this.deliverInitialSessionPrompt(deliveryInput, identityAction, postLaunchFiles, challenge?.promptBlock ?? null, input.includeDurableObligations);
       if (!initialPrompt.ok) {
         errors.push(initialPrompt.error);
-        return this.fail(input, "failed", errors);
+        // workspaces-keq00: a dialog holding the pane refuses the identity prompt; quote the pane (response only, as o9o.3) so the dialog is named.
+        return this.fail(input, "failed", errors, undefined, false, undefined, false, (await this.paneTail(input.binding.tmuxSession)) || undefined);
       }
       // A role bundled into the identity prompt bypasses adapter byte evidence.
       // Its successful delivery therefore cannot establish a unique known persona.

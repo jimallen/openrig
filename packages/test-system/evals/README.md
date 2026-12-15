@@ -42,6 +42,15 @@ Claude state never reaches the operator's `~/.claude.json` or `~/.claude/`. The 
 folder once and logs in to it (`CLAUDE_CONFIG_DIR=<dir> claude`, then `/login`); no agent or script
 creates, copies or links a credential. The run is refused before any arm starts when the setting is
 unset, names the default home or HOME (or a link to either), names a missing folder, or names a home
-that `claude auth status` reports as not logged in. Each claude-code arm then fails unless its
+that `claude auth status` reports as not logged in. It is also refused, before the login is read, when the
+home lacks the first-run state an arm cannot answer unattended, each gap named by its file and key:
+`settings.json` `theme` (Claude opens a fresh home on its theme picker), `settings.json`
+`skipDangerousModePermissionPrompt: true` (the bypass-permissions warning), and `.claude.json`
+`hasCompletedOnboarding: true` (the onboarding flow). Logging in some other way (`claude auth login`) skips
+the first run, so run Claude once interactively in the home (`CLAUDE_CONFIG_DIR=<dir> claude`: choose a
+theme, then `/login`) and set `skipDangerousModePermissionPrompt: true` in its `settings.json`. Workspace
+trust is not part of this check: each arm's workspace is new, and the bootstrap writes its entry. When an
+arm still stops at a dialog, `rig up`'s failure quotes the seat's pane, so the report names it. Each
+claude-code arm then fails unless its
 workspace's trust entry is in the eval home and in neither the operator's nor the private daemon's
 `.claude.json`.

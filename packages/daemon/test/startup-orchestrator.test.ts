@@ -2031,6 +2031,24 @@ describe("StartupOrchestrator", () => {
       expect(payloads[0]).not.toContain("paneTail");
     });
 
+    // workspaces-keq00: an eval arm stopped at the identity prompt ("blocked on a dialog; typing could answer it") and rig up named no
+    // dialog, because this failure path dropped the pane tail. The result quotes the pane; the persisted event still does not.
+    it("an identity prompt refused because a dialog holds the pane quotes the pane tail, and persists none of it", async () => {
+      const seed = seedSession();
+      const DIALOG = "Choose the text style that looks best with your terminal\n❯ 1. Auto (match terminal)\n  2. Dark mode\n";
+      const t = mockTmux({
+        sendText: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: false, code: "send_failed", message: "r01-impl is blocked on a dialog; typing could answer it" })),
+        capturePaneContent: vi.fn(() => Promise.resolve(DIALOG)),
+      });
+      const result = await createOrchestrator(t).startNode(makeInput(seed, { startupActions: [makeIdentityAction()] }));
+      if (result.ok) throw new Error("expected a failure");
+      expect(result.paneTail).toBe("Choose the text style that looks best with your terminal | ❯ 1. Auto (match terminal) | 2. Dark mode");
+      const payloads = failedEventPayloads(seed.nodeId);
+      expect(payloads).toHaveLength(1);
+      expect(payloads[0]).not.toContain("text style");
+      expect(payloads[0]).not.toContain("paneTail");
+    });
+
     it("keeps an agy pane runner-error marker out of the adapter error and persisted database", async () => {
       const marker = "F1_UNTRUSTED_PANE_7421";
       const pane = `Antigravity CLI 1.5.30\n[agy-runner] ERROR ${marker}\n`;

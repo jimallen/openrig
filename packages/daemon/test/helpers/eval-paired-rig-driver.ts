@@ -21,7 +21,7 @@ import { nodeClaudeExecutableFiles } from "../../src/adapters/node-provider-file
 import { claudeAuthStatusReader, type ClaudeAuthAnswer } from "../../src/domain/provider/claude-auth-status-reader.js";
 import type { UsageReadOutcome } from "../../src/domain/provider/usage-windows.js";
 import { validateAgentSpecFromYaml, validateRigSpecFromYaml } from "../../src/domain/spec-validation-service.js";
-import { resolveEvalClaudeHome } from "./eval-claude-home.js";
+import { evalClaudeHomeFirstRunGaps, resolveEvalClaudeHome } from "./eval-claude-home.js";
 import type { TaskTokenSeatRef, TaskTokenWindow } from "./eval-ledger.js";
 import {
   createLiveIsolatedRigArmRunner,
@@ -450,6 +450,14 @@ export class RigPairedArmDriver implements PairedArmDriver {
       ...(this.accountHome !== undefined ? { accountHome: this.accountHome } : {}),
     });
     if (!resolved.ok) throw new Error(`RigPairedArmDriver: claude-code arms refused: ${resolved.reason}`);
+    // workspaces-keq00: a home without its first-run state stops an arm at a dialog; refuse it before the login read, naming each gap.
+    const gaps = evalClaudeHomeFirstRunGaps(resolved.home);
+    if (gaps.length > 0) {
+      throw new Error(
+        `RigPairedArmDriver: claude-code arms refused: eval_claude_home_first_run_incomplete: ${resolved.home}: ${gaps.join("; ")}; `
+        + `run Claude once interactively in it (CLAUDE_CONFIG_DIR=${resolved.home} claude) and set skipDangerousModePermissionPrompt: true in its settings.json`,
+      );
+    }
     const login = await this.readClaudeHomeLogin(resolved.home);
     if (!login.ok) {
       throw new Error(

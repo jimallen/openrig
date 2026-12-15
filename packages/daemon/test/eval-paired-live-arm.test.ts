@@ -76,6 +76,9 @@ function evalClaudeHomeFixture(tmp: string) {
   const evalHome = path.join(tmp, "eval-claude-home");
   mkdirSync(operatorHome, { recursive: true });
   mkdirSync(evalHome, { recursive: true });
+  // workspaces-keq00: the first-run state the preflight requires of a home (an operator's after one interactive run).
+  writeFileSync(path.join(evalHome, "settings.json"), JSON.stringify({ theme: "dark", skipDangerousModePermissionPrompt: true }));
+  writeFileSync(path.join(evalHome, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true }));
   const logins: string[] = [];
   return {
     operatorHome,
@@ -1845,6 +1848,42 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       await bothFailOut.dispose?.();
       expect(bothFailOut.error).toContain("rig up exploded");
       expect(bothFailOut.error).toContain("teardown also failed");
+
+      // 1g (workspaces-keq00): r2's arm 2 reported `rig up failed (code=1): {..."reason":"` and stopped; the arm error keeps
+      // rig up's whole output, so the reason past the 400th character reaches the report.
+      const longReason = `${JSON.stringify({ ok: false, code: "instantiate_error", detail: "x".repeat(420) }).slice(0, -1)},"reason":"KEQ00_REASON_TAIL blocked on a dialog"}`;
+      const longUpDriver = new RigPairedArmDriver({
+        fixtureReposRoot: path.join(tmp, "repos"),
+        liveArmDeps: {
+          rigBin: fakeRigBin,
+          isolateUserHome: true,
+          pollMs: 1,
+          stableIdlePolls: 1,
+          bootTimeoutMs: 5_000,
+          turnTimeoutMs: 5_000,
+          sleep: () => Promise.resolve(),
+          startHcCore: () => fakeCore,
+          execRig: (args) => {
+            if (args[0] === "daemon" && args[1] === "start") return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+            if (args[0] === "up") return Promise.resolve({ code: 1, stdout: longReason, stderr: "" });
+            return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+          },
+        },
+      });
+      const longUpOut = await longUpDriver.executeArm({
+        caseId: "keq00-long-up-reason",
+        prompt: "hi",
+        fixtureRepo: "mini",
+        runtime: "pi",
+        pinnedModel: "ollamacloud/glm-5.2",
+        arm: { id: "edg_off", includeEdgSkill: false },
+        repetition: 1,
+        orderIndex: 0,
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+      });
+      await longUpOut.dispose?.();
+      expect(longReason.length).toBeGreaterThan(400);
+      expect(longUpOut.error).toContain("KEQ00_REASON_TAIL blocked on a dialog");
 
       // 2. DynamicPrivatePiLedger reports NEVER-RUN Pi arms (empty openrig.sqlite, no JSONL OR empty JSONL)
       // as all-4-columns "unmeasured" — NEVER "measured 0".
