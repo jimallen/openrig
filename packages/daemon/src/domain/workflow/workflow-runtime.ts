@@ -482,20 +482,26 @@ export class WorkflowRuntime {
     }
   };
 
-  private guardedExecContextFor(spec: WorkflowSpec, sourcePath: string, targetRig?: string | null): GuardedExecValidationContext | undefined {
+  private guardedExecContextFor(
+    spec: WorkflowSpec,
+    sourcePath: string,
+    targetRig?: string | null,
+    parsedContent?: string | Uint8Array,
+  ): GuardedExecValidationContext | undefined {
     if (!spec.steps.some((step) => step.executor === "guarded_exec")) return undefined;
     const effectiveRig = targetRig ?? spec.target?.rig ?? null;
     return {
       policy: this.guardedExecPolicy.readForRig(effectiveRig),
-      provenance: this.guardedExecProvenance.inspect(sourcePath),
+      provenance: this.guardedExecProvenance.inspect(sourcePath, parsedContent),
       executableResolver: this.guardedExecResolver,
     };
   }
 
   validate(specPath: string, seatLivenessCheck?: SeatLivenessCheckFn): ValidationResult & { exceptionReadiness: ExceptionReadiness } {
     const specRow = this.specCache.readThrough(specPath);
-    // Inspect the caller-requested specPath, never specRow.sourcePath: a content-hash cache hit must not inherit a cached file's provenance.
-    const guardedExecContext = this.guardedExecContextFor(specRow.spec, specPath);
+    // Inspect the caller-requested specPath AND the exact parsed bytes, never specRow.sourcePath:
+    // a content-hash cache hit must not inherit a cached file's provenance, and disk edits after parse must fail closed.
+    const guardedExecContext = this.guardedExecContextFor(specRow.spec, specPath, undefined, specRow.parsedContent);
     return { ...this.validator.validate(specRow.spec, seatLivenessCheck ?? this.seatLivenessCheck, this.hostRegistryLookup, guardedExecContext),
       exceptionReadiness: this.readExceptionReadiness(specRow.spec, exceptionConfigurationSource(specRow.sourcePath)) };
   }
@@ -570,7 +576,12 @@ export class WorkflowRuntime {
         )
       : this.specCache.readThrough(resolvedSpecPath);
     const provenancePath = generatedSpec ? specRow.sourcePath : resolvedSpecPath;
-    const guardedExecContext = this.guardedExecContextFor(specRow.spec, provenancePath, input.targetRig);
+    const guardedExecContext = this.guardedExecContextFor(
+      specRow.spec,
+      provenancePath,
+      input.targetRig,
+      generatedSpec ? undefined : specRow.parsedContent,
+    );
     const validation = this.validator.validate(specRow.spec, this.seatLivenessCheck, this.hostRegistryLookup, guardedExecContext);
     if (!validation.ok) {
       throw new WorkflowProjectorError(

@@ -15,6 +15,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
@@ -492,6 +493,61 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
       workspaceSpecsRoot: outerDirectSpecs,
     });
     expect(directReader.inspect(directInjected)).toEqual({ kind: "untrusted", reason: "nested_git_repo" });
+
+    // build-arch F3: git update-index --skip-worktree and --assume-unchanged hide disk edits from git status/diff;
+    // provenance MUST hash exact content against HEAD:<relPath> and refuse both!
+    const indexRoot = mkTempDir("edg-p3b-index-flags-");
+    const indexSpecs = path.join(indexRoot, "specs");
+    const indexWf = path.join(indexSpecs, "workflows");
+    mkdirSync(indexWf, { recursive: true });
+    execFileSync("git", ["init"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: indexRoot, timeout: 5_000 });
+    const flagSpec = path.join(indexWf, "flag.yaml");
+    const cleanYaml = bounceWorkflowYaml({ maxHops: 3 });
+    writeFileSync(flagSpec, cleanYaml);
+    execFileSync("git", ["add", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["commit", "-m", "commit clean spec"], { cwd: indexRoot, timeout: 5_000 });
+    const flagReader = new NodeWorkflowSpecProvenanceReader({
+      builtinSpecsDir: builtinDir,
+      workspaceSpecsRoot: indexSpecs,
+    });
+    expect(flagReader.inspect(flagSpec, cleanYaml)).toMatchObject({ kind: "tracked_clean" });
+
+    // P6: --skip-worktree + edit on disk -> git status/diff silent, but content != HEAD blob -> MUST refuse
+    execFileSync("git", ["update-index", "--skip-worktree", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    const tamperedSkipYaml = `${cleanYaml}\n# injected under skip-worktree\n`;
+    writeFileSync(flagSpec, tamperedSkipYaml);
+    expect(flagReader.inspect(flagSpec)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
+    expect(flagReader.inspect(flagSpec, tamperedSkipYaml)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
+
+    // Restore clean disk and clear --skip-worktree
+    execFileSync("git", ["update-index", "--no-skip-worktree", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    writeFileSync(flagSpec, cleanYaml);
+    expect(flagReader.inspect(flagSpec, cleanYaml)).toMatchObject({ kind: "tracked_clean" });
+
+    // P7: --assume-unchanged + edit on disk -> git status/diff silent, but content != HEAD blob -> MUST refuse
+    execFileSync("git", ["update-index", "--assume-unchanged", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    const tamperedAssumeYaml = `${cleanYaml}\n# injected under assume-unchanged\n`;
+    writeFileSync(flagSpec, tamperedAssumeYaml);
+    expect(flagReader.inspect(flagSpec)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
+    expect(flagReader.inspect(flagSpec, tamperedAssumeYaml)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
+
+    // Restore clean disk and clear --assume-unchanged
+    execFileSync("git", ["update-index", "--no-assume-unchanged", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    writeFileSync(flagSpec, cleanYaml);
+    expect(flagReader.inspect(flagSpec, cleanYaml)).toMatchObject({ kind: "tracked_clean" });
+
+    // Edit-after-parse / parse-vs-inspect TOCTOU: disk matches HEAD, but parsed bytes differ from HEAD -> MUST refuse!
+    expect(flagReader.inspect(flagSpec, `${cleanYaml}\n# parsed before revert\n`)).toEqual({
+      kind: "untrusted",
+      reason: "dirty_working_tree",
+    });
+    // Built-in starter spec with mismatched parsed bytes -> MUST also refuse!
+    expect(flagReader.inspect(builtinSpec, `${cleanYaml}\n# tampered builtin bytes\n`)).toEqual({
+      kind: "untrusted",
+      reason: "dirty_working_tree",
+    });
   });
 
   it("NodeGuardedExecutableResolver refuses absolute symlinks to /bin/sh and symlink redirects at validation time (verify-sec F2)", () => {
@@ -555,6 +611,16 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
 
     // Missing/non-existent executable fails closed
     expect(resolver.resolve("/nonexistent/openrig-missing-tool-xyz").ok).toBe(false);
+
+    // M5/M6 pins: relative/empty PATH entries are ignored and non-regular executable targets (directories) fail closed
+    const subDirAsExe = path.join(dir, "dir-not-a-file");
+    mkdirSync(subDirAsExe, { recursive: true });
+    chmodSync(subDirAsExe, 0o755);
+    expect(resolver.resolve(subDirAsExe).ok).toBe(false);
+    const relToDir = path.relative(process.cwd(), dir);
+    expect(path.isAbsolute(relToDir)).toBe(false);
+    const relPathResolver = new NodeGuardedExecutableResolver(() => `${relToDir}:.:`);
+    expect(relPathResolver.resolve("safe-gate").ok).toBe(false);
   });
 
   it("SettingsGuardedExecPolicyReader enforces two-key operator settings with per-rig isolation and validator integration", () => {
@@ -723,5 +789,47 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     execFileSync("git", ["commit", "-m", "add second tracked workflow"], { cwd: repoDir, timeout: 5_000 });
     const cleanSecondRes = wiredRuntime.validate(cleanSecond);
     expect(cleanSecondRes.ok, JSON.stringify(cleanSecondRes.issues)).toBe(true);
+
+    // 3) build-arch F3 end-to-end through WorkflowRuntime.validate:
+    //    a) --skip-worktree + disk edit fails validation with guarded_exec_untrusted_provenance
+    execFileSync("git", ["update-index", "--skip-worktree", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
+    writeFileSync(cleanSecond, `${secondYaml}\n# skip-worktree tamper\n`);
+    const skipVal = wiredRuntime.validate(cleanSecond);
+    expect(skipVal.ok).toBe(false);
+    expect(skipVal.issues.map((i) => i.code)).toContain("guarded_exec_untrusted_provenance");
+    execFileSync("git", ["update-index", "--no-skip-worktree", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
+    writeFileSync(cleanSecond, secondYaml);
+
+    //    b) --assume-unchanged + disk edit fails validation with guarded_exec_untrusted_provenance
+    execFileSync("git", ["update-index", "--assume-unchanged", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
+    writeFileSync(cleanSecond, `${secondYaml}\n# assume-unchanged tamper\n`);
+    const assumeVal = wiredRuntime.validate(cleanSecond);
+    expect(assumeVal.ok).toBe(false);
+    expect(assumeVal.issues.map((i) => i.code)).toContain("guarded_exec_untrusted_provenance");
+    execFileSync("git", ["update-index", "--no-assume-unchanged", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
+    writeFileSync(cleanSecond, secondYaml);
+
+    //    c) Parse-vs-inspect TOCTOU: file edited back to clean HEAD *between* readThrough() and inspect() MUST still fail!
+    const toctouRuntime = composeWorkflowRuntime({
+      ...workflowStores(db),
+      db,
+      hostRegistryPath: testHostRegistryPath,
+      credentialFiles: NO_CREDENTIAL_FILES,
+      inventory: inventoryOver(db),
+      workflowSpecs: new SqliteWorkflowSpecs(db),
+      lifecycleFiles: {
+        ...nodeLifecycleFiles,
+        readText: () => `${secondYaml}\n# raced parse bytes\n`,
+      },
+      eventBus: bus,
+      queueRepo: queue,
+      workspaceRepository: UNAVAILABLE_WORKSPACE_REPOSITORY,
+      guardedExecPolicy: new SettingsGuardedExecPolicyReader(() => store),
+      guardedExecResolver: new NodeGuardedExecutableResolver(() => process.env["PATH"] ?? ""),
+      guardedExecProvenance: new NodeWorkflowSpecProvenanceReader({ builtinSpecsDir: builtinDir, workspaceSpecsRoot: () => specsRoot }),
+    });
+    const toctouVal = toctouRuntime.validate(cleanSecond);
+    expect(toctouVal.ok).toBe(false);
+    expect(toctouVal.issues.map((i) => i.code)).toContain("guarded_exec_untrusted_provenance");
   });
 });

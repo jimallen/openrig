@@ -358,4 +358,6 @@ export interface WorkflowSpecRow {
   /** OF-117: set only on a row the spec LISTING read in "mark" mode when a saved JSON column (spec_json, roles_json,
    *  steps_json) is not readable. `spec` is then incomplete (the guards a stored spec carries are unknown, not absent). */
   unreadable?: string[];
+  /** In-memory raw text parsed by readThrough (never persisted in SQLite); hashed against HEAD:<relPath> to close parse-vs-inspect TOCTOU. */
+  readonly parsedContent?: string | undefined;
 }

@@ -739,17 +739,17 @@ export class WorkflowSpecCache {
       // spec (loop_guards/invariants/closure/entry were dropped by the
       // column-only reconstruction before migration 050).
       if (!existing.specJson) this.specs.backfillSpecJson(existing.specId, JSON.stringify(spec));
-      return rowToWorkflowSpec(repaired, spec);
+      return { ...rowToWorkflowSpec(repaired, spec), parsedContent: raw };
     }
     const write = specWrite(spec, sourcePath, sourceHash, instantOf(this.now()));
     if (existing) {
       // Update in place (same name+version, content changed).
       this.specs.replace(existing.specId, write);
-      return rowToWorkflowSpec({ ...existing, ...stored(existing.specId, write) }, spec);
+      return { ...rowToWorkflowSpec({ ...existing, ...stored(existing.specId, write) }, spec), parsedContent: raw };
     }
     const specId = ulid();
     this.specs.add(specId, write);
-    return rowToWorkflowSpec(stored(specId, write), spec);
+    return { ...rowToWorkflowSpec(stored(specId, write), spec), parsedContent: raw };
   }
 
   /** Pure preparation for an atomic commit port (e.g. WorkflowInstances.commitLifecycleRevision): mints the spec id and write record without touching the store. */

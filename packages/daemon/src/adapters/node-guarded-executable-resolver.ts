@@ -1,7 +1,8 @@
 // workspaces-q0ygw.3.2 (EDG P3b, verify-sec F2): OS-truth executable realpath resolver adapter.
 // Resolves authored argv[0] (either an absolute path or a bare command name on PATH) via osRealPath and X_OK check
-// so symlinks pointing at forbidden shells/interpreters or unallowlisted binaries fail closed at validation time.
-// P3c runtime execution MUST resolve again at exec time (TOCTOU defense).
+// so symlinks pointing at forbidden shells/interpreters fail closed, and absolute-path allowlist rules match only
+// against the resolved realpath (for bare-name rules, the domain checks the resolved path against the forbidden denylist).
+// P3c runtime execution MUST resolve again at exec time and exec the resolved realpath (TOCTOU defense).
 import { accessSync, constants, statSync } from "node:fs";
 import * as path from "node:path";
 import type { ExecutableResolutionResult, GuardedExecutableResolver } from "../domain/workflow/ports.js";

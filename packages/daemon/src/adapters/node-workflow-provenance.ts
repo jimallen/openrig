@@ -2,6 +2,7 @@
 // Resolves real paths via osRealPath (judge-then-act symlink confinement) and runs bounded git queries
 // (timeout: 5_000) to verify clean HEAD-tracked provenance under <workspace.specs_root>/workflows.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import type { WorkflowSpecProvenance, WorkflowSpecProvenanceReader } from "../domain/workflow/ports.js";
 import { REV_PARSE_HEAD, REV_PARSE_SHOW_TOPLEVEL } from "./git-rev-parse.js";
@@ -29,18 +30,35 @@ function isWithinDir(candidate: string, dir: string): boolean {
   return candidate === normalizedDir || candidate.startsWith(`${normalizedDir}${path.sep}`);
 }
 
-function runGit(cwd: string, args: readonly string[]): { readonly ok: true; readonly stdout: string } | { readonly ok: false } {
+function runGit(
+  cwd: string,
+  args: readonly string[],
+  input?: Buffer,
+): { readonly ok: true; readonly stdout: string } | { readonly ok: false } {
   try {
     const stdout = execFileSync("git", [...args], {
       cwd,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
+      ...(input !== undefined ? { input, stdio: ["pipe", "pipe", "pipe"] } : { stdio: ["ignore", "pipe", "pipe"] }),
       timeout: GIT_PROVENANCE_TIMEOUT_MS,
     });
     return { ok: true, stdout };
   } catch {
     return { ok: false };
   }
+}
+
+function tryReadBytes(target: string): Buffer | null {
+  try {
+    return readFileSync(target);
+  } catch {
+    return null;
+  }
+}
+
+function toContentBuffer(parsedContent: string | Uint8Array | undefined, realSpec: string): Buffer | null {
+  if (parsedContent === undefined) return tryReadBytes(realSpec);
+  return typeof parsedContent === "string" ? Buffer.from(parsedContent, "utf8") : Buffer.from(parsedContent);
 }
 
 export class NodeWorkflowSpecProvenanceReader implements WorkflowSpecProvenanceReader {
@@ -62,7 +80,7 @@ export class NodeWorkflowSpecProvenanceReader implements WorkflowSpecProvenanceR
     }
   }
 
-  inspect(specPath: string): WorkflowSpecProvenance {
+  inspect(specPath: string, parsedContent?: string | Uint8Array): WorkflowSpecProvenance {
     if (!specPath || specPath.includes("\0")) {
       return { kind: "untrusted", reason: "unreadable_path" };
     }
@@ -87,6 +105,16 @@ export class NodeWorkflowSpecProvenanceReader implements WorkflowSpecProvenanceR
     }
 
     if (realBuiltin !== null && isWithinDir(realSpec, realBuiltin)) {
+      if (parsedContent !== undefined) {
+        const diskBytes = tryReadBytes(realSpec);
+        const parsedBytes = toContentBuffer(parsedContent, realSpec);
+        if (diskBytes === null || parsedBytes === null) {
+          return { kind: "untrusted", reason: "unreadable_path" };
+        }
+        if (!diskBytes.equals(parsedBytes)) {
+          return { kind: "untrusted", reason: "dirty_working_tree" };
+        }
+      }
       return { kind: "builtin_starter", resolvedPath: realSpec };
     }
 
@@ -140,6 +168,34 @@ export class NodeWorkflowSpecProvenanceReader implements WorkflowSpecProvenanceR
     }
     const diffHead = runGit(realRepoRoot, ["diff", "--quiet", "HEAD", "--", relPath]);
     if (!diffHead.ok) {
+      return { kind: "untrusted", reason: "dirty_working_tree" };
+    }
+
+    // Content-anchored provenance (build-arch F3): hash the exact parsed bytes (or on-disk bytes) via
+    // `git hash-object --stdin` and require byte-for-byte equality with the regular blob at `HEAD:<relPath>`.
+    // Defeats `--skip-worktree`, `--assume-unchanged`, clean/smudge filters, and parse-vs-inspect TOCTOU.
+    const contentBuf = toContentBuffer(parsedContent, realSpec);
+    if (contentBuf === null) {
+      return { kind: "untrusted", reason: "unreadable_path" };
+    }
+    const blobType = runGit(realRepoRoot, ["cat-file", "-t", `HEAD:${relPath}`]);
+    if (!blobType.ok || blobType.stdout.trim() !== "blob") {
+      return { kind: "untrusted", reason: "untracked_file" };
+    }
+    const headBlob = runGit(realRepoRoot, ["rev-parse", "--verify", "--quiet", `HEAD:${relPath}`]);
+    if (!headBlob.ok) {
+      return { kind: "untrusted", reason: "untracked_file" };
+    }
+    const headBlobOid = headBlob.stdout.trim();
+    if (!/^[0-9a-f]{40,64}$/i.test(headBlobOid)) {
+      return { kind: "untrusted", reason: "untracked_file" };
+    }
+    const actualBlob = runGit(realRepoRoot, ["hash-object", "--stdin"], contentBuf);
+    if (!actualBlob.ok) {
+      return { kind: "untrusted", reason: "dirty_working_tree" };
+    }
+    const actualBlobOid = actualBlob.stdout.trim();
+    if (!/^[0-9a-f]{40,64}$/i.test(actualBlobOid) || actualBlobOid.toLowerCase() !== headBlobOid.toLowerCase()) {
       return { kind: "untrusted", reason: "dirty_working_tree" };
     }
 

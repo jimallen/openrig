@@ -100,9 +100,11 @@ export const FAIL_CLOSED_GUARDED_EXEC_POLICY: GuardedExecPolicy = {
   maxTimeoutMs: GUARDED_EXEC_LIMITS.maxTimeoutMs,
 };
 
-/** Outbound port inspecting a workflow spec file's on-disk and git provenance (adapter: adapters/node-workflow-provenance.ts). */
+/** Outbound port inspecting a workflow spec file's on-disk and git provenance (adapter: adapters/node-workflow-provenance.ts).
+ *  When `parsedContent` is provided, the adapter hashes those exact parsed bytes against `HEAD:<relPath>` (closing both
+ *  `--skip-worktree`/`--assume-unchanged` index tricks and the parse-vs-inspect TOCTOU window). */
 export interface WorkflowSpecProvenanceReader {
-  inspect(specPath: string): WorkflowSpecProvenance;
+  inspect(specPath: string, parsedContent?: string | Uint8Array): WorkflowSpecProvenance;
 }
 
 /** Outbound port reading the operator-owned two-key guarded_exec policy for a rig (adapter: adapters/settings-guarded-exec-policy-reader.ts). */
@@ -220,6 +222,11 @@ function parseAllowlistEntry(raw: unknown, label: string): GuardedExecAllowedCom
  * Parse and strictly validate the operator-owned `policies.edg.allowed_commands` JSON setting.
  * Empty string `""` means deny-all (`{}`). Any non-empty string must be a JSON object mapping
  * concrete rig names to validated allowlist entries (no wildcards, no shells/interpreters).
+ *
+ * Note on absolute allowlist paths (N3): absolute-path rules are matched strictly against the
+ * OS-truth symlink-resolved realpath of `argv[0]`. An absolute allowlist entry that is itself a
+ * symlink (for example `/bin/ls` on usr-merge Linux) therefore never matches and fails safe;
+ * operators must allowlist the canonical real path (for example `/usr/bin/ls`).
  */
 export function parseAllowedCommandsConfig(raw: string): GuardedExecAllowlistByRig {
   if (raw === "") return {};
