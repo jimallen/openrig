@@ -11,6 +11,12 @@ const setup = () => {
 };
 
 describe("deferred handover admission", () => {
+  it("records the planned operator when the transport sender is absent", async () => {
+    const { rows, deps } = setup();
+    const preflight = () => Promise.resolve({ ok: true as const, plan: { currentOccupant: "dev-impl@rig", currentStatus: { sessionStatus: "running" }, reason: "refresh", operator: "  chief@rig  " } });
+    expect(await requestPendingRenewal(input, { ...deps, preflight })).toMatchObject({ ok: true, renewal: { requestedBy: "chief@rig" } });
+    expect(rows[0]?.requestedBy).toBe("chief@rig");
+  });
   it.each([undefined, "default"])('records deferred source %s as defaulted', source => {
     expect(parseHandoverSource(source, "deferred")).toMatchObject({ ok: true, source: { mode: "rebuild", defaulted: true } });
     expect(parseHandoverSource("rebuild", "deferred")).toMatchObject({ ok: true, source: { defaulted: false } });

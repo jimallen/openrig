@@ -199,6 +199,18 @@ describe("SeatHandoverPlanner", () => {
     });
   });
 
+  it("returns service unavailable when deferred renewal storage is absent", async () => {
+    const setup = createTestApp(db);
+    const rig = setup.rigRepo.createRig("seat-rig");
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: "dev-impl@seat-rig" });
+    const response = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, reason: "refresh" }) });
+    expect(await response.json()).toMatchObject({ ok: false, code: "renewal_unavailable" });
+    expect(response.status).toBe(503);
+  });
+
   it("31qf.3 schedules, lists and cancels a renewal without changing the occupant", async () => {
     const store = new SqlitePendingRenewal(db);
     const setup = createTestApp(db, { pendingRenewals: store });
