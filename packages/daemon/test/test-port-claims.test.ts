@@ -8,7 +8,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
@@ -156,7 +156,30 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
       holder.stop();
       await holder.exited;
       expect(readFileSync(gate, "utf8")).toBe(String(holder.pid));
-      expect(claimPort(blocked)).toBe(false);
+      // Pin zero waiting deterministically (no wall-clock threshold that flakes under host load):
+      // on an existing gate, claimPort fails immediately without calling any clock or wait primitive.
+      let fakeMs = Date.now();
+      let fakePerf = performance.now();
+      let fakeNs = process.hrtime.bigint();
+      const dateNow = vi.spyOn(Date, "now").mockImplementation(() => { fakeMs += 10_000; return fakeMs; });
+      const perfNow = vi.spyOn(performance, "now").mockImplementation(() => { fakePerf += 10_000; return fakePerf; });
+      const hrtimeBigint = vi.spyOn(process.hrtime, "bigint").mockImplementation(() => { fakeNs += 10_000_000_000n; return fakeNs; });
+      const atomicsWait = vi.spyOn(Atomics, "wait").mockReturnValue("timed-out");
+      const timerSet = vi.spyOn(globalThis, "setTimeout");
+      try {
+        expect(claimPort(blocked)).toBe(false);
+        expect(dateNow).not.toHaveBeenCalled();
+        expect(perfNow).not.toHaveBeenCalled();
+        expect(hrtimeBigint).not.toHaveBeenCalled();
+        expect(atomicsWait).not.toHaveBeenCalled();
+        expect(timerSet).not.toHaveBeenCalled();
+      } finally {
+        dateNow.mockRestore();
+        perfNow.mockRestore();
+        hrtimeBigint.mockRestore();
+        atomicsWait.mockRestore();
+        timerSet.mockRestore();
+      }
       const offers = [blocked, spare];
       const got = await claimTestPort({ probe: () => Promise.resolve(offers.shift()!), attempts: 2 });
       try { expect(got).toBe(spare); } finally { releasePort(got); }
