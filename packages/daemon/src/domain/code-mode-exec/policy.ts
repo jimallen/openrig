@@ -188,6 +188,7 @@ export function validateWorkspaceRelativePath(
   workspaceRootReal: string,
   candidateReal: string,
   rawInput: string,
+  isDenied: (candidatePath: string) => boolean = isSecretPath,
 ): PathCheckResult {
   if (typeof rawInput !== "string" || rawInput.length === 0 || rawInput.includes("\0")) {
     return { ok: false, code: "invalid_path", reason: "path must be a non-empty string without NUL bytes" };
@@ -203,7 +204,7 @@ export function validateWorkspaceRelativePath(
     return { ok: false, code: "outside_workspace", reason: `path "${rawInput}" resolves outside workspace root` };
   }
   const rel = candidateReal === root ? "." : candidateReal.slice(root.length + 1);
-  if (isSecretPath(rawInput) || (rel !== "." && isSecretPath(rel))) {
+  if (isDenied(rawInput) || (rel !== "." && isDenied(rel))) {
     return { ok: false, code: "secret_path_denied", reason: `path "${rawInput}" matches secret-file denylist` };
   }
   return { ok: true, relativePath: rel };
