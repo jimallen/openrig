@@ -14,7 +14,7 @@ import { prepareSeatMcpLaunchArgs, type PathJudgeIo, type SeatMcpSelection, type
 import { codexPostureArg } from "./yolo-mode.js";
 import { observeCodexSandbox } from "../domain/permission-drift.js";
 import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/provider/codex/codex-daemon-support.js";
-import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requirements.js";
+import { codexHcPreflight, type CodexVersionDetector } from "../domain/provider/codex/codex-hc-floor.js";
 import { codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/provider/codex/codex-network-default.js";
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";

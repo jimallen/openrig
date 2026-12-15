@@ -2,8 +2,18 @@
 // pi_usage_charges (migration 108). The writes and the SQL are the old store's, unchanged; the reads are the questions the cost view asks.
 import type { Database } from "better-sqlite3";
 import type { PiUsageFactKind, PiUsageOrigin } from "../domain/provider/pi/pi-usage-facts.js";
-import { assertValidPiLedgerChargeNumbers, assertValidPiLedgerFactNumbers, PiStoredNumericUnavailableError, type PiLedgerCharge, type PiLedgerFact,
-  type PiOpenRouterRequest, type PiUsage, type PiUsageEntry } from "../domain/provider/pi/pi-usage-ledger.js";
+import {
+  assertValidPiLedgerChargeNumbers,
+  assertValidPiLedgerFactNumbers,
+  decideChargeTransition,
+  PiStoredNumericUnavailableError,
+  type PiChargeStatus,
+  type PiLedgerCharge,
+  type PiLedgerFact,
+  type PiOpenRouterRequest,
+  type PiUsage,
+  type PiUsageEntry,
+} from "../domain/provider/pi/pi-usage-ledger.js";
 import type { NodeId } from "../domain/node-id.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 
@@ -50,42 +60,66 @@ export class SqlitePiUsage implements PiUsage {
     return entryIds.filter((id) => charged.has(id));
   }
 
-  /** Record charge outcomes for entries already stored for this seat and session. A charged row is final; an
-   *  unavailable one can become charged; anything else is a replay and changes nothing. Facts never stored, or
-   *  stored for another seat, are refused. */
+  /** Record charge outcomes for entries already stored for this seat and session. Finality is decided by
+   *  `decideChargeTransition` in `domain/provider/pi/pi-usage-ledger.ts` (F616): a charged row is final, an
+   *  unavailable row can become charged, anything else is a replay and changes nothing. */
   recordCharges(input: { seatSession: string; piSessionId: string; charges: PiLedgerCharge[] }, recordedAt: Instant):
     { stored: number; unchanged: number; refused: number; acknowledged: string[] } {
     for (const charge of input.charges) assertValidPiLedgerChargeNumbers(charge);
-    const known = this.db.prepare(
-      "SELECT response_id FROM pi_usage_entries WHERE pi_session_id = ? AND entry_id = ? AND seat_session = ?",
+    const readFacts = this.db.prepare(
+      `SELECT e.response_id, c.status, c.reason
+         FROM pi_usage_entries e
+         LEFT JOIN pi_usage_charges c
+           ON c.pi_session_id = e.pi_session_id AND c.entry_id = e.entry_id
+        WHERE e.pi_session_id = ? AND e.entry_id = ? AND e.seat_session = ?`,
     );
-    const upsert = this.db.prepare(
+    const insertCharge = this.db.prepare(
       `INSERT INTO pi_usage_charges
          (pi_session_id, entry_id, generation_id, status, total_cost_usd, upstream_inference_cost_usd, cache_discount_usd,
           is_byok, provider_name, model, api_type, workspace_id, generation_created_at, credential_source, reason,
           seat_session, recorded_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(pi_session_id, entry_id) DO UPDATE SET
-         generation_id = excluded.generation_id, status = excluded.status, total_cost_usd = excluded.total_cost_usd,
-         upstream_inference_cost_usd = excluded.upstream_inference_cost_usd, cache_discount_usd = excluded.cache_discount_usd,
-         is_byok = excluded.is_byok, provider_name = excluded.provider_name, model = excluded.model,
-         api_type = excluded.api_type, workspace_id = excluded.workspace_id,
-         generation_created_at = excluded.generation_created_at, credential_source = excluded.credential_source,
-         reason = excluded.reason, recorded_at = excluded.recorded_at
-       WHERE pi_usage_charges.status = 'unavailable'
-         AND (excluded.status = 'charged' OR excluded.reason IS NOT pi_usage_charges.reason)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const updateCharge = this.db.prepare(
+      `UPDATE pi_usage_charges
+          SET generation_id = ?, status = ?, total_cost_usd = ?, upstream_inference_cost_usd = ?, cache_discount_usd = ?,
+              is_byok = ?, provider_name = ?, model = ?, api_type = ?, workspace_id = ?,
+              generation_created_at = ?, credential_source = ?, reason = ?, recorded_at = ?
+        WHERE pi_session_id = ? AND entry_id = ?`,
     );
     let stored = 0;
     let refused = 0;
     const acknowledged: string[] = [];
     this.db.transaction(() => {
       for (const c of input.charges) {
-        const entry = known.get(input.piSessionId, c.entryId, input.seatSession) as { response_id: string | null } | undefined;
-        if (!entry || entry.response_id !== c.generationId) { refused += 1; continue; }
-        acknowledged.push(c.entryId); // stored now, or the store already holds this entry's outcome
-        stored += upsert.run(input.piSessionId, c.entryId, c.generationId, c.status, c.totalCostUsd, c.upstreamInferenceCostUsd,
-          c.cacheDiscountUsd, c.isByok === null ? null : c.isByok ? 1 : 0, c.providerName, c.model, c.apiType, c.workspaceId,
-          c.generationCreatedAt, c.credentialSource, c.reason, input.seatSession, recordedAt).changes;
+        const row = readFacts.get(input.piSessionId, c.entryId, input.seatSession) as
+          | { response_id: string | null; status: PiChargeStatus | null; reason: string | null }
+          | undefined;
+        const decision = decideChargeTransition(
+          {
+            entryResponseId: row ? row.response_id : undefined,
+            existing: row && row.status !== null ? { status: row.status, reason: row.reason } : null,
+          },
+          c,
+        );
+        if (decision.acknowledged) acknowledged.push(c.entryId);
+        const byok = c.isByok === null ? null : c.isByok ? 1 : 0;
+        if (decision.kind === "refuse") {
+          refused += 1;
+        } else if (decision.kind === "insert") {
+          stored += insertCharge.run(
+            input.piSessionId, c.entryId, c.generationId, c.status, c.totalCostUsd, c.upstreamInferenceCostUsd,
+            c.cacheDiscountUsd, byok, c.providerName, c.model, c.apiType, c.workspaceId,
+            c.generationCreatedAt, c.credentialSource, c.reason, input.seatSession, recordedAt,
+          ).changes;
+        } else if (decision.kind === "update") {
+          stored += updateCharge.run(
+            c.generationId, c.status, c.totalCostUsd, c.upstreamInferenceCostUsd,
+            c.cacheDiscountUsd, byok, c.providerName, c.model, c.apiType, c.workspaceId,
+            c.generationCreatedAt, c.credentialSource, c.reason, recordedAt,
+            input.piSessionId, c.entryId,
+          ).changes;
+        }
       }
     })();
     return { stored, unchanged: input.charges.length - stored - refused, refused, acknowledged };

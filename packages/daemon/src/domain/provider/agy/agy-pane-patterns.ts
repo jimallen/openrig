@@ -3,6 +3,7 @@
 // both the domain's `classifyPaneActivity` (session-transport.ts) and the adapter's `agy-protocol.ts`
 // re-exports so there is a single source of truth with zero twin regexes and inward-only hexagonal edges.
 import type { PaneComposerFrame } from "../../runtime-adapter.js";
+import { classifyLaunchFailurePane, type LaunchFailureDiagnosis } from "../../launch-failure-classification.js";
 
 export interface AgyPaneAttention {
   code: "login_required" | "trust_gate";
@@ -252,4 +253,25 @@ export function classifyAgyPaneActivity(paneContent: string): AgyPaneActivityMat
     return { state: "attention", reason: "prompt_draft", evidence: composer.text };
   }
   return { state: "agent_idle", reason: "idle_status_bar", evidence: footerLine };
+}
+
+/** Fallback shell-exit error keywords when `agy` drops back to a shell without a stronger launch-failure diagnosis. */
+export const AGY_SHELL_EXIT_ERROR_PATTERN: RegExp = /error|fatal|unknown flag|invalid model/i;
+
+export interface AgyShellExitClassification {
+  readonly matched: boolean;
+  readonly diagnosis: LaunchFailureDiagnosis | null;
+}
+
+/**
+ * Pure domain decision for an `agy` launch or resume whose pane is back at a shell (F611).
+ * Consults `classifyLaunchFailurePane("agy", paneContent)` first, then falls back to `AGY_SHELL_EXIT_ERROR_PATTERN`.
+ */
+export function classifyAgyShellExit(paneContent: string): AgyShellExitClassification {
+  if (paneContent.trim().length === 0) return { matched: false, diagnosis: null };
+  const diagnosis = classifyLaunchFailurePane("agy", paneContent);
+  return {
+    matched: diagnosis !== null || AGY_SHELL_EXIT_ERROR_PATTERN.test(paneContent),
+    diagnosis,
+  };
 }

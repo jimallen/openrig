@@ -36,7 +36,7 @@ import {
 import { sqliteCodexThreadLogStore } from "./sqlite-codex-thread-log-store.js";
 import { assessNativeResumeProbe, buildCodexResumeCore, hasCodexUpdateHeader, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
 import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/provider/codex/codex-daemon-support.js";
-import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requirements.js";
+import { codexHcPreflight, type CodexVersionDetector } from "../domain/provider/codex/codex-hc-floor.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/provider/codex/codex-network-default.js";
 import { codexGitAddDirResolverOf, type CodexGitAddDirResolver } from "../domain/provider/codex/codex-git-add-dirs.js";
 import { nodeDotGitProbe } from "./node-codex-files.js";

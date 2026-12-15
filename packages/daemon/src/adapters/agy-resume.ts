@@ -14,7 +14,10 @@ import type { RigSkillSourcesResolution } from "../domain/rig-skill-sources.js";
 import type { AgyExplicitSkillSourceResolver } from "./agy-skill-source-lookup.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
-import { paneTailQuote } from "../domain/launch-failure-report.js";
+import { PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
+import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../domain/launch-failure-classification.js";
+import { isShellForeground } from "../domain/shell-classifier.js";
+import { classifyAgyReadinessTimeout, classifyAgyShellExit } from "../domain/provider/agy/agy-pane-patterns.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
@@ -27,8 +30,6 @@ import {
 } from "./agy-protocol.js";
 import { isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
-
-const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
 
 export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
@@ -221,6 +222,7 @@ export class AgyResumeAdapter implements AgySeatResume {
     const attempts = Math.max(1, Math.floor(maxWaitMs / Math.max(pollMs, 1)) + 1);
     const { seatDir, daemonDir, statusPath } = agySeatPaths(this.paths.stateRoot, tmuxSessionName);
 
+    let lastAtShell: boolean | null = null;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       const confinedStatus = !this.fs.lstat || (
         this.fs.lstat(this.paths.stateRoot) === "directory"
@@ -234,7 +236,8 @@ export class AgyResumeAdapter implements AgySeatResume {
       }
 
       const paneCommand = (await this.tmux.getPaneCommand(tmuxSessionName)) ?? "";
-      const atShell = SHELL_COMMANDS.has(paneCommand.trim().toLowerCase());
+      const atShell = isShellForeground(paneCommand.trim().toLowerCase());
+      lastAtShell = paneCommand.trim() ? atShell : null;
       // workspaces-siv6.4: only what this launch wrote (when its line was staged); a kept pane holds an earlier launch's output above it.
       const paneContent = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40, { joinWrappedLines: true })) ?? "";
 
@@ -254,22 +257,30 @@ export class AgyResumeAdapter implements AgySeatResume {
       if (!atShell && isAgyPaneReady(paneContent)) {
         return { ok: true };
       }
-      if (atShell && attempt >= 4 && paneContent.trim().length > 0 && /error|fatal|unknown flag|invalid model/i.test(paneContent)) {
-        return {
-          ok: false,
-          code: "attention_required",
-          message: "Antigravity resume failed: process exited back to shell",
-          evidence: "Antigravity CLI exited back to shell; inspect the seat pane before retrying.",
-          paneTail: paneTailQuote(paneContent),
-        };
+      if (atShell) {
+        const shellExit = classifyAgyShellExit(paneContent);
+        if (shellExit.diagnosis !== null || (attempt >= 4 && shellExit.matched)) {
+          return {
+            ok: false,
+            code: "attention_required",
+            message: `Antigravity resume failed: process exited back to shell${PANE_TAIL_NOT_STORED} [check=process_at_shell]${formatLaunchFailureDiagnosis(shellExit.diagnosis)}`,
+            evidence: shellExit.diagnosis?.guidance ?? "Antigravity CLI exited back to shell; inspect the seat pane before retrying.",
+            paneTail: paneTailQuote(paneContent),
+          };
+        }
       }
       if (attempt < attempts - 1) await sleepFn(pollMs);
     }
 
+    const finalPane = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40, { joinWrappedLines: true })) ?? "";
+    const classification = classifyAgyReadinessTimeout(finalPane, lastAtShell);
+    const diagnosis = classifyLaunchFailurePane("agy", finalPane);
+    const tail = paneTailQuote(finalPane);
     return {
       ok: false,
       code: "resume_failed",
-      message: "Antigravity resume timed out waiting for CLI readiness",
+      message: `Antigravity resume timed out waiting for CLI readiness${PANE_TAIL_NOT_STORED} [${classification}]${formatLaunchFailureDiagnosis(diagnosis)}`,
+      ...(tail ? { paneTail: tail } : {}),
     };
   }
 

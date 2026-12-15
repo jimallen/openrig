@@ -127,6 +127,46 @@ export function piLedgerChargeOf(charge: PiProviderCharge): PiLedgerCharge {
   return { ...charge, generationCreatedAt: charge.generationCreatedAt === null ? null : timeTextOf(charge.generationCreatedAt) };
 }
 
+export type PiChargeStatus = "charged" | "unavailable";
+
+/** Stored facts read inside the owning transaction for one (piSessionId, entryId) before recording a charge (F616). */
+export interface PiChargeTransitionFacts {
+  /** The stored usage entry's response_id for this seat and Pi session; undefined when no matching entry exists. */
+  readonly entryResponseId: string | null | undefined;
+  /** The currently stored charge row for (piSessionId, entryId), or null when none exists yet. */
+  readonly existing: { readonly status: PiChargeStatus; readonly reason: string | null } | null;
+}
+
+export type PiChargeTransitionDecision =
+  | { readonly kind: "refuse"; readonly acknowledged: false }
+  | { readonly kind: "unchanged"; readonly acknowledged: true }
+  | { readonly kind: "insert"; readonly acknowledged: true }
+  | { readonly kind: "update"; readonly acknowledged: true };
+
+/**
+ * Pure domain charge finality decider (workspaces-pocg.37, F616).
+ * Matches the PiUsage.recordCharges contract strictly:
+ * - Unknown entry for this seat/session, or mismatched generationId -> refuse (not acknowledged).
+ * - No existing charge row -> insert (acknowledged).
+ * - Existing "unavailable" and incoming "charged" -> update (acknowledged).
+ * - Existing "charged", or "unavailable" -> "unavailable" replay -> unchanged (acknowledged; original reason & timestamp kept).
+ */
+export function decideChargeTransition(
+  facts: PiChargeTransitionFacts,
+  incoming: Pick<PiLedgerCharge, "generationId" | "status" | "reason">,
+): PiChargeTransitionDecision {
+  if (facts.entryResponseId === undefined || facts.entryResponseId !== incoming.generationId) {
+    return { kind: "refuse", acknowledged: false };
+  }
+  if (!facts.existing) {
+    return { kind: "insert", acknowledged: true };
+  }
+  if (facts.existing.status === "unavailable" && incoming.status === "charged") {
+    return { kind: "update", acknowledged: true };
+  }
+  return { kind: "unchanged", acknowledged: true };
+}
+
 export type PiEntryKind = PiUsageFactKind;
 
 /** One stored entry of a Pi session, as the cost view reads it. */

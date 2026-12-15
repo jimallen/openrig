@@ -63,3 +63,8 @@ export type { CodexSocketRelaunch, CodexSocketRestartCause } from "./codex/codex
 export { claudeConfigDirFindings } from "./claude/claude-config-dir.js";
 export { isValidMcpServerName, mcpRuntimeSupport, unsandboxedServerWarning } from "./codex/codex-mcp-servers.js";
 export { providerWindowSamplesFromSignals } from "./provider-window-samples.js";
+export { classifyAgyShellExit, type AgyShellExitClassification } from "./agy/agy-pane-patterns.js";
+export { CODEX_MINIMUM_VERSION, checkCodexVersion, codexHcEligibility, codexHcLaunchRefusal, codexHcPreflight, type CodexHcEligibility, type CodexVersionCheck, type CodexVersionDetector } from "./codex/codex-hc-floor.js";
+export { decideChargeTransition, type PiChargeStatus, type PiChargeTransitionDecision, type PiChargeTransitionFacts } from "./pi/pi-usage-ledger.js";
+export { piCredentialLaunchGate, piCredentialSourceWith, type PiCredentialLaunchGate, type PiCredentialSource, type PiMetadataRead, type PiMetadataReader } from "./pi/pi-credential-gate.js";
+export { piSeatCredentialRefusalWith, planAndLinkPiOperatorLogin, type LinkPiOperatorLoginResult, type PiOperatorLoginPort, type PiSeatCredentialReader } from "./pi/pi-operator-login.js";
