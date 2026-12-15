@@ -859,8 +859,8 @@ export class StartupOrchestrator {
         if (!readiness.ready && isAttentionRequiredReadinessCode(readiness.code)) {
           return this.fail(deliveryInput, "attention_required", [readiness.reason ?? "The native provider prerequisite failed after context delivery."]);
         }
-        if (!readiness.ready && (readiness.code === "runner_exited"
-          || (input.binding.tmuxSession && await runnerTerminalEnded(this.tmuxAdapter, input.binding.tmuxSession)))) {
+        if (!readiness.ready && input.binding.tmuxSession
+          && await runnerTerminalEnded(this.tmuxAdapter, input.binding.tmuxSession)) {
           return this.fail(deliveryInput, "failed", [readiness.reason ?? "Runtime exited after context delivery and its terminal ended."]);
         }
       } catch (error) {
@@ -967,9 +967,9 @@ export class StartupOrchestrator {
       if (isAttentionRequiredReadinessCode(result.code)) {
         return result;
       }
-      if (result.code === "runner_exited") {
-        return result;
-      }
+      // workspaces-siv6.5: only fail fast when the hc terminal itself has positively ended;
+      // a live hc terminal can momentarily report a shell foreground right after `exec /bin/sh <script>`
+      // before its foreground poll catches up to the exec'd runner process.
       if (binding.tmuxSession && await runnerTerminalEnded(this.tmuxAdapter, binding.tmuxSession)) {
         return {
           ready: false,

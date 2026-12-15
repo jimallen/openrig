@@ -343,7 +343,93 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     expect(row.startup_status).not.toBe("ready");
   });
 
-  it("Defect A5: NodeInventory (rig ps) and SeatStatusService (rig seat status) never project startupStatus=ready when hc terminal is session_missing", () => {
+  it("G59 regression: StartupOrchestrator retries transient runner_exited (stale hc foreground sh lag) while hc terminal is live", async () => {
+    const db = makeDb();
+    const composedRig = composeRigRepository(db);
+    const rig = composedRig.repository.createRig("siv65-g59-live-hc");
+    const node = composedRig.repository.addNode(rig.id, mintLogicalId("work.worker"), { runtime: "stub", cwd: "/tmp" });
+    const sessionRecords = new SqliteSessionRecords(db);
+    const sessionRegistry = new SessionRegistry(sessionRecords);
+    const sessName = mintSessionName("work-worker@siv65-g59-live-hc");
+    const session = sessionRegistry.registerSession(node.id, sessName);
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+
+    // Terminal is LIVE on hc (probeSession -> present), so runnerTerminalEnded is false.
+    const tmux = stubOf<TmuxAdapter>({
+      hostKind: "hc",
+      hasSession: vi.fn().mockResolvedValue(true),
+      probeSession: vi.fn().mockResolvedValue({ state: "present" }),
+      capturePaneContent: vi.fn().mockResolvedValue("[stub] ready — awaiting prompt"),
+      sendText: vi.fn().mockResolvedValue({ ok: true }),
+      sendKeys: vi.fn().mockResolvedValue({ ok: true }),
+    });
+
+    // Poll 1 simulates hc foreground.name lag ("sh") during waitForReady; poll 2 reports ready;
+    // poll 3 simulates transient foreground.name lag during post-delivery check while hc terminal is STILL live.
+    let checks = 0;
+    const adapter = stubOf<RuntimeAdapter>({
+      runtime: "stub",
+      project: vi.fn().mockResolvedValue({ projected: [], skipped: [], failed: [], warnings: [] }),
+      launchHarness: vi.fn().mockResolvedValue({ ok: true }),
+      checkReady: vi.fn().mockImplementation(() => {
+        checks += 1;
+        if (checks === 1 || checks === 3) {
+          return Promise.resolve({
+            ready: false,
+            code: "runner_exited",
+            reason: "stub readiness is stale; the pane is back at a shell",
+          });
+        }
+        return Promise.resolve({ ready: true });
+      }),
+      deliverStartup: vi.fn().mockResolvedValue({ delivered: 1, failed: [], warnings: [] }),
+    });
+
+    const orchestrator = composeStartupOrchestrator(composedRig, {
+      db,
+      launchObservations: new SqliteAppliedLaunchObservations(db),
+      seatInventoryFacts: testSeatInventoryFacts(db),
+      seatHistory: testSeatHistory(db),
+      seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+      outboxPorts: testOutboxPorts(db),
+      nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+      sessionRecords,
+      eventBus,
+      tmuxAdapter: tmux,
+      host: fixedHostEnvironment(),
+      readFile: () => "role text",
+      guardedRead: nodeGuardedReadOps,
+      sleep: async () => {},
+    });
+
+    const res = await orchestrator.startNode({
+      rigId: rig.id,
+      nodeId: node.id,
+      sessionId: session.id,
+      binding: makeBinding(node.id, sessName, "t18a"),
+      adapter,
+      plan: EMPTY_PLAN,
+      resolvedStartupFiles: [{
+        orientation: "role",
+        path: "role.md",
+        absolutePath: "/tmp/role.md",
+        ownerRoot: "/tmp",
+        deliveryHint: "send_text",
+        required: true,
+        appliesOn: ["fresh_start"],
+      }],
+      startupActions: [],
+      isRestore: false,
+      sessionName: sessName,
+      readinessTimeoutMs: 5_000,
+    });
+
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    expect(res.startupStatus).toBe("ready");
+    expect(checks).toBe(3);
+  });
+
+  it("Defect A5: NodeInventory (rig ps) and SeatStatusService (rig seat status) project detached (never lifecycleState=ready) when hc terminal is session_missing, keeping stored startupStatus per fmfe/yt0e", () => {
     const db = makeDb();
     const composedRig = composeRigRepository(db);
     const rig = composedRig.repository.createRig("siv65-status");
@@ -373,9 +459,10 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     const entries = inventory.ofRig(rig.id);
     expect(entries).toHaveLength(1);
     expect(entries[0]!.sessionStatus).toBe("detached");
+    expect(entries[0]!.lifecycleState).toBe("detached");
     expect(entries[0]!.storedStartupStatus).toBe("ready");
-    // MUST NOT lie "ready" while the seat has no live process!
-    expect(entries[0]!.startupStatus).toBe("attention_required");
+    // Per workspaces-fmfe & yt0e class B: confirmed missing session projects detached while keeping stored startupStatus.
+    expect(entries[0]!.startupStatus).toBe("ready");
 
     const statusSvc = new SeatStatusService({
       rigRepo: composedRig.repository,
@@ -389,7 +476,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     if (status.ok) {
       expect(status.status.session_status).toBe("detached");
       expect(status.status.session_reason).toBe("session_missing");
-      expect(status.status.startup_status).toBe("attention_required");
+      expect(status.status.startup_status).toBe("ready");
     }
   });
 

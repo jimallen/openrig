@@ -550,7 +550,7 @@ function buildInventoryEntry(
     ? "detached" : row.sessionStatus;
   // workspaces-siv6.5: a running/ready seat whose latest hook is generation_mismatch
   // has no verified activity from its current occupant; downrank both startupStatus and lifecycleState.
-  const activityMismatchDownranks = row.sessionStatus === "running"
+  const activityMismatchDownranks = sessionStatus === "running"
     && row.startupStatus === "ready"
     && ctx.activityStore?.getLatestForNode({ nodeId: row.nodeId, sessionName: row.sessionName })?.reason === "generation_mismatch";
   const lifecycleState = deriveNodeLifecycleState({
@@ -584,12 +584,12 @@ function buildInventoryEntry(
     intentionallyStopped: row.intentionallyStopped
       && row.sessionStatus === "exited" && row.bindingId === null,
     // Match the graph's current-status projection without rewriting the startup
-    // result. Applicable mismatch (including ambiguity) or pane_missing overrides it
-    // (check stored row.sessionStatus so pane_missing -> detached still downranks startupStatus;
-    // workspaces-siv6.5), and a running/ready seat whose latest hook is generation_mismatch
-    // also downranks out of "ready".
+    // result. Applicable mismatch (including ambiguity) overrides a running seat;
+    // a confirmed missing session is already projected detached with its stored
+    // startupStatus intact (workspaces-fmfe, yt0e class B). A running/ready seat
+    // whose latest hook is generation_mismatch also downranks out of "ready" (workspaces-siv6.5).
     storedStartupStatus: row.startupStatus as NodeInventoryEntry["startupStatus"],
-    startupStatus: (row.sessionStatus === "running" && identityVerdictDownranksRunning(identityVerdict?.verdict))
+    startupStatus: (sessionStatus === "running" && identityVerdictDownranksRunning(identityVerdict?.verdict))
       || activityMismatchDownranks
       ? "attention_required"
       : row.startupStatus as NodeInventoryEntry["startupStatus"],
