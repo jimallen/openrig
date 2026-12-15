@@ -583,7 +583,7 @@ describe("workspaces-1kzs3 F522: GET /api/seat/renewals/:seatRef and sibling sea
     expect(await res.json()).toMatchObject({ ok: false, code: "seat_ambiguous" });
   });
 
-  it("sibling GET /api/seat/held-messages/:seatRef returns 409 on seat_identity_ambiguous", async () => {
+  it("sibling GET /api/seat/held-messages/:seatRef preserves 400 on seat_identity_ambiguous (sosy contract)", async () => {
     const db = createFullTestDb();
     cleanups.push(() => db.close());
     const tmux = mockTmuxAdapter();
@@ -593,7 +593,7 @@ describe("workspaces-1kzs3 F522: GET /api/seat/renewals/:seatRef and sibling sea
     const { app } = createTestApp(db, { tmux });
 
     const res = await app.request("/api/seat/held-messages/dev%40dup");
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: "Ambiguous seat ref" });
   });
 });

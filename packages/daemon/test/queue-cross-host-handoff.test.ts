@@ -580,7 +580,9 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
       set("eventBus", bus);
       set("queueRepo", repo);
       set("rigRepo", {
-        findRigsByName: (name: string) => (name === "rig" ? [{ id: "rig-id" }] : []),
+        findRigById: (id: string) => (id === "rig-id" ? { rig: { id: "rig-id", name: "rig" }, archived: false } : null),
+        findUnarchivedRigsByName: (name: string) => (name === "rig" ? [{ id: "rig-id", name: "rig" }] : []),
+        findRigsByName: (name: string) => (name === "rig" ? [{ id: "rig-id", name: "rig" }] : []),
         getRigWorkspace: () => ({ repos: workspaceRepos.map((name) => ({ name })) }),
       });
       set("hostRegistryLoader", () => ({ ok: true, registry: SELF_REGISTRY }));

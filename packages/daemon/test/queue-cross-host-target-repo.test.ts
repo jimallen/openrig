@@ -36,7 +36,9 @@ process.env["MH3B"] = "remote-token";
 
 // The fake PL-007 authority: source rig "rig-a" declares exactly one repo.
 const FAKE_RIG_REPO = {
-  findRigsByName: (name: string) => (name === "rig-a" ? [{ id: "rig-a-id" }] : []),
+  findRigById: (id: string) => (id === "rig-a-id" ? { rig: { id: "rig-a-id", name: "rig-a" }, archived: false } : null),
+  findUnarchivedRigsByName: (name: string) => (name === "rig-a" ? [{ id: "rig-a-id", name: "rig-a" }] : []),
+  findRigsByName: (name: string) => (name === "rig-a" ? [{ id: "rig-a-id", name: "rig-a" }] : []),
   getRigWorkspace: (rigId: string) =>
     rigId === "rig-a-id" ? { repos: [{ name: "repo-ok" }] } : null,
 };
