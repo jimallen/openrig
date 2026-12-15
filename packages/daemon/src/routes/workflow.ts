@@ -133,7 +133,7 @@ export function workflowRoutes(): Hono {
         // -> 409 (wrong instance state), unrecoverable-binding /
         // spec-drift -> 409 (state-vs-spec conflict, operator-fixable).
         : err.code === "instance_not_failed" ? 409
-        : err.code === "resume_step_unrecoverable" || err.code === "resume_step_missing_from_spec" ? 409
+        : err.code === "resume_step_unrecoverable" || err.code === "resume_step_missing_from_spec" || err.code === "guarded_exec_resume_unsupported" ? 409
         : err.code === "branch_target_missing" ? 409
         // OPR.0.4.6.FAC1 (guard code-review blocker at 6e991a9d): the new
         // bound-rig errors are EXPECTED operator/spec rejections, not 500s

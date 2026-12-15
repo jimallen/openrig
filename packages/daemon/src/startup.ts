@@ -334,6 +334,10 @@ import { composeEdgContinuationService } from "./adapters/sqlite-edg-continuatio
 import { NodeWorkflowSpecProvenanceReader } from "./adapters/node-workflow-provenance.js";
 import { NodeGuardedExecutableResolver } from "./adapters/node-guarded-executable-resolver.js";
 import { SettingsGuardedExecPolicyReader } from "./adapters/settings-guarded-exec-policy-reader.js";
+import { NodeEdgProcessExecutor } from "./adapters/node-edg-process-executor.js";
+import { NodeEdgSpillPaths, NodeEdgWorkingDirectory } from "./adapters/node-edg-working-directory.js";
+import { SqliteWorkflowRigDirectory } from "./adapters/sqlite-workflow-rig-directory.js";
+import { EdgWorkflowExecutor } from "./domain/workflow/ports.js";
 import { resolveWorkflowHumanDestination } from "./domain/workflow/workflow-human-destination.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "./adapters/sqlite-policy-composition.js";
 import { makeParkedOwnerConsumerPolicy } from "./domain/policies/parked-owner-consumer.js";
@@ -2626,6 +2630,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The stored workflow specs: one store, over the daemon's connection, for the runtime's spec cache and the spec library routes.
   const workflowSpecs = new SqliteWorkflowSpecs(db);
   deps.workflowSpecs = workflowSpecs;
+  const edgGraphStore = new SqliteEdgGraphStore(db);
+  deps.edgGraphStore = edgGraphStore;
   let workflowRuntime: WorkflowRuntime | undefined;
   let workflowExceptionEnsurer:
     | import("./domain/workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem
@@ -2635,6 +2641,18 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       "./domain/workflow/starter-spec-loader.js"
     );
     const builtinSpecsDir = defaultBuiltinSpecsDir();
+    const guardedExecPolicy = new SettingsGuardedExecPolicyReader(() => openSettingsStore());
+    const guardedExecResolver = new NodeGuardedExecutableResolver(() => process.env["PATH"] ?? "");
+    const guardedExecProvenance = new NodeWorkflowSpecProvenanceReader({
+      builtinSpecsDir,
+      workspaceSpecsRoot: () => {
+        try {
+          return openSettingsStore().resolveConfig().workspaceSpecsRoot ?? null;
+        } catch {
+          return null;
+        }
+      },
+    });
     workflowRuntime = composeWorkflowRuntime({ workspaceRepository, inventory: seatInventory, sessionNames: sessionRecords.sessionNameLookup,
       credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment),
       guidanceLibrary: contextPackLibrary,
@@ -2644,6 +2662,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       workflowStepTrails: workflowStepTrailsStore,
       db,
       workflowSpecs,
+      edgGraphStore,
       eventBus,
       queueRepo: queueRepoForWorkflow,
       // OPR.0.4.6.WF1 FR-3: instantiate/handoff auto-arm the
@@ -2661,24 +2680,35 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles)),
       },
       // workspaces-q0ygw.3.2 (EDG P3b): wire live operator-owned guarded_exec policy, tracked-spec provenance, and OS-truth executable resolver.
-      guardedExecPolicy: new SettingsGuardedExecPolicyReader(() => openSettingsStore()),
-      guardedExecResolver: new NodeGuardedExecutableResolver(() => process.env["PATH"] ?? ""),
-      guardedExecProvenance: new NodeWorkflowSpecProvenanceReader({
-        builtinSpecsDir,
-        workspaceSpecsRoot: () => {
-          try {
-            return openSettingsStore().resolveConfig().workspaceSpecsRoot ?? null;
-          } catch {
-            return null;
-          }
-        },
-      }),
+      guardedExecPolicy,
+      guardedExecResolver,
+      guardedExecProvenance,
     });
+    const wiredWorkflowRuntime = workflowRuntime;
+    const edgWorkflowExecutor = new EdgWorkflowExecutor({
+      specCache: wiredWorkflowRuntime.specCache,
+      specFiles: nodeLifecycleFiles,
+      provenanceReader: guardedExecProvenance,
+      policyReader: guardedExecPolicy,
+      executableResolver: guardedExecResolver,
+      rigDirectory: new SqliteWorkflowRigDirectory(db),
+      workingDirectoryFactory: (workspaceRoot) => new NodeEdgWorkingDirectory(workspaceRoot),
+      processExecutor: new NodeEdgProcessExecutor({ envSource: () => process.env }),
+      spillPaths: new NodeEdgSpillPaths(getOpenRigHome()),
+      completeStep: async (completion) => {
+        await wiredWorkflowRuntime.completeGuardedExecStep(completion);
+      },
+      onError: (err, req) => {
+        console.warn(
+          `[edg] guarded_exec completion failed for ${req.instanceId}/${req.stepId} (${req.packetId}): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      },
+    });
+    wiredWorkflowRuntime.attachGuardedExecExecutor(edgWorkflowExecutor);
+    deps.edgWorkflowExecutor = edgWorkflowExecutor;
     deps.workflowRuntime = workflowRuntime;
 
-    // workspaces-q0ygw.3.3 & workspaces-q0ygw.3.4 (EDG P3d/P3e): wire SqliteEdgGraphStore, local & cross-host --on-receipt continuation service, and bounded origin poller.
-    const edgGraphStore = new SqliteEdgGraphStore(db);
-    deps.edgGraphStore = edgGraphStore;
+    // workspaces-q0ygw.3.3 & workspaces-q0ygw.3.4 (EDG P3d/P3e): wire local & cross-host --on-receipt continuation service and bounded origin poller on the shared SqliteEdgGraphStore.
     const edgRemoteClient = nodeRemoteDaemonClient();
     const edgHostRegistry = () => loadHostRegistry(nodeCredentialFileReader, hostRegistryPath(hostEnvironment));
     const edgContinuationService = composeEdgContinuationService({
@@ -3617,6 +3647,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           // OPR.0.4.6.WF5 FR-2 class (b): the sweep leg of detection.
           ensureStuckExceptionItem: workflowExceptionEnsurer,
           reconcileStuckExceptions: () => workflowRuntime?.reconcileStuckExceptions() ?? 0,
+          // workspaces-q0ygw.3.5 (EDG P3c BR-2): recover orphaned daemon:edg packets fail-closed via project() without re-execution.
+          specCache: workflowRuntime.specCache,
+          projectStep: (input) => workflowRuntime.project(input),
         });
       } catch (err) {
         console.warn(

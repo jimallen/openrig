@@ -31,6 +31,9 @@ import type { WorkflowInstanceStore } from "./workflow-instance-store.js";
 import { evaluateStepDeadline } from "./workflow-deadline.js";
 import type { EnsureStuckExceptionItem } from "./workflow-exception-escalation.js";
 import { ensureWorkflowKeepaliveArmed } from "./workflow-keepalive-arming.js";
+import { DAEMON_EDG_ACTOR } from "./workflow-guarded-exec-policy.js";
+import type { ProjectStepInput, ProjectStepResult } from "./workflow-projector.js";
+import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 
 export interface WorkflowBootSweepResult {
   instancesSwept: number;
@@ -40,6 +43,8 @@ export interface WorkflowBootSweepResult {
   /** OPR.0.4.6.WF5 FR-2 class (b): stuck exception items created this
    *  sweep (deduped re-detections not counted). */
   exceptionItemsCreated: number;
+  /** EDG P3c (BR-2): orphaned `daemon:edg` guarded_exec packets recovered via `project()` without re-execution. */
+  orphanedGuardedExecRecovered?: number;
   /** OF-117: in-flight instances left out of this sweep because their saved JSON columns are damaged, with the columns.
    *  Present only when there were any. They are NOT swept (no keepalive, nudge or deadline decision on an unreadable
    *  frontier); the rest of the instances are. */
@@ -59,6 +64,9 @@ export interface WorkflowBootSweepDeps {
    *  the real closure. Failures are non-fatal to the sweep. */
   ensureStuckExceptionItem?: EnsureStuckExceptionItem | undefined;
   reconcileStuckExceptions?: () => number;
+  /** EDG P3c (BR-2): spec lookup + project() callback for fail-closed boot recovery of orphaned `daemon:edg` packets (never re-executes commands). */
+  specCache?: WorkflowSpecCache | undefined;
+  projectStep?: ((input: ProjectStepInput) => Promise<ProjectStepResult>) | undefined;
 }
 
 export async function runWorkflowBootSweep(
@@ -88,10 +96,53 @@ export async function runWorkflowBootSweep(
     return result;
   }
 
-  for (const instance of instances) {
-    const packets = instance.currentFrontier
+  for (const rawInstance of instances) {
+    let instance = rawInstance;
+    let packets = instance.currentFrontier
       .map((id) => deps.queueRepo.getById(id))
       .filter((p): p is NonNullable<typeof p> => p != null);
+
+    // 0. EDG P3c (BR-2) crash recovery: any frontier packet owned by `daemon:edg` left `in-progress` or `pending`
+    //    across a daemon restart MUST fail closed via `project()` with `default_exit` and explicit evidence —
+    //    NEVER silently re-executing non-idempotent commands and NEVER mutating state outside `project()`.
+    if (deps.projectStep) {
+      const orphanedEdg = packets.filter(
+        (p) => p.destinationSession === DAEMON_EDG_ACTOR && (p.state === "in-progress" || p.state === "pending"),
+      );
+      if (orphanedEdg.length > 0) {
+        const specRow = deps.specCache?.getByNameVersion(instance.workflowName, instance.workflowVersion) ?? null;
+        for (const orphan of orphanedEdg) {
+          const binding = deps.instanceStore.getFrontierBinding(instance.instanceId, orphan.qitemId);
+          const stepId = binding?.stepId ?? (instance.currentFrontier.length === 1 ? instance.currentStepId : null);
+          const step = stepId ? specRow?.spec.steps.find((s) => s.id === stepId) : undefined;
+          const recoveryExit = step?.guarded_exec?.default_exit ?? "failed";
+          await deps.projectStep({
+            instanceId: instance.instanceId,
+            currentPacketId: orphan.qitemId,
+            exit: recoveryExit,
+            actorSession: DAEMON_EDG_ACTOR,
+            identityProvenance: null,
+            resultNote: "daemon_restarted_mid_guarded_exec",
+            closureEvidence: {
+              recovery_reason: "daemon_restarted_mid_guarded_exec",
+              step_id: stepId,
+            },
+          });
+          result.orphanedGuardedExecRecovered = (result.orphanedGuardedExecRecovered ?? 0) + 1;
+          log(
+            `workflow boot sweep: recovered orphaned daemon:edg packet ${orphan.qitemId} on instance ${instance.instanceId} (step ${stepId ?? "?"}) via project(exit=${recoveryExit})`,
+          );
+        }
+        const refreshed = deps.instanceStore.getById(instance.instanceId);
+        if (!refreshed || (refreshed.status !== "active" && refreshed.status !== "waiting")) {
+          continue;
+        }
+        instance = refreshed;
+        packets = instance.currentFrontier
+          .map((id) => deps.queueRepo.getById(id))
+          .filter((p): p is NonNullable<typeof p> => p != null);
+      }
+    }
 
     // 1. Re-arm liveness. Packet-addressed graphs get one job per live
     // frontier packet; legacy serial instances retain one instance job.
@@ -112,8 +163,9 @@ export async function runWorkflowBootSweep(
       if (armed.newlyArmed) result.keepalivesArmed += 1;
     }
 
-    // 2. Lost-nudge recovery: routed-but-never-nudged pending packets.
+    // 2. Lost-nudge recovery: routed-but-never-nudged pending packets (skip synthetic daemon:edg packets).
     for (const packet of packets) {
+      if (packet.destinationSession === DAEMON_EDG_ACTOR) continue;
       if (packet.state === "pending" && packet.lastNudgeAttempt === null) {
         result.lostNudgesReissued += 1;
         await deps.queueRepo.maybeNudge(
@@ -144,14 +196,15 @@ export async function runWorkflowBootSweep(
       log(
         `workflow boot sweep: instance ${instance.instanceId} STUCK (${verdict.state}) — step ${verdict.evidence.stepId ?? "?"}, packet ${verdict.evidence.packetId}, owner ${verdict.evidence.ownerSession}, anchor ${verdict.evidence.anchor}@${verdict.evidence.anchorAt}, overdue ${String(verdict.evidence.overdueBySeconds)}s`,
       );
-      // Re-nudge the overdue owner (the keepalive will keep firing on
-      // its own cadence; boot gives the immediate wake).
-      await deps.queueRepo.maybeNudge(
-        verdict.evidence.packetId,
-        verdict.evidence.ownerSession,
-        undefined,
-        instance.createdBySession,
-      );
+      // Re-nudge the overdue owner (skip synthetic daemon:edg packets).
+      if (verdict.evidence.ownerSession !== DAEMON_EDG_ACTOR) {
+        await deps.queueRepo.maybeNudge(
+          verdict.evidence.packetId,
+          verdict.evidence.ownerSession,
+          undefined,
+          instance.createdBySession,
+        );
+      }
       // OPR.0.4.6.WF5 FR-2 class (b): ensure the durable exception item
       // at detection. Non-fatal: an item failure must not break the
       // sweep's other legs (the next pass re-detects — the guarantee).

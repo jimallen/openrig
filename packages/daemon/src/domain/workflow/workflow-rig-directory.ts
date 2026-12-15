@@ -19,4 +19,6 @@ export interface WorkflowRigDirectory {
   nodeRuntime(nodeId: NodeId): string | null;
   /** The recorded status of one session row, or undefined when the row is absent. */
   sessionStatus(sessionId: string): string | undefined;
+  /** The registered rig's confined workspace root (workspace_json.workspaceRoot, install_root, or single unambiguous node cwd), or null. */
+  rigWorkspaceRoot?(rigName: string): string | null;
 }

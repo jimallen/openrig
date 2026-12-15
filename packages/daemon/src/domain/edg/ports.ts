@@ -119,9 +119,16 @@ export { fromDocument as runFromDocument, toDocument as runToDocument, type Grap
 export { decideNext, type Decision } from "./edg-scheduler.js";
 export { receiptPacket, resumeStepOf, selectorContextOf, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary } from "./edg-receipt-cap.js";
 export { actionOf, certificateFor, type CertificateAction, type SubstitutionCertificate } from "./edg-certificate.js";
-export type { EdgGraphSnapshotWire } from "./edg-snapshot.js";
 export {
   storedEdgCertificateOf,
-  type EdgGraphStore, type ExecutionStatus, type GraphScope, type GraphStatus, type SelectorTokens,
-  type StoredEdgCertificate, type StoredEdgExecution, type StoredEdgGraph,
+  type EdgGraphStore,
+  type ExecutionStatus,
+  type GraphScope,
+  type GraphStatus,
+  type SelectorTokens,
+  type StoredEdgCertificate,
+  type StoredEdgExecution,
+  type StoredEdgGraph,
 } from "./edg-graph-store.js";
+export type { EdgGraphSnapshot, EdgGraphSnapshotWire, EdgRecordResult } from "./edg-snapshot.js";
+export { applyEdgSnapshot } from "./edg-snapshot-record.js";

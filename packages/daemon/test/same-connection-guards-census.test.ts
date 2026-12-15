@@ -189,6 +189,7 @@ function on(db: DB) {
     workflowStepTrails: new SqliteWorkflowStepTrails(db),
     items: sqliteQueuePorts(db).items,
     workflowSpecs: new SqliteWorkflowSpecs(db),
+    edgGraphStore: new SqliteEdgGraphStore(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     inventory: inventoryOver(db),
     outbox: new OutboxHandler(db),
@@ -627,6 +628,7 @@ const ROWS: Row[] = [
     })) },
   ...([
     ["watchdogJobsRepo", "WorkflowRuntime: watchdog jobs must use the same database connection as db"],
+    ["edgGraphStore", "WorkflowRuntime: edgGraphStore must use the same database connection as db"],
     ["workflowSpecs", "WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)"],
     ["workflowInstances", "WorkflowRuntime: workflowInstances must be the store of the runtime's own connection (it runs the instance writes inside its transaction on that connection)"],
     ["workflowStepTrails", "WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)"],

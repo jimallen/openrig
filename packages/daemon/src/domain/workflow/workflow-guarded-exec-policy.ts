@@ -9,6 +9,9 @@
 //   - Zero I/O, zero ambient process.env, zero fs/git imports: edge adapters implement
 //     WorkflowSpecProvenanceReader and GuardedExecPolicyReader.
 
+/** Synthetic queue destination & actor for daemon-executed `guarded_exec` workflow steps (EDG P3c). */
+export const DAEMON_EDG_ACTOR = "daemon:edg" as const;
+
 /** Confirmed Jim Decision 3 defaults and hard ceilings (refused, never clamped). */
 export const GUARDED_EXEC_LIMITS: {
   readonly defaultTimeoutMs: number;

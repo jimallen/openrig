@@ -18,6 +18,8 @@ import type { WorkflowInstanceStore } from "../domain/workflow/workflow-instance
 import type { WorkflowStepTrailLog } from "../domain/workflow/workflow-step-trail-log.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
 import { disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "../domain/workflow/workflow-keepalive-arming.js";
+import { applyEdgSnapshot, type EdgGraphSnapshot, type EdgGraphStore } from "../domain/edg/ports.js";
+import { DAEMON_EDG_ACTOR } from "../domain/workflow/workflow-guarded-exec-policy.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { QitemId } from "../domain/qitem-id.js";
@@ -41,18 +43,32 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
   private readonly instanceStore: WorkflowInstanceStore;
   private readonly trailLog: WorkflowStepTrailLog;
   private readonly watchdogJobsRepo: WatchdogJobsRepository | undefined;
+  private readonly edgGraphStore: EdgGraphStore | undefined;
   constructor(
     db: Database.Database,
     queueRepo: QueueRepository,
     instanceStore: WorkflowInstanceStore,
     trailLog: WorkflowStepTrailLog,
     watchdogJobsRepo?: WatchdogJobsRepository,
+    edgGraphStore?: EdgGraphStore,
   ) {
     this.db = db;
     this.queueRepo = queueRepo;
     this.instanceStore = instanceStore;
     this.trailLog = trailLog;
     this.watchdogJobsRepo = watchdogJobsRepo;
+    this.edgGraphStore = edgGraphStore;
+  }
+
+  private persistEdgSnapshotInTxn(snapshot: EdgGraphSnapshot | undefined): void {
+    if (!snapshot) return;
+    if (!this.edgGraphStore) {
+      throw new Error("WorkflowProjector: edgGraphStore not wired for guarded_exec CCS persistence");
+    }
+    const res = applyEdgSnapshot(this.edgGraphStore, snapshot);
+    if (res.kind === "conflict") {
+      throw new Error(`WorkflowProjector: EDG snapshot conflict during Txn 2 (${res.reason})`);
+    }
   }
 
   private closePacket(plan: {
@@ -158,7 +174,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
       let createdNext: ReturnType<QueueRepository["createWithinTransaction"]> | null = null;
       if (plan.nextPacket) {
         const pkt = plan.nextPacket;
-        createdNext = this.queueRepo.createWithinTransaction({
+        const createInput = {
           qitemId: pkt.qitemId,
           sourceSession: pkt.sourceSession,
           destinationSession: pkt.destinationSession,
@@ -170,14 +186,23 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
           evidenceRef: pkt.evidenceRef,
           chainOfRecord: pkt.chainOfRecord,
           identityProvenance: pkt.identityProvenance,
-        });
-        this.queueRepo.stageWakeIntent(
-          createdNext.qitemId,
-          plan.actorSession,
-          createdNext.destinationSession,
-          plan.identityProvenance,
-          createdNext.nudge,
-        );
+          ...(pkt.nudge !== undefined ? { nudge: pkt.nudge } : {}),
+        };
+        if (pkt.daemonInProgress && pkt.destinationSession === DAEMON_EDG_ACTOR) {
+          createdNext = this.queueRepo.createDaemonInProgressWithinTransaction({
+            ...createInput,
+            destinationSession: DAEMON_EDG_ACTOR,
+          });
+        } else {
+          createdNext = this.queueRepo.createWithinTransaction(createInput);
+          this.queueRepo.stageWakeIntent(
+            createdNext.qitemId,
+            plan.actorSession,
+            createdNext.destinationSession,
+            plan.identityProvenance,
+            createdNext.nudge,
+          );
+        }
         if (pkt.gatePark) {
           const parked = this.parkGatePacket(plan.actorSession, plan.identityProvenance, createdNext.qitemId, pkt.gatePark);
           persistedEvents.push(parked.persistedEvent);
@@ -208,6 +233,9 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         nextQitemId: plan.trailEntry.nextQitemId,
         priorQitemId: plan.currentPacketId,
       });
+
+      // 3b. Optional atomic EDG graph + execution + daemon_workflow_step CCS persistence (EDG P3c Txn 2).
+      this.persistEdgSnapshotInTxn(plan.edgSnapshot);
 
       // 4. Update instance frontier + status (guarded by expectedVersion).
       this.instanceStore.updateFrontier(
@@ -298,7 +326,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
 
       // 3. Create successor packet(s), stage wake intent(s), optional gate park, binding, keepalive, and projected event.
       for (const pkt of plan.nextPackets) {
-        const created = this.queueRepo.createWithinTransaction({
+        const createInput = {
           qitemId: pkt.qitemId,
           sourceSession: pkt.sourceSession,
           destinationSession: pkt.destinationSession,
@@ -310,15 +338,25 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
           evidenceRef: pkt.evidenceRef,
           chainOfRecord: pkt.chainOfRecord,
           identityProvenance: pkt.identityProvenance,
-        });
+          ...(pkt.nudge !== undefined ? { nudge: pkt.nudge } : {}),
+        };
+        const created =
+          pkt.daemonInProgress && pkt.destinationSession === DAEMON_EDG_ACTOR
+            ? this.queueRepo.createDaemonInProgressWithinTransaction({
+                ...createInput,
+                destinationSession: DAEMON_EDG_ACTOR,
+              })
+            : this.queueRepo.createWithinTransaction(createInput);
         persistedEvents.push(created.persistedEvent);
-        this.queueRepo.stageWakeIntent(
-          created.qitemId,
-          plan.actorSession,
-          created.destinationSession,
-          plan.identityProvenance,
-          created.nudge,
-        );
+        if (!(pkt.daemonInProgress && pkt.destinationSession === DAEMON_EDG_ACTOR)) {
+          this.queueRepo.stageWakeIntent(
+            created.qitemId,
+            plan.actorSession,
+            created.destinationSession,
+            plan.identityProvenance,
+            created.nudge,
+          );
+        }
         if (pkt.gatePark) {
           const parked = this.parkGatePacket(plan.actorSession, plan.identityProvenance, created.qitemId, pkt.gatePark);
           persistedEvents.push(parked.persistedEvent);
@@ -400,6 +438,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         nextQitemId: plan.trailEntry.nextQitemId,
         priorQitemId: plan.currentPacketId,
       });
+      this.persistEdgSnapshotInTxn(plan.edgSnapshot);
 
       // 7. Persist workflow domain events (step_closed, optional terminal).
       persistedEvents.push(appendEventInTransaction(this.db, plan.stepClosedEvent));
@@ -424,6 +463,8 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
 export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" | "buildProjector" | "buildRuntimeCommitter" | "guidanceFiles" | "lifecycleFiles"> & {
   /** The connection the runtime's transaction runs on. */
   db: Database.Database;
+  /** EDG P3c: optional shared-connection EdgGraphStore for atomic Txn 2 `daemon_workflow_step` CCS persistence. */
+  edgGraphStore?: EdgGraphStore | undefined;
   guidanceFiles?: WorkflowRuntimeDeps["guidanceFiles"];
   lifecycleFiles?: WorkflowRuntimeDeps["lifecycleFiles"];
   buildRuntimeCommitter?: WorkflowRuntimeDeps["buildRuntimeCommitter"];
@@ -455,7 +496,7 @@ export function composeWorkflowProjector(db: Database.Database, ...parts: Constr
 }
 
 export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowRuntime {
-  const { db, ...runtimeDeps } = deps;
+  const { db, edgGraphStore, ...runtimeDeps } = deps;
   if (!sqliteConnectionOf(deps.sessionNames).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: session names must read the same database connection as db");
   }
@@ -464,6 +505,9 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
   }
   if (deps.watchdogJobsRepo && !sqliteConnectionOf(deps.watchdogJobsRepo).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: watchdog jobs must use the same database connection as db");
+  }
+  if (edgGraphStore && !sqliteConnectionOf(edgGraphStore).sharesConnectionWith(db)) {
+    throw new Error("WorkflowRuntime: edgGraphStore must use the same database connection as db");
   }
   // The spec store reads workflow_instances (which versions unfinished work pins) beside workflow_specs: it must be this runtime's connection.
   if (!sqliteConnectionOf(deps.workflowSpecs).sharesConnectionWith(db)) {
@@ -483,6 +527,10 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
   // workspaceRepository is named, not only spread, so the wiring census (workspace-repository-wiring.test.ts) reads the real repository at
   // this one construction, as composeBootstrapOrchestrator does.
   return new WorkflowRuntime({ ...runtimeDeps, guidanceFiles: runtimeDeps.guidanceFiles ?? nodeWorkflowGuidanceFiles, lifecycleFiles: runtimeDeps.lifecycleFiles ?? nodeLifecycleFiles, workspaceRepository: runtimeDeps.workspaceRepository, rigDirectory: new SqliteWorkflowRigDirectory(db),
-    buildProjector: (...parts) => composeWorkflowProjector(db, ...parts),
+    buildProjector: (...parts) => {
+      const [rigDir, sessNames, inv, evBus, qRepo, instStore, tLog, sCache, nowFn, wsRepo, wdRepo, exDial, gLib, amb, gFiles, pCommitter] = parts;
+      const committer = pCommitter ?? new SqliteWorkflowProjectionCommitter(db, qRepo, instStore, tLog, wdRepo, edgGraphStore);
+      return composeWorkflowProjector(db, rigDir, sessNames, inv, evBus, qRepo, instStore, tLog, sCache, nowFn, wsRepo, wdRepo, exDial, gLib, amb, gFiles, committer);
+    },
     buildRuntimeCommitter: runtimeDeps.buildRuntimeCommitter ?? ((parts) => new SqliteWorkflowRuntimeCommitter(db, parts.queueRepo, parts.instanceStore, parts.trailLog, parts.watchdogJobsRepo)) });
 }

@@ -1863,6 +1863,38 @@ export class QueueRepository {
     };
   }
 
+  /**
+   * Create a daemon-owned in-progress workflow packet inside a caller-owned SQLite transaction (workspaces-q0ygw.3.5, EDG P3c).
+   * Admits ONLY the synthetic `daemon:edg` destination, skips wake-intent staging (`nudge: false`), and immediately marks
+   * the row `in-progress` with `claimed_at = ts` via `this.items.recordClaim(...)` so external creates can never target `daemon:edg`.
+   */
+  createDaemonInProgressWithinTransaction(
+    input: QueueCreateInput & { readonly destinationSession: "daemon:edg" },
+  ): {
+    qitemId: QitemId;
+    persistedEvent: PersistedEvent;
+    destinationSession: "daemon:edg";
+    nudge: false;
+  } {
+    assertSteeredWake(input);
+    const result = this.createInTransactionalContext({ ...input, nudge: false });
+    const ts = instantOf(new Date());
+    this.items.recordClaim(result.qitemId, ts, null, () => null);
+    this.transitions.append({
+      qitemId: result.qitemId,
+      state: "in-progress",
+      actorSession: "daemon:edg",
+      transitionNote: "claimed by daemon:edg guarded_exec",
+      identityProvenance: null,
+    });
+    return {
+      qitemId: result.qitemId,
+      persistedEvent: result.persistedEvent,
+      destinationSession: "daemon:edg",
+      nudge: false,
+    };
+  }
+
   /** Called by the retired-target aggregate inside the row-settlement transaction. */
   createReplacementReturnWithinTransaction(item: import("./seat-messaging/ports.js").ReplacementReturnItem): PersistedEvent | null {
     if (!this.outbox) throw new QueueRepositoryError("wake_intent_store_unavailable", "Cannot seal a replacement return without its wake store.");
