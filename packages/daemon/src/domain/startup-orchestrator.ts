@@ -1,4 +1,4 @@
-import { seatWriteAllowsEvent } from "./seat/seat-writer.js";
+import { seatWriteAllowsEvent } from "./seat/ports.js";
 import { applyClaudeCodeModeToLaunch } from "./provider/ports.js";
 import { deliverStartupWithRoleEvidence, partitionStartupFiles } from "./startup-role-delivery.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";

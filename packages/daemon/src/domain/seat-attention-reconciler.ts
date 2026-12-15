@@ -1,4 +1,4 @@
-import { seatWriteAllowsEvent } from "./seat/seat-writer.js";
+import { seatWriteAllowsEvent } from "./seat/ports.js";
 // OPR.0.3.4.10 — seat attention reconciler: evidence-gated clear of stuck
 // startup_status=attention_required. Managed writer + append-only audit.
 
