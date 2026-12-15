@@ -11,10 +11,12 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import {
   CODE_MODE_LIMITS,
   auditGitRepoConfigForCodeMode,
+  buildSafeGitEnv,
   buildWorkerPermissionArgs,
   buildWorkerStrippedEnv,
   capCodeModeExecOutput,
   filterGitOutputSecretPaths,
+  validateConfinedGitDirs,
   validateReadOnlyGitArgs,
   validateReadOnlyRigArgs,
 } from "../src/domain/code-mode-exec/ports.js";
@@ -388,6 +390,252 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       expect(auditGitRepoConfigForCodeMode("filter.my.dotted.evil.clean\n/tmp/x\0").ok).toBe(false);
       expect(auditGitRepoConfigForCodeMode("gpg.SSH.program\n/tmp/x\0").ok).toBe(false);
       expect(auditGitRepoConfigForCodeMode("filter.evil.clean\n\0core.bare\nfalse\0gpg.ssh.program\n/usr/bin/ssh-keygen\0").ok).toBe(true);
+    });
+
+    it("F4 R6: refuses ws.gitRead when workspace .git is a file pointing gitdir: outside the root", async () => {
+      const outsideRepo = path.join(tmp, "outside-r6");
+      const targetWs = path.join(tmp, "ws-r6");
+      fs.mkdirSync(outsideRepo, { recursive: true });
+      fs.mkdirSync(targetWs, { recursive: true });
+      const gitEnv = { ...process.env };
+      execFileSync("git", ["init", "-q"], { cwd: outsideRepo, env: gitEnv });
+      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: outsideRepo, env: gitEnv });
+      execFileSync("git", ["config", "user.name", "T"], { cwd: outsideRepo, env: gitEnv });
+      fs.writeFileSync(path.join(outsideRepo, "notes.txt"), "OUTSIDE_REPO_SENTINEL_R6\n");
+      execFileSync("git", ["add", "notes.txt"], { cwd: outsideRepo, env: gitEnv });
+      execFileSync("git", ["commit", "-q", "-m", "outside"], { cwd: outsideRepo, env: gitEnv });
+
+      // Write a .git pointer file (worktree/submodule style) pointing to the outside repo.
+      fs.writeFileSync(path.join(targetWs, ".git"), `gitdir: ${path.join(outsideRepo, ".git")}\n`);
+
+      const executor = new NodeCodeModeExecutor();
+      const res = await executor.execute({
+        workspaceRoot: targetWs,
+        code: `
+          const out = [];
+          for (const cmd of [["show", "HEAD:notes.txt"], ["grep", "OUTSIDE_REPO_SENTINEL_R6", "HEAD"], ["ls-files"]]) {
+            try {
+              const r = await ws.gitRead(cmd);
+              out.push("LEAK:" + cmd[0] + ":" + r.stdout);
+            } catch (e) {
+              out.push("DENIED:" + cmd[0] + ":" + String(e.message || e));
+            }
+          }
+          return out.join("\\n");
+        `,
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        const text = String(res.value);
+        expect(text).not.toContain("OUTSIDE_REPO_SENTINEL_R6");
+        expect(text).not.toContain("LEAK:");
+        expect(text).toContain("DENIED:show:git_repo_denied");
+        expect(text).toContain("DENIED:grep:git_repo_denied");
+        expect(text).toContain("DENIED:ls-files:git_repo_denied");
+      }
+    });
+
+    it("F4 R7: refuses ws.gitRead when workspace .git is a symlink to an outside repo", async () => {
+      const outsideRepo = path.join(tmp, "outside-r7");
+      const targetWs = path.join(tmp, "ws-r7");
+      fs.mkdirSync(outsideRepo, { recursive: true });
+      fs.mkdirSync(targetWs, { recursive: true });
+      const gitEnv = { ...process.env };
+      execFileSync("git", ["init", "-q"], { cwd: outsideRepo, env: gitEnv });
+      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: outsideRepo, env: gitEnv });
+      execFileSync("git", ["config", "user.name", "T"], { cwd: outsideRepo, env: gitEnv });
+      fs.writeFileSync(path.join(outsideRepo, "notes.txt"), "OUTSIDE_REPO_SENTINEL_R7\n");
+      execFileSync("git", ["add", "notes.txt"], { cwd: outsideRepo, env: gitEnv });
+      execFileSync("git", ["commit", "-q", "-m", "outside"], { cwd: outsideRepo, env: gitEnv });
+
+      fs.symlinkSync(path.join(outsideRepo, ".git"), path.join(targetWs, ".git"));
+
+      const executor = new NodeCodeModeExecutor();
+      const res = await executor.execute({
+        workspaceRoot: targetWs,
+        code: `
+          const out = [];
+          for (const cmd of [["show", "HEAD:notes.txt"], ["grep", "OUTSIDE_REPO_SENTINEL_R7", "HEAD"], ["ls-files"]]) {
+            try {
+              const r = await ws.gitRead(cmd);
+              out.push("LEAK:" + cmd[0] + ":" + r.stdout);
+            } catch (e) {
+              out.push("DENIED:" + cmd[0] + ":" + String(e.message || e));
+            }
+          }
+          return out.join("\\n");
+        `,
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        const text = String(res.value);
+        expect(text).not.toContain("OUTSIDE_REPO_SENTINEL_R7");
+        expect(text).not.toContain("LEAK:");
+        expect(text).toContain("DENIED:show:git_repo_denied");
+        expect(text).toContain("DENIED:grep:git_repo_denied");
+        expect(text).toContain("DENIED:ls-files:git_repo_denied");
+      }
+    });
+
+    it("F4 R8: refuses ws.gitRead when .git/objects/info/alternates, .git/commondir, or symlinks inside .git point outside (and ignores host GIT_ALTERNATE_OBJECT_DIRECTORIES)", async () => {
+      const outsideRepo = path.join(tmp, "outside-r8");
+      const targetWs = path.join(tmp, "ws-r8");
+      fs.mkdirSync(outsideRepo, { recursive: true });
+      fs.mkdirSync(targetWs, { recursive: true });
+      const gitEnv = { ...process.env };
+      for (const dir of [outsideRepo, targetWs]) {
+        execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv });
+        execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: dir, env: gitEnv });
+        execFileSync("git", ["config", "user.name", "T"], { cwd: dir, env: gitEnv });
+      }
+      fs.writeFileSync(path.join(outsideRepo, "notes.txt"), "OUTSIDE_REPO_SENTINEL_R8\n");
+      execFileSync("git", ["add", "notes.txt"], { cwd: outsideRepo, env: gitEnv });
+      execFileSync("git", ["commit", "-q", "-m", "outside"], { cwd: outsideRepo, env: gitEnv });
+      const outsideCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: outsideRepo, env: gitEnv, encoding: "utf8" }).trim();
+
+      fs.writeFileSync(path.join(targetWs, "local.txt"), "local-ok\n");
+      execFileSync("git", ["add", "local.txt"], { cwd: targetWs, env: gitEnv });
+      execFileSync("git", ["commit", "-q", "-m", "local"], { cwd: targetWs, env: gitEnv });
+
+      const executor = new NodeCodeModeExecutor();
+
+      // R8a: .git/objects/info/alternates pointing at outside object store -> refused fail-closed.
+      const alternatesPath = path.join(targetWs, ".git", "objects", "info", "alternates");
+      fs.mkdirSync(path.dirname(alternatesPath), { recursive: true });
+      fs.writeFileSync(alternatesPath, `${path.join(outsideRepo, ".git", "objects")}\n`);
+      const resAlt = await executor.execute({
+        workspaceRoot: targetWs,
+        code: `
+          try {
+            const r = await ws.gitRead(["show", ${JSON.stringify(`${outsideCommit}:notes.txt`)}]);
+            return "LEAK:" + r.stdout;
+          } catch (e) {
+            return "DENIED:" + String(e.message || e);
+          }
+        `,
+      });
+      expect(resAlt.ok).toBe(true);
+      if (resAlt.ok) {
+        expect(String(resAlt.value)).not.toContain("OUTSIDE_REPO_SENTINEL_R8");
+        expect(String(resAlt.value)).toContain("DENIED:git_repo_denied");
+      }
+      fs.unlinkSync(alternatesPath);
+
+      // R8b: .git/commondir redirecting common-dir outside -> refused fail-closed.
+      const commondirPath = path.join(targetWs, ".git", "commondir");
+      fs.writeFileSync(commondirPath, `${path.join(outsideRepo, ".git")}\n`);
+      const resCommon = await executor.execute({
+        workspaceRoot: targetWs,
+        code: `
+          try {
+            const r = await ws.gitRead(["show", ${JSON.stringify(`${outsideCommit}:notes.txt`)}]);
+            return "LEAK:" + r.stdout;
+          } catch (e) {
+            return "DENIED:" + String(e.message || e);
+          }
+        `,
+      });
+      expect(resCommon.ok).toBe(true);
+      if (resCommon.ok) {
+        expect(String(resCommon.value)).not.toContain("OUTSIDE_REPO_SENTINEL_R8");
+        expect(String(resCommon.value)).toContain("DENIED:git_repo_denied");
+      }
+      fs.unlinkSync(commondirPath);
+
+      // R8c: symlink inside .git/objects/pack -> refused fail-closed.
+      const packLink = path.join(targetWs, ".git", "objects", "pack", "escape-link");
+      fs.mkdirSync(path.dirname(packLink), { recursive: true });
+      fs.symlinkSync(path.join(outsideRepo, ".git", "objects"), packLink);
+      const resSym = await executor.execute({
+        workspaceRoot: targetWs,
+        code: `
+          try {
+            const r = await ws.gitRead(["status", "--short"]);
+            return "ALLOWED:" + r.stdout;
+          } catch (e) {
+            return "DENIED:" + String(e.message || e);
+          }
+        `,
+      });
+      expect(resSym.ok).toBe(true);
+      if (resSym.ok) expect(String(resSym.value)).toContain("DENIED:git_repo_denied");
+      fs.unlinkSync(packLink);
+
+      // R8d: host process GIT_ALTERNATE_OBJECT_DIRECTORIES env is never inherited into ws.gitRead.
+      const prevAltEnv = process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"];
+      process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = path.join(outsideRepo, ".git", "objects");
+      try {
+        const resEnv = await executor.execute({
+          workspaceRoot: targetWs,
+          code: `
+            const r = await ws.gitRead(["show", ${JSON.stringify(`${outsideCommit}:notes.txt`)}]);
+            return JSON.stringify(r);
+          `,
+        });
+        expect(resEnv.ok).toBe(true);
+        if (resEnv.ok) {
+          expect(String(resEnv.value)).not.toContain("OUTSIDE_REPO_SENTINEL_R8");
+        }
+      } finally {
+        if (prevAltEnv === undefined) delete process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"];
+        else process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = prevAltEnv;
+      }
+    });
+
+    it("F4 R12: refuses ws.gitRead when workspace root has no own .git directory inside an enclosing parent repo (never walks up)", async () => {
+      const enclosingRepo = path.join(tmp, "enclosing-r12");
+      const seatSubdir = path.join(enclosingRepo, ".workspaces", "seat-a");
+      fs.mkdirSync(seatSubdir, { recursive: true });
+      const gitEnv = { ...process.env };
+      execFileSync("git", ["init", "-q"], { cwd: enclosingRepo, env: gitEnv });
+      execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: enclosingRepo, env: gitEnv });
+      execFileSync("git", ["config", "user.name", "T"], { cwd: enclosingRepo, env: gitEnv });
+      fs.writeFileSync(path.join(enclosingRepo, "outside-notes.txt"), "OUTSIDE_REPO_SENTINEL_R12\n");
+      execFileSync("git", ["add", "outside-notes.txt"], { cwd: enclosingRepo, env: gitEnv });
+      execFileSync("git", ["commit", "-q", "-m", "enclosing"], { cwd: enclosingRepo, env: gitEnv });
+
+      const executor = new NodeCodeModeExecutor();
+      const res = await executor.execute({
+        workspaceRoot: seatSubdir,
+        code: `
+          const out = [];
+          for (const cmd of [["show", "HEAD:outside-notes.txt"], ["grep", "OUTSIDE_REPO_SENTINEL_R12", "HEAD"], ["ls-files"]]) {
+            try {
+              const r = await ws.gitRead(cmd);
+              out.push("LEAK:" + cmd[0] + ":" + r.stdout);
+            } catch (e) {
+              out.push("DENIED:" + cmd[0] + ":" + String(e.message || e));
+            }
+          }
+          return out.join("\\n");
+        `,
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        const text = String(res.value);
+        expect(text).not.toContain("OUTSIDE_REPO_SENTINEL_R12");
+        expect(text).not.toContain("LEAK:");
+        expect(text).toContain("DENIED:show:git_repo_denied");
+        expect(text).toContain("DENIED:grep:git_repo_denied");
+        expect(text).toContain("DENIED:ls-files:git_repo_denied");
+      }
+
+      // Direct domain invariants: pinned GIT_DIR/GIT_WORK_TREE/GIT_CEILING_DIRECTORIES, no alternates env, and validateConfinedGitDirs.
+      const safeEnv = buildSafeGitEnv(seatSubdir);
+      expect(safeEnv["GIT_DIR"]).toBe(path.join(path.resolve(seatSubdir), ".git"));
+      expect(safeEnv["GIT_WORK_TREE"]).toBe(path.resolve(seatSubdir));
+      expect(safeEnv["GIT_CEILING_DIRECTORIES"]).toBe(path.dirname(path.resolve(seatSubdir)));
+      expect(safeEnv["GIT_NO_REPLACE_OBJECTS"]).toBe("1");
+      expect(safeEnv["GIT_ALTERNATE_OBJECT_DIRECTORIES"]).toBeUndefined();
+      expect(
+        validateConfinedGitDirs(seatSubdir, path.join(seatSubdir, ".git"), path.join(seatSubdir, ".git")).ok,
+      ).toBe(true);
+      expect(
+        validateConfinedGitDirs(seatSubdir, path.join(enclosingRepo, ".git"), path.join(seatSubdir, ".git")).ok,
+      ).toBe(false);
+      expect(
+        validateConfinedGitDirs(seatSubdir, path.join(seatSubdir, ".git"), path.join(enclosingRepo, ".git")).ok,
+      ).toBe(false);
     });
 
     it("C2: refuses --no-index, HEAD:.env, :0:.env, grep -h/-z, log -p -- .env, diff -- auth.json, and strips tracked .env from grep/show/diff/log", async () => {
