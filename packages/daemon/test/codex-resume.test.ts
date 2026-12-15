@@ -292,6 +292,24 @@ describe("CodexResumeAdapter", () => {
       }
     });
 
+    it.each(["-zsh", "dash", "tcsh", "ksh", "csh"])("workspaces-pocg.39 (F610): final pane command %j classifies as shell via domain shell-classifier -> retry_fresh", async (shellCmd) => {
+      const adapter = new CodexResumeAdapter(
+        mockTmux({
+          getPaneCommand: () => Promise.resolve(shellCmd),
+          capturePaneContent: () => Promise.resolve(""),
+        }),
+        fastOptions,
+      );
+
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.code).toBe("retry_fresh");
+        expect(result.message).toContain("returned to shell");
+      }
+    });
+
     it("probe stays inconclusive (unknown pane) past timeout -> { ok: false, code: 'resume_failed' }", async () => {
       const adapter = new CodexResumeAdapter(
         mockTmux({
