@@ -522,7 +522,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
         db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')")
           .run(`w${String(i)}`, `2030-01-0${String(i + 1)}T00:00:00.000Z`);
       }
-      db.prepare("INSERT INTO usage_samples (lane, seat_session, window, source, captured_at, used_percentage) VALUES ('context', 'a@r1', NULL, 'claude', '2030-01-01T00:00:00.000Z', 10), ('provider_window', 'a@r1', 'weekly', 'anthropic', '2030-01-01T00:00:00.000Z', 20)").run();
+      db.prepare("INSERT INTO usage_samples (lane, seat_session, window, source, captured_at, used_percentage) VALUES ('context', 'a@r1', NULL, 'claude', '2030-01-01T00:00:00.000Z', 10), ('context', 'a@r1', NULL, 'claude', '2030-01-02T00:00:00.000Z', 15), ('provider_window', 'a@r1', 'weekly', 'anthropic', '2030-01-01T00:00:00.000Z', 20), ('provider_window', 'a@r1', 'weekly', 'anthropic', '2030-01-02T00:00:00.000Z', 25)").run();
       db.transaction(() => {
         const insEv = db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES ('r1', 'n1', ?, '{}', '2030-01-01 00:00:00')");
         for (let i = 0; i < 205; i++) insEv.run("agent.activity");
@@ -576,15 +576,18 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       if (g1.nextCursor) adapter.pruneWatchdogHistoryBatch(planSmallBatch, g1.nextCursor);
       adapter.pruneWatchdogQuietSkipsBatch(planKeepLatest);
       adapter.pruneWatchdogHistoryBatch(planKeepLatest);
-      adapter.pruneUsageSamplesBatch(planKeepLatest);
-      adapter.pruneUsageSamplesBatch(planNoKeepLatest);
+      const keepLatestUsage = adapter.pruneUsageSamplesBatch(planKeepLatest);
+      expect(keepLatestUsage.deletedRows).toBeGreaterThan(0);
+      const noKeepLatestUsage = adapter.pruneUsageSamplesBatch(planNoKeepLatest);
+      expect(noKeepLatestUsage.deletedRows).toBeGreaterThan(0);
       adapter.pruneAgentActivityEventsBatch(planKeepLatest);
       adapter.pruneOtherEphemeralEventsBatch(planKeepLatest);
       adapter.archiveTerminalTransitionsBatch(planKeepLatest);
 
-      // Positive controls: captured real adapter statements including the watchdog kth lookup.
-      expect(captured.size).toBeGreaterThanOrEqual(15);
+      // Positive controls: captured real adapter statements including the watchdog kth lookup and keep-latest usage_samples DELETE.
+      expect(captured.size).toBeGreaterThanOrEqual(37);
       expect([...captured.keys()].some((sql) => /FROM watchdog_history WHERE job_id = \? ORDER BY/i.test(sql))).toBe(true);
+      expect([...captured.keys()].filter((sql) => /^DELETE FROM usage_samples\b/i.test(sql)).length).toBeGreaterThanOrEqual(2);
 
       for (const [sql, params] of captured.entries()) {
         const plan = (explainDb.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[])
