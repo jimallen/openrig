@@ -88,7 +88,7 @@ export function workflowRoutes(): Hono {
       const status =
         err.code === "spec_file_missing" || err.code === "lifecycle_manifest_missing" || err.code === "lifecycle_member_missing" ? 404
         : err.code === "spec_yaml_invalid" || err.code === "spec_shape_invalid" || err.code === "spec_field_missing" ? 400
-        : err.code === "spec_unknown_key" || err.code === "spec_field_invalid" ? 400
+        : err.code === "spec_unknown_key" || err.code === "spec_field_invalid" || err.code === "spec_guarded_exec_guard_invalid" ? 400
         : err.code.startsWith("lifecycle_") ? 400
         : err.code === "spec_not_found" ? 404
         : 500;
@@ -125,7 +125,7 @@ export function workflowRoutes(): Hono {
         // OPR.0.4.6.WF2 (guard blocker 2): the new language/routing
         // failures are EXPECTED operator/spec errors, never 500s.
         // Authoring-time boundaries -> 400; live-state conflicts -> 409.
-        : err.code === "host_pin_remote_unsupported" ? 400
+        : err.code === "host_pin_remote_unsupported" || err.code === "guarded_exec_execution_unsupported" ? 400
         : err.code === "gate_target_unresolved" || err.code === "gate_handler_unresolved" ? 400
         : err.code === "gate_human_fields_missing" || err.code === "gate_owner_unresolved" || err.code === "gate_missing" ? 400
         : err.code === "harness_pin_unsatisfied" ? 409

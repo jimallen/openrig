@@ -94,7 +94,7 @@ export function projectSpecGraph(
   const declaredOrder = spec.steps.map((s) => s.id);
   const stepByRole: Map<string, WorkflowStepSpec> = new Map();
   for (const step of spec.steps) {
-    if (!stepByRole.has(step.actor_role)) stepByRole.set(step.actor_role, step);
+    if (step.actor_role && !stepByRole.has(step.actor_role)) stepByRole.set(step.actor_role, step);
   }
 
   // OPR.0.4.6.WF1 (guard blocker 3): steps[0] is THE authoritative
@@ -105,12 +105,13 @@ export function projectSpecGraph(
   const entryStepId = spec.steps[0]?.id;
 
   const nodes: SpecGraphNode[] = spec.steps.map((step) => {
-    const roleSpec = (spec.roles as Record<string, { preferred_targets?: string[] }>)[step.actor_role] ?? {};
+    const stepRole = step.actor_role ?? (step.executor === "guarded_exec" ? "guarded_exec" : "");
+    const roleSpec = (step.actor_role ? (spec.roles as Record<string, { preferred_targets?: string[] }>)[step.actor_role] : undefined) ?? {};
     const firstTarget = roleSpec.preferred_targets?.[0] ?? null;
     return {
       stepId: step.id,
-      label: step.actor_role,
-      role: step.actor_role,
+      label: stepRole,
+      role: stepRole,
       preferredTarget: firstTarget,
       isEntry: step.id === entryStepId,
       isCurrent: step.id === currentStepId,
@@ -151,11 +152,14 @@ export function projectSpecGraph(
  * (the UI decides the literal label).
  */
 export function projectPhaseDefinitions(spec: WorkflowSpec): PhaseDefinition[] {
-  return spec.steps.map((step) => ({
-    id: step.id,
-    label: step.actor_role,
-    role: step.actor_role,
-  }));
+  return spec.steps.map((step) => {
+    const stepRole = step.actor_role ?? (step.executor === "guarded_exec" ? "guarded_exec" : "");
+    return {
+      id: step.id,
+      label: stepRole,
+      role: stepRole,
+    };
+  });
 }
 
 /**
@@ -176,7 +180,7 @@ export function projectCurrentStep(
   if (!step) return null;
   const stepByRole: Map<string, WorkflowStepSpec> = new Map();
   for (const s of spec.steps) {
-    if (!stepByRole.has(s.actor_role)) stepByRole.set(s.actor_role, s);
+    if (s.actor_role && !stepByRole.has(s.actor_role)) stepByRole.set(s.actor_role, s);
   }
   const allowedNextSteps: CurrentStepPayload["allowedNextSteps"] = [];
   for (const role of step.next_hop?.suggested_roles ?? []) {
@@ -186,7 +190,7 @@ export function projectCurrentStep(
   }
   return {
     stepId: step.id,
-    role: step.actor_role,
+    role: step.actor_role ?? (step.executor === "guarded_exec" ? "guarded_exec" : ""),
     objective: step.objective ?? null,
     allowedExits: [...(step.allowed_exits ?? [])],
     allowedNextSteps,

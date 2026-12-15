@@ -87,8 +87,9 @@ const EXTERNAL_WIRE_SNAKE_CONTRACTS: Readonly<Record<string, Readonly<Record<str
   "workflow/workflow-types.ts": {
     WorkflowGateSpec: 1,
     WorkflowAcceptanceSpec: 1,
+    WorkflowGuardedExecSpec: 3,
     WorkflowRoleSpec: 2,
-    WorkflowStepSpec: 7,
+    WorkflowStepSpec: 8,
     WorkflowInvariants: 4,
     WorkflowLoopGuards: 2,
     WorkflowExceptionRoutingSpec: 1,

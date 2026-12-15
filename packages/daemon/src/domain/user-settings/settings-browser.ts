@@ -37,7 +37,7 @@ const IDENTITIES = new Set(["daemon.host", "host.name", "host.selected", "contex
   "workflow.exception_routing", "policies.idle_gate_qitem.auto_register"]);
 const INSTRUCTIONS = new Set(["policies.claude_compaction.pre_compact_instruction",
   "policies.claude_compaction.compact_instruction", "policies.claude_compaction.message_inline",
-  "policies.claude_compaction.post_restore_audit_instruction"]);
+  "policies.claude_compaction.post_restore_audit_instruction", "policies.edg.allowed_commands"]);
 function kindFor(key: string): Kind {
   if (PATHS.has(key)) return "path";
   if (IDENTITIES.has(key)) return "identity";
@@ -100,6 +100,7 @@ function application(key: string): string {
   if (key === "retention.enabled") return "Selected at daemon startup; running sweeper unverified.";
   if (key.startsWith("retention.")) return "Read on the retention sweep; last applied value unverified.";
   if (key.startsWith("policies.claude_compaction.")) return "Read by the compaction policy consumer; running action unverified.";
+  if (key.startsWith("policies.edg.")) return "Operator-owned EDG guarded_exec policy; checked at workflow validation and execution.";
   if (key === "terminal.status_bar" || key.startsWith("runtime.")) return "Future launch behavior; existing sessions not verified.";
   return "Resolved configuration; running application unverified.";
 }

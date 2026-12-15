@@ -329,6 +329,8 @@ import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
 import { SqliteEdgGraphStore } from "./adapters/sqlite-edg-graph-store.js";
 import { composeEdgContinuationService } from "./adapters/sqlite-edg-continuation-composition.js";
+import { NodeWorkflowSpecProvenanceReader } from "./adapters/node-workflow-provenance.js";
+import { SettingsGuardedExecPolicyReader } from "./adapters/settings-guarded-exec-policy-reader.js";
 import { resolveWorkflowHumanDestination } from "./domain/workflow/workflow-human-destination.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "./adapters/sqlite-policy-composition.js";
 import { makeParkedOwnerConsumerPolicy } from "./domain/policies/parked-owner-consumer.js";
@@ -2601,6 +2603,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     | import("./domain/workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem
     | undefined;
   if (queueRepoForWorkflow) {
+    const { loadStarterWorkflowSpecs, defaultBuiltinSpecsDir } = await import(
+      "./domain/workflow/starter-spec-loader.js"
+    );
+    const builtinSpecsDir = defaultBuiltinSpecsDir();
     workflowRuntime = composeWorkflowRuntime({ workspaceRepository, inventory: seatInventory, sessionNames: sessionRecords.sessionNameLookup,
       credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment),
       guidanceLibrary: contextPackLibrary,
@@ -2626,6 +2632,18 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         },
         humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles)),
       },
+      // workspaces-q0ygw.3.2 (EDG P3b): wire live operator-owned guarded_exec policy and tracked-spec provenance readers.
+      guardedExecPolicy: new SettingsGuardedExecPolicyReader(() => openSettingsStore()),
+      guardedExecProvenance: new NodeWorkflowSpecProvenanceReader({
+        builtinSpecsDir,
+        workspaceSpecsRoot: () => {
+          try {
+            return openSettingsStore().resolveConfig().workspaceSpecsRoot ?? null;
+          } catch {
+            return null;
+          }
+        },
+      }),
     });
     deps.workflowRuntime = workflowRuntime;
 
@@ -2666,10 +2684,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // Errors are collected into the result for diagnostic logging but
     // do NOT block startup; a malformed bundled spec should not bring
     // the daemon down.
-    const { loadStarterWorkflowSpecs, defaultBuiltinSpecsDir } = await import(
-      "./domain/workflow/starter-spec-loader.js"
-    );
-    const builtinSpecsDir = defaultBuiltinSpecsDir();
     const starterResult = loadStarterWorkflowSpecs({
       cache: workflowRuntime.specCache,
       builtinDir: builtinSpecsDir,

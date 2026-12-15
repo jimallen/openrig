@@ -167,6 +167,10 @@ export interface RiggedConfig {
       autoRegister: string;
       optInSessions: string;
     };
+    edg: {
+      guardedExecEnabled: boolean;
+      allowedCommands: string;
+    };
   };
   snapshots: {
     periodic: {
@@ -577,6 +581,10 @@ export class ConfigStore {
           activeWakeIntervalSeconds: v("policies.idle_gate_qitem.active_wake_interval_seconds") as number,
           autoRegister: v("policies.idle_gate_qitem.auto_register") as string,
           optInSessions: v("policies.idle_gate_qitem.opt_in_sessions") as string,
+        },
+        edg: {
+          guardedExecEnabled: v("policies.edg.guarded_exec_enabled") as boolean,
+          allowedCommands: v("policies.edg.allowed_commands") as string,
         },
       },
       snapshots: {

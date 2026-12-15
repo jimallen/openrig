@@ -17,6 +17,7 @@
 
 import * as path from "node:path";
 import type { DiagnosticSink } from "../diagnostic-sink.js";
+import { parseAllowedCommandsConfig } from "../workflow/ports.js";
 import type { HostEnvVars } from "../host-environment.js";
 import type { SettingsFile } from "./settings-file.js";
 import { DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "../instance-privacy.js";
@@ -149,6 +150,9 @@ export const SETTINGS_VALID_KEYS = [
   // and keep being maintained regardless of either key.
   "policies.idle_gate_qitem.auto_register",
   "policies.idle_gate_qitem.opt_in_sessions",
+  // EDG Phase 3 (workspaces-q0ygw.3.2, Jim Decision 3): two operator-owned keys outside seat-writable worktrees.
+  "policies.edg.guarded_exec_enabled",
+  "policies.edg.allowed_commands",
   "snapshots.periodic.enabled",
   "snapshots.periodic.interval_seconds",
   "snapshots.periodic.retention_keep",
@@ -286,6 +290,8 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "policies.idle_gate_qitem.active_wake_interval_seconds": { primary: "OPENRIG_POLICIES_IDLE_GATE_QITEM_ACTIVE_WAKE_INTERVAL_SECONDS" },
   "policies.idle_gate_qitem.auto_register": { primary: "OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER" },
   "policies.idle_gate_qitem.opt_in_sessions": { primary: "OPENRIG_POLICIES_IDLE_GATE_QITEM_OPT_IN_SESSIONS" },
+  "policies.edg.guarded_exec_enabled": { primary: "OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED" },
+  "policies.edg.allowed_commands": { primary: "OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS" },
   "snapshots.periodic.enabled": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_ENABLED" },
   "snapshots.periodic.interval_seconds": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_INTERVAL_SECONDS" },
   "snapshots.periodic.retention_keep": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_RETENTION_KEEP" },
@@ -395,6 +401,8 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "policies.idle_gate_qitem.active_wake_interval_seconds": ["policies", "idleGateQitem", "activeWakeIntervalSeconds"],
   "policies.idle_gate_qitem.auto_register": ["policies", "idleGateQitem", "autoRegister"],
   "policies.idle_gate_qitem.opt_in_sessions": ["policies", "idleGateQitem", "optInSessions"],
+  "policies.edg.guarded_exec_enabled": ["policies", "edg", "guardedExecEnabled"],
+  "policies.edg.allowed_commands": ["policies", "edg", "allowedCommands"],
   "snapshots.periodic.enabled": ["snapshots", "periodic", "enabled"],
   "snapshots.periodic.interval_seconds": ["snapshots", "periodic", "intervalSeconds"],
   "snapshots.periodic.retention_keep": ["snapshots", "periodic", "retentionKeep"],
@@ -684,6 +692,8 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     // B6 — NOT default-on by founder ruling; "all" is the explicit fleet opt-in.
     case "policies.idle_gate_qitem.auto_register": return "off";
     case "policies.idle_gate_qitem.opt_in_sessions": return "";
+    case "policies.edg.guarded_exec_enabled": return false;
+    case "policies.edg.allowed_commands": return "";
     case "snapshots.periodic.enabled": return true;
     case "snapshots.periodic.interval_seconds": return 300;
     case "snapshots.periodic.retention_keep": return 10;
@@ -843,6 +853,9 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
     if (v !== "off" && v !== "all") {
       throw new Error(`Invalid value for policies.idle_gate_qitem.auto_register: must be "off" or "all", got "${raw}"`);
     }
+  },
+  "policies.edg.allowed_commands": (raw) => {
+    parseAllowedCommandsConfig(raw ?? "");
   },
   // Policy threshold: integer in [1, 100]. Documented contract from
   // slice 27 README. parseInt's permissive coercion ("80abc" → 80;

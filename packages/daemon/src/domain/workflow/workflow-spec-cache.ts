@@ -15,9 +15,13 @@ import { createHash } from "node:crypto";
 import { ulid } from "ulid";
 import { RowColumnReader } from "../unreadable-row.js";
 import { parse as parseYaml } from "yaml";
+import { validateGuardedExecGuard } from "../edg/ports.js";
 import { instantOf } from "../time-values.js";
-import type { WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
-import { WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS } from "./workflow-types.js";
+import { GUARDED_EXEC_LIMITS } from "./workflow-guarded-exec-policy.js";
+import type { WorkflowGuardedExecOutcome, WorkflowGuardedExecSpec, WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
+import {
+  WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS, WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS, WORKFLOW_STEP_EXECUTORS,
+} from "./workflow-types.js";
 import { pinOfSpecVersion, RETAINED_STATUS, type SpecVersionPin, type StoredWorkflowSpec, type WorkflowSpecs, type WorkflowSpecWrite } from "./workflow-specs.js";
 
 export { RETAINED_STATUS };
@@ -78,6 +82,20 @@ export const WORKFLOW_STEP_KEYS = [
   "gate",
   "depends_on",
   "acceptance",
+  "executor",
+  "guarded_exec",
+] as const;
+export const WORKFLOW_GUARDED_EXEC_KEYS: readonly ["argv", "timeout_ms", "outcomes", "default_exit", "fallback_role"] = [
+  "argv",
+  "timeout_ms",
+  "outcomes",
+  "default_exit",
+  "fallback_role",
+] as const;
+export const WORKFLOW_GUARDED_EXEC_OUTCOME_KEYS: readonly ["guard", "exit", "summary"] = [
+  "guard",
+  "exit",
+  "summary",
 ] as const;
 export const WORKFLOW_ROLE_KEYS = ["skill_refs", "preferred_targets"] as const;
 export const WORKFLOW_NEXT_HOP_KEYS = ["mode", "suggested_roles", "on"] as const;
@@ -492,6 +510,138 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
         if (typeof acceptance["evidence_ref"] !== "string" || acceptance["evidence_ref"].length === 0) {
           throw new WorkflowSpecError("spec_field_missing", `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].acceptance.evidence_ref is required.`, { sourcePath, field: `workflow.steps[${String(idx)}].acceptance.evidence_ref` });
         }
+      }
+      // EDG Phase 3 (workspaces-q0ygw.3.2): executor + guarded_exec closed grammar & single-owner self-guard validation.
+      const executorRaw = s["executor"];
+      if (executorRaw !== undefined) {
+        if (typeof executorRaw !== "string" || !(WORKFLOW_STEP_EXECUTORS as readonly string[]).includes(executorRaw)) {
+          throw new WorkflowSpecError(
+            "spec_field_invalid",
+            `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].executor must be one of [${WORKFLOW_STEP_EXECUTORS.join(", ")}] (got ${JSON.stringify(executorRaw)}).`,
+            { sourcePath, path: `workflow.steps[${String(idx)}].executor`, allowed: [...WORKFLOW_STEP_EXECUTORS] },
+          );
+        }
+      }
+      const isGuardedExec = executorRaw === "guarded_exec";
+      if (!isGuardedExec && s["guarded_exec"] !== undefined) {
+        throw new WorkflowSpecError(
+          "spec_field_invalid",
+          `workflow spec at ${sourcePath}: workflow.steps[${String(idx)}].guarded_exec is allowed only when executor is "guarded_exec".`,
+          { sourcePath, path: `workflow.steps[${String(idx)}].guarded_exec` },
+        );
+      }
+      if (isGuardedExec) {
+        const geRaw = s["guarded_exec"];
+        const gePath = `workflow.steps[${String(idx)}].guarded_exec`;
+        if (!geRaw || typeof geRaw !== "object" || Array.isArray(geRaw)) {
+          throw new WorkflowSpecError(
+            "spec_field_missing",
+            `workflow spec at ${sourcePath}: ${gePath} mapping is required when executor is "guarded_exec".`,
+            { sourcePath, path: gePath },
+          );
+        }
+        rejectUnknownKeys(geRaw, WORKFLOW_GUARDED_EXEC_KEYS, gePath, sourcePath);
+        const ge = geRaw as Record<string, unknown>;
+        const argvRaw = ge["argv"];
+        if (
+          !Array.isArray(argvRaw) ||
+          argvRaw.length === 0 ||
+          argvRaw.some((word) => typeof word !== "string" || word.length === 0 || word.includes("\0"))
+        ) {
+          throw new WorkflowSpecError(
+            "spec_field_invalid",
+            `workflow spec at ${sourcePath}: ${gePath}.argv must be a non-empty array of non-empty NUL-free strings.`,
+            { sourcePath, path: `${gePath}.argv` },
+          );
+        }
+        const timeoutRaw = ge["timeout_ms"];
+        if (timeoutRaw !== undefined) {
+          if (
+            typeof timeoutRaw !== "number" ||
+            !Number.isSafeInteger(timeoutRaw) ||
+            timeoutRaw < GUARDED_EXEC_LIMITS.minTimeoutMs ||
+            timeoutRaw > GUARDED_EXEC_LIMITS.maxTimeoutMs
+          ) {
+            throw new WorkflowSpecError(
+              "spec_field_invalid",
+              `workflow spec at ${sourcePath}: ${gePath}.timeout_ms must be an integer within ${String(GUARDED_EXEC_LIMITS.minTimeoutMs)}..${String(GUARDED_EXEC_LIMITS.maxTimeoutMs)} (it is refused, never clamped; got ${JSON.stringify(timeoutRaw)}).`,
+              { sourcePath, path: `${gePath}.timeout_ms` },
+            );
+          }
+        }
+        const defaultExitRaw = ge["default_exit"];
+        if (
+          typeof defaultExitRaw !== "string" ||
+          !(WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS as readonly string[]).includes(defaultExitRaw)
+        ) {
+          throw new WorkflowSpecError(
+            "spec_field_invalid",
+            `workflow spec at ${sourcePath}: ${gePath}.default_exit must be one of [${WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS.join(", ")}] (got ${JSON.stringify(defaultExitRaw)}).`,
+            { sourcePath, path: `${gePath}.default_exit` },
+          );
+        }
+        const fallbackRoleRaw = ge["fallback_role"];
+        if (fallbackRoleRaw !== undefined && (typeof fallbackRoleRaw !== "string" || fallbackRoleRaw.length === 0 || fallbackRoleRaw.includes("\0"))) {
+          throw new WorkflowSpecError(
+            "spec_field_invalid",
+            `workflow spec at ${sourcePath}: ${gePath}.fallback_role must be a non-empty string when present.`,
+            { sourcePath, path: `${gePath}.fallback_role` },
+          );
+        }
+        const outcomesRaw = ge["outcomes"];
+        if (!Array.isArray(outcomesRaw) || outcomesRaw.length === 0) {
+          throw new WorkflowSpecError(
+            "spec_field_invalid",
+            `workflow spec at ${sourcePath}: ${gePath}.outcomes must be a non-empty list of guarded outcome mappings.`,
+            { sourcePath, path: `${gePath}.outcomes` },
+          );
+        }
+        const parsedOutcomes: WorkflowGuardedExecOutcome[] = outcomesRaw.map((outcomeRaw, oIdx) => {
+          const oPath = `${gePath}.outcomes[${String(oIdx)}]`;
+          if (!outcomeRaw || typeof outcomeRaw !== "object" || Array.isArray(outcomeRaw)) {
+            throw new WorkflowSpecError("spec_field_invalid", `workflow spec at ${sourcePath}: ${oPath} must be a mapping.`, { sourcePath, path: oPath });
+          }
+          rejectUnknownKeys(outcomeRaw, WORKFLOW_GUARDED_EXEC_OUTCOME_KEYS, oPath, sourcePath);
+          const o = outcomeRaw as Record<string, unknown>;
+          const guardCheck = validateGuardedExecGuard(o["guard"]);
+          if (!guardCheck.ok) {
+            const detail = guardCheck.refusals.map((ref) => `${ref.at}: ${ref.message}`).join("; ");
+            throw new WorkflowSpecError(
+              "spec_guarded_exec_guard_invalid",
+              `workflow spec at ${sourcePath}: ${oPath}.guard is invalid: ${detail}`,
+              { sourcePath, path: `${oPath}.guard`, refusals: guardCheck.refusals },
+            );
+          }
+          const exitRaw = o["exit"];
+          if (typeof exitRaw !== "string" || !(WORKFLOW_EXIT_KINDS as readonly string[]).includes(exitRaw)) {
+            throw new WorkflowSpecError(
+              "spec_field_invalid",
+              `workflow spec at ${sourcePath}: ${oPath}.exit must be one of [${WORKFLOW_EXIT_KINDS.join(", ")}] (got ${JSON.stringify(exitRaw)}).`,
+              { sourcePath, path: `${oPath}.exit` },
+            );
+          }
+          const summaryRaw = o["summary"];
+          if (typeof summaryRaw !== "string" || summaryRaw.length === 0 || summaryRaw.includes("\0")) {
+            throw new WorkflowSpecError(
+              "spec_field_invalid",
+              `workflow spec at ${sourcePath}: ${oPath}.summary must be a non-empty NUL-free string.`,
+              { sourcePath, path: `${oPath}.summary` },
+            );
+          }
+          return {
+            guard: guardCheck.guard,
+            exit: exitRaw as WorkflowGuardedExecOutcome["exit"],
+            summary: summaryRaw,
+          };
+        });
+        const normalizedGuardedExec: WorkflowGuardedExecSpec = {
+          argv: [...(argvRaw as string[])],
+          ...(typeof timeoutRaw === "number" ? { timeout_ms: timeoutRaw } : {}),
+          outcomes: parsedOutcomes,
+          default_exit: defaultExitRaw as WorkflowGuardedExecSpec["default_exit"],
+          ...(typeof fallbackRoleRaw === "string" ? { fallback_role: fallbackRoleRaw } : {}),
+        };
+        s["guarded_exec"] = normalizedGuardedExec;
       }
     }
   });

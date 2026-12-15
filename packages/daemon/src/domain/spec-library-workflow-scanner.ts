@@ -237,7 +237,7 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
   // Project the topology — same shape as Slice Story View v1 uses.
   const stepByRole: Map<string, typeof steps[0]> = new Map();
   for (const step of steps ?? []) {
-    if (!stepByRole.has(step.actor_role)) stepByRole.set(step.actor_role, step);
+    if (step.actor_role && !stepByRole.has(step.actor_role)) stepByRole.set(step.actor_role, step);
   }
   // The stored row carries no entry-role column; the entry is the first step's role.
   const entryRole = steps?.[0]?.actor_role;
@@ -245,13 +245,14 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
 
   const stepIds = new Set((steps ?? []).map((s) => s.id));
   const topologyNodes = (steps ?? []).map((step) => {
-    const roleSpec = (roles as Record<string, { preferred_targets?: string[] }>)[step.actor_role] ?? {};
+    const stepRole = step.actor_role ?? (step.executor === "guarded_exec" ? "guarded_exec" : "");
+    const roleSpec = (step.actor_role ? (roles as Record<string, { preferred_targets?: string[] }>)[step.actor_role] : undefined) ?? {};
     // OPR.0.4.6.WF4 Q1-P3: a step with next_hop.on targets is NOT terminal
     // (the false-terminal defect for branch-only steps like build/verify).
     const hasOnTargets = Object.keys(step.next_hop?.on ?? {}).length > 0;
     return {
       stepId: step.id,
-      role: step.actor_role,
+      role: stepRole,
       objective: step.objective ?? null,
       preferredTarget: roleSpec.preferred_targets?.[0] ?? null,
       isEntry: step.id === entryStepId,
@@ -287,7 +288,7 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
 
   const stepDetails: SpecLibraryWorkflowReview["steps"] = (steps ?? []).map((step) => ({
     stepId: step.id,
-    role: step.actor_role,
+    role: step.actor_role ?? (step.executor === "guarded_exec" ? "guarded_exec" : ""),
     objective: step.objective ?? null,
     allowedExits: [...(step.allowed_exits ?? [])],
     allowedNextSteps: (step.next_hop?.suggested_roles ?? [])

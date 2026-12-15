@@ -142,6 +142,9 @@ describe("SettingsStore (User Settings v0)", () => {
       // B6 founder ruling — auto-registration is not default-on.
       "policies.idle_gate_qitem.auto_register",
       "policies.idle_gate_qitem.opt_in_sessions",
+      // EDG Phase 3 (workspaces-q0ygw.3.2, Jim Decision 3) — guarded_exec opt-in and per-rig allowlist.
+      "policies.edg.guarded_exec_enabled",
+      "policies.edg.allowed_commands",
       "snapshots.periodic.enabled",
       "snapshots.periodic.interval_seconds",
       "snapshots.periodic.retention_keep",

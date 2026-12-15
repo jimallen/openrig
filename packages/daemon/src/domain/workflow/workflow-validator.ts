@@ -17,7 +17,14 @@
 // Returns a structured ValidationResult — per PRD § Honest error
 // reporting "what failed + why it matters + what to do".
 
-import type { WorkflowSpec, WorkflowStepSpec } from "./workflow-types.js";
+import {
+  WORKFLOW_EXIT_KINDS, WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS,
+  type WorkflowSpec, type WorkflowStepSpec,
+} from "./workflow-types.js";
+import {
+  FAIL_CLOSED_GUARDED_EXEC_POLICY, GUARDED_EXEC_LIMITS, evaluateGuardedExecPolicy, isAllowedGuardedExecutable,
+  type GuardedExecPolicy, type WorkflowSpecProvenance,
+} from "./workflow-guarded-exec-policy.js";
 import { resolveNextStep } from "./workflow-projector.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
 
@@ -51,11 +58,18 @@ export type SeatLivenessCheckFn = (sessionRef: string) => { alive: boolean; reas
  *  the production validate/instantiate path always injects it. */
 export type HostRegistryLookupFn = (hostId: string) => { registered: boolean; registeredIds: string[] };
 
+/** Optional zero-trust evaluation context injected at validate time for workflows with guarded_exec steps (P3b). */
+export interface GuardedExecValidationContext {
+  readonly policy: GuardedExecPolicy;
+  readonly provenance: WorkflowSpecProvenance;
+}
+
 export class WorkflowValidator {
   validate(
     spec: WorkflowSpec,
     seatLivenessCheck?: SeatLivenessCheckFn,
     hostRegistryLookup?: HostRegistryLookupFn,
+    guardedExecContext?: GuardedExecValidationContext,
   ): ValidationResult {
     const issues: ValidationIssue[] = [];
     const declaredRoles = new Set(Object.keys(spec.roles ?? {}));
@@ -76,6 +90,17 @@ export class WorkflowValidator {
     // would make validation/graph surfaces claim entry B while the
     // runtime routes the first packet to A — rejected loud so the
     // contract can never silently fork.
+    // Ruling on step 0 (INV-WF-STEP0-AND-ROLE, workspaces-q0ygw.3.2):
+    // steps[0] must be a seat step — a person or agent enters the workflow first.
+    if (spec.steps[0]?.executor === "guarded_exec") {
+      issues.push({
+        code: "guarded_exec_step0_forbidden",
+        message: `workflow.steps[0] ("${spec.steps[0].id}") cannot use executor "guarded_exec" — steps[0] must be a "seat" step so a person or agent enters the workflow first.`,
+        field: "workflow.steps[0].executor",
+        severity: "error",
+      });
+    }
+
     if (
       spec.entry?.role &&
       spec.steps[0]?.actor_role &&
@@ -112,20 +137,142 @@ export class WorkflowValidator {
       }
       seenStepIds.add(step.id);
 
-      if (!step.actor_role) {
+      const isGuardedExec = step.executor === "guarded_exec";
+      if (!isGuardedExec && !step.actor_role) {
         issues.push({
           code: "step_actor_role_missing",
           message: `step "${step.id}" is missing actor_role. Declare which role drives this step so the projector can derive the next-step owner.`,
           field: `${fieldBase}.actor_role`,
           severity: "error",
         });
-      } else if (!declaredRoles.has(step.actor_role)) {
+      } else if (step.actor_role && !declaredRoles.has(step.actor_role)) {
         issues.push({
           code: "step_actor_role_not_declared",
           message: `step "${step.id}" references role "${step.actor_role}" which is not declared in workflow.roles. Add the role to workflow.roles or change the step.`,
           field: `${fieldBase}.actor_role`,
           severity: "error",
         });
+      }
+
+      if (!isGuardedExec && step.guarded_exec !== undefined) {
+        issues.push({
+          code: "guarded_exec_on_seat_step",
+          message: `step "${step.id}" declares guarded_exec while executor is "${step.executor ?? "seat"}". Set executor: "guarded_exec" or remove guarded_exec.`,
+          field: `${fieldBase}.guarded_exec`,
+          severity: "error",
+        });
+      }
+      if (isGuardedExec) {
+        const ge = step.guarded_exec;
+        if (!ge) {
+          issues.push({
+            code: "guarded_exec_spec_missing",
+            message: `step "${step.id}" sets executor: "guarded_exec" but omits the guarded_exec block.`,
+            field: `${fieldBase}.guarded_exec`,
+            severity: "error",
+          });
+        } else {
+          if (
+            !Array.isArray(ge.argv) ||
+            ge.argv.length === 0 ||
+            ge.argv.some((w) => typeof w !== "string" || w.length === 0 || w.includes("\0"))
+          ) {
+            issues.push({
+              code: "guarded_exec_argv_invalid",
+              message: `step "${step.id}" guarded_exec.argv must be a non-empty array of non-empty NUL-free strings.`,
+              field: `${fieldBase}.guarded_exec.argv`,
+              severity: "error",
+            });
+          }
+          if (
+            ge.timeout_ms !== undefined &&
+            (!Number.isSafeInteger(ge.timeout_ms) ||
+              ge.timeout_ms < GUARDED_EXEC_LIMITS.minTimeoutMs ||
+              ge.timeout_ms > GUARDED_EXEC_LIMITS.maxTimeoutMs)
+          ) {
+            issues.push({
+              code: "guarded_exec_timeout_out_of_bounds",
+              message: `step "${step.id}" guarded_exec.timeout_ms must be an integer within ${String(GUARDED_EXEC_LIMITS.minTimeoutMs)}..${String(GUARDED_EXEC_LIMITS.maxTimeoutMs)} (refused, never clamped).`,
+              field: `${fieldBase}.guarded_exec.timeout_ms`,
+              severity: "error",
+            });
+          }
+          if (!Array.isArray(ge.outcomes) || ge.outcomes.length === 0) {
+            issues.push({
+              code: "guarded_exec_outcomes_empty",
+              message: `step "${step.id}" guarded_exec.outcomes must declare at least one outcome.`,
+              field: `${fieldBase}.guarded_exec.outcomes`,
+              severity: "error",
+            });
+          }
+          if (!(WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS as readonly string[]).includes(ge.default_exit)) {
+            issues.push({
+              code: "guarded_exec_default_exit_invalid",
+              message: `step "${step.id}" guarded_exec.default_exit must be "failed" or "waiting".`,
+              field: `${fieldBase}.guarded_exec.default_exit`,
+              severity: "error",
+            });
+          }
+          if (ge.fallback_role !== undefined && !declaredRoles.has(ge.fallback_role)) {
+            issues.push({
+              code: "guarded_exec_fallback_role_not_declared",
+              message: `step "${step.id}" guarded_exec.fallback_role "${ge.fallback_role}" is not declared in workflow.roles.`,
+              field: `${fieldBase}.guarded_exec.fallback_role`,
+              severity: "error",
+            });
+          }
+          const declaredExits = [
+            ...(Array.isArray(ge.outcomes) ? ge.outcomes.map((o) => o.exit) : []),
+            ge.default_exit,
+          ];
+          for (const exit of declaredExits) {
+            if (!(WORKFLOW_EXIT_KINDS as readonly string[]).includes(exit)) {
+              issues.push({
+                code: "guarded_exec_exit_invalid",
+                message: `step "${step.id}" guarded_exec exit "${String(exit)}" is not a valid workflow exit.`,
+                field: `${fieldBase}.guarded_exec`,
+                severity: "error",
+              });
+            } else if (allowedExitsInvariant && !allowedExitsInvariant.includes(exit)) {
+              issues.push({
+                code: "step_exit_not_allowed",
+                message: `step "${step.id}" guarded_exec emits exit "${exit}" which is not in workflow.invariants.allowed_exits.`,
+                field: `${fieldBase}.guarded_exec`,
+                severity: "error",
+              });
+            }
+          }
+          const effectiveContext: GuardedExecValidationContext = guardedExecContext ?? {
+            policy: FAIL_CLOSED_GUARDED_EXEC_POLICY,
+            provenance: { kind: "untrusted", reason: "missing_provenance" },
+          };
+          const verdict = evaluateGuardedExecPolicy({
+            policy: effectiveContext.policy,
+            provenance: effectiveContext.provenance,
+            argv: ge.argv,
+          });
+          if (!verdict.allowed) {
+            issues.push({
+              code: verdict.code === "untrusted_spec_provenance" ? "guarded_exec_untrusted_provenance" : "guarded_exec_policy_denied",
+              message: `step "${step.id}" ${verdict.reason}`,
+              field: `${fieldBase}.guarded_exec`,
+              severity: "error",
+            });
+          }
+          if (
+            ge.argv.length > 0 &&
+            ge.argv[0] !== undefined &&
+            !isAllowedGuardedExecutable(ge.argv[0]) &&
+            (verdict.allowed || verdict.code !== "forbidden_executable")
+          ) {
+            issues.push({
+              code: "guarded_exec_policy_denied",
+              message: `step "${step.id}" guarded_exec executable "${ge.argv[0]}" is forbidden (shells, interpreters, relative paths, and globs are refused).`,
+              field: `${fieldBase}.guarded_exec.argv`,
+              severity: "error",
+            });
+          }
+        }
       }
 
       if (step.allowed_exits && allowedExitsInvariant) {

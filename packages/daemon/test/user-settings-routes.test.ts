@@ -121,7 +121,10 @@ describe("config routes (User Settings v0)", () => {
     // + 1 seat_tasks.prompt_minutes (workspaces-gy8r PR-C; default 0 = no unrepresented-seat prompt).
     // + 1 health.conversation_size.large_bytes (conversation-record notice threshold).
     // + 1 transport.codex_socket (workspaces-hfdb.3; default off = paste).
-    expect(Object.keys(body.settings).length).toBe(91);
+    // + 2 policies.edg.guarded_exec_enabled / policies.edg.allowed_commands (workspaces-q0ygw.3.2; default false and "").
+    expect(Object.keys(body.settings).length).toBe(93);
+    expect(body.settings["policies.edg.guarded_exec_enabled"]).toMatchObject({ value: false, source: "default" });
+    expect(body.settings["policies.edg.allowed_commands"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["health.conversation_size.large_bytes"]).toMatchObject({ value: 32 * 1024 * 1024, source: "default" });
     expect(body.settings["transport.codex_socket"]).toMatchObject({ value: false, source: "default" });
     expect(body.settings["seat_tasks.prompt_minutes"]).toMatchObject({ value: 0, source: "default" });

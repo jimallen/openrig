@@ -59,10 +59,16 @@ import { WorkflowSpecCache, WorkflowSpecError } from "./workflow-spec-cache.js";
 import type { WorkflowSpecs } from "./workflow-specs.js";
 import { WorkflowStepTrailLog } from "./workflow-step-trail-log.js";
 import {
+  type GuardedExecValidationContext,
   type SeatLivenessCheckFn,
   type ValidationResult,
   WorkflowValidator,
 } from "./workflow-validator.js";
+import {
+  FAIL_CLOSED_GUARDED_EXEC_POLICY,
+  type GuardedExecPolicyReader,
+  type WorkflowSpecProvenanceReader,
+} from "./workflow-guarded-exec-policy.js";
 import type { WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
 import { evaluateStepDeadline, type WorkflowDeadlineVerdict } from "./workflow-deadline.js";
 import { isUnreadableRowError, UnreadableRowError } from "../unreadable-row.js";
@@ -146,6 +152,10 @@ export interface WorkflowRuntimeDeps {
     hostDefault: () => "orchestrator" | "human_only" | null;
     humanFallbackSeat: WorkflowHumanDestination;
   };
+  /** workspaces-q0ygw.3.2 (EDG P3b): spec provenance reader for guarded_exec validation (fails closed when omitted). */
+  guardedExecProvenance?: WorkflowSpecProvenanceReader;
+  /** workspaces-q0ygw.3.2 (EDG P3b): operator-owned guarded_exec policy reader (fails closed when omitted). */
+  guardedExecPolicy?: GuardedExecPolicyReader;
 }
 
 export interface InstantiateInput {
@@ -227,6 +237,8 @@ export class WorkflowRuntime {
   private readonly credentialFiles: CredentialFileReader;
   private readonly hostRegistryPath: () => string;
   private readonly runtimeCommitter: WorkflowRuntimeCommitter;
+  private readonly guardedExecProvenance: WorkflowSpecProvenanceReader;
+  private readonly guardedExecPolicy: GuardedExecPolicyReader;
 
   constructor(deps: WorkflowRuntimeDeps) {
     this.guidanceLibrary = deps.guidanceLibrary;
@@ -246,6 +258,12 @@ export class WorkflowRuntime {
     this.exceptionDial = deps.exceptionDial;
     this.credentialFiles = deps.credentialFiles;
     this.hostRegistryPath = deps.hostRegistryPath;
+    this.guardedExecProvenance = deps.guardedExecProvenance ?? {
+      inspect: () => ({ kind: "untrusted", reason: "missing_provenance" }),
+    };
+    this.guardedExecPolicy = deps.guardedExecPolicy ?? {
+      readForRig: () => FAIL_CLOSED_GUARDED_EXEC_POLICY,
+    };
     this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.lifecycleFiles, this.now);
     this.workflowInstances = deps.workflowInstances;
     this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
@@ -458,9 +476,20 @@ export class WorkflowRuntime {
     }
   };
 
+  private guardedExecContextFor(spec: WorkflowSpec, sourcePath: string, targetRig?: string | null): GuardedExecValidationContext | undefined {
+    if (!spec.steps.some((step) => step.executor === "guarded_exec")) return undefined;
+    const effectiveRig = targetRig ?? spec.target?.rig ?? null;
+    return {
+      policy: this.guardedExecPolicy.readForRig(effectiveRig),
+      provenance: this.guardedExecProvenance.inspect(sourcePath),
+    };
+  }
+
   validate(specPath: string, seatLivenessCheck?: SeatLivenessCheckFn): ValidationResult & { exceptionReadiness: ExceptionReadiness } {
     const specRow = this.specCache.readThrough(specPath);
-    return { ...this.validator.validate(specRow.spec, seatLivenessCheck ?? this.seatLivenessCheck, this.hostRegistryLookup),
+    // Inspect the caller-requested specPath, never specRow.sourcePath: a content-hash cache hit must not inherit a cached file's provenance.
+    const guardedExecContext = this.guardedExecContextFor(specRow.spec, specPath);
+    return { ...this.validator.validate(specRow.spec, seatLivenessCheck ?? this.seatLivenessCheck, this.hostRegistryLookup, guardedExecContext),
       exceptionReadiness: this.readExceptionReadiness(specRow.spec, exceptionConfigurationSource(specRow.sourcePath)) };
   }
 
@@ -533,7 +562,9 @@ export class WorkflowRuntime {
           input.compiledLifecycle!.compiledInputDigest,
         )
       : this.specCache.readThrough(resolvedSpecPath);
-    const validation = this.validator.validate(specRow.spec, this.seatLivenessCheck, this.hostRegistryLookup);
+    const provenancePath = generatedSpec ? specRow.sourcePath : resolvedSpecPath;
+    const guardedExecContext = this.guardedExecContextFor(specRow.spec, provenancePath, input.targetRig);
+    const validation = this.validator.validate(specRow.spec, this.seatLivenessCheck, this.hostRegistryLookup, guardedExecContext);
     if (!validation.ok) {
       throw new WorkflowProjectorError(
         "spec_invalid",
@@ -564,6 +595,13 @@ export class WorkflowRuntime {
           "host_pin_remote_unsupported",
           `cannot instantiate: step "${step.id}" pins host "${step.host}". Remote-step execution requires MH-3 (cross-host queue routing), which has not shipped — the queue is local-only today. Workaround: run that step's seat on this host (host: local, or drop the pin), or wait for MH-3.`,
           { specPath: input.specPath, stepId: step.id, host: step.host, boundary: "MH-3" },
+        );
+      }
+      if (step.executor === "guarded_exec") {
+        throw new WorkflowProjectorError(
+          "guarded_exec_execution_unsupported",
+          `cannot instantiate: step "${step.id}" uses executor "guarded_exec", which requires EDG P3c runtime execution (not yet shipped).`,
+          { specPath: input.specPath, stepId: step.id, boundary: "EDG-P3c" },
         );
       }
     }
@@ -660,11 +698,12 @@ export class WorkflowRuntime {
         if (step.gate) {
           const gateIsHuman = isHumanSeatSession(step.gate.target);
           const gateRoleTargets = gateIsHuman
-            ? declaredTargetsOf(step.actor_role)
+            ? (step.actor_role ? declaredTargetsOf(step.actor_role) : 0)
             : declaredTargetsOf(step.gate.target);
           if (boundRig !== null && gateRoleTargets === 0) continue; // role-only on a bound rig: projection resolves
           compileGate(specRow.spec, step, runtimeOf);
         } else if (!(step === entryStep && input.entryOwnerSession)) {
+          if (!step.actor_role) continue;
           if (boundRig !== null && declaredTargetsOf(step.actor_role) === 0) continue;
           resolveDefaultOwner(specRow.spec, step, runtimeOf);
         }
@@ -682,7 +721,7 @@ export class WorkflowRuntime {
     if (boundRig !== null) {
       for (const step of specRow.spec.steps) {
         const rolesToCover: string[] = [];
-        if (declaredTargetsOf(step.actor_role) === 0) rolesToCover.push(step.actor_role);
+        if (step.actor_role && declaredTargetsOf(step.actor_role) === 0) rolesToCover.push(step.actor_role);
         if (step.gate && !isHumanSeatSession(step.gate.target) && declaredTargetsOf(step.gate.target) === 0) {
           rolesToCover.push(step.gate.target);
         }
@@ -754,7 +793,7 @@ export class WorkflowRuntime {
         }
       };
       for (const step of specRow.spec.steps) {
-        probeRoleTargets(step.actor_role, step.id);
+        if (step.actor_role) probeRoleTargets(step.actor_role, step.id);
         if (step.gate && !isHumanSeatSession(step.gate.target)) {
           probeRoleTargets(step.gate.target, step.id);
         }

@@ -1,3 +1,4 @@
+import type { EdgGuard } from "../edg/ports.js";
 import type { IdentityProvenance } from "../identity-provenance.js";
 import type { QitemId } from "../qitem-id.js";
 // PL-004 Phase D: Workflow Runtime shared types.
@@ -22,6 +23,35 @@ export const WORKFLOW_EXIT_KINDS = ["handoff", "waiting", "done", "failed"] as c
  *  agent harness); Pi Agent joins in 0.4.7 as a value-space extension. */
 export const WORKFLOW_AGENT_HARNESSES = ["claude-code", "codex"] as const;
 export type WorkflowAgentHarness = (typeof WORKFLOW_AGENT_HARNESSES)[number];
+
+/** EDG Phase 3 (workspaces-q0ygw.3.2): step execution mode (defaults to "seat"). */
+export const WORKFLOW_STEP_EXECUTORS: readonly ["seat", "guarded_exec"] = ["seat", "guarded_exec"] as const;
+export type WorkflowStepExecutor = (typeof WORKFLOW_STEP_EXECUTORS)[number];
+
+/** Closed fail-closed default exits for a guarded_exec step when no outcome guard matches (RFC 5.1). */
+export const WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS: readonly ["failed", "waiting"] = ["failed", "waiting"] as const;
+export type WorkflowGuardedExecDefaultExit = (typeof WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS)[number];
+
+/** Ordered first-match outcome mapping from observed self receipt to closed WORKFLOW_EXIT_KINDS. */
+export interface WorkflowGuardedExecOutcome {
+  guard: EdgGuard;
+  exit: WorkflowExitKind;
+  summary: string;
+}
+
+/** Deterministic daemon-executed step specification (RFC 5.1; zero-trust gated in P3b, executed in P3c). */
+export interface WorkflowGuardedExecSpec {
+  /** Literal argv executed with shell: false in the bound workspace/worktree cwd. */
+  argv: string[];
+  /** Timeout in ms: default 120_000, hard ceiling 600_000 (refused, never clamped). */
+  timeout_ms?: number | undefined;
+  /** Ordered first-match mapping from observed receipt to closed WORKFLOW_EXIT_KINDS. */
+  outcomes: WorkflowGuardedExecOutcome[];
+  /** Required fail-closed fallback exit when no outcome guard matches. */
+  default_exit: WorkflowGuardedExecDefaultExit;
+  /** Optional declared role to receive the failure packet if routed. */
+  fallback_role?: string | undefined;
+}
 
 /** OPR.0.4.6.WF2 FR-5: the structured step-level gate declaration (singular
  *  per step; arch-RULED shape — supersedes the removed `gates[]` string
@@ -62,8 +92,12 @@ export interface WorkflowRoleSpec {
 export interface WorkflowStepSpec {
   /** Stable step identifier within the workflow (e.g., "produce"). */
   id: string;
-  /** Role name; resolved against `roles` map. */
-  actor_role: string;
+  /** Role name; required for "seat" steps, optional for "guarded_exec" steps. */
+  actor_role?: string | undefined;
+  /** Step execution mode: "seat" (default) or "guarded_exec" (EDG Phase 3, RFC 5.1). */
+  executor?: WorkflowStepExecutor | undefined;
+  /** Required when executor is "guarded_exec"; forbidden on "seat" steps. */
+  guarded_exec?: WorkflowGuardedExecSpec | undefined;
   /** Human description of the step's intent. */
   objective?: string;
   /** Allowed exit kinds for this step. Subset of WorkflowExitKind values. */

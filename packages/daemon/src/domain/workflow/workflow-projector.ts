@@ -783,10 +783,10 @@ export class WorkflowProjector {
               ? "gate"
               : input.nextOwnerSession
                 ? "explicit"
-                : (spec.roles?.[nextStep.actor_role]?.preferred_targets ?? []).length > 0
+                : (nextStep.actor_role ? (spec.roles?.[nextStep.actor_role]?.preferred_targets ?? []).length : 0) > 0
                   ? "preferred_targets"
                   : "role",
-            role: nextStep.actor_role,
+            role: nextStep.actor_role ?? "guarded_exec",
             ...(instance.boundRig ? { boundRig: instance.boundRig } : {}),
             seat: resolvedNextOwner,
           },
@@ -950,7 +950,7 @@ export class WorkflowProjector {
         txnHoldMs: this.ambient.txnHoldMs,
         trailEntry: {
           stepId: currentStep.id,
-          stepRole: currentStep.actor_role,
+          stepRole: currentStep.actor_role ?? "guarded_exec",
           closedAt: evaluatedAt,
           closureReason: effectiveExit,
           closureEvidence: planClosureEvidence ?? null,
@@ -1335,7 +1335,7 @@ export class WorkflowProjector {
         },
         trailEntry: {
           stepId: currentStep.id,
-          stepRole: currentStep.actor_role,
+          stepRole: currentStep.actor_role ?? "guarded_exec",
           closedAt: evaluatedAt,
           closureReason: effectiveExit,
           closureEvidence: { ...(effectiveClosureEvidence ?? {}), next_qitem_ids: ownerPlans.map((plan) => plan.packetId) },
@@ -1593,6 +1593,7 @@ export function resolveDefaultOwner(
    *  (guard B1: no eager live resolution of future steps). */
   roleCtx?: RoleResolutionContext,
 ): string | null {
+  if (!step.actor_role) return null;
   const role = spec.roles?.[step.actor_role];
   const targets = role?.preferred_targets ?? [];
   // OPR.0.4.6.FAC1 TIER 3 (the ONLY new tier; order is sacred — P2-6):
