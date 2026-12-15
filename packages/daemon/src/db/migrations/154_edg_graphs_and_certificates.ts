@@ -19,7 +19,7 @@ export const edgGraphsAndCertificatesSchema: Migration = {
       cert_id TEXT PRIMARY KEY, graph_id TEXT NOT NULL REFERENCES edg_graphs(graph_id),
       graph_hash TEXT NOT NULL, node_id TEXT NOT NULL, pred_receipt_hashes_json TEXT NOT NULL,
       exact_args_hash TEXT NOT NULL, receipt_hash TEXT NOT NULL, bypassed_boundary TEXT NOT NULL,
-      selector_kind TEXT NOT NULL, selector_tokens INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+      selector_kind TEXT NOT NULL, selector_tokens INTEGER, created_at TEXT NOT NULL
     );
   `,
 };

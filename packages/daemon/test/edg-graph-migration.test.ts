@@ -17,6 +17,8 @@ describe("EDG graph persistence migration", () => {
         { name: "edg_node_executions" },
         { name: "edg_substitution_certificates" },
       ]);
+      expect(db.prepare(`SELECT "notnull", dflt_value FROM pragma_table_info('edg_substitution_certificates') WHERE name = 'selector_tokens'`).get())
+        .toEqual({ notnull: 0, dflt_value: null });
     } finally {
       db.close();
     }

@@ -1,4 +1,5 @@
 import type { TimeText } from "../time-values.js";
+import type { SubstitutionCertificate } from "./edg-certificate.js";
 
 /** Durable EDG graph records and receipts. This port owns no storage technology. */
 export interface GraphScope { readonly kind: "in_seat" | "workflow" | "queue_continuation" }
@@ -15,9 +16,19 @@ export interface StoredEdgExecution {
   stdoutTail: string | null; stderrTail: string | null; spillPath: string | null; receiptHash: string;
   startedAt: TimeText; finishedAt: TimeText | null;
 }
+export type SelectorTokens = { readonly kind: "measured"; readonly value: number } | { readonly kind: "unmeasured" };
+
+/** Translate the Phase 1 certificate without inventing a count for Jev. */
+export function storedEdgCertificateOf(c: SubstitutionCertificate): StoredEdgCertificate {
+  return { certId: c.certId, graphId: c.graphId, graphHash: c.graphHash, nodeId: c.stepId,
+    predReceiptHashesJson: JSON.stringify(c.predReceiptHashes), exactArgsHash: c.exactArgsHash, receiptHash: c.receiptHash,
+    bypassedBoundary: c.bypassedBoundary, selectorKind: c.selectorKind,
+    selectorTokens: c.selectorTokens === "unmeasured" ? { kind: "unmeasured" } : { kind: "measured", value: c.selectorTokens }, createdAt: c.createdAt };
+}
+
 export interface StoredEdgCertificate {
   certId: string; graphId: string; graphHash: string; nodeId: string; predReceiptHashesJson: string;
-  exactArgsHash: string; receiptHash: string; bypassedBoundary: string; selectorKind: string; selectorTokens: number; createdAt: TimeText;
+  exactArgsHash: string; receiptHash: string; bypassedBoundary: string; selectorKind: string; selectorTokens: SelectorTokens; createdAt: TimeText;
 }
 export interface EdgGraphStore {
   insertGraph(graph: StoredEdgGraph): void;

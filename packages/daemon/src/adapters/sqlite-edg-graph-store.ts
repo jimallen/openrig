@@ -47,7 +47,7 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
   }
   insertCertificate(c: StoredEdgCertificate): void {
     this.db.prepare(`INSERT INTO edg_substitution_certificates (cert_id,graph_id,graph_hash,node_id,pred_receipt_hashes_json,exact_args_hash,receipt_hash,bypassed_boundary,selector_kind,selector_tokens,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(c.certId,c.graphId,c.graphHash,c.nodeId,c.predReceiptHashesJson,c.exactArgsHash,c.receiptHash,c.bypassedBoundary,c.selectorKind,c.selectorTokens,c.createdAt);
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(c.certId,c.graphId,c.graphHash,c.nodeId,c.predReceiptHashesJson,c.exactArgsHash,c.receiptHash,c.bypassedBoundary,c.selectorKind,c.selectorTokens.kind === "unmeasured" ? null : c.selectorTokens.value,c.createdAt);
   }
   getGraph(id: string): StoredEdgGraph | null {
     const r = this.db.prepare("SELECT * FROM edg_graphs WHERE graph_id = ?").get(id) as Row | undefined;
@@ -73,6 +73,6 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
     const rows = this.db.prepare("SELECT * FROM edg_substitution_certificates WHERE graph_id = ? ORDER BY rowid").all(id) as Row[];
     return rows.map(r => ({ certId: text(r,"cert_id"), graphId: text(r,"graph_id"), graphHash: text(r,"graph_hash"), nodeId: text(r,"node_id"),
       predReceiptHashesJson: text(r,"pred_receipt_hashes_json"), exactArgsHash: text(r,"exact_args_hash"), receiptHash: text(r,"receipt_hash"),
-      bypassedBoundary: text(r,"bypassed_boundary"), selectorKind: text(r,"selector_kind"), selectorTokens: integer(r,"selector_tokens"), createdAt: timeTextOf(text(r,"created_at")) }));
+      bypassedBoundary: text(r,"bypassed_boundary"), selectorKind: text(r,"selector_kind"), selectorTokens: r["selector_tokens"] === null ? { kind: "unmeasured" } : { kind: "measured", value: integer(r,"selector_tokens") }, createdAt: timeTextOf(text(r,"created_at")) }));
   }
 }
