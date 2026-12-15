@@ -18,6 +18,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
 import { createHash } from "node:crypto";
+import * as rolloutHeader from "../src/adapters/node-codex-rollout-header.js";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, appendFileSync, renameSync } from "node:fs";
 import { Command } from "commander";
 import { walkCommand } from "../../cli/src/commands/walk.js";
@@ -510,6 +511,22 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const response = await app.request(url);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ error: "record_identity_mismatch" });
+  });
+
+  it("refuses a rollout replaced after path verification and before opening its bytes", async () => {
+    const { url, record } = seedCodex();
+    const read = rolloutHeader.readCodexRolloutHeader;
+    const check = vi.spyOn(rolloutHeader, "readCodexRolloutHeader").mockImplementation((path) => {
+      const verified = read(path);
+      if (path === record) writeFileSync(record, '{"type":"session_meta","payload":{"id":"other-thread"}}\nprivate predecessor content\n');
+      return verified;
+    });
+    try {
+      const response = await app.request(`${url}?sinceBytes=0`);
+      expect(check).toHaveBeenCalled();
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: "record_identity_mismatch" });
+    } finally { check.mockRestore(); }
   });
 
   it("Codex keeps record_unreadable when the verified rollout path has disappeared", async () => {

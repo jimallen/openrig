@@ -71,6 +71,17 @@ describe("writeGuardedClaudeState", () => {
     expect(fs.statSync(sp).mode & 0o777).toBe(0o640);
   });
 
+  it("preserves group write even when the process umask would strip it", () => {
+    const sp = path.join(dir(), ".claude.json");
+    fs.writeFileSync(sp, "{}");
+    fs.chmodSync(sp, 0o664);
+    const old = process.umask(0o022);
+    try {
+      expect(writeGuardedClaudeState(realFs(), sp, { subject: "x", mutate: setTrue("added") }).ok).toBe(true);
+      expect(fs.statSync(sp).mode & 0o777).toBe(0o664);
+    } finally { process.umask(old); }
+  });
+
   it("merges a newer state read immediately before the atomic replacement", () => {
     const sp = path.join(dir(), ".claude.json");
     fs.writeFileSync(sp, JSON.stringify({ original: true }));

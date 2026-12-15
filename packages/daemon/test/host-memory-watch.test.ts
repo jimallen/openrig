@@ -459,6 +459,17 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
     });
   });
 
+  it("attributes by seat cwd when the recorded pane has exited", () => {
+    const rig = mintRigId("rig_dobby");
+    const child = makeRow({ pid: 80001, ppid: 80000, ucomm: "node" });
+    const cwd = "/work/dobby-backend/.workspaces/build-impl";
+    const ctx = {
+      seats: [{ rigId: rig, rigName: "dobby-backend", seat: "build-impl@dobby-backend", cwd, panePid: 1000 }],
+      worktrees: [], repoRoots: [], cwdsByPid: new Map([[child.pid, cwd]]), rowsByPid: new Map([[child.pid, child]]),
+    };
+    expect(attributeProcessOwner(child, ctx)).toEqual({ rigId: rig, rigName: "dobby-backend", seat: "build-impl@dobby-backend", basis: "seat_cwd" });
+  });
+
   it("workspaces-a5487: reparented (ppid=1) or shared host daemons with a seat cwd are reported unowned and route swap_high to human@kernel, not the seat", async () => {
     const dobbyRig = mintRigId("rig_dobby");
     const seatPaneRow = makeRow({ pid: 1000, ppid: 1, ucomm: "claude" });

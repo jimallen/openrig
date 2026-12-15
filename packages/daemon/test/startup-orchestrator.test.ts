@@ -1633,6 +1633,31 @@ describe("StartupOrchestrator", () => {
     } finally { write.mockRestore(); }
   });
 
+  it("does not emit startup_ready when the ready write is a no-op", async () => {
+    const seed = seedSession();
+    const writer = new SqliteSeatWriter(db, sessionRegistry);
+    const original = writer.markStartup.bind(writer);
+    const write = vi.spyOn(SqliteSeatWriter.prototype, "markStartup").mockImplementation((seat, status, opts) =>
+      status === "ready" ? { kind: "noop" } : original(seat, status, opts));
+    try {
+      await createOrchestrator().startNode(makeInput(seed));
+      expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_ready'").all(seed.nodeId)).toEqual([]);
+    } finally { write.mockRestore(); }
+  });
+
+  it("does not persist startup_failed when the failure write is a no-op", async () => {
+    const seed = seedSession();
+    const writer = new SqliteSeatWriter(db, sessionRegistry);
+    const original = writer.markStartup.bind(writer);
+    const write = vi.spyOn(SqliteSeatWriter.prototype, "markStartup").mockImplementation((seat, status, opts) =>
+      status === "attention_required" ? { kind: "noop" } : original(seat, status, opts));
+    try {
+      const adapter = mockAdapter({ launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: false, recovery: "attention_required", error: "Hook review" })) });
+      await createOrchestrator().startNode(makeInput(seed, { adapter }));
+      expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_failed'").all(seed.nodeId)).toEqual([]);
+    } finally { write.mockRestore(); }
+  });
+
   // T12b: emits correct lifecycle events
   it("emits startup_pending and startup_ready events", async () => {
     const seed = seedSession();

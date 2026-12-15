@@ -280,6 +280,12 @@ describe("resolveIdentityVerifiedCodexThread / resolveIdentityVerifiedCodexRecor
     expect(result).toEqual({ ok: false, reason: "The rollout header does not identify current thread 'thread-live-123'.", code: "record_identity_mismatch" });
   });
 
+  it("refuses another record type even when it names the current thread", async () => {
+    const result = await resolveIdentityVerifiedCodexRecord(input, deps, now, () => "/rollout.jsonl",
+      () => ({ kind: "readable", text: '{"type":"turn_context","payload":{"id":"thread-live-123"}}\n' }));
+    expect(result).toEqual({ ok: false, reason: "The rollout header does not identify current thread 'thread-live-123'.", code: "record_identity_mismatch" });
+  });
+
   it("keeps an unreadable rollout distinct from a mismatched session_meta", async () => {
     const result = await resolveIdentityVerifiedCodexRecord(input, deps, now, () => "/missing.jsonl",
       () => ({ kind: "unreadable", detail: "ENOENT" }));

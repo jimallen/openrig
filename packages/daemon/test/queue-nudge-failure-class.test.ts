@@ -9,9 +9,15 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { setContextValue } from "./helpers/context.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 
 interface SendFailure { ok: false; sent: false; reason: string; error: string }
 
@@ -64,5 +70,40 @@ describe("workspaces-tb12y: the stored nudge failure class", () => {
     repo.recordNudgeAttempt(id, "verified");
     expect(db.prepare("SELECT last_nudge_result, last_nudge_failure_class FROM queue_items").get())
       .toEqual({ last_nudge_result: "verified", last_nudge_failure_class: null });
+  });
+
+  it("keeps the stored failure class in the compact undelivered view", async () => {
+    const { id } = await classAfterFailedCreate({ ok: false, sent: false, reason: "session_missing", error: "gone" });
+    const res = await app.request("/api/queue/undelivered?compact=1");
+    expect(res.status).toBe(200);
+    const rows = (await res.json()) as { qitemId: string; deliveryFailureClass?: string | null }[];
+    expect(rows.find((row) => row.qitemId === id)?.deliveryFailureClass).toBe("permanent-topology");
+  });
+
+  it("reports an unrecognized stored failure class as unknown", async () => {
+    const { id } = await classAfterFailedCreate({ ok: false, sent: false, reason: "session_missing", error: "gone" });
+    db.prepare("UPDATE queue_items SET last_nudge_failure_class = ? WHERE qitem_id = ?").run("bogus_corrupt", id);
+    const res = await app.request("/api/queue/undelivered");
+    expect(res.status).toBe(200);
+    const rows = (await res.json()) as { qitemId: string; deliveryFailureClass?: string | null }[];
+    expect(rows.find((row) => row.qitemId === id)?.deliveryFailureClass).toBe("unknown");
+  });
+
+  it("stores the typed failure class when draining an outbox-staged wake", async () => {
+    const stagedDb = createDb();
+    try {
+      migrate(stagedDb, ALL_MIGRATIONS);
+      const stagedRepo = composeQueueRepository(stagedDb, new EventBus(new SqliteRigEventLog(stagedDb)), {
+        transport: { send: () => Promise.resolve({ ok: false, sent: false, reason: "session_missing", error: "gone" }) },
+      });
+      const outbox = new OutboxHandler(stagedDb);
+      const directory = testOutboxPorts(stagedDb).seatDirectory;
+      stagedRepo.attachOutbox(outbox, directory);
+      const item = await stagedRepo.create({ nudge: false, sourceSession: "alice@rig", destinationSession: "bob@rig", body: "wake" });
+      outbox.record({ messageClass: "nudge", outboxId: `wake-intent-${item.qitemId}`, senderSession: "alice@rig", destinationSession: "bob@rig", body: "wake", auditPointer: item.qitemId }, targetNodeAtAdmission(directory, "bob@rig"));
+      await stagedRepo.drainPendingWakeIntents();
+      expect(stagedDb.prepare("SELECT last_nudge_failure_class FROM queue_items WHERE qitem_id = ?").get(item.qitemId))
+        .toEqual({ last_nudge_failure_class: "permanent-topology" });
+    } finally { stagedDb.close(); }
   });
 });
