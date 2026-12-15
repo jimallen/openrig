@@ -136,7 +136,14 @@ function formatBoundarySplit(bypassesByBoundary: Readonly<Record<string, number>
   return `in_seat_turn=${String(inSeat)}, daemon_workflow_step=${String(workflow)}, seat_wakeup=${String(wakeup)}`;
 }
 
-function formatJevTokens(tokens: { readonly measured: number; readonly unmeasuredCalls: number }): string {
+function formatJevTokens(
+  calls: number,
+  tokens: { readonly measured: number; readonly unmeasuredCalls: number },
+): string {
+  const measuredCalls = Math.max(0, calls - tokens.unmeasuredCalls);
+  if (measuredCalls === 0 && tokens.unmeasuredCalls > 0) {
+    return `${String(tokens.unmeasuredCalls)} unmeasured`;
+  }
   const parts = [`${String(tokens.measured)} measured`];
   if (tokens.unmeasuredCalls > 0) parts.push(`${String(tokens.unmeasuredCalls)} unmeasured`);
   return parts.join(", ");
@@ -153,7 +160,7 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
     `certified_bypasses=${String(bucket.certificates)} (${formatBoundarySplit(bucket.bypassesByBoundary)})`,
     `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
     `resumes=${String(bucket.resumes)}`,
-    `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorTokens)})`,
+    `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
   ].join("  ");
 }
 
@@ -184,7 +191,7 @@ export function formatEdgSummaryLines(
 
   const lines: string[] = [
     `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
-    `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatBoundarySplit(summary.bypassesByBoundary)})  guard_miss_fallbacks=${String(summary.fallbackGraphs)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatJevTokens(summary.jevSelectorTokens)})`,
+    `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatBoundarySplit(summary.bypassesByBoundary)})  guard_miss_fallbacks=${String(summary.fallbackGraphs)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
   ];
   if (summary.byRigSeat.length > 0) {
     lines.push("by rig / seat:");
@@ -380,8 +387,8 @@ outcomes recorded while it was on stay visible.
     .option("--until <iso>", "absolute upper bound (exclusive ISO timestamp)")
     .option("--json", "machine-readable (verbatim GET /api/graphs/summary payload)")
     .action(async (opts: { rig?: string; seat?: string; window?: string; since?: string; until?: string; json?: boolean }) => {
-      if (opts.window !== undefined && opts.since !== undefined) {
-        console.error("cannot combine --window and --since — pass one or the other");
+      if (opts.window !== undefined && (opts.since !== undefined || opts.until !== undefined)) {
+        console.error("cannot combine --window with --since or --until — pass --window alone, or --since/--until");
         process.exitCode = 1;
         return;
       }

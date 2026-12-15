@@ -3,7 +3,7 @@ import { graphSnapshotOf, GraphInputError, GRAPH_BODY_MAX_BYTES } from "./graph-
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { EdgGraphStore } from "../domain/edg/edg-graph-store.js";
 import { edgSnapshotWireOf } from "../domain/edg/edg-snapshot.js";
-import { EdgSummaryFilterError, parseEdgSummaryFilter, summarizeEdgGraphs } from "../domain/edg/ports.js";
+import { EdgSummaryFilterError, parseEdgSummaryQueryEntries, summarizeEdgGraphs } from "../domain/edg/ports.js";
 
 async function readBody(c: Context): Promise<{ value: unknown } | { error: Response }> {
   const tooLarge = () => ({ error: c.json({ code: "graph_body_too_large", error: "Graph snapshot exceeds the body limit." }, 413) });
@@ -46,14 +46,8 @@ export function graphRoutes(store: EdgGraphStore, opts?: { now?: () => Date }): 
   app.get("/summary", c => {
     let filter;
     try {
-      filter = parseEdgSummaryFilter({
-        rig: c.req.query("rig"),
-        seat: c.req.query("seat"),
-        windowHours: c.req.query("window_hours"),
-        since: c.req.query("since"),
-        until: c.req.query("until"),
-        nowIso: now().toISOString(),
-      });
+      const searchParams = new URL(c.req.url).searchParams;
+      filter = parseEdgSummaryQueryEntries(searchParams.entries(), now().toISOString());
     } catch (error) {
       if (error instanceof EdgSummaryFilterError) {
         return c.json({ code: "invalid_graph_summary_query", error: error.message }, 400);

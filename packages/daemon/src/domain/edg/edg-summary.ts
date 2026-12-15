@@ -1,7 +1,8 @@
 // workspaces-aw5h9 (EDG P2d, RFC §7.1): pure domain projection for factual EDG counts per rig, seat,
 // and time window. Reports observed counts only — bypasses by boundary, guard-miss fallbacks, resumes
-// (attempt > 1), Jev selector calls, and honest measured/unmeasured Jev selector tokens. Never invents
-// a synthetic "tokens saved" figure. Zero I/O, zero ambient clock reads.
+// (distinct attempt > 1 per graph), Jev selector calls, and honest measured/unmeasured Jev selector
+// tokens. Never invents a synthetic "tokens saved" figure. Zero I/O, zero ambient clock reads.
+import { instantOf, timeTextOf } from "../time-values.js";
 import type { EdgGraphStore } from "./edg-graph-store.js";
 
 export interface EdgSummaryFilter {
@@ -67,16 +68,74 @@ export interface RawEdgSummaryQuery {
   readonly nowIso: string;
 }
 
-function parseIsoTimestamp(raw: string, label: string): string {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    throw new EdgSummaryFilterError(`invalid ${label} "${raw}" — must be an ISO-8601 timestamp`);
+/** Allowed query keys on GET /api/graphs/summary (`host` is passed through locally by hostReadThrough). */
+const ALLOWED_SUMMARY_QUERY_KEYS: ReadonlySet<string> = new Set([
+  "rig",
+  "seat",
+  "window_hours",
+  "since",
+  "until",
+  "host",
+]);
+
+/** Strict ISO-8601 UTC or explicit-offset date-time (no bare numbers, free text, or local-TZ strings). */
+const STRICT_ISO_TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+/** Strict non-negative decimal syntax for window_hours (rejects hex `0x10`, scientific notation, signs, whitespace). */
+const STRICT_DECIMAL_RE = /^\d+(?:\.\d+)?$/;
+
+function parseStrictIsoTimestamp(raw: string, label: string): string {
+  const m = STRICT_ISO_TIMESTAMP_RE.exec(raw);
+  if (!m) {
+    throw new EdgSummaryFilterError(
+      `invalid ${label} "${raw}" — must be an ISO-8601 timestamp with explicit Z or ±HH:MM timezone`,
+    );
   }
-  const ms = Date.parse(trimmed);
-  if (!Number.isFinite(ms)) {
-    throw new EdgSummaryFilterError(`invalid ${label} "${raw}" — must be an ISO-8601 timestamp`);
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6]);
+  const fracRaw = m[7] ?? "";
+  const tz = m[8]!;
+  const offsetSign = m[9] === "-" ? -1 : 1;
+  const offHour = m[10] !== undefined ? Number(m[10]) : 0;
+  const offMinute = m[11] !== undefined ? Number(m[11]) : 0;
+
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    (tz !== "Z" && (offHour > 23 || offMinute > 59))
+  ) {
+    throw new EdgSummaryFilterError(`invalid ${label} "${raw}" — out-of-range calendar or time component`);
   }
-  return new Date(ms).toISOString();
+
+  const ms = fracRaw.length > 0 ? Number(fracRaw.slice(0, 3).padEnd(3, "0")) : 0;
+  // Verify exact calendar date (rejects silent rollovers such as 2026-02-30 -> 2026-03-02).
+  const checkDate = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms));
+  if (
+    !Number.isFinite(checkDate.getTime()) ||
+    checkDate.getUTCFullYear() !== year ||
+    checkDate.getUTCMonth() + 1 !== month ||
+    checkDate.getUTCDate() !== day
+  ) {
+    throw new EdgSummaryFilterError(`invalid ${label} "${raw}" — calendar date does not exist`);
+  }
+
+  const offsetMs = tz === "Z" ? 0 : offsetSign * (offHour * 60 + offMinute) * 60_000;
+  const utcMs = checkDate.getTime() - offsetMs;
+  const normalized = new Date(utcMs);
+  if (!Number.isFinite(normalized.getTime())) {
+    throw new EdgSummaryFilterError(`invalid ${label} "${raw}" — timestamp out of supported range`);
+  }
+  return timeTextOf(instantOf(normalized));
 }
 
 function parseOptionalNonEmpty(raw: string | undefined, label: string): string | null {
@@ -88,33 +147,69 @@ function parseOptionalNonEmpty(raw: string | undefined, label: string): string |
   return trimmed;
 }
 
+/** Validate raw URL query entries (refuses unknown and duplicate keys before parsing filter values). */
+export function parseEdgSummaryQueryEntries(
+  entries: Iterable<readonly [string, string]>,
+  nowIso: string,
+): EdgSummaryFilter {
+  const seen: Map<string, string> = new Map();
+  for (const [key, value] of entries) {
+    if (!ALLOWED_SUMMARY_QUERY_KEYS.has(key)) {
+      throw new EdgSummaryFilterError(
+        `unknown query parameter "${key}" — supported parameters: rig, seat, window_hours, since, until`,
+      );
+    }
+    if (seen.has(key)) {
+      throw new EdgSummaryFilterError(`duplicate query parameter "${key}" — pass each parameter at most once`);
+    }
+    seen.set(key, value);
+  }
+  return parseEdgSummaryFilter({
+    rig: seen.get("rig"),
+    seat: seen.get("seat"),
+    windowHours: seen.get("window_hours"),
+    since: seen.get("since"),
+    until: seen.get("until"),
+    nowIso,
+  });
+}
+
 /** Parse and strictly validate HTTP/CLI summary filter parameters (throws EdgSummaryFilterError on bad input). */
 export function parseEdgSummaryFilter(raw: RawEdgSummaryQuery): EdgSummaryFilter {
   const rig = parseOptionalNonEmpty(raw.rig, "rig");
   const seat = parseOptionalNonEmpty(raw.seat, "seat");
-  if (raw.windowHours !== undefined && raw.since !== undefined) {
-    throw new EdgSummaryFilterError("window_hours and since cannot be combined — pass one or the other");
+  if (raw.windowHours !== undefined && (raw.since !== undefined || raw.until !== undefined)) {
+    throw new EdgSummaryFilterError(
+      "window_hours cannot be combined with since or until — pass window_hours alone, or since/until",
+    );
   }
 
   let windowHours: number | null = null;
   let sinceIso: string | null = null;
   if (raw.windowHours !== undefined) {
+    if (!STRICT_DECIMAL_RE.test(raw.windowHours)) {
+      throw new EdgSummaryFilterError(
+        `invalid window_hours "${raw.windowHours}" — must be a positive decimal number of hours`,
+      );
+    }
     const parsed = Number(raw.windowHours);
     if (!Number.isFinite(parsed) || parsed <= 0) {
-      throw new EdgSummaryFilterError(`invalid window_hours "${raw.windowHours}" — must be a positive number of hours`);
+      throw new EdgSummaryFilterError(
+        `invalid window_hours "${raw.windowHours}" — must be a positive decimal number of hours`,
+      );
     }
-    const nowMs = Date.parse(raw.nowIso);
+    const nowMs = Date.parse(parseStrictIsoTimestamp(raw.nowIso, "nowIso"));
     const sinceDate = new Date(nowMs - parsed * 3_600_000);
     if (!Number.isFinite(sinceDate.getTime())) {
       throw new EdgSummaryFilterError(`invalid window_hours "${raw.windowHours}" — exceeds the supported date range`);
     }
     windowHours = parsed;
-    sinceIso = sinceDate.toISOString();
+    sinceIso = timeTextOf(instantOf(sinceDate));
   } else if (raw.since !== undefined) {
-    sinceIso = parseIsoTimestamp(raw.since, "since");
+    sinceIso = parseStrictIsoTimestamp(raw.since, "since");
   }
 
-  const untilIso = raw.until !== undefined ? parseIsoTimestamp(raw.until, "until") : null;
+  const untilIso = raw.until !== undefined ? parseStrictIsoTimestamp(raw.until, "until") : null;
   if (sinceIso !== null && untilIso !== null && Date.parse(sinceIso) >= Date.parse(untilIso)) {
     throw new EdgSummaryFilterError(`invalid window — since (${sinceIso}) must be earlier than until (${untilIso})`);
   }
@@ -216,10 +311,13 @@ export function summarizeEdgGraphs(
     executions += matchingExecs.length;
     bucket.executions += matchingExecs.length;
 
-    let graphResumes = 0;
+    // F1: EDG stamps the graph-level attempt number onto every node executed during that resume,
+    // so count distinct attempt > 1 values per graph rather than raw node-execution rows.
+    const resumedAttempts: Set<number> = new Set();
     for (const exec of matchingExecs) {
-      if (exec.attempt > 1) graphResumes += 1;
+      if (exec.attempt > 1) resumedAttempts.add(exec.attempt);
     }
+    const graphResumes = resumedAttempts.size;
     resumes += graphResumes;
     bucket.resumes += graphResumes;
 
