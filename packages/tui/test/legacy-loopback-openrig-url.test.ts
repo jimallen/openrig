@@ -16,6 +16,7 @@ vi.mock("node:os", async (importActual) => {
   return { ...actual, networkInterfaces, default: { ...actual, networkInterfaces } };
 });
 
+import * as cliClient from "../../cli/src/client.js";
 import { cliHomeTokenTransport, homeTokenDaemonClient } from "../src/daemon-client.js";
 
 const PORT = 28433;
@@ -24,7 +25,7 @@ let scratch = "";
 
 /** The CLI's chokepoint as main.ts builds it, from the CLI's own client module (the source, not a fake). */
 function cliHome() {
-  return cliHomeTokenTransport("/cli/dist/bin-wrapper.js", () => import("../../cli/src/client.js"));
+  return cliHomeTokenTransport("/cli/dist/bin-wrapper.js", () => Promise.resolve(cliClient));
 }
 
 beforeEach(() => {
