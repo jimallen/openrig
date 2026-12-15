@@ -1,14 +1,18 @@
 // workspaces-x0hp3: pure domain model for operator-configured Antigravity (`agy`)
-// PreToolUse run_command guard injection (e.g. bash-guard). Zero node:fs,
+// PreToolUse shell/task-input guard injection (e.g. bash-guard). Zero node:fs,
 // node:child_process, process, or adapter imports.
 
+import nodePath from "node:path";
+import { isInside } from "../../confined-ref.js";
 import { shellQuote } from "../../shell-quote.js";
 
 /** Named hook entry added to `<seatDir>/workspace/.agents/hooks.json` when configured. */
 export const AGY_PRE_TOOL_USE_GUARD_HOOK_NAME: string = "openrig-pre-tool-use-guard";
 
-/** Exact agy tool name for shell command execution (empirically verified on agy 1.5.31). */
-export const AGY_PRE_TOOL_USE_GUARD_MATCHER: string = "run_command";
+/** Exact agy tool matcher covering shell command launch (`run_command`), interactive background-task
+ *  input (`manage_task`, where `Action: "send_input"` carries `Input` to a running command's stdin —
+ *  empirically verified on agy 1.5.31), and `send_command_input` defensively. */
+export const AGY_PRE_TOOL_USE_GUARD_MATCHER: string = "run_command|manage_task|send_command_input";
 
 /** Inner timeout (ms) enforced by the OpenRig PreToolUse bridge before emitting fail-closed deny. */
 export const AGY_PRE_TOOL_USE_GUARD_INNER_TIMEOUT_MS: number = 5_000;
@@ -23,12 +27,23 @@ export type AgyPreToolUseGuardSetting =
   | { readonly kind: "argv"; readonly argv: readonly [string, ...string[]] }
   | { readonly kind: "invalid"; readonly error: string };
 
-/** Outbound port for checking that the guard binary and bridge script exist on disk. */
+/** A seat-writable root directory under which a configured PreToolUse guard binary must never live. */
+export interface AgyPreToolUseGuardForbiddenRoot {
+  readonly label: string;
+  readonly path: string;
+}
+
+/** Outbound port for checking that the guard binary and bridge script exist safely on disk. */
 export interface AgyPreToolUseGuardBinaryProbe {
-  /** Follow symlinks and verify `binaryPath` is a regular file executable by the current process. */
-  readonly checkExecutable: (binaryPath: string) => { readonly ok: true } | { readonly ok: false; readonly reason: string };
-  /** Follow symlinks and verify `filePath` is a regular file readable by the current process. */
+  /** Follow symlinks, resolve realPath, and verify `binaryPath` is an executable regular file
+   *  that is not group- or world-writable. */
+  readonly checkExecutable: (binaryPath: string) =>
+    | { readonly ok: true; readonly realPath?: string }
+    | { readonly ok: false; readonly reason: string };
+  /** Follow symlinks and verify `filePath` is a regular file readable by the current runtime. */
   readonly checkReadableFile: (filePath: string) => { readonly ok: true } | { readonly ok: false; readonly reason: string };
+  /** Best-effort realpath of a forbidden root directory (null if absent or unresolvable). */
+  readonly resolveRealPath?: (dirPath: string) => string | null;
 }
 
 /** Validated PreToolUse guard launch specification handed to `buildAgyHooksJson`. */
@@ -94,15 +109,42 @@ export function parseAgyPreToolUseGuardCommand(raw: unknown): AgyPreToolUseGuard
   return { kind: "argv", argv: [executable, ...rest] };
 }
 
+function findForbiddenRootViolation(
+  guardBinary: string,
+  guardRealPath: string,
+  forbiddenRoots: readonly AgyPreToolUseGuardForbiddenRoot[],
+  resolveRealPath?: (dirPath: string) => string | null,
+): { readonly label: string; readonly rootPath: string } | null {
+  const lexicalCandidate = nodePath.resolve(guardBinary);
+  const realCandidate = nodePath.resolve(guardRealPath);
+  for (const root of forbiddenRoots) {
+    if (!root.path || root.path.trim().length === 0) continue;
+    const lexicalRoot = nodePath.resolve(root.path);
+    if (isInside(lexicalRoot, lexicalCandidate) || isInside(lexicalRoot, realCandidate)) {
+      return { label: root.label, rootPath: lexicalRoot };
+    }
+    const resolvedRoot = resolveRealPath?.(lexicalRoot);
+    if (resolvedRoot) {
+      const realRoot = nodePath.resolve(resolvedRoot);
+      if (isInside(realRoot, lexicalCandidate) || isInside(realRoot, realCandidate)) {
+        return { label: root.label, rootPath: realRoot };
+      }
+    }
+  }
+  return null;
+}
+
 /** Fail-closed validation run at agy preflight, launch, and resume.
- *  Off -> null (no hook injected). Invalid setting, missing bridge script, or missing/non-executable
- *  guard binary -> refusal so agy never launches unguarded when a guard is configured. */
+ *  Off -> null (no hook injected). Invalid setting, missing bridge script, missing/non-executable
+ *  guard binary, or a guard binary located inside any seat-writable root (lexically or after realpath)
+ *  -> refusal so agy never launches unguarded or with a seat-tamperable guard. */
 export function resolveAgyPreToolUseGuardForLaunch(opts: {
   readonly setting: AgyPreToolUseGuardSetting;
   readonly bridgeScriptPath: string | undefined;
   readonly probe: AgyPreToolUseGuardBinaryProbe;
   readonly seatHome?: string | undefined;
   readonly daemonHome?: string | undefined;
+  readonly forbiddenRoots?: readonly AgyPreToolUseGuardForbiddenRoot[] | undefined;
 }): AgyPreToolUseGuardResolution {
   if (opts.setting.kind === "off") {
     return { ok: true, guard: null };
@@ -126,6 +168,23 @@ export function resolveAgyPreToolUseGuardForLaunch(opts: {
     return {
       ok: false,
       error: `agy PreToolUse guard binary "${guardBinary}" is unavailable: ${binaryCheck.reason}`,
+    };
+  }
+  const guardRealPath = binaryCheck.realPath ?? guardBinary;
+  const allForbiddenRoots: AgyPreToolUseGuardForbiddenRoot[] = [
+    ...(opts.forbiddenRoots ?? []),
+    ...(opts.seatHome ? [{ label: "per-seat home", path: opts.seatHome }] : []),
+  ];
+  const violation = findForbiddenRootViolation(
+    guardBinary,
+    guardRealPath,
+    allForbiddenRoots,
+    opts.probe.resolveRealPath,
+  );
+  if (violation) {
+    return {
+      ok: false,
+      error: `agy PreToolUse guard binary "${guardBinary}" (resolved "${nodePath.resolve(guardRealPath)}") is inside seat-writable ${violation.label} "${violation.rootPath}" — refused`,
     };
   }
   return {

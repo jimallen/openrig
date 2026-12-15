@@ -17,6 +17,7 @@ const MIN_TIMEOUT_MS = 100;
 const MAX_TIMEOUT_MS = 30_000;
 const MAX_BUFFER_BYTES = 4 * 1024 * 1024;
 const VALID_AGY_DECISIONS = new Set(["allow", "deny", "ask", "force_ask"]);
+const NON_INPUT_MANAGE_TASK_ACTIONS = new Set(["list", "status", "kill"]);
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -86,12 +87,38 @@ export function translateAgyPreToolUseStdin(rawStdin) {
   if (!isPlainObject(toolCall)) {
     return { ok: false, error: "PreToolUse stdin missing toolCall object" };
   }
-  if (toolCall.name !== "run_command") {
-    return { ok: false, error: `unexpected PreToolUse tool name "${String(toolCall.name ?? "")}"` };
-  }
   const args = toolCall.args;
-  if (!isPlainObject(args) || typeof args.CommandLine !== "string") {
-    return { ok: false, error: "PreToolUse run_command payload missing string toolCall.args.CommandLine" };
+  if (!isPlainObject(args)) {
+    return { ok: false, error: `PreToolUse ${String(toolCall.name ?? "")} payload missing toolCall.args object` };
+  }
+
+  let commandText;
+  if (toolCall.name === "run_command") {
+    if (typeof args.CommandLine !== "string") {
+      return { ok: false, error: "PreToolUse run_command payload missing string toolCall.args.CommandLine" };
+    }
+    commandText = args.CommandLine;
+  } else if (toolCall.name === "manage_task") {
+    const action = args.Action;
+    if (typeof action === "string" && NON_INPUT_MANAGE_TASK_ACTIONS.has(action)) {
+      return { ok: true, skip: true };
+    }
+    if (action === "send_input") {
+      if (typeof args.Input !== "string") {
+        return { ok: false, error: "PreToolUse manage_task send_input payload missing string toolCall.args.Input" };
+      }
+      commandText = args.Input;
+    } else {
+      return { ok: false, error: `unexpected PreToolUse manage_task Action "${String(action ?? "")}"` };
+    }
+  } else if (toolCall.name === "send_command_input") {
+    const rawInput = typeof args.Input === "string" ? args.Input : args.input;
+    if (typeof rawInput !== "string") {
+      return { ok: false, error: "PreToolUse send_command_input payload missing string Input" };
+    }
+    commandText = rawInput;
+  } else {
+    return { ok: false, error: `unexpected PreToolUse tool name "${String(toolCall.name ?? "")}"` };
   }
 
   // Forward canonical Claude/Codex fields (`tool_name`, `tool_input.command`, `cwd`) plus
@@ -99,7 +126,7 @@ export function translateAgyPreToolUseStdin(rawStdin) {
   // Claude's 4-segment `scratchpad_dir` from `artifactDirectoryPath`.
   const forwarded = {
     tool_name: "Bash",
-    tool_input: { command: args.CommandLine },
+    tool_input: { command: commandText },
     hookEventName: "PreToolUse",
     toolCall,
   };
@@ -112,7 +139,7 @@ export function translateAgyPreToolUseStdin(rawStdin) {
   if (typeof event.artifactDirectoryPath === "string" && event.artifactDirectoryPath.length > 0) {
     forwarded.artifactDirectoryPath = event.artifactDirectoryPath;
   }
-  return { ok: true, payload: forwarded };
+  return { ok: true, skip: false, payload: forwarded };
 }
 
 export function buildGuardChildEnv(baseEnv, opts = {}) {
@@ -206,6 +233,9 @@ export function runPreToolUseGuardBridge(opts) {
   const translatedInput = translateAgyPreToolUseStdin(opts.rawStdin);
   if (!translatedInput.ok) {
     return denyResult(`OpenRig PreToolUse guard refused invalid hook payload (${translatedInput.error}) — fail-closed`);
+  }
+  if (translatedInput.skip) {
+    return {};
   }
 
   const spawnImpl = opts.spawnSyncFn ?? spawnSync;

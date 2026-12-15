@@ -3,6 +3,7 @@
 // return `attention_required` with fixed guidance and a response-only pane quote.
 
 import { randomUUID } from "node:crypto";
+import nodePath from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { AgyTmuxSurface } from "./agy-runtime-adapter.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
@@ -32,6 +33,7 @@ import { agyPerSeatHomePaths, isAgyPerSeatHomeActive, type AgyExplicitSkillSourc
 import {
   resolveAgyPreToolUseGuardForLaunch,
   type AgyPreToolUseGuardBinaryProbe,
+  type AgyPreToolUseGuardForbiddenRoot,
   type AgyPreToolUseGuardResolution,
   type AgyPreToolUseGuardSetting,
 } from "../domain/provider/agy/agy-pre-tool-use-guard.js";
@@ -90,7 +92,11 @@ export class AgyResumeAdapter implements AgySeatResume {
     return resumeType === "agy_id" && !!resumeToken;
   }
 
-  private resolvePreToolUseGuard(seatHome?: string): AgyPreToolUseGuardResolution {
+  private resolvePreToolUseGuard(opts: {
+    seat: ReturnType<typeof agySeatPaths>;
+    seatHome?: string | undefined;
+    seatCwd?: string | undefined;
+  }): AgyPreToolUseGuardResolution {
     if (!this.options.preToolUseGuard) return { ok: true, guard: null };
     let setting: AgyPreToolUseGuardSetting;
     try {
@@ -103,12 +109,22 @@ export class AgyResumeAdapter implements AgySeatResume {
         error: `agy PreToolUse guard configuration read failed: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
+    const forbiddenRoots: AgyPreToolUseGuardForbiddenRoot[] = [
+      { label: "agy state root", path: this.paths.stateRoot },
+      { label: "seat directory", path: opts.seat.seatDir },
+      { label: "seat workspace", path: opts.seat.workspaceDir },
+      { label: "per-seat home", path: nodePath.join(opts.seat.seatDir, "home") },
+    ];
+    if (opts.seatCwd) {
+      forbiddenRoots.push({ label: "seat cwd", path: opts.seatCwd });
+    }
     return resolveAgyPreToolUseGuardForLaunch({
       setting,
       bridgeScriptPath: this.options.preToolUseGuardBridgePath,
       probe: this.options.preToolUseGuardProbe ?? nodeAgyPreToolUseGuardBinaryProbe,
-      seatHome,
+      seatHome: opts.seatHome,
       daemonHome: this.options.daemonHome,
+      forbiddenRoots,
     });
   }
 
@@ -145,7 +161,7 @@ export class AgyResumeAdapter implements AgySeatResume {
     const seatHome = perSeatHomeActive && this.options.daemonHome
       ? agyPerSeatHomePaths(seat.seatDir, seat.daemonDir, this.options.daemonHome).homeDir
       : undefined;
-    const guardResolved = this.resolvePreToolUseGuard(seatHome);
+    const guardResolved = this.resolvePreToolUseGuard({ seat, seatHome, seatCwd: cwd });
     if (!guardResolved.ok) {
       return { ok: false, code: "resume_failed", message: guardResolved.error };
     }

@@ -44,6 +44,7 @@ import { agyPerSeatHomePaths, isAgyPerSeatHomeActive, type AgyExplicitSkillSourc
 import {
   resolveAgyPreToolUseGuardForLaunch,
   type AgyPreToolUseGuardBinaryProbe,
+  type AgyPreToolUseGuardForbiddenRoot,
   type AgyPreToolUseGuardResolution,
   type AgyPreToolUseGuardSetting,
 } from "../domain/provider/agy/agy-pre-tool-use-guard.js";
@@ -311,7 +312,11 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     return { ok: true, sources: this.explicitSkillSources };
   }
 
-  private resolvePreToolUseGuard(seatHome?: string): AgyPreToolUseGuardResolution {
+  private resolvePreToolUseGuard(opts: {
+    seat?: ReturnType<typeof agySeatPaths> | null;
+    seatHome?: string | undefined;
+    seatCwd?: string | undefined;
+  }): AgyPreToolUseGuardResolution {
     if (!this.preToolUseGuard) return { ok: true, guard: null };
     let setting: AgyPreToolUseGuardSetting;
     try {
@@ -322,12 +327,26 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
         error: `agy PreToolUse guard configuration read failed: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
+    const forbiddenRoots: AgyPreToolUseGuardForbiddenRoot[] = [
+      { label: "agy state root", path: this.stateRoot },
+    ];
+    if (opts.seat) {
+      forbiddenRoots.push(
+        { label: "seat directory", path: opts.seat.seatDir },
+        { label: "seat workspace", path: opts.seat.workspaceDir },
+        { label: "per-seat home", path: nodePath.join(opts.seat.seatDir, "home") },
+      );
+    }
+    if (opts.seatCwd) {
+      forbiddenRoots.push({ label: "seat cwd", path: opts.seatCwd });
+    }
     return resolveAgyPreToolUseGuardForLaunch({
       setting,
       bridgeScriptPath: this.preToolUseGuardBridgePath,
       probe: this.preToolUseGuardProbe,
-      seatHome,
+      seatHome: opts.seatHome,
       daemonHome: this.daemonHome,
+      forbiddenRoots,
     });
   }
 
@@ -374,7 +393,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const seatHome = perSeatHomeActive && seat && this.daemonHome
       ? agyPerSeatHomePaths(seat.seatDir, seat.daemonDir, this.daemonHome).homeDir
       : undefined;
-    const guardCheck = this.resolvePreToolUseGuard(seatHome);
+    const guardCheck = this.resolvePreToolUseGuard({ seat, seatHome, seatCwd: target?.cwd });
     if (!guardCheck.ok) return { ok: false, error: guardCheck.error };
     return { ok: true };
   }
@@ -418,7 +437,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const seatHome = perSeatHomeActive && this.daemonHome
       ? agyPerSeatHomePaths(paths.seatDir, paths.daemonDir, this.daemonHome).homeDir
       : undefined;
-    const guardResolved = this.resolvePreToolUseGuard(seatHome);
+    const guardResolved = this.resolvePreToolUseGuard({ seat: paths, seatHome, seatCwd: binding.cwd });
     if (!guardResolved.ok) {
       return { ok: false, error: guardResolved.error };
     }

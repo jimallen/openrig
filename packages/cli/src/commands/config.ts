@@ -97,7 +97,7 @@ Keys:
   feed.subscriptions.*   action_required, approvals, shipped, progress, audit_log
   runtime.codex.*        hooks_enabled
   runtime.agy.pre_tool_use_guard
-                         JSON argv array with an absolute executable path injected into every agy seat's generated .agents/hooks.json as a fail-closed PreToolUse run_command guard (default unset)
+                         JSON argv array with an absolute executable path injected into every agy seat's generated .agents/hooks.json as a fail-closed PreToolUse guard (default unset)
   runtime.readiness_timeout_seconds
                          harness readiness window for new seats and handover successors (1–600; default 30)
   workflow.*             exception_routing (orchestrator | human_only — the maturity-dial host default)

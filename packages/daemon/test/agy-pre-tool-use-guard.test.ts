@@ -341,7 +341,7 @@ describe("workspaces-x0hp3 — domain policy & settings contract", () => {
 });
 
 describe("workspaces-x0hp3 — nodeAgyPreToolUseGuardBinaryProbe (real fs)", () => {
-  it("accepts executable regular files and symlinks to them; rejects missing, dangling, dirs, and non-executable files", () => {
+  it("accepts executable regular files and symlinks to them; rejects missing, dangling, dirs, non-executable, and group/world-writable files", () => {
     const dir = makeTempDir("openrig-x0hp3-probe-");
     const execFile = path.join(dir, "guard.sh");
     fs.writeFileSync(execFile, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -349,13 +349,20 @@ describe("workspaces-x0hp3 — nodeAgyPreToolUseGuardBinaryProbe (real fs)", () 
     fs.symlinkSync(execFile, linkFile);
     const nonExecFile = path.join(dir, "plain.txt");
     fs.writeFileSync(nonExecFile, "hello\n", { mode: 0o644 });
+    const groupWritableExec = path.join(dir, "group-writable.sh");
+    fs.writeFileSync(groupWritableExec, "#!/bin/sh\nexit 0\n", { mode: 0o775 });
+    fs.chmodSync(groupWritableExec, 0o775);
+    const worldWritableExec = path.join(dir, "world-writable.sh");
+    fs.writeFileSync(worldWritableExec, "#!/bin/sh\nexit 0\n", { mode: 0o777 });
+    fs.chmodSync(worldWritableExec, 0o777);
     const danglingLink = path.join(dir, "dangling");
     fs.symlinkSync(path.join(dir, "nonexistent"), danglingLink);
     const subDir = path.join(dir, "subdir");
     fs.mkdirSync(subDir, { mode: 0o755 });
 
-    expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(execFile)).toEqual({ ok: true });
-    expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(linkFile)).toEqual({ ok: true });
+    const realExec = fs.realpathSync(execFile);
+    expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(execFile)).toEqual({ ok: true, realPath: realExec });
+    expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(linkFile)).toEqual({ ok: true, realPath: realExec });
     expect(nodeAgyPreToolUseGuardBinaryProbe.checkReadableFile(nonExecFile)).toEqual({ ok: true });
     expect(nodeAgyPreToolUseGuardBinaryProbe.checkReadableFile(BRIDGE_SCRIPT_PATH)).toEqual({ ok: true });
 
@@ -363,8 +370,82 @@ describe("workspaces-x0hp3 — nodeAgyPreToolUseGuardBinaryProbe (real fs)", () 
     expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(danglingLink).ok).toBe(false);
     expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(subDir).ok).toBe(false);
     expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(nonExecFile).ok).toBe(false);
+    expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(groupWritableExec).ok).toBe(false);
+    expect(nodeAgyPreToolUseGuardBinaryProbe.checkExecutable(worldWritableExec).ok).toBe(false);
     expect(nodeAgyPreToolUseGuardBinaryProbe.checkReadableFile(subDir).ok).toBe(false);
     expect(nodeAgyPreToolUseGuardBinaryProbe.checkReadableFile(path.join(dir, "missing")).ok).toBe(false);
+  });
+
+  it("F1: resolveAgyPreToolUseGuardForLaunch refuses guard binaries inside agy state root, seat dir, workspace, per-seat home, or seat cwd (direct, .., and symlink)", () => {
+    const tmp = makeTempDir("openrig-x0hp3-f1-");
+    const stateRoot = path.join(tmp, "state", "agy");
+    const seatDir = path.join(stateRoot, "build-impl3@openrig");
+    const workspaceDir = path.join(seatDir, "workspace");
+    const daemonDir = path.join(seatDir, "daemon");
+    const seatHome = path.join(seatDir, "home");
+    const seatCwd = path.join(tmp, "seat-cwd");
+    const safeBinDir = path.join(tmp, "safe-bin");
+    for (const d of [workspaceDir, daemonDir, seatHome, seatCwd, safeBinDir]) {
+      fs.mkdirSync(d, { recursive: true, mode: 0o755 });
+    }
+
+    const writeExec = (p: string): string => {
+      fs.writeFileSync(p, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      fs.chmodSync(p, 0o755);
+      return p;
+    };
+
+    const safeGuard = writeExec(path.join(safeBinDir, "bash-guard"));
+    const inStateRoot = writeExec(path.join(stateRoot, "bash-guard"));
+    const inSeatDir = writeExec(path.join(seatDir, "bash-guard"));
+    const inWorkspace = writeExec(path.join(workspaceDir, "bash-guard"));
+    const inWorkspaceViaDotDot = path.join(daemonDir, "..", "workspace", "bash-guard");
+    const inSeatHome = writeExec(path.join(seatHome, "bash-guard"));
+    const inSeatCwd = writeExec(path.join(seatCwd, "bash-guard"));
+
+    // Symlink outside forbidden roots whose realpath lands inside seat workspace
+    const externalLinkIntoWorkspace = path.join(safeBinDir, "symlink-to-workspace-guard");
+    fs.symlinkSync(inWorkspace, externalLinkIntoWorkspace);
+    // Symlink inside seat workspace pointing out to a safe binary (seat can replace the link!)
+    const workspaceLinkToSafe = path.join(workspaceDir, "symlink-to-safe-guard");
+    fs.symlinkSync(safeGuard, workspaceLinkToSafe);
+
+    const forbiddenRoots = [
+      { label: "agy state root", path: stateRoot },
+      { label: "seat directory", path: seatDir },
+      { label: "seat workspace", path: workspaceDir },
+      { label: "per-seat home", path: seatHome },
+      { label: "seat cwd", path: seatCwd },
+    ];
+
+    const check = (candidate: string) => resolveAgyPreToolUseGuardForLaunch({
+      setting: parseAgyPreToolUseGuardCommand(JSON.stringify([candidate])),
+      bridgeScriptPath: BRIDGE_SCRIPT_PATH,
+      probe: nodeAgyPreToolUseGuardBinaryProbe,
+      seatHome,
+      daemonHome: safeBinDir,
+      forbiddenRoots,
+    });
+
+    // Control: safe executable outside all seat-writable roots is accepted
+    expect(check(safeGuard).ok).toBe(true);
+    // Control: relative path refused
+    expect(check("bash-guard").ok).toBe(false);
+
+    for (const [label, candidate] of [
+      ["stateRoot", inStateRoot],
+      ["seatDir", inSeatDir],
+      ["workspace", inWorkspace],
+      ["workspace via ..", inWorkspaceViaDotDot],
+      ["per-seat home", inSeatHome],
+      ["seat cwd", inSeatCwd],
+      ["external symlink -> workspace", externalLinkIntoWorkspace],
+      ["workspace symlink -> safe", workspaceLinkToSafe],
+    ] as const) {
+      const res = check(candidate);
+      expect(res.ok, `expected refusal for ${label} (${candidate})`).toBe(false);
+      if (!res.ok) expect(res.error, label).toContain("seat-writable");
+    }
   });
 });
 
@@ -540,10 +621,104 @@ process.stdout.write(JSON.stringify({
     expect(runBridge(["--", badDecisionGuard], agyPreToolUseStdin("echo ok")).json["decision"]).toBe("deny");
 
     // Malformed stdin / missing CommandLine / wrong tool name / missing bridge argv
-    expect(runBridge(["--", badJsonGuard], "{broken").json["decision"]).toBe("deny");
-    expect(runBridge(["--", badJsonGuard], JSON.stringify({ toolCall: { name: "run_command", args: {} } })).json["decision"]).toBe("deny");
-    expect(runBridge(["--", badJsonGuard], JSON.stringify({ toolCall: { name: "read_file", args: { Path: "/a" } } })).json["decision"]).toBe("deny");
+    const allowGuard = writeFakeGuard(dir, "allow-for-x5.mjs", "process.exit(0);");
+    expect(runBridge(["--", allowGuard], "{broken").json["decision"]).toBe("deny");
+    expect(runBridge(["--", allowGuard], JSON.stringify({ toolCall: { name: "run_command", args: {} } })).json["decision"]).toBe("deny");
+    // X5 kill pin: an allowing guard + valid CommandLine/Input under a non-shell tool name MUST still deny on tool-name check.
+    const wrongToolOut = runBridge(
+      ["--", allowGuard],
+      JSON.stringify({
+        hookEventName: "PreToolUse",
+        toolCall: { name: "read_file", args: { Path: "/a", CommandLine: "echo ok", Input: "echo ok" } },
+      }),
+    );
+    expect(wrongToolOut.json["decision"]).toBe("deny");
+    expect(String(wrongToolOut.json["reason"])).toContain("unexpected PreToolUse tool name");
     expect(runBridge([], agyPreToolUseStdin("echo ok")).json["decision"]).toBe("deny");
+  });
+
+  it("U1: inspects manage_task send_input and send_command_input, allows non-input manage_task actions, and fails closed on unknown actions", () => {
+    const dir = makeTempDir("openrig-x0hp3-u1-");
+    const denyIfPkillGuard = writeFakeGuard(
+      dir,
+      "deny-pkill.mjs",
+      `
+import fs from "node:fs";
+const ev = JSON.parse(fs.readFileSync(0, "utf8"));
+const cmd = ev?.tool_input?.command ?? "";
+if (cmd.includes("pkill")) {
+  process.stdout.write(JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: "blocked pkill via send_input",
+    },
+  }) + "\\n");
+}
+      `,
+    );
+    const alwaysDenyGuard = writeFakeGuard(
+      dir,
+      "always-deny.mjs",
+      `process.stdout.write(JSON.stringify({ decision: "deny", reason: "always deny" }) + "\\n");`,
+    );
+
+    // manage_task Action=send_input forwards Input to guard: refused command blocked, safe input allowed
+    const sendInputDenied = runBridge(
+      ["--", denyIfPkillGuard],
+      JSON.stringify({
+        hookEventName: "PreToolUse",
+        cwd: "/repo",
+        toolCall: { name: "manage_task", args: { Action: "send_input", Input: "pkill -f foo\n", TaskId: "t1" } },
+      }),
+    );
+    expect(sendInputDenied.json).toEqual({ decision: "deny", reason: "blocked pkill via send_input" });
+
+    const sendInputAllowed = runBridge(
+      ["--", denyIfPkillGuard],
+      JSON.stringify({
+        hookEventName: "PreToolUse",
+        cwd: "/repo",
+        toolCall: { name: "manage_task", args: { Action: "send_input", Input: "y\n", TaskId: "t1" } },
+      }),
+    );
+    expect(sendInputAllowed.json).toEqual({});
+
+    // Non-input manage_task actions (list, status, kill) bypass guard cleanly
+    for (const action of ["list", "status", "kill"]) {
+      const res = runBridge(
+        ["--", alwaysDenyGuard],
+        JSON.stringify({
+          hookEventName: "PreToolUse",
+          toolCall: { name: "manage_task", args: { Action: action, TaskId: "t1" } },
+        }),
+      );
+      expect(res.json, `action=${action}`).toEqual({});
+    }
+
+    // Missing Input on send_input or unknown manage_task Action fails closed
+    expect(runBridge(
+      ["--", denyIfPkillGuard],
+      JSON.stringify({ hookEventName: "PreToolUse", toolCall: { name: "manage_task", args: { Action: "send_input" } } }),
+    ).json["decision"]).toBe("deny");
+    expect(runBridge(
+      ["--", denyIfPkillGuard],
+      JSON.stringify({ hookEventName: "PreToolUse", toolCall: { name: "manage_task", args: { Action: "exec_shell" } } }),
+    ).json["decision"]).toBe("deny");
+
+    // send_command_input also forwarded and guarded
+    const sciDenied = runBridge(
+      ["--", denyIfPkillGuard],
+      JSON.stringify({
+        hookEventName: "PreToolUse",
+        toolCall: { name: "send_command_input", args: { Input: "pkill -f bar\n", CommandId: "c1" } },
+      }),
+    );
+    expect(sciDenied.json).toEqual({ decision: "deny", reason: "blocked pkill via send_input" });
+    expect(runBridge(
+      ["--", denyIfPkillGuard],
+      JSON.stringify({ hookEventName: "PreToolUse", toolCall: { name: "send_command_input", args: { CommandId: "c1" } } }),
+    ).json["decision"]).toBe("deny");
   });
 });
 
@@ -614,7 +789,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     const hooksRaw = fsOps.files.get("/state/agy/build-impl3@openrig/workspace/.agents/hooks.json");
     expect(hooksRaw).toBeDefined();
     const hooks = JSON.parse(hooksRaw!) as Record<string, { PreToolUse?: { matcher: string; hooks: { command: string; timeout: number }[] }[] }>;
-    expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe("run_command");
+    expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe(AGY_PRE_TOOL_USE_GUARD_MATCHER);
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.timeout).toBe(10);
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.command).toContain("'/opt/bin/bash-guard' '--rules=kill-narrow,rm-shared'");
 
@@ -669,6 +844,62 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     expect(fsMissing.files.size).toBe(0);
   });
 
+  it("F1 adapter parity: preflightFreshLaunch, launchHarness, and AgyResumeAdapter.resume all refuse seat-writable guard binaries", async () => {
+    const seatWritablePaths = [
+      "/state/agy/bash-guard",
+      "/state/agy/build-impl3@openrig/workspace/bash-guard",
+      "/state/agy/build-impl3@openrig/daemon/../workspace/bash-guard",
+      "/state/agy/build-impl3@openrig/home/bash-guard",
+      "/repo/bash-guard",
+    ];
+    for (const candidate of seatWritablePaths) {
+      const fsOps = makeFakeFsOps();
+      const { tmux, sendShellCommand } = makeReadyTmux();
+      const adapter = new AgyRuntimeAdapter({
+        tmux,
+        fsOps,
+        stateRoot: "/state/agy",
+        statusHookPath: STATUS_HOOK_PATH,
+        preToolUseGuardBridgePath: BRIDGE_SCRIPT_PATH,
+        preToolUseGuard: { kind: "argv", argv: [candidate] },
+        preToolUseGuardProbe: makeFakeProbe(),
+        perSeatHome: false,
+      });
+
+      const pf = adapter.preflightFreshLaunch(
+        makeBinding("build-impl3@openrig", "/repo"),
+        { name: sessionName("build-impl3@openrig") },
+      );
+      expect(pf.ok, `preflight should refuse ${candidate}`).toBe(false);
+
+      const launched = await adapter.launchHarness(makeBinding("build-impl3@openrig", "/repo"), {
+        name: sessionName("build-impl3@openrig"),
+      });
+      expect(launched.ok, `launch should refuse ${candidate}`).toBe(false);
+      expect(sendShellCommand).not.toHaveBeenCalled();
+
+      const resume = new AgyResumeAdapter(
+        tmux,
+        fsOps,
+        { stateRoot: "/state/agy", statusHookPath: STATUS_HOOK_PATH },
+        {
+          preToolUseGuardBridgePath: BRIDGE_SCRIPT_PATH,
+          preToolUseGuard: { kind: "argv", argv: [candidate] },
+          preToolUseGuardProbe: makeFakeProbe(),
+          perSeatHome: false,
+        },
+      );
+      const resumed = await resume.resume(
+        sessionName("build-impl3@openrig"),
+        "agy_id",
+        "11111111-2222-3333-4444-555555555555",
+        "/repo",
+      );
+      expect(resumed.ok, `resume should refuse ${candidate}`).toBe(false);
+      expect(sendShellCommand).not.toHaveBeenCalled();
+    }
+  });
+
   it("AgyResumeAdapter.resume injects PreToolUse guard in parity with launch and fails closed before resume when binary is missing", async () => {
     const fsOps = makeFakeFsOps();
     const { tmux, sendShellCommand } = makeReadyTmux();
@@ -700,7 +931,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     const hooksRaw = fsOps.files.get("/state/agy/build-impl3@openrig/workspace/.agents/hooks.json");
     expect(hooksRaw).toBeDefined();
     const hooks = JSON.parse(hooksRaw!) as Record<string, { PreToolUse?: { matcher: string; hooks: { command: string }[] }[] }>;
-    expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe("run_command");
+    expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe(AGY_PRE_TOOL_USE_GUARD_MATCHER);
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.command).toContain("'/opt/bin/bash-guard' '--rules=hc-server-narrow'");
 
     // Missing binary fails closed BEFORE writing hooks or sending tmux command
@@ -732,6 +963,62 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     }
     expect(tmuxMissing.sendShellCommand).not.toHaveBeenCalled();
     expect(fsMissing.files.size).toBe(0);
+  });
+
+  it("F1 adapter parity: preflightFreshLaunch, launchHarness, and AgyResumeAdapter.resume all refuse seat-writable guard binaries", async () => {
+    const seatWritablePaths = [
+      "/state/agy/bash-guard",
+      "/state/agy/build-impl3@openrig/workspace/bash-guard",
+      "/state/agy/build-impl3@openrig/daemon/../workspace/bash-guard",
+      "/state/agy/build-impl3@openrig/home/bash-guard",
+      "/repo/bash-guard",
+    ];
+    for (const candidate of seatWritablePaths) {
+      const fsOps = makeFakeFsOps();
+      const { tmux, sendShellCommand } = makeReadyTmux();
+      const adapter = new AgyRuntimeAdapter({
+        tmux,
+        fsOps,
+        stateRoot: "/state/agy",
+        statusHookPath: STATUS_HOOK_PATH,
+        preToolUseGuardBridgePath: BRIDGE_SCRIPT_PATH,
+        preToolUseGuard: { kind: "argv", argv: [candidate] },
+        preToolUseGuardProbe: makeFakeProbe(),
+        perSeatHome: false,
+      });
+
+      const pf = adapter.preflightFreshLaunch(
+        makeBinding("build-impl3@openrig", "/repo"),
+        { name: sessionName("build-impl3@openrig") },
+      );
+      expect(pf.ok, `preflight should refuse ${candidate}`).toBe(false);
+
+      const launched = await adapter.launchHarness(makeBinding("build-impl3@openrig", "/repo"), {
+        name: sessionName("build-impl3@openrig"),
+      });
+      expect(launched.ok, `launch should refuse ${candidate}`).toBe(false);
+      expect(sendShellCommand).not.toHaveBeenCalled();
+
+      const resume = new AgyResumeAdapter(
+        tmux,
+        fsOps,
+        { stateRoot: "/state/agy", statusHookPath: STATUS_HOOK_PATH },
+        {
+          preToolUseGuardBridgePath: BRIDGE_SCRIPT_PATH,
+          preToolUseGuard: { kind: "argv", argv: [candidate] },
+          preToolUseGuardProbe: makeFakeProbe(),
+          perSeatHome: false,
+        },
+      );
+      const resumed = await resume.resume(
+        sessionName("build-impl3@openrig"),
+        "agy_id",
+        "11111111-2222-3333-4444-555555555555",
+        "/repo",
+      );
+      expect(resumed.ok, `resume should refuse ${candidate}`).toBe(false);
+      expect(sendShellCommand).not.toHaveBeenCalled();
+    }
   });
 
   it("startup.ts wires preToolUseGuardBridgePath, strict runtime.agy.pre_tool_use_guard reader, and binary probe into both AgyResumeAdapter and AgyRuntimeAdapter", () => {
