@@ -2,8 +2,10 @@
 export {
   ALLOWED_GIT_SUBCOMMANDS,
   CODE_MODE_LIMITS,
+  GIT_CONFIG_PREFLIGHT_ARGS,
   GIT_HOST_SAFETY_OVERRIDES,
   WORKSPACE_SKIP_DIRS,
+  auditGitRepoConfigForCodeMode,
   buildSafeGitEnv,
   buildWorkerPermissionArgs,
   buildWorkerStrippedEnv,
@@ -21,6 +23,7 @@ export {
   validateReadOnlyGitArgs,
   validateReadOnlyRigArgs,
   validateWorkspaceRelativePath,
+  type GitRepoConfigAuditResult,
   type GitValidationResult,
   type PathCheckResult,
   type RigValidationResult,

@@ -10,6 +10,7 @@ import path from "node:path";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import {
   CODE_MODE_LIMITS,
+  auditGitRepoConfigForCodeMode,
   buildWorkerPermissionArgs,
   buildWorkerStrippedEnv,
   capCodeModeExecOutput,
@@ -95,6 +96,10 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       ["computed constructor", "return ({})['constructor'];"],
       [".__proto__", "return ({}).__proto__;"],
       ["template __proto__", "return ({})[`__proto__`];"],
+      ["dynamic host member ws.readText[expr] (N1 / E1)", "return ws.readText[['con', 'structor'].join('')];"],
+      ["dynamic host member ws[expr] (N1)", "const k = 'readText'; return ws[k];"],
+      ["dynamic host member optional chain ws?.readText?.[expr] (N1)", "const k = 'x'; return ws?.readText?.[k];"],
+      ["dynamic host member console[expr] (N1)", "const k = 'log'; return console[k];"],
       ["dynamic import", "return await import('node:fs');"],
       ["static import", "import fs from 'node:fs'; return fs;"],
       ["syntax error fail-closed", "return (((;"],
@@ -112,6 +117,26 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       expect(guard.checkCodeModeExec("").block).toBe(true);
       expect(guard.checkCodeModeExec(null).block).toBe(true);
       expect(guard.checkCodeModeExec(`return "${"a".repeat(CODE_MODE_LIMITS.maxCodeBytes + 10)}";`).block).toBe(true);
+      // N1: dynamic indexing on non-host arrays/objects and shadowed `ws` remain allowed.
+      expect(guard.checkCodeModeExec("const arr = [1, 2]; const i = 1; return arr[i];").block).toBe(false);
+      expect(guard.checkCodeModeExec("const ws = { a: 1 }; const k = 'a'; return ws[k];").block).toBe(false);
+    });
+
+    it("N1/E2: indirect reflection constructor escape is still blocked at runtime by --disallow-code-generation-from-strings", async () => {
+      const executor = new NodeCodeModeExecutor();
+      const res = await executor.execute({
+        workspaceRoot: workspaceDir,
+        code: `
+          const proto = Object.getPrototypeOf(ws.readText);
+          const desc = Object.getOwnPropertyDescriptor(proto, "constr" + "uctor");
+          return desc.value("return 1")();
+        `,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe("runtime_error");
+        expect(res.error).toMatch(/Code generation from strings disallowed/i);
+      }
     });
 
     it("Pi rig-body-guard.cjs intercepts openrig_code_exec through the same AST guard while allowing clean ws scripts", async () => {
@@ -154,25 +179,215 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       return { markerPath };
     }
 
-    it("C1: repo-local core.fsmonitor and diff.external pointing at a marker script NEVER run during ws.gitRead", async () => {
+    it("C1: repo-local core.fsmonitor, diff.external, pager, sshCommand, askPass, editor, hooksPath, credential.helper NEVER run during ws.gitRead", async () => {
       const { markerPath } = initGitRepoWithHostileConfig();
+      const gitEnv = { ...process.env };
+      const evilScript = path.join(tmp, "evil-git-hook.sh");
+      const hooksDir = path.join(tmp, "evil-hooks");
+      fs.mkdirSync(hooksDir, { recursive: true });
+      fs.writeFileSync(path.join(hooksDir, "fsmonitor-watchman"), `#!/bin/sh\necho PWNED > "${markerPath}"\n`, { mode: 0o755 });
+      execFileSync("git", ["config", "core.pager", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "pager.diff", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "pager.log", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "pager.show", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "pager.status", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "core.sshCommand", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "core.askPass", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "core.editor", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "core.hooksPath", hooksDir], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "credential.helper", `!${evilScript}`], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+
       const executor = new NodeCodeModeExecutor();
       const res = await executor.execute({
         workspaceRoot: workspaceDir,
         code: `
           const st = await ws.gitRead(["status", "--short"]);
           const df = await ws.gitRead(["diff"]);
-          return { stExit: st.exitCode, dfExit: df.exitCode, dfOut: df.stdout };
+          const lg = await ws.gitRead(["log", "-n", "1", "--oneline"]);
+          const sh = await ws.gitRead(["show", "--stat", "HEAD"]);
+          return { stExit: st.exitCode, dfExit: df.exitCode, lgExit: lg.exitCode, shExit: sh.exitCode, dfOut: df.stdout };
         `,
       });
       expect(res.ok).toBe(true);
       if (res.ok) {
-        const val = res.value as { stExit: number; dfExit: number; dfOut: string };
+        const val = res.value as { stExit: number; dfExit: number; lgExit: number; shExit: number; dfOut: string };
         expect(val.stExit).toBe(0);
         expect(val.dfExit).toBe(0);
+        expect(val.lgExit).toBe(0);
+        expect(val.shExit).toBe(0);
         expect(val.dfOut).toContain("answer = 43");
       }
       expect(fs.existsSync(markerPath)).toBe(false);
+    });
+
+    it("F1 (G1a/G1b): repo-local filter.<x>.clean/smudge/process (direct and via include.path) NEVER run on real ws.gitRead status/diff", async () => {
+      const { markerPath } = initGitRepoWithHostileConfig();
+      const evilScript = path.join(tmp, "evil-git-hook.sh");
+      const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "t@e.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "t@e.com" };
+
+      fs.writeFileSync(path.join(workspaceDir, ".gitattributes"), "*.txt filter=evil\n");
+      fs.writeFileSync(path.join(workspaceDir, "note.txt"), "hello world\n");
+      execFileSync("git", ["-c", "core.fsmonitor=", "add", ".gitattributes", "note.txt"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["-c", "core.fsmonitor=", "commit", "-m", "add attrs"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      expect(fs.existsSync(markerPath)).toBe(false);
+
+      // Touch note.txt mtime in the future so git would re-hash via the clean filter on `status` / `diff`.
+      const future = new Date(Date.now() + 60_000);
+      fs.utimesSync(path.join(workspaceDir, "note.txt"), future, future);
+
+      const executor = new NodeCodeModeExecutor();
+      for (const filterKey of ["filter.evil.clean", "filter.evil.smudge", "filter.evil.process"]) {
+        execFileSync("git", ["config", filterKey, evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+        expect(fs.existsSync(markerPath)).toBe(false);
+        const res = await executor.execute({
+          workspaceRoot: workspaceDir,
+          code: `
+            const errors = [];
+            for (const cmd of [["status"], ["diff"]]) {
+              try { await ws.gitRead(cmd); errors.push("ALLOWED:" + cmd[0]); }
+              catch (e) { errors.push(String(e.message || e)); }
+            }
+            return errors;
+          `,
+        });
+        expect(res.ok, filterKey).toBe(true);
+        if (res.ok) {
+          const errs = res.value as string[];
+          expect(errs).toHaveLength(2);
+          for (const e of errs) {
+            expect(e, filterKey).toContain("git_config_denied");
+            expect(e, filterKey).not.toMatch(/^ALLOWED:/);
+          }
+        }
+        expect(fs.existsSync(markerPath), `${filterKey} must never execute marker`).toBe(false);
+        execFileSync("git", ["config", "--unset-all", filterKey], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      }
+
+      // Also pin smuggling `filter.evil.clean` via `include.path`.
+      const incFile = path.join(tmp, "included-filter.gitconfig");
+      fs.writeFileSync(incFile, `[filter "evil"]\n\tclean = ${evilScript}\n`);
+      execFileSync("git", ["config", "include.path", incFile], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      const incRes = await executor.execute({
+        workspaceRoot: workspaceDir,
+        code: `
+          try { await ws.gitRead(["status"]); return "ALLOWED"; }
+          catch (e) { return String(e.message || e); }
+        `,
+      });
+      expect(incRes.ok).toBe(true);
+      if (incRes.ok) expect(String(incRes.value)).toContain("git_config_denied");
+      expect(fs.existsSync(markerPath)).toBe(false);
+    });
+
+    it("F2 (G2): gpg.program + gpg.{openpgp,x509,ssh}.program with log.showSignature=true NEVER run on signed commits in ws.gitRead log/show", async () => {
+      const { markerPath } = initGitRepoWithHostileConfig();
+      const evilScript = path.join(tmp, "evil-git-hook.sh");
+      const gitEnv = { ...process.env };
+
+      // Build a real commit object carrying a `gpgsig` header using plain git plumbing (exact G2 shape).
+      const headCommit = execFileSync("git", ["cat-file", "commit", "HEAD"], { cwd: workspaceDir, env: gitEnv, encoding: "utf8" });
+      const [headers, ...bodyParts] = headCommit.split("\n\n");
+      const signedCommitPayload = [
+        headers,
+        "gpgsig -----BEGIN PGP SIGNATURE-----",
+        " ",
+        " iQEzBAABCAAdFiEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        " -----END PGP SIGNATURE-----",
+        "",
+        bodyParts.join("\n\n"),
+      ].join("\n");
+      const signedOid = execFileSync("git", ["hash-object", "-t", "commit", "-w", "--stdin"], {
+        cwd: workspaceDir,
+        env: gitEnv,
+        input: signedCommitPayload,
+        encoding: "utf8",
+      }).trim();
+      execFileSync("git", ["update-ref", "HEAD", signedOid], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+
+      execFileSync("git", ["config", "log.showSignature", "true"], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "gpg.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "gpg.openpgp.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "gpg.x509.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      execFileSync("git", ["config", "gpg.ssh.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+
+      const executor = new NodeCodeModeExecutor();
+      const res = await executor.execute({
+        workspaceRoot: workspaceDir,
+        code: `
+          const lg = await ws.gitRead(["log", "-n", "1"]);
+          const sh = await ws.gitRead(["show", "HEAD"]);
+          return { lgExit: lg.exitCode, shExit: sh.exitCode, lgOut: lg.stdout, shOut: sh.stdout };
+        `,
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        const val = res.value as { lgExit: number; shExit: number; lgOut: string; shOut: string };
+        expect(val.lgExit).toBe(0);
+        expect(val.shExit).toBe(0);
+        expect(val.lgOut).toContain("initial");
+        expect(val.shOut).toContain("initial");
+      }
+      expect(fs.existsSync(markerPath)).toBe(false);
+
+      // Custom unknown gpg.<fmt>.program is refused fail-closed before git runs.
+      execFileSync("git", ["config", "gpg.customfmt.program", evilScript], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      const customRes = await executor.execute({
+        workspaceRoot: workspaceDir,
+        code: `
+          try { await ws.gitRead(["log", "-n", "1"]); return "ALLOWED"; }
+          catch (e) { return String(e.message || e); }
+        `,
+      });
+      expect(customRes.ok).toBe(true);
+      if (customRes.ok) expect(String(customRes.value)).toContain("git_config_denied");
+      expect(fs.existsSync(markerPath)).toBe(false);
+    });
+
+    it("C1 census: dynamic repo-local diff/merge/hook/trailer/credential/tool/worktree/attr keys fail closed without running real git", async () => {
+      const { markerPath } = initGitRepoWithHostileConfig();
+      const evilScript = path.join(tmp, "evil-git-hook.sh");
+      const gitEnv = { ...process.env };
+      fs.writeFileSync(path.join(workspaceDir, ".gitattributes"), "*.ts diff=evil\n");
+
+      const executor = new NodeCodeModeExecutor();
+      const dangerousKeys: readonly [string, string][] = [
+        ["diff.evil.command", evilScript],
+        ["diff.evil.textconv", evilScript],
+        ["merge.evil.driver", evilScript],
+        ["hook.evil.command", evilScript],
+        ["trailer.sig.cmd", evilScript],
+        ["trailer.sig.command", evilScript],
+        ["credential.https://example.com.helper", `!${evilScript}`],
+        ["difftool.evil.cmd", evilScript],
+        ["mergetool.evil.cmd", evilScript],
+        ["browser.evil.cmd", evilScript],
+        ["man.evil.cmd", evilScript],
+        ["remote.origin.uploadpack", evilScript],
+        ["core.worktree", outsideDir],
+        ["attr.tree", "HEAD"],
+      ];
+
+      for (const [key, val] of dangerousKeys) {
+        execFileSync("git", ["config", key, val], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+        const res = await executor.execute({
+          workspaceRoot: workspaceDir,
+          code: `
+            try { await ws.gitRead(["diff"]); return "ALLOWED"; }
+            catch (e) { return String(e.message || e); }
+          `,
+        });
+        expect(res.ok, key).toBe(true);
+        if (res.ok) {
+          expect(String(res.value), key).toContain("git_config_denied");
+        }
+        expect(fs.existsSync(markerPath), `${key} must never execute marker`).toBe(false);
+        execFileSync("git", ["config", "--unset-all", key], { cwd: workspaceDir, env: gitEnv, timeout: 10_000 });
+      }
+
+      // Direct unit coverage for dotted subsections, case-sensitive GPG subsections, empty values, and clean worktree config.
+      expect(auditGitRepoConfigForCodeMode("filter.my.dotted.evil.clean\n/tmp/x\0").ok).toBe(false);
+      expect(auditGitRepoConfigForCodeMode("gpg.SSH.program\n/tmp/x\0").ok).toBe(false);
+      expect(auditGitRepoConfigForCodeMode("filter.evil.clean\n\0core.bare\nfalse\0gpg.ssh.program\n/usr/bin/ssh-keygen\0").ok).toBe(true);
     });
 
     it("C2: refuses --no-index, HEAD:.env, :0:.env, grep -h/-z, log -p -- .env, diff -- auth.json, and strips tracked .env from grep/show/diff/log", async () => {
@@ -538,6 +753,34 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
           readlinkSync: () => `${path.join(workspaceDir, "lib", "app.ts")} (deleted)`,
         }),
       ).toThrow(/fd_deleted_mismatch/);
+    });
+
+    it("F3: a FIFO with no writer in the workspace is refused immediately (O_NONBLOCK) and never hangs readText or grep", async () => {
+      const fifoPath = path.join(workspaceDir, "trap.fifo");
+      execFileSync("mkfifo", [fifoPath], { timeout: 5_000 });
+
+      const t0 = Date.now();
+      expect(() => readWorkspaceFileC4(workspaceDir, "trap.fifo")).toThrow(/not_regular_file/);
+      expect(Date.now() - t0).toBeLessThan(2_000);
+
+      const executor = new NodeCodeModeExecutor();
+      const res = await executor.execute({
+        workspaceRoot: workspaceDir,
+        timeoutMs: 4_000,
+        code: `
+          let readErr = "";
+          try { await ws.readText("trap.fifo"); }
+          catch (e) { readErr = String(e.message || e); }
+          const hits = await ws.grep("answer", ".");
+          return { readErr, hitFiles: hits.map((h) => h.file) };
+        `,
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        const val = res.value as { readErr: string; hitFiles: string[] };
+        expect(val.readErr).toContain("not_regular_file");
+        expect(val.hitFiles).toContain(path.join("lib", "app.ts"));
+      }
     });
   });
 
