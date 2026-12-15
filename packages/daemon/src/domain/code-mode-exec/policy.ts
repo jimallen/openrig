@@ -18,6 +18,7 @@ export const CODE_MODE_LIMITS = {
   maxGrepPatternChars: 256,
   maxGrepLineChars: 400,
   maxGitOutputBytes: 65_536,
+  maxGitConfigBytes: 262_144,
   maxRigOutputBytes: 65_536,
   maxBridgeCalls: 64,
 } as const;
@@ -376,34 +377,255 @@ const GIT_SUBCOMMAND_FLAG_POLICIES: Readonly<Record<string, GitSubcommandFlagPol
 };
 
 /**
+ * C1 & C2: Safe read-only preflight args to list effective repository/worktree git config
+ * (expanding `include.path` / `includeIf.*.path` while never running hooks, fsmonitor, filters, or pager).
+ */
+export const GIT_CONFIG_PREFLIGHT_ARGS: readonly string[] = [
+  "--no-pager",
+  "-c", "core.fsmonitor=",
+  "-c", "core.hooksPath=/dev/null",
+  "-c", "core.pager=cat",
+  "config",
+  "--list",
+  "--null",
+];
+
+/**
  * C1 & C2: Mandatory host `-c` overrides prepended before every gitRead subcommand so repo `.git/config`
- * cannot execute programs OR alter diff/grep/color framing to defeat secret-path filtering.
+ * cannot execute programs OR alter diff/grep/color/submodule framing to defeat secret-path filtering.
+ *
+ * Census against `git-config(1)` program-running keys:
+ *   - core.fsmonitor, core.hooksPath, core.pager, core.sshCommand, core.askPass, core.editor,
+ *     core.gitProxy, core.alternateRefsCommand, core.attributesfile, core.excludesfile
+ *   - diff.external, diff.textconv, diff.tool, diff.guitool, diff.ignoreSubmodules
+ *   - status.submoduleSummary, submodule.recurse
+ *   - merge.tool, merge.guitool
+ *   - credential.helper, credential.askPass
+ *   - protocol.allow, protocol.ext.allow
+ *   - log.showSignature, gpg.program, gpg.{openpgp,x509,ssh}.program, gpg.ssh.defaultKeyCommand,
+ *     gpg.ssh.allowedSignersFile, gpg.ssh.revocationFile
+ *   - gc.auto, gc.recentObjectsHook, maintenance.auto
+ *   - interactive.diffFilter, sequence.editor, uploadpack.packObjectsHook
+ *   - web.browser, help.browser, imap.tunnel, sendemail.{sendmailCmd,toCmd,ccCmd,headerCmd}
+ *   - pager.<subcommand> for every allowed read-only subcommand
+ *   - filter.lfs.{clean,smudge,process,required} (defense in depth; arbitrary `filter.<x>.*` is ALSO refused by preflight audit)
  */
 export const GIT_HOST_SAFETY_OVERRIDES: readonly string[] = [
   "-c", "core.fsmonitor=",
   "-c", "core.hooksPath=/dev/null",
   "-c", "core.pager=cat",
   "-c", "core.sshCommand=/bin/false",
+  "-c", "core.askPass=/bin/false",
+  "-c", "core.editor=/bin/false",
+  "-c", "core.gitProxy=/bin/false",
+  "-c", "core.alternateRefsCommand=/bin/false",
   "-c", "core.attributesfile=/dev/null",
+  "-c", "core.excludesfile=/dev/null",
   "-c", "core.autocrlf=false",
   "-c", "color.ui=never",
   "-c", "diff.external=",
   "-c", "diff.textconv=",
+  "-c", "diff.tool=/bin/false",
+  "-c", "diff.guitool=/bin/false",
   "-c", "diff.noprefix=false",
   "-c", "diff.mnemonicPrefix=false",
+  "-c", "diff.ignoreSubmodules=all",
+  "-c", "status.submoduleSummary=false",
+  "-c", "submodule.recurse=false",
+  "-c", "merge.tool=/bin/false",
+  "-c", "merge.guitool=/bin/false",
   "-c", "grep.heading=false",
   "-c", "grep.break=false",
   "-c", "grep.lineNumber=false",
   "-c", "grep.fallbackToNoIndex=false",
   "-c", "credential.helper=",
+  "-c", "credential.askPass=/bin/false",
+  "-c", "protocol.allow=never",
   "-c", "protocol.ext.allow=never",
+  "-c", "log.showSignature=false",
+  "-c", "gpg.program=/bin/false",
+  "-c", "gpg.openpgp.program=/bin/false",
+  "-c", "gpg.x509.program=/bin/false",
+  "-c", "gpg.ssh.program=/bin/false",
+  "-c", "gpg.ssh.defaultKeyCommand=/bin/false",
+  "-c", "gpg.ssh.allowedSignersFile=/dev/null",
+  "-c", "gpg.ssh.revocationFile=/dev/null",
+  "-c", "gc.auto=0",
+  "-c", "gc.recentObjectsHook=/bin/false",
+  "-c", "maintenance.auto=false",
+  "-c", "interactive.diffFilter=",
+  "-c", "sequence.editor=/bin/false",
+  "-c", "uploadpack.packObjectsHook=/bin/false",
+  "-c", "web.browser=/bin/false",
+  "-c", "help.browser=/bin/false",
+  "-c", "imap.tunnel=/bin/false",
+  "-c", "sendemail.sendmailCmd=/bin/false",
+  "-c", "sendemail.toCmd=/bin/false",
+  "-c", "sendemail.ccCmd=/bin/false",
+  "-c", "sendemail.headerCmd=/bin/false",
+  "-c", "pager.status=false",
+  "-c", "pager.diff=false",
+  "-c", "pager.log=false",
+  "-c", "pager.show=false",
+  "-c", "pager.rev-parse=false",
+  "-c", "pager.ls-files=false",
+  "-c", "pager.branch=false",
+  "-c", "pager.merge-base=false",
+  "-c", "pager.grep=false",
   "-c", "filter.lfs.clean=cat",
   "-c", "filter.lfs.smudge=cat",
   "-c", "filter.lfs.process=",
+  "-c", "filter.lfs.required=false",
 ];
 
 const GIT_NO_EXT_DIFF_SUBCOMMANDS: ReadonlySet<string> = new Set(["diff", "log", "show"]);
+const GIT_NO_TEXTCONV_ONLY_SUBCOMMANDS: ReadonlySet<string> = new Set(["grep"]);
+const GIT_NO_SIGNATURE_SUBCOMMANDS: ReadonlySet<string> = new Set(["log", "show"]);
+const GIT_IGNORE_SUBMODULES_SUBCOMMANDS: ReadonlySet<string> = new Set(["status", "diff"]);
 const GIT_NO_COLOR_SUBCOMMANDS: ReadonlySet<string> = new Set(["diff", "log", "show", "grep"]);
+
+const STATICALLY_OVERRIDDEN_GPG_FORMATS: ReadonlySet<string> = new Set(["openpgp", "x509", "ssh"]);
+
+export type GitRepoConfigAuditResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly code: "git_config_denied"; readonly key: string; readonly reason: string };
+
+/**
+ * C1: Audit raw `git config --list --null` output (local + worktree + includes) and FAIL CLOSED
+ * when any repo-local dynamic subsection key that git cannot globally neutralize via static `-c`
+ * (filter drivers, diff/merge drivers, config hooks, trailer commands, custom gpg formats,
+ * per-URL credential helpers, tool/browser/man/remote/sendemail commands, `core.worktree`, `attr.tree`)
+ * is set to a non-empty value.
+ */
+export function auditGitRepoConfigForCodeMode(rawNullConfig: string): GitRepoConfigAuditResult {
+  if (rawNullConfig.length === 0) return { ok: true };
+  const entries = rawNullConfig.split("\0");
+  for (const entry of entries) {
+    if (entry.length === 0) continue;
+    const nl = entry.indexOf("\n");
+    const rawKey = nl === -1 ? entry : entry.slice(0, nl);
+    const rawVal = nl === -1 ? "true" : entry.slice(nl + 1);
+    const firstDot = rawKey.indexOf(".");
+    if (firstDot <= 0) continue;
+    const lastDot = rawKey.lastIndexOf(".");
+    const section = rawKey.slice(0, firstDot).toLowerCase();
+    const variable = rawKey.slice(lastDot + 1).toLowerCase();
+    const subsection = firstDot === lastDot ? null : rawKey.slice(firstDot + 1, lastDot);
+    const trimmedVal = rawVal.trim();
+    if (trimmedVal.length === 0) continue;
+
+    // 1. Filter drivers (`filter.<driver>.clean|smudge|process`) — F1: git has no global catch-all override.
+    if (section === "filter" && (variable === "clean" || variable === "smudge" || variable === "process")) {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets filter driver "${rawKey}" (refused fail-closed under C1)`,
+      };
+    }
+
+    // 2. Named diff drivers (`diff.<driver>.command|textconv`).
+    if (section === "diff" && subsection !== null && (variable === "command" || variable === "textconv")) {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets diff driver "${rawKey}" (refused fail-closed under C1)`,
+      };
+    }
+
+    // 3. Named merge drivers (`merge.<driver>.driver`).
+    if (section === "merge" && subsection !== null && variable === "driver") {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets merge driver "${rawKey}" (refused fail-closed under C1)`,
+      };
+    }
+
+    // 4. Config-based hooks (`hook.<name>.command`, Git 2.54+).
+    if (section === "hook" && subsection !== null && variable === "command") {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets config-based hook "${rawKey}" (refused fail-closed under C1)`,
+      };
+    }
+
+    // 5. Trailer execution commands (`trailer.<alias>.cmd|command`).
+    if (section === "trailer" && subsection !== null && (variable === "cmd" || variable === "command")) {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets trailer command "${rawKey}" (refused fail-closed under C1)`,
+      };
+    }
+
+    // 6. Custom GPG format programs not covered by static `-c gpg.{openpgp,x509,ssh}.program=/bin/false`.
+    if (
+      section === "gpg" &&
+      subsection !== null &&
+      (variable === "program" || variable === "defaultkeycommand") &&
+      !(variable === "program" && STATICALLY_OVERRIDDEN_GPG_FORMATS.has(subsection)) &&
+      !(variable === "defaultkeycommand" && subsection === "ssh")
+    ) {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets custom gpg program key "${rawKey}" (refused fail-closed under C1)`,
+      };
+    }
+
+    // 7. Per-URL credential helpers/askpass (`credential.<url>.helper|askpass`).
+    if (section === "credential" && subsection !== null && (variable === "helper" || variable === "askpass")) {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets scoped credential command "${rawKey}" (refused fail-closed under C1)`,
+      };
+    }
+
+    // 8. Named tool/browser/man/remote/sendemail command keys.
+    if (
+      ((section === "difftool" || section === "mergetool" || section === "browser" || section === "man") &&
+        subsection !== null &&
+        (variable === "cmd" || variable === "path")) ||
+      (section === "guitool" && subsection !== null && variable === "cmd") ||
+      (section === "remote" &&
+        subsection !== null &&
+        (variable === "uploadpack" || variable === "receivepack" || variable === "proxy" || variable === "vcs")) ||
+      (section === "sendemail" &&
+        subsection !== null &&
+        (variable === "sendmailcmd" || variable === "tocmd" || variable === "cccmd" || variable === "headercmd"))
+    ) {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets external tool command "${rawKey}" (refused fail-closed under C1)`,
+      };
+    }
+
+    // 9. Worktree redirection (`core.worktree`) & arbitrary attribute tree (`attr.tree`).
+    if (
+      (section === "core" && subsection === null && variable === "worktree") ||
+      (section === "attr" && subsection === null && variable === "tree")
+    ) {
+      return {
+        ok: false,
+        code: "git_config_denied",
+        key: rawKey,
+        reason: `repository git config sets "${rawKey}" which can redirect workspace reads or attributes (refused fail-closed under C1)`,
+      };
+    }
+  }
+  return { ok: true };
+}
 
 export type GitValidationResult =
   | { readonly ok: true; readonly subcommand: string; readonly safeArgv: readonly string[] }
@@ -557,15 +779,23 @@ export function validateReadOnlyGitArgs(args: readonly string[]): GitValidationR
     }
   }
 
-  // Assemble host-hardened argv (C1/C2): host -c overrides -> subcommand -> --no-ext-diff --no-textconv --no-color -> validated user args.
+  // Assemble host-hardened argv (C1/C2): --no-pager -> host -c overrides -> subcommand -> per-subcommand safety flags -> validated user args.
   const subSafetyFlags: string[] = [];
   if (GIT_NO_EXT_DIFF_SUBCOMMANDS.has(subcommand)) {
     subSafetyFlags.push("--no-ext-diff", "--no-textconv");
+  } else if (GIT_NO_TEXTCONV_ONLY_SUBCOMMANDS.has(subcommand)) {
+    subSafetyFlags.push("--no-textconv");
+  }
+  if (GIT_NO_SIGNATURE_SUBCOMMANDS.has(subcommand)) {
+    subSafetyFlags.push("--no-show-signature");
+  }
+  if (GIT_IGNORE_SUBMODULES_SUBCOMMANDS.has(subcommand)) {
+    subSafetyFlags.push("--ignore-submodules=all");
   }
   if (GIT_NO_COLOR_SUBCOMMANDS.has(subcommand)) {
     subSafetyFlags.push("--no-color");
   }
-  const safeArgv = [...GIT_HOST_SAFETY_OVERRIDES, subcommand, ...subSafetyFlags, ...normalizedRest];
+  const safeArgv = ["--no-pager", ...GIT_HOST_SAFETY_OVERRIDES, subcommand, ...subSafetyFlags, ...normalizedRest];
   return { ok: true, subcommand, safeArgv };
 }
 
@@ -922,6 +1152,10 @@ function peelGitRevOrRange(arg: string, peel: "commit" | "tree"): string {
  * - `--disallow-code-generation-from-strings`: blocks host-realm `Function`/`eval` escapes while `vm.Script` remains functional.
  * - `--allow-fs-read=${workerScriptReal}` ONLY (zero workspace fs-read — all `ws.*` reads execute on the parent host over IPC).
  * - Never grants `--allow-fs-write`, `--allow-child-process`, `--allow-worker`, or `--allow-addons`.
+ * - Documented C3 residual: Node's `--permission` model does not gate network sockets or `process.kill`
+ *   (same-UID OS signaling / broad kill, threat-line class 1); a process-level escape past Layer 1
+ *   (`vm.Context` + `--disallow-code-generation-from-strings`) would retain those two primitives until
+ *   hard timeout / process-group teardown fires.
  */
 export function buildWorkerPermissionArgs(workerScriptReal: string): readonly string[] {
   return [
@@ -945,10 +1179,18 @@ export function buildSafeGitEnv(): Readonly<Record<string, string>> {
   return {
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
+    GIT_ATTR_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
     GIT_PAGER: "cat",
+    PAGER: "cat",
     GIT_ASKPASS: "/bin/false",
+    SSH_ASKPASS: "/bin/false",
     GIT_SSH_COMMAND: "/bin/false",
+    GIT_EDITOR: "/bin/false",
+    GIT_SEQUENCE_EDITOR: "/bin/false",
+    EDITOR: "/bin/false",
+    VISUAL: "/bin/false",
+    GIT_PROXY_COMMAND: "/bin/false",
     GIT_EXTERNAL_DIFF: "",
     LC_ALL: "C",
     TZ: "UTC",

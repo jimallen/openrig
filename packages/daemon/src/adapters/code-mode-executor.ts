@@ -2,10 +2,12 @@
 // Enforces all 4 trust-boundary layers & CoS conditions C1-C5:
 //   - Layer 1: Shared vendored Acorn 8.19.0 AST guard (`rig-body-guard.cjs:checkCodeModeExec`) BEFORE spawning a worker.
 //   - Layer 2 (C3): Short-lived detached worker under Node `--permission` (`--allow-fs-read` scoped strictly to
-//     workspaceRootReal + workerScriptReal; zero write/child/worker/addons), stripped zero-secret env, hard timeout + pgroup kill.
-//   - Layer 3 (C4): Symlink-race-safe workspace file reader (O_NOFOLLOW + fstat regular file + Linux readlink /proc/self/fd/<fd>
+//     workerScriptReal only; zero workspace fs-read, zero write/child/worker/addons) + `--disallow-code-generation-from-strings`,
+//     stripped zero-secret env, hard timeout + pgroup kill. Residual: network sockets and same-UID `process.kill`.
+//   - Layer 3 (C4): Symlink-race-safe workspace file reader (O_RDONLY|O_NOFOLLOW|O_NONBLOCK + fstat regular file + Linux readlink /proc/self/fd/<fd>
 //     never opening it / POSIX dev+ino match + parent realpath + domain secret denylist).
-//   - Layer 4 (C1, C2, C5): Host IPC bridge serving `ws.gitRead` (host -c overrides + --no-ext-diff --no-textconv + secret denylist)
+//   - Layer 4 (C1, C2, C5): Host IPC bridge serving `ws.gitRead` (repo-config preflight audit + host -c overrides +
+//     --no-ext-diff/--no-textconv/--no-show-signature/--ignore-submodules=all + secret denylist)
 //     and `ws.rigRead` (closed verb+flag allowlist + --json + secret token redaction + 64 KiB cap).
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +15,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import {
   CODE_MODE_LIMITS,
+  GIT_CONFIG_PREFLIGHT_ARGS,
+  auditGitRepoConfigForCodeMode,
   buildSafeGitEnv,
   buildWorkerPermissionArgs,
   buildWorkerStrippedEnv,
@@ -36,6 +40,7 @@ import {
 
 const requireCjs = createRequire(import.meta.url);
 const O_NOFOLLOW = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
+const O_NONBLOCK = typeof fs.constants.O_NONBLOCK === "number" ? fs.constants.O_NONBLOCK : 0;
 
 interface AstGuardVerdict {
   readonly block: boolean;
@@ -164,7 +169,8 @@ function walkSafePathUnderRoot(workspaceRootReal: string, rawRelPath: string, al
 }
 
 /**
- * C4: Open target with O_NOFOLLOW, fstat the open fd (regular file only, size <= maxReadBytes),
+ * C4: Open target with O_RDONLY | O_NOFOLLOW | O_NONBLOCK (so FIFOs never hang the host),
+ * fstat the open fd (regular file only, size <= maxReadBytes),
  * verify the open descriptor remains inside `workspaceRootReal` (Linux: readlink `/proc/self/fd/<fd>`
  * ONLY, never opening it; non-Linux: non-symlink lstat dev/ino match + realpath of parent),
  * re-check secret denylist on verified path, and read exclusively from `fd`.
@@ -175,7 +181,7 @@ export function readWorkspaceFileC4(
   opts?: { platform?: NodeJS.Platform | undefined; readlinkSync?: ((p: string) => string) | undefined },
 ): string {
   const targetPath = walkSafePathUnderRoot(workspaceRootReal, rawRelPath, false);
-  const fd = fs.openSync(targetPath, fs.constants.O_RDONLY | O_NOFOLLOW);
+  const fd = fs.openSync(targetPath, fs.constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
     const fstat = fs.fstatSync(fd);
     if (!fstat.isFile()) {
@@ -610,9 +616,29 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         if (!Array.isArray(args)) throw new Error("gitRead requires an array of string arguments");
         const validated = validateReadOnlyGitArgs(args as readonly string[]);
         if (!validated.ok) throw new Error(`${validated.code}: ${validated.reason}`);
+        const gitEnv = buildSafeGitEnv();
+        // C1 preflight: audit repo-local + worktree + included git config fail-closed before running the subcommand
+        // so dynamic subsection drivers (`filter.<x>.clean/smudge/process`, `diff.<x>.command/textconv`,
+        // `merge.<x>.driver`, `hook.<x>.command`, `trailer.<x>.cmd/command`, custom `gpg.<fmt>.program`,
+        // `core.worktree`, etc.) can never execute a program or redirect workspace reads.
+        const preflight = await spawnBoundedChild(this.gitBinary, GIT_CONFIG_PREFLIGHT_ARGS, {
+          cwd: workspaceRootReal,
+          env: gitEnv,
+          timeoutMs: remainingMs,
+          maxBytes: CODE_MODE_LIMITS.maxGitConfigBytes,
+        });
+        if (preflight.exitCode !== 0 || preflight.truncated) {
+          throw new Error(
+            `git_config_denied: failed to audit repository git config (exit=${String(preflight.exitCode)}, truncated=${String(preflight.truncated)})`,
+          );
+        }
+        const configAudit = auditGitRepoConfigForCodeMode(preflight.stdout);
+        if (!configAudit.ok) {
+          throw new Error(`${configAudit.code}: ${configAudit.reason}`);
+        }
         const res = await spawnBoundedChild(this.gitBinary, validated.safeArgv, {
           cwd: workspaceRootReal,
-          env: buildSafeGitEnv(),
+          env: gitEnv,
           timeoutMs: remainingMs,
           maxBytes: CODE_MODE_LIMITS.maxGitOutputBytes,
         });
