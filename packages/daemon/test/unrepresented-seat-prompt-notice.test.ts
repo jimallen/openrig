@@ -427,4 +427,18 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     for (const minute of [0, 31, 90]) await w.tickAt(minute);
     expect(w.rows()).toEqual([]);
   });
+
+  it("an unknown representation reason is logged once and logged again after a clean pass (workspaces-8yqsc)", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    w.tracker.set("build-impl@openrig", "unknown");
+    await w.tickAt(0);
+    await w.tickAt(5);
+    expect(w.rows()).toEqual([]);
+    expect(w.logs.filter((l) => l.includes("build-impl@openrig") && l.includes("command: tracker unreachable (fixture)"))).toHaveLength(1);
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    await w.tickAt(10);
+    w.tracker.set("build-impl@openrig", "unknown");
+    await w.tickAt(15);
+    expect(w.logs.filter((l) => l.includes("build-impl@openrig") && l.includes("command: tracker unreachable (fixture)"))).toHaveLength(2);
+  });
 });

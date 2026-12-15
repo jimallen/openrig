@@ -1,9 +1,13 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, it, vi } from "vitest";
 import { createDaemon } from "../src/startup.js";
+import { DEFAULT_CONFIG_PATH } from "../src/adapters/node-settings-file.js";
 import { admitSeat } from "../src/domain/seat-tasks/seat-admission.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
 // workspaces-8or4: this census costs 8.9 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
@@ -48,5 +52,99 @@ it("startup selects the tracker and representation sources from the current sett
   } finally {
     daemon.db.close();
     vi.unstubAllEnvs();
+  }
+}, 30_000);
+
+it("fails admission closed and names the invalid reason in representation and notifier on a misconfigured OPENRIG_SEAT_TASKS_COMMAND env override (workspaces-8yqsc)", async () => {
+  vi.stubEnv("OPENRIG_SEAT_TASKS_COMMAND", "not-json");
+  vi.stubEnv("OPENRIG_SEAT_TASKS_PROMPT_MINUTES", "1");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
+  try {
+    const { deps } = daemon;
+    const admission = deps.seatAdmission;
+    const representation = deps.seatRepresentation;
+    const notifier = deps.unrepresentedSeatPromptNotifier;
+    if (!admission || !representation || !notifier || !deps.queueRepo) throw new Error("startup did not wire seat-task ports");
+    const rig = deps.rigRepo.createRig("invalid-env-rig");
+    const seat = { rigName: "invalid-env-rig", logicalId: logicalId("dev.impl"), sessionName: "dev-impl@invalid-env-rig" };
+    const node = deps.rigRepo.addNode(rig.id, logicalId("dev.impl"), { runtime: "terminal" });
+    const session = deps.sessionRegistry.registerSession(node.id, sessionName(seat.sessionName));
+    forceSessionStatus(deps.sessionRegistry, session.id, "running");
+    forceStartupStatus(deps.sessionRegistry, session.id, "ready", "2026-01-01T00:00:00.000Z");
+
+    expect(admission.tracker()?.source).toBe("command");
+    const verdict = await admitSeat(seat, "task-open", admission);
+    expect(verdict.admitted).toBe(false);
+    if (verdict.admitted) throw new Error("expected invalid seat_tasks.command to refuse admission");
+    expect(verdict.code).toBe("task_unknown");
+    expect(verdict.message).toContain("JSON array of strings");
+    const rows = new Map((await representation.read("invalid-env-rig")).map((row) => [row.seat.sessionName, row.representation]));
+    const rep = rows.get(seat.sessionName);
+    expect(rep?.state).toBe("unknown");
+    if (rep?.state !== "unknown") throw new Error("expected unknown seat representation");
+    expect(rep.reasons).toHaveLength(1);
+    expect(rep.reasons[0]).toMatch(/^command: .*JSON array of strings/);
+
+    warn.mockClear();
+    await notifier.tick();
+    expect(deps.queueRepo.list({ tag: "unrepresented-seat" })).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[unrepresented-seat\] dev-impl@invalid-env-rig: .*command: .*JSON array of strings/));
+  } finally {
+    warn.mockRestore();
+    daemon.contextMonitor.stop();
+    daemon.eventLoopMonitor.stop();
+    daemon.db.close();
+    vi.unstubAllEnvs();
+  }
+}, 30_000);
+
+it("fails admission closed and names the invalid reason in representation and notifier on a hand-edited invalid config.json seat_tasks.command (workspaces-8yqsc)", async () => {
+  const previous = fs.existsSync(DEFAULT_CONFIG_PATH) ? fs.readFileSync(DEFAULT_CONFIG_PATH, "utf8") : null;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
+  try {
+    fs.mkdirSync(path.dirname(DEFAULT_CONFIG_PATH), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(DEFAULT_CONFIG_PATH, JSON.stringify({ seatTasks: { command: '["relative/seat-tasks"]' } }), { encoding: "utf8", mode: 0o600 });
+    vi.stubEnv("OPENRIG_SEAT_TASKS_COMMAND", "");
+    vi.stubEnv("OPENRIG_SEAT_TASKS_PROMPT_MINUTES", "1");
+    daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
+    const { deps } = daemon;
+    const admission = deps.seatAdmission;
+    const representation = deps.seatRepresentation;
+    const notifier = deps.unrepresentedSeatPromptNotifier;
+    if (!admission || !representation || !notifier || !deps.queueRepo) throw new Error("startup did not wire seat-task ports");
+    const rig = deps.rigRepo.createRig("invalid-file-rig");
+    const seat = { rigName: "invalid-file-rig", logicalId: logicalId("dev.impl"), sessionName: "dev-impl@invalid-file-rig" };
+    const node = deps.rigRepo.addNode(rig.id, logicalId("dev.impl"), { runtime: "terminal" });
+    const session = deps.sessionRegistry.registerSession(node.id, sessionName(seat.sessionName));
+    forceSessionStatus(deps.sessionRegistry, session.id, "running");
+    forceStartupStatus(deps.sessionRegistry, session.id, "ready", "2026-01-01T00:00:00.000Z");
+
+    expect(admission.tracker()?.source).toBe("command");
+    const verdict = await admitSeat(seat, "task-open", admission);
+    expect(verdict.admitted).toBe(false);
+    if (verdict.admitted) throw new Error("expected invalid seat_tasks.command to refuse admission");
+    expect(verdict.code).toBe("task_unknown");
+    expect(verdict.message).toContain("absolute path");
+    const rows = new Map((await representation.read("invalid-file-rig")).map((row) => [row.seat.sessionName, row.representation]));
+    const rep = rows.get(seat.sessionName);
+    expect(rep?.state).toBe("unknown");
+    if (rep?.state !== "unknown") throw new Error("expected unknown seat representation");
+    expect(rep.reasons).toHaveLength(1);
+    expect(rep.reasons[0]).toMatch(/^command: .*absolute path/);
+
+    warn.mockClear();
+    await notifier.tick();
+    expect(deps.queueRepo.list({ tag: "unrepresented-seat" })).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[unrepresented-seat\] dev-impl@invalid-file-rig: .*command: .*absolute path/));
+  } finally {
+    warn.mockRestore();
+    daemon?.contextMonitor.stop();
+    daemon?.eventLoopMonitor.stop();
+    daemon?.db.close();
+    vi.unstubAllEnvs();
+    if (previous === null) { if (fs.existsSync(DEFAULT_CONFIG_PATH)) fs.unlinkSync(DEFAULT_CONFIG_PATH); }
+    else fs.writeFileSync(DEFAULT_CONFIG_PATH, previous, { encoding: "utf8", mode: 0o600 });
   }
 }, 30_000);
