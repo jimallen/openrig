@@ -30,7 +30,14 @@ describe("p94rw: Claude update settings preflight", () => {
     const f = fixture(); f.write(target(f), { env: { DISABLE_UPDATES: "0", SECRET_TOKEN: "private-marker" } });
     let message = "";
     try { preflightClaudeUpdateSettings(f.opts); } catch (error) { message = error instanceof Error ? error.message : String(error); }
-    expect(message).toMatch(/DISABLE_UPDATES/); expect(message).not.toContain("private-marker");
+    expect(message).toMatch(/DISABLE_UPDATES/); expect(message).toContain(target(f)); expect(message).not.toContain("private-marker");
+  });
+  it("refuses an uppercase JSON managed drop-in and names its path without exposing values", () => {
+    const f = fixture(); const target = path.join(f.managedDir, "managed-settings.d", "10-policy.JSON");
+    f.write(target, { env: { DISABLE_UPDATES: "0", SECRET_TOKEN: "private-marker" } });
+    let message = "";
+    try { preflightClaudeUpdateSettings(f.opts); } catch (error) { message = error instanceof Error ? error.message : String(error); }
+    expect(message).toContain(target); expect(message).toContain("DISABLE_UPDATES"); expect(message).not.toContain("private-marker");
   });
   it("accepts absent sources and the explicit disabling value", () => {
     const f = fixture(); f.write(path.join(f.workspaceDir, ".claude", "settings.json"), { env: { DISABLE_UPDATES: "1", SECRET_TOKEN: "private-marker" } });
@@ -48,7 +55,7 @@ describe("p94rw: Claude update settings preflight", () => {
   it("refuses malformed local settings without including their contents", () => {
     const f = fixture(); const target = path.join(f.home, ".claude", "settings.json"); mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, '{"private-marker":');
     expect(() => preflightClaudeUpdateSettings(f.opts)).toThrow(/settings/);
-    try { preflightClaudeUpdateSettings(f.opts); } catch (error) { expect(String(error)).not.toContain("private-marker"); }
+    try { preflightClaudeUpdateSettings(f.opts); } catch (error) { expect(String(error)).toContain(target); expect(String(error)).not.toContain("private-marker"); }
   });
   it("resolves the main checkout local settings for a Git worktree", () => {
     const f = fixture();

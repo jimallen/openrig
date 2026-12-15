@@ -56,10 +56,10 @@ export function preflightClaudeUpdateSettings(opts: ClaudeUpdatePreflightOptions
   const dropins = path.join(opts.managedDir, "managed-settings.d");
   try {
     for (const name of readdirSync(dropins).sort()) {
-      if (!name.startsWith(".") && name.endsWith(".json")) files.add(path.join(dropins, name));
+      if (!name.startsWith(".") && name.toLowerCase().endsWith(".json")) files.add(path.join(dropins, name));
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("Claude update preflight refused unreadable managed settings directory", { cause: error });
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`Claude update preflight refused unreadable managed settings directory: ${dropins}`, { cause: error });
   }
   for (const file of files) {
     let text: string;
@@ -69,15 +69,15 @@ export function preflightClaudeUpdateSettings(opts: ClaudeUpdatePreflightOptions
       text = readFileSync(file, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-      throw new Error("Claude update preflight refused unreadable settings file", { cause: error });
+      throw new Error(`Claude update preflight refused unreadable settings file: ${file}`, { cause: error });
     }
     let parsed: unknown;
-    try { parsed = JSON.parse(text); } catch { throw new Error("Claude update preflight refused invalid settings JSON"); }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("Claude update preflight refused invalid settings object");
+    try { parsed = JSON.parse(text); } catch { throw new Error(`Claude update preflight refused invalid settings JSON: ${file}`); }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`Claude update preflight refused invalid settings object: ${file}`);
     const env: unknown = (parsed as Record<string, unknown>)["env"];
     if (env === undefined) continue;
-    if (typeof env !== "object" || env === null || Array.isArray(env)) throw new Error("Claude update preflight refused invalid settings env");
+    if (typeof env !== "object" || env === null || Array.isArray(env)) throw new Error(`Claude update preflight refused invalid settings env: ${file}`);
     const value = (env as Record<string, unknown>)["DISABLE_UPDATES"];
-    if (value !== undefined && value !== "1") throw new Error("Claude update preflight refused conflicting DISABLE_UPDATES setting");
+    if (value !== undefined && value !== "1") throw new Error(`Claude update preflight refused conflicting DISABLE_UPDATES setting: ${file}`);
   }
 }
