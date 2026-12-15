@@ -81,9 +81,6 @@ export interface ClaudeAdapterFsOps {
   lstat?(path: string): "file" | "directory" | "symlink" | "other" | null;
   /** Remove one file (the plugin-copy prune). Absent: nothing is removed. */
   removeFile?(path: string): void;
-  /** Write a file without following a symbolic link at its final component (O_NOFOLLOW; a new file is created 0600). A link there
-   *  makes it throw. workspaces-o9o.123: Code Mode's answer is written only this way. Absent: that write is refused. */
-  writeFileNoFollow?(path: string, content: string): void;
   /** workspaces-o9o.182: read-modify-write one of Claude's files under the credential rule (adapters/guarded-rewrite.ts): the file is
    *  judged before it is changed, a refused one is left as it is, and the write never goes through a link. The daemon wires it
    *  (startup.ts, pinned by a census row); an in-memory fixture without it keeps the plain read and write. */
@@ -1080,13 +1077,12 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     return outcome.ok ? [] : [outcome.message];
   }
 
-  /** The seat-state writer's view of this adapter's file system: the strict JSON reader and the no-follow write. */
+  /** The seat-state writer's view of this adapter's file system: lstat and the guarded atomic rewrite. */
   private guardedStateFs(): GuardedStateFs {
     return {
-      readJsonObject: (path) => this.readJsonObjectStrict(path),
       mkdirp: (path) => this.fs.mkdirp(path),
       ...(this.fs.lstat ? { lstat: this.fs.lstat.bind(this.fs) } : {}),
-      ...(this.fs.writeFileNoFollow ? { writeFileNoFollow: this.fs.writeFileNoFollow.bind(this.fs) } : {}),
+      ...(this.fs.rewriteGuarded ? { rewriteGuarded: this.fs.rewriteGuarded.bind(this.fs) } : {}),
     };
   }
 

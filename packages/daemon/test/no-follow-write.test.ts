@@ -86,9 +86,9 @@ describe("writeFileNoFollow (the Claude adapter's write for Code Mode's answer)"
     expect(() => writeFileNoFollow(fifo, "{}")).toThrow(/ENXIO|not a regular file|regular file/i);
   });
 
-  it("is the write startup.ts gives the Claude adapter", () => {
+  it("startup gives the Claude adapter its guarded atomic rewrite", () => {
     const startup = fs.readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    expect(startup).toContain('import { writeFileNoFollow } from "./adapters/no-follow-write.js";');
-    expect(startup).toMatch(/new ClaudeCodeAdapter\(\{[^\n]*fsOps: \{[^\n]*writeFileNoFollow,/);
+    expect(startup).toContain('import { rewriteGuardedFile } from "./adapters/guarded-rewrite.js";');
+    expect(startup).toMatch(/new ClaudeCodeAdapter\(\{[^\n]*fsOps: \{[^\n]*rewriteGuarded:/);
   });
 });

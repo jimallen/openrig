@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, mkdtempSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync, spawnSync } from "node:child_process";
-import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
+import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { replaceFile } from "../src/adapters/replace-file.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -233,7 +233,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
   });
 
   /** Provide filesystem operations for collector fixtures. */
-  function mockFsOps() {
+  function mockFsOps(): ClaudeAdapterFsOps {
     return {
       readFile: (p: string) => written[p] ?? (() => { throw new Error("ENOENT"); })(),
       writeFile: (p: string, c: string) => { written[p] = c; },
@@ -241,9 +241,14 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       mkdirp: (p: string) => { dirsMade.push(p); },
       copyFile: (src: string, dest: string) => { written[dest] = `copied:${src}`; },
       homedir: "/home/tester",
-      // The no-follow state write both bootstrap and Code Mode go through (o9o.123/o9o.176) needs these; map-backed here, as the daemon wires real ones (startup.ts).
+      // Bootstrap and Code Mode use the guarded atomic rewrite; this fixture models it with a map.
       lstat: (p: string): "file" | null => (p in written ? "file" : null),
-      writeFileNoFollow: (p: string, c: string) => { written[p] = c; },
+      rewriteGuarded: (p, _policy, mutate) => {
+        const current = written[p] ?? null;
+        const next = mutate(current);
+        if (next !== null && next !== current) written[p] = next;
+        return { ok: true, written: next !== null && next !== current, path: p };
+      },
     };
   }
 

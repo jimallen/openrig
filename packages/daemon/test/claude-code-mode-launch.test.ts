@@ -74,7 +74,7 @@ class FakeManagedLaunch extends ClaudeManagedLaunch {
 }
 
 /** An in-memory file system: what the launch wrote, by path. `links` maps a symbolic link to its target: reads and a plain
- *  writeFile follow it (as fs.writeFileSync does), lstat reports it, and writeFileNoFollow refuses it (as O_NOFOLLOW does). */
+ *  writeFile follows it, lstat reports it, and the guarded rewrite refuses it. */
 function memFs(initial: Record<string, string> = {}, links: Record<string, string> = {}) {
   const files = new Map(Object.entries(initial));
   const link = new Map(Object.entries(links));
@@ -82,9 +82,12 @@ function memFs(initial: Record<string, string> = {}, links: Record<string, strin
   const ops: ClaudeAdapterFsOps = {
     readFile: (p: string) => { const v = files.get(follow(p)); if (v === undefined) throw new Error(`not found: ${p}`); return v; },
     writeFile: (p: string, c: string) => { files.set(follow(p), c); },
-    writeFileNoFollow: (p: string, c: string) => {
-      if (link.has(p)) throw Object.assign(new Error(`ELOOP: ${p}`), { code: "ELOOP" });
-      files.set(p, c);
+    rewriteGuarded: (p, _policy, mutate) => {
+      if (link.has(p)) return { ok: false, problem: "symlink", message: `${p} is a symbolic link` };
+      const current = files.get(p) ?? null;
+      const next = mutate(current);
+      if (next !== null && next !== current) files.set(p, next);
+      return { ok: true, written: next !== null && next !== current, path: p };
     },
     exists: (p: string) => files.has(follow(p)) || link.has(p),
     lstat: (p: string) => link.has(p) ? "symlink" : files.has(p) ? "file" : null,
@@ -241,11 +244,17 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
     const before = JSON.stringify({ ...ACCEPTED, other: "x" });
     const { files, ops } = memFs({ [STATE]: before });
     const write = vi.spyOn(ops, "writeFile");
-    const writeNoFollow = vi.spyOn(ops, "writeFileNoFollow");
+    const rewrite = ops.rewriteGuarded!.bind(ops);
+    const writes: string[] = [];
+    vi.spyOn(ops, "rewriteGuarded").mockImplementation((p, policy, mutate, options) => {
+      const result = rewrite(p, policy, mutate, options);
+      if (result.ok && result.written) writes.push(p);
+      return result;
+    });
     await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(files.get(STATE)).toBe(before);
     expect(write).not.toHaveBeenCalled();
-    expect(writeNoFollow).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
   });
 
   it("a seat without code_mode never gets the key (control)", async () => {
@@ -297,15 +306,15 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
     expect(launchWarnings(result).join("\n")).toMatch(/link/);
   });
 
-  it.each([["neither", ["lstat", "writeFileNoFollow"]], ["no lstat", ["lstat"]], ["no no-follow write", ["writeFileNoFollow"]]])(
+  it.each([["neither", ["lstat", "rewriteGuarded"]], ["no lstat", ["lstat"]], ["no atomic rewrite", ["rewriteGuarded"]]])(
     "FINDING 2: a file system with %s is refused (fail closed), and the warning says why", async (_label, missing) => {
       const { files, ops } = memFs({ [STATE]: "{}" });
       const bare: ClaudeAdapterFsOps = { ...ops };
       if (missing.includes("lstat")) delete bare.lstat;
-      if (missing.includes("writeFileNoFollow")) delete bare.writeFileNoFollow;
+      if (missing.includes("rewriteGuarded")) delete bare.rewriteGuarded;
       const result = await adapterWith(mockTmux(), bare, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
       expect(files.get(STATE)).toBe("{}");
-      expect(launchWarnings(result)).toEqual([`code_mode: ${STATE} was not written: this file system cannot check for or refuse a symbolic link`]);
+      expect(launchWarnings(result)).toEqual([`code_mode: ${STATE} was not written: this file system cannot check paths and perform a guarded atomic rewrite`]);
     });
 
   it("FINDING 2: the write itself never follows a link (a link swapped in after the check is refused by the write)", async () => {

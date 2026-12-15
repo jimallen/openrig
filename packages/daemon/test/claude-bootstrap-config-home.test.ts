@@ -18,6 +18,7 @@ import * as fs from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { composeClaudeManagedLaunch } from "../src/adapters/sqlite-claude-managed-launch.js";
+import { rewriteGuardedFile } from "../src/adapters/guarded-rewrite.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
@@ -103,9 +104,13 @@ console.log(JSON.stringify({env:{HOME:process.env.HOME,CLAUDE_CONFIG_DIR:dir}, s
     writeFile: (p, text) => { writes.push(p); fs.writeFileSync(p, text); },
     copyFile: fs.copyFileSync, readdir: p => fs.readdirSync(p),
     // workspaces-o9o.176: the bootstrap now writes the seat state through the symlink-safe rule, so the harness carries the same real
-    // fs ops the daemon wires (startup.ts): lstat without following a link, and an O_NOFOLLOW write that refuses a linked file.
+    // fs ops the daemon wires (startup.ts): lstat without following a link and the guarded atomic rewrite.
     lstat: p => { try { const st = fs.lstatSync(p); return st.isSymbolicLink() ? "symlink" : st.isFile() ? "file" : st.isDirectory() ? "directory" : "other"; } catch { return null; } },
-    writeFileNoFollow: (p, text) => { const fd = fs.openSync(p, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o600); try { writes.push(p); fs.writeFileSync(fd, text, "utf8"); } finally { fs.closeSync(fd); } },
+    rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, (current) => {
+      const next = mutate(current);
+      if (next !== null && next !== current) writes.push(p);
+      return next;
+    }, options),
   };
   const tmux = stubOf<TmuxAdapter>({ sendShellCommand: (_target: string, command: string, check?: () => void) => {
     check?.(); launches.push(JSON.parse(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { HOME: daemonHome, PATH: "/usr/bin:/bin" } })) as LaunchRecord);
@@ -295,7 +300,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
   });
   it("preserves unreadable selected state without writing another home", async () => {
     const f = fixture("alternate", true, true);
-    f.fsOps.readFile = () => { throw Error("synthetic read refusal"); };
+    f.fsOps.rewriteGuarded = () => ({ ok: false, problem: "unreadable", message: "synthetic read refusal" });
     expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(JSON.parse(fs.readFileSync(f.statePath, "utf8"))).toEqual(sentinel);
     expect(f.writes).toEqual([]);
