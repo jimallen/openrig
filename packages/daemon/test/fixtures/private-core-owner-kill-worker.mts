@@ -6,7 +6,7 @@ const core = helper === "test"
   ? new TestPrivateCore("o163")
   : helper === "helpers"
     ? new HelperPrivateCore()
-    : (() => { throw new Error(`unknown helper: ${helper}`); })();
+    : (() => { throw new Error(`unknown helper: ${helper ?? "(missing)"}`); })();
 
 const hcPath = helper === "test" ? TestHC : HelperHC;
 

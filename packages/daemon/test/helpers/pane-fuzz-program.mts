@@ -2,6 +2,7 @@
 // a random place, either raw or through the real pane filter, then prints FUZZ-DONE and idles. What herdr-core makes of the bytes
 // is the measurement.
 import { createPaneFilter } from "../../src/adapters/runner-pane-guard.js";
+import { fuzzPiece } from "./pane-fuzz-piece.js";
 
 const mode = process.argv[2];
 const ESC = "\u001b";
@@ -12,7 +13,7 @@ const filter: (t: string) => string = mode === "filtered" ? createPaneFilter() :
 for (let r = 0; r < 400; r++) {
   let s = "";
   const len = 5 + Math.floor(next() * 40);
-  for (let i = 0; i < len; i++) s += PIECES[Math.floor(next() * PIECES.length)];
+  for (let i = 0; i < len; i++) s += fuzzPiece(PIECES, Math.floor(next() * PIECES.length));
   const cut = Math.floor(next() * (s.length + 1));
   process.stdout.write(filter(s.slice(0, cut)));
   process.stdout.write(filter(s.slice(cut)));

@@ -20,6 +20,15 @@ import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.
 const here = dirname(fileURLToPath(import.meta.url));
 const WORKER = join(here, "fixtures", "private-core-owner-kill-worker.mts");
 
+it("reports a missing worker helper argument explicitly", () => {
+  const child = spawnSync(process.execPath, ["--import", "tsx", WORKER], { cwd: here, encoding: "utf8", timeout: 30_000 });
+  expect(child.status).not.toBe(0);
+  expect(child.stderr).toContain("unknown helper: (missing)");
+  const invalid = spawnSync(process.execPath, ["--import", "tsx", WORKER, "invalid"], { cwd: here, encoding: "utf8", timeout: 30_000 });
+  expect(invalid.status).not.toBe(0);
+  expect(invalid.stderr).toContain("unknown helper: invalid");
+});
+
 interface WorkerMeta { type: string; helper: string; pid: number; root: string; env: Record<string, string>; hcPath: string; error?: string }
 interface Proc { pid: number; start: string; comm: string; args: string[] }
 
