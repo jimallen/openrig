@@ -26,6 +26,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -107,13 +108,14 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-async function waitForPidDead(pid: number, timeoutMs = 1_500): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (!isPidAlive(pid)) return true;
+async function waitForPidDead(pid: number, timeoutMs = 1_500): Promise<void> {
+  const bound = waitBound(timeoutMs);
+  while (isPidAlive(pid)) {
+    if (bound.expired()) {
+      throw waitTimedOut(`pid ${String(pid)} remained alive after guarded_exec exited`, bound);
+    }
     await new Promise((r) => setTimeout(r, 25));
   }
-  return !isPidAlive(pid);
 }
 
 function memorySettingsFile(filePath: string): SettingsFile {
@@ -349,7 +351,8 @@ exit 0
 
     expect(obs.outcome).toEqual({ kind: "exited", code: 0 });
     expect(obs.stdoutTail).toContain("parent-ok");
-    expect(await waitForPidDead(grandchildPid)).toBe(true);
+    await waitForPidDead(grandchildPid);
+    expect(isPidAlive(grandchildPid)).toBe(false);
   });
 
   it("Item 1b: normal exit with pipe-holding SIGTERM-ignoring grandchild kills the group and resolves exited (NOT false timed_out)", async () => {
@@ -391,7 +394,8 @@ exit 0
     expect(obs.outcome).toEqual({ kind: "exited", code: 0 });
     expect(elapsedMs).toBeLessThan(3_000);
     expect(obs.stdoutTail).toContain("parent-done-before-grandchild");
-    expect(await waitForPidDead(grandchildPid)).toBe(true);
+    await waitForPidDead(grandchildPid);
+    expect(isPidAlive(grandchildPid)).toBe(false);
   });
 
   it("Item 1c: signaled exit also tears down detached grandchildren in the process group", async () => {
@@ -426,7 +430,8 @@ kill -9 $$
     pidsToReap.push(grandchildPid);
 
     expect(obs.outcome).toEqual({ kind: "signaled", signal: "SIGKILL" });
-    expect(await waitForPidDead(grandchildPid)).toBe(true);
+    await waitForPidDead(grandchildPid);
+    expect(isPidAlive(grandchildPid)).toBe(false);
   });
 
   it("Q001: pre-Txn-2 failure in spillPaths.prepare fails closed via default_exit instead of stranding daemon:edg in-progress", async () => {
@@ -767,6 +772,7 @@ echo "trigger-stdout-write"
     const childPid = Number(readFileSync(pidFile, "utf8").trim());
     expect(Number.isInteger(childPid) && childPid > 1).toBe(true);
     pidsToReap.push(childPid);
-    expect(await waitForPidDead(childPid)).toBe(true);
+    await waitForPidDead(childPid);
+    expect(isPidAlive(childPid)).toBe(false);
   });
 });
