@@ -257,6 +257,26 @@ function sampleEdgRunDocument(opts: {
 }
 
 describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2 scratch rig spec", () => {
+  it("p94rw F1: refuses a conflicting fixture setting before starting a daemon", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "p94rw-fixture-"));
+    try {
+      const repo = path.join(root, "repo"), managed = path.join(root, "managed");
+      mkdirSync(path.join(repo, ".claude"), { recursive: true }); mkdirSync(managed);
+      writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ env: { DISABLE_UPDATES: "0", SECRET_TOKEN: "private-marker" } }));
+      const startDaemon = vi.fn(() => { throw new Error("must not start"); });
+      const driver = new RigPairedArmDriver({ fixtureReposRoot: root, liveArmDeps: { isolateUserHome: true, managedSettingsDir: managed, startDaemon } });
+      const result = await driver.executeArm({
+        caseId: "p94rw-settings", prompt: "hi", fixtureRepo: "repo", runtime: "claude-code", pinnedModel: "fixture-model",
+        arm: { id: "edg_off", includeEdgSkill: false }, repetition: 1, orderIndex: 0,
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5000, expectExitCode: 0, expectFiles: [] },
+      });
+      try {
+        expect(result.error).toContain("DISABLE_UPDATES");
+        expect(result.error).not.toContain("private-marker");
+        expect(startDaemon).not.toHaveBeenCalled();
+      } finally { await result.dispose?.(); }
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
   it("p94rw: arm env disables Claude updates even when isolation was not requested", () => {
     const home = path.join(os.tmpdir(), "p94rw-arm", "openrig-home");
     const env = buildPrivateArmDaemonEnv(home, 42000, {

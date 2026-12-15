@@ -46,6 +46,7 @@ import type { PairedEvalRuntime } from "./eval-paired-schema.js";
 import { PrivateCore } from "./hc-private-core.js";
 import { fixedHostEnvironment } from "./host-environment.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
+import { claudeManagedSettingsDir, claudeSettingsGitRoots, preflightClaudeUpdateSettings } from "./claude-update-preflight.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_RIG_BIN = path.resolve(HERE, "../../../cli", "dist", "bin-wrapper.js");
@@ -129,6 +130,8 @@ export interface LiveIsolatedRigArmDeps {
   readonly commandTimeoutMs?: number;
   /** When true, points HOME/XDG_* to a sibling temp home beside openrigHome (used by hermetic fake-runtime tests). */
   readonly isolateUserHome?: boolean;
+  /** Test seam for the system managed-settings directory. */
+  readonly managedSettingsDir?: string;
   /**
    * Explicit operator Pi login folder (`pi.operator_login_dir`) to configure on the private Pi daemon.
    * Pass `null` or `""` to disable operator login linking explicitly; omit to inspect `OPENRIG_PI_OPERATOR_LOGIN_DIR`
@@ -765,6 +768,16 @@ export function createLiveIsolatedRigArmRunner(
     let armError: string | null = null;
 
     try {
+      if (ctx.request.runtime === "claude-code") {
+        const env = buildPrivateArmDaemonEnv(ctx.openrigHome, 1, { isolateUserHome, runtime: "claude-code" });
+        const home = env["HOME"];
+        if (!home) throw new Error("Claude update preflight cannot resolve the arm home");
+        preflightClaudeUpdateSettings({
+          home, workspaceDir: ctx.workspaceDir, managedDir: deps.managedSettingsDir ?? claudeManagedSettingsDir(process.platform),
+          ...(env["CLAUDE_CONFIG_DIR"] ? { configDir: env["CLAUDE_CONFIG_DIR"] } : {}),
+          ...claudeSettingsGitRoots(ctx.workspaceDir),
+        });
+      }
       const piOperatorLoginDir = ctx.request.runtime === "pi"
         ? (ctx.piOperatorLoginDir
             ?? resolvePiOperatorLoginConfig({
