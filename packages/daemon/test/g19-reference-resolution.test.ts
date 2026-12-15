@@ -313,6 +313,53 @@ describe("workspaces-1kzs3 F511: GET /api/activity/parked uses canonical rig & s
     expect(byIdBody.rig.seats.map((s) => s.sessionName)).toEqual(["dev-b@dup"]);
   });
 
+  it("R2 F1: explicit ?rig=<rigId> wins over @rig in ?seat=name@dup so the 409 remedy works", async () => {
+    const { app, rigRepo, registerIdle } = setupParkedWorld();
+    const r1 = rigRepo.createRig("dup");
+    const r2 = rigRepo.createRig("dup");
+    const n1 = rigRepo.addNode(r1.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
+    const n2 = rigRepo.addNode(r2.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
+    registerIdle(n1.id, mintSessionName("exec-cos@dup"));
+    registerIdle(n2.id, mintSessionName("exec-cos@dup"));
+
+    // Without ?rig=, the @dup coordinate is ambiguous -> 409 rig_ambiguous offering ?rig=<rigId>.
+    const amb = await app.request(`/api/activity/parked?seat=${encodeURIComponent("exec-cos@dup")}`);
+    expect(amb.status).toBe(409);
+    const ambBody = (await amb.json()) as { ok: boolean; code: string; error: string; rigIds: string[] };
+    expect(ambBody.ok).toBe(false);
+    expect(ambBody.code).toBe("rig_ambiguous");
+    expect(ambBody.rigIds).toEqual([r1.id, r2.id]);
+    expect(ambBody.error).toContain("?rig=<rigId>");
+
+    // Following the exact remedy (?rig=<rigId>&seat=exec-cos@dup) resolves each rig's seat cleanly.
+    const res1 = await app.request(
+      `/api/activity/parked?rig=${encodeURIComponent(r1.id)}&seat=${encodeURIComponent("exec-cos@dup")}`,
+    );
+    expect(res1.status).toBe(200);
+    const body1 = (await res1.json()) as {
+      ok: boolean;
+      seat: { seatNodeId: string; sessionName: string };
+      scope: { rig: string; resolvedFrom: string };
+    };
+    expect(body1.ok).toBe(true);
+    expect(body1.seat.seatNodeId).toBe(n1.id);
+    expect(body1.seat.sessionName).toBe("exec-cos@dup");
+    expect(body1.scope).toEqual({ rig: r1.id, resolvedFrom: "query-param" });
+
+    const res2 = await app.request(
+      `/api/activity/parked?rig=${encodeURIComponent(r2.id)}&seat=${encodeURIComponent("exec-cos@dup")}`,
+    );
+    expect(res2.status).toBe(200);
+    const body2 = (await res2.json()) as {
+      ok: boolean;
+      seat: { seatNodeId: string; sessionName: string };
+      scope: { rig: string; resolvedFrom: string };
+    };
+    expect(body2.ok).toBe(true);
+    expect(body2.seat.seatNodeId).toBe(n2.id);
+    expect(body2.scope).toEqual({ rig: r2.id, resolvedFrom: "query-param" });
+  });
+
   it("excludes archived namesake rigs from both rig lookup and running seat folding", async () => {
     const { app, rigRepo, registerIdle } = setupParkedWorld();
     const archived = rigRepo.createRig("live");
