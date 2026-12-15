@@ -17,9 +17,10 @@
 import type { ReviewFiles } from "./review-files.js";
 import * as path from "node:path";
 import type { FileWriteService } from "../files/ports.js";
-import { FileWriteError } from "../files/ports.js";
+import { FileWriteError, sha256Hex } from "../files/ports.js";
 import type { AllowlistRoot } from "../files/ports.js";
-import type { ComposedSliceReview, LockState, VerdictCell } from "./types.js";
+import { applyBriefSpine } from "./brief-spine.js";
+import type { ComposedMissionReview, ComposedSliceReview, LockState, VerdictCell } from "./types.js";
 
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
 const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov"]);
@@ -214,9 +215,50 @@ export function frozenFileName(scopeId: string | null, fallbackName: string, app
   return `REVIEW-${id}-${date}.html`;
 }
 
+export type ReviewFileWriter = Pick<FileWriteService, "createAtomic" | "writeAtomic">;
+
+export interface MissionBriefTarget {
+  readonly briefPath: string;
+  readonly content: string;
+}
+
+export interface MissionBriefSource {
+  composeMission(missionId: string): Pick<ComposedMissionReview, "briefSpine"> | null;
+  missionBriefTarget(missionId: string): MissionBriefTarget | null;
+}
+
+export type BriefWriteOutcome =
+  | { readonly kind: "not_applicable"; readonly reason: "already_frozen" | "no_mission" | "brief_absent" }
+  | { readonly kind: "skipped_malformed_schema" }
+  | { readonly kind: "skipped_outside_allowlist" }
+  | { readonly kind: "unchanged" }
+  | { readonly kind: "updated" }
+  | { readonly kind: "failed"; readonly message: string };
+
 export type FreezeOutcome =
   | { ok: true; path: string; alreadyFrozen: boolean }
   | { ok: false; error: "stamp_missing" | "not_found" | "allowlist_missing" | "write_failed"; message: string; hint?: string };
+
+export type FreezeSliceOutcome =
+  | { readonly ok: true; readonly path: string; readonly alreadyFrozen: boolean; readonly briefWrite: BriefWriteOutcome }
+  | { readonly ok: false; readonly error: "stamp_missing" | "not_found" | "allowlist_missing" | "write_failed"; readonly message: string; readonly hint?: string };
+
+export interface FreezeSliceExportOptions {
+  files: ReviewFiles;
+  composed: ComposedSliceReview;
+  sliceDir: string;
+  mediaRefs: string[];
+  allowlist: AllowlistRoot[];
+  writeService: ReviewFileWriter;
+  actor: string;
+  /** P21 §4 era-stamp for the freeze audit row: `transport:v1` (transport-derived) or null
+   *  (the UI named-deferral / claimed-era path). Threaded to the createAtomic audit. */
+  identityProvenance?: string | null;
+}
+
+export interface FreezeSliceOptions extends FreezeSliceExportOptions {
+  missionBrief: MissionBriefSource;
+}
 
 /** Maps an absolute dir into (allowlist root, relative path) or null. */
 export function resolveAllowlisted(files: ReviewFiles, allowlist: AllowlistRoot[], absDir: string): { root: string; rel: string } | null {
@@ -234,18 +276,25 @@ export function resolveAllowlisted(files: ReviewFiles, allowlist: AllowlistRoot[
   return null;
 }
 
-export function freezeSliceExport(opts: {
-  files: ReviewFiles;
-  composed: ComposedSliceReview;
-  sliceDir: string;
-  mediaRefs: string[];
-  allowlist: AllowlistRoot[];
-  writeService: FileWriteService;
-  actor: string;
-  /** P21 §4 era-stamp for the freeze audit row: `transport:v1` (transport-derived) or null
-   *  (the UI named-deferral / claimed-era path). Threaded to the createAtomic audit. */
-  identityProvenance?: string | null;
-}): FreezeOutcome {
+/** Formats a domain BriefWriteOutcome into the HTTP response briefWrite field. */
+export function briefWriteMessage(outcome: BriefWriteOutcome): string | null {
+  switch (outcome.kind) {
+    case "not_applicable":
+      return null;
+    case "skipped_malformed_schema":
+      return "skipped: MISSION_BRIEF.md does not carry the pinned exact-order schema (generation never guess-rewrites a malformed brief)";
+    case "skipped_outside_allowlist":
+      return "skipped: mission folder not under OPENRIG_FILES_ALLOWLIST";
+    case "unchanged":
+      return "spine unchanged";
+    case "updated":
+      return "spine updated";
+    case "failed":
+      return `failed (freeze unaffected): ${outcome.message}`;
+  }
+}
+
+export function freezeSliceExport(opts: FreezeSliceExportOptions): FreezeOutcome {
   const { composed } = opts;
   if (!composed.delivered.lock) {
     return {
@@ -281,4 +330,65 @@ export function freezeSliceExport(opts: {
       message: `freeze render/write failed (the approval stamp and audit row still stand; re-invoke after fixing): ${err instanceof Error ? err.message : String(err)}`,
     };
   }
+}
+
+function foldMissionBriefOnFreeze(opts: FreezeSliceOptions, alreadyFrozen: boolean): BriefWriteOutcome {
+  if (alreadyFrozen) {
+    return { kind: "not_applicable", reason: "already_frozen" };
+  }
+  const missionId = opts.composed.missionId;
+  if (!missionId) {
+    return { kind: "not_applicable", reason: "no_mission" };
+  }
+  try {
+    const mission = opts.missionBrief.composeMission(missionId);
+    const target = opts.missionBrief.missionBriefTarget(missionId);
+    if (!mission || !target) {
+      return { kind: "not_applicable", reason: "brief_absent" };
+    }
+    const applied = applyBriefSpine(target.content, mission.briefSpine);
+    if (applied === null) {
+      return { kind: "skipped_malformed_schema" };
+    }
+    if (applied === target.content) {
+      return { kind: "unchanged" };
+    }
+    const mapped = resolveAllowlisted(opts.files, opts.allowlist, path.dirname(target.briefPath));
+    if (!mapped) {
+      return { kind: "skipped_outside_allowlist" };
+    }
+    const expectedMtime = opts.files.modifiedAt(target.briefPath);
+    opts.writeService.writeAtomic({
+      rootName: mapped.root,
+      path: path.join(mapped.rel, "MISSION_BRIEF.md"),
+      content: applied,
+      expectedMtime,
+      expectedContentHash: sha256Hex(target.content),
+      actor: opts.actor,
+      identityProvenance: opts.identityProvenance ?? null,
+    });
+    return { kind: "updated" };
+  } catch (err) {
+    return { kind: "failed", message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * The ONE review-context freeze operation (FR-6 + FR-8): writes the frozen slice HTML export
+ * and, on the first freeze of a mission-bound slice, folds the generated status spine into
+ * MISSION_BRIEF.md through the review file and allowlisted write ports. Best-effort brief
+ * writes never un-freeze a succeeded export.
+ */
+export function freezeSlice(opts: FreezeSliceOptions): FreezeSliceOutcome {
+  const exported = freezeSliceExport(opts);
+  if (!exported.ok) {
+    return exported;
+  }
+  const briefWrite = foldMissionBriefOnFreeze(opts, exported.alreadyFrozen);
+  return {
+    ok: true,
+    path: exported.path,
+    alreadyFrozen: exported.alreadyFrozen,
+    briefWrite,
+  };
 }

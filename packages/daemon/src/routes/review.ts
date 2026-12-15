@@ -16,14 +16,11 @@ import type { Hono, Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { proofSourceObservation } from "../domain/proof/source-watch.js";
 import * as fs from "node:fs";
-import * as path from "node:path";
 import type { ReviewGatherer } from "../domain/review/gather.js";
 import type { ReviewFiles } from "../domain/review/review-files.js";
 import type { AgentsScope } from "../domain/review/types.js";
-import { sha256Hex } from "../domain/files/file-write-service.js";
 import { enforcesSeatCredential, requireActingIdentity, resolveActorWithDeferral } from "./require-sender-identity.js";
-import { freezeSliceExport, resolveAllowlisted } from "../domain/review/freeze.js";
-import { applyBriefSpine } from "../domain/review/brief-spine.js";
+import { briefWriteMessage, freezeSlice } from "../domain/review/freeze.js";
 import { composeFleet } from "../domain/review/fleet-compose.js";
 import { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
@@ -165,7 +162,7 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
     if (missions) return c.json({ error: "slice_name_ambiguous", name: body.name, missions }, 409);
     const ctx = gatherer.composeSliceWithContext(body.name, body.mission);
     if (!ctx) return c.json({ error: "slice_not_found", name: body.name }, 404);
-    const outcome = freezeSliceExport({
+    const outcome = freezeSlice({
       files,
       composed: ctx.composed,
       sliceDir: ctx.sliceDir,
@@ -174,52 +171,19 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
       writeService,
       actor: identity.session,
       identityProvenance: identity.provenance,
+      missionBrief: gatherer,
     });
     if (!outcome.ok) {
       const status = outcome.error === "stamp_missing" ? 409 : outcome.error === "allowlist_missing" ? 403 : 500;
       return c.json({ error: outcome.error, message: outcome.message, hint: outcome.hint }, status);
     }
 
-    // FR-8: the freeze IS one of the two deliberate brief-write moments —
-    // fold the generated status spine into MISSION_BRIEF.md, section-scoped,
-    // schema-order-preserving. Best-effort: a brief-write failure never
-    // un-freezes (the export + stamp already stand); it surfaces as a warning.
-    let briefWrite: string | null = null;
-    if (!outcome.alreadyFrozen && ctx.composed.missionId) {
-      try {
-        const mission = gatherer.composeMission(ctx.composed.missionId);
-        const target = gatherer.missionBriefTarget(ctx.composed.missionId);
-        if (mission && target) {
-          const applied = applyBriefSpine(target.content, mission.briefSpine);
-          if (applied === null) {
-            briefWrite = "skipped: MISSION_BRIEF.md does not carry the pinned exact-order schema (generation never guess-rewrites a malformed brief)";
-          } else if (applied !== target.content) {
-            const stat = fs.statSync(target.briefPath);
-            const mapped = resolveAllowlisted(files, allowlist, path.dirname(target.briefPath));
-            if (!mapped) {
-              briefWrite = "skipped: mission folder not under OPENRIG_FILES_ALLOWLIST";
-            } else {
-              writeService.writeAtomic({
-                rootName: mapped.root,
-                path: path.join(mapped.rel, "MISSION_BRIEF.md"),
-                content: applied,
-                expectedMtime: stat.mtime.toISOString(),
-                expectedContentHash: sha256Hex(target.content),
-                actor: identity.session,
-                identityProvenance: identity.provenance,
-              });
-              briefWrite = "spine updated";
-            }
-          } else {
-            briefWrite = "spine unchanged";
-          }
-        }
-      } catch (err) {
-        briefWrite = `failed (freeze unaffected): ${err instanceof Error ? err.message : String(err)}`;
-      }
-    }
-
-    return c.json({ ok: true, path: outcome.path, alreadyFrozen: outcome.alreadyFrozen, briefWrite });
+    return c.json({
+      ok: true,
+      path: outcome.path,
+      alreadyFrozen: outcome.alreadyFrozen,
+      briefWrite: briefWriteMessage(outcome.briefWrite),
+    });
   });
 
   return app;

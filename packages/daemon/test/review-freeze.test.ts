@@ -439,4 +439,105 @@ describe("POST /api/review/freeze", () => {
     const bad = await app.request("/api/review/freeze", { method: "POST", body: "not json" });
     expect(bad.status).toBe(400);
   });
+
+  it("maps domain freezeSlice briefWrite outcomes through the route (updated, second-freeze null, malformed skip, allowlist skip, failure unaffected)", async () => {
+    const dir = approvedSlice("60-brief-route");
+    writeFullGateSet(dir, "60-brief-route", "cand60");
+    const briefPath = path.join(ws.missionDir("release-t"), "MISSION_BRIEF.md");
+    const wellFormed = "# Brief\n\n## What & why\n\nIntent\n\n## Building\n\nold\n\n## Progress\n\nold\n\n## Proven\n\nold\n\n## Needs you\n\nold\n\n## Pointers\n\nkeep\n";
+    fs.writeFileSync(briefPath, wellFormed);
+
+    const first = await jsonOf<{ ok: boolean; alreadyFrozen: boolean; briefWrite: string | null }>(await freeze("60-brief-route"));
+    expect(first).toMatchObject({ ok: true, alreadyFrozen: false, briefWrite: "spine updated" });
+    const afterFirst = fs.readFileSync(briefPath, "utf8");
+    expect(afterFirst).not.toBe(wellFormed);
+
+    // Second freeze leaves the brief untouched and returns briefWrite: null.
+    fs.writeFileSync(briefPath, wellFormed);
+    const second = await jsonOf<{ ok: boolean; alreadyFrozen: boolean; briefWrite: string | null }>(await freeze("60-brief-route"));
+    expect(second).toMatchObject({ ok: true, alreadyFrozen: true, briefWrite: null });
+    expect(fs.readFileSync(briefPath, "utf8")).toBe(wellFormed);
+
+    // Malformed brief is skipped without rewriting.
+    const dirBad = approvedSlice("61-malformed-brief");
+    writeFullGateSet(dirBad, "61-malformed-brief", "cand61");
+    const malformed = "# Not a brief\n\n## Random\n\nbody\n";
+    fs.writeFileSync(briefPath, malformed);
+    const badRes = await jsonOf<{ ok: boolean; alreadyFrozen: boolean; briefWrite: string | null }>(await freeze("61-malformed-brief"));
+    expect(badRes).toMatchObject({
+      ok: true,
+      alreadyFrozen: false,
+      briefWrite: "skipped: MISSION_BRIEF.md does not carry the pinned exact-order schema (generation never guess-rewrites a malformed brief)",
+    });
+    expect(fs.readFileSync(briefPath, "utf8")).toBe(malformed);
+
+    // Mission folder outside allowlist (slice-only root): export succeeds, brief write skipped.
+    const dirOut = approvedSlice("62-outside-brief");
+    writeFullGateSet(dirOut, "62-outside-brief", "cand62");
+    fs.writeFileSync(briefPath, wellFormed);
+    const sliceOnlyAllowlist = [{ name: "slices", canonicalPath: realpathSync(path.join(ws.missionDir("release-t"), "slices")) }];
+    const sliceOnlyWriteService = new FileWriteService({
+      pathSafety: new PathSafety(sliceOnlyAllowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS),
+      io: createNodeFileIo(),
+      auditFilePath: path.join(ws.root, "audit-slice-only.jsonl"),
+    });
+    const sliceOnlyApp = new Hono();
+    sliceOnlyApp.use("*", async (c, next) => {
+      c.set("reviewGatherer", gatherer);
+      c.set("fileWriteService", sliceOnlyWriteService);
+      c.set("filesAllowlist", sliceOnlyAllowlist);
+      await next();
+    });
+    sliceOnlyApp.route("/api/review", reviewRoutes(nodeReviewFiles));
+    const outRes = await jsonOf<{ ok: boolean; alreadyFrozen: boolean; briefWrite: string | null }>(
+      await sliceOnlyApp.request("/api/review/freeze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "slice", name: "62-outside-brief", actor: "approver@host" }),
+      }),
+    );
+    expect(outRes).toMatchObject({
+      ok: true,
+      alreadyFrozen: false,
+      briefWrite: "skipped: mission folder not under OPENRIG_FILES_ALLOWLIST",
+    });
+    expect(fs.readFileSync(briefPath, "utf8")).toBe(wellFormed);
+
+    // Brief stat/write failure through ReviewFiles port never un-freezes.
+    const dirFail = approvedSlice("63-brief-fail");
+    writeFullGateSet(dirFail, "63-brief-fail", "cand63");
+    const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
+    const writeService = new FileWriteService({
+      pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS),
+      io: createNodeFileIo(),
+      auditFilePath: path.join(ws.root, "audit-fail.jsonl"),
+    });
+    const failingApp = new Hono();
+    failingApp.use("*", async (c, next) => {
+      c.set("reviewGatherer", gatherer);
+      c.set("fileWriteService", writeService);
+      c.set("filesAllowlist", allowlist);
+      await next();
+    });
+    failingApp.route("/api/review", reviewRoutes({
+      ...nodeReviewFiles,
+      modifiedAt: (p) => {
+        if (p.endsWith("MISSION_BRIEF.md")) throw new Error("mtime boom");
+        return nodeReviewFiles.modifiedAt(p);
+      },
+    }));
+    const failRes = await jsonOf<{ ok: boolean; alreadyFrozen: boolean; briefWrite: string | null }>(
+      await failingApp.request("/api/review/freeze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "slice", name: "63-brief-fail", actor: "approver@host" }),
+      }),
+    );
+    expect(failRes).toMatchObject({
+      ok: true,
+      alreadyFrozen: false,
+      briefWrite: "failed (freeze unaffected): mtime boom",
+    });
+    expect(fs.readdirSync(dirFail).filter((f) => f.endsWith(".html"))).toHaveLength(1);
+  });
 });
