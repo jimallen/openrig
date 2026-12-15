@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { piSeatGate } from "../src/adapters/seat-gate-readers.js";
-import { gateLogInFlight, gateLogRecord, gateTextSha, seatGateLogPath, sessionUserTextShas, SeatGateStore, userMessageText } from "../src/adapters/seat-gate-store.js";
+import { gateLogInFlight, gateLogRecord, gateTextSha, retiredGateLogComplete, seatGateLogPath, sessionUserTextShas, SeatGateStore, userMessageText } from "../src/adapters/seat-gate-store.js";
 
 const M = { id: "m1", nonce: "0123456789abcdef" };
 const N = { id: "m2", nonce: "fedcba9876543210" };
@@ -99,6 +99,135 @@ describe("SeatGateStore", () => {
     expect(again.open).toHaveLength(1);
     expect(again.admit([M], "x", session)).toBeNull();
   });
+
+  it("a malformed persisted sessionOffset cannot settle an intent from an older matching message", () => {
+    fs.writeFileSync(session, userLine("same"));
+    SeatGateStore.open(log).admit([M], "same", session);
+    const record = JSON.parse(fs.readFileSync(log, "utf8")) as Record<string, unknown>;
+    record["sessionOffset"] = { unexpected: "not an offset" };
+    fs.writeFileSync(log, `${JSON.stringify(record)}\n`);
+    const again = SeatGateStore.open(log);
+    const unsettled = again.reconcile();
+    const afterLog = fs.readFileSync(log, "utf8");
+    expect({
+      unsettled,
+      open: again.open.length,
+      seen: gateLogRecord(afterLog, M) !== null,
+      inFlight: gateLogInFlight(afterLog, M),
+      repeatAdmitted: again.admit([M], "same", session) !== null,
+    }).toEqual({
+      unsettled: 1,
+      open: 1,
+      seen: false,
+      inFlight: true,
+      repeatAdmitted: false,
+    });
+  });
+
+  it("reconcile leaves a malformed persisted sessionOffset unsettled without invoking the session reader", () => {
+    const malformedOffsets: { label: string; mutate: (rec: Record<string, unknown>) => Record<string, unknown> }[] = [
+      { label: "object", mutate: (rec) => ({ ...rec, sessionOffset: { unexpected: "not an offset" } }) },
+      { label: "missing", mutate: (rec) => Object.fromEntries(Object.entries(rec).filter(([key]) => key !== "sessionOffset")) },
+      { label: "null", mutate: (rec) => ({ ...rec, sessionOffset: null }) },
+      { label: "numeric string", mutate: (rec) => ({ ...rec, sessionOffset: "0" }) },
+      { label: "boolean", mutate: (rec) => ({ ...rec, sessionOffset: false }) },
+      { label: "array", mutate: (rec) => ({ ...rec, sessionOffset: [0] }) },
+      { label: "negative integer", mutate: (rec) => ({ ...rec, sessionOffset: -1 }) },
+      { label: "non-integer float", mutate: (rec) => ({ ...rec, sessionOffset: 1.5 }) },
+      { label: "unsafe integer", mutate: (rec) => ({ ...rec, sessionOffset: 1e20 }) },
+    ];
+    for (const variant of malformedOffsets) {
+      const subDir = fs.mkdtempSync(path.join(os.tmpdir(), "gate-bad-offset-"));
+      try {
+        const subLog = seatGateLogPath(subDir);
+        const subSession = path.join(subDir, "s.jsonl");
+        fs.writeFileSync(subSession, userLine("same"));
+        SeatGateStore.open(subLog).admit([M], "same", subSession);
+        const record = JSON.parse(fs.readFileSync(subLog, "utf8")) as Record<string, unknown>;
+        fs.writeFileSync(subLog, `${JSON.stringify(variant.mutate(record))}\n`);
+        const again = SeatGateStore.open(subLog);
+        let reads = 0;
+        const unsettled = again.reconcile(() => {
+          reads += 1;
+          return [gateTextSha("same")];
+        });
+        const afterLog = fs.readFileSync(subLog, "utf8");
+        expect({
+          variant: variant.label,
+          reads,
+          unsettled,
+          open: again.open.length,
+          seen: gateLogRecord(afterLog, M) !== null,
+          inFlight: gateLogInFlight(afterLog, M),
+        }).toEqual({
+          variant: variant.label,
+          reads: 0,
+          unsettled: 1,
+          open: 1,
+          seen: false,
+          inFlight: true,
+        });
+      } finally {
+        fs.rmSync(subDir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("reconcile leaves a malformed persisted sessionFile unsettled without reading or clearing", () => {
+    SeatGateStore.open(log).admit([M], "same", session);
+    const record = JSON.parse(fs.readFileSync(log, "utf8")) as Record<string, unknown>;
+    fs.writeFileSync(log, `${JSON.stringify({ ...record, sessionFile: { bad: true } })}\n`);
+    const again = SeatGateStore.open(log);
+    let reads = 0;
+    const unsettled = again.reconcile(() => { reads += 1; return []; });
+    expect({ reads, unsettled, open: again.open.length, inFlight: gateLogInFlight(fs.readFileSync(log, "utf8"), M) }).toEqual({
+      reads: 0,
+      unsettled: 1,
+      open: 1,
+      inFlight: true,
+    });
+  });
+
+  it("retiredGateLogComplete treats a malformed non-null session-file offset as incomplete, while valid and no-session-file intents stay complete", () => {
+    const valid = `${JSON.stringify({ op: "intent", at: "2026-02-03T04:05:06.000Z", markers: [M], textSha: gateTextSha("x"), sessionFile: session, sessionOffset: 0 })}\n`;
+    const noSessionMalformed = `${JSON.stringify({ op: "intent", at: "2026-02-03T04:05:06.000Z", markers: [M], textSha: gateTextSha("x"), sessionFile: null, sessionOffset: { bad: true } })}\n`;
+    const malformed = `${JSON.stringify({ op: "intent", at: "2026-02-03T04:05:06.000Z", markers: [M], textSha: gateTextSha("x"), sessionFile: session, sessionOffset: { bad: true } })}\n`;
+    expect(retiredGateLogComplete(valid)).toBe(true);
+    expect(retiredGateLogComplete(noSessionMalformed)).toBe(true);
+    expect(retiredGateLogComplete(malformed)).toBe(false);
+  });
+
+  it("reconcile still clears a no-session-file intent without reading even if persisted sessionOffset is malformed", () => {
+    SeatGateStore.open(log).admit([M], "same", null);
+    const record = JSON.parse(fs.readFileSync(log, "utf8")) as Record<string, unknown>;
+    record["sessionOffset"] = { unexpected: "not an offset" };
+    fs.writeFileSync(log, `${JSON.stringify(record)}\n`);
+    const again = SeatGateStore.open(log);
+    expect(again.reconcile(() => { throw new Error("no file should be read"); })).toBe(0);
+    expect(again.open).toEqual([]);
+    expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).toBeNull();
+    expect(again.admit([M], "same", null)).not.toBeNull();
+  });
+
+  it("reconcile settles a valid sibling intent normally while leaving a malformed-offset intent unsettled", () => {
+    fs.writeFileSync(session, userLine("older"));
+    const store = SeatGateStore.open(log);
+    store.admit([M], "older", session);
+    store.admit([N], "newer", session);
+    fs.appendFileSync(session, userLine("newer"));
+    const lines = fs.readFileSync(log, "utf8").trim().split("\n");
+    const first = JSON.parse(lines[0]!) as Record<string, unknown>;
+    first["sessionOffset"] = { bad: true };
+    fs.writeFileSync(log, `${JSON.stringify(first)}\n${lines[1]!}\n`);
+    const again = SeatGateStore.open(log);
+    expect(again.reconcile()).toBe(1);
+    const afterLog = fs.readFileSync(log, "utf8");
+    expect(again.open.map((intent) => intent.markers)).toEqual([[M]]);
+    expect(gateLogRecord(afterLog, M)).toBeNull();
+    expect(gateLogInFlight(afterLog, M)).toBe(true);
+    expect(gateLogRecord(afterLog, N)).not.toBeNull();
+    expect(gateLogInFlight(afterLog, N)).toBe(false);
+  });
   it("a torn tail is cut on open, so the next record does not glue onto it", () => {
     const store = SeatGateStore.open(log);
     store.seen(store.admit([M], "x", null)!, "t");
@@ -183,6 +312,11 @@ describe("the session file", () => {
     expect(sessionUserTextShas(file, 0)).toEqual([gateTextSha("one"), gateTextSha("two")]);
     expect(sessionUserTextShas(path.join(dir, "absent"), 0)).toEqual([]);
     expect(sessionUserTextShas(dir, 0)).toBeNull();
+    expect(sessionUserTextShas(file, -1)).toBeNull();
+    expect(sessionUserTextShas(file, 1.5)).toBeNull();
+    expect(sessionUserTextShas(file, Number.NaN)).toBeNull();
+    expect(sessionUserTextShas(file, Number.POSITIVE_INFINITY)).toBeNull();
+    expect(sessionUserTextShas(path.join(dir, "absent"), -1)).toBeNull();
     expect(userMessageText({ content: [{ type: "image" }] })).toBeNull();
     fs.rmSync(dir, { recursive: true, force: true });
   });

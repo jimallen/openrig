@@ -156,4 +156,19 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
     core.handleUserBlock(marked("x"));
     expect(inputs()).toEqual([]);
   });
+
+  it("a malformed persisted sessionOffset keeps the id in flight on restart instead of settling an older matching message", () => {
+    fs.writeFileSync(session, `${JSON.stringify({ type: "message", message: { role: "user", content: "same" } })}\n`);
+    ready();
+    core.handleUserBlock(marked("same"));
+    const record = JSON.parse(fs.readFileSync(log, "utf8")) as Record<string, unknown>;
+    fs.writeFileSync(log, `${JSON.stringify({ ...record, sessionOffset: { unexpected: "not an offset" } })}\n`);
+    rpc = []; lines = [];
+    launch();
+    ready();
+    expect(seen()).toBe(false);
+    expect(lines.some((line) => line.includes("stay in flight"))).toBe(true);
+    core.handleUserBlock(marked("same"));
+    expect(inputs()).toEqual([]);
+  });
 });

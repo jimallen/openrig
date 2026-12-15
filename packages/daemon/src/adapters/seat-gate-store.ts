@@ -16,33 +16,68 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
+import {
+  parseGateSessionTarget,
+  parseSessionFileOffset,
+  reconcileGateIntents,
+  ZERO_SESSION_FILE_OFFSET,
+  type GateSessionTarget,
+  type SessionFileOffset,
+} from "../domain/seat-messaging/seat-gate-custody.js";
 
 export function seatGateLogPath(seatRoot: string): string {
   return nodePath.join(seatRoot, "seat-gate.log");
 }
 
-/** The session file a message landed in, and where the file ended before it was sent. */
+/** The session file a message landed in, and the validated byte offset where the file ended before it was sent. */
 export interface GateIntent {
   markers: SeatMarker[];
   textSha: string;
-  sessionFile: string | null;
-  sessionOffset: number;
+  sessionTarget: GateSessionTarget;
 }
 
-type GateRecord =
-  | ({ op: "intent"; at: string } & GateIntent)
+type PersistedGateRecord =
+  | { op: "intent"; at: string; markers: SeatMarker[]; textSha: string; sessionFile: string | null; sessionOffset: SessionFileOffset }
   | { op: "seen"; markers: SeatMarker[]; via: string; at: string }
   | { op: "cleared"; markers: SeatMarker[]; via: string; at: string };
+
+type ParsedGateRecord =
+  | { op: "intent"; at: unknown; markers: SeatMarker[]; textSha: string; sessionTarget: GateSessionTarget }
+  | { op: "seen"; markers: SeatMarker[]; via: unknown; at: unknown }
+  | { op: "cleared"; markers: SeatMarker[]; via: unknown; at: unknown };
+
+interface RawGateRecord {
+  op?: unknown;
+  at?: unknown;
+  markers?: unknown;
+  via?: unknown;
+  textSha?: unknown;
+  sessionFile?: unknown;
+  sessionOffset?: unknown;
+}
 
 export function gateTextSha(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-function parseRecord(line: string): GateRecord | null {
+function parseRecord(line: string): ParsedGateRecord | null {
   try {
-    const value = JSON.parse(line) as Partial<GateRecord> | null;
-    if (value === null || typeof value !== "object" || !Array.isArray(value.markers)) return null;
-    return value.op === "intent" || value.op === "seen" || value.op === "cleared" ? value as GateRecord : null;
+    const value = JSON.parse(line) as RawGateRecord | null;
+    if (value === null || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.markers)) return null;
+    const markers = value.markers as SeatMarker[];
+    if (value.op === "intent") {
+      return {
+        op: "intent",
+        at: value.at,
+        markers,
+        textSha: typeof value.textSha === "string" ? value.textSha : "",
+        sessionTarget: parseGateSessionTarget(value.sessionFile, value.sessionOffset),
+      };
+    }
+    if (value.op === "seen" || value.op === "cleared") {
+      return { op: value.op, markers, via: value.via, at: value.at };
+    }
+    return null;
   } catch { return null; }
 }
 
@@ -57,13 +92,18 @@ function replay(text: string): { state: Map<string, "intent" | "seen">; open: Ga
     if (!record) continue;
     const keys = new Set(record.markers.map(seatMarkerKey));
     if (record.op === "intent") {
-      open.push({ markers: record.markers, textSha: record.textSha, sessionFile: record.sessionFile, sessionOffset: record.sessionOffset });
+      open.push({ markers: record.markers, textSha: record.textSha, sessionTarget: record.sessionTarget });
       for (const key of keys) state.set(key, "intent");
       continue;
     }
     open = open.filter((intent) => !intent.markers.some((m) => keys.has(seatMarkerKey(m))));
     for (const key of keys) {
-      if (record.op === "seen") { state.set(key, "seen"); seenAt.set(key, record.at); } else state.delete(key);
+      if (record.op === "seen") {
+        state.set(key, "seen");
+        if (typeof record.at === "string") seenAt.set(key, record.at);
+      } else {
+        state.delete(key);
+      }
     }
   }
   return { state, open, seenAt };
@@ -88,8 +128,11 @@ export function retiredGateLogComplete(text: string): boolean {
   return text.split("\n").every((line) => {
     if (line.length === 0) return true;
     const record = parseRecord(line);
-    return record !== null && typeof record.at === "string" && record.markers.every((marker) =>
-      marker !== null && typeof marker === "object" && typeof marker.id === "string" && typeof marker.nonce === "string");
+    return record !== null
+      && typeof record.at === "string"
+      && (record.op !== "intent" || record.sessionTarget.kind !== "malformed")
+      && record.markers.every((marker) =>
+        marker !== null && typeof marker === "object" && typeof marker.id === "string" && typeof marker.nonce === "string");
   });
 }
 
@@ -101,12 +144,14 @@ export function gateLogInFlight(text: string, marker: SeatMarker): boolean {
 }
 
 /** The sha of every user message in a Pi session file past `offset`, oldest first: [] when the file does not exist (Pi writes it with
- *  the first message), null when it cannot be read (the answer is then unknown, not "absent"). Only whole lines count. */
+ *  the first message), null when it cannot be read or `offset` is malformed (the answer is then unknown, not "absent"). Only whole lines count. */
 export function sessionUserTextShas(sessionFile: string, offset: number): string[] | null {
+  const validOffset = parseSessionFileOffset(offset);
+  if (validOffset === null) return null;
   let bytes: Buffer;
   try {
     const whole = fs.readFileSync(sessionFile);
-    bytes = whole.subarray(Math.min(offset, whole.length));
+    bytes = whole.subarray(Math.min(validOffset, whole.length));
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT" ? [] : null;
   }
@@ -168,7 +213,7 @@ export class SeatGateStore {
   /** The intents no record has settled yet, oldest first. */
   get open(): readonly GateIntent[] { return this.intents; }
 
-  private append(record: GateRecord): void {
+  private append(record: PersistedGateRecord): void {
     if (this.poisoned) throw new Error("seat gate: an earlier append failed; restart the runner to repair the log");
     try {
       const fd = fs.openSync(this.path, "a", 0o600);
@@ -187,10 +232,19 @@ export class SeatGateStore {
   admit(markers: readonly SeatMarker[], text: string, sessionFile: string | null): GateIntent | null {
     const fresh = markers.filter((marker) => !this.state.has(seatMarkerKey(marker)));
     if (fresh.length === 0) return null;
-    let sessionOffset = 0;
-    try { sessionOffset = sessionFile === null ? 0 : fs.statSync(sessionFile).size; } catch { /* not written yet */ }
-    const intent: GateIntent = { markers: fresh, textSha: gateTextSha(text), sessionFile, sessionOffset };
-    this.append({ op: "intent", at: this.now(), ...intent });
+    let sessionOffset: SessionFileOffset = ZERO_SESSION_FILE_OFFSET;
+    if (sessionFile !== null) {
+      let measuredSize: number | null = null;
+      try { measuredSize = fs.statSync(sessionFile).size; } catch { /* not written yet */ }
+      if (measuredSize !== null) {
+        const parsed = parseSessionFileOffset(measuredSize);
+        if (parsed === null) throw new Error(`seat gate: invalid session file offset ${String(measuredSize)}`);
+        sessionOffset = parsed;
+      }
+    }
+    const textSha = gateTextSha(text);
+    const intent: GateIntent = { markers: fresh, textSha, sessionTarget: parseGateSessionTarget(sessionFile, sessionOffset) };
+    this.append({ op: "intent", at: this.now(), markers: fresh, textSha, sessionFile, sessionOffset });
     this.intents.push(intent);
     for (const marker of fresh) this.state.set(seatMarkerKey(marker), "intent");
     return intent;
@@ -221,27 +275,13 @@ export class SeatGateStore {
   }
 
   /** Settle what a killed runner left open, against the session file each intent named: found past its offset, the agent has it; not
-   *  found, a resend may pass. Identical texts are matched oldest first, one session line each. An unreadable file settles nothing:
-   *  the id stays in flight until a later start can read it, because clearing it could double the message. Returns how many stayed. */
+   *  found, a resend may pass. Identical texts are matched oldest first, one session line each. An unreadable file or malformed
+   *  persisted offset settles nothing: the id stays in flight, neither read nor cleared. Returns how many stayed. */
   reconcile(read: (sessionFile: string, offset: number) => string[] | null = sessionUserTextShas): number {
-    let unsettled = 0;
-    const consumed: Map<string, number> = new Map();
-    for (const intent of [...this.intents]) {
-      if (intent.sessionFile === null) {
-        this.clear(intent, "restart_not_in_session");
-        continue;
-      }
-      const shas = read(intent.sessionFile, intent.sessionOffset);
-      if (shas === null) { unsettled += 1; continue; }
-      const key = `${intent.sessionFile}\0${String(intent.sessionOffset)}\0${intent.textSha}`;
-      const prior = shas.filter((sha) => sha === intent.textSha).length - (consumed.get(key) ?? 0);
-      if (prior > 0) {
-        consumed.set(key, (consumed.get(key) ?? 0) + 1);
-        this.seen(intent, "session_file");
-      } else {
-        this.clear(intent, "restart_not_in_session");
-      }
-    }
-    return unsettled;
+    return reconcileGateIntents([...this.intents], {
+      readSessionShas: (sessionFile, offset) => read(sessionFile, offset),
+      markSeen: (intent, via) => { this.seen(intent, via); },
+      clearIntent: (intent, via) => { this.clear(intent, via); },
+    });
   }
 }

@@ -107,5 +107,7 @@ describe("retired target receipt evidence", () => {
     expect(receipts.receiptOf(row).kind).toBe("unknown");
     fs.writeFileSync(file, `${JSON.stringify({ op: "seen", at, markers: [marker], via: "test" })}\n{torn`);
     expect(receipts.receiptOf(row).kind).toBe("unknown");
+    fs.writeFileSync(file, `${JSON.stringify({ op: "intent", at, markers: [{ id: "other", nonce: "0123456789abcdef" }], textSha: "sha", sessionFile: "/tmp/s.jsonl", sessionOffset: { bad: true } })}\n`);
+    expect(receipts.receiptOf(row).kind).toBe("unknown");
   });
 });
