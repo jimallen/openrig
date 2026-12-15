@@ -54,13 +54,18 @@ const underTempRoot = (path: string, env: EnvLike): boolean =>
     return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
   });
 
+/** Read-only OS account home from the user record (not $HOME); sole userInfo() seam for test files that assert against the OS account home. */
+export function osAccountHome(): string {
+  return userInfo().homedir;
+}
+
 /**
  * The folder a trusted scaffold is made in. In order: `OPENRIG_TEST_TRUSTED_BASE` when the run names one; the run's own HOME when
  * it is outside every temp location; else, when the run declares itself contained (`OPENRIG_TEST_SCRATCH_ROOT` is set), a refusal,
  * because the only other answer is the account's real home, which a contained run must never reach; else the run root `defaultTrustedRunRoot` makes in the account's home
  * (an uncontained run's HOME is a temp fixture, which the trust check refuses). `accountHome` is a seam for the test.
  */
-export function trustedBaseFolder(env: EnvLike = process.env, accountHome: () => string = () => userInfo().homedir, onExit: OnExit = removeOnProcessExit): string {
+export function trustedBaseFolder(env: EnvLike = process.env, accountHome: () => string = osAccountHome, onExit: OnExit = removeOnProcessExit): string {
   const named = env[TRUSTED_BASE_ENV];
   if (named) {
     if (!isAbsolute(named) || !existsSync(named)) throw new TrustedBaseRefusedError(`${TRUSTED_BASE_ENV} is not an existing absolute folder`);

@@ -15,9 +15,9 @@
  */
 
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { normalizeClaudeConfigDir } from "../../src/domain/provider/claude/claude-config-dir.js";
+import { osAccountHome as readAccountHome } from "./trusted-scaffold.js";
 
 /** The operator setting naming the eval Claude home. */
 export const EVAL_CLAUDE_HOME_ENV = "OPENRIG_EVAL_CLAUDE_HOME";
@@ -33,7 +33,7 @@ export type EvalClaudeHomeResolution =
 /** The account's home from the OS user record (not env HOME), or null when it cannot be read. */
 export function osAccountHome(): string | null {
   try {
-    return os.userInfo().homedir;
+    return readAccountHome();
   } catch {
     return null;
   }

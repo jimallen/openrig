@@ -16,7 +16,6 @@
 //   1.5 the live ~/.gemini/config of the account running the test is byte-identical before and after.
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -30,11 +29,12 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
+import { osAccountHome } from "./helpers/trusted-scaffold.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const INSTANCE = process.env["OPENRIG_TEST_AGY_PRIVATE_INSTANCE"];
 const HOOK_SCRIPT = fileURLToPath(new URL("../assets/agy-status-hook.mjs", import.meta.url));
-const LIVE_GEMINI_CONFIG = path.join(userInfo().homedir, ".gemini", "config");
+const LIVE_GEMINI_CONFIG = path.join(osAccountHome(), ".gemini", "config");
 
 /** The instance's environment: exactly what `env -i bash` gets from sourcing its env.sh. */
 function instanceEnv(root: string): Record<string, string> {

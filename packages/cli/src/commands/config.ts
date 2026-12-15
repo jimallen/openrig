@@ -104,6 +104,10 @@ Keys:
                          message_inline, message_file_path
   policies.idle_gate_qitem.scan_interval_seconds
   policies.idle_gate_qitem.active_wake_interval_seconds
+  policies.edg.guarded_exec_enabled
+                         allow guarded_exec workflow steps to run (default off; off refuses guarded_exec)
+  policies.edg.allowed_commands
+                         JSON object mapping each rig name to its allowlisted guarded_exec argv prefixes (default empty)
   snapshots.periodic.*   enabled, interval_seconds, retention_keep
   queue.*                pickup_stall_threshold_minutes (S04 pickup-receipt stall threshold),
                          stuck_sweep_interval_seconds, stuck_sweep_unclaimed_age_minutes (S02 standing stuck sweep),

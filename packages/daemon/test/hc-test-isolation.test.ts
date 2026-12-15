@@ -276,7 +276,7 @@ describe("census: no test reaches the account's real home or a hard-coded scratc
   // Census (instrument: a text scan of every .ts under the test trees). A folder made straight in the account's real home is a machine-level
   // leak a contained run cannot see. The account's home is asked in one place (trusted-scaffold.ts), and there only to place the run root.
   it("no file makes a folder directly in the account home, and trusted-scaffold.ts never returns the account home itself", () => {
-    const IN_ACCOUNT_HOME = /mkdtempSync\(\s*(?:join\(\s*)?(?:homedir\(\)|userInfo\(\)\.homedir|accountHome\(\)|process\.env\.HOME\b)/;
+    const IN_ACCOUNT_HOME = /mkdtempSync\(\s*(?:join\(\s*)?(?:homedir\(\)|userInfo\(\)\.homedir|accountHome\(\)|osAccountHome\(\)|process\.env\.HOME\b)/;
     expect(files.filter((f) => rel(f) !== self && IN_ACCOUNT_HOME.test(text(f))).map(rel)).toEqual([]);
     const scaffold = text(join(repoRoot, "packages/daemon/test/helpers/trusted-scaffold.ts"));
     expect(scaffold).not.toMatch(/return\s+accountHome\(\)/);

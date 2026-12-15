@@ -17,6 +17,7 @@ import type { UsageReadOutcome } from "../src/domain/provider/usage-windows.js";
 import { claudeIsolationReceipt, EVAL_CLAUDE_HOME_ENV, resolveEvalClaudeHome, type EvalClaudeHomeResolution } from "./helpers/eval-claude-home.js";
 import { runPairedEvalCli } from "./helpers/eval-paired-cli.js";
 import { CLAUDE_AUTH, CLAUDE_LOGGED_OUT, makeFakeClaude } from "./helpers/fake-claude-usage.js";
+import { osAccountHome } from "./helpers/trusted-scaffold.js";
 import {
   buildPrivateArmDaemonEnv,
   canonicalPairedSeatSessionName,
@@ -124,7 +125,7 @@ describe("workspaces-o0fxd: resolveEvalClaudeHome fails closed", () => {
   });
 
   it("defaults the account home to the OS user record, not env HOME", () => {
-    const real = os.userInfo().homedir;
+    const real = osAccountHome();
     const r = resolveEvalClaudeHome({ explicit: evalHome, env: env() });
     expect(r).toEqual({ ok: true, home: evalHome, operatorHome, accountHome: real });
   });
