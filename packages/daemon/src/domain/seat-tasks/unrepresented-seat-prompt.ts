@@ -96,6 +96,7 @@ export interface UnrepresentedSweepResult {
   readonly filed: readonly string[];
   readonly skipped: Readonly<Partial<Record<UnrepresentedSkipReason, number>>>;
   readonly failed: readonly { readonly seat: string; readonly error: string }[];
+  readonly unknown: readonly { readonly seat: string; readonly reasons: readonly string[] }[];
 }
 
 /** `prompted`: a spell carried over from before a restart, whose prompt was already filed; it is never prompted again. `filed`: this process filed
@@ -168,11 +169,12 @@ export class UnrepresentedSeatSweep {
   }
 
   async sweep(ports: UnrepresentedSeatPorts, config: UnrepresentedSeatPromptConfig, now: Date): Promise<UnrepresentedSweepResult> {
-    if (!unrepresentedPromptConfigured(config)) return { configured: false, checked: 0, filed: [], skipped: {}, failed: [] };
+    if (!unrepresentedPromptConfigured(config)) return { configured: false, checked: 0, filed: [], skipped: {}, failed: [], unknown: [] };
     const skipped: Partial<Record<UnrepresentedSkipReason, number>> = {};
     const skip = (reason: UnrepresentedSkipReason): void => { skipped[reason] = (skipped[reason] ?? 0) + 1; };
     const filed: string[] = [];
     const failed: { seat: string; error: string }[] = [];
+    const unknown: { seat: string; reasons: readonly string[] }[] = [];
     const seats = await ports.listSeats();
     // A seat no longer listed has no spell: if it comes back it starts again.
     const listed = new Set(seats.map((s) => s.sessionName));
@@ -209,7 +211,7 @@ export class UnrepresentedSeatSweep {
           if (!endOwed) this.recordOwedEnds(ports, seat.sessionName);
           continue;
         }
-        if (representation.state === "unknown") { skip("unknown"); continue; }
+        if (representation.state === "unknown") { unknown.push({ seat: seat.sessionName, reasons: representation.reasons }); skip("unknown"); continue; }
         let spell = this.spells.get(seat.sessionName);
         if (!spell || spell.nodeId !== seat.nodeId) {
           const carried = !this.reconciled.has(seat.sessionName) && ports.spellPromptedOnNode(seat.nodeId);
@@ -231,6 +233,6 @@ export class UnrepresentedSeatSweep {
         failed.push({ seat: seat.sessionName, error: err instanceof Error ? err.message : String(err) });
       }
     }
-    return { configured: true, checked, filed, skipped, failed };
+    return { configured: true, checked, filed, skipped, failed, unknown };
   }
 }

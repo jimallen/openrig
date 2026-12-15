@@ -1895,7 +1895,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { commandSeatTasks } = await import("./adapters/command-seat-tasks.js");
   const { parseSeatTasksCommand } = await import("./domain/seat-tasks/seat-tasks-command.js");
   const { seatRepresentationReader } = await import("./domain/seat-tasks/seat-tasks.js");
-  const seatTasksCommand = () => parseSeatTasksCommand(openSettingsStore().resolveOne("seat_tasks.command").value);
+  const seatTasksCommand = (): ReturnType<typeof parseSeatTasksCommand> => {
+    try {
+      return parseSeatTasksCommand(openSettingsStore().resolveRawStrict("seat_tasks.command").raw);
+    } catch (err) {
+      return { kind: "invalid", error: err instanceof Error ? err.message : String(err) };
+    }
+  };
   const queueTasks = queueSeatTasks(sqliteOpenQueueRows(db, seatDirectory));
   const commandTasks = commandSeatTasks({ setting: seatTasksCommand });
   const seatRepresentation = seatRepresentationReader({
