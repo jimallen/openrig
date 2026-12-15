@@ -106,11 +106,21 @@ function sameReset(a: StoredTime | null, b: StoredTime | null): boolean {
   return Number.isFinite(am) && Number.isFinite(bm) ? Math.abs(am - bm) <= USAGE_CLOCK_TOLERANCE_MS : a.text === b.text;
 }
 
+function compareSampledNewestFirst(a: ClaudeWindowSample, b: ClaudeWindowSample): number {
+  const am = Date.parse(a.sampledAt.text);
+  const bm = Date.parse(b.sampledAt.text);
+  const aValid = Number.isFinite(am);
+  const bValid = Number.isFinite(bm);
+  if (aValid !== bValid) return aValid ? -1 : 1;
+  if (aValid && bValid && bm !== am) return bm - am;
+  return a.seatSession.localeCompare(b.seatSession);
+}
+
 export function pickClaudeWindows(samples: ClaudeWindowSample[], now: string): Pick[] {
   const picks: Pick[] = [];
   for (const { window, durationMins } of WINDOWS) {
     const forWindow = samples.filter((s) => s.window === window)
-      .sort((a, b) => Date.parse(b.sampledAt.text) - Date.parse(a.sampledAt.text) || a.seatSession.localeCompare(b.seatSession));
+      .sort(compareSampledNewestFirst);
     const freshest = forWindow[0];
     if (!freshest) continue;
     const disagreeing = forWindow.slice(1)
