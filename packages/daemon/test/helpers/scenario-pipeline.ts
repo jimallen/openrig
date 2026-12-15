@@ -14,10 +14,11 @@
  * suite, not the pure unit tests.
  */
 
-import { readFileSync, mkdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
   validateScenario,
   type ValidatedScenario,
@@ -114,6 +115,115 @@ export function extractQueuePreconditions(env: Record<string, unknown> | undefin
       claim: e["claim"] === true,
     };
   });
+}
+
+export interface GuardedExecEnvConfig {
+  readonly rig: string;
+  readonly specs: readonly string[];
+  readonly scripts: Readonly<Record<string, string>>;
+  readonly allowedCommands: readonly (readonly string[])[];
+  readonly expectSentinel?: { readonly file: string; readonly lines: number } | undefined;
+}
+
+export function extractGuardedExecEnv(env: Record<string, unknown> | undefined): GuardedExecEnvConfig | null {
+  const raw = env?.["guarded_exec"];
+  if (raw === undefined) return null;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new ScenarioPreconditionError("env.guarded_exec must be a mapping");
+  }
+  const obj = raw as Record<string, unknown>;
+  const rig = obj["rig"];
+  if (typeof rig !== "string" || rig.length === 0) {
+    throw new ScenarioPreconditionError("env.guarded_exec.rig must be a non-empty string");
+  }
+  const specs = Array.isArray(obj["specs"])
+    ? obj["specs"].filter((s): s is string => typeof s === "string" && s.length > 0)
+    : [];
+  const scripts: Record<string, string> = {};
+  if (obj["scripts"] && typeof obj["scripts"] === "object" && !Array.isArray(obj["scripts"])) {
+    for (const [k, v] of Object.entries(obj["scripts"] as Record<string, unknown>)) {
+      if (typeof v === "string" && v.length > 0) scripts[k] = v;
+    }
+  }
+  const allowedRaw = obj["allowed_commands"];
+  if (!Array.isArray(allowedRaw) || allowedRaw.length === 0) {
+    throw new ScenarioPreconditionError("env.guarded_exec.allowed_commands must be a non-empty list");
+  }
+  const allowedCommands: string[][] = allowedRaw.map((entry) => {
+    if (!Array.isArray(entry) || entry.length === 0 || !entry.every((t) => typeof t === "string" && t.length > 0)) {
+      throw new ScenarioPreconditionError("env.guarded_exec.allowed_commands entries must be non-empty string arrays");
+    }
+    return [...(entry as string[])];
+  });
+  let expectSentinel: { readonly file: string; readonly lines: number } | undefined;
+  const sentinelRaw = obj["expect_sentinel"];
+  if (sentinelRaw && typeof sentinelRaw === "object" && !Array.isArray(sentinelRaw)) {
+    const sObj = sentinelRaw as Record<string, unknown>;
+    if (typeof sObj["file"] === "string" && typeof sObj["lines"] === "number" && Number.isInteger(sObj["lines"])) {
+      expectSentinel = { file: sObj["file"], lines: sObj["lines"] };
+    }
+  }
+  return { rig, specs, scripts, allowedCommands, expectSentinel };
+}
+
+interface ProvisionedGuardedExec {
+  readonly repoDir: string;
+  readonly stagedWorkflowSpecs: Map<string, string>;
+}
+
+function provisionGuardedExecWorkspace(
+  cfg: GuardedExecEnvConfig,
+  scenarioPath: string,
+  scaffold: HermeticScaffold,
+): ProvisionedGuardedExec {
+  const scenarioDir = dirname(scenarioPath);
+  const rawRepoDir = join(scaffold.root, "guarded-exec-repo");
+  const binDir = join(rawRepoDir, "bin");
+  const workflowsDir = join(rawRepoDir, "specs", "workflows");
+  mkdirSync(binDir, { recursive: true });
+  mkdirSync(workflowsDir, { recursive: true });
+  const repoDir = realpathSync(rawRepoDir);
+
+  const scriptPaths: Map<string, string> = new Map();
+  for (const [name, relScript] of Object.entries(cfg.scripts)) {
+    const src = resolve(scenarioDir, relScript);
+    const dst = join(repoDir, "bin", name);
+    copyFileSync(src, dst);
+    chmodSync(dst, 0o755);
+    scriptPaths.set(name, realpathSync(dst));
+  }
+  const expandPlaceholders = (text: string): string =>
+    text.replace(/\$SCRIPT:([A-Za-z0-9][A-Za-z0-9._-]{0,63})/g, (_m, name: string) => {
+      const hit = scriptPaths.get(name);
+      if (!hit) {
+        throw new ScenarioPreconditionError(`env.guarded_exec: unknown script placeholder "$SCRIPT:${name}"`);
+      }
+      return hit;
+    });
+
+  const stagedWorkflowSpecs: Map<string, string> = new Map();
+  for (const relSpec of cfg.specs) {
+    const src = resolve(scenarioDir, relSpec);
+    const dst = join(repoDir, "specs", "workflows", basename(relSpec));
+    const rendered = expandPlaceholders(readFileSync(src, "utf8"));
+    writeFileSync(dst, rendered, "utf8");
+    stagedWorkflowSpecs.set(relSpec, realpathSync(dst));
+  }
+
+  execFileSync("git", ["init", "-q"], { cwd: repoDir, timeout: 5_000 });
+  execFileSync("git", ["config", "user.email", "scenario@openrig.local"], { cwd: repoDir, timeout: 5_000 });
+  execFileSync("git", ["config", "user.name", "OpenRig Scenario"], { cwd: repoDir, timeout: 5_000 });
+  if (cfg.specs.length > 0) {
+    execFileSync("git", ["add", "specs/workflows"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["commit", "-q", "-m", "scenario guarded_exec workflow specs"], { cwd: repoDir, timeout: 5_000 });
+  }
+
+  const expandedAllowed = cfg.allowedCommands.map((prefix) => prefix.map(expandPlaceholders));
+  scaffold.env["OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED"] = "true";
+  scaffold.env["OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS"] = JSON.stringify({ [cfg.rig]: expandedAllowed });
+  scaffold.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = join(repoDir, "specs");
+
+  return { repoDir, stagedWorkflowSpecs };
 }
 
 export interface PreconditionContext {
@@ -298,6 +408,7 @@ export async function runScenarioFile(
 
   const preconditions = extractQueuePreconditions(loaded.loaded.scenario.env);
   const stubScripts = extractStubScripts(loaded.loaded.scenario.env);
+  const guardedExecEnv = extractGuardedExecEnv(loaded.loaded.scenario.env);
 
   // D1 key contract, checked against the SOURCE topology BEFORE any filesystem
   // or process effect: a misspelled/ambiguous/duplicate/non-stub target must
@@ -316,9 +427,13 @@ export async function runScenarioFile(
   // Seats launch with cwd under the scaffold so their managed writes (AGENTS.md,
   // the stub sidecar) stay in scratch and never pollute the launch cwd.
   const seatCwd = join(scaffold.root, "seat-cwd");
+  let provisionedGe: ProvisionedGuardedExec | undefined;
   let daemon: ScenarioDaemon;
   try {
     mkdirSync(seatCwd, { recursive: true });
+    if (guardedExecEnv !== null) {
+      provisionedGe = provisionGuardedExecWorkspace(guardedExecEnv, path, scaffold);
+    }
     daemon = await resolveScenarioDaemonSpawner(opts)(scaffold, opts);
   } catch (error) {
     // Setup failed half-way: there is no daemon handle whose stop() would tear the scaffold down, so it goes here (its tmux
@@ -331,16 +446,25 @@ export async function runScenarioFile(
   let tui: ProvisionedTui | undefined;
   let returned: RunScenarioResult | undefined;
   try {
-    // D1 per-seat scripts: stage a SELF-CONTAINED topology root (the relative
-    // culture_file / local: agent closure travels), author a distinct cwd per seat
-    // in the staged copy, and deliver each mapped seat's script into its own cwd.
-    // No `--cwd` override then — resolveLaunchCwd would make one dir win for every
-    // seat, which is exactly what makes per-seat scripts impossible.
+    // D1 per-seat scripts + P3f guarded_exec workspace registration: stage a
+    // SELF-CONTAINED topology root so per-seat cwds or explicit rig workspace_root
+    // can be authored into the staged copy without mutating committed fixtures.
     const wantsStubScripts = Object.keys(stubScripts).length > 0;
+    const needsStaging = wantsStubScripts || provisionedGe !== undefined;
     let staged: ReturnType<typeof stageTopologyRoot> | undefined;
-    if (wantsStubScripts) {
+    if (needsStaging) {
       staged = stageTopologyRoot(loaded.loaded.topologyPath, join(scaffold.root, "topology"));
-      deliverStubScripts(staged, stubScripts, dirname(path));
+      if (wantsStubScripts) {
+        deliverStubScripts(staged, stubScripts, dirname(path));
+      }
+      if (provisionedGe !== undefined) {
+        const parsedTopo = parseYaml(readFileSync(staged.topologyPath, "utf8")) as Record<string, unknown>;
+        parsedTopo["workspace"] = {
+          workspace_root: provisionedGe.repoDir,
+          repos: [{ name: "scenario", path: ".", kind: "project" }],
+        };
+        writeFileSync(staged.topologyPath, stringifyYaml(parsedTopo), "utf8");
+      }
     }
 
     const upTopologyPath = staged ? staged.topologyPath : loaded.loaded.topologyPath;
@@ -355,6 +479,9 @@ export async function runScenarioFile(
       // topology has no such folder to offer, so there the step fails loud.
       scenarioDir: staged ? undefined : dirname(path),
       assetDir: dirname(path),
+      ...(provisionedGe !== undefined
+        ? { stagedWorkflowSpecs: provisionedGe.stagedWorkflowSpecs, guardedExecRepoDir: provisionedGe.repoDir }
+        : {}),
       scopeMission: typeof loaded.loaded.scenario.env?.["scope_mission"] === "string"
         ? (loaded.loaded.scenario.env["scope_mission"])
         : undefined,
@@ -393,6 +520,30 @@ export async function runScenarioFile(
     };
 
     returned = await runValidatedScenario(loaded.loaded.scenario, { ...baseDeps, runAction });
+    if (returned.verdict === "PASS" && guardedExecEnv?.expectSentinel && provisionedGe !== undefined) {
+      const sentinelPath = join(provisionedGe.repoDir, guardedExecEnv.expectSentinel.file);
+      let actualLines = 0;
+      try {
+        actualLines = readFileSync(sentinelPath, "utf8").split("\n").filter((l) => l.trim().length > 0).length;
+      } catch {
+        actualLines = 0;
+      }
+      if (actualLines !== guardedExecEnv.expectSentinel.lines) {
+        const diff = `guarded_exec sentinel ${JSON.stringify(guardedExecEnv.expectSentinel.file)} line count mismatch: expected ${String(guardedExecEnv.expectSentinel.lines)}, observed ${String(actualLines)}`;
+        returned = {
+          scenario: loaded.loaded.scenario.scenario,
+          verdict: "FAIL",
+          failedStep: loaded.loaded.scenario.steps.length,
+          diff,
+        };
+        opts.deps?.appendRecord?.({
+          scenario: loaded.loaded.scenario.scenario,
+          verdict: "FAIL",
+          failedStep: loaded.loaded.scenario.steps.length,
+          diff,
+        });
+      }
+    }
     return returned;
   } finally {
     // Teardown on EVERY path — success, assertion failure, or provisioning error.

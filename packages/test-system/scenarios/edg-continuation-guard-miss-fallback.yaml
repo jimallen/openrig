@@ -40,4 +40,11 @@ steps:
       match:
         fallbackGraphs: 1
         certificates: 0
+  - expect:
+      surface: queue
+      within: 20s
+      match:
+        - destinationSession: edg-cos@edg-layer2-stub
+          tags:
+            - edg:continuation-fallback
   - down: {}

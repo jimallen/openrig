@@ -82,6 +82,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { validateScenario } from "./helpers/scenario-schema.js";
+import { defaultHostDaemon, runScenarioFile } from "./helpers/scenario-pipeline.js";
 
 const tempDirs: string[] = [];
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -552,7 +553,8 @@ exit 0
       bypassesByBoundary: Record<string, number>;
     }>(d.app, "GET", "/api/graphs/summary");
     expect(summary.status).toBe(200);
-    expect(summary.data).toEqual({
+    // N2: matchObject stays forward-compatible with additive summary keys from workspaces-aw5h9.
+    expect(summary.data).toMatchObject({
       graphs: 2,
       executions: 2,
       certificates: 2,
@@ -811,11 +813,14 @@ exit 1
       d.app, "GET", `/api/workflow/${instanceId}/trace`,
     );
     expect(
-      trace.data.trail.some(
-        (t) =>
-          t.closureReason === "max_hops_guard" ||
-          JSON.stringify(t.closureEvidence ?? {}).includes("max_hops"),
-      ),
+      trace.data.trail.some((t) => {
+        const guard = t.closureEvidence?.["max_hops_guard"];
+        return (
+          typeof guard === "object" &&
+          guard !== null &&
+          (guard as { code?: unknown }).code === "max_hops_exceeded"
+        );
+      }),
     ).toBe(true);
     expect(d.queueRepo.list({}).filter((q) => q.destinationSession === "human@kernel").length).toBeGreaterThanOrEqual(1);
   });
@@ -1041,6 +1046,11 @@ exit 1
     expect(summary.data.bypassesByBoundary["seat_wakeup"]).toBe(1);
     expect(summary.data.fallbackGraphs).toBe(0);
 
+    // N1: explicitly pin that farDaemon's loopback TCP HTTP server observed BOTH the cross-host POST
+    // handoff creation AND the remote status poll GET before completion.
+    expect(farRequests.some((r) => r.method === "POST" && r.url.startsWith("/api/queue"))).toBe(true);
+    expect(farRequests.some((r) => r.method === "GET" && r.url.includes(expectedFarQitemId))).toBe(true);
+
     // 5. Subsequent pollOnce after completion sends ZERO further HTTP requests to farDaemon!
     const pollsBefore = farRequests.length;
     await originDaemon.observer!.pollOnce();
@@ -1226,4 +1236,38 @@ exit 1
       }
     }
   });
+});
+
+describe("EDG P3f — Real runScenarioFile e2e conformance for all 5 edg-*.yaml scenarios (workspaces-q0ygw.3.6)", () => {
+  const scenariosDir = path.resolve(import.meta.dirname, "../../test-system/scenarios");
+  const rigBin = path.resolve(import.meta.dirname, "../../cli/dist/bin-wrapper.js");
+  const hermeticBaseEnv: Record<string, string | undefined> = {
+    HOME: "/nonexistent-edg-p3f-home-guard",
+    PATH: process.env["PATH"],
+    TERM: process.env["TERM"] ?? "xterm-256color",
+  };
+
+  const edgScenarioFiles = [
+    "edg-guarded-exec-bounce.yaml",
+    "edg-continuation-guard-miss-fallback.yaml",
+    "edg-guarded-exec-restart-no-dup.yaml",
+    "edg-guarded-exec-max-hops.yaml",
+    "edg-continuation-chain-of-record.yaml",
+  ] as const;
+
+  for (const file of edgScenarioFiles) {
+    it(
+      `executes ${file} end-to-end through the real runScenarioFile runner with verdict PASS`,
+      async () => {
+        const res = await runScenarioFile(path.join(scenariosDir, file), {
+          rigBin,
+          daemon: defaultHostDaemon,
+          baseEnv: hermeticBaseEnv,
+        });
+        expect(res.diff ?? "", `${file} failed at step ${String(res.failedStep)}: ${res.diff ?? ""}`).toBe("");
+        expect(res.verdict).toBe("PASS");
+      },
+      90_000,
+    );
+  }
 });

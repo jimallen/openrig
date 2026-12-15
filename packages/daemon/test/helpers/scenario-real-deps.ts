@@ -28,7 +28,8 @@
  * so the verb→argv MAPPING is unit-testable without a live daemon.
  */
 
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { runRig as realRunRig, type RigResult, type ScenarioDaemon } from "./scenario-daemon.js";
 import { readSurface, sendTuiDrill } from "./scenario-surfaces.js";
 import type { ExpectSurface } from "./scenario-schema.js";
@@ -98,6 +99,10 @@ export interface RealDepsOptions {
   scenarioDir?: string | undefined;
   /** workspaces-q0ygw.3.6 (EDG P3f): scenario file folder used to resolve relative workflow spec and --on-receipt file paths even when stub_scripts staging sets scenarioDir=undefined. */
   assetDir?: string | undefined;
+  /** workspaces-q0ygw.3.6 (EDG P3f): relative workflow spec path -> git-tracked staged copy inside the hermetic guarded_exec workspace. */
+  stagedWorkflowSpecs?: ReadonlyMap<string, string> | undefined;
+  /** workspaces-q0ygw.3.6 (EDG P3f): hermetic guarded_exec workspace dir for daemon.restart wait_sentinel confinement. */
+  guardedExecRepoDir?: string | undefined;
 }
 
 /** `rig up` is heavy (real tmux seat launch) — give it a generous ceiling. */
@@ -125,8 +130,47 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
     return raw;
   };
   const resolveAssetPath = (raw: string): string => {
+    const staged = opts.stagedWorkflowSpecs?.get(raw);
+    if (staged !== undefined) return staged;
     const base = opts.assetDir ?? opts.scenarioDir;
     return base ? resolve(base, raw) : raw;
+  };
+  const resolveDynamicPacketRef = async (raw: string, instanceId: string): Promise<string> => {
+    if (raw.startsWith("$") && raw.endsWith(".currentPacketId")) {
+      const show = await runRig(["workflow", "show", instanceId, "--json"], daemon.readEnv, rigBin);
+      if (show.code === 0) {
+        try {
+          const j = JSON.parse(show.stdout) as { currentFrontier?: unknown; frontierPackets?: unknown };
+          if (Array.isArray(j.currentFrontier) && typeof j.currentFrontier[0] === "string" && j.currentFrontier[0].length > 0) {
+            return j.currentFrontier[0];
+          }
+          if (Array.isArray(j.frontierPackets) && j.frontierPackets[0] && typeof j.frontierPackets[0] === "object") {
+            const qid = (j.frontierPackets[0] as { qitemId?: unknown }).qitemId;
+            if (typeof qid === "string" && qid.length > 0) return qid;
+          }
+        } catch {
+          // Fall through to resolveRef
+        }
+      }
+    }
+    return resolveRef(raw);
+  };
+  const waitForSentinelFile = async (filename: string, timeoutMs = 15_000): Promise<boolean> => {
+    if (!opts.guardedExecRepoDir) return false;
+    const target = join(opts.guardedExecRepoDir, filename);
+    const nowFn = opts.now ?? (() => Date.now());
+    const sleepFn = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+    const start = nowFn();
+    for (;;) {
+      try {
+        const lines = readFileSync(target, "utf8").split("\n").filter((l) => l.trim().length > 0);
+        if (lines.length > 0) return true;
+      } catch {
+        // File not yet created.
+      }
+      if (nowFn() - start >= timeoutMs) return false;
+      await sleepFn(50);
+    }
   };
   const envWithSession = (session: string | undefined): Record<string, string | undefined> =>
     session ? { ...daemon.readEnv, OPENRIG_SESSION_NAME: session } : daemon.readEnv;
@@ -196,9 +240,19 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
         return runRig(["down", target, "--json", "--force"], daemon.readEnv, rigBin);
       }
       case "daemon": {
-        const op = (payload && typeof payload === "object" ? (payload as { op?: string }).op : undefined);
+        const p = (payload && typeof payload === "object" ? payload : {}) as { op?: string; wait_sentinel?: string };
+        const op = p.op;
         if (op === "sigterm") { await daemon.sigterm(); return { code: 0, stdout: "", stderr: "" }; }
-        if (op === "restart") { await daemon.restart(); return { code: 0, stdout: "", stderr: "" }; }
+        if (op === "restart") {
+          if (typeof p.wait_sentinel === "string" && p.wait_sentinel.length > 0) {
+            const seen = await waitForSentinelFile(p.wait_sentinel);
+            if (!seen) {
+              return fail(`daemon restart: timed out waiting for guarded_exec sentinel ${JSON.stringify(p.wait_sentinel)} to be written before restart`);
+            }
+          }
+          await daemon.restart();
+          return { code: 0, stdout: "", stderr: "" };
+        }
         return fail(`daemon: unknown op ${JSON.stringify(op)} (allowed: sigterm, restart)`);
       }
       case "tui": {
@@ -231,10 +285,12 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
           args.push("--json");
         } else if (op === "project") {
           session = strField(p, "actor_session");
+          const resolvedInstance = resolveRef(strField(p, "instance"));
+          const resolvedPacket = await resolveDynamicPacketRef(strField(p, "current_packet"), resolvedInstance);
           args = [
             "workflow", "project",
-            "--instance", resolveRef(strField(p, "instance")),
-            "--current-packet", resolveRef(strField(p, "current_packet")),
+            "--instance", resolvedInstance,
+            "--current-packet", resolvedPacket,
             "--exit", strField(p, "exit"),
             "--actor-session", session,
           ];

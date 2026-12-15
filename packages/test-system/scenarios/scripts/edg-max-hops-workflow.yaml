@@ -6,7 +6,12 @@ workflow:
     rig: edg-layer2-stub
   entry:
     role: implementer
+  exception_routing:
+    default: orchestrator
+    orchestrator_role: orchestrator
   roles:
+    orchestrator:
+      preferred_targets: ["edg-cos@edg-layer2-stub"]
     implementer:
       preferred_targets: ["edg-impl@edg-layer2-stub"]
     reviewer:
@@ -23,7 +28,7 @@ workflow:
     - id: verify_gate
       executor: guarded_exec
       guarded_exec:
-        argv: ["/usr/bin/false"]
+        argv: ["$SCRIPT:gate-max-hops"]
         outcomes:
           - guard: { op: exit_code, node: self, eq: 0 }
             exit: handoff

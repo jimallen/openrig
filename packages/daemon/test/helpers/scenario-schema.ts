@@ -92,6 +92,9 @@ export const WORKFLOW_ACTION_OPS = ["instantiate", "project", "validate", "route
 export const WORKFLOW_ACTION_EXITS = ["handoff", "waiting", "done", "failed"] as const;
 export const WORKFLOW_EXPECT_VIEWS = ["list", "show", "trace"] as const;
 export const GRAPHS_EXPECT_VIEWS = ["summary", "inspect"] as const;
+export const QUEUE_EXPECT_VIEWS = ["list", "count"] as const;
+const SAFE_SENTINEL_NAME = /^[A-Za-z0-9._-]{1,128}$/;
+const SAFE_SCRIPT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 export type ActionVerb = (typeof ACTION_VERBS)[number];
 export type ExpectSurface = (typeof EXPECT_SURFACES)[number];
@@ -130,7 +133,8 @@ export type ValidationErrorCode =
   | "WORKFLOW_ACTION_INVALID"
   | "QUEUE_HANDOFF_INVALID"
   | "QUEUE_UPDATE_INVALID"
-  | "EXPECT_QUERY_INVALID";
+  | "EXPECT_QUERY_INVALID"
+  | "GUARDED_EXEC_ENV_INVALID";
 
 export interface ValidationError {
   code: ValidationErrorCode;
@@ -247,6 +251,69 @@ function validateEnvBlock(
   }
   if (env["tui"] !== undefined && typeof env["tui"] !== "boolean") {
     push("ENV_TUI_NOT_BOOLEAN", "env.tui: must be a boolean (true opts the scenario into TUI provisioning)", "env.tui");
+  }
+  const ge = env["guarded_exec"];
+  if (ge !== undefined) {
+    validateGuardedExecEnv(ge, push);
+  }
+}
+
+function validateGuardedExecEnv(
+  raw: unknown,
+  push: (code: ValidationErrorCode, message: string, path: string) => void,
+): void {
+  if (!isPlainObject(raw)) {
+    push("GUARDED_EXEC_ENV_INVALID", "env.guarded_exec: must be a mapping { rig, allowed_commands, specs?, scripts?, expect_sentinel? }", "env.guarded_exec");
+    return;
+  }
+  if (!isNonEmptyString(raw["rig"])) {
+    push("GUARDED_EXEC_ENV_INVALID", "env.guarded_exec.rig: required non-empty rig name", "env.guarded_exec.rig");
+  }
+  if (raw["specs"] !== undefined) {
+    if (!Array.isArray(raw["specs"]) || raw["specs"].length === 0 || !raw["specs"].every((s) => isNonEmptyString(s))) {
+      push("GUARDED_EXEC_ENV_INVALID", "env.guarded_exec.specs: must be a non-empty list of relative workflow spec paths", "env.guarded_exec.specs");
+    }
+  }
+  if (raw["scripts"] !== undefined) {
+    if (!isPlainObject(raw["scripts"])) {
+      push("GUARDED_EXEC_ENV_INVALID", "env.guarded_exec.scripts: must be a mapping of <name> -> <relative script path>", "env.guarded_exec.scripts");
+    } else {
+      for (const [k, v] of Object.entries(raw["scripts"])) {
+        if (!SAFE_SCRIPT_KEY.test(k)) {
+          push("GUARDED_EXEC_ENV_INVALID", `env.guarded_exec.scripts.${k}: invalid script name`, `env.guarded_exec.scripts.${k}`);
+        }
+        if (!isNonEmptyString(v)) {
+          push("GUARDED_EXEC_ENV_INVALID", `env.guarded_exec.scripts.${k}: required non-empty script path`, `env.guarded_exec.scripts.${k}`);
+        }
+      }
+    }
+  }
+  const allowed = raw["allowed_commands"];
+  if (
+    !Array.isArray(allowed) ||
+    allowed.length === 0 ||
+    !allowed.every((entry) => Array.isArray(entry) && entry.length > 0 && entry.every((tok) => isNonEmptyString(tok)))
+  ) {
+    push("GUARDED_EXEC_ENV_INVALID", "env.guarded_exec.allowed_commands: must be a non-empty list of non-empty argv prefix lists", "env.guarded_exec.allowed_commands");
+  }
+  const sentinel = raw["expect_sentinel"];
+  if (sentinel !== undefined) {
+    if (
+      !isPlainObject(sentinel) ||
+      !isNonEmptyString(sentinel["file"]) ||
+      !SAFE_SENTINEL_NAME.test(sentinel["file"]) ||
+      sentinel["file"] === "." ||
+      sentinel["file"] === ".." ||
+      typeof sentinel["lines"] !== "number" ||
+      !Number.isInteger(sentinel["lines"]) ||
+      sentinel["lines"] < 0
+    ) {
+      push(
+        "GUARDED_EXEC_ENV_INVALID",
+        "env.guarded_exec.expect_sentinel: must be { file: <safe filename>, lines: <non-negative integer> }",
+        "env.guarded_exec.expect_sentinel",
+      );
+    }
   }
 }
 
@@ -484,6 +551,10 @@ function validateExpectQuery(
     if (graphId !== undefined && !isNonEmptyString(graphId)) {
       push("EXPECT_QUERY_INVALID", `${path}.graph_id: must be a non-empty string`, `${path}.graph_id`);
     }
+  } else if (surface === "queue") {
+    if (view !== undefined && (typeof view !== "string" || !(QUEUE_EXPECT_VIEWS as readonly string[]).includes(view))) {
+      push("EXPECT_QUERY_INVALID", `${path}.view: must be one of ${QUEUE_EXPECT_VIEWS.join(", ")}`, `${path}.view`);
+    }
   }
 }
 
@@ -552,6 +623,22 @@ function validateDaemon(
       `${path}.op: unknown daemon op ${JSON.stringify(op)} — allowed: ${DAEMON_OPS.join(", ")} (the scenario-local daemon's lifecycle; distinct from the seat-level restart verb)`,
       `${path}.op`,
     );
+    return;
+  }
+  const waitSentinel = isPlainObject(value) ? value["wait_sentinel"] : undefined;
+  if (waitSentinel !== undefined) {
+    if (
+      !isNonEmptyString(waitSentinel) ||
+      !SAFE_SENTINEL_NAME.test(waitSentinel) ||
+      waitSentinel === "." ||
+      waitSentinel === ".."
+    ) {
+      push(
+        "GUARDED_EXEC_ENV_INVALID",
+        `${path}.wait_sentinel: must be a safe workspace-relative filename without path separators`,
+        `${path}.wait_sentinel`,
+      );
+    }
   }
 }
 

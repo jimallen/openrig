@@ -23,7 +23,7 @@ workflow:
     - id: verify_gate
       executor: guarded_exec
       guarded_exec:
-        argv: ["/usr/bin/true"]
+        argv: ["$SCRIPT:gate-bounce"]
         outcomes:
           - guard: { op: exit_code, node: self, eq: 0 }
             exit: handoff

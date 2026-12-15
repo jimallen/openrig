@@ -83,9 +83,18 @@ export async function readSurface(
   switch (surface) {
     case "ps":
       return jsonRig(["ps", "--json"], ctx);
-    case "queue":
+    case "queue": {
       // --full so compact-list does not blank body/summary/evidenceRef.
-      return jsonRig(["queue", "list", "--json", "--full"], ctx);
+      const items = await jsonRig(["queue", "list", "--json", "--full"], ctx);
+      if (opts.view === "count") {
+        const list = Array.isArray(items) ? items : [];
+        const filtered = opts.seat
+          ? list.filter((item) => item && typeof item === "object" && (item as { destinationSession?: unknown }).destinationSession === opts.seat)
+          : list;
+        return { count: filtered.length, ...(opts.seat ? { seat: opts.seat } : {}) };
+      }
+      return items;
+    }
     case "stream":
       return jsonRig(["stream", "list", "--json"], ctx);
     case "scope": {
