@@ -384,6 +384,7 @@ const GIT_SUBCOMMAND_FLAG_POLICIES: Readonly<Record<string, GitSubcommandFlagPol
  */
 export const GIT_REPO_CONFINEMENT_PREFLIGHT_ARGS: readonly string[] = [
   "--no-pager",
+  "--no-optional-locks",
   "-c", "core.fsmonitor=",
   "-c", "core.hooksPath=/dev/null",
   "-c", "core.pager=cat",
@@ -395,6 +396,67 @@ export const GIT_REPO_CONFINEMENT_PREFLIGHT_ARGS: readonly string[] = [
 export type GitRepoConfinementResult =
   | { readonly ok: true; readonly dotGitReal: string }
   | { readonly ok: false; readonly code: "git_repo_denied"; readonly reason: string };
+
+/**
+ * C1 & C2 (F5): Exact `bigint` lstat fingerprint of one watched `.git` path taken before
+ * and after every `ws.gitRead` execution to detect check-then-run TOCTOU mutations
+ * (including toggle-and-restore races via `ctimeNs`/`mtimeNs`).
+ */
+export interface GitPathStatFingerprint {
+  readonly relPath: string;
+  readonly exists: boolean;
+  readonly dev: bigint;
+  readonly ino: bigint;
+  readonly mode: bigint;
+  readonly nlink: bigint;
+  readonly size: bigint;
+  readonly mtimeNs: bigint;
+  readonly ctimeNs: bigint;
+}
+
+export type GitConfinementSnapshot = readonly GitPathStatFingerprint[];
+
+/**
+ * C1 & C2 (F5): Pure domain check requiring every watched `.git` directory/file fingerprint
+ * to be bit-for-bit identical before and after `ws.gitRead`. Any difference (including a
+ * toggle-and-restore that advances `ctimeNs`/`mtimeNs` or swaps an inode) refuses fail-closed
+ * so the adapter drops all git output.
+ */
+export function validateGitConfinementUnchanged(
+  before: GitConfinementSnapshot,
+  after: GitConfinementSnapshot,
+): GitRepoConfinementResult {
+  if (before.length !== after.length || before.length === 0) {
+    return {
+      ok: false,
+      code: "git_repo_denied",
+      reason: "workspace .git confinement snapshot length changed during ws.gitRead (output discarded)",
+    };
+  }
+  for (let i = 0; i < before.length; i++) {
+    const b = before[i]!;
+    const a = after[i]!;
+    if (
+      b.relPath !== a.relPath
+      || b.exists !== a.exists
+      || b.dev !== a.dev
+      || b.ino !== a.ino
+      || b.mode !== a.mode
+      || b.nlink !== a.nlink
+      || b.size !== a.size
+      || b.mtimeNs !== a.mtimeNs
+      || b.ctimeNs !== a.ctimeNs
+    ) {
+      const label = b.relPath.length === 0 ? ".git" : `.git/${b.relPath}`;
+      return {
+        ok: false,
+        code: "git_repo_denied",
+        reason: `workspace ${label} changed during ws.gitRead (TOCTOU race detected; output discarded)`,
+      };
+    }
+  }
+  return { ok: true, dotGitReal: before[0]!.relPath };
+}
 
 /**
  * C1 & C2 (F4): Pure domain invariant requiring both `--absolute-git-dir` and `--git-common-dir`
@@ -439,6 +501,7 @@ export function validateConfinedGitDirs(
  */
 export const GIT_CONFIG_PREFLIGHT_ARGS: readonly string[] = [
   "--no-pager",
+  "--no-optional-locks",
   "-c", "core.fsmonitor=",
   "-c", "core.hooksPath=/dev/null",
   "-c", "core.pager=cat",
@@ -487,6 +550,7 @@ export const GIT_HOST_SAFETY_OVERRIDES: readonly string[] = [
   "-c", "diff.noprefix=false",
   "-c", "diff.mnemonicPrefix=false",
   "-c", "diff.ignoreSubmodules=all",
+  "-c", "diff.autoRefreshIndex=false",
   "-c", "status.submoduleSummary=false",
   "-c", "submodule.recurse=false",
   "-c", "merge.tool=/bin/false",
@@ -852,7 +916,7 @@ export function validateReadOnlyGitArgs(args: readonly string[]): GitValidationR
   if (GIT_NO_COLOR_SUBCOMMANDS.has(subcommand)) {
     subSafetyFlags.push("--no-color");
   }
-  const safeArgv = ["--no-pager", ...GIT_HOST_SAFETY_OVERRIDES, subcommand, ...subSafetyFlags, ...normalizedRest];
+  const safeArgv = ["--no-pager", "--no-optional-locks", ...GIT_HOST_SAFETY_OVERRIDES, subcommand, ...subSafetyFlags, ...normalizedRest];
   return { ok: true, subcommand, safeArgv };
 }
 
@@ -1247,6 +1311,7 @@ export function buildSafeGitEnv(workspaceRootReal: string): Readonly<Record<stri
     GIT_WORK_TREE: rootNorm,
     GIT_CEILING_DIRECTORIES: path.dirname(rootNorm),
     GIT_NO_REPLACE_OBJECTS: "1",
+    GIT_OPTIONAL_LOCKS: "0",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_ATTR_NOSYSTEM: "1",
