@@ -138,6 +138,9 @@ describe("SqliteWorkflowInstances on the full schema", () => {
     port.insert({ ...NEW, initialFrontier: [packet] });
     expect(port.findLiveFrontierHolder(packet)).toEqual({ instanceId: "inst-1", workflowName: "wf" });
     expect(port.findLiveFrontierHolder(mintQitemId())).toBeNull();
+    // workspaces-pocg.34 F615: a waiting instance is live (the workflow domain's list), so it still holds its frontier.
+    db.prepare("UPDATE workflow_instances SET status = 'waiting' WHERE instance_id = 'inst-1'").run();
+    expect(port.findLiveFrontierHolder(packet)).toEqual({ instanceId: "inst-1", workflowName: "wf" });
     // A terminal instance that still names the packet (applyFrontierChange would have emptied the frontier): the holder is the live one only.
     db.prepare("UPDATE workflow_instances SET status = 'completed' WHERE instance_id = 'inst-1'").run();
     expect(port.findLiveFrontierHolder(packet)).toBeNull();
