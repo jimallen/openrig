@@ -190,11 +190,8 @@ describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, 
   it("1.1 a fresh launch beside an operator global hook: the seat's hook writes status.json under the seat HOME; the operator's never fires", async () => {
     await launch("seat-a");
     const paths = agySeatPaths(stateRoot, "seat-a");
-    const status = await waitFor("a bound status.json with a transcriptPath", () => {
-      const s = parseAgyStatusState(readIfPresent(paths.statusPath) ?? "");
-      return s?.ready && s.transcriptPath ? s : null;
-    }, 180_000);
-    expect(status.transcriptPath?.startsWith(`${paths.homeDir}/`), status.transcriptPath ?? "").toBe(true);
+    // A bare launch makes no conversation, so agy reports no transcriptPath yet (measured on agy 1.5.31); 1.2 checks it after a turn.
+    await waitFor("the seat's own status.json", () => parseAgyStatusState(readIfPresent(paths.statusPath) ?? ""), 180_000);
     expect(fs.existsSync(operatorHookMarker()), "the operator's global hook fired inside the seat").toBe(false);
   }, 240_000);
 
@@ -203,6 +200,14 @@ describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, 
     ask("seat-a", `Use your run_command tool to run exactly this one shell command, then reply DONE: printf '%s\\n' "$HOME" "\${BASH_ENV-unset}" "\${HEAVY_RUN_DIR-unset}" "$(git config --get user.name)" > ${out}`);
     const lines = (await waitFor("the env probe file", () => { const t = readIfPresent(out); return t && t.split("\n").length >= 5 ? t : null; }, 240_000)).split("\n");
     expect(lines.slice(0, 4)).toEqual([opHome, "unset", path.join(opHome, ".local", "state", "heavy-run"), "dlno6-git-canary"]);
+    // After a turn the seat's hook binds the transcript, under the seat HOME (1.1's transcriptPath half).
+    const paths = agySeatPaths(stateRoot, "seat-a");
+    const status = await waitFor("a status.json with a transcriptPath", () => {
+      const st = parseAgyStatusState(readIfPresent(paths.statusPath) ?? "");
+      return st?.transcriptPath ? st : null;
+    }, 120_000);
+    expect(status.transcriptPath?.startsWith(`${paths.homeDir}/`), status.transcriptPath ?? "").toBe(true);
+    expect(fs.existsSync(operatorHookMarker()), "the operator's global hook fired inside the seat").toBe(false);
   }, 300_000);
 
   it("1.4 the operator's ambient skill does not reach the seat; the explicitly projected skill does", async () => {
