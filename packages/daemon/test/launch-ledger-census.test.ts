@@ -119,6 +119,20 @@ describe("applyHeldLaunchIdentity", () => {
     expect(l.inFlight(A)).toBe("g2");
     expect(writes).toEqual([]);
   });
+  it("L9: refuses to write when the held generation is unregistered beside another current tenure (generation is not dropped to null)", () => {
+    const writes: string[] = [];
+    const l = new InMemoryLaunchLedger();
+    l.reserve(A, "g1");
+    l.hold(A, "g1", ID);
+    const foreignRecords: SessionRecords = {
+      ...UNAVAILABLE_SESSION_RECORDS,
+      resumeIdentityFacts: () => ({ tenure: { readable: true, currentGeneration: "g-other", generationRegistered: false }, forkClaimsHeldToken: false, tokenHeldByAnotherRow: false, armedLaunch: null }),
+      applyResumeIdentityWrite: (session, type, token) => { writes.push(`${session}:${type}:${token}`); return true; },
+    };
+    expect(applyHeldLaunchIdentity(foreignRecords, l, A, "s9", "g1")).toBe(false);
+    expect(writes).toEqual([]);
+    expect(l.inFlight(A)).toBeNull();
+  });
   it("never throws: a port that throws answers false", () => {
     const l = new InMemoryLaunchLedger();
     l.reserve(A, "g1");
@@ -149,18 +163,47 @@ describe("wiring: one LaunchGenerations instance", () => {
   interface Site { file: string; cls: string; moduleScope: boolean }
   function constructionSites(file: string, text: string): Site[] {
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    const localClass: Map<string, string> = new Map([...CONSTRUCTED].map((c) => [c, c]));
+    const namespaces: Set<string> = new Set();
+    const collectImports = (n: ts.Node): void => {
+      if (ts.isImportDeclaration(n) && n.importClause?.namedBindings) {
+        const nb = n.importClause.namedBindings;
+        if (ts.isNamedImports(nb)) {
+          for (const spec of nb.elements) {
+            const exported = (spec.propertyName ?? spec.name).text;
+            if (CONSTRUCTED.has(exported)) localClass.set(spec.name.text, exported);
+          }
+        } else if (ts.isNamespaceImport(nb)) {
+          namespaces.add(nb.name.text);
+        }
+      }
+      ts.forEachChild(n, collectImports);
+    };
+    collectImports(sf);
     const out: Site[] = [];
     const visit = (n: ts.Node, inFunction: boolean): void => {
       const here = inFunction || ts.isFunctionLike(n);
-      if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && CONSTRUCTED.has(n.expression.text)) out.push({ file, cls: n.expression.text, moduleScope: !inFunction });
+      if (ts.isNewExpression(n)) {
+        const expr = n.expression;
+        if (ts.isIdentifier(expr)) {
+          const cls = localClass.get(expr.text);
+          if (cls) out.push({ file, cls, moduleScope: !inFunction });
+        } else if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression) && namespaces.has(expr.expression.text) && CONSTRUCTED.has(expr.name.text)) {
+          out.push({ file, cls: expr.name.text, moduleScope: !inFunction });
+        }
+      }
       ts.forEachChild(n, (c) => visit(c, here));
     };
     visit(sf, false);
     return out;
   }
-  it("the census sees a module-level construction, and one inside a function (positive control)", () => {
+  it("the census sees a module-level construction, aliased/namespace imports, and one inside a function (positive control)", () => {
     expect(constructionSites("x.ts", "const shared = new InMemoryLaunchLedger();")).toEqual([{ file: "x.ts", cls: "InMemoryLaunchLedger", moduleScope: true }]);
     expect(constructionSites("x.ts", "export const shared = (): unknown => new LaunchGenerations(deps);")).toEqual([{ file: "x.ts", cls: "LaunchGenerations", moduleScope: false }]);
+    expect(constructionSites("x.ts", "import { InMemoryLaunchLedger as Ledger } from './domain/launch-ledger.js'; export const make = () => new Ledger();"))
+      .toEqual([{ file: "x.ts", cls: "InMemoryLaunchLedger", moduleScope: false }]);
+    expect(constructionSites("x.ts", "import * as ll from './domain/launch-ledger.js'; const g = new ll.LaunchGenerations(deps);"))
+      .toEqual([{ file: "x.ts", cls: "LaunchGenerations", moduleScope: true }]);
     expect(constructionSites("x.ts", "class C { private readonly l = new InMemoryLaunchLedger(); }")[0]?.moduleScope).toBe(true);
     expect(constructionSites("x.ts", "const o = new Other();")).toEqual([]);
   });
