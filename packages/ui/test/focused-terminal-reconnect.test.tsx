@@ -96,6 +96,16 @@ describe("FocusedTerminal reconnect behavior", () => {
     expect(instances).toHaveLength(1);
     expect(container.textContent).toMatch(/not on the daemon's tailnet/i);
   });
+  it.each([200, 401, 404, 429, 500, 503])("auth check status %i is not a tailnet refusal and still reconnects", async (status) => {
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status }));
+    const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
+    const { container } = render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(instances).toHaveLength(2);
+    expect(container.textContent).not.toMatch(/not on the daemon's tailnet/i);
+  });
   it("a failed auth check is not an auth refusal and still reconnects", async () => {
     vi.mocked(fetch).mockRejectedValue(new Error("network down"));
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");

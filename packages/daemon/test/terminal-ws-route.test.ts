@@ -117,6 +117,28 @@ describe("terminal WebSocket route (production path)", () => {
     );
     expect(result.statusCode).not.toBe(401);
   });
+
+  it("GET /api/terminal-auth-check is guarded by the browser boundary (204 for own origin, 403 for untrusted Host or Origin)", async () => {
+    const rawGet = (headers: Record<string, string>): Promise<{ statusCode: number; body: string }> =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ hostname: "127.0.0.1", port: PORT, path: "/api/terminal-auth-check", method: "GET", headers });
+        req.on("response", (res) => {
+          let body = "";
+          res.on("data", (chunk: Buffer) => { body += chunk.toString(); });
+          res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    const allowed = await rawGet({ Host: `127.0.0.1:${String(PORT)}`, Origin: `http://127.0.0.1:${String(PORT)}` });
+    expect(allowed.statusCode).toBe(204);
+    const badOrigin = await rawGet({ Host: `127.0.0.1:${String(PORT)}`, Origin: "http://evil.example.com" });
+    expect(badOrigin.statusCode).toBe(403);
+    expect(badOrigin.body).toContain("browser_origin_refused");
+    const badHost = await rawGet({ Host: "evil.example.com" });
+    expect(badHost.statusCode).toBe(403);
+    expect(badHost.body).toContain("untrusted_host");
+  });
 });
 
 describe("terminal WebSocket DNS rebinding and origin protection", () => {
