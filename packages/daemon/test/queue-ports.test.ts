@@ -653,6 +653,67 @@ describe("SqliteQueueWakes over a migrated database", () => {
     expect(() => new SqliteQueueWakes(db).getStatus(Q)).toThrow("stored_numeric_unavailable");
   });
 
+  it("findBlockedQitemsByWatchdog refuses unsafe armed transition_id instead of rounding two parks together", () => {
+    const controlDb = database();
+    seedBlocked(controlDb, "qi-ports");
+    const insertControl = controlDb.prepare(
+      "INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status) VALUES (?, ?, ?, 'watchdog', 'job-9', ?)",
+    );
+    insertControl.run(101, Q, "armed", null);
+    insertControl.run(102, Q, "fired", "delivered");
+    insertControl.run(103, Q, "armed", null);
+    expect(new SqliteQueueWakes(controlDb).findBlockedQitemsByWatchdog("job-9")).toEqual([{ qitemId: Q, kind: "watchdog" }]);
+
+    const db = database();
+    seedBlocked(db, "qi-ports");
+    const insert = db.prepare(
+      "INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status) VALUES (?, ?, ?, 'watchdog', 'job-9', ?)",
+    );
+    insert.run(9007199254740995n, Q, "armed", null);
+    expect(() => new SqliteQueueWakes(db).findBlockedQitemsByWatchdog("job-9")).toThrow("stored_numeric_unavailable");
+    insert.run(9007199254740996n, Q, "fired", "delivered");
+    insert.run(9007199254740997n, Q, "armed", null);
+    expect(() => new SqliteQueueWakes(db).findBlockedQitemsByWatchdog("job-9")).toThrow("stored_numeric_unavailable");
+  });
+
+  it("findBlockedQitemsByWatchdog refuses unsafe fired transition_id when armed transition_id is safe", () => {
+    const db = database();
+    seedBlocked(db, "qi-ports");
+    const insert = db.prepare(
+      "INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status) VALUES (?, ?, ?, 'watchdog', 'job-9', ?)",
+    );
+    insert.run(101, Q, "armed", null);
+    insert.run(9007199254740993n, Q, "fired", "delivered");
+    expect(() => new SqliteQueueWakes(db).findBlockedQitemsByWatchdog("job-9")).toThrow("stored_numeric_unavailable");
+  });
+
+  it("findLiveQitemsByAttachedWatchdog refuses unsafe armed transition_id", () => {
+    const controlDb = database();
+    seedBlocked(controlDb, "qi-ports");
+    controlDb.prepare(
+      "INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status) VALUES (?, ?, 'armed', 'watchdog', 'job-9', NULL)",
+    ).run(101, Q);
+    expect(new SqliteQueueWakes(controlDb).findLiveQitemsByAttachedWatchdog("job-9")).toEqual([{ qitemId: Q, state: "blocked" }]);
+
+    const db = database();
+    seedBlocked(db, "qi-ports");
+    db.prepare(
+      "INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status) VALUES (?, ?, 'armed', 'watchdog', 'job-9', NULL)",
+    ).run(9007199254740995n, Q);
+    expect(() => new SqliteQueueWakes(db).findLiveQitemsByAttachedWatchdog("job-9")).toThrow("stored_numeric_unavailable");
+  });
+
+  it("findLiveQitemsByAttachedWatchdog refuses unsafe fired transition_id when armed transition_id is safe", () => {
+    const db = database();
+    seedBlocked(db, "qi-ports");
+    const insert = db.prepare(
+      "INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status) VALUES (?, ?, ?, 'watchdog', 'job-9', ?)",
+    );
+    insert.run(101, Q, "armed", null);
+    insert.run(9007199254740993n, Q, "fired", "delivered");
+    expect(() => new SqliteQueueWakes(db).findLiveQitemsByAttachedWatchdog("job-9")).toThrow("stored_numeric_unavailable");
+  });
+
   it("getStatus reads the armed and fired records and the row state into the projected status", () => {
     const db = database();
     const log = new SqliteQueueTransitions(db);
