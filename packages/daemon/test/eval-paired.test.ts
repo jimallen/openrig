@@ -1414,7 +1414,7 @@ describe("workspaces-crixw (U7g): --runtimes filter, NOT RUN reporting, and exit
       ];
       for (const badArgv of refusalCases) {
         const res = await runPairedEvalCli(badArgv, cliDefaults);
-        expect(res.exitCode, `expected exit 2 for ${JSON.stringify(badArgv)}, got ${res.exitCode}: ${res.message}`).toBe(2);
+        expect(res.exitCode, `expected exit 2 for ${JSON.stringify(badArgv)}, got ${String(res.exitCode)}: ${res.message}`).toBe(2);
         expect(res.report).toBeNull();
         expect(res.message).toContain("[REFUSED]");
         expect(res.message).toContain("--runtimes");
@@ -1436,7 +1436,7 @@ describe("workspaces-crixw (U7g): --runtimes filter, NOT RUN reporting, and exit
         executeArm(req) {
           seenDriverRuntimes.push(req.runtime);
           return Promise.resolve({
-            seat: { runtime: req.runtime, sessionName: `${req.runtime}-${req.arm.id}-${req.repetition}` },
+            seat: { runtime: req.runtime, sessionName: `${req.runtime}-${req.arm.id}-${String(req.repetition)}` },
             window: { startIso: "2026-12-14T12:00:00.000Z", endIso: "2026-12-14T12:01:00.000Z" },
             wallClockMs: 500,
             acceptance: { pass: true, exitCode: 0, summary: "ok" },

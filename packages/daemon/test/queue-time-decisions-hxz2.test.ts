@@ -110,6 +110,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       const waiter = await waiterWithNotice("2026-11-26T12:00:00.000Z", "2026-11-26 11:00:00");
       const blocker = queue.getById(waiter)?.blockedOn;
       expect(blocker).toBeTruthy();
+      if (typeof blocker !== "string") throw new Error("expected an exact blocker");
       await sweep();
       expect(findings(waiter)).toBe(1);
       expect(queue.list({ tag: recoveryTag(waiter), limit: 100 })[0]?.body).toContain(`inspect exact blocker ${blocker}`);
