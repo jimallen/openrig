@@ -1,7 +1,7 @@
 // workspaces-q0ygw.9a: every per-call cap of the git reader refuses with git_budget_exceeded just past its limit and
 // reads just inside it: object size (loose and packed), delta-chain depth, repository bytes read, and the deadline
 // (an injected clock, so no test waits on wall time).
-import { readdirSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runConfinedGitRead } from "../src/adapters/confined-repository-files.js";
@@ -68,6 +68,13 @@ describe("q0ygw.9a git reader caps", () => {
     const log = (max: number): string => outcome(() => runConfinedGitRead(repo.root, ["log", "-p"], { limits: { maxBytesRead: max } }));
     expect(log(4_096)).toBe("git_budget_exceeded");
     expect(log(64 * 1024 * 1024)).toBe("ok");
+  });
+
+  it("refuses an index over maxBytesRead for ls-files and reads it at its size", () => {
+    const size = statSync(path.join(repo.gitDir, "index")).size;
+    const list = (max: number): string => outcome(() => runConfinedGitRead(repo.root, ["ls-files"], { limits: { maxBytesRead: max } }));
+    expect(list(size - 1)).toBe("git_budget_exceeded");
+    expect(list(size)).toBe("ok");
   });
 
   it("refuses a read that outlasts timeoutMs on the injected clock, and reads on a stopped clock", () => {

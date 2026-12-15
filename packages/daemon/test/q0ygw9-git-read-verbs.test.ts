@@ -123,6 +123,9 @@ const KEPT: readonly (readonly string[])[] = [
   ["log", "--oneline", "-p", "-n", "3"],
   ["log", "--oneline", "--stat"],
   ["log", "--oneline", "--numstat"],
+  ["ls-files"],
+  ["ls-files", "-c"],
+  ["ls-files", "--cached"],
 ];
 
 /** A history built for the diff renderers: binary, mode-only, type change, quoting, empty files, scaling and truncation. */
@@ -173,6 +176,7 @@ const DIFF_KEPT: readonly (readonly string[])[] = [
   ["log", "--stat"],
   ["log", "--oneline", "--stat"],
   ["log", "--numstat"],
+  ["ls-files"],
 ];
 
 const RENAMING: ReadonlySet<string> = new Set(["log", "show"]);
@@ -241,7 +245,11 @@ const REFUSED: readonly (readonly string[])[] = [
   ["grep", "x"],
   ["status"],
   ["diff"],
-  ["ls-files"],
+  ["ls-files", "-m"],
+  ["ls-files", "-o"],
+  ["ls-files", "--others", "--exclude-standard"],
+  ["ls-files", "big.txt"],
+  ["ls-files", "-s"],
   ["commit", "-m", "x"],
   ["checkout", "side"],
   ["config", "core.pager"],
@@ -331,4 +339,47 @@ describe("q0ygw.9a diff renderers match git (-p, --stat, --numstat, quoted names
     expect(stat).toMatch(/many\.txt +\| +60 \+{5,}-{5,}\n/); // 60 changed lines drawn in fewer columns: the graph is scaled
     expect(stat).toMatch(/many\.txt +\| +60 [+-]{1,59}\n/);
   });
+});
+
+describe("q0ygw.9a ls-files -c matches git on the index's harder shapes", () => {
+  it("lists nothing for a repository with no index yet", () => {
+    const repo = makeFixtureRepo();
+    try {
+      expect(repo.git(["rev-parse", "--git-path", "index"]).trim()).toBe(".git/index");
+      expect(oracle(repo, ["ls-files"])).toEqual({ stdout: "", exitCode: 0 });
+      expect(reader(repo)(["ls-files"])).toEqual({ stdout: "", exitCode: 0 });
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  for (const version of [2, 3, 4] as const) {
+    it(`lists a conflicted, intent-to-add, quoted-name index (version ${String(version)}) as git does`, () => {
+      const repo = makeFixtureRepo();
+      try {
+        repo.write("c.txt", "base\n");
+        repo.write("dir/\u00fc ber.txt", "q\n");
+        repo.commit("base", 1_700_300_000);
+        repo.git(["checkout", "-q", "-b", "other"]);
+        repo.write("c.txt", "other\n");
+        repo.commit("other", 1_700_300_060);
+        repo.git(["checkout", "-q", "main"]);
+        repo.write("c.txt", "main\n");
+        repo.commit("main", 1_700_300_120);
+        const merge = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "-q", "other"], { cwd: repo.root, env: fixtureEnv(repo.root), encoding: "utf8" });
+        expect(merge.status).toBe(1);
+        repo.write("later.txt", "later\n");
+        repo.git(["add", "-N", "later.txt"]);
+        repo.git(["update-index", "--index-version", String(version)]);
+        const expected = oracle(repo, ["ls-files", "-c"]);
+        // controls on git's own listing: each conflict stage is a line, the intent-to-add entry is listed, the name is quoted
+        expect(expected.stdout.split("\n").filter((line) => line === "c.txt")).toHaveLength(3);
+        expect(expected.stdout).toContain("later.txt\n");
+        expect(expected.stdout).toContain('"dir/\\303\\274 ber.txt"');
+        expect(reader(repo)(["ls-files", "-c"])).toEqual(expected);
+      } finally {
+        repo.cleanup();
+      }
+    });
+  }
 });

@@ -2,6 +2,7 @@
 // workspace root": every file reaches it through RepositoryFiles (whose adapter is confined), and opening refuses, by name, every
 // layout that would make git read elsewhere (commondir, alternates) or read differently (grafts, replace refs, includes).
 import { GitReadError, ObjectId, parseCommit, parseTag, parseTree, type Commit, type GitObject, type ObjectFormat, type TreeEntry } from "./git-objects.js";
+import { parseIndex, type ParsedIndex } from "./git-index.js";
 import { ObjectStore } from "./object-store.js";
 import { readRepoConfig, type RepoConfig } from "./repo-config.js";
 import { RefStore } from "./refs.js";
@@ -18,6 +19,7 @@ export class Repository {
   /** Commits a shallow clone cut off: git treats them as having no parents. */
   private readonly shallow: ReadonlySet<string>;
   private readonly commits: Map<string, Commit> = new Map();
+  private readonly budget: GitReadBudget;
 
   private constructor(files: RepositoryFiles, config: RepoConfig, budget: GitReadBudget, shallow: ReadonlySet<string>) {
     this.files = files;
@@ -25,6 +27,7 @@ export class Repository {
     this.objects = new ObjectStore(files, config.format, budget);
     this.refs = new RefStore(files, config.format);
     this.shallow = shallow;
+    this.budget = budget;
   }
 
   get format(): ObjectFormat {
@@ -51,6 +54,14 @@ export class Repository {
     // Replace refs change what every object read returns; the reader would silently disagree with git, so it refuses them.
     if (repository.refs.list("refs/replace/").length > 0) throw new GitReadError("git_repo_unsupported", "the repository uses replace refs");
     return repository;
+  }
+
+  /** The index (`.git/index`), charged to the call's byte budget; null when the repository has none (no commit staged yet). */
+  index(): ParsedIndex | null {
+    const bytes = this.files.readGitFile("index", this.budget.maxBytesRead);
+    if (bytes === null) return null;
+    this.objects.charge(bytes.length);
+    return parseIndex(bytes, this.format);
   }
 
   read(id: ObjectId): GitObject {

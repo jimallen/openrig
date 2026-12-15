@@ -416,12 +416,25 @@ function showObject(repo: Repository, id: ObjectId, named: string, opts: ShowOpt
 }
 
 // ---------------------------------------------------------------------------
+// ls-files
+// ---------------------------------------------------------------------------
+
+/** `ls-files [-c|--cached]`: every index entry's path, as git lists it (one line per entry, so a conflict lists each stage). */
+function lsFiles(ctx: GitReadContext, args: Args): GitReadResult {
+  args.flag("-c", "--cached");
+  if (args.flag("-m", "--modified", "-o", "--others")) refuse("ls-files: -m and -o read the work tree, which is not available yet");
+  if (args.positionals().length > 0) refuse("ls-files: pathspecs are not read; list everything and filter");
+  const index = ctx.repo.index();
+  return { stdout: (index?.entries ?? []).map((entry) => `${quotePath(entry.path)}\n`).join(""), exitCode: 0 };
+}
+
+// ---------------------------------------------------------------------------
 // dispatch
 // ---------------------------------------------------------------------------
 
 /** Verbs a caller may know from git that the reader deliberately does not offer. */
 const DROPPED_VERBS: ReadonlySet<string> = new Set(["grep"]);
-const NINE_B_VERBS: ReadonlySet<string> = new Set(["status", "diff", "ls-files"]);
+const NINE_B_VERBS: ReadonlySet<string> = new Set(["status", "diff"]);
 
 export function runGitRead(ctx: GitReadContext, argv: readonly string[]): GitReadResult {
   const args = new Args(argv);
@@ -436,6 +449,8 @@ export function runGitRead(ctx: GitReadContext, argv: readonly string[]): GitRea
       return log(ctx, args);
     case "show":
       return show(ctx, args);
+    case "ls-files":
+      return lsFiles(ctx, args);
     default:
       if (DROPPED_VERBS.has(args.verb)) refuse(`${args.verb} is not in the read-only set; use ws.grep`);
       if (NINE_B_VERBS.has(args.verb)) refuse(`${args.verb} is not available yet`);
