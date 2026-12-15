@@ -1,5 +1,6 @@
 import { codexTeamWorkspaceArg, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
+import { postureFor } from "../domain/permission-policy/ports.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
@@ -140,9 +141,18 @@ export class CodexResumeAdapter implements CodexSeatResume {
       this.options.mcpTrustIo);
     if (!mcp.ok) return { ok: false, code: "resume_failed", message: mcp.error };
     for (const warning of mcp.warnings) console.warn(`[openrig] ${tmuxSessionName}: ${warning}`);
-    const workspaceArg = teamPermissionDefault && !codexConfigProfile?.trim()
-      && appliedLaunch.state === "observed" && appliedLaunch.value === "workspace-write"
-      ? codexTeamWorkspaceArg(this.options.prepareTeamWorkspace, tmuxSessionName) : "";
+    const permissionPosture = postureFor({
+      runtime: "codex",
+      env: process.env,
+      launchPosture: resolvedPosture,
+      kernelAuthority,
+      teamPermissionDefault,
+      nonInterruptive,
+      codexProfile: codexConfigProfile?.trim() || null,
+    });
+    const workspaceArg = permissionPosture.codexWorkspaceRootsGrant
+      ? codexTeamWorkspaceArg(this.options.prepareTeamWorkspace, tmuxSessionName)
+      : "";
     const cmd = buildCodexResumeCore(
       resumeToken ?? "",
       codexConfigProfile,

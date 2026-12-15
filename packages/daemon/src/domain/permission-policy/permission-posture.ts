@@ -85,6 +85,8 @@ export interface PermissionPosture {
   readonly askInModal: boolean;
   /** Claude command allowance/ask set selected for this launch (kernel, team, or none). */
   readonly claudeCommands: ClaudeCommandRules;
+  /** Whether a team Codex seat receives OpenRig's workspace-roots grant (team default at workspace-write floor with no named profile; never under kernelAuthority, YOLO, full_bypass, or non-Codex runtimes). */
+  readonly codexWorkspaceRootsGrant: boolean;
   /** Harness-specific permission/trust decision derived through domain/yolo-mode. */
   readonly harness: HarnessPosture;
 }
@@ -114,8 +116,10 @@ function harnessPostureFor(
   switch (input.runtime) {
     case "claude-code":
       return { runtime: "claude-code", flag: claudePostureFlag(env, effectiveLaunchPosture, input.permissionMode) };
-    case "codex":
-      return { runtime: "codex", decision: codexPostureDecision(input.codexProfile ?? null, env, effectiveLaunchPosture) };
+    case "codex": {
+      const normalizedProfile = input.codexProfile && input.codexProfile.trim().length > 0 ? input.codexProfile.trim() : null;
+      return { runtime: "codex", decision: codexPostureDecision(normalizedProfile, env, effectiveLaunchPosture) };
+    }
     case "agy":
       // Unset, teamPermissionDefault, and kernelAuthority all keep agy's accept_edits floor
       // (parity with Claude acceptEdits and Codex workspace-write); never silently widens.
@@ -150,12 +154,20 @@ export function postureFor(input: PermissionPostureInput): PermissionPosture {
   const askInModal = input.runtime === "claude-code" && input.askInModal === true && !kernelAuthority;
   const claudeCommands = claudeCommandRulesFor(input, kernelAuthority);
   const harness = harnessPostureFor(input, env, effectiveLaunchPosture);
+  const codexWorkspaceRootsGrant =
+    input.runtime === "codex"
+    && !kernelAuthority
+    && input.teamPermissionDefault === true
+    && harness.runtime === "codex"
+    && harness.decision.profile === null
+    && harness.decision.sandbox === "workspace-write";
   return {
     runtime: input.runtime,
     effectiveLaunchPosture,
     effectiveNonInterruptive,
     askInModal,
     claudeCommands,
+    codexWorkspaceRootsGrant,
     harness,
   };
 }

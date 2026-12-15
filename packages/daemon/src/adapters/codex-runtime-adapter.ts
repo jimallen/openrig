@@ -3,6 +3,7 @@ import { codexSeatHomePath } from "../domain/provider/codex/codex-seat-home.js";
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
+import { postureFor } from "../domain/permission-policy/ports.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";
 import nodePath from "node:path";
 import fs from "node:fs";
@@ -741,9 +742,18 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         };
       }
     }
-    const teamWorkspaceRoots = binding.teamPermissionDefault && !profile
-      && appliedLaunch.state === "observed" && appliedLaunch.value === "workspace-write"
-      ? codexTeamWorkspaceRoots(this.prepareTeamWorkspace, name) : [];
+    const permissionPosture = postureFor({
+      runtime: this.runtime,
+      env: process.env,
+      launchPosture: binding.launchPosture,
+      kernelAuthority: binding.kernelAuthority,
+      teamPermissionDefault: binding.teamPermissionDefault,
+      nonInterruptive: binding.nonInterruptive,
+      codexProfile: profile || null,
+    });
+    const teamWorkspaceRoots = permissionPosture.codexWorkspaceRootsGrant
+      ? codexTeamWorkspaceRoots(this.prepareTeamWorkspace, name)
+      : [];
     const stateDirs = teamWorkspaceRoots.length > 0 ? teamWorkspaceRoots : this.queueStateDirs(name);
     const queueStateDirArg = addDirArgs(stateDirs);
     // #69: one daemon-support decision for this launch, for the Codex the seat pane runs
