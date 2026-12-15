@@ -42,6 +42,11 @@ export interface PairedEvalCase {
   readonly fixtureRepo: string;
   /** Non-empty deduplicated list of runtimes in scope (`claude-code`, `codex`, `pi`). */
   readonly runtimes: readonly PairedEvalRuntime[];
+  /**
+   * Optional Code Mode axis (`[false]` by default when omitted; `[false, true]` runs both standard
+   * and Code Mode cells for every `(case, runtime)`).
+   */
+  readonly codeModes?: readonly boolean[];
   /** Number of paired repetitions per runtime (positive safe integer >= 1). */
   readonly repetitions: number;
   /** Exactly two distinct arms: `edg_off` (includeEdgSkill: false) and `edg_on` (includeEdgSkill: true). */
@@ -63,6 +68,8 @@ export type PairedCaseErrorCode =
   | "RUNTIMES_INVALID"
   | "RUNTIME_UNSUPPORTED"
   | "RUNTIME_DUPLICATE"
+  | "CODE_MODES_INVALID"
+  | "CODE_MODE_DUPLICATE"
   | "REPETITIONS_INVALID"
   | "ARMS_INVALID"
   | "ACCEPTANCE_INVALID"
@@ -155,6 +162,31 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
       }
       seen.add(rt);
       parsedRuntimes.push(rt as PairedEvalRuntime);
+    });
+  }
+
+  const parsedCodeModes: boolean[] = [];
+  if (doc["codeModes"] === undefined) {
+    parsedCodeModes.push(false);
+  } else if (!Array.isArray(doc["codeModes"]) || doc["codeModes"].length === 0) {
+    push("CODE_MODES_INVALID", "codeModes: must be a non-empty array of booleans ([false], [true], or [false, true])", "codeModes");
+  } else {
+    const seenModes: Set<boolean> = new Set();
+    doc["codeModes"].forEach((cm, idx) => {
+      if (typeof cm !== "boolean") {
+        push(
+          "CODE_MODES_INVALID",
+          `codeModes[${String(idx)}]: must be a boolean (true or false), got ${JSON.stringify(cm)}`,
+          `codeModes[${String(idx)}]`,
+        );
+        return;
+      }
+      if (seenModes.has(cm)) {
+        push("CODE_MODE_DUPLICATE", `codeModes[${String(idx)}]: duplicate codeMode ${String(cm)}`, `codeModes[${String(idx)}]`);
+        return;
+      }
+      seenModes.add(cm);
+      parsedCodeModes.push(cm);
     });
   }
 
@@ -270,6 +302,7 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
       prompt: doc["prompt"] as string,
       fixtureRepo: fixtureRepo as string,
       runtimes: parsedRuntimes,
+      codeModes: parsedCodeModes,
       repetitions: repetitions as number,
       arms: [offArm!, onArm!],
       acceptance: { argv, timeoutMs, expectExitCode, expectFiles },

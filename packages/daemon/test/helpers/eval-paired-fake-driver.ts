@@ -19,16 +19,22 @@ export interface FakePairedArmFixture {
 }
 
 /**
- * Lookup key for `FakePairedArmDriver`: `<caseId>:<runtime>:rep<n>:<arm>` (specific repetition)
- * or fallback `<caseId>:<runtime>:<arm>` (shared across repetitions).
+ * Lookup key for `FakePairedArmDriver`:
+ * - When `codeMode === true`: `<caseId>:<runtime>:code_mode_on:rep<n>:<arm>` or `<caseId>:<runtime>:code_mode_on:<arm>`.
+ * - When `codeMode === false` or omitted: `<caseId>:<runtime>:rep<n>:<arm>` or `<caseId>:<runtime>:<arm>`
+ *   (and `FakePairedArmDriver.executeArm` also checks explicit `code_mode_off` keys before legacy keys).
  */
 export function fakePairedArmKey(
   caseId: string,
   runtime: PairedEvalRuntime,
   arm: PairedEvalArmId,
   repetition?: number,
+  codeMode?: boolean,
 ): string {
-  return repetition !== undefined ? `${caseId}:${runtime}:rep${String(repetition)}:${arm}` : `${caseId}:${runtime}:${arm}`;
+  const cmSeg = codeMode === true ? ":code_mode_on" : "";
+  return repetition !== undefined
+    ? `${caseId}:${runtime}${cmSeg}:rep${String(repetition)}:${arm}`
+    : `${caseId}:${runtime}${cmSeg}:${arm}`;
 }
 
 export class FakePairedArmDriver implements PairedArmDriver {
@@ -37,6 +43,7 @@ export class FakePairedArmDriver implements PairedArmDriver {
   readonly executedOrder: {
     caseId: string;
     runtime: PairedEvalRuntime;
+    codeMode: boolean;
     repetition: number;
     arm: PairedEvalArmId;
     orderIndex: 0 | 1;
@@ -49,9 +56,11 @@ export class FakePairedArmDriver implements PairedArmDriver {
   }
 
   executeArm(request: PairedArmExecutionRequest): Promise<PairedArmExecutionResult> {
+    const codeMode = request.codeMode === true;
     this.executedOrder.push({
       caseId: request.caseId,
       runtime: request.runtime,
+      codeMode,
       repetition: request.repetition,
       arm: request.arm.id,
       orderIndex: request.orderIndex,
@@ -59,9 +68,21 @@ export class FakePairedArmDriver implements PairedArmDriver {
       pinnedModel: request.pinnedModel,
     });
 
-    const exactKey = fakePairedArmKey(request.caseId, request.runtime, request.arm.id, request.repetition);
-    const sharedKey = fakePairedArmKey(request.caseId, request.runtime, request.arm.id);
-    const fixture = this.fixtures[exactKey] ?? this.fixtures[sharedKey];
+    let exactKey: string;
+    let sharedKey: string;
+    let fixture: FakePairedArmFixture | undefined;
+    if (codeMode) {
+      // Never silently fall back to legacy/off fixtures when codeMode is enabled.
+      exactKey = fakePairedArmKey(request.caseId, request.runtime, request.arm.id, request.repetition, true);
+      sharedKey = fakePairedArmKey(request.caseId, request.runtime, request.arm.id, undefined, true);
+      fixture = this.fixtures[exactKey] ?? this.fixtures[sharedKey];
+    } else {
+      const explicitExact = `${request.caseId}:${request.runtime}:code_mode_off:rep${String(request.repetition)}:${request.arm.id}`;
+      const explicitShared = `${request.caseId}:${request.runtime}:code_mode_off:${request.arm.id}`;
+      exactKey = fakePairedArmKey(request.caseId, request.runtime, request.arm.id, request.repetition, false);
+      sharedKey = fakePairedArmKey(request.caseId, request.runtime, request.arm.id, undefined, false);
+      fixture = this.fixtures[explicitExact] ?? this.fixtures[exactKey] ?? this.fixtures[explicitShared] ?? this.fixtures[sharedKey];
+    }
     if (!fixture) {
       return Promise.resolve({
         seat: { runtime: request.runtime, sessionName: `missing-${request.caseId}-${request.arm.id}` },

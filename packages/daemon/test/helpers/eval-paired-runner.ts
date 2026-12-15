@@ -49,6 +49,8 @@ export interface PairedArmExecutionRequest {
   readonly prompt: string;
   readonly fixtureRepo: string;
   readonly runtime: PairedEvalRuntime;
+  /** Whether Code Mode is enabled for this arm (`false` when omitted). */
+  readonly codeMode?: boolean;
   readonly pinnedModel: string;
   readonly arm: PairedEvalArmSpec;
   readonly repetition: number;
@@ -103,6 +105,12 @@ export interface RunPairedEvalsOptions {
    * Excluded runtimes launch nothing and are reported as `NOT RUN` (`verdict: "not_run"`, `excluded: true`).
    */
   readonly includedRuntimes?: readonly string[];
+  /**
+   * Optional allowlist of Code Mode states to execute (`--code-mode` filter: `[false]`, `[true]`, or `[false, true]`).
+   * When omitted, every `codeModes` value declared on each case executes (`[false]` by default).
+   * Excluded code modes launch nothing and are reported as `NOT RUN` (`verdict: "not_run"`, `excluded: true`).
+   */
+  readonly includedCodeModes?: readonly boolean[];
   /** Optional clock seam for deterministic `generatedAtIso` in unit tests. */
   readonly nowIso?: () => string;
 }
@@ -176,12 +184,16 @@ export function assertPairedBudgetPreflight(
   cases: readonly PairedEvalCase[],
   budget: PairedEvalBudgetConfig = {},
   includedRuntimeSet?: ReadonlySet<PairedEvalRuntime>,
+  includedCodeModeSet?: ReadonlySet<boolean>,
 ): Map<PairedEvalRuntime, { plannedPairs: number; projectedTokens: number | null; ceilingTokens: number | null }> {
   const plannedPairsByRuntime: Map<PairedEvalRuntime, number> = new Map();
   for (const c of cases) {
+    const caseCodeModes = c.codeModes ?? [false];
+    const activeCodeModeCount = caseCodeModes.filter((cm) => !includedCodeModeSet || includedCodeModeSet.has(cm)).length;
+    if (activeCodeModeCount === 0) continue;
     for (const rt of c.runtimes) {
       if (includedRuntimeSet && !includedRuntimeSet.has(rt)) continue;
-      plannedPairsByRuntime.set(rt, (plannedPairsByRuntime.get(rt) ?? 0) + c.repetitions);
+      plannedPairsByRuntime.set(rt, (plannedPairsByRuntime.get(rt) ?? 0) + c.repetitions * activeCodeModeCount);
     }
   }
 
@@ -221,7 +233,7 @@ export function assertPairedBudgetPreflight(
 
 /** Runs all paired cases across configured runtimes and repetitions, producing a full JSON-serializable report. */
 export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<PairedEvalReport> {
-  const { cases, driver, ledger, pinnedModels, budget = {}, includedRuntimes } = options;
+  const { cases, driver, ledger, pinnedModels, budget = {}, includedRuntimes, includedCodeModes } = options;
   const nowIso = options.nowIso ?? (() => new Date().toISOString());
 
   let includedRuntimeSet: Set<PairedEvalRuntime> | undefined;
@@ -237,6 +249,20 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
         );
       }
       includedRuntimeSet.add(rt as PairedEvalRuntime);
+    }
+  }
+
+  let includedCodeModeSet: Set<boolean> | undefined;
+  if (includedCodeModes !== undefined) {
+    if (includedCodeModes.length === 0) {
+      throw new Error("Paired eval: includedCodeModes must be a non-empty list of booleans");
+    }
+    includedCodeModeSet = new Set();
+    for (const cm of includedCodeModes) {
+      if (typeof cm !== "boolean") {
+        throw new Error(`Paired eval: invalid codeMode ${JSON.stringify(cm)} in includedCodeModes (expected boolean)`);
+      }
+      includedCodeModeSet.add(cm);
     }
   }
 
@@ -279,15 +305,29 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     }
   }
 
-  // Enforce pre-flight budget projection refusal before starting any arm (active runtimes only).
-  const preflight = assertPairedBudgetPreflight(validatedCases, budget, includedRuntimeSet);
+  const referencedCodeModes: Set<boolean> = new Set();
+  for (const c of validatedCases) {
+    for (const cm of c.codeModes ?? [false]) referencedCodeModes.add(cm);
+  }
+  const excludedCodeModes: boolean[] = [];
+  for (const cm of referencedCodeModes) {
+    if (includedCodeModeSet && !includedCodeModeSet.has(cm)) {
+      excludedCodeModes.push(cm);
+    }
+  }
+
+  // Enforce pre-flight budget projection refusal before starting any arm (active runtimes & codeModes only).
+  const preflight = assertPairedBudgetPreflight(validatedCases, budget, includedRuntimeSet, includedCodeModeSet);
   if (driver.preflight) await driver.preflight([...activeRuntimes]);
 
   const spentByRuntime: Map<PairedEvalRuntime, number> = new Map();
   const completedPairsByRuntime: Map<PairedEvalRuntime, number> = new Map();
   const stoppedByBudgetRuntime: Set<PairedEvalRuntime> = new Set();
   const unmeasuredColsByRuntime: Map<PairedEvalRuntime, number> = new Map();
-  const warnings: string[] = excludedRuntimes.map((rt) => `runtime_excluded_by_filter:${rt}`);
+  const warnings: string[] = [
+    ...excludedRuntimes.map((rt) => `runtime_excluded_by_filter:${rt}`),
+    ...excludedCodeModes.map((cm) => `code_mode_excluded_by_filter:${cm ? "on" : "off"}`),
+  ];
   const allPairs: PairedRepetitionOutcome[] = [];
   const pairsByCellKey: Map<string, PairedRepetitionOutcome[]> = new Map();
 
@@ -300,6 +340,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
   async function executeAndMeasureArm(
     evalCase: PairedEvalCase,
     runtime: PairedEvalRuntime,
+    codeMode: boolean,
     pinnedModel: string,
     arm: PairedEvalArmSpec,
     repetition: number,
@@ -312,6 +353,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
         prompt: evalCase.prompt,
         fixtureRepo: evalCase.fixtureRepo,
         runtime,
+        codeMode,
         pinnedModel,
         arm,
         repetition,
@@ -420,91 +462,104 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
   }
 
   for (const evalCase of validatedCases) {
+    const caseCodeModes = evalCase.codeModes ?? [false];
     for (const runtime of evalCase.runtimes) {
       if (!activeRuntimes.has(runtime)) continue;
       const pinnedModel = pinnedModels[runtime]!.trim();
       const ceiling = preflight.get(runtime)?.ceilingTokens ?? null;
-      const cellKey = `${evalCase.id}::${runtime}`;
-      if (!pairsByCellKey.has(cellKey)) pairsByCellKey.set(cellKey, []);
 
-      for (let rep = 1; rep <= evalCase.repetitions; rep++) {
-        if (stoppedByBudgetRuntime.has(runtime)) break;
-        if (ceiling !== null && (spentByRuntime.get(runtime) ?? 0) >= ceiling) {
-          stoppedByBudgetRuntime.add(runtime);
-          warnings.push(
-            `budget_ceiling_reached:${runtime}:spent=${String(spentByRuntime.get(runtime) ?? 0)}:ceiling=${String(ceiling)}`,
-          );
-          break;
+      for (const codeMode of caseCodeModes) {
+        if (includedCodeModeSet && !includedCodeModeSet.has(codeMode)) continue;
+        const cellKey = `${evalCase.id}::${runtime}::${codeMode ? "on" : "off"}`;
+        if (!pairsByCellKey.has(cellKey)) pairsByCellKey.set(cellKey, []);
+
+        for (let rep = 1; rep <= evalCase.repetitions; rep++) {
+          if (stoppedByBudgetRuntime.has(runtime)) break;
+          if (ceiling !== null && (spentByRuntime.get(runtime) ?? 0) >= ceiling) {
+            stoppedByBudgetRuntime.add(runtime);
+            warnings.push(
+              `budget_ceiling_reached:${runtime}:spent=${String(spentByRuntime.get(runtime) ?? 0)}:ceiling=${String(ceiling)}`,
+            );
+            break;
+          }
+
+          const [firstArmSpec, secondArmSpec] = armOrderForRepetition(evalCase.arms, rep);
+          const firstOutcome = await executeAndMeasureArm(evalCase, runtime, codeMode, pinnedModel, firstArmSpec, rep, 0);
+
+          // F2: Enforce ceiling AND all-unmeasured halts BETWEEN arm 1 and arm 2 so arm 2 never
+          // launches after arm 1 already crossed the ceiling or produced an unmeasured reading.
+          if (checkBudgetHaltAfterArm(runtime, ceiling, firstOutcome)) {
+            break;
+          }
+
+          const secondOutcome = await executeAndMeasureArm(evalCase, runtime, codeMode, pinnedModel, secondArmSpec, rep, 1);
+
+          const edgOff = firstOutcome.arm === "edg_off" ? firstOutcome : secondOutcome;
+          const edgOn = firstOutcome.arm === "edg_on" ? firstOutcome : secondOutcome;
+          const firstArm: PairedEvalArmId = firstArmSpec.id;
+
+          const pairOutcome: PairedRepetitionOutcome = {
+            caseId: evalCase.id,
+            runtime,
+            codeMode,
+            pinnedModel,
+            repetition: rep,
+            firstArm,
+            edgOff,
+            edgOn,
+          };
+          allPairs.push(pairOutcome);
+          pairsByCellKey.get(cellKey)!.push(pairOutcome);
+          completedPairsByRuntime.set(runtime, (completedPairsByRuntime.get(runtime) ?? 0) + 1);
+
+          checkBudgetHaltAfterArm(runtime, ceiling, secondOutcome);
         }
-
-        const [firstArmSpec, secondArmSpec] = armOrderForRepetition(evalCase.arms, rep);
-        const firstOutcome = await executeAndMeasureArm(evalCase, runtime, pinnedModel, firstArmSpec, rep, 0);
-
-        // F2: Enforce ceiling AND all-unmeasured halts BETWEEN arm 1 and arm 2 so arm 2 never
-        // launches after arm 1 already crossed the ceiling or produced an unmeasured reading.
-        if (checkBudgetHaltAfterArm(runtime, ceiling, firstOutcome)) {
-          break;
-        }
-
-        const secondOutcome = await executeAndMeasureArm(evalCase, runtime, pinnedModel, secondArmSpec, rep, 1);
-
-        const edgOff = firstOutcome.arm === "edg_off" ? firstOutcome : secondOutcome;
-        const edgOn = firstOutcome.arm === "edg_on" ? firstOutcome : secondOutcome;
-        const firstArm: PairedEvalArmId = firstArmSpec.id;
-
-        const pairOutcome: PairedRepetitionOutcome = {
-          caseId: evalCase.id,
-          runtime,
-          pinnedModel,
-          repetition: rep,
-          firstArm,
-          edgOff,
-          edgOn,
-        };
-        allPairs.push(pairOutcome);
-        pairsByCellKey.get(cellKey)!.push(pairOutcome);
-        completedPairsByRuntime.set(runtime, (completedPairsByRuntime.get(runtime) ?? 0) + 1);
-
-        checkBudgetHaltAfterArm(runtime, ceiling, secondOutcome);
       }
     }
   }
 
   const cells: PairedCellSummary[] = [];
   for (const evalCase of validatedCases) {
+    const caseCodeModes = evalCase.codeModes ?? [false];
     for (const runtime of evalCase.runtimes) {
-      if (!activeRuntimes.has(runtime)) {
+      for (const codeMode of caseCodeModes) {
+        const isExcluded = !activeRuntimes.has(runtime) || (includedCodeModeSet !== undefined && !includedCodeModeSet.has(codeMode));
+        if (isExcluded) {
+          cells.push(
+            summarizeExcludedPairedCell({
+              caseId: evalCase.id,
+              caseName: evalCase.name,
+              taskKind: evalCase.taskKind ?? null,
+              runtime,
+              codeMode,
+              pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
+            }),
+          );
+          continue;
+        }
+        const cellKey = `${evalCase.id}::${runtime}::${codeMode ? "on" : "off"}`;
+        const cellPairs = pairsByCellKey.get(cellKey) ?? [];
         cells.push(
-          summarizeExcludedPairedCell({
-            caseId: evalCase.id,
-            caseName: evalCase.name,
-            taskKind: evalCase.taskKind ?? null,
-            runtime,
-            pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
-          }),
+          summarizePairedCell(
+            {
+              caseId: evalCase.id,
+              caseName: evalCase.name,
+              taskKind: evalCase.taskKind ?? null,
+              runtime,
+              codeMode,
+              pinnedModel: pinnedModels[runtime]!.trim(),
+            },
+            cellPairs,
+          ),
         );
-        continue;
       }
-      const cellKey = `${evalCase.id}::${runtime}`;
-      const cellPairs = pairsByCellKey.get(cellKey) ?? [];
-      cells.push(
-        summarizePairedCell(
-          {
-            caseId: evalCase.id,
-            caseName: evalCase.name,
-            taskKind: evalCase.taskKind ?? null,
-            runtime,
-            pinnedModel: pinnedModels[runtime]!.trim(),
-          },
-          cellPairs,
-        ),
-      );
     }
   }
 
   const budgets: RuntimeBudgetSummary[] = [];
   for (const runtime of referencedRuntimes) {
-    if (!activeRuntimes.has(runtime)) {
+    const pf = preflight.get(runtime);
+    if (!activeRuntimes.has(runtime) || !pf) {
       budgets.push({
         runtime,
         pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
@@ -519,7 +574,6 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
       });
       continue;
     }
-    const pf = preflight.get(runtime)!;
     budgets.push({
       runtime,
       pinnedModel: pinnedModels[runtime]!.trim(),
@@ -539,6 +593,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     driver: driver.name,
     generatedAtIso: nowIso(),
     excludedRuntimes,
+    excludedCodeModes,
     budgets,
     cells,
     pairs: allPairs,

@@ -41,6 +41,8 @@ export interface PairedArmOutcome {
 export interface PairedRepetitionOutcome {
   readonly caseId: string;
   readonly runtime: PairedEvalRuntime;
+  /** Whether Code Mode was enabled for this paired repetition (`false` = standard, `true` = Code Mode). */
+  readonly codeMode?: boolean;
   readonly pinnedModel: string;
   readonly repetition: number;
   readonly firstArm: PairedEvalArmId;
@@ -78,8 +80,10 @@ export interface PairedCellSummary {
   readonly caseName: string;
   readonly taskKind: string | null;
   readonly runtime: PairedEvalRuntime;
+  /** Whether Code Mode was enabled for this cell (`false` = standard, `true` = Code Mode). */
+  readonly codeMode: boolean;
   readonly pinnedModel: string;
-  /** True when this runtime was excluded by `--runtimes` (NOT RUN — zero arms launched, zero tokens measured). */
+  /** True when this runtime or codeMode was excluded by `--runtimes` / `--code-mode` (NOT RUN — zero arms launched, zero tokens measured). */
   readonly excluded: boolean;
   readonly totalPairs: number;
   /** Pairs where both arms completed without infrastructure/model-pin error (denominator for pass rates and `R_b`). */
@@ -123,6 +127,8 @@ export interface PairedEvalReport {
   readonly generatedAtIso: string;
   /** Runtimes excluded by `--runtimes` (`[]` when default / unfiltered). */
   readonly excludedRuntimes: readonly PairedEvalRuntime[];
+  /** Code Mode values excluded by `--code-mode` (`[]` when default / unfiltered). */
+  readonly excludedCodeModes?: readonly boolean[];
   readonly budgets: readonly RuntimeBudgetSummary[];
   readonly cells: readonly PairedCellSummary[];
   readonly pairs: readonly PairedRepetitionOutcome[];
@@ -189,12 +195,13 @@ function emptyPairedColumnStats(): PairedColumnStats {
   };
 }
 
-/** Builds an honest `NOT RUN` cell summary for a runtime excluded by `--runtimes`. Pure — no I/O. */
+/** Builds an honest `NOT RUN` cell summary for a runtime or codeMode excluded by filter. Pure — no I/O. */
 export function summarizeExcludedPairedCell(meta: {
   readonly caseId: string;
   readonly caseName: string;
   readonly taskKind: string | null;
   readonly runtime: PairedEvalRuntime;
+  readonly codeMode?: boolean;
   readonly pinnedModel: string;
 }): PairedCellSummary {
   return {
@@ -202,6 +209,7 @@ export function summarizeExcludedPairedCell(meta: {
     caseName: meta.caseName,
     taskKind: meta.taskKind,
     runtime: meta.runtime,
+    codeMode: meta.codeMode === true,
     pinnedModel: meta.pinnedModel,
     excluded: true,
     totalPairs: 0,
@@ -229,13 +237,14 @@ export function summarizeExcludedPairedCell(meta: {
   };
 }
 
-/** Aggregates all repetitions for one `(caseId, runtime)` cell. Pure — no I/O. */
+/** Aggregates all repetitions for one `(caseId, runtime, codeMode)` cell. Pure — no I/O. */
 export function summarizePairedCell(
   meta: {
     readonly caseId: string;
     readonly caseName: string;
     readonly taskKind: string | null;
     readonly runtime: PairedEvalRuntime;
+    readonly codeMode?: boolean;
     readonly pinnedModel: string;
   },
   pairs: readonly PairedRepetitionOutcome[],
@@ -306,6 +315,7 @@ export function summarizePairedCell(
     caseName: meta.caseName,
     taskKind: meta.taskKind,
     runtime: meta.runtime,
+    codeMode: meta.codeMode === true,
     pinnedModel: meta.pinnedModel,
     excluded: false,
     totalPairs,
@@ -351,6 +361,8 @@ function fmtCol(stats: PairedColumnStats): string {
 
 /** Renders a human-readable Markdown report from a `PairedEvalReport`. Pure — no I/O. */
 export function renderPairedMarkdownReport(report: PairedEvalReport): string {
+  const excludedCodeModes = report.excludedCodeModes ?? [];
+  const hasCodeModeAxis = report.cells.some((c) => c.codeMode === true) || excludedCodeModes.length > 0;
   const lines: string[] = [
     "# EDG Paired Cost Evaluation Report",
     "",
@@ -359,6 +371,11 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
     ...(report.excludedRuntimes.length > 0
       ? [
           `- **Excluded Runtimes (\`--runtimes\` filter):** \`${report.excludedRuntimes.join(", ")}\` — **NOT RUN (excluded)**; zero arms launched and never counted as pass or zero measured tokens.`,
+        ]
+      : []),
+    ...(excludedCodeModes.length > 0
+      ? [
+          `- **Excluded Code Modes (\`--code-mode\` filter):** \`${excludedCodeModes.map((m) => (m ? "on" : "off")).join(", ")}\` — **NOT RUN (excluded)**; zero arms launched and never counted as pass or zero measured tokens.`,
         ]
       : []),
     "- **Accounting rule (RFC 7.1 & 7.2):** Complete-task physical tokens reported separately per column (`uncachedInput`, `output+reasoning`, `cacheRead`, `cacheWrite`); never summed into one invented scalar and no synthetic \"tokens saved\" computed from unexecuted calls. Missing/unreadable columns exclude that pair from that column (never zero-filled). Promotion requires zero capability regret (`R_b = passRate(off) - passRate(on) <= 0`).",
@@ -383,16 +400,23 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
 
   lines.push(
     "",
-    "## Per-Case × Runtime Paired Results (Medians: `EDG OFF -> EDG ON (median pair diff)`)",
+    hasCodeModeAxis
+      ? "## Per-Case × Runtime × Code Mode Paired Results (Medians: `EDG OFF -> EDG ON (median pair diff)`)"
+      : "## Per-Case × Runtime Paired Results (Medians: `EDG OFF -> EDG ON (median pair diff)`)",
     "",
-    "| Case | Runtime | Pass (Off / On) | Regret `R_b` | Uncached Input | Output (+Reasoning) | Cache Read | Cache Write | Turns | Wall (ms) | EDG ON Graphs (runs/bypasses/halts/resumes) | Verdict |",
-    "| --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |",
+    hasCodeModeAxis
+      ? "| Case | Runtime | Code Mode | Pass (Off / On) | Regret `R_b` | Uncached Input | Output (+Reasoning) | Cache Read | Cache Write | Turns | Wall (ms) | EDG ON Graphs (runs/bypasses/halts/resumes) | Verdict |"
+      : "| Case | Runtime | Pass (Off / On) | Regret `R_b` | Uncached Input | Output (+Reasoning) | Cache Read | Cache Write | Turns | Wall (ms) | EDG ON Graphs (runs/bypasses/halts/resumes) | Verdict |",
+    hasCodeModeAxis
+      ? "| --- | --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |"
+      : "| --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |",
   );
 
   for (const c of report.cells) {
+    const cmCol = hasCodeModeAxis ? ` \`${c.codeMode ? "on" : "off"}\` |` : "";
     if (c.excluded || c.verdict === "not_run") {
       lines.push(
-        `| \`${c.caseId}\` | \`${c.runtime}\` | NOT RUN (excluded) | n/a | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | \`not_run\` |`,
+        `| \`${c.caseId}\` | \`${c.runtime}\` |${cmCol} NOT RUN (excluded) | n/a | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | \`not_run\` |`,
       );
       continue;
     }
@@ -402,8 +426,39 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
     const gf = c.edgOnGraphFacts;
     const graphText = `${String(gf.totalGraphRuns)}/${String(gf.totalCertifiedBypasses)}/${String(gf.totalGuardMissHalts)}/${String(gf.totalGraphResumes)}`;
     lines.push(
-      `| \`${c.caseId}\` | \`${c.runtime}\` | ${passText} | ${regretText} | ${fmtCol(c.uncachedInputTokens)} | ${fmtCol(c.outputTokensIncludingReasoning)} | ${fmtCol(c.cacheReadTokens)} | ${fmtCol(c.cacheWriteTokens)} | ${fmtCol(c.turns)} | ${fmtCol(c.wallClockMs)} | ${graphText} | \`${c.verdict}\` |`,
+      `| \`${c.caseId}\` | \`${c.runtime}\` |${cmCol} ${passText} | ${regretText} | ${fmtCol(c.uncachedInputTokens)} | ${fmtCol(c.outputTokensIncludingReasoning)} | ${fmtCol(c.cacheReadTokens)} | ${fmtCol(c.cacheWriteTokens)} | ${fmtCol(c.turns)} | ${fmtCol(c.wallClockMs)} | ${graphText} | \`${c.verdict}\` |`,
     );
+  }
+
+  if (hasCodeModeAxis) {
+    const offCellsByKey: Map<string, PairedCellSummary> = new Map();
+    const onCellsByKey: Map<string, PairedCellSummary> = new Map();
+    for (const c of report.cells) {
+      if (c.excluded || c.verdict === "not_run") continue;
+      const key = `${c.caseId}::${c.runtime}`;
+      if (c.codeMode) onCellsByKey.set(key, c);
+      else offCellsByKey.set(key, c);
+    }
+    const pairedKeys = [...offCellsByKey.keys()].filter((k) => onCellsByKey.has(k));
+    if (pairedKeys.length > 0) {
+      lines.push(
+        "",
+        "## Code Mode Comparison (`off` vs `on`)",
+        "",
+        "| Case | Runtime | Arm | Uncached Input (`off -> on`) | Output (+Reasoning) (`off -> on`) | Cache Read (`off -> on`) | Cache Write (`off -> on`) | Turns (`off -> on`) |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+      );
+      for (const k of pairedKeys) {
+        const offCell = offCellsByKey.get(k)!;
+        const onCell = onCellsByKey.get(k)!;
+        const fmtPair = (a: number | null, b: number | null): string =>
+          a === null || b === null ? `${fmtNum(a)} -> ${fmtNum(b)} (unmeasured)` : `${fmtNum(a)} -> ${fmtNum(b)} (${fmtDiff(b - a)})`;
+        lines.push(
+          `| \`${offCell.caseId}\` | \`${offCell.runtime}\` | \`edg_off\` | ${fmtPair(offCell.uncachedInputTokens.medianOff, onCell.uncachedInputTokens.medianOff)} | ${fmtPair(offCell.outputTokensIncludingReasoning.medianOff, onCell.outputTokensIncludingReasoning.medianOff)} | ${fmtPair(offCell.cacheReadTokens.medianOff, onCell.cacheReadTokens.medianOff)} | ${fmtPair(offCell.cacheWriteTokens.medianOff, onCell.cacheWriteTokens.medianOff)} | ${fmtPair(offCell.turns.medianOff, onCell.turns.medianOff)} |`,
+          `| \`${offCell.caseId}\` | \`${offCell.runtime}\` | \`edg_on\` | ${fmtPair(offCell.uncachedInputTokens.medianOn, onCell.uncachedInputTokens.medianOn)} | ${fmtPair(offCell.outputTokensIncludingReasoning.medianOn, onCell.outputTokensIncludingReasoning.medianOn)} | ${fmtPair(offCell.cacheReadTokens.medianOn, onCell.cacheReadTokens.medianOn)} | ${fmtPair(offCell.cacheWriteTokens.medianOn, onCell.cacheWriteTokens.medianOn)} | ${fmtPair(offCell.turns.medianOn, onCell.turns.medianOn)} |`,
+        );
+      }
+    }
   }
 
   if (report.warnings.length > 0) {

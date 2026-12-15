@@ -208,6 +208,11 @@ export interface PairedScratchRigSpecInput {
    * Ignored on other runtimes.
    */
   readonly claudeConfigDir?: string;
+  /**
+   * workspaces-q0ygw.8: when true, declares `code_mode: true` on the scratch builder member so U7e live
+   * runs can compare Code Mode on vs off orthogonally to `edg_off` vs `edg_on`.
+   */
+  readonly codeMode?: boolean;
 }
 
 /** Maximum scratch rig name length; preserves the full `-${armId}-r${String(repetition)}` suffix. */
@@ -222,9 +227,10 @@ export function buildPairedScratchRigName(
   caseId: string,
   armId: string,
   repetition: number,
+  codeMode = false,
 ): string {
   const prefix = "paired-";
-  const suffix = `-${armId}-r${String(repetition)}`;
+  const suffix = codeMode ? `-${armId}-cm-r${String(repetition)}` : `-${armId}-r${String(repetition)}`;
   const maxSlugLen = Math.max(1, MAX_PAIRED_RIG_NAME_LEN - prefix.length - suffix.length);
   const cleaned = caseId.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "case";
   let slug: string;
@@ -261,6 +267,9 @@ export function buildPairedScratchRigYaml(input: PairedScratchRigSpecInput): str
   const claudeLines = input.runtime === "claude-code"
     ? [`        claude_config_dir: ${JSON.stringify(input.claudeConfigDir)}`]
     : [];
+  const codeModeLines = input.codeMode === true
+    ? [`        code_mode: true`]
+    : [];
   const yaml = [
     `version: "0.2"`,
     `name: ${JSON.stringify(input.rigName)}`,
@@ -277,6 +286,7 @@ export function buildPairedScratchRigYaml(input: PairedScratchRigSpecInput): str
     `        cwd: ${JSON.stringify(input.workspaceDir)}`,
     ...piLines,
     ...claudeLines,
+    ...codeModeLines,
     ``,
   ].join("\n");
   const verdict = validateRigSpecFromYaml(yaml);
@@ -501,7 +511,8 @@ export class RigPairedArmDriver implements PairedArmDriver {
       cpSync(sourceFixtureDir, workspaceDir, { recursive: true });
       mkdirSync(agentDir, { recursive: true });
 
-      const rigName = buildPairedScratchRigName(request.caseId, request.arm.id, request.repetition);
+      const codeMode = request.codeMode === true;
+      const rigName = buildPairedScratchRigName(request.caseId, request.arm.id, request.repetition, codeMode);
       const piLogin = request.runtime === "pi"
         ? resolvePiOperatorLoginConfig({
             isolateUserHome: this.liveArmDeps?.isolateUserHome ?? false,
@@ -519,6 +530,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
         edgSkillRef: this.edgSkillRef,
         linkOperatorModels: piLogin.linkOperatorModels,
         ...(claudeHome ? { claudeConfigDir: claudeHome.evalHome } : {}),
+        ...(codeMode ? { codeMode: true } : {}),
       });
       const agentYaml = buildPairedScratchAgentYaml({
         includeEdgSkill: request.arm.includeEdgSkill,

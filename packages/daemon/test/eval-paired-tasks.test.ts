@@ -145,6 +145,7 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
     for (const c of loaded.cases) {
       expect(c.kind).toBe("paired");
       expect(c.runtimes).toEqual(["claude-code", "codex", "pi"]);
+      expect(c.codeModes).toEqual([false, true]);
       expect(c.repetitions).toBeGreaterThanOrEqual(1);
       expect(c.arms).toEqual([
         { id: "edg_off", includeEdgSkill: false },
@@ -232,53 +233,55 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
         };
         const negativeGraph = { graphRuns: 0, certifiedBypasses: 0, guardMissHalts: 0, graphResumes: 0 };
 
-        arms[`${c.id}:claude-code:edg_off`] = {
-          sessionName: "p-s@u7aclaude",
-          window: { startIso: "2026-12-14T12:48:00.000Z", endIso: "2026-12-14T12:49:00.000Z" },
-          wallClockMs: 15_000,
-          acceptance: { pass: true, exitCode: 0, summary: "ok" },
-        };
-        arms[`${c.id}:claude-code:edg_on`] = {
-          sessionName: "p-s@u7aclaude",
-          window: isPositiveTarget
-            ? { startIso: "2026-12-14T12:48:30.000Z", endIso: "2026-12-14T12:49:00.000Z" }
-            : { startIso: "2026-12-14T12:48:00.000Z", endIso: "2026-12-14T12:49:00.000Z" },
-          wallClockMs: isPositiveTarget ? 5_000 : 15_000,
-          acceptance: { pass: true, exitCode: 0, summary: "ok" },
-          graphFacts: isPositiveTarget ? positiveGraph : negativeGraph,
-        };
+        for (const cmSeg of ["", ":code_mode_on"]) {
+          arms[`${c.id}:claude-code${cmSeg}:edg_off`] = {
+            sessionName: "p-s@u7aclaude",
+            window: { startIso: "2026-12-14T12:48:00.000Z", endIso: "2026-12-14T12:49:00.000Z" },
+            wallClockMs: 15_000,
+            acceptance: { pass: true, exitCode: 0, summary: "ok" },
+          };
+          arms[`${c.id}:claude-code${cmSeg}:edg_on`] = {
+            sessionName: "p-s@u7aclaude",
+            window: isPositiveTarget
+              ? { startIso: "2026-12-14T12:48:30.000Z", endIso: "2026-12-14T12:49:00.000Z" }
+              : { startIso: "2026-12-14T12:48:00.000Z", endIso: "2026-12-14T12:49:00.000Z" },
+            wallClockMs: isPositiveTarget ? 5_000 : 15_000,
+            acceptance: { pass: true, exitCode: 0, summary: "ok" },
+            graphFacts: isPositiveTarget ? positiveGraph : negativeGraph,
+          };
 
-        arms[`${c.id}:codex:edg_off`] = {
-          sessionName: "p-s@u7acodex",
-          window: { startIso: "2026-12-14T12:40:00.000Z", endIso: "2026-12-14T12:42:00.000Z" },
-          wallClockMs: 18_000,
-          acceptance: { pass: true, exitCode: 0, summary: "ok" },
-        };
-        arms[`${c.id}:codex:edg_on`] = {
-          sessionName: "p-s@u7acodex",
-          window: isPositiveTarget
-            ? { startIso: "2026-12-14T12:41:42.000Z", endIso: "2026-12-14T12:42:00.000Z" }
-            : { startIso: "2026-12-14T12:40:00.000Z", endIso: "2026-12-14T12:42:00.000Z" },
-          wallClockMs: isPositiveTarget ? 4_000 : 18_000,
-          acceptance: { pass: true, exitCode: 0, summary: "ok" },
-          graphFacts: isPositiveTarget ? positiveGraph : negativeGraph,
-        };
+          arms[`${c.id}:codex${cmSeg}:edg_off`] = {
+            sessionName: "p-s@u7acodex",
+            window: { startIso: "2026-12-14T12:40:00.000Z", endIso: "2026-12-14T12:42:00.000Z" },
+            wallClockMs: 18_000,
+            acceptance: { pass: true, exitCode: 0, summary: "ok" },
+          };
+          arms[`${c.id}:codex${cmSeg}:edg_on`] = {
+            sessionName: "p-s@u7acodex",
+            window: isPositiveTarget
+              ? { startIso: "2026-12-14T12:41:42.000Z", endIso: "2026-12-14T12:42:00.000Z" }
+              : { startIso: "2026-12-14T12:40:00.000Z", endIso: "2026-12-14T12:42:00.000Z" },
+            wallClockMs: isPositiveTarget ? 4_000 : 18_000,
+            acceptance: { pass: true, exitCode: 0, summary: "ok" },
+            graphFacts: isPositiveTarget ? positiveGraph : negativeGraph,
+          };
 
-        arms[`${c.id}:pi:edg_off`] = {
-          sessionName: "p-s@u7api",
-          window: { startIso: "2026-12-14T12:43:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
-          wallClockMs: 12_000,
-          acceptance: { pass: true, exitCode: 0, summary: "ok" },
-        };
-        arms[`${c.id}:pi:edg_on`] = {
-          sessionName: "p-s@u7api",
-          window: isPositiveTarget
-            ? { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" }
-            : { startIso: "2026-12-14T12:43:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
-          wallClockMs: isPositiveTarget ? 3_000 : 12_000,
-          acceptance: { pass: true, exitCode: 0, summary: "ok" },
-          graphFacts: isPositiveTarget ? positiveGraph : negativeGraph,
-        };
+          arms[`${c.id}:pi${cmSeg}:edg_off`] = {
+            sessionName: "p-s@u7api",
+            window: { startIso: "2026-12-14T12:43:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
+            wallClockMs: 12_000,
+            acceptance: { pass: true, exitCode: 0, summary: "ok" },
+          };
+          arms[`${c.id}:pi${cmSeg}:edg_on`] = {
+            sessionName: "p-s@u7api",
+            window: isPositiveTarget
+              ? { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" }
+              : { startIso: "2026-12-14T12:43:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
+            wallClockMs: isPositiveTarget ? 3_000 : 12_000,
+            acceptance: { pass: true, exitCode: 0, summary: "ok" },
+            graphFacts: isPositiveTarget ? positiveGraph : negativeGraph,
+          };
+        }
       }
 
       const fixturesJson = path.join(tmpRoot, "bundle.json");
@@ -326,11 +329,11 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
 
       expect(res.exitCode, res.message).toBe(0);
       expect(res.report).not.toBeNull();
-      expect(res.report!.cells).toHaveLength(15); // 5 cases x 3 runtimes
-      expect(res.report!.pairs).toHaveLength(45); // 5 cases x 3 runtimes x 3 reps
+      expect(res.report!.cells).toHaveLength(30); // 5 cases x 3 runtimes x 2 codeModes
+      expect(res.report!.pairs).toHaveLength(90); // 5 cases x 3 runtimes x 2 codeModes x 3 reps
       expect(res.report!.cells.every((cell) => cell.regretOk)).toBe(true);
-      expect(res.report!.cells.filter((cell) => cell.verdict === "promote_candidate")).toHaveLength(9);
-      expect(res.report!.cells.filter((cell) => cell.verdict === "no_regret_no_reduction")).toHaveLength(6);
+      expect(res.report!.cells.filter((cell) => cell.verdict === "promote_candidate")).toHaveLength(18);
+      expect(res.report!.cells.filter((cell) => cell.verdict === "no_regret_no_reduction")).toHaveLength(12);
       expect(existsSync(outJson)).toBe(true);
       expect(existsSync(outMd)).toBe(true);
     } finally {

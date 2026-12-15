@@ -122,6 +122,43 @@ export function parseRuntimesOption(raw: string | null): readonly PairedEvalRunt
   return out;
 }
 
+/** Reads `--code-mode` in either `--code-mode <val>` or `--code-mode=<val>` form; refuses missing or duplicate flags. */
+function readCodeModeRaw(argv: readonly string[]): string | null {
+  const matches: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const tok = argv[i]!;
+    if (tok === "--code-mode") {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("--")) {
+        throw new Error("--code-mode: missing required value (expected off, on, or both)");
+      }
+      matches.push(next);
+      i++;
+    } else if (tok.startsWith("--code-mode=")) {
+      matches.push(tok.slice("--code-mode=".length));
+    }
+  }
+  if (matches.length === 0) return null;
+  if (matches.length > 1) {
+    throw new Error("--code-mode: specified more than once");
+  }
+  return matches[0]!;
+}
+
+/**
+ * Parses `--code-mode <off|on|both>`.
+ * Returns `undefined` when omitted (default: run all `codeModes` declared on each case).
+ * Refuses empty or unknown values loudly.
+ */
+export function parseCodeModeOption(raw: string | null): readonly boolean[] | undefined {
+  if (raw === null) return undefined;
+  const trimmed = raw.trim().toLowerCase();
+  if (trimmed === "off") return [false];
+  if (trimmed === "on") return [true];
+  if (trimmed === "both") return [false, true];
+  throw new Error(`--code-mode: invalid value ${JSON.stringify(raw)} (expected "off", "on", or "both")`);
+}
+
 function parseOptionalInt(raw: string | null, flag: string): number | undefined {
   if (raw === null) return undefined;
   if (!/^\d+$/.test(raw.trim())) {
@@ -207,6 +244,7 @@ export async function runPairedEvalCli(
   let modelsJson: string | null;
   let fixtureReposRoot: string;
   let includedRuntimes: readonly PairedEvalRuntime[] | undefined;
+  let includedCodeModes: readonly boolean[] | undefined;
   const ceilingTokensByRuntime: Partial<Record<PairedEvalRuntime, number | null>> = {};
   const projectedTokensPerRunByRuntime: Partial<Record<PairedEvalRuntime, number>> = {};
 
@@ -219,6 +257,7 @@ export async function runPairedEvalCli(
     modelsJson = readOptStrict(argv, "--models", null);
     fixtureReposRoot = readOptStrict(argv, "--fixture-repos-root", defaults.defaultFixtureReposRoot)!;
     includedRuntimes = parseRuntimesOption(readRuntimesRaw(argv));
+    includedCodeModes = parseCodeModeOption(readCodeModeRaw(argv));
 
     const cClaude = parseOptionalInt(readOptStrict(argv, "--ceiling-claude"), "--ceiling-claude");
     const cCodex = parseOptionalInt(readOptStrict(argv, "--ceiling-codex"), "--ceiling-codex");
@@ -349,6 +388,7 @@ export async function runPairedEvalCli(
       pinnedModels,
       budget,
       ...(includedRuntimes ? { includedRuntimes } : {}),
+      ...(includedCodeModes ? { includedCodeModes } : {}),
     });
   } catch (err) {
     const prefix = err instanceof PairedBudgetRefusalError ? "[BUDGET REFUSED]" : "[REFUSED]";
@@ -366,16 +406,23 @@ export async function runPairedEvalCli(
   }
 
   const hasErroredArm = report.pairs.some((p) => p.edgOff.error !== null || p.edgOn.error !== null);
+  const showCodeModeLabel =
+    includedCodeModes !== undefined
+    || report.cells.some((c) => c.codeMode === true)
+    || (report.excludedCodeModes?.length ?? 0) > 0;
   const summaryLines = [
     `paired[${driver.name}] ${String(report.pairs.length)} pairs across ${String(report.cells.length)} cells`,
     ...report.cells.map(
       (c) => {
+        const label = showCodeModeLabel
+          ? `${c.caseId}[${c.runtime}, code_mode=${c.codeMode ? "on" : "off"}]`
+          : `${c.caseId}[${c.runtime}]`;
         if (c.excluded || c.verdict === "not_run") {
-          return `  not_run ${c.caseId}[${c.runtime}] NOT RUN (excluded)`;
+          return `  not_run ${label} NOT RUN (excluded)`;
         }
         const errSuffix = c.erroredPairs > 0 ? ` [err:${String(c.erroredPairs)}]` : "";
         return (
-          `  ${c.verdict} ${c.caseId}[${c.runtime}] pass=${String(c.passOff)}/${String(c.validPairs)}->${String(c.passOn)}/${String(c.validPairs)}${errSuffix} `
+          `  ${c.verdict} ${label} pass=${String(c.passOff)}/${String(c.validPairs)}->${String(c.passOn)}/${String(c.validPairs)}${errSuffix} `
           + `R_b=${c.regret === null ? "n/a" : c.regret.toFixed(2)}`
         );
       },
