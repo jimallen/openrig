@@ -187,7 +187,7 @@ describe("complete human notifications", () => {
 
   it("exposes additive intent through HTTP and bounds delivered history with honest truncation", async () => {
     const app = new Hono();
-    app.use("*", async (c, next) => { (c.set as (k: string, v: unknown) => void)("queueRepo", repo); await next(); });
+    app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
     app.route("/api/queue", queueRoutes());
     const create = (value: unknown) => app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": request.sourceSession }, body: JSON.stringify(value) });
     expect((await create({ ...request, humanIntent: "arbitrary" })).status).toBe(400);

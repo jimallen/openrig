@@ -43,10 +43,9 @@ function makeApp() {
   }) as typeof fetch;
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (key: string, value: unknown) => void;
-    set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
-    set("remoteFetchProtection", fakeCredentialProtection);
-    set("remoteFetchImpl", fakeFetch);
+    c.set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    c.set("remoteFetchProtection", fakeCredentialProtection);
+    c.set("remoteFetchImpl", fakeFetch);
     await next();
   });
   app.use("/api/*", hostReadThrough(nodeCredentialFileReader, contextRemoteDaemonClient));

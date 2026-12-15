@@ -50,11 +50,10 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     queueRepo.attachOutbox(outbox, { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) });
     app = new Hono();
     app.use("*", async (c, next) => {
-      const set = c.set.bind(c) as (key: string, value: unknown) => void;
-      set("eventBus", bus);
-      set("queueRepo", queueRepo);
-      set("inboxHandler", inbox);
-      set("outboxHandler", outbox);
+      c.set("eventBus", bus);
+      c.set("queueRepo", queueRepo);
+      c.set("inboxHandler", inbox);
+      c.set("outboxHandler", outbox);
       await next();
     });
     app.route("/api/queue", queueRoutes());

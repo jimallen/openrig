@@ -145,6 +145,64 @@ test("multiline `as unknown\\n as` and multi-space casts are counted", () => {
   assert.deepEqual(counts, { "packages/cli/test/m.test.ts": 3 });
 });
 
+// workspaces-p0nhf: widening Hono's typed `c.set` setter (via as-cast with any parameter names, bound or not,
+// or via Reflect.apply / .call / .apply) hides partial, mistyped test doubles from the type checker.
+test("counts widened c.set.bind(...) casts under any parameter names (including multiline)", () => {
+  const counts = countCastEscapesByFile({
+    "packages/daemon/test/kv-bind.test.ts": "const set = c.set.bind(c) as (k: string, v: unknown) => void;",
+    "packages/daemon/test/keyval-bind.test.ts": "const set = c.set.bind(c) as (key: string, value: unknown) => void;",
+    "packages/daemon/test/multiline.test.ts": "const s = (ctx.set\n  .bind(ctx)) as (a: string, b: unknown) => unknown;",
+  });
+  assert.deepEqual(counts, {
+    "packages/daemon/test/kv-bind.test.ts": 1,
+    "packages/daemon/test/keyval-bind.test.ts": 1,
+    "packages/daemon/test/multiline.test.ts": 1,
+  });
+});
+
+test("counts bare widened c.set as-casts (any parameter names, parenthesized arrow, rest readonly unknown[])", () => {
+  const counts = countCastEscapesByFile({
+    "packages/daemon/test/bare-cast.test.ts": '(c.set as (k: string, v: unknown) => void)("queueRepo", repo);',
+    "packages/cli/test/bare-keyval.test.ts": '(c.set as (key: string, value: unknown) => void)("hostRegistryLoader", loader);',
+    "packages/daemon/test/paren-arrow.test.ts": "const s = c.set as ((...args: readonly unknown[]) => void);",
+  });
+  assert.deepEqual(counts, {
+    "packages/daemon/test/bare-cast.test.ts": 1,
+    "packages/cli/test/bare-keyval.test.ts": 1,
+    "packages/daemon/test/paren-arrow.test.ts": 1,
+  });
+});
+
+test("counts Reflect.apply on c.set", () => {
+  const counts = countCastEscapesByFile({
+    "packages/daemon/test/reflect-apply.test.ts": "Reflect.apply(c.set, c, [k, v]);",
+  });
+  assert.deepEqual(counts, {
+    "packages/daemon/test/reflect-apply.test.ts": 1,
+  });
+});
+
+test("counts c.set.call and c.set.apply", () => {
+  const counts = countCastEscapesByFile({
+    "packages/daemon/test/call-apply.test.ts": 'c.set.call(c, "rigRepo", fake); c.set.apply(c, ["rigRepo", fake]);',
+  });
+  assert.deepEqual(counts, {
+    "packages/daemon/test/call-apply.test.ts": 2,
+  });
+});
+
+test("does not flag typed c.set, Map.set with unrelated callback cast, helper arrow, or unrelated Reflect.apply", () => {
+  const counts = countCastEscapesByFile({
+    "packages/daemon/test/clean.test.ts": [
+      'c.set("queueRepo", repo);',
+      'pending.set(id, { resolve: resolve as (v: unknown) => void, reject });',
+      "const helper = (k: string, v: unknown) => { map.set(k, v); };",
+      "Reflect.apply(otherFn, target, [k, v]);",
+    ].join("\n"),
+  });
+  assert.deepEqual(counts, {});
+});
+
 test("catches planted cast escapes in every package src and test tree (cli, tui, ui, daemon, new package, .mts)", () => {
   const cases = [
     ["packages/cli/src/planted.ts", "export const a = ({} as unknown as { ok: true });\n"],

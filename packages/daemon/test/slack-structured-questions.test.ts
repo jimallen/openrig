@@ -108,7 +108,7 @@ describe("structured human questions (#193)", () => {
 
     it("accepts questions over HTTP, and answers a bad shape with a 400 that names the problem", async () => {
       const app = new Hono();
-      app.use("*", async (c, next) => { (c.set as (k: string, v: unknown) => void)("queueRepo", repo); await next(); });
+      app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
       app.route("/api/queue", queueRoutes());
       const create = (value: unknown) => app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": request.sourceSession }, body: JSON.stringify(value) });
       const ok = await create({ ...request, humanIntent: "decision", humanQuestions: questions });
@@ -618,7 +618,7 @@ describe("structured human questions (#193)", () => {
       const { id, root } = await postDecision(collision);
       await typeReply("later", { root });
       const app = new Hono();
-      app.use("*", async (c, next) => { (c.set as (k: string, v: unknown) => void)("queueRepo", repo); await next(); });
+      app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
       app.route("/api/queue", queueRoutes());
       const response = await app.request(`/api/queue/${id}`);
       expect(response.status).toBe(200);

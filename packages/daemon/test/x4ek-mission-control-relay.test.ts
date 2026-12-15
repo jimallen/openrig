@@ -15,6 +15,7 @@ import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-c
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { peerTrustGateMiddleware, requestPeer } from "../src/middleware/peer-trust-gate.js";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
+import { nodeId } from "../src/domain/node-id.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 
 // A real peer cannot be represented by loopback alone: this in-memory transport drives both production routes and the
@@ -35,9 +36,8 @@ async function destination(enforce: boolean) {
   app.use("*", peerTrustGateMiddleware());
   app.use("*", async (c: Context, next) => {
     peers.push(requestPeer(c));
-    const set = c.set.bind(c) as (key: string, value: unknown) => void;
-    set("missionControlWriteContract", writeContract);
-    if (enforce) set("seatCredentialEnforce", new Set(["mission-control.action"]));
+    c.set("missionControlWriteContract", writeContract);
+    if (enforce) c.set("seatCredentialEnforce", new Set(["mission-control.action"]));
     await next();
   });
   app.route("/api/mission-control", missionControlRoutes());
@@ -84,21 +84,22 @@ describe("mission-control actions across a host boundary", () => {
     const source = new Hono();
     source.use("*", peerTrustGateMiddleware());
     source.use("*", async (c, next) => {
-      const set = c.set.bind(c) as (key: string, value: unknown) => void;
-      set("hostRegistryLoader", () => ({ ok: true, registry: { hosts: [{ id: "destination", transport: "http", url: "http://private-target" }] } }));
-      set("remoteFetchProtection", fakeCredentialProtection);
+      c.set("hostRegistryLoader", () => ({ ok: true, registry: { hosts: [{ id: "destination", transport: "http", url: "http://private-target" }] } }));
+      c.set("remoteFetchProtection", fakeCredentialProtection);
       if (enforce) {
-        set("seatCredentialEnforce", new Set(["mission-control.action"]));
-        set("seatCredentialAnswer", { kind: "seat", sessionName: "engineer@rig" });
+        c.set("seatCredentialEnforce", new Set(["mission-control.action"]));
+        c.set("seatCredentialAnswer", { kind: "seat", seat: nodeId("seat-eng"), generation: "gen-1", sessionName: "engineer@rig" });
       }
-      set("remoteFetchImpl", async (url: string, init: RequestInit) => {
+      const remoteFetch: typeof fetch = async (input, init) => {
         setSelfHostId("target-host");
         try {
+          const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
           const response = await target.app.fetch(new Request(url, init), otherHost);
           targetStatus = response.status;
           return response;
         } finally { setSelfHostId("source-host"); }
-      });
+      };
+      c.set("remoteFetchImpl", remoteFetch);
       await next();
     });
     source.route("/api/mission-control", missionControlRoutes());

@@ -60,10 +60,9 @@ function makeApp(opts: { fetchResponse?: () => Response; env?: Record<string, st
   // (withStrayToken), so each one also pins that it is never read.
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (key: string, value: unknown) => void;
-    set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
-    set("remoteFetchProtection", fakeCredentialProtection);
-    set("remoteFetchImpl", fakeFetch);
+    c.set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    c.set("remoteFetchProtection", fakeCredentialProtection);
+    c.set("remoteFetchImpl", fakeFetch);
     await next();
   });
   app.use("/api/*", hostReadThrough(nodeCredentialFileReader, opts.bodyTimeout

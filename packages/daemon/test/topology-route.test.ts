@@ -1,4 +1,4 @@
-import { createFullTestDb } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import type Database from "better-sqlite3";
 // OPR.0.4.4.11 — routes/up.ts topology branch (S11-6).
@@ -10,13 +10,15 @@ import type Database from "better-sqlite3";
 // path (R11-2 daemon side), and returns the honest closed aggregate.
 
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { Hono } from "hono";
 import { upRoutes } from "../src/routes/up.js";
 import { UpCommandRouter } from "../src/domain/up-command-router.js";
+import type { BootstrapResult } from "../src/domain/bootstrap-orchestrator.js";
+import { rigId } from "../src/domain/rig-id.js";
 import type { RigEvent } from "../src/domain/rig-event-types.js";
 
 const VALID_SPEC = `
@@ -45,45 +47,43 @@ function realFsOps() {
 
 interface BootstrapCall {
   sourceRef: string;
-  sourceKind: string;
+  sourceKind?: string | undefined;
   autoApprove?: boolean | undefined;
 }
 
 const databases: Database.Database[] = [];
 
-function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: string; errors: string[]; stages?: { status: string }[] } } = {}) {
-  const db = createFullTestDb();
-  databases.push(db);
-  const startupPorts = testSeatStartupPorts(db).startupStore;
+function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => Partial<BootstrapResult> } = {}) {
+  const harness = createTestApp(createFullTestDb());
+  databases.push(harness.db);
+  const startupPorts = testSeatStartupPorts(harness.db).startupStore;
   let startupPortReads = 0;
   const observedStartupPorts = { ...startupPorts, get startupRecords() { startupPortReads++; return startupPorts.startupRecords; } };
   const calls: BootstrapCall[] = [];
   const locks: string[] = [];
   const events: RigEvent[] = [];
-  const orchestrator = {
-    tryAcquire: (ref: string) => {
-      locks.push(`acquire:${ref}`);
-      return true;
-    },
-    release: (ref: string) => {
-      locks.push(`release:${ref}`);
-    },
-    bootstrap: (o: BootstrapCall & Record<string, unknown>) => {
-      calls.push({ sourceRef: o.sourceRef, sourceKind: o.sourceKind, autoApprove: o.autoApprove });
-      const shaped = opts.bootstrapResult?.(o) ?? { status: "completed", errors: [] };
-      return Promise.resolve({ runId: "run-1", rigId: "rig-1", stages: [], warnings: [], ...shaped });
-    },
-  };
+  harness.eventBus.subscribe((event) => { events.push(event); });
+  vi.spyOn(harness.bootstrapOrchestrator, "tryAcquire").mockImplementation((ref) => {
+    locks.push(`acquire:${ref}`);
+    return true;
+  });
+  vi.spyOn(harness.bootstrapOrchestrator, "release").mockImplementation((ref) => {
+    locks.push(`release:${ref}`);
+  });
+  vi.spyOn(harness.bootstrapOrchestrator, "bootstrap").mockImplementation((o) => {
+    calls.push({ sourceRef: o.sourceRef, sourceKind: o.sourceKind, autoApprove: o.autoApprove });
+    const shaped = opts.bootstrapResult?.({ sourceRef: o.sourceRef, sourceKind: o.sourceKind, autoApprove: o.autoApprove }) ?? { status: "completed", errors: [] };
+    return Promise.resolve({ runId: "run-1", rigId: rigId("rig-1"), status: "completed", stages: [], errors: [], warnings: [], ...shaped });
+  });
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (key: string, value: unknown) => void;
-    set("bootstrapOrchestrator", orchestrator);
-    set("seatInventory", refusingSeatInventory());
-    set("startupReadPorts", observedStartupPorts);
-    set("bootstrapRepo", {});
-    set("eventBus", { emit: (event: RigEvent) => events.push(event) });
-    set("upRouter", new UpCommandRouter({ fsOps: realFsOps() }));
-    set("rigRepo", {});
+    c.set("bootstrapOrchestrator", harness.bootstrapOrchestrator);
+    c.set("seatInventory", refusingSeatInventory());
+    c.set("startupReadPorts", observedStartupPorts);
+    c.set("bootstrapRepo", harness.bootstrapRepo);
+    c.set("eventBus", harness.eventBus);
+    c.set("upRouter", new UpCommandRouter({ fsOps: realFsOps() }));
+    c.set("rigRepo", harness.rigRepo);
     await next();
   });
   app.route("/api/up", upRoutes);
@@ -207,7 +207,11 @@ describe("POST /api/up — topology branch", () => {
     const manifest = writeManifest("rigs:\n  - source: ./a.yaml\n");
     const { app, events } = makeApp({ bootstrapResult: () => ({
       status: "partial", errors: ["seat unavailable"],
-      stages: [{ status: "ok" }, { status: "failed" }, { status: "blocked" }],
+      stages: [
+        { stage: "s1", status: "ok", detail: null },
+        { stage: "s2", status: "failed", detail: null },
+        { stage: "s3", status: "blocked", detail: null },
+      ],
     }) });
     const res = await app.request("/api/up", {
       method: "POST", headers: { "Content-Type": "application/json" },

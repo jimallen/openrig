@@ -10,11 +10,12 @@
 //     mismatch → 409 with current{Mtime,ContentHash}
 //   - 503 graceful path when filesAllowlist context unset
 
-import type { FileIo } from "../src/domain/files/files-ports.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { parseSeatCredentialEnforce } from "../src/domain/seat-identity/seat-acting-routes.js";
+import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-credentials.js";
+import { nodeId } from "../src/domain/node-id.js";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -22,14 +23,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filesRoutes } from "../src/routes/files.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
-import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
+import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 
-interface IdentityFixture { enforce: boolean; answer: unknown }
+interface IdentityFixture { enforce: boolean; answer: SeatCredentialAnswer }
 
-interface Vars { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } }
-
-function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteService | null; identity?: IdentityFixture } | null): Hono<Vars> {
-  const app: Hono<Vars> = new Hono();
+function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteService | null; identity?: IdentityFixture } | null): Hono {
+  const app = new Hono();
   app.use("*", async (c, next) => {
     if (opts) {
       c.set("filesAllowlist", opts.allowlist);
@@ -37,10 +36,8 @@ function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteSer
       c.set("protectedPaths", NO_PROTECTED_PATHS);
       c.set("fileWriteService", opts.writeService);
       if (opts.identity) {
-        const set = c.set.bind(c) as (key: string, value: unknown) => void;
-        set("seatCredentialEnforce", parseSeatCredentialEnforce(opts.identity.enforce ? "files.write" : "").routes);
-        set("seatCredentialAnswer", opts.identity.answer);
-        set("heldBearerTokens", ["test-bearer"]);
+        c.set("seatCredentialEnforce", parseSeatCredentialEnforce(opts.identity.enforce ? "files.write" : "").routes);
+        c.set("seatCredentialAnswer", opts.identity.answer);
       }
     }
     await next();
@@ -57,7 +54,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
   let tempDir: string;
   let allowlist: AllowlistRoot[];
   let writeService: FileWriteService;
-  let app: Hono<Vars>;
+  let app: Hono;
 
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), "files-routes-"));
@@ -250,15 +247,15 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
     // (browser UI) => claimed-era (NULL provenance), never-break (the named deferral, owner=dev50).
     it.each([
       { name: "unproven header", enforce: true, answer: { kind: "absent" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
-      { name: "other credential", enforce: true, answer: { kind: "seat", sessionName: "other@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
+      { name: "other credential", enforce: true, answer: { kind: "seat", seat: nodeId("seat-other"), generation: "gen-1", sessionName: "other@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
       // workspaces-06u5 (C3): a trusted peer's headerless body actor acts as claimed:v1 with no held bearer; only a request naming no
       // actor at all is refused 400. "held bearer" became "a stale bearer is ignored": there is no bearer to hold.
       { name: "headerless body actor", enforce: true, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
       { name: "no actor at all", enforce: true, answer: { kind: "absent" }, headers: {}, status: 400, actor: null, omitActor: true },
-      { name: "proven header wins", enforce: true, answer: { kind: "seat", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
+      { name: "proven header wins", enforce: true, answer: { kind: "seat", seat: nodeId("seat-me"), generation: "gen-1", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
       { name: "a stale bearer is ignored", enforce: true, answer: { kind: "absent" }, headers: { Authorization: "Bearer test-bearer" }, status: 200, actor: "other@rig" },
       { name: "label mode", enforce: false, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
-    ] as { name: string; enforce: boolean; answer: { kind: string; sessionName?: string }; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }[])("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
+    ] as { name: string; enforce: boolean; answer: SeatCredentialAnswer; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }[])("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
       const target = join(tempDir, "workspace", "STEERING.md");
       const before = readFileSync(target, "utf8");
       const secured = buildApp({ allowlist, writeService, identity: { enforce, answer } });

@@ -11,33 +11,90 @@ import { describe, it, expect, vi } from "vitest";
 import { Hono } from "hono";
 import { terminalRoutes, rigTerminalRoutes } from "../src/routes/terminal.js";
 import type { OpenViewResult } from "../src/domain/terminal/terminal-provider.js";
+import {
+  TerminalService,
+  type ListViewsResult,
+  type OpenViewRequest,
+  type TerminalPreview,
+  type TerminalServiceDeps,
+  type TerminalStatusResult,
+} from "../src/domain/terminal/terminal-service.js";
 
-interface OpenReq { provider?: string; view: string }
+const EMPTY_TERMINAL_DEPS: TerminalServiceDeps = {
+  resolveProvider: () => null,
+  viewsStore: { get: () => null, list: () => [] },
+  listRigSeats: () => null,
+  listPodSeats: () => null,
+  listScopeSeats: () => null,
+  listRigNames: () => [],
+  resolveHost: () => null,
+  hasSession: () => false,
+};
 
 function okResult(view: string): OpenViewResult {
   return { provider: "herdr", ok: true, opened: [`${view}-seat`], absent: [], degraded: [], pages: 1 };
 }
 
+function previewResult(req: OpenViewRequest, planId: string): TerminalPreview {
+  return {
+    provider: req.provider ?? "herdr",
+    view: req.view,
+    planId,
+    composed: { id: req.view, opened: [], absent: [], degraded: [], pages: [] },
+    grids: [],
+    status: { provider: req.provider ?? "herdr", available: true, capabilities: {} },
+  };
+}
+
+class FakeTerminalService extends TerminalService {
+  private readonly handlers: {
+    openView?: (req: OpenViewRequest) => Promise<OpenViewResult>;
+    previewView?: (req: OpenViewRequest) => Promise<TerminalPreview | OpenViewResult>;
+  };
+
+  constructor(handlers: {
+    openView?: (req: OpenViewRequest) => Promise<OpenViewResult>;
+    previewView?: (req: OpenViewRequest) => Promise<TerminalPreview | OpenViewResult>;
+  } = {}) {
+    super(EMPTY_TERMINAL_DEPS);
+    this.handlers = handlers;
+  }
+
+  override openView(req: OpenViewRequest): Promise<OpenViewResult> {
+    return this.handlers.openView ? this.handlers.openView(req) : Promise.resolve(okResult(req.view));
+  }
+
+  override previewView(req: OpenViewRequest): Promise<TerminalPreview | OpenViewResult> {
+    return this.handlers.previewView ? this.handlers.previewView(req) : Promise.resolve(previewResult(req, "plan"));
+  }
+
+  override listViews(): Promise<ListViewsResult> {
+    return Promise.resolve({ saved: [{ id: "watchtower", name: "Watchtower", members: [] }], rigs: ["acme-build"] });
+  }
+
+  override status(p?: string): Promise<TerminalStatusResult> {
+    return Promise.resolve({ providers: [{ name: p ?? "herdr", status: { provider: p ?? "herdr", available: true, capabilities: {} }, liveness: { alive: true } }] });
+  }
+}
+
 /** Build an app with a fake terminalService recording the openView requests. */
 function makeApp(opts: {
-  service?: unknown;
-  openImpl?: (req: OpenReq) => OpenViewResult;
+  service?: TerminalService | undefined;
+  openImpl?: (req: OpenViewRequest) => OpenViewResult;
 } = {}) {
-  const openCalls: OpenReq[] = [];
-  const service =
+  const openCalls: OpenViewRequest[] = [];
+  const service: TerminalService | undefined =
     "service" in opts
       ? opts.service
-      : {
-          openView: (req: OpenReq) => {
+      : new FakeTerminalService({
+          openView: (req) => {
             openCalls.push(req);
             return Promise.resolve(opts.openImpl ? opts.openImpl(req) : okResult(req.view));
           },
-          listViews: () => Promise.resolve({ saved: [{ id: "watchtower", name: "Watchtower", members: [] }], rigs: ["acme-build"] }),
-          status: (p?: string) => Promise.resolve({ providers: [{ name: p ?? "herdr", status: { provider: p ?? "herdr", available: true, capabilities: {} }, liveness: { alive: true } }] }),
-        };
+        });
   const app = new Hono();
   app.use("*", async (c, next) => {
-    (c.set.bind(c) as (k: string, v: unknown) => void)("terminalService", service);
+    c.set("terminalService", service);
     await next();
   });
   app.route("/api/terminal", terminalRoutes());
@@ -135,9 +192,9 @@ describe("POST /api/rigs/:rigId/terminal/open — thin alias", () => {
 
 describe("measured welcome width at the HTTP boundary", () => {
   it.each([119, 120, 159, 160])("passes %i columns unchanged from preview to open", async viewportColumns => {
-    const previewView = vi.fn(() => Promise.resolve({ planId: "width-plan" }));
+    const previewView = vi.fn((req: OpenViewRequest) => Promise.resolve(previewResult(req, "width-plan")));
     const openView = vi.fn(() => Promise.resolve(okResult("saved:kernel")));
-    const { app } = makeApp({ service: { previewView, openView } });
+    const { app } = makeApp({ service: new FakeTerminalService({ previewView, openView }) });
     const preview = await app.request(`/api/terminal/preview?view=saved:kernel&provider=herdr&viewportColumns=${String(viewportColumns)}`);
     expect(preview.status).toBe(200);
     expect(previewView).toHaveBeenCalledExactlyOnceWith({ view: "saved:kernel", provider: "herdr", viewportColumns });

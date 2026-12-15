@@ -52,11 +52,10 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
     const repo = composeQueueRepository(db, bus, { validateRig: () => true });
     const app = new Hono();
     app.use("*", async (c, next) => {
-      const set = c.set.bind(c) as (k: string, v: unknown) => void;
-      set("eventBus", bus);
-      set("queueRepo", repo);
-      set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
-      set("remoteFetchProtection", fakeCredentialProtection);
+      c.set("eventBus", bus);
+      c.set("queueRepo", repo);
+      c.set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+      c.set("remoteFetchProtection", fakeCredentialProtection);
       const remoteFetch: typeof fetch = (_u, init) => {
         const b = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
         return Promise.resolve(new Response(JSON.stringify({ qitemId: b["qitemId"] ?? "qitem-origin" }), {
@@ -64,7 +63,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
           headers: { "Content-Type": "application/json" },
         }));
       };
-      set("remoteFetchImpl", remoteFetch);
+      c.set("remoteFetchImpl", remoteFetch);
       await next();
     });
     app.route("/api/queue", queueRoutes());

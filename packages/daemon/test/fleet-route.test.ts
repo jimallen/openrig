@@ -10,8 +10,21 @@
 // check), and the sibling-purity zero-regression pin (/rig and /agents are
 // byte-untouched by the fleet addition).
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { Hono } from "hono";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
+import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { reviewRoutes } from "../src/routes/review.js";
 import { LOCAL_HOST_ID } from "../src/domain/hosts/fanout-contract.js";
 import type { PerHostStatusKind } from "../src/domain/hosts/fanout-contract.js";
@@ -63,19 +76,43 @@ const LOCAL_COMPOSED: ComposedRigAgents = {
   composedAt: NOW,
 };
 
+const databases: Database.Database[] = [];
+afterEach(() => { for (const db of databases.splice(0)) db.close(); });
+
+class FixedReviewGatherer extends ReviewGatherer {
+  override composeRig(): ComposedRigAgents {
+    return LOCAL_COMPOSED;
+  }
+}
+
 function makeApp(opts: {
   withGatherer?: boolean;
   registry?: HostRegistry;
   registryExists?: boolean;
 } = {}) {
+  let gatherer: ReviewGatherer | undefined;
+  if (opts.withGatherer !== false) {
+    const db = createDb();
+    databases.push(db);
+    migrate(db, ALL_MIGRATIONS);
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: "/nonexistent", additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    gatherer = new FixedReviewGatherer({
+      files: nodeReviewFiles,
+      queueTransitions: new SqliteQueueTransitions(db),
+      queueItems: new SqliteQueueItems(db),
+      repository: createNodeWorkspaceRepository(),
+      records: new SqliteReviewRecords(db),
+      actionQuestions: new SqliteMissionControlAuditSearch(db),
+      indexer,
+      gitRepoPath: null,
+      now: () => NOW,
+    });
+  }
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (key: string, value: unknown) => void;
-    if (opts.withGatherer !== false) {
-      set("reviewGatherer", { composeRig: () => LOCAL_COMPOSED });
-    }
-    set("hostRegistryExists", () => opts.registryExists ?? opts.registry !== undefined);
-    if (opts.registry) set("hostRegistryLoader", () => ({ ok: true, registry: opts.registry }));
+    if (gatherer) c.set("reviewGatherer", gatherer);
+    c.set("hostRegistryExists", () => opts.registryExists ?? opts.registry !== undefined);
+    if (opts.registry) c.set("hostRegistryLoader", () => ({ ok: true, registry: opts.registry! }));
     await next();
   });
   app.route("/api/review", reviewRoutes());

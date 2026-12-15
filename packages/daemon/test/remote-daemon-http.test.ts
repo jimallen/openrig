@@ -318,8 +318,7 @@ describe("remote response body transport — native HTTP consumers", () => {
       const host: HttpHostEntry = { id: "fixture-edge", transport: "http", url: `http://127.0.0.1:${String(address.port)}` };
       const app = new Hono();
       app.use("*", async (c, next) => {
-        const set = c.set.bind(c) as (key: string, value: unknown) => void;
-        set("hostRegistryLoader", () => ({ ok: true, registry: { hosts: [host] } }));
+        c.set("hostRegistryLoader", () => ({ ok: true, registry: { hosts: [host] } }));
         await next();
       });
       app.use("/api/*", hostReadThrough(nodeCredentialFileReader, contextRemoteDaemonClient));

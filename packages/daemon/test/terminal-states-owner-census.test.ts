@@ -51,12 +51,11 @@ describe("the cross-host handoff re-drive guard follows the queue's terminal-sta
     let forwards = 0;
     const app = new Hono();
     app.use("*", async (c, next) => {
-      const set = c.set.bind(c) as (k: string, v: unknown) => void;
-      set("eventBus", bus);
-      set("queueRepo", repo);
-      set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
-      set("remoteFetchProtection", fakeCredentialProtection);
-      set("remoteFetchImpl", () => { forwards += 1; return Promise.resolve(new Response(JSON.stringify({ qitemId: "q" }), { status: 201, headers: { "Content-Type": "application/json" } })); });
+      c.set("eventBus", bus);
+      c.set("queueRepo", repo);
+      c.set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+      c.set("remoteFetchProtection", fakeCredentialProtection);
+      c.set("remoteFetchImpl", () => { forwards += 1; return Promise.resolve(new Response(JSON.stringify({ qitemId: "q" }), { status: 201, headers: { "Content-Type": "application/json" } })); });
       await next();
     });
     app.route("/api/queue", queueRoutes());

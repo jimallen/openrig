@@ -3,8 +3,7 @@ import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // OPR.0.4.4.20 FR-6 — approval-triggered frozen export ACs.
 
-import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
-import type { FileIo } from "../src/domain/files/files-ports.js";
+import { PathSafety, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -31,10 +30,10 @@ import { reviewRoutes } from "../src/routes/review.js";
 import { makeFixtureWorkspace, writeFixtureSlice, writeFullGateSet, type FixtureWorkspace } from "./review-fixtures.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-credentials.js";
+import { nodeId } from "../src/domain/node-id.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
-
-interface Vars { Variables: { reviewGatherer: ReviewGatherer; fileWriteService: FileWriteService; filesAllowlist: AllowlistRoot[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 interface FreezeResponse {
   ok?: boolean;
@@ -51,9 +50,9 @@ async function jsonOf<T>(res: Response): Promise<T> {
 describe("POST /api/review/freeze", () => {
   let ws: FixtureWorkspace;
   let db: Database.Database;
-  let app: Hono<Vars>;
+  let app: Hono;
   let gatherer: ReviewGatherer;
-  let identity: { enforce: boolean; answer: unknown } | undefined;
+  let identity: { enforce: boolean; answer: SeatCredentialAnswer } | undefined;
 
   function insertApproveAudit(sliceId: string, scopePath: string) {
     db.prepare(
@@ -75,7 +74,7 @@ describe("POST /api/review/freeze", () => {
     gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
-    app = new Hono<Vars>();
+    app = new Hono();
     app.use("*", async (c, next) => {
       c.set("reviewGatherer", gatherer);
       c.set("fileWriteService", writeService);
@@ -83,10 +82,8 @@ describe("POST /api/review/freeze", () => {
       c.set("fileIo", createNodeFileIo());
       c.set("protectedPaths", NO_PROTECTED_PATHS);
       if (identity) {
-        const set = c.set.bind(c) as (key: string, value: unknown) => void;
-        set("seatCredentialEnforce", parseSeatCredentialEnforce(identity.enforce ? "review.freeze" : "").routes);
-        set("seatCredentialAnswer", identity.answer);
-        set("heldBearerTokens", ["test-bearer"]);
+        c.set("seatCredentialEnforce", parseSeatCredentialEnforce(identity.enforce ? "review.freeze" : "").routes);
+        c.set("seatCredentialAnswer", identity.answer);
       }
       await next();
     });
@@ -160,15 +157,15 @@ describe("POST /api/review/freeze", () => {
 
   it.each([
     { name: "unproven header", enforce: true, answer: { kind: "absent" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
-    { name: "other credential", enforce: true, answer: { kind: "seat", sessionName: "other@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
+    { name: "other credential", enforce: true, answer: { kind: "seat", seat: nodeId("seat-other"), generation: "gen-1", sessionName: "other@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
     // workspaces-06u5 (C3): a trusted peer's headerless body actor acts as claimed:v1 with no held bearer; only a request naming no
     // actor at all is refused 400. "held bearer" became "a stale bearer is ignored": there is no bearer to hold.
     { name: "headerless body actor", enforce: true, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
     { name: "no actor at all", enforce: true, answer: { kind: "absent" }, headers: {}, status: 400, actor: null, omitActor: true },
-    { name: "proven header wins", enforce: true, answer: { kind: "seat", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
+    { name: "proven header wins", enforce: true, answer: { kind: "seat", seat: nodeId("seat-me"), generation: "gen-1", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
     { name: "a stale bearer is ignored", enforce: true, answer: { kind: "absent" }, headers: { Authorization: "Bearer test-bearer" }, status: 200, actor: "other@rig" },
     { name: "label mode", enforce: false, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
-  ] as { name: string; enforce: boolean; answer: { kind: string; sessionName?: string }; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }[])("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
+  ] as { name: string; enforce: boolean; answer: SeatCredentialAnswer; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }[])("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
     identity = { enforce, answer };
     const dir = approvedSlice("50-identity");
     writeFullGateSet(dir, "50-identity", "cand50");
@@ -190,7 +187,7 @@ describe("POST /api/review/freeze", () => {
   });
 
   it.each([false, true])("freeze brief write follows the same acting identity (proven=%s)", async (proven) => {
-    identity = { enforce: true, answer: proven ? { kind: "seat", sessionName: "me@rig" } : { kind: "absent" } };
+    identity = { enforce: true, answer: proven ? { kind: "seat", seat: nodeId("seat-me"), generation: "gen-1", sessionName: "me@rig" } : { kind: "absent" } };
     const dir = approvedSlice("51-brief");
     writeFullGateSet(dir, "51-brief", "cand51");
     const briefPath = path.join(ws.missionDir("release-t"), "MISSION_BRIEF.md");
@@ -342,7 +339,7 @@ describe("POST /api/review/freeze", () => {
     const otherRoot = fs.mkdtempSync(path.join(ws.root, "..", "other-"));
     const allowlist = [{ name: "elsewhere", canonicalPath: realpathSync(otherRoot) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(otherRoot, "audit.jsonl") });
-    const narrowApp: Hono<Vars> = new Hono();
+    const narrowApp = new Hono();
     narrowApp.use("*", async (c, next) => {
       c.set("reviewGatherer", gatherer);
       c.set("fileWriteService", writeService);
@@ -369,7 +366,7 @@ describe("POST /api/review/freeze", () => {
     const dir = approvedSlice("route-port");
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
-    const routeApp: Hono<Vars> = new Hono();
+    const routeApp = new Hono();
     routeApp.use("*", async (c, next) => {
       c.set("reviewGatherer", gatherer);
       c.set("fileWriteService", writeService);
@@ -389,7 +386,7 @@ describe("POST /api/review/freeze", () => {
   it("refuses freeze if the route file port was not supplied", async () => {
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
-    const routeApp: Hono<Vars> = new Hono();
+    const routeApp = new Hono();
     routeApp.use("*", async (c, next) => { c.set("reviewGatherer", gatherer); c.set("fileWriteService", writeService); await next(); });
     routeApp.route("/api/review", reviewRoutes());
     const res = await routeApp.request("/api/review/freeze", {

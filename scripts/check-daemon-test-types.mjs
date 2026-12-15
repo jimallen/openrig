@@ -53,7 +53,9 @@ export function unrecognisedErrorLines(tscOutput) {
 
 // `<any>x` only as a prefix assertion: not preceded by an identifier, `]`, `)` or `>` (that is `Array<any>`,
 // `vi.fn<any>(`), and followed by the start of an operand.
-const CAST_ESCAPE = /\bas\s+any\b|\bas\s+unknown\s+as\b|\bas\s+never\b|(?<![\w\])>])<any>(?=\s*[\w([{"'`!])|@ts-(?:ignore|expect-error)\b/g;
+// `.set(.bind(...))? as (...: unknown...) =>`, `Reflect.apply(*.set, ...)`, and `.set.{call,apply}(` catch
+// widening Hono's typed `c.set` setter, which hides partial, mistyped test doubles from the type checker (workspaces-p0nhf).
+const CAST_ESCAPE = /\bas\s+any\b|\bas\s+unknown\s+as\b|\bas\s+never\b|(?<![\w\])>])<any>(?=\s*[\w([{"'`!])|@ts-(?:ignore|expect-error)\b|\.set(?:\s*\.\s*bind\s*\([^)]*\))?\)?\s+as\s*\(?\s*\([^)]*:\s*(?:readonly\s+)?unknown\b[^)]*\)\s*=>|\bReflect\s*\.\s*apply\s*\(\s*[^,)]*\.set\b|\.set\s*\.\s*(?:call|apply)\s*\(/g;
 
 /** Count type-system escape hatches per file for { relativePath: sourceText }. */
 export function countCastEscapesByFile(sources) {
@@ -212,7 +214,7 @@ function main() {
       console.error("Fix them; the baseline (scripts/daemon-test-type-baseline.json) can only shrink.");
     }
     if (casts.regressions.length > 0) {
-      console.error("cast-escape check: new cast escapes (`as any`, `as unknown as`, `as never`, `<any>`, `@ts-ignore`) in packages/*; narrow the type or fix the fixture instead:");
+      console.error("cast-escape check: new cast escapes (`as any`, `as unknown as`, `as never`, `<any>`, `@ts-ignore`, widened `c.set` casts/Reflect.apply/.call/.apply) in packages/*; narrow the type or fix the fixture instead:");
       for (const r of casts.regressions) console.error(`  ${r.file}: ${r.count} cast escapes, baseline allows ${r.allowed}`);
       console.error("The allowance (scripts/daemon-test-cast-baseline.json) can only shrink.");
     }

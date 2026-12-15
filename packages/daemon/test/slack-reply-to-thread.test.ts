@@ -563,7 +563,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
 
   it("carries replyTo through the HTTP create route and maps refusals to 400", async () => {
     const app = new Hono();
-    app.use("*", async (c, next) => { (c.set as (k: string, v: unknown) => void)("queueRepo", repo); await next(); });
+    app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
     app.route("/api/queue", queueRoutes());
     const create = (value: unknown) => app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": request.sourceSession }, body: JSON.stringify(value) });
     const earlier = (await (await create({ ...request, humanIntent: "update" })).json()) as { qitemId: string };

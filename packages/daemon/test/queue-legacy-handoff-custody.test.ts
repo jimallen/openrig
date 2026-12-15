@@ -29,14 +29,19 @@ describe("recorded legacy cross-host custody", () => {
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const app = new Hono();
     app.use("*", async (c, next) => {
-      const set = c.set.bind(c) as (key: string, value: unknown) => void;
-      set("queueRepo", repo);
-      set("eventBus", bus);
-      set("hostRegistryLoader", () => ({ ok: true, registry: {
+      c.set("queueRepo", repo);
+      c.set("eventBus", bus);
+      c.set("hostRegistryLoader", () => ({ ok: true, registry: {
         hosts: [{ id: "remote", transport: "http", url: "http://remote.invalid" }],
       } }));
-      set("remoteFetchProtection", fakeCredentialProtection);
-      if (remote) set("remoteFetchImpl", (url: string, init: RequestInit) => remote.request(new URL(url).pathname, init));
+      c.set("remoteFetchProtection", fakeCredentialProtection);
+      if (remote) {
+        const remoteFetch: typeof fetch = (input, init) => {
+          const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          return Promise.resolve(remote.request(new URL(url).pathname, init));
+        };
+        c.set("remoteFetchImpl", remoteFetch);
+      }
       await next();
     });
     app.route("/api/queue", queueRoutes());

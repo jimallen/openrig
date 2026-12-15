@@ -7,29 +7,75 @@ import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { terminalRoutes, rigTerminalRoutes } from "../src/routes/terminal.js";
 import { peerTrustGateMiddleware } from "../src/middleware/peer-trust-gate.js";
+import {
+  TerminalService,
+  type ListViewsResult,
+  type OpenViewRequest,
+  type TerminalPreview,
+  type TerminalServiceDeps,
+  type TerminalStatusResult,
+} from "../src/domain/terminal/terminal-service.js";
+import type { OpenViewResult } from "../src/domain/terminal/terminal-provider.js";
 
 const THIS_HOST_TAILNET = "100.64.7.8";
 const socket = (remoteAddress: string, localAddress = THIS_HOST_TAILNET) => ({ incoming: { socket: { remoteAddress, localAddress } }, outgoing: {} });
 const OUTSIDE = [["a LAN peer", socket("192.168.1.20")], ["a public peer", socket("203.0.113.45")]] as const;
 const TRUSTED = [["this host", socket(THIS_HOST_TAILNET)], ["another tailnet host", socket("100.64.0.9")]] as const;
 
+const EMPTY_TERMINAL_DEPS: TerminalServiceDeps = {
+  resolveProvider: () => null,
+  viewsStore: { get: () => null, list: () => [] },
+  listRigSeats: () => null,
+  listPodSeats: () => null,
+  listScopeSeats: () => null,
+  listRigNames: () => [],
+  resolveHost: () => null,
+  hasSession: () => false,
+};
+
+class RecordingTerminalService extends TerminalService {
+  readonly opened: string[] = [];
+
+  constructor() {
+    super(EMPTY_TERMINAL_DEPS);
+  }
+
+  override openView(req: OpenViewRequest): Promise<OpenViewResult> {
+    this.opened.push(req.view);
+    return Promise.resolve({ provider: "herdr", ok: true, opened: [req.view], absent: [], degraded: [], pages: 1 });
+  }
+
+  override listViews(): Promise<ListViewsResult> {
+    return Promise.resolve({ saved: [], rigs: [] });
+  }
+
+  override status(): Promise<TerminalStatusResult> {
+    return Promise.resolve({ providers: [] });
+  }
+
+  override previewView(req: OpenViewRequest): Promise<TerminalPreview | OpenViewResult> {
+    return Promise.resolve({
+      provider: req.provider ?? "herdr",
+      view: req.view,
+      planId: "p",
+      composed: { id: req.view, opened: [], absent: [], degraded: [], pages: [] },
+      grids: [],
+      status: { provider: req.provider ?? "herdr", available: true, capabilities: {} },
+    });
+  }
+}
+
 function makeApp() {
-  const opened: string[] = [];
-  const service = {
-    openView: (req: { view: string }) => { opened.push(req.view); return Promise.resolve({ provider: "herdr", ok: true, opened: [req.view], absent: [], degraded: [], pages: 1 }); },
-    listViews: () => Promise.resolve({ saved: [], rigs: [] }),
-    status: () => Promise.resolve({ providers: [] }),
-    previewView: () => Promise.resolve({ planId: "p" }),
-  };
+  const service = new RecordingTerminalService();
   const app = new Hono();
   app.use("*", peerTrustGateMiddleware());
   app.use("*", async (c, next) => {
-    (c.set.bind(c) as (k: string, v: unknown) => void)("terminalService", service);
+    c.set("terminalService", service);
     await next();
   });
   app.route("/api/terminal", terminalRoutes());
   app.route("/api/rigs/:rigId/terminal", rigTerminalRoutes);
-  return { app, opened };
+  return { app, opened: service.opened };
 }
 const post = (app: Hono, path: string, env: object, authorization?: string) => app.request(path, {
   method: "POST", body: JSON.stringify({ view: "acme" }),

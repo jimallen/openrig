@@ -55,12 +55,11 @@ function makeApp(opts: {
   const queueRepo = composeQueueRepository(opts.db, opts.bus, { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (k: string, v: unknown) => void;
-    set("eventBus", opts.bus);
-    set("queueRepo", queueRepo);
-    set("hostRegistryLoader", () => ({ ok: true, registry: opts.registry ?? REGISTRY }));
-    set("remoteFetchProtection", fakeCredentialProtection);
-    if (opts.fetchImpl) set("remoteFetchImpl", opts.fetchImpl);
+    c.set("eventBus", opts.bus);
+    c.set("queueRepo", queueRepo);
+    c.set("hostRegistryLoader", () => ({ ok: true, registry: opts.registry ?? REGISTRY }));
+    c.set("remoteFetchProtection", fakeCredentialProtection);
+    if (opts.fetchImpl) c.set("remoteFetchImpl", opts.fetchImpl);
     await next();
   });
   app.route("/api/queue", queueRoutes());

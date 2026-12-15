@@ -53,7 +53,7 @@ describe("forwarded queue response outcomes reach the CLI", () => {
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const app = new Hono();
     app.use("*", async (c, next) => {
-      (c.set as (key: string, value: unknown) => void)("hostRegistryLoader", () => ({
+      c.set("hostRegistryLoader", () => ({
         ok: true, registry: { hosts: [{ id: "edge", transport: "http", url: `http://127.0.0.1:${String(address.port)}` }] },
       }));
       await next();

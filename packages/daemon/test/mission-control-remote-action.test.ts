@@ -9,6 +9,20 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // origin's audit row is THE record); only the one verb allowlist gates.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { MissionControlWriteContract, type MissionControlActionResult } from "../src/domain/mission-control/mission-control-write-contract.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { qitemId } from "../src/domain/qitem-id.js";
+import { nodeId } from "../src/domain/node-id.js";
+import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-credentials.js";
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { Hono } from "hono";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
@@ -21,24 +35,45 @@ const REGISTRY: HostRegistry = {
   ],
 };
 
-function makeApp(opts: { fetchImpl?: typeof fetch; enforce?: boolean; answer?: unknown } = {}) {
+const LOCAL_ACTION_RESULT: MissionControlActionResult = {
+  actionId: "local-act-1",
+  verb: "resolve",
+  qitemId: qitemId("qitem-1"),
+  closedQitem: null,
+  createdQitemId: null,
+  notifyAttempted: false,
+  notifyResult: null,
+  auditedAt: "2026-07-08T14:00:00.000Z",
+};
+
+const databases: Database.Database[] = [];
+afterEach(() => { for (const db of databases.splice(0)) db.close(); });
+
+function makeApp(opts: { fetchImpl?: typeof fetch; enforce?: boolean; answer?: SeatCredentialAnswer } = {}) {
+  const db = createDb();
+  databases.push(db);
+  migrate(db, ALL_MIGRATIONS);
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
+  const queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+  const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
+  const writeContract = new MissionControlWriteContract({
+    store: new SqliteMissionControlWriteStore({ db, eventBus, queueRepo, actionLog }),
+    queueRepo,
+  });
   const localActs: unknown[] = [];
-  const writeContract = {
-    act: (req: unknown) => {
-      localActs.push(req);
-      return Promise.resolve({ ok: true, actionId: "local-act-1" });
-    },
-  };
+  vi.spyOn(writeContract, "act").mockImplementation((req) => {
+    localActs.push(req);
+    return Promise.resolve(LOCAL_ACTION_RESULT);
+  });
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (key: string, value: unknown) => void;
-    set("missionControlWriteContract", writeContract);
-    if (opts.enforce) set("seatCredentialEnforce", new Set(["mission-control.action"]));
-    if (opts.answer) set("seatCredentialAnswer", opts.answer);
-    set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
-    set("remoteFetchProtection", fakeCredentialProtection);
-    if (opts.fetchImpl) set("remoteFetchImpl", opts.fetchImpl);
-    set("eventBus", { emit: () => {} });
+    c.set("missionControlWriteContract", writeContract);
+    if (opts.enforce) c.set("seatCredentialEnforce", new Set(["mission-control.action"]));
+    if (opts.answer) c.set("seatCredentialAnswer", opts.answer);
+    c.set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    c.set("remoteFetchProtection", fakeCredentialProtection);
+    if (opts.fetchImpl) c.set("remoteFetchImpl", opts.fetchImpl);
+    c.set("eventBus", eventBus);
     await next();
   });
   app.route("/api/mission-control", missionControlRoutes());
@@ -73,7 +108,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
     const { app, localActs } = makeApp();
     const res = await post(app, BASE_BODY);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, actionId: "local-act-1" });
+    expect(await res.json()).toEqual(LOCAL_ACTION_RESULT);
     expect(localActs).toHaveLength(1);
   });
 
@@ -150,7 +185,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
     expect(captures).toEqual([]);
     expect(denied.localActs).toEqual([]);
 
-    const answer = { kind: "seat", sessionName: "human@host" };
+    const answer: SeatCredentialAnswer = { kind: "seat", seat: nodeId("seat-human"), generation: "gen-1", sessionName: "human@host" };
     const label = makeApp({ fetchImpl, answer });
     const enforced = makeApp({ fetchImpl, answer, enforce: true });
     const body = { ...BASE_BODY, hostId: "vps-b", annotation: "audit" };

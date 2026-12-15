@@ -111,8 +111,8 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     outbox = new OutboxHandler(db);
     app = new Hono();
     app.use("*", async (c, next) => {
-      (c.set.bind(c) as (k: string, v: unknown) => void)("sessionTransport", transport);
-      (c.set.bind(c) as (k: string, v: unknown) => void)("outboxHandler", outbox);
+      c.set("sessionTransport", transport);
+      c.set("outboxHandler", outbox);
       await next();
     });
     app.route("/api/transport", transportRoutes());
