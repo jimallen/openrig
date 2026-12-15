@@ -1032,6 +1032,24 @@ describe("workspaces-q0ygw.7: guarded_exec steps pass the seat guard", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it("judges the resolved program, not the authored name: a bare-name alias of git on PATH is refused and its hook never runs", async () => {
+    const { repo, marker } = hookedRepo();
+    const bin = mkTempDir("q07-alias-");
+    symlinkSync("/usr/bin/git", path.join(bin, "safe-alias"));
+    const savedPath = process.env["PATH"];
+    process.env["PATH"] = `${bin}${path.delimiter}${savedPath ?? ""}`;
+    try {
+      const argv = ["safe-alias", "-C", repo, "-c", "user.email=q@example.invalid", "-c", "user.name=q", "commit", "--allow-empty", "-m", "q07"];
+      const r = await runGateStep(argv, [{ argv_prefix: ["safe-alias"], allow_extra_args: true }], "q07-alias");
+      expect(r.notes).toContain("seat_guard_refused");
+      expect(r.step).toBe("implement");
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      if (savedPath === undefined) delete process.env["PATH"];
+      else process.env["PATH"] = savedPath;
+    }
+  });
+
   it("refuses killall by name that the operator prefix admits, and its target lives", async () => {
     const tmp = mkTempDir("q07-pkill-");
     const tag = `q07k${String(Date.now() % 1000000)}`;
