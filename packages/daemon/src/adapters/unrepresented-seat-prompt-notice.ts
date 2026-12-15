@@ -106,6 +106,11 @@ export class UnrepresentedSeatPromptNotifier {
         this.once(`fail|${failure.seat}|${failure.error}`, `[unrepresented-seat] ${failure.seat}: ${failure.error}; trying again next pass`);
       }
       if (result.failed.length === 0) for (const key of [...this.told]) if (key.startsWith("fail|")) this.told.delete(key);
+      for (const entry of result.unknown) {
+        const summary = entry.reasons.join("; ");
+        this.once(`unknown|${entry.seat}|${summary}`, `[unrepresented-seat] ${entry.seat}: representation unknown (${summary})`);
+      }
+      if (result.unknown.length === 0) for (const key of [...this.told]) if (key.startsWith("unknown|")) this.told.delete(key);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.once(`fail|pass|${message}`, `[unrepresented-seat] pass failed: ${message}`);
