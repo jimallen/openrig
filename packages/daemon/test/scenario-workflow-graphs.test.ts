@@ -388,11 +388,61 @@ describe("EDG P3f Part 1 — 51-02 scenario runner workflow & graphs extension (
     const passRes = await runValidatedScenario(doc.scenario, mkDeps(1, "Error: exec steps are forbidden in --on-receipt"));
     expect(passRes.verdict).toBe("PASS");
 
-    const zeroExitRes = await runValidatedScenario(doc.scenario, mkDeps(0, ""));
+    // Kills M4: even when output contains the expected substring, exit code 0 MUST fail expect_fail!
+    const zeroExitRes = await runValidatedScenario(doc.scenario, mkDeps(0, "Error: exec steps are forbidden in --on-receipt"));
     expect(zeroExitRes.verdict).toBe("FAIL");
+    expect(zeroExitRes.diff).toContain("exited 0");
 
     const wrongTextRes = await runValidatedScenario(doc.scenario, mkDeps(1, "Error: unrelated network error"));
     expect(wrongTextRes.verdict).toBe("FAIL");
+  });
+
+  it("validates env.guarded_exec, daemon.restart wait_sentinel, and queue view=count", () => {
+    const validGe = validateScenario({
+      scenario: "ge-valid",
+      topology: "solo-stub.yaml",
+      env: {
+        guarded_exec: {
+          rig: "openrig",
+          specs: ["scripts/wf.yaml"],
+          scripts: { gate: "scripts/gate.sh" },
+          allowed_commands: [["$SCRIPT:gate"]],
+          expect_sentinel: { file: ".runs", lines: 1 },
+        },
+      },
+      steps: [
+        { daemon: { op: "restart", wait_sentinel: ".runs" } },
+        { expect: { surface: "queue", view: "count", seat: "cos@openrig", match: { count: 0 } } },
+      ],
+    });
+    expect(validGe.ok).toBe(true);
+
+    const badTraversal = validateScenario({
+      scenario: "ge-bad-sentinel",
+      topology: "solo-stub.yaml",
+      env: {
+        guarded_exec: {
+          rig: "openrig",
+          allowed_commands: [["/bin/true"]],
+          expect_sentinel: { file: "../escape", lines: 1 },
+        },
+      },
+      steps: [{ daemon: { op: "restart", wait_sentinel: "../escape" } }],
+    });
+    expect(badTraversal.ok).toBe(false);
+    if (!badTraversal.ok) {
+      expect(badTraversal.errors.filter((e) => e.code === "GUARDED_EXEC_ENV_INVALID").length).toBeGreaterThanOrEqual(2);
+    }
+
+    const badQueueView = validateScenario({
+      scenario: "bad-q-view",
+      topology: "solo-stub.yaml",
+      steps: [{ expect: { surface: "queue", view: "bogus", match: {} } }],
+    });
+    expect(badQueueView.ok).toBe(false);
+    if (!badQueueView.ok) {
+      expect(badQueueView.errors.some((e) => e.code === "EXPECT_QUERY_INVALID")).toBe(true);
+    }
   });
 
   it("keeps every existing 51-02 scenario YAML under packages/test-system/scenarios/ passing validateScenario", () => {

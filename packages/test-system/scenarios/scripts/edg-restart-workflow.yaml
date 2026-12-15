@@ -21,7 +21,7 @@ workflow:
     - id: verify_gate
       executor: guarded_exec
       guarded_exec:
-        argv: ["/bin/sleep", "20"]
+        argv: ["$SCRIPT:gate-restart"]
         timeout_ms: 30000
         outcomes:
           - guard: { op: exit_code, node: self, eq: 0 }
