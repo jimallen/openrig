@@ -263,6 +263,38 @@ describe("original wake continuation after prompt clearing", () => {
     expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("prompt aggregate read failed"))).toBe(true);
   });
 
+  it.each([
+    ["promptRefusalCandidates", "candidate read failed"],
+    ["hasClosedPromptDisposition", "closed episode read failed"],
+    ["openPromptAggregateIds", "prompt aggregate read failed"],
+  ] as const)("still retries an independent failed baton when %s throws", async (method, message) => {
+    await fixture("pending-failed");
+    const otherSource = await repo.create({ sourceSession: "sender@fixture", destinationSession: "relay@fixture", body: "independent work", nudge: false });
+    const independent = (await repo.handoff({ qitemId: otherSource.qitemId, fromSession: "relay@fixture", toSession: "other@fixture", nudge: false })).created;
+    repo.recordNudgeAttempt(independent.qitemId, "failed:fixture");
+    const read = vi.fn(() => { throw new Error(message); });
+    overrideItemReads({ [method]: read });
+    const logs: string[] = [];
+    const retried: string[] = [];
+    vi.setSystemTime(at(70));
+    const result = await runWakeLadderTick({
+      settings: openSettingsStore(),
+      db,
+      queueRepo: repo,
+      now: at(70),
+      log: line => logs.push(line),
+      attemptWake: (qitemId, target) => {
+        retried.push(`${qitemId}->${target}`);
+        return Promise.resolve("failed:fixture");
+      },
+    });
+    expect(read).toHaveBeenCalled();
+    expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes(message))).toBe(true);
+    expect(result.outcome).toBe("actions");
+    expect(result.actions).toContainEqual({ qitemId: independent.qitemId, action: "retry", target: "other@fixture" });
+    expect(retried).toEqual([`${independent.qitemId}->other@fixture`]);
+  });
+
   it("uses the injected retired-prompt answer across ownership, waiting and execution", async () => {
     const f = await fixture("pending-failed");
     const retired = vi.fn(() => false);
