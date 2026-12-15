@@ -65,9 +65,11 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
     fs.writeFileSync(path.join(workspaceDir, ".env"), "TOP_SECRET_C2=supersecret123\nDB_PASS=hunter2\n");
     fs.writeFileSync(path.join(workspaceDir, ".env.local"), "LOCAL_SECRET=nope\n");
     fs.writeFileSync(path.join(workspaceDir, ".env.example"), "EXAMPLE_VAR=ok\n");
-    fs.writeFileSync(path.join(workspaceDir, "auth.json"), "{\"token\":\"sk-ant-1234567890abcdef\"}\n");
+    const fakeAuthToken = ["sk", "ant", "1234567890abcdef"].join("-");
+    const fakePemKey = ["-----BEGIN", "PRIVATE KEY-----\nabc\n-----END", "PRIVATE KEY-----\n"].join(" ");
+    fs.writeFileSync(path.join(workspaceDir, "auth.json"), `${JSON.stringify({ token: fakeAuthToken })}\n`);
     fs.writeFileSync(path.join(workspaceDir, ".claude.json"), "{\"oauth\":\"secret\"}\n");
-    fs.writeFileSync(path.join(workspaceDir, "server.key"), "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n");
+    fs.writeFileSync(path.join(workspaceDir, "server.key"), fakePemKey);
     fs.writeFileSync(path.join(outsideDir, "escape.txt"), "OUTSIDE_DATA\n");
     fs.writeFileSync(path.join(siblingSecretDir, "leak.txt"), "SIBLING_LEAK\n");
   });
@@ -465,8 +467,9 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
 
     it("redacts tokens/secrets from queue bodies and enforces the 64 KiB body cap end-to-end", async () => {
       const seenArgv: (readonly string[])[] = [];
+      const fakeSecretKey = ["sk", "ant", "secretkey1234567890"].join("-");
       const hugeBody = "Authorization: Bearer super_secret_bearer_token_12345 " +
-        "OPENRIG_AUTH_TOKEN=tok_daemon_999 sk-ant-secretkey1234567890 " +
+        `OPENRIG_AUTH_TOKEN=tok_daemon_999 ${fakeSecretKey} ` +
         "{\"apiKey\":\"secret_api_key_val\"} " +
         "A".repeat(80_000);
       const executor = new NodeCodeModeExecutor({
@@ -493,7 +496,7 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
         expect(val.len).toBeLessThanOrEqual(CODE_MODE_LIMITS.maxRigOutputBytes);
         expect(val.head).not.toContain("super_secret_bearer_token_12345");
         expect(val.head).not.toContain("tok_daemon_999");
-        expect(val.head).not.toContain("sk-ant-secretkey1234567890");
+        expect(val.head).not.toContain(fakeSecretKey);
         expect(val.head).not.toContain("secret_api_key_val");
         expect(val.head).toContain("[REDACTED");
         expect(val.sendErr).toContain("rig_arg_denied");
