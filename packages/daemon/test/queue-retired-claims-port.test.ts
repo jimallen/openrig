@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -43,7 +44,22 @@ describe("retiring generation Queue claims", () => {
     expect(() => items.claimsOfGeneration("old")).toThrow();
   });
   it("keeps the generation scan out of QueueRepository", () => {
+    const hasClaimedGenerationCode = (code: string): boolean => {
+      const file = ts.createSourceFile("queue-repository.ts", code, ts.ScriptTarget.Latest, true);
+      let found = false;
+      const visit = (node: ts.Node): void => {
+        if (found) return;
+        if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isIdentifier(node)) {
+          if (node.text.includes("claimed_by_generation_uuid")) { found = true; return; }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(file);
+      return found;
+    };
     const source = readFileSync(new URL("../src/domain/queue-repository.ts", import.meta.url), "utf8");
-    expect(source).not.toContain("SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?");
+    expect(hasClaimedGenerationCode(source)).toBe(false);
+    expect(hasClaimedGenerationCode("/* claimed_by_generation_uuid in comment */ const x = 1;")).toBe(false);
+    expect(hasClaimedGenerationCode("class X { f() { return \"SELECT qitem_id FROM queue_items WHERE claimed_by_generation_uuid = ?\"; } }")).toBe(true);
   });
 });
