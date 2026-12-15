@@ -76,7 +76,7 @@ function makeHarness(opts: {
   }
   const edgGraphStore = rawGraphStore;
   const workflowStepTrails = new SqliteWorkflowStepTrails(db);
-  const service: EdgContinuationService = composeEdgContinuationService({
+  const service = composeEdgContinuationService({
     db,
     queueRepo,
     edgGraphStore,
@@ -94,10 +94,9 @@ function makeHarness(opts: {
 
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (k: string, v: unknown) => void;
-    set("eventBus", bus);
-    set("queueRepo", queueRepo);
-    set("edgContinuationService", service);
+    c.set("eventBus", bus);
+    c.set("queueRepo", queueRepo);
+    c.set("edgContinuationService", service);
     await next();
   });
   app.route("/api/queue", queueRoutes());

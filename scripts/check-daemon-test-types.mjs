@@ -27,6 +27,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 /** Key for errors tsc reports without a source file (config and option errors). */
 export const NO_FILE = "(no file)";
@@ -53,15 +54,136 @@ export function unrecognisedErrorLines(tscOutput) {
 
 // `<any>x` only as a prefix assertion: not preceded by an identifier, `]`, `)` or `>` (that is `Array<any>`,
 // `vi.fn<any>(`), and followed by the start of an operand.
-// `.set(.bind(...))? as (...: unknown...) =>`, `Reflect.apply(*.set, ...)`, and `.set.{call,apply}(` catch
-// widening Hono's typed `c.set` setter, which hides partial, mistyped test doubles from the type checker (workspaces-p0nhf).
-const CAST_ESCAPE = /\bas\s+any\b|\bas\s+unknown\s+as\b|\bas\s+never\b|(?<![\w\])>])<any>(?=\s*[\w([{"'`!])|@ts-(?:ignore|expect-error)\b|\.set(?:\s*\.\s*bind\s*\([^)]*\))?\)?\s+as\s*\(?\s*\([^)]*:\s*(?:readonly\s+)?unknown\b[^)]*\)\s*=>|\bReflect\s*\.\s*apply\s*\(\s*[^,)]*\.set\b|\.set\s*\.\s*(?:call|apply)\s*\(/g;
+const CAST_ESCAPE = /\bas\s+any\b|\bas\s+unknown\s+as\b|\bas\s+never\b|(?<![\w\])>])<any>(?=\s*[\w([{"'`!])|@ts-(?:ignore|expect-error)\b/g;
+
+// Sound fast-path prefilters before parsing with TypeScript's AST (workspaces-p0nhf):
+// every in-scope widened `.set` cast, `Reflect.apply`, `.call`, or `.apply` contains `.set` (or `?.set`)
+// and at least one of `as`, `<`, `Reflect`, `.call`, or `.apply`.
+const MAY_TOUCH_SET = /\??\.\s*set\b/;
+const MAY_WIDEN_SET = /\bas\b|<|\bReflect\b|\??\.\s*(?:call|apply)\b/;
+
+function unwrapExpr(expr) {
+  let e = expr;
+  while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e)) e = e.expression;
+  return e;
+}
+
+/** True for `*.set` or any chain of `*.set.bind(...)` (through arbitrary parens / non-null assertions). */
+function isSetOrBoundSet(expr) {
+  const e = unwrapExpr(expr);
+  if (ts.isPropertyAccessExpression(e) && e.name.text === "set") return true;
+  if (ts.isCallExpression(e)) {
+    const callee = unwrapExpr(e.expression);
+    if (ts.isPropertyAccessExpression(callee) && callee.name.text === "bind") {
+      return isSetOrBoundSet(callee.expression);
+    }
+  }
+  return false;
+}
+
+function isReflectExpr(expr) {
+  const e = unwrapExpr(expr);
+  if (ts.isIdentifier(e) && e.text === "Reflect") return true;
+  if (ts.isPropertyAccessExpression(e) && e.name.text === "Reflect") return true;
+  return false;
+}
+
+function typeContainsUnknownOrAny(node) {
+  if (node.kind === ts.SyntaxKind.UnknownKeyword || node.kind === ts.SyntaxKind.AnyKeyword) return true;
+  let found = false;
+  ts.forEachChild(node, (child) => {
+    if (!found && typeContainsUnknownOrAny(child)) found = true;
+  });
+  return found;
+}
+
+function parametersWiden(parameters) {
+  return parameters.some((p) => p.type === undefined || typeContainsUnknownOrAny(p.type));
+}
+
+function isWideningFunctionType(typeNode, localWidening) {
+  let t = typeNode;
+  while (ts.isParenthesizedTypeNode(t)) t = t.type;
+  if (ts.isFunctionTypeNode(t)) return parametersWiden(t.parameters);
+  if (ts.isTypeLiteralNode(t)) {
+    return t.members.some((m) => ts.isCallSignatureDeclaration(m) && parametersWiden(m.parameters));
+  }
+  if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) {
+    return t.typeName.text === "Function" || t.typeName.text === "CallableFunction" || localWidening.has(t.typeName.text);
+  }
+  if (ts.isUnionTypeNode(t) || ts.isIntersectionTypeNode(t)) {
+    return t.types.some((member) => isWideningFunctionType(member, localWidening));
+  }
+  return false;
+}
+
+function collectLocalWideningTypeNames(sf) {
+  const aliasDecls = new Map();
+  const ifaceDecls = new Map();
+  function scan(node) {
+    if (ts.isTypeAliasDeclaration(node)) aliasDecls.set(node.name.text, node.type);
+    else if (ts.isInterfaceDeclaration(node)) ifaceDecls.set(node.name.text, node.members);
+    ts.forEachChild(node, scan);
+  }
+  scan(sf);
+  const widening = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [name, typeNode] of aliasDecls) {
+      if (!widening.has(name) && isWideningFunctionType(typeNode, widening)) {
+        widening.add(name);
+        changed = true;
+      }
+    }
+    for (const [name, members] of ifaceDecls) {
+      if (!widening.has(name) && members.some((m) => ts.isCallSignatureDeclaration(m) && parametersWiden(m.parameters))) {
+        widening.add(name);
+        changed = true;
+      }
+    }
+  }
+  return widening;
+}
+
+/**
+ * AST count of in-scope Hono `c.set` widening escapes (workspaces-p0nhf):
+ *   - `as` or `<T>` cast of `*.set` (or `*.set.bind(...)`) to any function / call-signature type taking
+ *     an `unknown` or `any` value (directly, in a tuple rest, generic such as `Record<string, unknown>`,
+ *     union, array, or untyped parameter), a same-file type/interface alias to one, or `Function` / `CallableFunction`;
+ *   - `Reflect.apply` (or `globalThis.Reflect.apply`) on `*.set` or `*.set.bind(...)`;
+ *   - `.call(...)` or `.apply(...)` on `*.set` or `*.set.bind(...)`.
+ */
+export function countWidenedSetEscapes(file, text) {
+  if (!MAY_TOUCH_SET.test(text) || !MAY_WIDEN_SET.test(text)) return 0;
+  const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind);
+  const localWidening = collectLocalWideningTypeNames(sf);
+  let count = 0;
+  function visit(node) {
+    if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+      if (isSetOrBoundSet(node.expression) && isWideningFunctionType(node.type, localWidening)) count++;
+    } else if (ts.isCallExpression(node)) {
+      const callee = unwrapExpr(node.expression);
+      if (ts.isPropertyAccessExpression(callee)) {
+        if (callee.name.text === "apply" && isReflectExpr(callee.expression)) {
+          if (node.arguments.length >= 1 && isSetOrBoundSet(node.arguments[0])) count++;
+        } else if ((callee.name.text === "call" || callee.name.text === "apply") && isSetOrBoundSet(callee.expression)) {
+          count++;
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sf);
+  return count;
+}
 
 /** Count type-system escape hatches per file for { relativePath: sourceText }. */
 export function countCastEscapesByFile(sources) {
   const counts = {};
   for (const [file, text] of Object.entries(sources)) {
-    const n = (text.match(CAST_ESCAPE) ?? []).length;
+    const n = (text.match(CAST_ESCAPE) ?? []).length + countWidenedSetEscapes(file, text);
     if (n > 0) counts[file] = n;
   }
   return counts;
