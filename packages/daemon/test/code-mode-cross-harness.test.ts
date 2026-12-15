@@ -199,35 +199,7 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
         expect(val.unknownCallErr).toMatch(/^TypeError:/);
       }
     });
-
-    it("census: no code path in the Phase 1 Code Mode executor, worker, policy, or adapters spawns git or exposes gitRead", () => {
-      const daemonRoot = path.resolve(import.meta.dirname, "..");
-      const files = [
-        "src/adapters/code-mode-executor.ts",
-        "src/domain/code-mode-exec/policy.ts",
-        "src/domain/code-mode-exec/ports.ts",
-        "src/adapters/code-mode-mcp-server.ts",
-        "assets/plugins/openrig-core/hooks/scripts/code-mode-worker.cjs",
-        "assets/plugins/openrig-core/pi/code-mode-extension.cjs",
-        "assets/plugins/openrig-core/hooks/scripts/code-mode-ast-guard.cjs",
-      ];
-      for (const rel of files) {
-        const src = fs.readFileSync(path.join(daemonRoot, rel), "utf8");
-        expect(src, `${rel} must not reference gitRead`).not.toMatch(/\bgitRead\b/);
-        expect(src, `${rel} must not reference gitBinary`).not.toMatch(/\bgitBinary\b/);
-        expect(src, `${rel} must not set GIT_* env vars`).not.toMatch(/\bGIT_(?:DIR|WORK_TREE|CONFIG_|CEILING_DIRECTORIES|ALTERNATE_OBJECT_DIRECTORIES)\b/);
-      }
-
-      // Inspect every spawn/exec call site in code-mode-executor.ts: only `this.nodeBinary` (worker) and `"rig"` (rigRead) are allowed.
-      const execSrc = fs.readFileSync(path.join(daemonRoot, "src/adapters/code-mode-executor.ts"), "utf8");
-      expect(execSrc).not.toMatch(/\b(?:execFile|execFileSync|execSync|spawnSync|fork)\s*\(/);
-      expect(execSrc).not.toMatch(/case\s+["']gitRead["']/);
-      expect(execSrc).not.toMatch(/["']git["']/);
-
-      const spawnTargets = [...execSrc.matchAll(/(?<!function\s+)\b(?:spawn|spawnBoundedChild)\s*\(\s*([^,\n]+)/g)].map((m) => m[1]!.trim());
-      // Exact call sites in code-mode-executor.ts: helper `spawn(binary, ...)`, worker `spawn(this.nodeBinary, ...)`, and read-only `spawnBoundedChild("rig", ...)`.
-      expect(spawnTargets).toEqual(["binary", "this.nodeBinary", '"rig"']);
-    });
+    // Positional no-git & child_process source census lives in test/code-mode-no-git-census.test.ts (ar431 census set).
   });
 
   describe("C3: Node --permission model, stripped env, fail-closed without --permission, timeout & output cap", () => {
