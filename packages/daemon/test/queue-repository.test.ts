@@ -491,6 +491,20 @@ describe("QueueRepository", () => {
     expect(storedClassForNudgeResult("verified", { transportReason: "session_missing" }), "a delivered result is not a failure").toBeNull();
   });
 
+  // exec-cos condition 3: a watchdog history row written before transportReason existed has only its delivery text; it keeps
+  // the old text rule, and only it does. A typed reason beside the same text still wins.
+  it.each([
+    ["transport timeout after 5000ms", "transient"],
+    ["Refused: 'b@r' is at an interactive prompt (selection)", "transient"],
+    ["Session 'b@r' not found", "permanent-topology"],
+    ["socket closed while it timed out, session not found", "permanent-topology"],
+    ["ECONNRESET writing to socket", "unknown"],
+  ] as const)("a legacy history row with no typed reason keeps the old text rule: %j is %s", (text, expected) => {
+    expect(storedClassForNudgeResult(`failed: parked-owner wake delivery — ${text}`, { legacyText: text })).toBe(expected);
+    expect(storedClassForNudgeResult(`failed: parked-owner wake delivery — ${text}`, { transportReason: "send_failed", legacyText: text }),
+      "a typed reason is never overridden by legacy text").toBe("unknown");
+  });
+
 
   it("create rejects unknown rig when validateRig denies", async () => {
     const strictRepo = composeQueueRepository(db, bus, {
