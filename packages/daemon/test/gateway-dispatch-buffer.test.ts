@@ -1,6 +1,6 @@
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, linkSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DispatchBuffer, dispatchBufferPath } from "../src/domain/gateway/dispatch-buffer.js";
@@ -56,5 +56,23 @@ describe("A4a DispatchBuffer (durable, ack-gated drain)", () => {
     const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending();
     expect(pending).toHaveLength(1);
     expect(pending[0]).toEqual(media); // full payload incl. media — nothing dropped or special-cased
+  });
+
+  it("L20: dispatch-buffer file is created with mode 0600", () => {
+    new DispatchBuffer(home, nodeDispatchBufferFiles).enqueue(dec("d1"));
+    expect(statSync(dispatchBufferPath(home)).mode & 0o777).toBe(0o600);
+  });
+
+  it("L22: dispatch-buffer writes replace the file atomically via temp-file rename (new inode, held hardlink unchanged)", () => {
+    const b = new DispatchBuffer(home, nodeDispatchBufferFiles);
+    b.enqueue(dec("d1"));
+    const p = dispatchBufferPath(home);
+    const beforeIno = statSync(p).ino;
+    const hold = `${p}.inode-hold`;
+    linkSync(p, hold);
+    b.enqueue(dec("d2"));
+    expect(statSync(p).ino).not.toBe(beforeIno);
+    expect(readFileSync(hold, "utf8")).not.toContain("\"d2\"");
+    expect(readFileSync(p, "utf8")).toContain("\"d2\"");
   });
 });
