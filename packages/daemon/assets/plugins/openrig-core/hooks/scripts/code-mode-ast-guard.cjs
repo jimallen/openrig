@@ -48,6 +48,19 @@ const DANGEROUS_CODE_EXEC_PROPERTIES = new Set([
   "mainModule", "binding", "_linkedBinding", "dlopen", "getBuiltinModule",
 ]);
 
+// Host objects injected into the openrig_code_exec sandbox; direct dynamic computed member access
+// (`ws[expr]`, `ws.readText[expr]`, `console[expr]`) is refused at Layer 1 as defence in depth
+// (while `--disallow-code-generation-from-strings` enforces against aliased/reflective escapes).
+const HOST_CODE_EXEC_ROOTS = new Set(["ws", "console"]);
+
+function memberRootIdentifier(node) {
+  let cur = node;
+  while (cur && (cur.type === "MemberExpression" || cur.type === "ChainExpression")) {
+    cur = cur.type === "ChainExpression" ? cur.expression : cur.object;
+  }
+  return cur && cur.type === "Identifier" ? cur.name : null;
+}
+
 const AST_SKIP_KEYS = new Set(["type", "start", "end", "loc", "range"]);
 const FUNCTION_NODES = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 
@@ -188,6 +201,13 @@ function findAstApiViolation(ast, mode) {
       if (isCodeExec && typeof propName === "string" && DANGEROUS_CODE_EXEC_PROPERTIES.has(propName)) {
         found = { kind: "code-exec-api", command: `a .${propName} property access` };
         return;
+      }
+      if (isCodeExec && node.computed && propName === null) {
+        const rootName = memberRootIdentifier(node.object);
+        if (rootName && HOST_CODE_EXEC_ROOTS.has(rootName) && !isBound(rootName, scopes)) {
+          found = { kind: "code-exec-api", command: `a dynamic computed member access on host object \`${rootName}\`` };
+          return;
+        }
       }
     }
 
