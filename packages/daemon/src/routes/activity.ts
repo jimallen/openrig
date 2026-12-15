@@ -512,19 +512,19 @@ activityRoutes.get("/parked", (c) => {
     getParkWake: (qitemId: QitemId) => queueRepo.getParkWakeStatus(qitemId),
   };
 
-  // WAVE-O B2 (R2 508e383d): the diagnosis is RIG-SCOPED, never fleet-wide. Resolve ONE
-  // declared scope — an explicit seat coordinate carrying its @rig, the explicit ?rig=
-  // parameter, or the caller's own session identity — and NAME it in the response
-  // (AM-3: the scope that ran is part of the answer). No resolvable scope is an honest
-  // refusal, never a silent fold of every rig on the daemon.
+  // WAVE-O B2 (R2 508e383d) & workspaces-1kzs3 R2 F1: the diagnosis is RIG-SCOPED, never fleet-wide.
+  // Resolve ONE declared scope — an explicit ?rig= parameter (which wins so ?rig=<rigId> can
+  // disambiguate a ?seat=name@dup ref), an explicit seat coordinate carrying its @rig, or the
+  // caller's own session identity — and NAME it in the response (AM-3: the scope that ran is part
+  // of the answer). No resolvable scope is an honest refusal, never a silent fold of every rig.
   const seatParam = c.req.query("seat") || undefined;
   const rigParam = c.req.query("rig") || undefined;
   const callerSession = transportSenderSession(c);
   let scope: { rig: string; resolvedFrom: "seat-coordinate" | "query-param" | "caller-session" } | null = null;
-  if (seatParam?.includes("@")) {
-    scope = { rig: seatParam.split("@")[1]!, resolvedFrom: "seat-coordinate" };
-  } else if (rigParam) {
+  if (rigParam) {
     scope = { rig: rigParam, resolvedFrom: "query-param" };
+  } else if (seatParam?.includes("@")) {
+    scope = { rig: seatParam.split("@")[1]!, resolvedFrom: "seat-coordinate" };
   } else if (callerSession?.includes("@")) {
     // Canonical local form name@rig; a cross-host stamp name@rig@host parses the same.
     scope = { rig: callerSession.split("@")[1]!, resolvedFrom: "caller-session" };
