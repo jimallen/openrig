@@ -34,7 +34,9 @@ function harness() {
     set("eventBus", bus);
     set("queueRepo", repo);
     set("rigRepo", {
-      findRigsByName: (name: string) => (name === "rig-a" ? [{ id: "a1" }] : []),
+      findRigById: (id: string) => (id === "a1" ? { rig: { id: "a1", name: "rig-a" }, archived: false } : null),
+      findUnarchivedRigsByName: (name: string) => (name === "rig-a" ? [{ id: "a1", name: "rig-a" }] : []),
+      findRigsByName: (name: string) => (name === "rig-a" ? [{ id: "a1", name: "rig-a" }] : []),
       getRigWorkspace: () => ({ repos: [{ name: "repo-ok" }] }),
     });
     set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));

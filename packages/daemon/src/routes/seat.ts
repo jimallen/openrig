@@ -3,7 +3,6 @@ import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import { readGuardedStartupFile } from "../adapters/node-guarded-file-reader.js";
 import { randomUUID } from "node:crypto";
 import { requestPendingRenewal, resolveSeatRenewals } from "../domain/seat-pending-renewal.js";
-import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeCodexSeatHomeFs } from "../adapters/node-codex-seat-home-fs.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
@@ -117,10 +116,7 @@ seatRoutes.get("/held-messages/:seatRef", c => {
     }
     const page = outbox.heldForNode(target.nodeId, Number(c.req.query("limit") ?? 100), Number(c.req.query("offset") ?? 0));
     return c.json({ ...page, items: messageBodiesForReader(page.items, reader, target.session) });
-  } catch (error) {
-    const status = error instanceof DeliveryGuardError && error.code === "seat_identity_ambiguous" ? 409 : 400;
-    return c.json({ error: (error as Error).message }, status);
-  }
+  } catch (error) { return c.json({ error: (error as Error).message }, 400); }
 });
 
 // workspaces-o9o.9: the rows `rig send` calls "queued" — open, owed a delivery by the pump — which held-messages (the guard's retained rows)
