@@ -182,7 +182,8 @@ function toAttempt(row: AttemptRow): ClassificationAttempt {
     taxonomyVersion: row.taxonomy_version,
     evidenceEpoch: mintEvidenceEpoch(row.evidence_epoch, "classification_attempts.evidence_epoch"),
     status: row.status as AttemptStatus,
-    attemptCount: row.attempt_count,
+    attemptCount: Number.isSafeInteger(row.attempt_count) ? row.attempt_count
+      : { kind: "unavailable", reason: "stored attempt count is not a safe integer" },
     executionId: row.execution_id,
     leaseId: row.lease_id,
     classifierSession: row.classifier_session,

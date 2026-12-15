@@ -91,6 +91,7 @@ class FakeAttempts implements ClassificationAttempts {
       this.store({ ...cur, status: "exhausted", retryAfter: null, updatedAt: storedTimeOf(decision.at), reason: cur.reason ?? decision.reasonIfNone });
       return { kind: "exhausted", attemptId: decision.attemptId };
     }
+    if (typeof cur.attemptCount !== "number") throw new Error("cannot reissue with unavailable attempt count");
     return { kind: "started", attempt: this.store({
       ...cur, status: "in_flight", attemptCount: cur.attemptCount + 1, executionId: decision.executionId, leaseId: decision.leaseId,
       classifierSession: decision.classifierSession, retryAfter: null, updatedAt: storedTimeOf(decision.at),

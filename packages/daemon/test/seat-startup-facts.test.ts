@@ -77,6 +77,19 @@ describe("seat startup facts", () => {
   beforeEach(() => { db = createFullTestDb(); });
   afterEach(() => db.close());
 
+  it("refuses an unsafe stored startup event sequence", () => {
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
+    const rig = rigs.createRig("numeric");
+    const node = rigs.addNode(rig.id, logicalId("dev.impl"), { runtime: "codex" });
+    const session = registry.registerSession(node.id, sessionName("dev-impl@numeric"));
+    db.prepare("UPDATE sessions SET status = 'running', startup_status = 'failed' WHERE id = ?").run(session.id);
+    seedSeatBinding(registry, node.id, { tmuxSession: "dev-impl@numeric", tmuxPane: "%1" });
+    db.prepare("INSERT INTO events(seq,rig_id,node_id,type,payload) VALUES (?, ?, ?, 'node.startup_failed', '{}')")
+      .run(9007199254740993n, rig.id, node.id);
+    expect(() => new SqliteSeatStartupFacts(db).contextPollingCandidates(node.id)).toThrow("stored_numeric_unavailable");
+  });
+
   it("retains the latest session, hc pane, and damaged startup error as stored", () => {
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(new SqliteSessionRecords(db));

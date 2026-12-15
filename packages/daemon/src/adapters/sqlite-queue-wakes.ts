@@ -23,6 +23,7 @@ import {
 import { storedTransitionInstant } from "../domain/queue-transition-log.js";
 import type { Instant } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 interface WakeRow {
   transition_id: number;
@@ -72,7 +73,7 @@ export class SqliteQueueWakes implements QueueWakes {
         (transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status)
        VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(
-      input.transitionId,
+      safeSqliteInteger(input.transitionId, "queue_transition_wakes.transition_id"),
       input.qitemId,
       input.phase,
       input.kind,
@@ -85,7 +86,7 @@ export class SqliteQueueWakes implements QueueWakes {
     if (!this.available) return null;
     const row = this.db.prepare(
       "SELECT * FROM queue_transition_wakes WHERE transition_id = ?",
-    ).get(transitionId) as WakeRow | undefined;
+    ).get(safeSqliteInteger(transitionId, "queue_transition_wakes.transition_id")) as WakeRow | undefined;
     return row ? this.row(row) : null;
   }
 
@@ -114,27 +115,29 @@ export class SqliteQueueWakes implements QueueWakes {
         ORDER BY transition_id DESC LIMIT 1`,
     ).get(qitemId) as WakeRow | undefined;
     if (!armed) return null;
+    const armedTransitionId = safeSqliteInteger(armed.transition_id, "queue_transition_wakes.transition_id");
     const fired = this.db.prepare(
       `SELECT * FROM queue_transition_wakes
         WHERE qitem_id = ? AND phase = 'fired' AND wake_ref = ?
           AND transition_id > ?
         ORDER BY transition_id DESC LIMIT 1`,
-    ).get(qitemId, armed.wake_ref, armed.transition_id) as WakeRow | undefined;
+    ).get(qitemId, armed.wake_ref, armedTransitionId) as WakeRow | undefined;
     const rowState = (this.db.prepare(
       "SELECT state FROM queue_items WHERE qitem_id = ?",
     ).get(qitemId) as { state: string } | undefined)?.state;
     const kind = armed.wake_kind as ParkWakeKind;
-    const expiresAt = this.wakeExpiry(qitemId, kind, armed.wake_ref);
+    const expiry = this.wakeExpiry(qitemId, kind, armed.wake_ref);
     const repeating = this.isRepeatingTimer(armed.wake_ref);
     return projectParkWakeStatus({
       kind,
       ref: armed.wake_ref,
-      armedTransitionId: armed.transition_id,
+      armedTransitionId,
       fired: fired ? { deliveryStatus: fired.delivery_status } : undefined,
       rowState,
       repeating,
       bindingLive: this.isLive(kind, armed.wake_ref),
-      expiresAt,
+      expiresAt: typeof expiry === "string" ? expiry : undefined,
+      ...(expiry && typeof expiry !== "string" ? { expiryUnavailableReason: expiry.reason } : {}),
     });
   }
 
@@ -276,13 +279,13 @@ export class SqliteQueueWakes implements QueueWakes {
     }
   }
 
-  private wakeExpiry(qitemId: QitemId, kind: ParkWakeKind, ref: string): Instant | undefined {
+  private wakeExpiry(qitemId: QitemId, kind: ParkWakeKind, ref: string): Instant | { reason: "stored_numeric_unavailable" } | undefined {
     if (kind === "timer" && this.isUsageLimitBlocker(qitemId)) return this.timerExpiry(ref);
     if (kind === "blocker" && this.isUsageLimitBlocker(mintQitemId(ref))) return this.usageLimitBlockerExpiry(mintQitemId(ref));
     return undefined;
   }
 
-  private usageLimitBlockerExpiry(qitemId: QitemId): Instant | undefined {
+  private usageLimitBlockerExpiry(qitemId: QitemId): Instant | { reason: "stored_numeric_unavailable" } | undefined {
     const row = this.db.prepare(
       `SELECT wake_ref FROM queue_transition_wakes
         WHERE qitem_id = ? AND phase = 'armed' AND wake_kind = 'timer'
@@ -291,11 +294,12 @@ export class SqliteQueueWakes implements QueueWakes {
     return row ? this.timerExpiry(row.wake_ref) : undefined;
   }
 
-  private timerExpiry(jobId: string): Instant | undefined {
+  private timerExpiry(jobId: string): Instant | { reason: "stored_numeric_unavailable" } | undefined {
     const row = this.db.prepare(
       "SELECT registered_at, interval_seconds FROM watchdog_jobs WHERE job_id = ?",
     ).get(jobId) as { registered_at: string; interval_seconds: number } | undefined;
     if (!row) return undefined;
+    if (!Number.isSafeInteger(row.interval_seconds) || row.interval_seconds <= 0) return { reason: "stored_numeric_unavailable" };
     // The stored text is read at the boundary as the moment it is: canonical ISO, or SQLite's UTC datetime text; anything else has no expiry.
     const registeredAt = storedTransitionInstant(row.registered_at);
     return registeredAt === null ? undefined : timerExpiresAt(registeredAt, row.interval_seconds);
@@ -303,15 +307,16 @@ export class SqliteQueueWakes implements QueueWakes {
 
   private row(row: WakeRow): QueueWakeRecord {
     const kind = row.wake_kind as ParkWakeKind;
-    const expiresAt = this.wakeExpiry(row.qitem_id, kind, row.wake_ref);
+    const expiry = this.wakeExpiry(row.qitem_id, kind, row.wake_ref);
     return {
-      transitionId: row.transition_id,
+      transitionId: safeSqliteInteger(row.transition_id, "queue_transition_wakes.transition_id"),
       qitemId: row.qitem_id,
       phase: row.phase as ParkWakePhase,
       kind,
       ref: row.wake_ref,
       deliveryStatus: row.delivery_status,
-      ...(expiresAt ? { expiresAt } : {}),
+      ...(typeof expiry === "string" ? { expiresAt: expiry } : {}),
+      ...(expiry && typeof expiry !== "string" ? { expiryUnavailableReason: expiry.reason } : {}),
     };
   }
 }

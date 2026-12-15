@@ -101,6 +101,24 @@ describe("computeCostView", () => {
   let samples: SqliteUsageSamples;
   beforeEach(() => { db = seriesDb(); samples = new SqliteUsageSamples(db); });
 
+  it.each([
+    ["BLOB", Buffer.from("bad")], ["TEXT", "bad"], ["infinity", Number.POSITIVE_INFINITY], ["negative infinity", Number.NEGATIVE_INFINITY],
+  ])("reports an unavailable stored %s cost instead of a cost estimate", (_kind, bad) => {
+    claude(samples, "2026-10-13T10:00:00.000Z", "s1", 0.4);
+    db.prepare("UPDATE usage_samples SET client_cost_estimate_usd = ?").run(bad);
+    expect(samples.contextCostSamples()[0]?.clientCostEstimateUsd).toEqual({ kind: "unavailable", reason: "stored usage number is invalid" });
+    expect(queryUsageSeries(samples, { lane: "context" })[0]?.clientCostEstimateUsd).toEqual({ kind: "unavailable", reason: "stored usage number is invalid" });
+    expect(computeCostView(samples, new SqlitePiUsage(db), { nowIso: NOW }).seats[0]).toMatchObject({ status: "unknown", reason: "stored_numeric_unavailable" });
+  });
+
+  it("does not skip a corrupt earlier cost when reporting the current session", () => {
+    claude(samples, "2026-10-13T10:00:00.000Z", "s1", 0.4);
+    claude(samples, "2026-10-13T10:03:00.000Z", "s1", 0.9);
+    db.prepare("UPDATE usage_samples SET client_cost_estimate_usd = ? WHERE captured_at = ?")
+      .run(Buffer.from("bad"), "2026-10-13T10:00:00.000Z");
+    expect(computeCostView(samples, new SqlitePiUsage(db), { nowIso: NOW }).seats[0]).toMatchObject({ status: "unknown", reason: "stored_numeric_unavailable" });
+  });
+
   it("a Claude estimate: cumulative for its native session, labelled, with its window and coverage", () => {
     claude(samples, "2026-10-13T10:00:00.000Z", "s1", 0.4);
     claude(samples, "2026-10-13T10:03:00.000Z", "s1", 0.9, 300);

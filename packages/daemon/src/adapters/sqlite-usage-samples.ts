@@ -2,8 +2,8 @@
 // 062 and 105). It writes advance-only samples and answers the read questions the telemetry surface, the detectors and the provider windows
 // ask. It judges nothing; every projection over the rows (burn, cost) stays in the domain.
 import type { Database } from "better-sqlite3";
-import type {
-  ContextCostSample, ContextSampleInput, ProviderWindowSampleInput, UsageSamples, UsageSeriesQuery, UsageSeriesRow,
+import { assertValidContextSample, assertValidProviderWindowSample, StoredUsageNumericUnavailableError, type ContextCostSample, type ContextSampleInput,
+  type ProviderWindowSampleInput, type UsageSamples, type UsageSeriesQuery, type UsageSeriesRow, type UnavailableUsageNumber,
 } from "../domain/usage-samples.js";
 import type { ClaudeWindowSample } from "../domain/provider/claude-usage-windows.js";
 import { storedTimeOf, type Instant, type TimeText } from "../domain/time-values.js";
@@ -44,6 +44,18 @@ type UsageReadRow = Record<string, unknown> & Partial<Record<
   "window_used_percent" | "resets_at" | "native_session_id" | "client_cost_estimate_usd", unknown
 >>;
 
+function storedUsageInteger(value: unknown): number | UnavailableUsageNumber | null {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isSafeInteger(value)
+    ? value : { kind: "unavailable", reason: "stored usage number is invalid" };
+}
+
+function storedUsageCost(value: unknown): number | UnavailableUsageNumber | null {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isFinite(value)
+    ? value : { kind: "unavailable", reason: "stored usage number is invalid" };
+}
+
 export class SqliteUsageSamples implements UsageSamples {
   private readonly db: Database;
   private costColumns: boolean | null = null;
@@ -61,6 +73,7 @@ export class SqliteUsageSamples implements UsageSamples {
    *  at the latest row and the write (workspaces-pocg.9 U6a, verify-sec). A repeat of the latest row is the only refusal: an older value appended
    *  after a newer one is a change and is stored. `node_id = ?` keeps the old reading: a null node never matches, so it always appends. */
   appendContextSample(s: ContextSampleInput, capturedAt: Instant): boolean {
+    assertValidContextSample(s);
     const cost = this.withCost();
     const nativeSessionId = s.nativeSessionId ?? null;
     const estimate = s.clientCostEstimateUsd ?? null;
@@ -84,6 +97,7 @@ export class SqliteUsageSamples implements UsageSamples {
 
   /** Append the provider-window sample IFF it advanced past the seat's latest row for that window. One statement, for the same reason. */
   appendProviderWindowSample(s: ProviderWindowSampleInput, capturedAt: Instant): boolean {
+    assertValidProviderWindowSample(s);
     const resetsAt = s.resetsAt ?? null;
     const result = this.db
       .prepare(
@@ -140,14 +154,14 @@ export class SqliteUsageSamples implements UsageSamples {
       source: (r.source as string | null) ?? null,
       sampledAt: r.sampled_at === null || r.sampled_at === undefined ? null : storedTimeOf(r.sampled_at as string),
       capturedAt: storedTimeOf(r.captured_at as string),
-      totalInputTokens: (r.total_input_tokens as number | null) ?? null,
-      totalOutputTokens: (r.total_output_tokens as number | null) ?? null,
-      usedPercentage: (r.used_percentage as number | null) ?? null,
+      totalInputTokens: storedUsageInteger(r.total_input_tokens),
+      totalOutputTokens: storedUsageInteger(r.total_output_tokens),
+      usedPercentage: storedUsageCost(r.used_percentage),
       window: (r.window as string | null) ?? null,
-      windowUsedPercent: (r.window_used_percent as number | null) ?? null,
+      windowUsedPercent: storedUsageCost(r.window_used_percent),
       resetsAt: r.resets_at === null || r.resets_at === undefined ? null : storedTimeOf(r.resets_at as string),
       ...(withCost ? { nativeSessionId: (r.native_session_id as string | null) ?? null,
-        clientCostEstimateUsd: (r.client_cost_estimate_usd as number | null) ?? null } : {}),
+        clientCostEstimateUsd: storedUsageCost(r.client_cost_estimate_usd) } : {}),
     }));
   }
 
@@ -169,8 +183,8 @@ export class SqliteUsageSamples implements UsageSamples {
     }[];
     return rows.map((r) => ({
       id: r.id, seatSession: r.seat_session, source: r.source, sampledAt: r.sampled_at === null ? null : storedTimeOf(r.sampled_at), capturedAt: storedTimeOf(r.captured_at),
-      totalInputTokens: r.total_input_tokens, totalOutputTokens: r.total_output_tokens,
-      nativeSessionId: r.native_session_id, clientCostEstimateUsd: r.client_cost_estimate_usd,
+      totalInputTokens: storedUsageInteger(r.total_input_tokens), totalOutputTokens: storedUsageInteger(r.total_output_tokens),
+      nativeSessionId: r.native_session_id, clientCostEstimateUsd: storedUsageCost(r.client_cost_estimate_usd),
     }));
   }
 
@@ -193,10 +207,13 @@ export class SqliteUsageSamples implements UsageSamples {
        SELECT seat_session, window, window_used_percent, resets_at, sampled_at
        FROM usage_samples
        WHERE id IN (SELECT id FROM latest WHERE id IS NOT NULL)`,
-    ).all() as { seat_session: string; window: string; window_used_percent: number | null; resets_at: string | null; sampled_at: string | null }[];
+    ).all() as { seat_session: string; window: string; window_used_percent: unknown; resets_at: string | null; sampled_at: string | null }[];
     const out: ClaudeWindowSample[] = [];
     for (const r of rows) {
       if ((r.window !== "five_hour" && r.window !== "weekly") || r.window_used_percent === null || r.sampled_at === null) continue;
+      if (typeof r.window_used_percent !== "number" || !Number.isFinite(r.window_used_percent)) {
+        throw new StoredUsageNumericUnavailableError("window_used_percent");
+      }
       out.push({ seatSession: r.seat_session, window: r.window, usedPercent: r.window_used_percent,
         resetsAt: r.resets_at === null ? null : storedTimeOf(r.resets_at), sampledAt: storedTimeOf(r.sampled_at) });
     }

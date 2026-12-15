@@ -27,6 +27,7 @@ import { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "../domain/seat-skill-drift.js";
 import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent } from "../domain/seat/seat-lifecycle-decisions.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "./sqlite-rig-event-log.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 import type { SessionName } from "../domain/session-name.js";
 import { validateSessionName } from "../domain/session-name.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -277,9 +278,9 @@ export class SqliteSeatWriter implements SeatWriter {
       evidence_source: v.evidenceSource,
       reason: v.reason,
       registered_pane: v.evidence.registeredPane,
-      observed_pid: v.evidence.observedPid,
+      observed_pid: v.evidence.observedPid === null ? null : safeSqliteInteger(v.evidence.observedPid, "seat_identity_verdicts.observed_pid"),
       observed_command: v.evidence.observedCommand,
-      matched_layer: v.evidence.matchedLayer,
+      matched_layer: v.evidence.matchedLayer === null ? null : safeSqliteInteger(v.evidence.matchedLayer, "seat_identity_verdicts.matched_layer"),
       session_name: v.sessionName,
       observed_at: v.observedAt,
     });

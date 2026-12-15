@@ -240,6 +240,24 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       expect(classifier.getByStreamItemId("item-000")).toBeNull();
     });
 
+    it.each([
+      ["BLOB", Buffer.from("bad")], ["TEXT", "bad"], ["REAL", 1.5], ["unsafe INTEGER", 9_007_199_254_740_992n],
+    ])("refuses to finish or retry a %s stored attempt count", (_kind, bad) => {
+      seed(1);
+      const { leaseId } = leases.acquire("occ@rig");
+      const attempt = ledger.begin({ streamItemId: "item-000", ...V, leaseId, classifierSession: "occ@rig" });
+      db.prepare("UPDATE classification_attempts SET attempt_count = ? WHERE attempt_id = ?").run(bad, attempt.attemptId);
+      expect(ledger.getById(attempt.attemptId)?.attemptCount).toEqual({ kind: "unavailable", reason: "stored attempt count is not a safe integer" });
+      expect(code(() => ledger.fail({ attemptId: attempt.attemptId, executionId: attempt.executionId, leaseId, classifierSession: "occ@rig", reason: "provider error" }))).toBe("attempt_count_unavailable");
+      expect(db.prepare("SELECT status FROM classification_attempts WHERE attempt_id = ?").get(attempt.attemptId)).toEqual({ status: "in_flight" });
+      expect(code(() => classifier.classify({ streamItemId: "item-000", classifierSession: "occ@rig", leaseId, attemptId: attempt.attemptId,
+        executionId: attempt.executionId, classifierVersion: V.classifierVersion, taxonomyVersion: V.taxonomyVersion }))).toBe("attempt_count_unavailable");
+      expect(classifier.getByStreamItemId("item-000")).toBeNull();
+      db.prepare("UPDATE classification_attempts SET status = 'error', retry_after = NULL WHERE attempt_id = ?").run(attempt.attemptId);
+      expect(code(() => ledger.begin({ streamItemId: "item-000", ...V, leaseId, classifierSession: "occ@rig" }))).toBe("attempt_count_unavailable");
+      expect(db.prepare("SELECT status FROM classification_attempts WHERE attempt_id = ?").get(attempt.attemptId)).toEqual({ status: "error" });
+    });
+
     it("errors retry after a bounded, doubling delay and exhaust at the budget", () => {
       seed(1);
       // The test lease TTL (60 s) is shorter than the backoff, so the occupant

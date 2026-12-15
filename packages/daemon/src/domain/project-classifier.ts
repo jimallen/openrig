@@ -261,6 +261,9 @@ export class ProjectClassifier {
         attemptStatus: attempt?.status ?? null,
       });
     }
+    if (typeof attempt.attemptCount !== "number") {
+      return new ProjectClassifierError("attempt_count_unavailable", "stored attempt count is unavailable", { attemptId: attempt.attemptId });
+    }
     return null;
   }
 

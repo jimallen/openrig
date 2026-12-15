@@ -4,6 +4,7 @@ import { timeTextOf } from "../domain/time-values.js";
 // methods move behind this adapter in the rest of U12c-6a. The writes carry no
 // transaction of their own, so an adapter composing a cross-aggregate write runs them inside its own `db.transaction`.
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import type { SessionNameMatch } from "../domain/session-records.js";
 import type Database from "better-sqlite3";
@@ -75,7 +76,7 @@ function rowToTenure(row: OccupantTenureRow): OccupantTenure {
   return {
     id: row.id,
     nodeId: row.node_id,
-    generationOrdinal: row.generation_ordinal,
+    generationOrdinal: safeSqliteInteger(row.generation_ordinal, "generation_ordinal"),
     generationUuid: row.generation_uuid,
     kind: row.kind as OccupantKind,
     nativeSessionIdAtBoot: row.native_session_id_at_boot,
@@ -815,7 +816,8 @@ export class SqliteSessionRecords implements SessionRecords {
           .get(seat, nativeSessionIdAtBoot) as OccupantTenureRow | undefined;
         if (existing) return rowToTenure(existing); // continuation: no new generation
       }
-      const nextOrdinal = (((this.db.prepare("SELECT MAX(generation_ordinal) AS m FROM occupant_tenures WHERE node_id = ?").get(seat) as { m: number | null }).m) ?? 0) + 1;
+      const lastOrdinal = ((this.db.prepare("SELECT MAX(generation_ordinal) AS m FROM occupant_tenures WHERE node_id = ?").get(seat) as { m: number | null }).m) ?? 0;
+      const nextOrdinal = safeSqliteInteger(safeSqliteInteger(lastOrdinal, "generation_ordinal") + 1, "generation_ordinal");
       const id = ulid();
       const generationUuid = reservedGeneration || randomUUID();
       this.db

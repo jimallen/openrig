@@ -393,5 +393,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     // A blocker change writes the epoch as a wake-now marker: due now.
     jobs.updateSchedule(job.jobId, job.specYaml, 600, new Date(0).toISOString());
     expect(view(row.qitemId).nextBackstop.dueAt).toBe("2026-09-08T00:00:00.000Z");
+    db.prepare("UPDATE watchdog_jobs SET scan_interval_seconds = ? WHERE job_id = ?").run(1.5, job.jobId);
+    expect(view(row.qitemId).nextBackstop).toMatchObject({ mechanism: `watchdog:${job.jobId} stored_numeric_unavailable`, dueAt: null });
   });
 });

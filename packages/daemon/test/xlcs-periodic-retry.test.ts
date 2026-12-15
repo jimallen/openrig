@@ -142,7 +142,7 @@ describe("periodic reminder delivery retries", () => {
   it("ignores a stale anchor and keeps queue-wait's own schedule", async () => {
     const result = await run("failed");
     const job = result.job;
-    const normal = Date.parse(job.lastEvaluationAt!) + job.intervalSeconds * 1000;
+    const normal = Date.parse(job.lastEvaluationAt!) + job.intervalSeconds! * 1000;
     expect(nextDueAt({ ...job, lastFireAtText: "other" })).toBe(normal);
     expect(nextDueAt({ ...job, specYaml: JSON.stringify({ context: { queue_wait: { qitemId: "q" } } }) })).toBe(normal);
   });

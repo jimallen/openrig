@@ -56,6 +56,17 @@ const RECENT = "2026-07-07T00:00:00.000Z"; // < 30d before NOW (fresh)
 const opts = (over: Partial<RetentionOptions> = {}): RetentionOptions => ({ nowIso: NOW, ...over });
 
 describe("queue-retention — archiveAgedTerminalTransitions", () => {
+  it("refuses an unsafe transition id and leaves the qitem's trail intact", () => {
+    const db = makeDb();
+    try {
+      db.prepare("INSERT INTO queue_items (qitem_id, state) VALUES ('q-unsafe', 'done')").run();
+      db.prepare("INSERT INTO queue_transitions (transition_id, qitem_id, ts, state, actor_session) VALUES (?, 'q-unsafe', ?, 'done', 'seat@rig')")
+        .run(9007199254740993n, OLD);
+      expect(() => archiveAgedTerminalTransitions(db, opts(), new SqliteQueueTransitions(db))).toThrow("stored_numeric_unavailable");
+      expect(count(db, "SELECT COUNT(*) c FROM queue_transitions WHERE qitem_id = ?", "q-unsafe")).toBe(1);
+      expect(count(db, "SELECT COUNT(*) c FROM queue_transitions_archive WHERE qitem_id = ?", "q-unsafe")).toBe(0);
+    } finally { db.close(); }
+  });
   it("archives a terminal qitem whose LAST transition is older than the window (move, not delete)", () => {
     const db = makeDb();
     seedQitem(db, "q-done-old", "done", [OLD, OLD]);
@@ -242,6 +253,16 @@ describe("51-08 A2 — pruneUsageSamples", () => {
   const NOW = "2026-08-21T00:00:00.000Z"; // cutoff at 14d default = 2026-08-07T00:00:00.000Z
   const count = (db: Database.Database) =>
     (db.prepare("SELECT COUNT(*) AS n FROM usage_samples").get() as { n: number }).n;
+
+  it("does not prune the legacy usage lane when an id is unsafe", () => {
+    const db = makeUsageDb();
+    try {
+      db.prepare("INSERT INTO usage_samples (id, lane, seat_session, captured_at, used_percentage) VALUES (?, 'context', 'a@r', '2026-01-01T00:00:00.000Z', 10)")
+        .run(9_007_199_254_740_993n);
+      expect(() => pruneUsageSamples(db, { nowIso: NOW })).toThrow("stored_numeric_unavailable: usage_samples.id");
+      expect(db.prepare("SELECT CAST(id AS TEXT) AS id FROM usage_samples").all()).toEqual([{ id: "9007199254740993" }]);
+    } finally { db.close(); }
+  });
 
   it("default is the PM-ruled 14 days", () => {
     expect(RETENTION_DEFAULTS.usageSamplesRetentionDays).toBe(14);

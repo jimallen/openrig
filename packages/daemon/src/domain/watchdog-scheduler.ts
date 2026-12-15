@@ -154,6 +154,7 @@ export class WatchdogScheduler {
  * is enforced one layer up by the policy engine, NOT here.
  */
 export function isDue(job: WatchdogJob, nowMs: number): boolean {
+  if (job.numericUnavailable || job.intervalSeconds === null) return false;
   const due = nextDueAt(job);
   return due === null || nowMs >= due;
 }

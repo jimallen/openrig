@@ -37,6 +37,44 @@ export interface ProviderWindowSampleInput {
   asOf: string;
 }
 
+/** A usage sample write contains an invalid numeric field. */
+export class UsageSampleNumericError extends Error {
+  readonly code = "usage_sample_numeric_invalid";
+  readonly field: string;
+  constructor(field: string) {
+    super(`usage_sample_numeric_invalid: ${field}`);
+    this.name = "UsageSampleNumericError";
+    this.field = field;
+  }
+}
+
+/** A persisted usage number cannot be safely interpreted. */
+export class StoredUsageNumericUnavailableError extends Error {
+  readonly code = "stored_numeric_unavailable";
+  constructor(field: string) {
+    super(`stored_numeric_unavailable: ${field}`);
+    this.name = "StoredUsageNumericUnavailableError";
+  }
+}
+
+/** Validate write facts before a usage-series adapter persists them. */
+export function assertValidContextSample(input: ContextSampleInput): void {
+  for (const [field, value] of [["totalInputTokens", input.totalInputTokens], ["totalOutputTokens", input.totalOutputTokens]] as const) {
+    if (value !== null && (typeof value !== "number" || !Number.isSafeInteger(value))) throw new UsageSampleNumericError(field);
+  }
+  for (const [field, value] of [["usedPercentage", input.usedPercentage], ["clientCostEstimateUsd", input.clientCostEstimateUsd ?? null]] as const) {
+    if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new UsageSampleNumericError(field);
+  }
+}
+
+export function assertValidProviderWindowSample(input: ProviderWindowSampleInput): void {
+  const value = input.usedPercent;
+  if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new UsageSampleNumericError("usedPercent");
+}
+
+/** A persisted usage number that cannot be interpreted safely. */
+export interface UnavailableUsageNumber { kind: "unavailable"; reason: "stored usage number is invalid" }
+
 /** One stored sample of the usage series, camelCase (what the telemetry route serves). */
 export interface UsageSeriesRow {
   id: number;
@@ -46,15 +84,15 @@ export interface UsageSeriesRow {
   source: string | null;
   sampledAt: StoredTime | null;
   capturedAt: StoredTime;
-  totalInputTokens: number | null;
-  totalOutputTokens: number | null;
-  usedPercentage: number | null;
+  totalInputTokens: number | UnavailableUsageNumber | null;
+  totalOutputTokens: number | UnavailableUsageNumber | null;
+  usedPercentage: number | UnavailableUsageNumber | null;
   window: string | null;
-  windowUsedPercent: number | null;
+  windowUsedPercent: number | UnavailableUsageNumber | null;
   resetsAt: StoredTime | null;
   /** Present once the cost columns exist: the sample's native session and Claude's cost estimate for it (history). */
   nativeSessionId?: string | null;
-  clientCostEstimateUsd?: number | null;
+  clientCostEstimateUsd?: number | UnavailableUsageNumber | null;
 }
 
 /** A usage-series row as the telemetry route serves it: each time is the text the store holds, in its own position. */
@@ -84,10 +122,10 @@ export interface ContextCostSample {
   source: string | null;
   sampledAt: StoredTime | null;
   capturedAt: StoredTime;
-  totalInputTokens: number | null;
-  totalOutputTokens: number | null;
+  totalInputTokens: number | UnavailableUsageNumber | null;
+  totalOutputTokens: number | UnavailableUsageNumber | null;
   nativeSessionId: string | null;
-  clientCostEstimateUsd: number | null;
+  clientCostEstimateUsd: number | UnavailableUsageNumber | null;
 }
 
 /**

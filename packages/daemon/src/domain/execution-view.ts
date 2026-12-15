@@ -398,6 +398,7 @@ function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: P
         state: blockerFact.state, evidence_ref: blockerFact.evidenceRef } : null;
       const jobSchedule = wake && wake.kind !== "blocker" ? jobs.scheduleOf(wake.ref) : null;
       const schedule = jobSchedule ? { policy: jobSchedule.policy, interval_seconds: jobSchedule.intervalSeconds,
+        ...(jobSchedule.numericUnavailable ? { numeric_unavailable: jobSchedule.numericUnavailable } : {}),
         last_evaluation_at: jobSchedule.lastEvaluationAt?.text ?? null } : null;
       if (matches.length !== 1) unknowns.push(`frontier packet ${packetId} has ${String(matches.length)} step bindings`);
       if (!packet) unknowns.push(`frontier packet ${packetId} has no queue row`);

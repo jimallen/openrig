@@ -10,6 +10,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import type { ContextSampleInput, ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { computeTopBurn } from "../src/domain/usage-series.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { instantOf, parseInstant, storedTimeOf, timeTextOf, type Instant } from "../src/domain/time-values.js";
 
@@ -54,6 +55,18 @@ describe("062 usage_samples — append-only series (contract item 1)", () => {
 
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM usage_samples").get() as { n: number }).n;
 
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])("refuses non-finite context and window writes without appending", (bad) => {
+    expect(() => store.appendContextSample(ctx({ usedPercentage: bad }), T1)).toThrow("usage_sample_numeric_invalid: usedPercentage");
+    expect(() => store.appendContextSample(ctx({ clientCostEstimateUsd: bad }), T1)).toThrow("usage_sample_numeric_invalid: clientCostEstimateUsd");
+    expect(() => store.appendProviderWindowSample(win({ usedPercent: bad }), T1)).toThrow("usage_sample_numeric_invalid: usedPercent");
+    expect(count()).toBe(0);
+  });
+
+  it("refuses a fractional token count without appending", () => {
+    expect(() => store.appendContextSample(ctx({ totalInputTokens: 1.5 }), T1)).toThrow("usage_sample_numeric_invalid: totalInputTokens");
+    expect(count()).toBe(0);
+  });
+
   it("two ADVANCED context samples append two rows; an unchanged sample appends none (zero idle growth)", () => {
     expect(store.appendContextSample(ctx(), parseInstant("2026-08-07T09:00:01.000Z"))).toBe(true);
     // identical sample re-observed on the next tick — the idle seat
@@ -67,6 +80,39 @@ describe("062 usage_samples — append-only series (contract item 1)", () => {
       ),
     ).toBe(true);
     expect(count()).toBe(2);
+  });
+
+  it.each([
+    ["BLOB", Buffer.from("bad")], ["TEXT", "bad"], ["REAL", 1.5], ["unsafe INTEGER", 9_007_199_254_740_992n],
+  ])("reports an unavailable stored %s token count instead of ranking burn", (_kind, bad) => {
+    store.appendContextSample(ctx(), T1);
+    store.appendContextSample(ctx({ totalInputTokens: 2000 }), T2);
+    db.prepare("UPDATE usage_samples SET total_input_tokens = ? WHERE id = (SELECT min(id) FROM usage_samples)").run(bad);
+    expect(store.completeSeries({ lane: "context" })[0]?.totalInputTokens).toEqual({ kind: "unavailable", reason: "stored usage number is invalid" });
+    const result = computeTopBurn(store, { windowHours: 1, nowIso: "2026-08-07T09:05:00.000Z" });
+    expect(result.ranked).toEqual([]);
+    expect(result.unknown).toContainEqual({ seatSession: "dev50-qa@v-openrig-build", reason: "stored_numeric_unavailable" });
+  });
+
+  it.each(["bad", Buffer.from([1]), Infinity])("marks invalid series percentages unavailable", (bad) => {
+    store.appendContextSample(ctx(), T1);
+    store.appendProviderWindowSample(win(), T2);
+    db.prepare("UPDATE usage_samples SET used_percentage = ? WHERE lane = 'context'").run(bad);
+    db.prepare("UPDATE usage_samples SET window_used_percent = ? WHERE lane = 'provider_window'").run(bad);
+    const rows = store.completeSeries({});
+    const unavailable = { kind: "unavailable", reason: "stored usage number is invalid" };
+    expect(rows.find(row => row.lane === "context")?.usedPercentage).toEqual(unavailable);
+    expect(rows.find(row => row.lane === "provider_window")?.windowUsedPercent).toEqual(unavailable);
+  });
+
+  it("does not rank burn using an invalid provider window percentage", () => {
+    store.appendContextSample(ctx(), T1);
+    store.appendContextSample(ctx({ totalInputTokens: 2000 }), T2);
+    store.appendProviderWindowSample(win(), T1);
+    db.prepare("UPDATE usage_samples SET window_used_percent = ? WHERE lane = 'provider_window'").run(Buffer.from([1]));
+    const result = computeTopBurn(store, { windowHours: 1, nowIso: "2026-08-07T09:05:00.000Z" });
+    expect(result.ranked).toEqual([]);
+    expect(result.unknown).toContainEqual({ seatSession: "dev50-qa@v-openrig-build", reason: "stored_numeric_unavailable" });
   });
 
   it("a value change with an unmoved sampled_at still appends (values are part of advancement)", () => {
@@ -249,6 +295,16 @@ describe("SqliteUsageSamples read questions (workspaces-pocg.9 U6a)", () => {
         { seatSession: "a@r", window: "five_hour", usedPercent: 20, resetsAt: null, sampledAt: storedTimeOf(at(1)) },
         { seatSession: "b@r", window: "weekly", usedPercent: 30, resetsAt: storedTimeOf("2026-08-14T00:00:00.000Z"), sampledAt: storedTimeOf(at(2)) },
       ]);
+    } finally { db.close(); }
+  });
+
+  it.each(["broken", Buffer.from([1]), Infinity])("refuses an invalid stored latest window percentage", (bad) => {
+    const db = full();
+    try {
+      const store = new SqliteUsageSamples(db);
+      store.appendProviderWindowSample({ seatSession: "a@r", window: "weekly", usedPercent: 30, resetsAt: null, asOf: at(2) }, at(2));
+      db.prepare("UPDATE usage_samples SET window_used_percent = ? WHERE seat_session = ?").run(bad, "a@r");
+      expect(() => store.latestWindowSamples()).toThrow("stored_numeric_unavailable");
     } finally { db.close(); }
   });
 });

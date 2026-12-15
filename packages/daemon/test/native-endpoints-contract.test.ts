@@ -22,6 +22,17 @@ const cases: [string, () => Fixture][] = [
     return { endpoints: new SqliteNativeEndpoints(db), drop: () => { db.exec("DROP TABLE seat_native_endpoints"); }, close: () => db.close() }; }],
 ];
 
+it.each([1.5, "bad", Buffer.from([1]), 9007199254740993n])("refuses an unsafe stored native process id", (bad) => {
+  const db = createFullTestDb();
+  try {
+    migrate(db, [outboxEntriesSchema, nativeInboxSchema, nativeNameEnvelopeSchema]);
+    const endpoints = new SqliteNativeEndpoints(db);
+    endpoints.upsert(endpoint);
+    db.prepare("UPDATE seat_native_endpoints SET claude_pid = ? WHERE node_id = ?").run(bad, a);
+    expect(() => endpoints.get(a)).toThrow("stored_numeric_unavailable");
+  } finally { db.close(); }
+});
+
 describe.each(cases)("NativeEndpoints contract: %s", (_name, make) => {
   it("reports missing and closed endpoint storage", () => {
     const f = make(); expect(f.endpoints.available()).toBe(true); f.drop(); expect(f.endpoints.available()).toBe(false);

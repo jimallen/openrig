@@ -6,6 +6,7 @@ import type { DiscoveryRepository, UpsertData } from "../domain/discovery-reposi
 import type { SessionName } from "../domain/session-name.js";
 import type { NodeId } from "../domain/node-id.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the DiscoveryRepository port (domain/discovery-repository.ts), the discovered_sessions table.
 
@@ -38,6 +39,7 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
   /** Upsert: preserve id + first_seen_at on rescan, update mutable fields. OF-154: a claim whose node was deleted
    *  (claimed_node_id set NULL by the foreign key, migration 013) holds nothing, so a rescan makes the record active again. */
   upsertDiscoveredSession(data: UpsertData): DiscoveredSession {
+    const pid = data.pid === null || data.pid === undefined ? null : safeSqliteInteger(data.pid, "discovered_sessions.pid");
     const existing = this.db.prepare(
       "SELECT id, first_seen_at FROM discovered_sessions WHERE tmux_session = ? AND tmux_pane = ?"
     ).get(data.tmuxSession, data.tmuxPane) as { id: string; first_seen_at: string } | undefined;
@@ -51,7 +53,7 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
           status = CASE WHEN status = 'claimed' AND claimed_node_id IS NOT NULL THEN 'claimed' ELSE 'active' END
         WHERE id = ?`
       ).run(
-        data.tmuxWindow ?? null, data.pid ?? null, data.cwd ?? null, data.activeCommand ?? null,
+        data.tmuxWindow ?? null, pid, data.cwd ?? null, data.activeCommand ?? null,
         data.runtimeHint, data.confidence, data.evidenceJson ?? null, data.configJson ?? null,
         existing.id,
       );
@@ -64,7 +66,7 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id, data.tmuxSession, data.tmuxWindow ?? null, data.tmuxPane,
-      data.pid ?? null, data.cwd ?? null, data.activeCommand ?? null,
+      pid, data.cwd ?? null, data.activeCommand ?? null,
       data.runtimeHint, data.confidence, data.evidenceJson ?? null, data.configJson ?? null,
     );
     return this.getDiscoveredSession(id)!;
@@ -129,7 +131,7 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
       tmuxSession: row.tmux_session,
       tmuxWindow: row.tmux_window,
       tmuxPane: row.tmux_pane,
-      pid: row.pid,
+      pid: row.pid === null ? null : safeSqliteInteger(row.pid, "discovered_sessions.pid"),
       cwd: row.cwd,
       activeCommand: row.active_command,
       runtimeHint: row.runtime_hint as RuntimeHint,

@@ -53,6 +53,56 @@ describe("SqliteWorkflowInstances on the full schema", () => {
   beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); db.pragma("foreign_keys = OFF"); port = new SqliteWorkflowInstances(db); });
   afterEach(() => db.close());
 
+  it.each(["hop_count", "resume_count", "hops_baseline"] as const)("refuses an invalid stored %s", (column) => {
+    port.insert(NEW);
+    db.prepare(`UPDATE workflow_instances SET ${column} = ? WHERE instance_id = ?`).run(Buffer.from([1]), NEW.instanceId);
+    expect(() => port.findById(NEW.instanceId)).toThrow("stored_numeric_unavailable");
+  });
+
+  it.each(["branch_drive", "hop_count", "hops_baseline"] as const)("refuses invalid %s in frontier and failure records", (column) => {
+    port.insert(NEW);
+    const packet = mintQitemId();
+    port.insertFrontierBinding({ instanceId: "inst-1", packetId: packet, stepId: "s1", branchDrive: 0, hopCount: 0, hopsBaseline: 0, createdAt: instantOf(AT) });
+    port.insertFailureOccurrence({ instanceId: "inst-1", failedPacketId: packet, stepId: "s1", branchDrive: 0, hopCount: 0, hopsBaseline: 0, failureReason: null, failedAt: instantOf(AT) });
+    db.prepare(`UPDATE workflow_frontier_bindings SET ${column} = ?`).run(Buffer.from([1]));
+    db.prepare(`UPDATE workflow_failure_occurrences SET ${column} = ?`).run(Buffer.from([1]));
+    expect(() => port.findFrontierBinding("inst-1", packet)).toThrow("stored_numeric_unavailable");
+    expect(() => port.findFailureOccurrence("inst-1", packet)).toThrow("stored_numeric_unavailable");
+  });
+
+  it("refuses a frontier change when its stored hop counter is invalid", () => {
+    port.insert(NEW);
+    db.prepare("UPDATE workflow_instances SET hop_count = ? WHERE instance_id = ?").run(Buffer.from([1]), NEW.instanceId);
+    expect(() => port.applyFrontierChange(NEW.instanceId, CHANGE)).toThrow("stored_numeric_unavailable");
+    expect(db.prepare("SELECT typeof(hop_count) AS type FROM workflow_instances WHERE instance_id = ?").get(NEW.instanceId)).toEqual({ type: "blob" });
+  });
+
+  it("refuses a frontier change that would overflow a safe hop counter", () => {
+    port.insert(NEW);
+    db.prepare("UPDATE workflow_instances SET hop_count = ? WHERE instance_id = ?").run(9007199254740991n, NEW.instanceId);
+    expect(() => port.applyFrontierChange(NEW.instanceId, CHANGE)).toThrow("stored_numeric_unavailable");
+    expect(db.prepare("SELECT hop_count FROM workflow_instances WHERE instance_id = ?").get(NEW.instanceId)).toEqual({ hop_count: Number.MAX_SAFE_INTEGER });
+  });
+
+  it("refuses a lifecycle revision that would overflow its version", () => {
+    port.insert(NEW);
+    db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(9007199254740991n, NEW.instanceId);
+    expect(() => port.reviseLifecycle(NEW.instanceId, Number.MAX_SAFE_INTEGER, "2", "digest", {})).toThrow("stored_numeric_unavailable");
+    expect(db.prepare("SELECT version FROM workflow_instances WHERE instance_id = ?").get(NEW.instanceId)).toEqual({ version: Number.MAX_SAFE_INTEGER });
+  });
+
+  it.each(["branchDrive", "hopCount", "hopsBaseline"] as const)("refuses an unsafe %s on frontier and failure writes", (field) => {
+    port.insert(NEW);
+    const packet = mintQitemId();
+    const numbers = { branchDrive: 0, hopCount: 0, hopsBaseline: 0, [field]: Number.MAX_SAFE_INTEGER + 1 };
+    expect(() => port.insertFrontierBinding({ instanceId: "inst-1", packetId: packet, stepId: "s1", ...numbers, createdAt: instantOf(AT) }))
+      .toThrow("stored_numeric_unavailable");
+    expect(() => port.insertFailureOccurrence({ instanceId: "inst-1", failedPacketId: packet, stepId: "s1", ...numbers, failureReason: null, failedAt: instantOf(AT) }))
+      .toThrow("stored_numeric_unavailable");
+    expect(port.listFrontierBindings("inst-1")).toEqual([]);
+    expect(port.listFailureOccurrences("inst-1", undefined)).toEqual([]);
+  });
+
   it("inserts and finds an instance with its bound rig, version 0 and the saved frontier", () => {
     port.insert({ ...NEW, initialFrontier: ["q-1" as QitemId] });
     expect(port.findById("inst-1")).toMatchObject({ instanceId: "inst-1", status: "active", currentFrontier: ["q-1"], boundRig: "rig-a", version: 0, hopCount: 0 });

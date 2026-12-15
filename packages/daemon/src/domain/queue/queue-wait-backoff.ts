@@ -88,6 +88,7 @@ export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningful
     context: { queue_wait: unchanged ? old.context.queue_wait : state },
   });
   if (prior && old && prior.targetSession === input.owner) {
+    if (prior.numericUnavailable || prior.intervalSeconds === null) throw new Error("stored_numeric_unavailable: watchdog cadence");
     jobs.updateSchedule(prior.jobId, specYaml, unchanged ? prior.intervalSeconds : input.initialSeconds,
       unchanged ? undefined : instantOf(new Date()));
     return jobs.getByIdOrThrow(prior.jobId);
@@ -105,6 +106,7 @@ export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDispositi
   // ponytail: one scan of active watchdogs per queue event; index this metadata
   // if measured job volume makes the scan material. No second scheduler/store.
   for (const job of jobs.listActive()) {
+    if (job.numericUnavailable || job.intervalSeconds === null) continue;
     const spec = readWait(job);
     if (!spec) continue;
     const state = spec.context.queue_wait;
@@ -135,7 +137,7 @@ export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDispositi
 export function backOffQueueWait(jobs: WatchdogJobsRepository, jobId: string, deliveryStatus?: string): boolean {
   const job = jobs.getById(jobId);
   const spec = job ? readWait(job) : null;
-  if (!job || !spec) return false;
+  if (!job || !spec || job.numericUnavailable || job.intervalSeconds === null) return false;
   const state = spec.context.queue_wait;
   const delay = state.eventPending ? state.initialSeconds : Math.min(job.intervalSeconds * 2, state.maxSeconds);
   if (deliveryStatus !== undefined) state.notice = { transition: state.blockerTransition, attentionRevision: state.attentionRevision, at: new Date().toISOString(), deliveryStatus };
@@ -151,6 +153,7 @@ export function evaluateQueueWait(jobs: WatchdogJobsRepository, jobId: string, v
   const job = jobs.getById(jobId);
   const spec = job ? readWait(job) : null;
   if (!job || !spec) return null;
+  if (job.numericUnavailable || job.intervalSeconds === null) return { action: "skip", reason: "stored_numeric_unavailable" };
   const state = spec.context.queue_wait;
   if (!view || view.state !== "blocked" || (view.blocker?.ref ?? null) !== state.blocker) return { action: "terminal", reason: "park_wait_ended" };
   if (state.notice && state.notice.transition === state.blockerTransition && state.notice.attentionRevision === state.attentionRevision) {

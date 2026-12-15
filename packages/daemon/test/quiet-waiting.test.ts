@@ -178,7 +178,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
       rows: { listTransitions: id => queue.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })), appendNote: () => ({ ok: true }), recordNudgeResult: (id, result) => queue.recordNudgeAttempt(id, result), listOpenIds: () => [handoff.created.qitemId, independently.qitemId], recoveryOwnsWake: id => queueRecoveryOwnsWake(db, queue.transitionLog, sqliteQueuePorts(db).items, queue.getById(id)) },
     });
     const job = jobs.register({ policy: policy.name, specYaml: "{}", targetSession: "parked-owner-consumer@rig", intervalSeconds: 120, registeredBySession: "daemon@kernel" });
-    const result = await policy.evaluate({ ...job, target: { session: job.targetSession }, context: {}, occupantGeneration: null, currentGenerationTranscriptPending: false, requiredReceiptSatisfied: false, requiredReceiptDeferred: false });
+    const result = await policy.evaluate({ ...job, intervalSeconds: job.intervalSeconds!, target: { session: job.targetSession }, context: {}, occupantGeneration: null, currentGenerationTranscriptPending: false, requiredReceiptSatisfied: false, requiredReceiptDeferred: false });
     expect(result.action).toBe("send");
     if (result.action === "send") { expect(result.message).toContain(independently.qitemId); expect(result.message).not.toContain(handoff.created.qitemId); }
     const attempts: string[] = [];
@@ -230,7 +230,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
       bus.emit({ type: "proof.sources_changed", scope, revision: "reordered-or-duplicate" });
       await scheduler.runTickNow(); expect(sends).toHaveLength(1);
       stop(); writeFileSync(spec, "## Proof contract\n- [ ] Observe the final changed result.\n");
-      advance(jobs.getByIdOrThrow(job).intervalSeconds); await scheduler.runTickNow();
+      advance(jobs.getByIdOrThrow(job).intervalSeconds!); await scheduler.runTickNow();
       expect(sends).toHaveLength(2);
       const specDoc = JSON.parse(jobs.getByIdOrThrow(job).specYaml) as { context: { queue_wait: { attentionRevision: string } } };
       expect(specDoc.context.queue_wait.attentionRevision).toBe(readSliceReadiness(scope).revision);

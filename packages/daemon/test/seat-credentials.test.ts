@@ -1,13 +1,14 @@
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-8en0: the seat-credential rules (domain/seat-identity/seat-credentials.ts) over the real SQLite store (migration 137) and the real
 // session records, so a credential's tenure is the one registerSession wrote. One row per invariant in the domain file's header.
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { SqliteSeatCredentialStore } from "../src/adapters/sqlite-seat-credentials.js";
+import { SqliteSeatCredentialStore, applyRevocations, rigCredentialRecords } from "../src/adapters/sqlite-seat-credentials.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SeatCredentials, type SeatCredentialSource } from "../src/domain/seat-identity/seat-credentials.js";
 import { SeatCredential, SEAT_CREDENTIAL_PREFIX } from "../src/domain/seat-identity/seat-credential.js";
@@ -62,6 +63,79 @@ describe("the seat credential value", () => {
     for (const bad of ["orseat1_short", `orseat2_${"x".repeat(43)}`, `orseat1_${"x".repeat(42)}!`, "worker@rig", ""]) expect(SeatCredential.parse(bad)).toBeNull();
     expect(() => SeatCredential.fromRandom("tooshort")).toThrow(/malformed/);
   });
+});
+
+it("does not abandon a different credential when a stored id is unsafe", () => {
+  const w = world();
+  const target = SeatCredential.fromRandom("x".repeat(43));
+  const digest = createHash("sha256").update(target.reveal()).digest("hex");
+  const insert = w.db.prepare("INSERT INTO seat_credentials (id, node_id, generation, digest, launch_kind) VALUES (?, ?, ?, ?, 'launch')");
+  insert.run(9_007_199_254_740_992n, w.a, "protected", "fixture-protected");
+  insert.run(9_007_199_254_740_993n, w.a, "target", digest);
+  const before = w.db.prepare("SELECT CAST(id AS TEXT) AS id FROM seat_credentials ORDER BY id").all();
+  let refusal: unknown = null;
+  try { const found = w.store.lookup(target); if (found) w.store.abandon(found.id); } catch (error) { refusal = error; }
+  expect(w.db.prepare("SELECT CAST(id AS TEXT) AS id FROM seat_credentials ORDER BY id").all()).toEqual(before);
+  expect(refusal).toMatchObject({ code: "stored_numeric_unavailable" });
+  expect(w.creds.resolve(target.reveal())).toEqual({ kind: "unknown", reason: "stored_numeric_unavailable" });
+});
+
+it("refuses credential-id batches before revoking or restoring any row", () => {
+  const w = world();
+  const minted = w.creds.mint(w.a, "gen-1", "launch");
+  if (!minted) throw new Error("credential fixture was not minted");
+  const unsafe = Number.MAX_SAFE_INTEGER + 1;
+  expect(() => applyRevocations(w.db, { reason: "operator", ids: [minted.id, unsafe] }))
+    .toThrow("stored_numeric_unavailable: seat_credentials.id");
+  expect(w.store.lookup(minted.credential)).toMatchObject({ revoked: false });
+  w.db.prepare("UPDATE seat_credentials SET revoked_at = '2020-01-01', revoke_reason = 'respawn' WHERE id = ?").run(minted.id);
+  expect(() => w.store.restoreRespawnRevocations([minted.id, unsafe])).toThrow("stored_numeric_unavailable: seat_credentials.id");
+  expect(w.store.lookup(minted.credential)).toMatchObject({ revoked: true });
+});
+
+it("does not return an unsafe credential id to rig-wide revocation", () => {
+  const w = world();
+  w.db.prepare("INSERT INTO seat_credentials (id, node_id, generation, digest, launch_kind) VALUES (?, ?, 'unsafe', 'fixture-rig-unsafe', 'launch')")
+    .run(9_007_199_254_740_993n, w.a);
+  expect(() => rigCredentialRecords(w.db, w.rig)).toThrow("stored_numeric_unavailable: seat_credentials.id");
+});
+
+it("rolls back a newly minted credential if its generated id is unsafe", () => {
+  const w = world();
+  w.db.prepare("INSERT INTO seat_credentials (id, node_id, generation, digest, launch_kind) VALUES (?, ?, 'seed', 'fixture-seed', 'launch')")
+    .run(9_007_199_254_740_991n, w.a);
+  expect(() => w.store.record({ seat: w.a, generation: "new", kind: "launch", credential: SeatCredential.fromRandom("y".repeat(43)) }))
+    .toThrow("stored_numeric_unavailable: seat_credentials.id");
+  expect(w.db.prepare("SELECT CAST(id AS TEXT) AS id FROM seat_credentials").all()).toEqual([{ id: "9007199254740991" }]);
+});
+
+it("does not prune credentials when an unsafe stored id is present", () => {
+  const w = world();
+  const insert = w.db.prepare("INSERT INTO seat_credentials (id, node_id, generation, digest, launch_kind, revoked_at) VALUES (?, ?, ?, ?, 'launch', '2020-01-01T00:00:00.000Z')");
+  insert.run(1, w.a, "old", "fixture-old");
+  insert.run(9_007_199_254_740_993n, w.a, "unsafe", "fixture-unsafe");
+  expect(() => w.store.pruneExpiredRevocations()).toThrow("stored_numeric_unavailable: seat_credentials.id");
+  expect(w.db.prepare("SELECT CAST(id AS TEXT) AS id FROM seat_credentials ORDER BY id").all())
+    .toEqual([{ id: "1" }, { id: "9007199254740993" }]);
+});
+
+it("reports an unsafe respawn id, revokes the predecessor and leaves other credentials untouched", () => {
+  const w = world();
+  const predecessor = w.creds.mint(w.a, "gen-1", "launch");
+  if (!predecessor) throw new Error("predecessor fixture was not minted");
+  w.register(w.a, "a@rig-c", "gen-1");
+  w.db.prepare("INSERT INTO seat_credentials (id, node_id, generation, digest, launch_kind) VALUES (?, ?, 'other', 'fixture-other', 'launch')")
+    .run(9_007_199_254_740_991n, w.b);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const result = w.creds.respawnIssuer().issue(w.a);
+    expect(result).toMatchObject({ ok: true, value: null });
+    expect(w.store.lookup(predecessor.credential)).toMatchObject({ revoked: true });
+    expect(w.db.prepare("SELECT CAST(id AS TEXT) AS id, revoked_at AS revokedAt FROM seat_credentials WHERE node_id = ?").all(w.b))
+      .toEqual([{ id: "9007199254740991", revokedAt: null }]);
+    expect(w.db.prepare("SELECT COUNT(*) AS n FROM seat_credentials").get()).toEqual({ n: 2 });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("unsafe credential id, refused"));
+  } finally { warn.mockRestore(); }
 });
 
 describe("workspaces-8en0: a credential acts for its seat only while it is that seat's current launch", () => {

@@ -75,7 +75,7 @@ export function computeContextHealthSummary(deps: { samples: ContextUsageSamples
   const now = deps.now();
   for (const sample of samples) {
     const used = sample.usedPercentage;
-    const urgencyKey = contextUrgency(used);
+    const urgencyKey = contextUrgency(typeof used === "number" ? used : null);
     if (urgencyKey === "critical") critical++;
     else if (urgencyKey === "warning") warning++;
     byUrgency[urgencyKey] = (byUrgency[urgencyKey] ?? 0) + 1;

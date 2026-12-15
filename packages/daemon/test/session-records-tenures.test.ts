@@ -44,6 +44,21 @@ const addSession = (w: World, id: string, seat: NodeId, name: string): void => {
 };
 
 describe("mintTenure", () => {
+  it.each([1.5, "bad", Buffer.from([1]), 9007199254740993n])("refuses an unsafe stored generation ordinal", (bad) => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "gen-first" });
+    w.db.prepare("UPDATE occupant_tenures SET generation_ordinal = ? WHERE node_id = ?").run(bad, w.a);
+    expect(() => w.records.currentTenureOf(w.a)).toThrow("stored_numeric_unavailable");
+    expect(() => w.records.mintTenure(w.a, "fresh")).toThrow("stored_numeric_unavailable");
+    expect(count(w, w.a)).toBe(1);
+  });
+  it("refuses a next generation ordinal outside the safe range", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "gen-first" });
+    w.db.prepare("UPDATE occupant_tenures SET generation_ordinal = ? WHERE node_id = ?").run(9007199254740991n, w.a);
+    expect(() => w.records.mintTenure(w.a, "fresh")).toThrow("stored_numeric_unavailable");
+    expect(count(w, w.a)).toBe(1);
+  });
   it("the first mint is ordinal 1 of the seat, carries the reserved generation, kind and native id, and is its own conversation", () => {
     const w = world(createFullTestDb());
     const t = w.records.mintTenure(w.a, "initial", { reservedGeneration: "gen-1", nativeSessionIdAtBoot: "native-1" });

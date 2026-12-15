@@ -142,6 +142,42 @@ describe("context-usage-threshold watchdog", () => {
     });
   }
 
+  it.each([
+    ["BLOB", Buffer.from("malformed-threshold")],
+    ["TEXT", "not-an-integer"],
+    ["REAL", 1.5],
+    ["unsafe INTEGER", 9_007_199_254_740_992n],
+  ])("does not deliver when the stored threshold is %s", async (_kind, malformed) => {
+    const job = register();
+    db.prepare("UPDATE watchdog_jobs SET threshold_bytes = ? WHERE job_id = ?").run(malformed, job.jobId);
+    const stored = repo.getByIdOrThrow(job.jobId);
+    expect(stored.thresholdBytes).toEqual({ kind: "unavailable", reason: "stored threshold is not a safe integer" });
+    const result = await engine().evaluate(stored);
+    expect(result.outcome).toMatchObject({ action: "terminal", reason: "stored_threshold_unavailable" });
+    expect(deliveries).toEqual([]);
+  });
+
+  it("does not deliver when the required stored threshold is NULL", async () => {
+    const job = register();
+    db.prepare("UPDATE watchdog_jobs SET threshold_bytes = NULL WHERE job_id = ?").run(job.jobId);
+    const stored = repo.getByIdOrThrow(job.jobId);
+    expect(stored.thresholdBytes).toEqual({ kind: "unavailable", reason: "required stored threshold is missing" });
+    const result = await engine().evaluate(stored);
+    expect(result.outcome).toMatchObject({ action: "terminal", reason: "stored_threshold_unavailable" });
+    expect(deliveries).toEqual([]);
+  });
+
+  it("keeps an absent threshold absent for a policy that does not require one", () => {
+    const job = repo.register({
+      policy: "periodic-reminder",
+      specYaml: "policy: periodic-reminder\n",
+      targetSession: "target@rig",
+      intervalSeconds: 60,
+      registeredBySession: "ops@kernel",
+    });
+    expect(repo.getByIdOrThrow(job.jobId).thresholdBytes).toBeNull();
+  });
+
   it("registers a generated birth-race as pending, then binds visibly with a durable receipt", async () => {
     const job = repo.register({
       policy: "context-usage-threshold",

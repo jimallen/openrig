@@ -32,6 +32,7 @@ import { registerStoredInstantMs } from "../db/connection.js";
 import type { SqliteConnectionHolder } from "./sqlite-connection.js";
 import { bindSqliteConnection, sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import type { NodeBinding } from "../domain/runtime-adapter.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }
 interface SessionRow { id: string; session_name: string; status: string; startup_status: string; intentionally_stopped: number }
@@ -78,7 +79,12 @@ function identityOf(row: Omit<IdentityRow, "logical_id" | "rig_id">): SeatIdenti
     verdict: row.verdict as SeatIdentity["verdict"],
     evidenceSource: row.evidence_source as SeatIdentity["evidenceSource"],
     reason: row.reason as SeatIdentity["reason"],
-    evidence: { registeredPane: row.registered_pane, observedPid: row.observed_pid, observedCommand: row.observed_command, matchedLayer: row.matched_layer },
+    evidence: {
+      registeredPane: row.registered_pane,
+      observedPid: row.observed_pid === null ? null : safeSqliteInteger(row.observed_pid, "seat_identity_verdicts.observed_pid"),
+      observedCommand: row.observed_command,
+      matchedLayer: row.matched_layer === null ? null : safeSqliteInteger(row.matched_layer, "seat_identity_verdicts.matched_layer"),
+    },
     sessionName: row.session_name,
     observedAt: timeTextOf(row.observed_at),
   };
@@ -270,12 +276,13 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
     return seat ? currentOccupant(seat) : null;
   }
 
-  /** Defensive single-seat identity observation by node id; a missing row, missing table, or unreadable store stays null (fail-open). */
+  /** Defensive single-seat identity observation by node id; a missing row or missing table stays null, while a corrupt numeric field fails closed. */
   identityForNode(nodeId: NodeId): SeatIdentity | null {
+    let row: Omit<IdentityRow, "logical_id" | "rig_id"> | undefined;
     try {
-      const row = this.db.prepare("SELECT * FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId) as Omit<IdentityRow, "logical_id" | "rig_id"> | undefined;
-      return row ? identityOf(row) : null;
+      row = this.db.prepare("SELECT * FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId) as Omit<IdentityRow, "logical_id" | "rig_id"> | undefined;
     } catch { return null; }
+    return row ? identityOf(row) : null;
   }
 
   /** The raw single-seat identity verdict; a missing table or unreadable row stays unknown. */

@@ -645,6 +645,14 @@ describe("SqliteQueueWakes over a migrated database", () => {
     expect(wakes.armedWakeOf(onlyFired)).toBeNull();
   });
 
+  it("refuses an unsafe stored armed transition id", () => {
+    const db = database();
+    seedBlocked(db, "qi-ports");
+    db.prepare("INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref) VALUES (?, ?, 'armed', 'watchdog', 'job-9')")
+      .run(9007199254740993n, Q);
+    expect(() => new SqliteQueueWakes(db).getStatus(Q)).toThrow("stored_numeric_unavailable");
+  });
+
   it("getStatus reads the armed and fired records and the row state into the projected status", () => {
     const db = database();
     const log = new SqliteQueueTransitions(db);
@@ -748,6 +756,12 @@ describe("a usage-limit timer's expiry is a moment read as UTC, whatever the hos
   it("canonical ISO text gives the same answer; text that is no moment gives no expiry", () => {
     expect(parkedWithTimer("2026-01-01T00:00:00.000Z", 90).getStatus(Q)?.expiresAt).toBe("2026-01-01T00:01:30.000Z");
     expect(parkedWithTimer("not a time", 90).getStatus(Q)?.expiresAt).toBeUndefined();
+  });
+
+  it("reports a fractional stored interval as unavailable instead of projecting an expiry", () => {
+    expect(parkedWithTimer("2026-01-01T00:00:00.000Z", 1.5).getStatus(Q))
+      .toMatchObject({ expiryUnavailableReason: "stored_numeric_unavailable" });
+    expect(parkedWithTimer("2026-01-01T00:00:00.000Z", 1.5).getStatus(Q)?.expiresAt).toBeUndefined();
   });
 });
 

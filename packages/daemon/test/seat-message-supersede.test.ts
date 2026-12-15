@@ -65,6 +65,14 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
   beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db); });
   afterEach(() => db.close());
 
+  it("refuses supersession when an existing attempt count is corrupt", () => {
+    accept("old", { key: KEY });
+    db.prepare("UPDATE outbox_entries SET attempts = ? WHERE outbox_id = 'old'").run(Buffer.from([1]));
+    expect(() => accept("new", { key: KEY })).toThrow("stored_numeric_unavailable");
+    expect(row("old")).toMatchObject({ message_state: "accepted", superseded_by: null });
+    expect(db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE outbox_id = 'new'").get()).toEqual({ n: 0 });
+  });
+
   it("a paused attempting row with the same key is superseded, with superseded_by and the reason", () => {
     accept("old", { key: KEY });
     pausedOnBusy("old");

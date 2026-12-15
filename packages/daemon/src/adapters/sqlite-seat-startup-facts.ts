@@ -8,6 +8,7 @@ import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { timeTextOf } from "../domain/time-values.js";
 import { bindSqliteConnection, sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 /** Adapter-edge connection identity for SeatStartupFacts (workspaces-pocg.9 S32 / workspaces-pocg.30). */
 export function sqliteConnectionForSeatStartupFacts(facts: SeatStartupFacts): { sharesConnectionWith(handle: unknown): boolean } {
@@ -119,7 +120,7 @@ export class SqliteSeatStartupFacts implements SeatStartupFacts {
       bindingWindow: row.binding_window,
       bindingUpdatedAt: row.binding_updated_at === null ? null : timeTextOf(row.binding_updated_at),
       generationUuid: row.generation_uuid,
-      startupEventSeq: row.startup_event_seq,
+      startupEventSeq: row.startup_event_seq === null ? null : safeSqliteInteger(row.startup_event_seq, "events.seq"),
     }));
   }
   latestSessionNamed(sessionName: string): SessionStartupRow | undefined {

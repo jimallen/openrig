@@ -49,6 +49,34 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     });
   }
 
+  it("does not schedule or deliver a job with a damaged stored scan cadence", async () => {
+    const job = jobsRepo.register({ policy: "periodic-reminder", specYaml: "context:\n  target:\n    session: a@rig\n  message: x\n",
+      targetSession: "a@rig", intervalSeconds: 30, scanIntervalSeconds: 30, registeredBySession: "ops@kernel" });
+    db.prepare("UPDATE watchdog_jobs SET scan_interval_seconds = ? WHERE job_id = ?").run(1.5, job.jobId);
+    const damaged = jobsRepo.getByIdOrThrow(job.jobId);
+    expect(isDue(damaged, Date.now() + 86_400_000)).toBe(false);
+    let policyEvaluated = false;
+    const engine = new WatchdogPolicyEngine({
+      jobsRepo,
+      historyLog: log,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
+      additionalPolicies: [{
+        name: "periodic-reminder",
+        evaluate: () => {
+          policyEvaluated = true;
+          return Promise.resolve({ action: "send", target: { session: "a@rig" }, message: "x" });
+        },
+      }],
+      deliver: (req) => {
+        deliveries.push(req);
+        return Promise.resolve({ status: "ok" });
+      },
+    });
+    expect((await engine.evaluate(damaged)).outcome).toEqual({ action: "skip", reason: "stored_numeric_unavailable" });
+    expect(policyEvaluated).toBe(false);
+    expect(deliveries).toEqual([]);
+  });
+
   it("isDue waits a full interval for a never-evaluated periodic reminder (#801)", () => {
     const job = jobsRepo.register({
       policy: "periodic-reminder",
@@ -254,6 +282,21 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     await new WatchdogScheduler({ jobsRepo, policyEngine: engine }).runTickNow();
     expect(deliveries).toEqual([]);
     expect(jobsRepo.getByIdOrThrow(job.jobId).state).toBe("stopped");
+  });
+
+  it("does not deliver if the stored scan cadence becomes invalid during evaluation", async () => {
+    const job = jobsRepo.register({ policy: "periodic-reminder", specYaml: "context:\n  target:\n    session: a@rig\n  message: x\n",
+      targetSession: "a@rig", intervalSeconds: 30, scanIntervalSeconds: 30, registeredBySession: "ops@kernel" });
+    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
+      additionalPolicies: [{ name: "periodic-reminder", evaluate: () => {
+        db.prepare("UPDATE watchdog_jobs SET scan_interval_seconds = ? WHERE job_id = ?").run(1.5, job.jobId);
+        return Promise.resolve({ action: "send", target: { session: "a@rig" }, message: "x" });
+      } }],
+      deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
+    });
+    expect((await engine.evaluate(job)).outcome).toEqual({ action: "skip", reason: "stored_numeric_unavailable" });
+    expect(deliveries).toEqual([]);
   });
 
   it("records the terminal decision for a receipted delivery deferral", async () => {

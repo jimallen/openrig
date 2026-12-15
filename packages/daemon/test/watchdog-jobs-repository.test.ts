@@ -73,16 +73,58 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
     }
   });
 
-  it.each([
-    ["signed maximum", 2n ** 63n - 1n],
-    ["signed minimum", -(2n ** 63n)],
-    ["singleton signed maximum", [2n ** 63n - 1n]],
-    ["singleton signed minimum", [-(2n ** 63n)]],
-  ])("retains native SQLite binding for %s scan", (_name, value) => {
-    const bound = Array.isArray(value) ? value[0] : value;
-    const job = repo.register(validInput({ scanIntervalSeconds: value }));
-    expect(job.scanIntervalSeconds).toBe(Number(bound));
-    expect(repo.getById(job.jobId)?.scanIntervalSeconds).toBe(Number(bound));
+  it.each([2n ** 63n - 1n, -(2n ** 63n), [2n ** 63n - 1n], [-(2n ** 63n)]])("refuses an unsafe scan cadence", (value) => {
+    expect(() => repo.register(validInput({ scanIntervalSeconds: value }))).toThrow(WatchdogJobsError);
+    expect(repo.listAll()).toEqual([]);
+  });
+
+  it("retains a valid positive safe scan cadence", () => {
+    const job = repo.register(validInput({ scanIntervalSeconds: 30 }));
+    expect(repo.getById(job.jobId)?.scanIntervalSeconds).toBe(30);
+  });
+
+  it.each([1.5, "bad", Buffer.from([1]), 9007199254740993n])("marks a damaged stored scan cadence unavailable", (value) => {
+    const job = repo.register(validInput({ scanIntervalSeconds: 30 }));
+    db.prepare("UPDATE watchdog_jobs SET scan_interval_seconds = ? WHERE job_id = ?").run(value, job.jobId);
+    expect(repo.getById(job.jobId)).toMatchObject({ scanIntervalSeconds: null,
+      numericUnavailable: { field: "scan_interval_seconds", reason: "stored_numeric_unavailable" } });
+  });
+
+  it.each(["interval_seconds", "active_wake_interval_seconds", "delivery_retry_count"] as const)("marks damaged stored %s unavailable", (field) => {
+    const full = createFullTestDb();
+    try {
+      const jobs = new WatchdogJobsRepository(full);
+      const job = jobs.register(validInput({ activeWakeIntervalSeconds: 30 }));
+      full.prepare(`UPDATE watchdog_jobs SET ${field} = ? WHERE job_id = ?`).run(Buffer.from([1]), job.jobId);
+      expect(jobs.getById(job.jobId)).toMatchObject({ numericUnavailable: { field, reason: "stored_numeric_unavailable" } });
+    } finally { full.close(); }
+  });
+
+  it("reports an unreadable interval from the schedule projection", () => {
+    const job = repo.register(validInput());
+    db.prepare("UPDATE watchdog_jobs SET interval_seconds = ? WHERE job_id = ?").run(1.5, job.jobId);
+    expect(repo.scheduleOf(job.jobId)).toMatchObject({ intervalSeconds: null, numericUnavailable: "stored_numeric_unavailable" });
+  });
+
+  it.each(["intervalSeconds", "activeWakeIntervalSeconds"] as const)("refuses an unsafe %s on registration", (field) => {
+    expect(() => repo.register(validInput({ [field]: Number.MAX_SAFE_INTEGER + 1 }))).toThrow(WatchdogJobsError);
+    expect(repo.listAll()).toEqual([]);
+  });
+
+  it("refuses an unsafe cadence on schedule update", () => {
+    const job = repo.register(validInput());
+    expect(() => repo.updateSchedule(job.jobId, job.specYaml, Number.MAX_SAFE_INTEGER + 1, undefined)).toThrow(WatchdogJobsError);
+    expect(repo.getById(job.jobId)?.intervalSeconds).toBe(60);
+  });
+
+  it("refuses an unsafe delivery retry count", () => {
+    const full = createFullTestDb();
+    try {
+      const jobs = new WatchdogJobsRepository(full);
+      const job = jobs.register(validInput());
+      expect(() => jobs.recordDeliveryRetry(job.jobId, null, "2026-01-01T00:00:00.000Z", Number.MAX_SAFE_INTEGER + 1)).toThrow(WatchdogJobsError);
+      expect(jobs.getById(job.jobId)?.deliveryRetryCount).toBeNull();
+    } finally { full.close(); }
   });
 
   it("register stores every accepted policy + actionable defaults to false", () => {

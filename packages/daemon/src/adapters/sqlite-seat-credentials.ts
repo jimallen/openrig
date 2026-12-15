@@ -8,8 +8,8 @@ import type { RigId } from "../domain/rig-id.js";
 import type { PersistedEvent } from "../domain/rig-event-types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import type { SeatCredential } from "../domain/seat-identity/seat-credential.js";
-import type {
-  SeatCredentialRevokeReason, SeatCredentialSource, SeatCredentialStore, SeatLaunchKind, StoredSeatCredential,
+import { SeatCredentialNumericUnavailableError, type SeatCredentialRevokeReason, type SeatCredentialSource,
+  type SeatCredentialStore, type SeatLaunchKind, type StoredSeatCredential,
 } from "../domain/seat-identity/seat-credentials.js";
 import {
   decideExpiredRevocationPrunes, decideRevocations, isLiveCredential, respawnGiveBackRestores,
@@ -18,11 +18,22 @@ import {
 
 const REVOCATION_COLUMNS = "id, revoked_at AS revokedAt, revoke_reason AS reason";
 
+function safeCredentialId(value: unknown): number {
+  if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+  if (typeof value === "bigint" && value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)) return Number(value);
+  throw new SeatCredentialNumericUnavailableError();
+}
+
+function safeCredentialRows(rows: StoredCredentialRevocation[]): StoredCredentialRevocation[] {
+  return rows.map((row) => ({ ...row, id: safeCredentialId(row.id) }));
+}
+
 /**
  * Record the revocations the domain rule decided: its reason on exactly its record ids, and on no other. It chooses nothing. The caller holds
  * the transaction that read the records the decision was made over. Returns how many were recorded.
  */
 export function applyRevocations(db: Database.Database, revocations: CredentialRevocations): number {
+  for (const id of revocations.ids) safeCredentialId(id);
   const stamp = db.prepare("UPDATE seat_credentials SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revoke_reason = ? WHERE id = ?");
   let count = 0;
   for (const id of revocations.ids) count += stamp.run(revocations.reason, id).changes;
@@ -31,7 +42,7 @@ export function applyRevocations(db: Database.Database, revocations: CredentialR
 
 /** The stored credential records of every seat of a rig, read as they are: what archiving that rig revokes is decided over these. */
 export function rigCredentialRecords(db: Database.Database, rigId: RigId): StoredCredentialRevocation[] {
-  return db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE node_id IN (SELECT id FROM nodes WHERE rig_id = ?)`).all(rigId) as StoredCredentialRevocation[];
+  return safeCredentialRows(db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE node_id IN (SELECT id FROM nodes WHERE rig_id = ?)`).all(rigId) as StoredCredentialRevocation[]);
 }
 
 function digestOf(credential: SeatCredential): string {
@@ -47,41 +58,44 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
   /** Drop expired audit records decided removable by Clause 6 (seat-credential-revocation.ts), atomically under a write lock. */
   pruneExpiredRevocations(nowMs: number = Date.now()): number {
     return this.db.transaction(() => {
-      const rows = this.db
+      const rows = (this.db
         .prepare("SELECT id, node_id AS seat, generation, revoked_at AS revokedAt, revoke_reason AS reason FROM seat_credentials")
-        .all() as StoredCredentialRetentionRecord[];
+        .all() as StoredCredentialRetentionRecord[])
+        .map((row) => ({ ...row, id: safeCredentialId(row.id) }));
       const ids = decideExpiredRevocationPrunes(rows, nowMs);
       if (ids.length === 0) return 0;
       const del = this.db.prepare("DELETE FROM seat_credentials WHERE id = ?");
       let count = 0;
-      for (const id of ids) count += del.run(id).changes;
+      for (const id of ids) count += del.run(safeCredentialId(id)).changes;
       return count;
     }).immediate();
   }
 
   record(entry: { seat: NodeId; generation: string; kind: SeatLaunchKind; credential: SeatCredential }): number {
-    const info = this.db
-      .prepare("INSERT INTO seat_credentials (node_id, generation, digest, launch_kind) VALUES (?, ?, ?, ?)")
-      .run(entry.seat, entry.generation, digestOf(entry.credential), entry.kind);
-    return Number(info.lastInsertRowid);
+    return this.db.transaction(() => {
+      const info = this.db
+        .prepare("INSERT INTO seat_credentials (node_id, generation, digest, launch_kind) VALUES (?, ?, ?, ?)")
+        .run(entry.seat, entry.generation, digestOf(entry.credential), entry.kind);
+      return safeCredentialId(info.lastInsertRowid);
+    })();
   }
 
   abandon(id: number): void {
-    this.db.prepare("DELETE FROM seat_credentials WHERE id = ?").run(id);
+    this.db.prepare("DELETE FROM seat_credentials WHERE id = ?").run(safeCredentialId(id));
   }
 
   lookup(credential: SeatCredential): StoredSeatCredential | null {
     const row = this.db
       .prepare("SELECT id, node_id AS seat, generation, revoked_at AS revokedAt, revoke_reason AS reason FROM seat_credentials WHERE digest = ?")
       .get(digestOf(credential)) as (StoredCredentialRevocation & { seat: NodeId; generation: string }) | undefined;
-    return row ? { id: row.id, seat: row.seat, generation: row.generation, revoked: !isLiveCredential(row) } : null;
+    return row ? { id: safeCredentialId(row.id), seat: row.seat, generation: row.generation, revoked: !isLiveCredential(row) } : null;
   }
 
   newestId(seat: NodeId, generation: string): number | null {
     const row = this.db
       .prepare("SELECT MAX(id) AS id FROM seat_credentials WHERE node_id = ? AND generation = ?")
       .get(seat, generation) as { id: number | null };
-    return row.id;
+    return row.id === null ? null : safeCredentialId(row.id);
   }
 
   revokeSeat(seat: NodeId, reason: SeatCredentialRevokeReason): number {
@@ -89,7 +103,7 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
   }
 
   private seatRows(seat: NodeId): StoredCredentialRevocation[] {
-    return this.db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE node_id = ?`).all(seat) as StoredCredentialRevocation[];
+    return safeCredentialRows(this.db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE node_id = ?`).all(seat) as StoredCredentialRevocation[]);
   }
 
   revokeByOperator(seat: NodeId, rigId: RigId, actor: string): { count: number; event: PersistedEvent } {
@@ -104,6 +118,7 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
   }
 
   restoreRespawnRevocations(ids: readonly number[]): void {
+    for (const id of ids) safeCredentialId(id);
     const read = this.db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE id = ?`);
     const restore = this.db.prepare("UPDATE seat_credentials SET revoked_at = NULL, revoke_reason = NULL WHERE id = ?");
     this.db.transaction(() => {
@@ -118,7 +133,9 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
     const row = this.db
       .prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE node_id = ? AND generation = ? ORDER BY id DESC LIMIT 1`)
       .get(seat, generation) as StoredCredentialRevocation | undefined;
-    return !!row && isLiveCredential(row);
+    if (!row) return false;
+    safeCredentialId(row.id);
+    return isLiveCredential(row);
   }
 }
 

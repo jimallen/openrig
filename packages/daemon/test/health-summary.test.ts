@@ -142,6 +142,19 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       expect(out.byUrgency["unknown"]).toBe(1);
     });
 
+    it.each([
+      ["BLOB", Buffer.from("bad")], ["TEXT", "bad"], ["infinity", Number.POSITIVE_INFINITY], ["negative infinity", Number.NEGATIVE_INFINITY],
+    ])("classifies a %s stored percentage as unavailable", (_kind, bad) => {
+      insertContextUsage("damaged", 50, null);
+      db.prepare("UPDATE context_usage SET used_percentage = ?").run(bad);
+      const samples = new SqliteContextUsageSamples(db);
+      expect(samples.allCurrent()[0]?.usedPercentage).toEqual({ kind: "unavailable", reason: "stored percentage is not finite" });
+      const out = computeContextHealthSummary({ now: Date.now, samples });
+      expect(out.byUrgency["unknown"]).toBe(1);
+      expect(out.critical).toBe(0);
+      expect(out.warning).toBe(0);
+    });
+
     it("returns no samples when the context usage table is unavailable", () => {
       db.exec("DROP TABLE context_usage");
       expect(new SqliteContextUsageSamples(db).allCurrent()).toEqual([]);

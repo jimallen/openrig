@@ -16,6 +16,7 @@ import {
   decideWatchdogHistoryGeneral,
   decideWatchdogQuietSkip,
 } from "../domain/retention/watchdog-history-retention.js";
+import { RetentionNumericUnavailableError } from "../domain/retention/storage-retention-port.js";
 import type {
   LanePrunableCount,
   RetentionArchiveBatchResult,
@@ -136,6 +137,12 @@ export function pruneWatchdogHistory(
   return { deletedRows: result.changes };
 }
 
+function assertSafeUsageSampleIds(db: Database.Database): void {
+  const unsafe = db.prepare("SELECT 1 FROM usage_samples WHERE id > ? OR id < ? LIMIT 1")
+    .get(Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER);
+  if (unsafe) throw new RetentionNumericUnavailableError("usage_samples.id");
+}
+
 /**
  * 51-08 A2 — ONE bounded batch: DELETE up to `batchSize` usage_samples rows
  * whose captured_at predates the retention cutoff (PM-ruled default 14d,
@@ -148,20 +155,23 @@ export function pruneUsageSamples(
   db: Database.Database,
   opts: RetentionOptions,
 ): PruneBatchResult {
-  const batchSize = opts.batchSize ?? RETENTION_DEFAULTS.batchSize;
-  const cutoff = cutoffIso(
-    opts.nowIso,
-    opts.usageSamplesRetentionDays ?? RETENTION_DEFAULTS.usageSamplesRetentionDays,
-  );
-  const result = db
-    .prepare(
-      `DELETE FROM usage_samples
-        WHERE id IN (
-          SELECT id FROM usage_samples WHERE captured_at < ? LIMIT ?
-        )`,
-    )
-    .run(cutoff, batchSize);
-  return { deletedRows: result.changes };
+  return db.transaction(() => {
+    assertSafeUsageSampleIds(db);
+    const batchSize = opts.batchSize ?? RETENTION_DEFAULTS.batchSize;
+    const cutoff = cutoffIso(
+      opts.nowIso,
+      opts.usageSamplesRetentionDays ?? RETENTION_DEFAULTS.usageSamplesRetentionDays,
+    );
+    const result = db
+      .prepare(
+        `DELETE FROM usage_samples
+          WHERE id IN (
+            SELECT id FROM usage_samples WHERE captured_at < ? LIMIT ?
+          )`,
+      )
+      .run(cutoff, batchSize);
+    return { deletedRows: result.changes };
+  })();
 }
 
 /** Legacy API backed by the same domain batch orchestration and this SQLite connection. */
@@ -628,6 +638,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
 
   private countUsageSamples(plan: RetentionCutoffPlan): LanePrunableCount {
     if (!this.hasTable("usage_samples")) return EMPTY_COUNT;
+    assertSafeUsageSampleIds(this.db);
     const { total } = this.db.prepare("SELECT count(*) AS total FROM usage_samples").get() as { total: number };
     const bound = capturedAtBound(plan.usageSamplesCutoffIso);
     let prunable = 0;
@@ -673,8 +684,15 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     return { total, prunable, firstId, lastId, firstSeen, lastSeen };
   }
 
+  private assertSafeEventSeqs(): void {
+    const unsafe = this.db.prepare("SELECT 1 FROM events WHERE seq > ? OR seq < ? LIMIT 1")
+      .get(Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER);
+    if (unsafe) throw new RetentionNumericUnavailableError("events.seq");
+  }
+
   private countAgentActivityEvents(plan: RetentionCutoffPlan): LanePrunableCount {
     if (!this.hasTable("events")) return EMPTY_COUNT;
+    this.assertSafeEventSeqs();
     const { total } = this.db
       .prepare("SELECT count(*) AS total FROM events WHERE type = 'agent.activity'")
       .get() as { total: number };
@@ -707,6 +725,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
 
   private countOtherEphemeralEvents(plan: RetentionCutoffPlan): LanePrunableCount {
     if (!this.hasTable("events")) return EMPTY_COUNT;
+    this.assertSafeEventSeqs();
     const totalStmt = this.db.prepare("SELECT count(*) AS c FROM events WHERE type = ?");
     const staleStmt = this.db.prepare(
       `SELECT count(*) AS c, min(seq) AS first_id, max(seq) AS last_id,
@@ -964,6 +983,13 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
 
   pruneUsageSamplesBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
     if (!this.hasTable("usage_samples")) return { deletedRows: 0 };
+    return this.db.transaction(() => {
+      assertSafeUsageSampleIds(this.db);
+      return this.pruneSafeUsageSamplesBatch(plan);
+    })();
+  }
+
+  private pruneSafeUsageSamplesBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
     const bound = capturedAtBound(plan.usageSamplesCutoffIso);
     let remaining = plan.policy.batchSize;
     let deletedRows = 0;
@@ -1007,6 +1033,13 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
 
   pruneAgentActivityEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
     if (!this.hasTable("events")) return { deletedRows: 0 };
+    return this.db.transaction(() => {
+      this.assertSafeEventSeqs();
+      return this.pruneSafeAgentActivityEventsBatch(plan);
+    })();
+  }
+
+  private pruneSafeAgentActivityEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
     let remaining = plan.policy.batchSize;
     let deletedRows = 0;
     const delStmt = this.db.prepare(
@@ -1030,6 +1063,13 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
 
   pruneOtherEphemeralEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
     if (!this.hasTable("events")) return { deletedRows: 0 };
+    return this.db.transaction(() => {
+      this.assertSafeEventSeqs();
+      return this.pruneSafeOtherEphemeralEventsBatch(plan);
+    })();
+  }
+
+  private pruneSafeOtherEphemeralEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
     let remaining = plan.policy.batchSize;
     let deletedRows = 0;
     const delStmt = this.db.prepare(

@@ -2,6 +2,12 @@ import type { Instant } from "./time-values.js";
 
 export type WatchdogJobsRepository = import("./watchdog-jobs.js").WatchdogJobs;
 
+/** A stored threshold that cannot be trusted as an integer, distinct from an absent threshold. */
+export type WatchdogStoredThreshold = number | {
+  kind: "unavailable";
+  reason: "stored threshold is not a safe integer" | "required stored threshold is missing";
+};
+
 /**
  * Watchdog jobs repository (PL-004 Phase C; extended in Phase D).
  *
@@ -56,9 +62,11 @@ export interface WatchdogJob {
   policy: WatchdogPolicyName;
   specYaml: string;
   targetSession: string;
-  intervalSeconds: number;
+  intervalSeconds: number | null;
   activeWakeIntervalSeconds: number | null;
   scanIntervalSeconds: number | null;
+  /** Stored cadence cannot safely be used to schedule this job. */
+  numericUnavailable?: { field: "interval_seconds" | "scan_interval_seconds" | "active_wake_interval_seconds" | "delivery_retry_count"; reason: "stored_numeric_unavailable" };
   lastEvaluationAt: Instant | null;
   lastEvaluationAtText: string | null;
   lastEvaluationUnreadable: boolean;
@@ -87,7 +95,7 @@ export interface WatchdogJob {
   watchedFileGeneration: string | null;
   /** Visible lifecycle of the generated transcript binding. */
   bindingState: "pending-binding" | "bound" | null;
-  thresholdBytes: number | null;
+  thresholdBytes: WatchdogStoredThreshold | null;
   requiresJobId: string | null;
   /** The latest occupant generation for which this threshold fired. */
   lastFiredGeneration: string | null;

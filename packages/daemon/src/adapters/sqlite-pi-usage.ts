@@ -2,7 +2,8 @@
 // pi_usage_charges (migration 108). The writes and the SQL are the old store's, unchanged; the reads are the questions the cost view asks.
 import type { Database } from "better-sqlite3";
 import type { PiUsageFactKind, PiUsageOrigin } from "../domain/provider/pi/pi-usage-facts.js";
-import type { PiLedgerCharge, PiLedgerFact, PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../domain/provider/pi/pi-usage-ledger.js";
+import { assertValidPiLedgerChargeNumbers, assertValidPiLedgerFactNumbers, PiStoredNumericUnavailableError, type PiLedgerCharge, type PiLedgerFact,
+  type PiOpenRouterRequest, type PiUsage, type PiUsageEntry } from "../domain/provider/pi/pi-usage-ledger.js";
 import type { NodeId } from "../domain/node-id.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 
@@ -12,6 +13,16 @@ function hasTable(db: Database, name: string): boolean {
   } catch {
     return false;
   }
+}
+
+function checkedPiInteger(value: number, field: string): number {
+  if (!Number.isSafeInteger(value)) throw new PiStoredNumericUnavailableError(field);
+  return value;
+}
+
+function checkedPiCost(value: number | null, field: string): number | null {
+  if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new PiStoredNumericUnavailableError(field);
+  return value;
 }
 
 export class SqlitePiUsage implements PiUsage {
@@ -44,6 +55,7 @@ export class SqlitePiUsage implements PiUsage {
    *  stored for another seat, are refused. */
   recordCharges(input: { seatSession: string; piSessionId: string; charges: PiLedgerCharge[] }, recordedAt: Instant):
     { stored: number; unchanged: number; refused: number; acknowledged: string[] } {
+    for (const charge of input.charges) assertValidPiLedgerChargeNumbers(charge);
     const known = this.db.prepare(
       "SELECT response_id FROM pi_usage_entries WHERE pi_session_id = ? AND entry_id = ? AND seat_session = ?",
     );
@@ -82,6 +94,7 @@ export class SqlitePiUsage implements PiUsage {
   /** Store each fact once. Returns how many were new (or had an unknown origin settled) and how many were already stored. */
   record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiLedgerFact[] }, recordedAt: Instant):
     { stored: number; duplicates: number } {
+    for (const fact of input.facts) assertValidPiLedgerFactNumbers(fact);
     const insert = this.db.prepare(
       `INSERT INTO pi_usage_entries
          (pi_session_id, entry_id, parent_entry_id, entry_timestamp, kind, usage_category, provider, model,
@@ -149,9 +162,10 @@ export class SqlitePiUsage implements PiUsage {
       origin: PiUsageOrigin;
     }[];
     return rows.map((r) => ({
-      id: r.id, seatSession: r.seat_session, piSessionId: r.pi_session_id, entryTimestamp: storedTimeOf(r.entry_timestamp), kind: r.kind,
-      inputTokens: r.input_tokens, outputTokens: r.output_tokens, cacheReadTokens: r.cache_read_tokens, cacheWriteTokens: r.cache_write_tokens,
-      costTotal: r.cost_total, stopReason: r.stop_reason, origin: r.origin,
+      id: checkedPiInteger(r.id, "pi_usage_entries.id"), seatSession: r.seat_session, piSessionId: r.pi_session_id, entryTimestamp: storedTimeOf(r.entry_timestamp), kind: r.kind,
+      inputTokens: checkedPiInteger(r.input_tokens, "input_tokens"), outputTokens: checkedPiInteger(r.output_tokens, "output_tokens"),
+      cacheReadTokens: checkedPiInteger(r.cache_read_tokens, "cache_read_tokens"), cacheWriteTokens: checkedPiInteger(r.cache_write_tokens, "cache_write_tokens"),
+      costTotal: checkedPiCost(r.cost_total, "cost_total"), stopReason: r.stop_reason, origin: r.origin,
     }));
   }
 
@@ -170,8 +184,8 @@ export class SqlitePiUsage implements PiUsage {
       cost_total: number | null; status: "charged" | "unavailable" | null; total_cost_usd: number | null; reason: string | null;
       credential_source: string | null; workspace_id: string | null; is_byok: number | null; generation_id: string | null }[];
     return rows.map((r) => ({
-      kind: r.kind, provider: r.provider, api: r.api, responseId: r.response_id, costTotal: r.cost_total, status: r.status,
-      totalCostUsd: r.total_cost_usd, reason: r.reason, credentialSource: r.credential_source, workspaceId: r.workspace_id,
+      kind: r.kind, provider: r.provider, api: r.api, responseId: r.response_id, costTotal: checkedPiCost(r.cost_total, "cost_total"), status: r.status,
+      totalCostUsd: checkedPiCost(r.total_cost_usd, "total_cost_usd"), reason: r.reason, credentialSource: r.credential_source, workspaceId: r.workspace_id,
       isByok: r.is_byok === null ? null : r.is_byok === 1, generationId: r.generation_id,
     }));
   }

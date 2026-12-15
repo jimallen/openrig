@@ -37,6 +37,7 @@ export function isQueueWaitEventPending(specYaml: string): boolean {
 export function nextDueAt(
   job: Pick<WatchdogJob, "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable"> & Partial<Pick<WatchdogJob, "lastFireAtText" | "deliveryRetryDueAt" | "deliveryRetryCount" | "deliveryRetryAnchor">>,
 ): number | null {
+  if (job.intervalSeconds === null) return null;
   const cadenceMs = (job.scanIntervalSeconds ?? job.intervalSeconds) * 1000;
   if (job.lastEvaluationUnreadable) return null;
   if (job.policy === "periodic-reminder" && !isQueueWait(job.specYaml) && job.deliveryRetryDueAt &&

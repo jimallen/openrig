@@ -26,6 +26,7 @@ export interface QueueWakeRecord {
   ref: string;
   deliveryStatus: string | null;
   expiresAt?: Instant;
+  expiryUnavailableReason?: "stored_numeric_unavailable";
 }
 
 export interface ParkWakeStatus {
@@ -42,6 +43,7 @@ export interface ParkWakeStatus {
   /** Absolute due time derived from canonical watchdog metadata. Present only
    *  for a timer or a dependent of the sanctioned usage-limit timer blocker. */
   expiresAt?: Instant;
+  expiryUnavailableReason?: "stored_numeric_unavailable";
 }
 
 /** A queue row bound to a wake by a watchdog or a park-generated timer. */
@@ -100,6 +102,7 @@ export interface ParkWakeFacts {
   /** Whether the wake's binding is still live (its watchdog job active, or its blocker row still open). */
   bindingLive: boolean;
   expiresAt: Instant | undefined;
+  expiryUnavailableReason?: "stored_numeric_unavailable";
 }
 
 /** The status a wake projects. Pure: values in, status out. */
@@ -117,6 +120,7 @@ export function projectParkWakeStatus(facts: ParkWakeFacts): ParkWakeStatus {
     unconsumed: fired !== undefined && !heldBack && facts.rowState === "blocked",
     ...(repeating ? { recoveryOwner: "queue-stuck-sweep" as const } : {}),
     ...(facts.expiresAt ? { expiresAt: facts.expiresAt } : {}),
+    ...(facts.expiryUnavailableReason ? { expiryUnavailableReason: facts.expiryUnavailableReason } : {}),
   };
 }
 

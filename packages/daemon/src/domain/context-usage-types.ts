@@ -10,7 +10,8 @@ export type ContextUnknownReason =
   | "stale"
   | "session_mismatch"
   | "stale_generation"
-  | "no_data";
+  | "no_data"
+  | "stored_numeric_unavailable";
 
 export interface ContextUsage {
   availability: ContextAvailability;

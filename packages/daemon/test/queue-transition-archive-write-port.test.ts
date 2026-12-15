@@ -30,6 +30,14 @@ const rows = (db: Database.Database, table: string) => {
 };
 const complete = ", identity_provenance TEXT, owner_notification_kind TEXT, owner_notification_level TEXT";
 describe("Queue transition archive writer", () => {
+  it("refuses an unsafe transition id even when called directly", () => {
+    const { db, transitions } = fixture();
+    db.prepare("INSERT INTO queue_transitions(transition_id,qitem_id,ts,state,actor_session) VALUES (?, 'a', ?, 'done', 'test')")
+      .run(9007199254740993n, old);
+    expect(() => transitions.archiveSelected([qitemId("a")], timeTextOf(now))).toThrow("stored_numeric_unavailable");
+    expect(db.prepare("SELECT count(*) AS n FROM queue_transitions").get()).toEqual({ n: 1 });
+    expect(db.prepare("SELECT count(*) AS n FROM queue_transitions_archive").get()).toEqual({ n: 0 });
+  });
   it("keeps archive writes behind QueueTransitions", () => {
     const domain = readFileSync(new URL("../src/domain/queue/queue-retention.ts", import.meta.url), "utf8");
     const adapter = readFileSync(new URL("../src/adapters/sqlite-storage-retention.ts", import.meta.url), "utf8");

@@ -5,7 +5,7 @@ import { storedInstantOf, storedTimeOf } from "../domain/time-values.js";
 import type { StopWatchdogJobResult, WatchdogJobs } from "../domain/watchdog-jobs.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
-import { assertKnownWatchdogPolicy, assertWatchdogInterval, assertWatchdogTarget, assertWatchdogContextRegistration, assertWatchdogRequirement, selectAutoRegistration, planWatchdogStop, watchdogTerminalDecision, watchdogBindingState } from "../domain/watchdog-registration.js";
+import { assertKnownWatchdogPolicy, assertWatchdogInterval, assertWatchdogTarget, assertWatchdogContextRegistration, assertWatchdogRequirement, selectAutoRegistration, planWatchdogStop, watchdogTerminalDecision, watchdogBindingState, watchdogRequiresThreshold } from "../domain/watchdog-registration.js";
 
 interface JobRow {
   job_id: string;
@@ -58,15 +58,15 @@ function cadenceText(value: unknown, seen: WeakSet<object> = new WeakSet()): str
 /** Preserve optional cadence conversion while rejecting an uncomputable scan. */
 function validateCadences(input: RegisterWatchdogJobInput): void {
   assertWatchdogInterval(input.intervalSeconds);
+  if (input.activeWakeIntervalSeconds != null && !Number.isSafeInteger(input.activeWakeIntervalSeconds)) {
+    throw new WatchdogJobsError("interval_invalid", "active_wake_interval_seconds must be a safe integer",
+      { field: "active_wake_interval_seconds", intervalSeconds: input.activeWakeIntervalSeconds });
+  }
   const scan: unknown = input.scanIntervalSeconds;
   // better-sqlite3 flattens one array level in positional arguments. Preserve
   // successful single-value arrays, but refuse values that cannot bind one cell.
   const boundScan: unknown = Array.isArray(scan) ? (scan.length === 1 ? scan[0] : undefined) : scan;
-  const bindableBigint = typeof boundScan === "bigint"
-    && boundScan >= -(2n ** 63n) && boundScan <= 2n ** 63n - 1n;
-  const bindable = boundScan === null || typeof boundScan === "number" || typeof boundScan === "string"
-    || bindableBigint || Buffer.isBuffer(boundScan);
-  if (scan != null && (!bindable || !Number.isFinite(Number(scan)))) {
+  if (scan != null && (typeof boundScan !== "number" || !Number.isSafeInteger(boundScan) || boundScan <= 0)) {
     const display = cadenceText(scan);
     throw new WatchdogJobsError("interval_invalid", `scan_interval_seconds cannot be turned into a cadence (got ${display})`,
       { field: "scan_interval_seconds", intervalSeconds: scan });
@@ -128,7 +128,9 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
       if (!exists) return null;
       const row = this.db.prepare("SELECT policy, interval_seconds, last_evaluation_at FROM watchdog_jobs WHERE job_id = ?")
         .get(jobId) as { policy: string; interval_seconds: number; last_evaluation_at: string | null } | undefined;
-      return row ? { policy: row.policy, intervalSeconds: row.interval_seconds,
+      const invalid = row !== undefined && (!Number.isSafeInteger(row.interval_seconds) || row.interval_seconds <= 0);
+      return row ? { policy: row.policy, intervalSeconds: invalid ? null : row.interval_seconds,
+        ...(invalid ? { numericUnavailable: "stored_numeric_unavailable" as const } : {}),
         lastEvaluationAt: row.last_evaluation_at === null ? null : storedTimeOf(row.last_evaluation_at) } : null;
     })();
   }
@@ -155,7 +157,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
     assertKnownWatchdogPolicy(input);
     validateCadences(input);
     assertWatchdogTarget(input);
-    const isContextUsageThreshold = input.policy === "context-usage-threshold";
+    const isContextUsageThreshold = watchdogRequiresThreshold(input.policy);
     if (isContextUsageThreshold && !this.hasContextUsageColumns) {
       throw new WatchdogJobsError("context_usage_schema_missing", "context-usage-threshold requires migration 074_context_usage_watchdog");
     }
@@ -404,6 +406,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
 
   recordDeliveryRetry(jobId: string, anchor: string | null, dueAt: string, count: number): void {
     if (!this.hasDeliveryRetryColumns) return;
+    if (!Number.isSafeInteger(count)) throw new WatchdogJobsError("interval_invalid", "delivery_retry_count must be a safe integer", { field: "delivery_retry_count" });
     this.db.prepare(`UPDATE watchdog_jobs SET delivery_retry_anchor = ?, delivery_retry_due_at = ?, delivery_retry_count = ?
       WHERE job_id = ? AND state = 'active' AND last_fire_at IS ?`).run(anchor, dueAt, count, jobId, anchor);
   }
@@ -415,6 +418,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
 
   /** Preserve job identity while its owner adjusts a durable reminder schedule. */
   updateSchedule(jobId: string, specYaml: string, intervalSeconds: number, lastEvaluationAt: string | null | undefined): void {
+    assertWatchdogInterval(intervalSeconds);
     const clearRetry = this.hasDeliveryRetryColumns ? ", delivery_retry_anchor = NULL, delivery_retry_due_at = NULL, delivery_retry_count = NULL" : "";
     if (lastEvaluationAt === undefined) {
       this.db.prepare(`UPDATE watchdog_jobs SET spec_yaml = ?, interval_seconds = ?${clearRetry} WHERE job_id = ? AND state = 'active'`).run(specYaml, intervalSeconds, jobId);
@@ -529,14 +533,23 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
 }
 
 function rowToJob(row: JobRow): WatchdogJob {
+  const invalidInterval = !Number.isSafeInteger(row.interval_seconds) || row.interval_seconds <= 0;
+  const invalidScan = row.scan_interval_seconds !== null &&
+    (!Number.isSafeInteger(row.scan_interval_seconds) || row.scan_interval_seconds <= 0);
+  const invalidActiveWake = row.active_wake_interval_seconds !== null &&
+    !Number.isSafeInteger(row.active_wake_interval_seconds);
+  const invalidRetry = row.delivery_retry_count != null && !Number.isSafeInteger(row.delivery_retry_count);
+  const invalidField = invalidInterval ? "interval_seconds" : invalidScan ? "scan_interval_seconds" :
+    invalidActiveWake ? "active_wake_interval_seconds" : invalidRetry ? "delivery_retry_count" : null;
   return {
     jobId: row.job_id,
     policy: row.policy as WatchdogPolicyName,
     specYaml: row.spec_yaml,
     targetSession: row.target_session,
-    intervalSeconds: row.interval_seconds,
-    activeWakeIntervalSeconds: row.active_wake_interval_seconds,
-    scanIntervalSeconds: row.scan_interval_seconds,
+    intervalSeconds: invalidInterval ? null : row.interval_seconds,
+    activeWakeIntervalSeconds: invalidActiveWake ? null : row.active_wake_interval_seconds,
+    scanIntervalSeconds: invalidScan ? null : row.scan_interval_seconds,
+    ...(invalidField ? { numericUnavailable: { field: invalidField, reason: "stored_numeric_unavailable" as const } } : {}),
     lastEvaluationAt: row.last_evaluation_at === null ? null : storedInstantOf(row.last_evaluation_at),
     lastEvaluationAtText: row.last_evaluation_at,
     lastEvaluationUnreadable: row.last_evaluation_at !== null && storedInstantOf(row.last_evaluation_at) === null,
@@ -544,7 +557,7 @@ function rowToJob(row: JobRow): WatchdogJob {
     lastFireAt: row.last_fire_at === null ? null : storedInstantOf(row.last_fire_at),
     lastFireAtText: row.last_fire_at,
     deliveryRetryDueAt: row.delivery_retry_due_at ? storedInstantOf(row.delivery_retry_due_at) : null,
-    deliveryRetryCount: row.delivery_retry_count ?? null,
+    deliveryRetryCount: invalidRetry ? null : row.delivery_retry_count ?? null,
     deliveryRetryAnchor: row.delivery_retry_anchor ?? null,
     actionable: row.actionable !== 0,
     lastActionableAt: row.last_actionable_at === null ? null : storedInstantOf(row.last_actionable_at),
@@ -559,7 +572,10 @@ function rowToJob(row: JobRow): WatchdogJob {
     watchedFilePath: row.watched_file_path ?? null,
     watchedFileGeneration: row.watched_file_generation_uuid ?? null,
     bindingState: watchdogBindingState(row.policy, row.watched_file_path, row.watched_file_generation_uuid),
-    thresholdBytes: row.threshold_bytes ?? null,
+    thresholdBytes: row.threshold_bytes == null
+      ? watchdogRequiresThreshold(row.policy) ? { kind: "unavailable", reason: "required stored threshold is missing" } : null
+      : Number.isSafeInteger(row.threshold_bytes) ? row.threshold_bytes
+      : { kind: "unavailable", reason: "stored threshold is not a safe integer" },
     requiresJobId: row.requires_job_id ?? null,
     lastFiredGeneration: row.last_fired_generation_uuid ?? null,
   };

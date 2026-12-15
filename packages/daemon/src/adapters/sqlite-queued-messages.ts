@@ -4,6 +4,7 @@ import { openMessageIdsFor } from "./sqlite-message-queries.js";
 import type { QueuedMessageReader, QueuedRow } from "../domain/seat-messaging/queued-messages.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 interface Row {
   id: string;
@@ -47,9 +48,11 @@ export class SqliteQueuedMessages implements QueuedMessageReader {
       return {
         total: ids.length,
         rows: rows.map((r) => ({
-          id: r.id, sender: r.sender, recordedAt: storedTimeOf(r.recorded_at), state: r.state === "accepted" ? "accepted" : "attempting", attempts: r.attempts,
+          id: r.id, sender: r.sender, recordedAt: storedTimeOf(r.recorded_at), state: r.state === "accepted" ? "accepted" : "attempting",
+          attempts: safeSqliteInteger(r.attempts, "outbox_entries.attempts"),
           ...(r.far_binding_mode === "far_unbound" ? { farBindingMode: "far_unbound" as const } : {}),
-          lane: r.lane ?? 2, pauseReason: r.pause_reason, lastRefusal: r.last_refusal, nextAttemptAt: r.next_attempt_at === null ? null : storedTimeOf(r.next_attempt_at), previousOccupant: r.previous_occupant, redeliveryOf: r.redelivery_of, body: r.body,
+          lane: r.lane === null ? 2 : safeSqliteInteger(r.lane, "outbox_entries.lane"),
+          pauseReason: r.pause_reason, lastRefusal: r.last_refusal, nextAttemptAt: r.next_attempt_at === null ? null : storedTimeOf(r.next_attempt_at), previousOccupant: r.previous_occupant, redeliveryOf: r.redelivery_of, body: r.body,
         })),
       };
     })();

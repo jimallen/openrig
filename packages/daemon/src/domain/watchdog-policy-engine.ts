@@ -270,6 +270,9 @@ export class WatchdogPolicyEngine {
   }
 
   async evaluate(job: WatchdogJob, evaluationPassStartedAt?: string): Promise<EvaluationResult> {
+    if (job.numericUnavailable || job.intervalSeconds === null) {
+      return { job, outcome: { action: "skip", reason: "stored_numeric_unavailable" }, history: null, delivery: null, meaningful: false };
+    }
     const policy = this.resolvePolicy(job.policy);
     const evaluatedAt = instantOf(this.now());
     const receiptCutoffAt = evaluationPassStartedAt ?? evaluatedAt;
@@ -391,6 +394,10 @@ export class WatchdogPolicyEngine {
     if (currentJob.state !== "active") {
       return { job: currentJob, outcome: { action: "skip", reason: "job_no_longer_active" }, history: null, delivery: null, meaningful: false };
     }
+    if (currentJob.numericUnavailable || currentJob.intervalSeconds === null) {
+      return { job: currentJob, outcome: { action: "skip", reason: "stored_numeric_unavailable" }, history: null, delivery: null, meaningful: false };
+    }
+    const currentIntervalSeconds = currentJob.intervalSeconds;
 
     if (outcome.action === "skip") {
       const { terminalReason, ...skipOutcome } = outcome;
@@ -632,7 +639,7 @@ export class WatchdogPolicyEngine {
         if (delivery.status === "failed" && retryEligible) {
           const previous = currentJob.deliveryRetryDueAt && currentJob.deliveryRetryAnchor === currentJob.lastFireAtText ? currentJob.deliveryRetryCount ?? 0 : 0;
           if (previous < 6) {
-            const delay = deliveryRetryDelay(previous, currentJob.scanIntervalSeconds ?? currentJob.intervalSeconds);
+            const delay = deliveryRetryDelay(previous, currentJob.scanIntervalSeconds ?? currentIntervalSeconds);
             this.jobsRepo.recordDeliveryRetry(currentJob.jobId, currentJob.lastFireAtText, instantOf(new Date(Date.parse(evaluatedAt) + delay * 1000)), previous + 1);
           } else this.jobsRepo.clearDeliveryRetry(currentJob.jobId);
         } else this.jobsRepo.clearDeliveryRetry(currentJob.jobId);

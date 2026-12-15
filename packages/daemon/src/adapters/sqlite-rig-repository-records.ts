@@ -18,6 +18,7 @@ import type { PiModelOverrides } from "../domain/runner-vocabulary.js";
 import type { PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import type { SessionSourceSpec } from "../domain/session-source-types.js";
 import type { RigRefLookup } from "../domain/rig-ref.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 interface SnapshotRow { id: string; rig_id: RigId; kind: string; status: string; data: string; created_at: string }
 
@@ -451,15 +452,17 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
 
   /** OF-278: the rig's `question_policy.auto_answer_after`, in minutes (0 = off). null clears it back to the default wait. */
   setRigQuestionAutoAnswerMinutes(rigId: RigId, minutes: number | null): void {
+    const safeMinutes = minutes === null ? null : safeSqliteInteger(minutes, "rigs.question_auto_answer_minutes");
     if (!this.hasRigColumn("question_auto_answer_minutes")) return;
-    this.db.prepare("UPDATE rigs SET question_auto_answer_minutes = ?, updated_at = ? WHERE id = ?").run(minutes, new Date().toISOString(), rigId);
+    this.db.prepare("UPDATE rigs SET question_auto_answer_minutes = ?, updated_at = ? WHERE id = ?").run(safeMinutes, new Date().toISOString(), rigId);
   }
 
   /** The stored wait in minutes, or null for the default. */
   getRigQuestionAutoAnswerMinutes(rigId: RigId): number | null {
     if (!this.hasRigColumn("question_auto_answer_minutes")) return null;
-    const row = this.db.prepare("SELECT question_auto_answer_minutes AS m FROM rigs WHERE id = ?").get(rigId) as { m: number | null } | undefined;
-    return row?.m ?? null;
+    const row = this.db.prepare("SELECT question_auto_answer_minutes AS m FROM rigs WHERE id = ?").get(rigId) as { m: unknown } | undefined;
+    if (!row || row.m === null || row.m === undefined) return null;
+    return safeSqliteInteger(row.m, "rigs.question_auto_answer_minutes");
   }
 
   setRigNonInterruptive(rigId: RigId, enabled: boolean): void {

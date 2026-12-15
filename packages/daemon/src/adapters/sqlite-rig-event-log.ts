@@ -8,6 +8,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
 import { storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { bindSqliteConnection, sqliteConnectionOf, sqliteDbFor, type SqliteConnectionHandle } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 interface EventRow {
   seq: number;
@@ -19,7 +20,7 @@ interface EventRow {
 }
 
 const toStored = (row: EventRow): StoredEvent => ({
-  seq: row.seq,
+  seq: safeSqliteInteger(row.seq, "events.seq"),
   rigId: row.rig_id,
   nodeId: row.node_id,
   type: row.type,
@@ -46,14 +47,16 @@ const typeList = (types: readonly string[]): string => {
  * adapter, not a port method). The caller tells subscribers after the commit. SqliteRigEventLog.append is this, as its own atomic write.
  */
 export function appendEventInTransaction(db: Database.Database, event: RigEvent): PersistedEvent {
-  const rigId = "rigId" in event ? (event as { rigId: RigId }).rigId : null;
-  const nodeId = "nodeId" in event ? event.nodeId : null;
-  const result = db
-    .prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
-    .run(rigId, nodeId, event.type, JSON.stringify(event));
-  const seq = Number(result.lastInsertRowid);
-  const row = db.prepare("SELECT created_at FROM events WHERE seq = ?").get(seq) as { created_at: string };
-  return { ...event, seq, createdAt: row.created_at };
+  return db.transaction(() => {
+    const rigId = "rigId" in event ? (event as { rigId: RigId }).rigId : null;
+    const nodeId = "nodeId" in event ? event.nodeId : null;
+    const result = db
+      .prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
+      .run(rigId, nodeId, event.type, JSON.stringify(event));
+    const seq = safeSqliteInteger(result.lastInsertRowid, "events.seq");
+    const row = db.prepare("SELECT created_at FROM events WHERE seq = ?").get(seq) as { created_at: string };
+    return { ...event, seq, createdAt: row.created_at };
+  })();
 }
 
 export type SqliteEventLogConnection = SqliteConnectionHandle;
@@ -107,7 +110,7 @@ export class SqliteRigEventLog implements RigEventLog {
 
   latestSeq(): number {
     const row = this.db.prepare("SELECT MAX(seq) AS seq FROM events").get() as { seq: number | null };
-    return row.seq ?? 0;
+    return row.seq === null ? 0 : safeSqliteInteger(row.seq, "events.seq");
   }
 
   hasAgentBoundarySince(nodeId: NodeId, since: Instant): boolean {
@@ -147,7 +150,7 @@ export class SqliteRigEventLog implements RigEventLog {
 
   nextRestoreStartedSeq(rigId: RigId, afterSeq: number): number | undefined {
     const row = this.db.prepare("SELECT seq FROM events WHERE rig_id = ? AND type = 'restore.started' AND seq > ? ORDER BY seq LIMIT 1").get(rigId, afterSeq) as { seq: number } | undefined;
-    return row?.seq;
+    return row === undefined ? undefined : safeSqliteInteger(row.seq, "events.seq");
   }
 
   firstRestoreCompletedBetween(rigId: RigId, afterSeq: number, beforeSeq: number | undefined): StoredEvent | undefined {
@@ -170,7 +173,7 @@ export class SqliteRigEventLog implements RigEventLog {
     const rows = this.db.prepare(
       `SELECT seq FROM events WHERE rig_id = ? AND type = 'restore.outcome_reconciled' AND NOT json_valid(payload) AND seq > ?${beforeSeq !== undefined ? " AND seq < ?" : ""} ORDER BY seq`,
     ).all(...(beforeSeq !== undefined ? [rigId, afterSeq, beforeSeq] : [rigId, afterSeq])) as { seq: number }[];
-    return rows.map((row) => row.seq);
+    return rows.map((row) => safeSqliteInteger(row.seq, "events.seq"));
   }
 
   nodeEventsNewestFirst(nodeId: NodeId, types: readonly string[], limit?: number): StoredEvent[] {
@@ -219,6 +222,6 @@ export class SqliteRigEventLog implements RigEventLog {
     const row = this.db.prepare(
       "SELECT seq FROM events WHERE rig_id = ? AND node_id = ? AND type = 'restore.outcome_reconciled' AND NOT json_valid(payload) AND seq > ? ORDER BY seq DESC LIMIT 1",
     ).get(rigId, nodeId, afterSeq) as { seq: number } | undefined;
-    return row?.seq;
+    return row === undefined ? undefined : safeSqliteInteger(row.seq, "events.seq");
   }
 }
