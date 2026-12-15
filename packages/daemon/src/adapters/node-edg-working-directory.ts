@@ -2,7 +2,7 @@
 // 0o700/0o600 spill-path adapter for daemon `guarded_exec` workflow steps.
 // Uses osRealPath (judge-then-act OS traversal, never lexical fs.realpathSync(path.resolve(...)))
 // so symlink escapes and sibling-prefix paths fail closed.
-import { chmodSync, lstatSync, mkdirSync, statSync } from "node:fs";
+import { closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, statSync } from "node:fs";
 import * as path from "node:path";
 import type { ConfinedCwd, SpillTarget, WorkingDirectory } from "../domain/edg/ports.js";
 import type { GuardedExecSpillPathsPort } from "../domain/workflow/edg-workflow-executor.js";
@@ -72,6 +72,49 @@ function sanitizeSegment(raw: string, label: string): string {
   return cleaned;
 }
 
+function ensureOwnedSpillDir(dir: string): void {
+  let exists = false;
+  try {
+    const pre = lstatSync(dir);
+    if (pre.isSymbolicLink() || !pre.isDirectory()) {
+      throw new Error(`NodeEdgSpillPaths: spill directory "${dir}" is a symlink or not a directory`);
+    }
+    exists = true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw err;
+    }
+  }
+  if (!exists) {
+    try {
+      mkdirSync(dir, { mode: 0o700 });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw err;
+      }
+    }
+  }
+  let fd: number;
+  try {
+    fd = openSync(dir, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ELOOP" || code === "ENOTDIR") {
+      throw new Error(`NodeEdgSpillPaths: spill directory "${dir}" is a symlink or not a directory`, { cause: err });
+    }
+    throw err;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isDirectory()) {
+      throw new Error(`NodeEdgSpillPaths: spill directory "${dir}" is a symlink or not a directory`);
+    }
+    fchmodSync(fd, 0o700);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export class NodeEdgSpillPaths implements GuardedExecSpillPathsPort {
   private readonly openrigHome: string;
 
@@ -82,16 +125,18 @@ export class NodeEdgSpillPaths implements GuardedExecSpillPathsPort {
   prepare(graphId: string, stepId: string): SpillTarget {
     const safeGraph = sanitizeSegment(graphId, "graphId");
     const safeStep = sanitizeSegment(stepId, "stepId");
-    const baseDir = path.join(this.openrigHome, "edg", "runs", safeGraph);
-    mkdirSync(baseDir, { recursive: true, mode: 0o700 });
-    const st = lstatSync(baseDir);
-    if (st.isSymbolicLink() || !st.isDirectory()) {
-      throw new Error(`NodeEdgSpillPaths: spill directory "${baseDir}" is a symlink or not a directory`);
+    // Q003 (workspaces-q0ygw.3.7): ensure OPENRIG_HOME exists (without lstat'ing system ancestors
+    // like macOS /var -> /private/var), then create, lstat/O_NOFOLLOW-verify, and 0o700-harden every
+    // owned ancestor under OPENRIG_HOME (`edg`, `edg/runs`, `edg/runs/<safeGraph>`).
+    mkdirSync(this.openrigHome, { recursive: true, mode: 0o700 });
+    let cur = this.openrigHome;
+    for (const seg of ["edg", "runs", safeGraph]) {
+      cur = path.join(cur, seg);
+      ensureOwnedSpillDir(cur);
     }
-    chmodSync(baseDir, 0o700);
     return {
-      stdoutPath: path.join(baseDir, `${safeStep}.stdout.log`),
-      stderrPath: path.join(baseDir, `${safeStep}.stderr.log`),
+      stdoutPath: path.join(cur, `${safeStep}.stdout.log`),
+      stderrPath: path.join(cur, `${safeStep}.stderr.log`),
     };
   }
 }

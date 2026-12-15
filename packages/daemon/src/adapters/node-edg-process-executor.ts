@@ -130,10 +130,12 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
     const stderrCap = new RollingTailCapture(stderrFd, step.tailBytes);
     const env = this.buildStrippedEnv(step.env);
 
-    const runPromise: Promise<StepObservation> = new Promise((resolve) => {
+    const runPromise: Promise<StepObservation> = new Promise((resolve, reject) => {
       let settled = false;
       let timedOut = false;
+      let exitOutcome: StepOutcome | undefined;
       let killTimer: ReturnType<typeof setTimeout> | undefined;
+      let postExitKillTimer: ReturnType<typeof setTimeout> | undefined;
 
       const child = spawn(program, step.argv.slice(1), {
         cwd: step.cwd,
@@ -148,22 +150,10 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
         this.activePids.add(pid);
       }
 
-      const timeoutTimer = setTimeout(() => {
-        timedOut = true;
-        killGroup(pid, "SIGTERM");
-        killTimer = setTimeout(() => {
-          killGroup(pid, "SIGKILL");
-          finish({ kind: "timed_out" });
-        }, this.killGraceMs);
-        killTimer.unref?.();
-      }, step.timeoutMs);
-      timeoutTimer.unref?.();
-
-      const finish = (outcome: StepOutcome): void => {
-        if (settled) return;
-        settled = true;
+      const cleanup = (): void => {
         clearTimeout(timeoutTimer);
         if (killTimer !== undefined) clearTimeout(killTimer);
+        if (postExitKillTimer !== undefined) clearTimeout(postExitKillTimer);
         if (pid !== undefined && pid > 0) this.activePids.delete(pid);
         try {
           closeSync(stdoutFd);
@@ -175,6 +165,12 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
         } catch {
           // Already closed.
         }
+      };
+
+      const finish = (outcome: StepOutcome): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
         resolve({
           outcome,
           stdoutTail: stdoutCap.text(),
@@ -188,19 +184,67 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
         });
       };
 
+      const fail = (err: unknown): void => {
+        if (settled) return;
+        settled = true;
+        killGroup(pid, "SIGKILL");
+        cleanup();
+        reject(err instanceof Error ? err : new Error(String(err)));
+      };
+
+      const timeoutTimer = setTimeout(() => {
+        if (settled || exitOutcome !== undefined) return;
+        timedOut = true;
+        killGroup(pid, "SIGTERM");
+        killTimer = setTimeout(() => {
+          killGroup(pid, "SIGKILL");
+          finish({ kind: "timed_out" });
+        }, this.killGraceMs);
+        killTimer.unref?.();
+      }, step.timeoutMs);
+      timeoutTimer.unref?.();
+
       child.stdout.on("data", (chunk: Buffer) => {
-        if (!settled) stdoutCap.push(chunk);
+        if (settled) return;
+        try {
+          stdoutCap.push(chunk);
+        } catch (err) {
+          fail(err);
+        }
       });
       child.stderr.on("data", (chunk: Buffer) => {
-        if (!settled) stderrCap.push(chunk);
+        if (settled) return;
+        try {
+          stderrCap.push(chunk);
+        } catch (err) {
+          fail(err);
+        }
       });
       child.on("error", (err) => {
         finish({ kind: "spawn_failed", reason: err.message });
+      });
+      // Item 1 (workspaces-q0ygw.3.7): tear down the detached process group on normal or signaled exit
+      // as well as timeout so detached grandchildren never outlive the step or hold stdio pipes open.
+      child.on("exit", (code, signal) => {
+        if (settled || timedOut) return;
+        exitOutcome = signal !== null ? { kind: "signaled", signal } : { kind: "exited", code: code ?? 1 };
+        clearTimeout(timeoutTimer);
+        killGroup(pid, "SIGTERM");
+        postExitKillTimer = setTimeout(() => {
+          killGroup(pid, "SIGKILL");
+          if (exitOutcome !== undefined) finish(exitOutcome);
+        }, this.killGraceMs);
+        postExitKillTimer.unref?.();
       });
       child.on("close", (code, signal) => {
         if (timedOut) {
           killGroup(pid, "SIGKILL");
           finish({ kind: "timed_out" });
+          return;
+        }
+        killGroup(pid, "SIGKILL");
+        if (exitOutcome !== undefined) {
+          finish(exitOutcome);
           return;
         }
         if (signal !== null) {

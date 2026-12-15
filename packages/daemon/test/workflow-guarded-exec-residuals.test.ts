@@ -1,0 +1,772 @@
+// workspaces-q0ygw.3.7 (P3c follow-up): RED-first runtime pins for guarded_exec process-lifetime
+// and safety residuals:
+//   - Item 1: Normal-exit and signaled-exit process-group teardown (no surviving detached grandchildren,
+//     and pipe-holding grandchildren do not turn a normal exit into a false timed_out).
+//   - Q001: Pre-Txn-2 failures (spillPaths.prepare, processExecutor.execute, provenanceReader.inspect)
+//     fail closed via ge.default_exit + denied EDG snapshot instead of stranding daemon:edg in-progress.
+//   - Q002: SqliteWorkflowRigDirectory.rigWorkspaceRoot returns ONLY explicit workspace_json.workspaceRoot
+//     (refusing install_root and single-node cwd fallbacks).
+//   - Q003: NodeEdgSpillPaths lstat-checks every ancestor segment under OPENRIG_HOME (edg, edg/runs,
+//     edg/runs/<safeGraph>) and refuses symlinks / non-directories while enforcing 0o700.
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  constants as fsConstants,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
+import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
+import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
+import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import { NodeWorkflowSpecProvenanceReader } from "../src/adapters/node-workflow-provenance.js";
+import { NodeGuardedExecutableResolver } from "../src/adapters/node-guarded-executable-resolver.js";
+import { SettingsGuardedExecPolicyReader } from "../src/adapters/settings-guarded-exec-policy-reader.js";
+import { NodeEdgSpillPaths, NodeEdgWorkingDirectory } from "../src/adapters/node-edg-working-directory.js";
+import { NodeEdgProcessExecutor } from "../src/adapters/node-edg-process-executor.js";
+import { EdgWorkflowExecutor } from "../src/domain/workflow/ports.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
+import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
+import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-directory.js";
+import type { SessionTransport } from "../src/domain/session-transport.js";
+import type { GuardedExecSpillPathsPort } from "../src/domain/workflow/edg-workflow-executor.js";
+import type { WorkflowSpecProvenanceReader } from "../src/domain/workflow/ports.js";
+import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+const tempDirs: string[] = [];
+const openedDbs: ReturnType<typeof createDb>[] = [];
+const executorsToStop: EdgWorkflowExecutor[] = [];
+const pidsToReap: number[] = [];
+
+afterEach(async () => {
+  for (const pid of pidsToReap.splice(0)) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // Already exited.
+    }
+  }
+  for (const ex of executorsToStop.splice(0)) {
+    await ex.stop();
+  }
+  for (const db of openedDbs.splice(0)) {
+    if (db.open) db.close();
+  }
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function mkTempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function writeExecutableScript(filePath: string, body: string): string {
+  writeFileSync(filePath, body, { mode: 0o755 });
+  chmodSync(filePath, 0o755);
+  return realpathSync(filePath);
+}
+
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === "EPERM";
+  }
+}
+
+async function waitForPidDead(pid: number, timeoutMs = 1_500): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!isPidAlive(pid)) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return !isPidAlive(pid);
+}
+
+function memorySettingsFile(filePath: string): SettingsFile {
+  let content: string | null = null;
+  return {
+    path: filePath,
+    exists: () => content !== null,
+    read: () =>
+      content !== null
+        ? { ok: true, content }
+        : { ok: false, problem: "missing", path: filePath, message: "missing" },
+    write: (data: string) => {
+      content = data;
+    },
+    remove: () => {
+      content = null;
+    },
+  };
+}
+
+function bounceSpecYaml(argv: string[], id = "q0ygw37-bounce"): string {
+  return `workflow:
+  id: ${id}
+  version: "1.0"
+  target:
+    rig: openrig
+  entry:
+    role: implementer
+  roles:
+    implementer:
+      preferred_targets: ["impl@openrig"]
+    reviewer:
+      preferred_targets: ["qa@openrig"]
+  loop_guards:
+    max_hops: 6
+  steps:
+    - id: implement
+      actor_role: implementer
+      allowed_exits: [handoff, done]
+      next_hop:
+        on:
+          handoff: verify_gate
+    - id: verify_gate
+      executor: guarded_exec
+      guarded_exec:
+        argv: ${JSON.stringify(argv)}
+        outcomes:
+          - guard: { op: exit_code, node: self, eq: 0 }
+            exit: handoff
+            summary: "gate passed"
+        default_exit: failed
+      allowed_exits: [handoff, failed]
+      next_hop:
+        on:
+          handoff: review
+          failed: implement
+    - id: review
+      actor_role: reviewer
+      allowed_exits: [done]
+`;
+}
+
+function setupTrackedWorkspace(yamlText: string, filename = "bounce.yaml") {
+  const root = mkTempDir("edg-q37-");
+  const openrigHome = path.join(root, "openrig-home");
+  const builtinDir = path.join(root, "builtins");
+  const repoDir = path.join(root, "repo");
+  const specsRoot = path.join(repoDir, "specs");
+  const workflowsDir = path.join(specsRoot, "workflows");
+  mkdirSync(openrigHome, { recursive: true });
+  mkdirSync(builtinDir, { recursive: true });
+  mkdirSync(workflowsDir, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: repoDir });
+  execFileSync("git", ["config", "user.email", "test@openrig.local"], { cwd: repoDir });
+  execFileSync("git", ["config", "user.name", "OpenRig Test"], { cwd: repoDir });
+  const specPath = path.join(workflowsDir, filename);
+  writeFileSync(specPath, yamlText, "utf8");
+  execFileSync("git", ["add", `specs/workflows/${filename}`], { cwd: repoDir });
+  execFileSync("git", ["commit", "-q", "-m", "add workflow spec"], { cwd: repoDir });
+  return { root, openrigHome, builtinDir, repoDir, specsRoot, specPath };
+}
+
+function setupRuntimeHarness(opts: {
+  openrigHome: string;
+  builtinDir: string;
+  specsRoot: string;
+  workspaceRoot: string | null;
+  installRoot?: string | null;
+  nodeCwd?: string | null;
+  allowedCommands: Record<string, string[][]>;
+  spillPaths?: GuardedExecSpillPathsPort;
+  provenanceReader?: WorkflowSpecProvenanceReader;
+  onError?: (err: unknown) => void;
+}) {
+  const rigName = "openrig";
+  const db = createDb();
+  openedDbs.push(db);
+  migrate(db, ALL_MIGRATIONS);
+
+  const rigComposed = composeRigRepository(db);
+  const rig = rigComposed.repository.createRig(rigName);
+  if (opts.workspaceRoot !== null) {
+    rigComposed.connection.setRigWorkspace(rig.id, {
+      workspaceRoot: opts.workspaceRoot,
+      repos: [{ name: "openrig", path: opts.workspaceRoot, kind: "project" }],
+    });
+  }
+  if (opts.installRoot !== undefined && opts.installRoot !== null) {
+    db.prepare(`UPDATE rigs SET install_root = ? WHERE id = ?`).run(opts.installRoot, rig.id);
+  }
+  if (opts.nodeCwd !== undefined && opts.nodeCwd !== null) {
+    rigComposed.repository.addNode(rig.id, mintLogicalId("impl.seat"), {
+      role: "implementer",
+      runtime: "claude",
+      cwd: opts.nodeCwd,
+    });
+  }
+
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const sentNudges: { destination: string; text: string }[] = [];
+  const queueRepo = composeQueueRepository(db, bus, {
+    validateRig: (s) => s.endsWith(`@${rigName}`) || s === "human@kernel",
+    loadHumanRegistry: () => ({ ok: true, entities: [] }),
+    transport: stubOf<SessionTransport>({
+      send: (destination: string, text: string) => {
+        sentNudges.push({ destination, text });
+        return Promise.resolve({ ok: true, sessionName: destination, sent: true, verified: true });
+      },
+    }),
+  });
+  queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+
+  const edgGraphStore = new SqliteEdgGraphStore(db);
+  const settingsStore = new SettingsStore(
+    memorySettingsFile(path.join(opts.openrigHome, "config.json")),
+    opts.openrigHome,
+    {},
+    NOOP_DIAGNOSTIC_SINK,
+    () => "UTC",
+  );
+  settingsStore.set("policies.edg.guarded_exec_enabled", "true");
+  settingsStore.set("policies.edg.allowed_commands", JSON.stringify(opts.allowedCommands));
+
+  const policyReader = new SettingsGuardedExecPolicyReader(() => settingsStore);
+  const provenanceReader = opts.provenanceReader ?? new NodeWorkflowSpecProvenanceReader({
+    builtinSpecsDir: opts.builtinDir,
+    workspaceSpecsRoot: () => opts.specsRoot,
+  });
+  const executableResolver = new NodeGuardedExecutableResolver(() => process.env["PATH"] ?? "");
+  const processExecutor = new NodeEdgProcessExecutor({
+    envSource: () => ({ PATH: process.env["PATH"], HOME: process.env["HOME"] }),
+    killGraceMs: 120,
+  });
+  const rigDirectory = new SqliteWorkflowRigDirectory(db);
+  const watchdogJobsRepo = new SqliteWatchdogJobs(db);
+
+  const runtime = composeWorkflowRuntime({
+    ...workflowStores(db),
+    db,
+    hostRegistryPath: testHostRegistryPath,
+    credentialFiles: NO_CREDENTIAL_FILES,
+    inventory: inventoryOver(db),
+    workflowSpecs: new SqliteWorkflowSpecs(db),
+    eventBus: bus,
+    queueRepo,
+    watchdogJobsRepo,
+    edgGraphStore,
+    exceptionDial: { hostDefault: () => "human_only", humanFallbackSeat: "human@kernel" },
+    workspaceRepository: UNAVAILABLE_WORKSPACE_REPOSITORY,
+    ambient: { openrigHome: opts.openrigHome, txnHoldMs: 0 },
+    guardedExecPolicy: policyReader,
+    guardedExecResolver: executableResolver,
+    guardedExecProvenance: provenanceReader,
+  });
+
+  const errors: unknown[] = [];
+  const executor = new EdgWorkflowExecutor({
+    specCache: runtime.specCache,
+    specFiles: nodeLifecycleFiles,
+    provenanceReader,
+    policyReader,
+    executableResolver,
+    rigDirectory,
+    workingDirectoryFactory: (root) => new NodeEdgWorkingDirectory(root),
+    spillPaths: opts.spillPaths ?? new NodeEdgSpillPaths(opts.openrigHome),
+    processExecutor,
+    completeStep: async (input) => {
+      await runtime.completeGuardedExecStep(input);
+    },
+    onError: (err) => {
+      errors.push(err);
+      opts.onError?.(err);
+    },
+  });
+  executorsToStop.push(executor);
+  runtime.attachGuardedExecExecutor(executor);
+
+  return { db, queueRepo, edgGraphStore, runtime, executor, rigDirectory, sentNudges, errors };
+}
+
+describe("EDG P3c follow-up residuals (workspaces-q0ygw.3.7)", () => {
+  it("Item 1a: normal exit tears down detached grandchild that redirected stdio and trapped SIGTERM", async () => {
+    const tmp = mkTempDir("q37-item1a-");
+    const pidFile = path.join(tmp, "grandchild.pid");
+    const script = writeExecutableScript(
+      path.join(tmp, "spawn-detached-closed-stdio"),
+      `#!/bin/sh
+(
+  trap '' TERM
+  /bin/sleep 60
+) </dev/null >/dev/null 2>&1 &
+echo $! > "${pidFile}"
+/bin/sleep 0.05
+echo "parent-ok"
+exit 0
+`,
+    );
+
+    const wd = new NodeEdgWorkingDirectory(tmp).confine(undefined);
+    expect(wd.ok).toBe(true);
+    if (!wd.ok) return;
+
+    const spill = new NodeEdgSpillPaths(path.join(tmp, "home")).prepare("g-item1a", "verify");
+    const exec = new NodeEdgProcessExecutor({ envSource: () => ({}), killGraceMs: 120 });
+
+    const obs = await exec.execute(
+      { argv: [script], cwd: wd.cwd, env: { kind: "allowlist", names: [] }, timeoutMs: 10_000, tailBytes: 4096 },
+      spill,
+    );
+    const grandchildPid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(Number.isInteger(grandchildPid) && grandchildPid > 1).toBe(true);
+    pidsToReap.push(grandchildPid);
+
+    expect(obs.outcome).toEqual({ kind: "exited", code: 0 });
+    expect(obs.stdoutTail).toContain("parent-ok");
+    expect(await waitForPidDead(grandchildPid)).toBe(true);
+  });
+
+  it("Item 1b: normal exit with pipe-holding SIGTERM-ignoring grandchild kills the group and resolves exited (NOT false timed_out)", async () => {
+    const tmp = mkTempDir("q37-item1b-");
+    const pidFile = path.join(tmp, "grandchild.pid");
+    const script = writeExecutableScript(
+      path.join(tmp, "spawn-detached-open-pipes"),
+      `#!/bin/sh
+(
+  trap '' TERM
+  /bin/sleep 60
+) &
+echo $! > "${pidFile}"
+/bin/sleep 0.05
+echo "parent-done-before-grandchild"
+exit 0
+`,
+    );
+
+    const wd = new NodeEdgWorkingDirectory(tmp).confine(undefined);
+    expect(wd.ok).toBe(true);
+    if (!wd.ok) return;
+
+    const spill = new NodeEdgSpillPaths(path.join(tmp, "home")).prepare("g-item1b", "verify");
+    const exec = new NodeEdgProcessExecutor({ envSource: () => ({}), killGraceMs: 120 });
+
+    const started = Date.now();
+    const obs = await exec.execute(
+      { argv: [script], cwd: wd.cwd, env: { kind: "allowlist", names: [] }, timeoutMs: 8_000, tailBytes: 4096 },
+      spill,
+    );
+    const elapsedMs = Date.now() - started;
+
+    const grandchildPid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(Number.isInteger(grandchildPid) && grandchildPid > 1).toBe(true);
+    pidsToReap.push(grandchildPid);
+
+    // Must resolve as the parent's true normal exit (code 0), well before timeoutMs, and kill the grandchild!
+    expect(obs.outcome).toEqual({ kind: "exited", code: 0 });
+    expect(elapsedMs).toBeLessThan(3_000);
+    expect(obs.stdoutTail).toContain("parent-done-before-grandchild");
+    expect(await waitForPidDead(grandchildPid)).toBe(true);
+  });
+
+  it("Item 1c: signaled exit also tears down detached grandchildren in the process group", async () => {
+    const tmp = mkTempDir("q37-item1c-");
+    const pidFile = path.join(tmp, "grandchild.pid");
+    const script = writeExecutableScript(
+      path.join(tmp, "spawn-detached-self-sigkill"),
+      `#!/bin/sh
+(
+  trap '' TERM
+  /bin/sleep 60
+) </dev/null >/dev/null 2>&1 &
+echo $! > "${pidFile}"
+/bin/sleep 0.05
+kill -9 $$
+`,
+    );
+
+    const wd = new NodeEdgWorkingDirectory(tmp).confine(undefined);
+    expect(wd.ok).toBe(true);
+    if (!wd.ok) return;
+
+    const spill = new NodeEdgSpillPaths(path.join(tmp, "home")).prepare("g-item1c", "verify");
+    const exec = new NodeEdgProcessExecutor({ envSource: () => ({}), killGraceMs: 120 });
+
+    const obs = await exec.execute(
+      { argv: [script], cwd: wd.cwd, env: { kind: "allowlist", names: [] }, timeoutMs: 10_000, tailBytes: 4096 },
+      spill,
+    );
+    const grandchildPid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(Number.isInteger(grandchildPid) && grandchildPid > 1).toBe(true);
+    pidsToReap.push(grandchildPid);
+
+    expect(obs.outcome).toEqual({ kind: "signaled", signal: "SIGKILL" });
+    expect(await waitForPidDead(grandchildPid)).toBe(true);
+  });
+
+  it("Q001: pre-Txn-2 failure in spillPaths.prepare fails closed via default_exit instead of stranding daemon:edg in-progress", async () => {
+    const tmp = mkTempDir("q37-q001-spill-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const ws = setupTrackedWorkspace(bounceSpecYaml([gate], "q37-q001-spill"), "q001-spill.yaml");
+
+    const throwingSpillPaths: GuardedExecSpillPathsPort = {
+      prepare: () => {
+        throw new Error("simulated spill path symlink refusal");
+      },
+    };
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+      spillPaths: throwingSpillPaths,
+    });
+
+    const inst = await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "Q001 spill prepare throw",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+    const p1 = await h.runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    const gatePacketId = p1.nextQitemId!;
+    await h.executor.waitForIdle();
+
+    // Packet MUST NOT remain stranded in-progress; workflow must have bounced via default_exit ("failed" -> implement)!
+    const gatePacket = h.queueRepo.getById(gatePacketId);
+    expect(gatePacket?.state).toBe("done");
+    expect(h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId).toBe("implement");
+    const transitions = h.queueRepo.listTransitions(gatePacketId);
+    const notes = transitions.map((t) => t.transitionNote ?? "").join("\n");
+    expect(notes).toContain("guarded_exec_runtime_error");
+    expect(notes).toContain("simulated spill path symlink refusal");
+    expect(h.errors).toHaveLength(1);
+    const graphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
+    expect(graphs).toHaveLength(1);
+    expect(graphs[0]!.status.kind).toBe("aborted_fallback");
+    const execs = h.edgGraphStore.listExecutions(graphs[0]!.graphId);
+    expect(execs[0]?.stderrTail).toContain("guarded_exec_runtime_error");
+  });
+
+  it("Q001: pre-Txn-2 failure in real processExecutor.execute (EEXIST on pre-planted spill file) fails closed via default_exit", async () => {
+    const tmp = mkTempDir("q37-q001-exec-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const ws = setupTrackedWorkspace(bounceSpecYaml([gate], "q37-q001-exec"), "q001-exec.yaml");
+
+    const realSpill = new NodeEdgSpillPaths(ws.openrigHome);
+    const prePlantingSpill: GuardedExecSpillPathsPort = {
+      prepare: (graphId, stepId) => {
+        const target = realSpill.prepare(graphId, stepId);
+        writeFileSync(target.stdoutPath, "pre-planted file", "utf8");
+        return target;
+      },
+    };
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+      spillPaths: prePlantingSpill,
+    });
+
+    const inst = await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "Q001 openSync EEXIST fail closed",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+    const p1 = await h.runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    const gatePacketId = p1.nextQitemId!;
+    await h.executor.waitForIdle();
+
+    const gatePacket = h.queueRepo.getById(gatePacketId);
+    expect(gatePacket?.state).toBe("done");
+    expect(h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId).toBe("implement");
+    const notes = h.queueRepo.listTransitions(gatePacketId).map((t) => t.transitionNote ?? "").join("\n");
+    expect(notes).toContain("guarded_exec_runtime_error");
+    expect(h.errors).toHaveLength(1);
+  });
+
+  it("Q001: pre-Txn-2 throw in provenanceReader.inspect fails closed via default_exit", async () => {
+    const tmp = mkTempDir("q37-q001-prov-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const ws = setupTrackedWorkspace(bounceSpecYaml([gate], "q37-q001-prov"), "q001-prov.yaml");
+
+    const realProv = new NodeWorkflowSpecProvenanceReader({
+      builtinSpecsDir: ws.builtinDir,
+      workspaceSpecsRoot: () => ws.specsRoot,
+    });
+    let calls = 0;
+    const flakyProv: WorkflowSpecProvenanceReader = {
+      inspect: (specPath, raw) => {
+        calls += 1;
+        // Allow instantiate-time validation (call 1), throw at exec-time (call 2).
+        if (calls >= 2) throw new Error("git provenance probe crashed");
+        return realProv.inspect(specPath, raw);
+      },
+    };
+
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+      provenanceReader: flakyProv,
+    });
+
+    const inst = await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "Q001 provenance throw",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+    const p1 = await h.runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    const gatePacketId = p1.nextQitemId!;
+    await h.executor.waitForIdle();
+
+    const gatePacket = h.queueRepo.getById(gatePacketId);
+    expect(gatePacket?.state).toBe("done");
+    expect(h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId).toBe("implement");
+    const notes = h.queueRepo.listTransitions(gatePacketId).map((t) => t.transitionNote ?? "").join("\n");
+    expect(notes).toContain("guarded_exec_runtime_error");
+    expect(notes).toContain("git provenance probe crashed");
+    expect(h.errors).toHaveLength(1);
+  });
+
+  it("Q002: SqliteWorkflowRigDirectory.rigWorkspaceRoot refuses install_root and single-node cwd fallbacks", async () => {
+    const tmp = mkTempDir("q37-q002-");
+    const installDir = path.join(tmp, "install-root");
+    const nodeDir = path.join(tmp, "single-node-cwd");
+    const registeredDir = path.join(tmp, "registered-workspace");
+    mkdirSync(installDir, { recursive: true });
+    mkdirSync(nodeDir, { recursive: true });
+    mkdirSync(registeredDir, { recursive: true });
+
+    const marker = path.join(tmp, "ran.txt");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), `#!/bin/sh\necho ran > "${marker}"\n`);
+    const ws = setupTrackedWorkspace(bounceSpecYaml([gate], "q37-q002"), "q002.yaml");
+
+    // Rig has NO workspace_json, but DOES have install_root AND a single distinct node cwd!
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: null,
+      installRoot: installDir,
+      nodeCwd: nodeDir,
+      allowedCommands: { openrig: [[gate]] },
+    });
+
+    // Direct port check: MUST return null (neither install_root nor single-node cwd)!
+    expect(h.rigDirectory.rigWorkspaceRoot("openrig")).toBeNull();
+
+    // Runtime end-to-end check: guarded_exec MUST fail closed with missing_workspace_root and 0 executions!
+    const inst = await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "Q002 no workspace root fallback",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+    const p1 = await h.runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    await h.executor.waitForIdle();
+
+    const gatePacketId = p1.nextQitemId!;
+    const gatePacket = h.queueRepo.getById(gatePacketId);
+    expect(gatePacket?.state).toBe("done");
+    const notes = h.queueRepo.listTransitions(gatePacketId).map((t) => t.transitionNote ?? "").join("\n");
+    expect(notes).toContain("missing_workspace_root");
+    expect(() => readFileSync(marker)).toThrow();
+
+    // Blank workspaceRoot in workspace_json must also refuse fallbacks.
+    const rigRow = h.db.prepare(`SELECT id FROM rigs WHERE name = ?`).get("openrig") as { id: string };
+    h.db.prepare(`UPDATE rigs SET workspace_json = ? WHERE id = ?`).run(JSON.stringify({ workspaceRoot: "   " }), rigRow.id);
+    expect(h.rigDirectory.rigWorkspaceRoot("openrig")).toBeNull();
+
+    // Explicit non-empty workspace_json.workspaceRoot succeeds.
+    h.db.prepare(`UPDATE rigs SET workspace_json = ? WHERE id = ?`).run(
+      JSON.stringify({ workspaceRoot: registeredDir }),
+      rigRow.id,
+    );
+    expect(h.rigDirectory.rigWorkspaceRoot("openrig")).toBe(registeredDir);
+  });
+
+  it("Q003: NodeEdgSpillPaths lstat-checks every ancestor under OPENRIG_HOME (edg, edg/runs, leaf) and enforces 0o700", () => {
+    // 1. Symlink at <openrigHome>/edg -> outside target
+    const tmp1 = mkTempDir("q37-q003-edg-");
+    const home1 = path.join(tmp1, "home");
+    const evil1 = path.join(tmp1, "evil");
+    mkdirSync(home1, { recursive: true });
+    mkdirSync(evil1, { recursive: true });
+    symlinkSync(evil1, path.join(home1, "edg"));
+    expect(() => new NodeEdgSpillPaths(home1).prepare("g-1", "verify")).toThrow(/symlink|not a directory/i);
+    expect(readdirSync(evil1)).toEqual([]);
+
+    // 2. Symlink at <openrigHome>/edg/runs -> outside target
+    const tmp2 = mkTempDir("q37-q003-runs-");
+    const home2 = path.join(tmp2, "home");
+    const evil2 = path.join(tmp2, "evil");
+    mkdirSync(path.join(home2, "edg"), { recursive: true });
+    mkdirSync(evil2, { recursive: true });
+    symlinkSync(evil2, path.join(home2, "edg", "runs"));
+    expect(() => new NodeEdgSpillPaths(home2).prepare("g-2", "verify")).toThrow(/symlink|not a directory/i);
+    expect(readdirSync(evil2)).toEqual([]);
+
+    // 3. Symlink at <openrigHome>/edg/runs/<safeGraph> -> outside target
+    const tmp3 = mkTempDir("q37-q003-leaf-");
+    const home3 = path.join(tmp3, "home");
+    const evil3 = path.join(tmp3, "evil");
+    mkdirSync(path.join(home3, "edg", "runs"), { recursive: true });
+    mkdirSync(evil3, { recursive: true });
+    symlinkSync(evil3, path.join(home3, "edg", "runs", "g-3"));
+    expect(() => new NodeEdgSpillPaths(home3).prepare("g-3", "verify")).toThrow(/symlink|not a directory/i);
+
+    // 4. Regular file planted at <openrigHome>/edg/runs
+    const tmp4 = mkTempDir("q37-q003-file-");
+    const home4 = path.join(tmp4, "home");
+    mkdirSync(path.join(home4, "edg"), { recursive: true });
+    writeFileSync(path.join(home4, "edg", "runs"), "not a dir", "utf8");
+    expect(() => new NodeEdgSpillPaths(home4).prepare("g-4", "verify")).toThrow(/symlink|not a directory/i);
+
+    // 5. Happy path (even under macOS /var -> /private/var tmpdir) creates edg, edg/runs, and leaf all at 0o700
+    const tmp5 = mkTempDir("q37-q003-ok-");
+    const home5 = path.join(tmp5, "new-home");
+    const target = new NodeEdgSpillPaths(home5).prepare("g-5", "verify");
+    expect(target.stdoutPath).toBe(path.join(home5, "edg", "runs", "g-5", "verify.stdout.log"));
+    expect(statSync(path.join(home5, "edg")).mode & 0o777).toBe(0o700);
+    expect(statSync(path.join(home5, "edg", "runs")).mode & 0o777).toBe(0o700);
+    expect(statSync(path.join(home5, "edg", "runs", "g-5")).mode & 0o777).toBe(0o700);
+  });
+
+  it("Q001: early throw in rigDirectory.boundRigId (before step lookup) still fails closed out of in-progress", async () => {
+    const tmp = mkTempDir("q37-q001-early-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const ws = setupTrackedWorkspace(bounceSpecYaml([gate], "q37-q001-early"), "q001-early.yaml");
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+    });
+
+    const inst = await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "Q001 early boundRigId throw",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+
+    const origBound = h.rigDirectory.boundRigId.bind(h.rigDirectory);
+    let throwOnce = true;
+    h.rigDirectory.boundRigId = (name: string) => {
+      if (throwOnce) {
+        throwOnce = false;
+        throw new Error("sqlite busy in boundRigId");
+      }
+      return origBound(name);
+    };
+
+    const p1 = await h.runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    const gatePacketId = p1.nextQitemId!;
+    await h.executor.waitForIdle();
+
+    const gatePacket = h.queueRepo.getById(gatePacketId);
+    expect(gatePacket?.state).toBe("done");
+    expect(h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId).toBe("implement");
+    const notes = h.queueRepo.listTransitions(gatePacketId).map((t) => t.transitionNote ?? "").join("\n");
+    expect(notes).toContain("guarded_exec_runtime_error");
+    expect(notes).toContain("sqlite busy in boundRigId");
+    expect(h.errors).toHaveLength(1);
+  });
+
+  it("Q001/Item 1: spill writeSync failure inside stdout data listener rejects cleanly and kills process group", async () => {
+    const tmp = mkTempDir("q37-write-err-");
+    const pidFile = path.join(tmp, "child.pid");
+    const script = writeExecutableScript(
+      path.join(tmp, "noisy-child"),
+      `#!/bin/sh
+echo $$ > "${pidFile}"
+echo "trigger-stdout-write"
+/bin/sleep 60
+`,
+    );
+
+    const wd = new NodeEdgWorkingDirectory(tmp).confine(undefined);
+    expect(wd.ok).toBe(true);
+    if (!wd.ok) return;
+
+    const spill = new NodeEdgSpillPaths(path.join(tmp, "home")).prepare("g-write-err", "verify");
+    const exec = new NodeEdgProcessExecutor({
+      envSource: () => ({}),
+      killGraceMs: 120,
+      // Open spill files read-only so writeSync inside stdout data listener throws EBADF.
+      openSpill: (filePath, _flags, mode) =>
+        openSync(filePath, fsConstants.O_RDONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, mode),
+    });
+
+    await expect(
+      exec.execute(
+        { argv: [script], cwd: wd.cwd, env: { kind: "allowlist", names: [] }, timeoutMs: 10_000, tailBytes: 4096 },
+        spill,
+      ),
+    ).rejects.toThrow(/EBADF/);
+
+    const childPid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(Number.isInteger(childPid) && childPid > 1).toBe(true);
+    pidsToReap.push(childPid);
+    expect(await waitForPidDead(childPid)).toBe(true);
+  });
+});

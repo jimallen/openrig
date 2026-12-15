@@ -437,10 +437,48 @@ export class EdgWorkflowExecutor {
   private async executeOne(req: GuardedExecDispatchRequest): Promise<void> {
     if (this.stopped) return;
     const graphId = buildGuardedExecGraphId(req.instanceId, req.packetId);
-    const specRow = this.opts.specCache.getByNameVersion(req.workflowName, req.workflowVersion);
-    const step = specRow?.spec.steps.find((s) => s.id === req.stepId);
-    const ge = step?.executor === "guarded_exec" ? step.guarded_exec : undefined;
-    const rigId = req.rigName ? this.opts.rigDirectory.boundRigId(req.rigName) : null;
+
+    let specRow: ReturnType<WorkflowSpecCache["getByNameVersion"]>;
+    let step: NonNullable<ReturnType<WorkflowSpecCache["getByNameVersion"]>>["spec"]["steps"][number] | undefined;
+    let ge: WorkflowGuardedExecSpec | undefined;
+    let rigId: ReturnType<WorkflowRigDirectory["boundRigId"]> = null;
+    try {
+      specRow = this.opts.specCache.getByNameVersion(req.workflowName, req.workflowVersion);
+      step = specRow?.spec.steps.find((s) => s.id === req.stepId);
+      ge = step?.executor === "guarded_exec" ? step.guarded_exec : undefined;
+      rigId = req.rigName ? this.opts.rigDirectory.boundRigId(req.rigName) : null;
+    } catch (err) {
+      if (this.stopped) return;
+      this.opts.onError?.(err, req);
+      const detail = err instanceof Error ? err.message : String(err);
+      const at = this.now();
+      await this.opts.completeStep({
+        instanceId: req.instanceId,
+        packetId: req.packetId,
+        exit: ge?.default_exit ?? "failed",
+        resultNote: `guarded_exec_denied (guarded_exec_runtime_error): ${detail}`,
+        closureEvidence: {
+          guarded_exec_denied: {
+            code: "guarded_exec_runtime_error",
+            reason: detail,
+            step_id: req.stepId,
+            edg_graph_id: graphId,
+          },
+        },
+        edgSnapshot: buildDeniedGuardedExecSnapshot({
+          graphId,
+          instanceId: req.instanceId,
+          packetId: req.packetId,
+          stepId: req.stepId,
+          rigId,
+          argv: ge?.argv ?? [],
+          denialCode: "guarded_exec_runtime_error",
+          denialReason: detail,
+          at,
+        }),
+      });
+      return;
+    }
 
     if (!specRow || !step || !ge) {
       const at = this.now();
@@ -490,137 +528,179 @@ export class EdgWorkflowExecutor {
       });
     };
 
-    // 1. Exec-time TOCTOU re-read of spec bytes + content-hash pin + provenance re-verification.
-    let freshRaw: string;
-    try {
-      if (!this.opts.specFiles.exists(specRow.sourcePath)) {
-        await denyAndProject("untrusted_spec_provenance", `workflow spec file missing at exec time: ${specRow.sourcePath}`);
-        return;
+    // Q001 (workspaces-q0ygw.3.7): isolate ALL pre-Txn-2 execution work inside `prepareOutcome` so
+    // any unexpected adapter/runtime throw (provenance, resolver, cwd confinement, spill prepare,
+    // openSync/execute) fails closed via `ge.default_exit` instead of stranding `daemon:edg`
+    // in-progress until reboot. Txn 2 `completeStep` / `denyAndProject` stays strictly outside this
+    // catch to preserve rollback atomicity and avoid double-projection.
+    type PreparedOutcome =
+      | { readonly kind: "stopped" }
+      | { readonly kind: "deny"; readonly code: string; readonly reason: string }
+      | { readonly kind: "complete"; readonly completion: GuardedExecStepCompletion };
+
+    const prepareOutcome = async (): Promise<PreparedOutcome> => {
+      // 1. Exec-time TOCTOU re-read of spec bytes + content-hash pin + provenance re-verification.
+      let freshRaw: string;
+      try {
+        if (!this.opts.specFiles.exists(specRow.sourcePath)) {
+          return {
+            kind: "deny",
+            code: "untrusted_spec_provenance",
+            reason: `workflow spec file missing at exec time: ${specRow.sourcePath}`,
+          };
+        }
+        freshRaw = this.opts.specFiles.readText(specRow.sourcePath);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        return {
+          kind: "deny",
+          code: "untrusted_spec_provenance",
+          reason: `failed reading workflow spec at exec time: ${detail}`,
+        };
       }
-      freshRaw = this.opts.specFiles.readText(specRow.sourcePath);
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      await denyAndProject("untrusted_spec_provenance", `failed reading workflow spec at exec time: ${detail}`);
-      return;
-    }
-    const freshHash = createHash("sha256").update(freshRaw).digest("hex");
-    if (freshHash !== specRow.sourceHash) {
-      await denyAndProject("untrusted_spec_provenance", `workflow spec bytes changed between instantiate and exec (${specRow.sourcePath})`);
-      return;
-    }
-    const provenance = this.opts.provenanceReader.inspect(specRow.sourcePath, freshRaw);
+      const freshHash = createHash("sha256").update(freshRaw).digest("hex");
+      if (freshHash !== specRow.sourceHash) {
+        return {
+          kind: "deny",
+          code: "untrusted_spec_provenance",
+          reason: `workflow spec bytes changed between instantiate and exec (${specRow.sourcePath})`,
+        };
+      }
+      const provenance = this.opts.provenanceReader.inspect(specRow.sourcePath, freshRaw);
 
-    // 2. Exec-time live operator policy read.
-    let policy: GuardedExecPolicy;
-    try {
-      policy = this.opts.policyReader.readForRig(req.rigName);
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      await denyAndProject("guarded_exec_disabled", `failed reading operator policy at exec time: ${detail}`);
-      return;
-    }
+      // 2. Exec-time live operator policy read.
+      let policy: GuardedExecPolicy;
+      try {
+        policy = this.opts.policyReader.readForRig(req.rigName);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        return {
+          kind: "deny",
+          code: "guarded_exec_disabled",
+          reason: `failed reading operator policy at exec time: ${detail}`,
+        };
+      }
 
-    // 3. Exec-time OS-truth argv[0] re-resolution (defeats symlink relinking between validation and exec).
-    const resolvedExe = this.opts.executableResolver.resolve(ge.argv[0] ?? "");
-    const resolvedExecutablePath = resolvedExe.ok ? resolvedExe.resolvedPath : undefined;
+      // 3. Exec-time OS-truth argv[0] re-resolution (defeats symlink relinking between validation and exec).
+      const resolvedExe = this.opts.executableResolver.resolve(ge.argv[0] ?? "");
+      const resolvedExecutablePath = resolvedExe.ok ? resolvedExe.resolvedPath : undefined;
 
-    // 4. Authoritative zero-trust policy re-evaluation immediately before spawn.
-    const verdict = evaluateGuardedExecPolicy({
-      policy,
-      provenance,
-      argv: ge.argv,
-      resolvedExecutablePath,
-    });
-    if (!verdict.allowed || !resolvedExe.ok) {
-      const code = !verdict.allowed ? verdict.code : "unresolved_executable";
-      const reason = !verdict.allowed ? verdict.reason : !resolvedExe.ok ? resolvedExe.reason : "unresolved executable";
-      await denyAndProject(code, reason);
-      return;
-    }
+      // 4. Authoritative zero-trust policy re-evaluation immediately before spawn.
+      const verdict = evaluateGuardedExecPolicy({
+        policy,
+        provenance,
+        argv: ge.argv,
+        resolvedExecutablePath,
+      });
+      if (!verdict.allowed || !resolvedExe.ok) {
+        const code = !verdict.allowed ? verdict.code : "unresolved_executable";
+        const reason = !verdict.allowed ? verdict.reason : !resolvedExe.ok ? resolvedExe.reason : "unresolved executable";
+        return { kind: "deny", code, reason };
+      }
 
-    // 5. Confine working directory to the rig's registered workspace root via osRealPath adapter.
-    const workspaceRoot = req.rigName ? (this.opts.rigDirectory.rigWorkspaceRoot?.(req.rigName) ?? null) : null;
-    if (!workspaceRoot) {
-      await denyAndProject(
-        "missing_workspace_root",
-        `rig "${req.rigName ?? "<unbound>"}" has no registered workspace root; refusing to run guarded_exec`,
-      );
-      return;
-    }
-    const confined = this.opts.workingDirectoryFactory(workspaceRoot).confine(undefined);
-    if (!confined.ok) {
-      await denyAndProject("cwd_confinement_failed", confined.reason);
-      return;
-    }
+      // 5. Confine working directory to the rig's registered workspace root via osRealPath adapter.
+      const workspaceRoot = req.rigName ? (this.opts.rigDirectory.rigWorkspaceRoot?.(req.rigName) ?? null) : null;
+      if (!workspaceRoot) {
+        return {
+          kind: "deny",
+          code: "missing_workspace_root",
+          reason: `rig "${req.rigName ?? "<unbound>"}" has no registered workspace root; refusing to run guarded_exec`,
+        };
+      }
+      const confined = this.opts.workingDirectoryFactory(workspaceRoot).confine(undefined);
+      if (!confined.ok) {
+        return { kind: "deny", code: "cwd_confinement_failed", reason: confined.reason };
+      }
 
-    // 6. Execute resolved realpath ONLY (never raw authored argv[0]) with stripped env + bounded timeout + 0o600 spill files.
-    const timeoutMs = ge.timeout_ms ?? policy.defaultTimeoutMs;
-    const tailBytes = Math.min(policy.maxOutputBytes, GUARDED_EXEC_LIMITS.maxOutputBytes);
-    const resolvedArgv: readonly string[] = [resolvedExe.resolvedPath, ...ge.argv.slice(1)];
-    const spill = this.opts.spillPaths.prepare(graphId, step.id);
+      // 6. Execute resolved realpath ONLY (never raw authored argv[0]) with stripped env + bounded timeout + 0o600 spill files.
+      const timeoutMs = ge.timeout_ms ?? policy.defaultTimeoutMs;
+      const tailBytes = Math.min(policy.maxOutputBytes, GUARDED_EXEC_LIMITS.maxOutputBytes);
+      const resolvedArgv: readonly string[] = [resolvedExe.resolvedPath, ...ge.argv.slice(1)];
+      const spill = this.opts.spillPaths.prepare(graphId, step.id);
 
-    const observation = await this.opts.processExecutor.execute(
-      {
-        argv: resolvedArgv,
-        cwd: confined.cwd,
-        env: { kind: "allowlist", names: [...policy.allowedEnvKeys] },
-        timeoutMs,
-        tailBytes,
-      },
-      spill,
-    );
-
-    // 7. If daemon is shutting down, do not project a spurious shutdown failure; BR-2 boot sweep recovers cleanly.
-    if (this.stopped) return;
-
-    // 8. Build StepReceipt, select outcome deterministically, mint daemon_workflow_step CCS, hand back to Txn 2.
-    const receipt: StepReceipt = {
-      stepId: SELF_STEP_ID,
-      attempt: 1,
-      outcome: observation.outcome,
-      stdoutTail: observation.stdoutTail,
-      stderrTail: observation.stderrTail,
-      stdoutComplete: observation.stdoutComplete,
-      stderrComplete: observation.stderrComplete,
-    };
-    const selected = selectGuardedExecOutcome(ge, receipt);
-    const { snapshot, certId } = buildGuardedExecSnapshot({
-      graphId,
-      instanceId: req.instanceId,
-      packetId: req.packetId,
-      stepId: step.id,
-      rigId,
-      resolvedArgv,
-      allowedEnvKeys: policy.allowedEnvKeys,
-      timeoutMs,
-      receipt,
-      spillPath: spill.stdoutPath,
-      startedAt: observation.startedAt,
-      finishedAt: observation.finishedAt,
-    });
-
-    await this.opts.completeStep({
-      instanceId: req.instanceId,
-      packetId: req.packetId,
-      exit: selected.exit,
-      resultNote: selected.summary,
-      evidenceRef: spill.stdoutPath,
-      closureEvidence: {
-        guarded_exec: {
-          step_id: step.id,
-          edg_graph_id: graphId,
-          cert_id: certId,
-          outcome: observation.outcome,
-          matched_outcome_index: selected.matchedOutcomeIndex,
-          stdout_tail: observation.stdoutTail,
-          stderr_tail: observation.stderrTail,
-          stdout_complete: observation.stdoutComplete,
-          stderr_complete: observation.stderrComplete,
-          stdout_spill_path: spill.stdoutPath,
-          stderr_spill_path: spill.stderrPath,
+      const observation = await this.opts.processExecutor.execute(
+        {
+          argv: resolvedArgv,
+          cwd: confined.cwd,
+          env: { kind: "allowlist", names: [...policy.allowedEnvKeys] },
+          timeoutMs,
+          tailBytes,
         },
-      },
-      edgSnapshot: snapshot,
-    });
+        spill,
+      );
+
+      // 7. If daemon is shutting down, do not project a spurious shutdown failure; BR-2 boot sweep recovers cleanly.
+      if (this.stopped) return { kind: "stopped" };
+
+      // 8. Build StepReceipt, select outcome deterministically, mint daemon_workflow_step CCS, hand back to Txn 2.
+      const receipt: StepReceipt = {
+        stepId: SELF_STEP_ID,
+        attempt: 1,
+        outcome: observation.outcome,
+        stdoutTail: observation.stdoutTail,
+        stderrTail: observation.stderrTail,
+        stdoutComplete: observation.stdoutComplete,
+        stderrComplete: observation.stderrComplete,
+      };
+      const selected = selectGuardedExecOutcome(ge, receipt);
+      const { snapshot, certId } = buildGuardedExecSnapshot({
+        graphId,
+        instanceId: req.instanceId,
+        packetId: req.packetId,
+        stepId: step.id,
+        rigId,
+        resolvedArgv,
+        allowedEnvKeys: policy.allowedEnvKeys,
+        timeoutMs,
+        receipt,
+        spillPath: spill.stdoutPath,
+        startedAt: observation.startedAt,
+        finishedAt: observation.finishedAt,
+      });
+
+      return {
+        kind: "complete",
+        completion: {
+          instanceId: req.instanceId,
+          packetId: req.packetId,
+          exit: selected.exit,
+          resultNote: selected.summary,
+          evidenceRef: spill.stdoutPath,
+          closureEvidence: {
+            guarded_exec: {
+              step_id: step.id,
+              edg_graph_id: graphId,
+              cert_id: certId,
+              outcome: observation.outcome,
+              matched_outcome_index: selected.matchedOutcomeIndex,
+              stdout_tail: observation.stdoutTail,
+              stderr_tail: observation.stderrTail,
+              stdout_complete: observation.stdoutComplete,
+              stderr_complete: observation.stderrComplete,
+              stdout_spill_path: spill.stdoutPath,
+              stderr_spill_path: spill.stderrPath,
+            },
+          },
+          edgSnapshot: snapshot,
+        },
+      };
+    };
+
+    let outcome: PreparedOutcome;
+    try {
+      outcome = await prepareOutcome();
+    } catch (err) {
+      if (this.stopped) return;
+      this.opts.onError?.(err, req);
+      const detail = err instanceof Error ? err.message : String(err);
+      outcome = { kind: "deny", code: "guarded_exec_runtime_error", reason: detail };
+    }
+
+    if (outcome.kind === "stopped") return;
+    if (outcome.kind === "deny") {
+      await denyAndProject(outcome.code, outcome.reason);
+      return;
+    }
+    await this.opts.completeStep(outcome.completion);
   }
 }
