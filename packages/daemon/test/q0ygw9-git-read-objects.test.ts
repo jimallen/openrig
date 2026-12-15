@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GitReadError, ObjectId } from "../src/domain/code-mode-exec/git-read/git-objects.js";
+import { defaultAbbrevLength } from "../src/domain/code-mode-exec/git-read/history.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
 import { resolveRev, resolveRevPath } from "../src/domain/code-mode-exec/git-read/revs.js";
 import { dirRepositoryFiles, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
@@ -122,5 +123,21 @@ describe("q0ygw.9a revisions the reader refuses", () => {
     } catch (error) {
       expect(error instanceof GitReadError ? error.code : "").toBe("git_rev_invalid");
     }
+  });
+});
+
+describe("q0ygw.9a default abbreviation length", () => {
+  // git's rule: ceil((msb(count) + 1) / 2) digits, at least 7, where count is the number of PACKED objects. Measured on
+  // git 2.55.0 (2026-12-15): 16,403 reachable objects gave 7 digits while loose and 8 once packed.
+  it.each([
+    [0, 7],
+    [3, 7],
+    [16_383, 7],
+    [16_384, 8],
+    [65_535, 8],
+    [65_536, 9],
+    [16_403, 8],
+  ])("gives %i packed objects %i digits", (count, digits) => {
+    expect(defaultAbbrevLength(count)).toBe(digits);
   });
 });
