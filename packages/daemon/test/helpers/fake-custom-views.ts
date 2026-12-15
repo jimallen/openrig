@@ -1,5 +1,5 @@
 import { timeTextOf, type Instant } from "../../src/domain/time-values.js";
-import type { CustomView, CustomViewSaveMode, CustomViewWrite, CustomViews } from "../../src/domain/custom-views.js";
+import type { CustomView, CustomViewDefinitionVerdict, CustomViewSaveMode, CustomViewWrite, CustomViews } from "../../src/domain/custom-views.js";
 
 /** In-memory fixture for storage and the explicitly supplied query recipe, not a SQL interpreter. */
 export class FakeCustomViews implements CustomViews {
@@ -24,6 +24,7 @@ export class FakeCustomViews implements CustomViews {
     }
   }
   delete(id: string): void { this.check(); this.views.delete(id); }
+  validateDefinition(): CustomViewDefinitionVerdict { this.check(); return "read-only"; }
   acceptsLimit(definition: string): boolean { return !definition.toLowerCase().includes("limit"); }
   runDefinition(definition: string, limit: number): Record<string, unknown>[] {
     if (this.closed) throw new Error("custom views unavailable");

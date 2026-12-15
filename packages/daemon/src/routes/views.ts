@@ -37,6 +37,7 @@ export function viewsRoutes(): Hono {
       const status = err.code === "view_not_found" ? 404
         : err.code === "view_name_reserved" ? 409
         : err.code === "view_query_failed" ? 400
+        : err.code === "view_definition_invalid" || err.code === "view_definition_not_read_only" ? 400
         : 500;
       return c.json({ error: err.code, message: err.message }, status);
     }

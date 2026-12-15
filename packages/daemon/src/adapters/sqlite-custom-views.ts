@@ -1,6 +1,6 @@
 import { timeTextOf, type Instant } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
-import type { CustomView, CustomViewSaveMode, CustomViewWrite, CustomViews } from "../domain/custom-views.js";
+import { CustomViewDefinitionError, type CustomView, type CustomViewDefinitionVerdict, type CustomViewSaveMode, type CustomViewWrite, type CustomViews } from "../domain/custom-views.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import type { QueueTransitions } from "../domain/queue-transition-log.js";
 import { ViewProjector, type ViewChangeEventSink, type ViewProjectorOptions, type ViewProjectorQueueItems } from "../domain/view-projector.js";
@@ -19,6 +19,29 @@ function fromRow(row: CustomViewRow): CustomView {
   return { viewId: row.view_id, viewName: row.view_name, definition: row.definition,
     registeredBySession: row.registered_by_session, registeredAt: timeTextOf(row.registered_at),
     lastEvaluatedAt: row.last_evaluated_at === null ? null : timeTextOf(row.last_evaluated_at) };
+}
+
+/** SQLite marks some administrative PRAGMAs read-only even when they can write statistics. */
+function isQueryDefinition(definition: string): boolean {
+  let offset = 0;
+  while (offset < definition.length) {
+    const character = definition[offset];
+    if (character !== undefined && character.trim() === "") { offset++; continue; }
+    if (definition.startsWith("--", offset)) {
+      const end = definition.indexOf("\n", offset + 2);
+      offset = end < 0 ? definition.length : end + 1;
+      continue;
+    }
+    if (definition.startsWith("/*", offset)) {
+      const end = definition.indexOf("*/", offset + 2);
+      if (end < 0) return false;
+      offset = end + 2;
+      continue;
+    }
+    break;
+  }
+  const sql = definition.slice(offset).toUpperCase();
+  return ["SELECT", "WITH"].some((keyword) => sql.startsWith(keyword) && !/[A-Z0-9_]/.test(sql[keyword.length] ?? ""));
 }
 
 export class SqliteCustomViews implements CustomViews {
@@ -48,10 +71,24 @@ export class SqliteCustomViews implements CustomViews {
     }
   }
   delete(id: string): void { this.db.prepare("DELETE FROM views_custom WHERE view_id = ?").run(id); }
+  validateDefinition(definition: string): CustomViewDefinitionVerdict {
+    try {
+      // prepare rejects chained statements. ATTACH is readonly in SQLite but
+      // is not a row-producing query, so both SQLite properties are needed.
+      const statement = this.db.prepare(definition);
+      return statement.readonly && statement.reader && isQueryDefinition(definition) ? "read-only" : "not-read-only";
+    } catch {
+      return "invalid";
+    }
+  }
   acceptsLimit(definition: string): boolean { return !definition.toLowerCase().includes("limit"); }
   runDefinition(definition: string, limit: number): Record<string, unknown>[] {
+    const verdict = this.validateDefinition(definition);
+    if (verdict !== "read-only") throw new CustomViewDefinitionError(verdict);
     const sql = !this.acceptsLimit(definition) ? definition : `${definition.trim().replace(/;$/, "")} LIMIT ${String(limit)}`;
-    return this.db.prepare(sql).all() as Record<string, unknown>[];
+    const statement = this.db.prepare(sql);
+    if (!statement.readonly || !statement.reader) throw new CustomViewDefinitionError("not-read-only");
+    return statement.all() as Record<string, unknown>[];
   }
   markEvaluated(id: string, at: Instant): void {
     this.db.prepare("UPDATE views_custom SET last_evaluated_at = ? WHERE view_id = ?").run(at, id);

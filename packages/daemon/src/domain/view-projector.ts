@@ -1,6 +1,6 @@
 import { parseInstant } from "./time-values.js";
 import type { ProjectRead } from "./workspace/ports.js";
-import type { CustomView, CustomViews } from "./custom-views.js";
+import { CustomViewDefinitionError, type CustomView, type CustomViews } from "./custom-views.js";
 export type { CustomView } from "./custom-views.js";
 import type { QueueItems } from "./queue-items.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
@@ -24,7 +24,7 @@ import { buildExecutionView, type ExecutionViewDeps } from "./execution-view.js"
  *   are excluded; opt-in via OPENRIG_VIEW_INCLUDE_FIXTURES=1.
  *
  * Custom views in views_custom store a SQL string (`definition`) that the
- * projector executes verbatim. Operator-defined; no taxonomy enforced.
+ * projector executes as read-only queries. Operator-defined; no taxonomy enforced.
  *
  * Pattern mirrors Phase A's queue-repository.ts read-API shape.
  */
@@ -265,6 +265,9 @@ export class ViewProjector {
     try {
       rows = this.customViews.runDefinition(view.definition, limit);
     } catch (err) {
+      if (err instanceof CustomViewDefinitionError) {
+        throw new ViewProjectorError(err.verdict === "invalid" ? "view_definition_invalid" : "view_definition_not_read_only", err.message);
+      }
       throw new ViewProjectorError(
         "view_query_failed",
         `custom view '${view.viewName}' query failed: ${(err as Error).message}`,
@@ -294,6 +297,11 @@ export class ViewProjector {
         "view_name_reserved",
         `view name '${input.viewName}' is a reserved built-in name; choose a different name`,
       );
+    }
+    const verdict = this.customViews.validateDefinition(input.definition);
+    if (verdict !== "read-only") {
+      const error = new CustomViewDefinitionError(verdict);
+      throw new ViewProjectorError(verdict === "invalid" ? "view_definition_invalid" : "view_definition_not_read_only", error.message);
     }
     const existing = this.customViews.getByName(input.viewName);
     const registeredAt = parseInstant(this.now().toISOString());

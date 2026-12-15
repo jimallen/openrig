@@ -262,7 +262,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     expect(() => projector.show("nonexistent-view")).toThrow(ViewProjectorError);
   });
 
-  it("registerCustomView accepts arbitrary SQL + lookup works via show", async () => {
+  it("registerCustomView accepts a SELECT + lookup works via show", async () => {
     const view = projector.registerCustomView({
       viewName: "all-pending",
       definition: "SELECT qitem_id, destination_session FROM queue_items WHERE state = 'pending'",
@@ -272,6 +272,61 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     const result = await projector.show("all-pending");
     expect(result.viewName).toBe("all-pending");
     expect(result.rowCount).toBeGreaterThan(0);
+  });
+
+  it("a commented read-only CTE remains a usable custom view", async () => {
+    projector.registerCustomView({
+      viewName: "cte",
+      definition: "/* view definition */ WITH rows AS (SELECT 1 AS value) SELECT value FROM rows",
+      registeredBySession: "operator@rig",
+    });
+    expect((await projector.show("cte")).rows).toEqual([{ value: 1 }]);
+  });
+
+  it.each([
+    ["delete", "DELETE FROM custom_view_probe RETURNING id -- limit"],
+    ["cte delete", "WITH rows AS (SELECT 1) DELETE FROM custom_view_probe RETURNING id -- limit"],
+    ["update", "UPDATE custom_view_probe SET id = 2 RETURNING id -- limit"],
+    ["insert", "INSERT INTO custom_view_probe VALUES (2) RETURNING id -- limit"],
+    ["schema", "CREATE TABLE custom_view_extra (id INTEGER)"],
+    ["pragma write", "PRAGMA user_version = 7"],
+    ["pragma optimize", "/* ordinary comment */ PRAGMA optimize"],
+    ["attach", "ATTACH DATABASE ':memory:' AS custom_view_attached"],
+    ["chained", "SELECT id FROM custom_view_probe; DELETE FROM custom_view_probe"],
+  ])("registration refuses %s definitions", (_name, definition) => {
+    db.exec("CREATE TABLE custom_view_probe (id INTEGER)");
+    db.prepare("INSERT INTO custom_view_probe VALUES (1)").run();
+    let failure: unknown;
+    try { projector.registerCustomView({ viewName: "unsafe", definition, registeredBySession: "operator@rig" }); }
+    catch (error) { failure = error; }
+    expect(failure).toBeInstanceOf(ViewProjectorError);
+    expect((failure as ViewProjectorError).code).toBe(_name === "chained" ? "view_definition_invalid" : "view_definition_not_read_only");
+    expect(projector.getCustomView("unsafe")).toBeNull();
+    expect(db.prepare("SELECT id FROM custom_view_probe").all()).toEqual([{ id: 1 }]);
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 0 });
+    expect(db.prepare("PRAGMA database_list").all()).not.toContainEqual(expect.objectContaining({ name: "custom_view_attached" }));
+  });
+
+  it.each([
+    ["delete", "DELETE FROM custom_view_probe RETURNING id -- limit"],
+    ["cte delete", "WITH rows AS (SELECT 1) DELETE FROM custom_view_probe RETURNING id -- limit"],
+    ["schema", "DROP TABLE custom_view_probe -- limit"],
+    ["pragma write", "PRAGMA user_version = 7 -- limit"],
+    ["pragma optimize", "/* ordinary comment */ PRAGMA optimize"],
+    ["attach", "ATTACH DATABASE ':memory:' AS custom_view_attached -- limit"],
+    ["chained", "SELECT id FROM custom_view_probe; DELETE FROM custom_view_probe"],
+  ])("a stored %s definition cannot execute", async (name, definition) => {
+    db.exec("CREATE TABLE custom_view_probe (id INTEGER)");
+    db.prepare("INSERT INTO custom_view_probe VALUES (1)").run();
+    db.prepare("INSERT INTO views_custom (view_id, view_name, definition, registered_by_session, registered_at) VALUES (?, ?, ?, ?, ?)")
+      .run("legacy-unsafe", "legacy-unsafe", definition, "operator@rig", "2026-12-15T00:00:00.000Z");
+    let failure: unknown;
+    try { await projector.show("legacy-unsafe"); } catch (error) { failure = error; }
+    expect(failure).toBeInstanceOf(ViewProjectorError);
+    expect((failure as ViewProjectorError).code).toBe(name === "chained" ? "view_definition_invalid" : "view_definition_not_read_only");
+    expect(db.prepare("SELECT id FROM custom_view_probe").all()).toEqual([{ id: 1 }]);
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 0 });
+    expect(db.prepare("PRAGMA database_list").all()).not.toContainEqual(expect.objectContaining({ name: "custom_view_attached" }));
   });
 
   it("registerCustomView rejects reserved built-in name", () => {

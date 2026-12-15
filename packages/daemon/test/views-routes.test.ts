@@ -77,6 +77,30 @@ describe("views routes (PL-004 Phase B)", () => {
     expect(body.custom).toHaveLength(0);
   });
 
+  it("POST registration refuses a write with a named 400 response", async () => {
+    db.exec("CREATE TABLE custom_view_probe (id INTEGER)");
+    db.prepare("INSERT INTO custom_view_probe VALUES (1)").run();
+    const response = await app.request("/api/views/custom/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ viewName: "unsafe", definition: "DELETE FROM custom_view_probe RETURNING id -- limit", registeredBySession: "operator@rig" }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "view_definition_not_read_only" });
+    expect(db.prepare("SELECT id FROM custom_view_probe").all()).toEqual([{ id: 1 }]);
+  });
+
+  it("GET of a stored write definition refuses before execution", async () => {
+    db.exec("CREATE TABLE custom_view_probe (id INTEGER)");
+    db.prepare("INSERT INTO custom_view_probe VALUES (1)").run();
+    db.prepare("INSERT INTO views_custom (view_id, view_name, definition, registered_by_session, registered_at) VALUES (?, ?, ?, ?, ?)")
+      .run("legacy-unsafe", "legacy-unsafe", "DELETE FROM custom_view_probe RETURNING id -- limit", "operator@rig", "2026-12-15T00:00:00.000Z");
+    const response = await app.request("/api/views/legacy-unsafe");
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "view_definition_not_read_only" });
+    expect(db.prepare("SELECT id FROM custom_view_probe").all()).toEqual([{ id: 1 }]);
+  });
+
   it("GET /api/views/recently-active returns rows + viewName + generatedAt", async () => {
     const res = await app.request("/api/views/recently-active");
     expect(res.status).toBe(200);

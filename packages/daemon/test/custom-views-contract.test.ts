@@ -6,6 +6,8 @@ import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import type { CustomViewWrite, CustomViews } from "../src/domain/custom-views.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { FakeCustomViews } from "./helpers/fake-custom-views.js";
+import { createDb } from "../src/db/connection.js";
+import { CustomViewDefinitionError } from "../src/domain/custom-views.js";
 
 function view(id: string, name: string): CustomViewWrite {
   return { viewId: id, viewName: name, definition: "SELECT 42 AS answer", registeredBySession: "first@rig", registeredAt: parseInstant("2001-02-03T04:05:06.000Z") };
@@ -70,6 +72,19 @@ describe.each(cases)("custom views contract: %s", (_name, make) => {
 });
 
 describe("SQLite custom view evaluation", () => {
+  it("refuses an administrative pragma even when SQLite marks it readonly and row-producing", () => {
+    const db = createDb();
+    try {
+      const definition = "/* view definition */ PRAGMA optimize";
+      const statement = db.prepare(definition);
+      expect(statement.readonly).toBe(true);
+      expect(statement.reader).toBe(true);
+      const views = new SqliteCustomViews(db);
+      expect(views.validateDefinition(definition)).toBe("not-read-only");
+      expect(() => views.runDefinition(definition, 1)).toThrow(CustomViewDefinitionError);
+    } finally { db.close(); }
+  });
+
   it("returns legacy timestamp text unchanged, including malformed text", () => {
     const db = createFullTestDb(); migrate(db, [viewsCustomSchema]);
     try {
