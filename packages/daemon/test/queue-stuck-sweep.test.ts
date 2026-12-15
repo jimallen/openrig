@@ -380,6 +380,16 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(result.outcome).toBe("failed"); expect(result.error).toContain("candidate evidence unavailable");
   });
 
+  it.each(["unclaimedSweepCandidates", "openDanglingSweepTagTexts", "custodySweepCandidates"] as const)(
+    "reports a failed sweep when %s cannot be read",
+    async (method) => {
+      vi.spyOn(repo.itemReads, method).mockImplementation(() => { throw new Error(`${method} unavailable`); });
+      const result = (await runSweep()).result;
+      expect(result.outcome).toBe("failed");
+      expect(result.error).toContain(`${method} unavailable`);
+    },
+  );
+
   it("S04 PICKUP SEAM: stalled-after-claim routes one finding to the claimant and later motion auto-closes it", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
