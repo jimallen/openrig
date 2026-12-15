@@ -49,7 +49,8 @@ export function serverOwnedByUser(connection: ConnectedSocket, rows: readonly Ob
 }
 
 /** Every reason a credential was withheld from, or not sent to, a request: one stable code per path (workspaces-clkz). */
-export type WithheldReason = InspectionReason | "socket-coordinates-missing" | "cross-origin-redirect";
+/** workspaces-9rjou: the peer failed the peer proof (domain/seat-identity/peer-proof.ts), or did not know the seat's credential. */
+export type WithheldReason = InspectionReason | "socket-coordinates-missing" | "cross-origin-redirect" | "peer-proof-failed" | "peer-proof-unknown-credential";
 
 /** A credential-bearing write cannot use an opaque transport without ownership protection. */
 export function requiresCredentialProtection(method: string | undefined, hasCredential: boolean): boolean {

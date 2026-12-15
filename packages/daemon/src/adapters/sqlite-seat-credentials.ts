@@ -2,6 +2,7 @@
 // seat_credentials table (migration 137). It keeps the sha256 digest of each value, never the value, and finds a presented credential by its
 // digest: a 256-bit random value hashed to 256 bits is found by equality on a unique index, and no value is ever compared byte by byte.
 import { createHash, randomBytes } from "node:crypto";
+import { keyNamedAmong, type PeerProofKey } from "../domain/seat-identity/peer-proof.js";
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
@@ -89,6 +90,13 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
       .prepare("SELECT id, node_id AS seat, generation, revoked_at AS revokedAt, revoke_reason AS reason FROM seat_credentials WHERE digest = ?")
       .get(digestOf(credential)) as (StoredCredentialRevocation & { seat: NodeId; generation: string }) | undefined;
     return row ? { id: safeCredentialId(row.id), seat: row.seat, generation: row.generation, revoked: !isLiveCredential(row) } : null;
+  }
+
+  liveProofKey(name: string): PeerProofKey | null {
+    const rows = this.db
+      .prepare("SELECT digest FROM seat_credentials WHERE revoked_at IS NULL AND revoke_reason IS NULL")
+      .all() as { digest: string }[];
+    return keyNamedAmong(rows.map((row) => row.digest), name);
   }
 
   newestId(seat: NodeId, generation: string): number | null {

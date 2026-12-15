@@ -113,7 +113,7 @@ function makeUnverifiedClient(
   opts: { realVerifiedFetch?: boolean; timeoutMs?: number; retryBudgetMs?: number } = {},
 ): DaemonClient {
   const inspectionReason: InspectionReason =
-    reason === "socket-coordinates-missing" || reason === "cross-origin-redirect"
+    reason === "socket-coordinates-missing" || reason === "cross-origin-redirect" || reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential"
       ? "inspection-unavailable"
       : reason;
   const ownership = fakeOwnership(inspectionReason);
@@ -311,6 +311,8 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
     "inspection-unavailable",
     "socket-coordinates-missing",
     "cross-origin-redirect",
+    "peer-proof-failed",
+    "peer-proof-unknown-credential",
   ])("never reclassifies or probes /healthz for non-stall reason %s", async (reason) => {
     stubSeatEnv();
     const stalled = await startServer(() => {

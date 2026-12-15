@@ -13,6 +13,7 @@
 //     cannot be written mints nothing either (warned once per process): a launch never fails for want of a credential.
 //  6. A presented value that is not a seat credential's shape is unknown without a lookup; a store that cannot be read answers unknown, never a seat.
 import type { NodeId } from "../node-id.js";
+import type { PeerProofKey } from "./peer-proof.js";
 import type { SessionRecords } from "../session-records.js";
 import { SeatCredential } from "./seat-credential.js";
 import type { RespawnCredentialIssuer } from "./respawn-credential-issuer.js";
@@ -61,6 +62,8 @@ export interface SeatCredentialStore {
   hasLive(seat: NodeId, generation: string): boolean;
   /** Drop expired revocation audit records decided removable by the revocation retention rule (workspaces-6oe5x F515). */
   pruneExpiredRevocations(nowMs?: number): number;
+  /** workspaces-9rjou: the peer-proof key of the live (unrevoked) credential whose key has this public name, or null. */
+  liveProofKey(name: string): PeerProofKey | null;
 }
 
 /** Where a credential's randomness comes from: 32 random bytes as 43 unpadded base64url characters (startup.ts supplies crypto). */
@@ -175,6 +178,16 @@ export class SeatCredentials {
     const sessionName = this.deps.records.latestSessionOf(stored.seat)?.sessionName;
     if (!sessionName) return { kind: "stale" };
     return { kind: "seat", seat: stored.seat, generation: stored.generation, sessionName };
+  }
+
+  /** workspaces-9rjou: the key to answer a peer proof with, for a key name a client presented; null for a credential this daemon did not
+   *  mint, a revoked one, or a store that cannot answer (the route then says the key is unknown: fail closed). */
+  proofKeyNamed(name: string): PeerProofKey | null {
+    try {
+      return this.deps.store.liveProofKey(name);
+    } catch {
+      return null;
+    }
   }
 
   /** Revoke a seat's live credentials (archive, operator). It then acts as nobody until its next launch. */

@@ -22,6 +22,8 @@ import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permissi
 import type { FileIo } from "./domain/files/files-ports.js";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
 import { peerTrustGateMiddleware } from "./middleware/peer-trust-gate.js";
+import { peerProofRoutes } from "./routes/peer-proof.js";
+import { PEER_PROOF_PATH } from "./domain/seat-identity/peer-proof.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
 import { hostReadinessRoutes } from "./routes/host-readiness.js";
 import type { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";
@@ -1167,6 +1169,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     }
     catch { return c.json({ error: "seat inventory unavailable" }, 503); }
   });
+  // workspaces-9rjou: the peer proof a seat's CLI asks for before it sends its seat credential (routes/peer-proof.ts).
+  app.route(PEER_PROOF_PATH, peerProofRoutes());
   app.route("/api/whoami", whoamiRoutes());
   // Slice-04 OPR.0.5.0.4: registered so the endpoints exist and 503 honestly; the providerService
   // is not set in context until the collection/service seam (C) wires it (until then -> 503).

@@ -170,7 +170,8 @@ describe("workspaces-d1og: an ambiguous socket-owner check is retried within the
   it("ambiguous-socket joins the transient reasons; a foreign uid and every broken inspection still refuse at once", () => {
     expect(isTransientOwnershipReason("ambiguous-socket")).toBe(true);
     const immediate: WithheldReason[] = ["uid-mismatch", "uid-unavailable", "inspection-stderr", "inspection-nonzero",
-      "inspection-spawn-failed", "inspection-malformed", "inspection-unavailable", "socket-coordinates-missing", "cross-origin-redirect"];
+      "inspection-spawn-failed", "inspection-malformed", "inspection-unavailable", "socket-coordinates-missing", "cross-origin-redirect",
+      "peer-proof-failed", "peer-proof-unknown-credential"];
     for (const reason of immediate) expect(isTransientOwnershipReason(reason), reason).toBe(false);
   });
 });
