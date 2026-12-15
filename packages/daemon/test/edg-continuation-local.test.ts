@@ -44,11 +44,16 @@ interface SentMsg {
   readonly urgency?: string | undefined;
 }
 
-function makeHarness(opts: { autoSubscribe?: boolean; failOnInsertGraph?: boolean } = {}) {
+function makeHarness(opts: {
+  autoSubscribe?: boolean;
+  failOnInsertGraph?: boolean;
+  onError?: (context: string, err: unknown) => void;
+} = {}) {
   const db = createDb();
   cleanups.push(() => db.close());
   migrate(db, ALL_MIGRATIONS);
   db.prepare("INSERT INTO rigs(id, name) VALUES('openrig', 'openrig')").run();
+  db.prepare("INSERT INTO rigs(id, name) VALUES('kernel', 'kernel')").run();
   const bus = new EventBus(new SqliteRigEventLog(db));
   const sentMessages: SentMsg[] = [];
   const transport = stubOf<SessionTransport>({
@@ -58,7 +63,7 @@ function makeHarness(opts: { autoSubscribe?: boolean; failOnInsertGraph?: boolea
     },
   });
   const queueRepo: ComposedQueueRepository = composeQueueRepository(db, bus, {
-    validateRig: (session) => session.endsWith("@openrig"),
+    validateRig: (session) => session.endsWith("@openrig") || session.endsWith("@kernel"),
     transport,
   });
   queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
@@ -78,6 +83,7 @@ function makeHarness(opts: { autoSubscribe?: boolean; failOnInsertGraph?: boolea
     workflowStepTrails,
     sessionTransport: transport,
     eventBus: bus,
+    onError: opts.onError,
   });
 
   let unsub: (() => void) | undefined;
@@ -205,7 +211,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(h.queueRepo.getById(src.qitemId)?.state).toBe("pending");
     expect(h.edgGraphStore.listGraphs()).toHaveLength(0);
 
-    // 3. Cross-host + onReceipt refused cleanly with 501 until P3e ships
+    // 3. Cross-host + onReceipt refused cleanly with 501 on BOTH /handoff and /handoff-and-complete until P3e ships
     const remoteRes = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
       toSession: "impl@openrig",
       hostId: "far-host",
@@ -213,6 +219,13 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
       onReceipt: twoHopRfcContinuation("$root"),
     });
     expect(remoteRes.status).toBe(501);
+    const remoteHacRes = await h.post(`/api/queue/${src.qitemId}/handoff-and-complete`, "cos@openrig", {
+      toSession: "impl@openrig",
+      hostId: "far-host",
+      nudge: false,
+      onReceipt: twoHopRfcContinuation("$root"),
+    });
+    expect(remoteHacRes.status).toBe(501);
     expect(h.queueRepo.getById(src.qitemId)?.state).toBe("pending");
     expect(h.edgGraphStore.listGraphs()).toHaveLength(0);
   });
@@ -289,8 +302,8 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(execsAfterHop1[0]?.status).toEqual({ kind: "ok" });
     const certsAfterHop1 = h.edgGraphStore.listCertificates(graphId);
     expect(certsAfterHop1).toHaveLength(1);
-    expect(certsAfterHop1[0]?.bypassedBoundary).toBe("seat_wakeup");
-    expect(certsAfterHop1[0]?.selectorKind).toBe("deterministic");
+    expect(certsAfterHop1[0]?.bypassedBoundary).toEqual({ kind: "seat_wakeup" });
+    expect(certsAfterHop1[0]?.selectorKind).toEqual({ kind: "deterministic" });
     expect(certsAfterHop1[0]?.selectorTokens).toEqual({ kind: "measured", value: 0 });
 
     const qaItems = h.queueRepo.list({ destinationSession: "verify-qa@openrig" });
@@ -825,6 +838,152 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(crashFallbacks[0]!.tags).toContain("edg:reason:interrupted_async_step");
     // Must NOT blindly re-send the potentially-already-sent async message
     expect(h.sentMessages.filter((m) => m.text === "may have crashed mid-flight")).toHaveLength(0);
+  });
+
+  it("verify-qa F1 regression (probe P6): branching multi-hop graph transitively skips unreachable downstream dependents of untaken sibling and completes cleanly", async () => {
+    const h = makeHarness({ autoSubscribe: false });
+    const src = await h.queueRepo.create({
+      qitemId: mintQitemId("qitem-f1-branch"),
+      sourceSession: "cos@openrig",
+      destinationSession: "cos@openrig",
+      body: "branching work",
+      nudge: false,
+    });
+    const res = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
+      toSession: "impl@openrig",
+      nudge: false,
+      onReceipt: {
+        version: 1,
+        nodes: [
+          {
+            id: "send_to_qa",
+            kind: "rig_action",
+            guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+            action: { verb: "queue.handoff", qitem_id: "$root", to: "verify-qa@openrig", note: "done -> qa" },
+          },
+          {
+            id: "notify_fail",
+            kind: "rig_action",
+            guard: { op: "queue_exit_eq", qitem_id: "$root", state: "failed" },
+            action: { verb: "seat.send", to: "cos@openrig", message: "impl failed" },
+          },
+          {
+            id: "notify_qa_done",
+            kind: "rig_action",
+            depends_on: ["send_to_qa"],
+            guard: { op: "queue_exit_eq", qitem_id: "$successor_of:send_to_qa", state: "done" },
+            action: { verb: "seat.send", to: "cos@openrig", message: "qa done" },
+          },
+          {
+            id: "final_after_qa",
+            kind: "rig_action",
+            depends_on: ["notify_qa_done"],
+            guard: { op: "always" },
+            action: { verb: "seat.send", to: "cos@openrig", message: "post-qa final" },
+          },
+        ],
+      },
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { created: { qitemId: QitemId }; continuation: { graphId: string } };
+
+    // Close watched root as failed -> notify_fail runs, send_to_qa + notify_qa_done + final_after_qa all skipped, graph COMPLETED!
+    h.queueRepo.update({ qitemId: body.created.qitemId, actorSession: "impl@openrig", state: "failed" });
+    await h.service.onQueueItemClosed(body.created.qitemId);
+
+    expect(h.edgGraphStore.getGraph(body.continuation.graphId)?.status).toEqual({ kind: "completed" });
+    const execMap = new Map(h.edgGraphStore.listExecutions(body.continuation.graphId).map((e) => [e.nodeId, e.status.kind]));
+    expect(execMap.get("notify_fail")).toBe("ok");
+    expect(execMap.get("send_to_qa")).toBe("skipped");
+    expect(execMap.get("notify_qa_done")).toBe("skipped");
+    expect(execMap.get("final_after_qa")).toBe("skipped");
+    expect(h.sentMessages.filter((m) => m.text === "impl failed")).toHaveLength(1);
+    expect(h.sentMessages.filter((m) => m.text === "qa done" || m.text === "post-qa final")).toHaveLength(0);
+  });
+
+  it("verify-qa F2 regression (human-seat author + non-swallowed fallback failure): human@kernel receives fallback wake with durable evidenceRef; failed wake creation transitions graph to failed and invokes onError", async () => {
+    const errors: { context: string; message: string }[] = [];
+    const h = makeHarness({
+      autoSubscribe: false,
+      onError: (context, err) => errors.push({ context, message: err instanceof Error ? err.message : String(err) }),
+    });
+
+    // 1. Human seat author (`human@kernel`): fallback wake satisfies validateHumanRoute (non-empty summary + evidenceRef)
+    const srcHuman = await h.queueRepo.create({
+      qitemId: mintQitemId("qitem-f2-human"),
+      sourceSession: "human@kernel",
+      destinationSession: "human@kernel",
+      body: "human-authored task",
+      summary: "human task summary",
+      evidenceRef: "pr/100",
+      nudge: false,
+    });
+    const resHuman = await h.post(`/api/queue/${srcHuman.qitemId}/handoff`, "human@kernel", {
+      toSession: "impl@openrig",
+      nudge: false,
+      onReceipt: {
+        version: 1,
+        nodes: [
+          {
+            id: "only_on_done",
+            kind: "rig_action",
+            guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+            action: { verb: "seat.send", to: "ops@openrig", message: "done" },
+          },
+        ],
+      },
+    });
+    expect(resHuman.status).toBe(201);
+    const bodyHuman = (await resHuman.json()) as { created: { qitemId: QitemId }; continuation: { graphId: string } };
+
+    // Trigger guard_miss (closed as failed)
+    h.queueRepo.update({ qitemId: bodyHuman.created.qitemId, actorSession: "impl@openrig", state: "failed" });
+    await h.service.onQueueItemClosed(bodyHuman.created.qitemId);
+
+    expect(h.edgGraphStore.getGraph(bodyHuman.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    const humanWakes = h.queueRepo.list({ destinationSession: "human@kernel", tag: `edg:graph:${bodyHuman.continuation.graphId}` });
+    expect(humanWakes).toHaveLength(1);
+    expect(humanWakes[0]!.evidenceRef).toBe(`edg:graph:${bodyHuman.continuation.graphId}`);
+    expect(humanWakes[0]!.summary).toContain(bodyHuman.continuation.graphId);
+    expect(errors).toHaveLength(0);
+
+    // 2. Even if fallback wake creation fails unexpectedly (e.g., author rig deleted), NEVER silently stay active:
+    //    records durable graph status="failed" + __fallback__ failed execution + invokes onError!
+    const srcFailWake = await h.queueRepo.create({
+      qitemId: mintQitemId("qitem-f2-wake-fail"),
+      sourceSession: "cos@openrig",
+      destinationSession: "cos@openrig",
+      body: "wake fail task",
+      nudge: false,
+    });
+    const resFailWake = await h.post(`/api/queue/${srcFailWake.qitemId}/handoff`, "cos@openrig", {
+      toSession: "impl@openrig",
+      nudge: false,
+      onReceipt: {
+        version: 1,
+        nodes: [
+          {
+            id: "only_on_done",
+            kind: "rig_action",
+            guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+            action: { verb: "seat.send", to: "ops@openrig", message: "done" },
+          },
+        ],
+      },
+    });
+    expect(resFailWake.status).toBe(201);
+    const bodyFailWake = (await resFailWake.json()) as { created: { qitemId: QitemId }; continuation: { graphId: string } };
+    const createSpy = vi.spyOn(h.queueRepo, "createWithinTransaction").mockImplementationOnce(() => {
+      throw new Error("simulated fallback wake persistence failure");
+    });
+    h.queueRepo.update({ qitemId: bodyFailWake.created.qitemId, actorSession: "impl@openrig", state: "failed" });
+    await h.service.onQueueItemClosed(bodyFailWake.created.qitemId);
+    createSpy.mockRestore();
+
+    expect(h.edgGraphStore.getGraph(bodyFailWake.continuation.graphId)?.status).toEqual({ kind: "failed" });
+    const fbExecs = h.edgGraphStore.listExecutions(bodyFailWake.continuation.graphId);
+    expect(fbExecs.some((e) => e.nodeId === "__fallback__" && e.status.kind === "failed" && e.stderrTail?.includes("simulated fallback wake persistence failure"))).toBe(true);
+    expect(errors.some((e) => e.message.includes("simulated fallback wake persistence failure"))).toBe(true);
   });
 });
 

@@ -764,6 +764,12 @@ export function queueRoutes(): Hono {
     // Exact self id: finish a handoff that an earlier self-forward already started.
     if (typeof body.hostId === "string" && body.hostId === getSelfHostId()
       && priorSelfForwardSuccessor(c, qitemId, crossHostBody.toSession, body.hostId)) {
+      if (body.onReceipt !== undefined) {
+        return c.json({
+          error: "continuation_cross_host_unsupported",
+          message: "Cross-host --on-receipt continuations require EDG P3e (not yet shipped).",
+        }, 501);
+      }
       return crossHostHandoff(c, qitemId, body.hostId, "handed-off", crossHostBody, createSuccessorInProcess(c));
     }
 
@@ -878,6 +884,12 @@ export function queueRoutes(): Hono {
     // Exact self id: finish a handoff that an earlier self-forward already started.
     if (typeof body.hostId === "string" && body.hostId === getSelfHostId()
       && priorSelfForwardSuccessor(c, qitemId, crossHostBody.toSession, body.hostId)) {
+      if (body.onReceipt !== undefined) {
+        return c.json({
+          error: "continuation_cross_host_unsupported",
+          message: "Cross-host --on-receipt continuations require EDG P3e (not yet shipped).",
+        }, 501);
+      }
       return crossHostHandoff(c, qitemId, body.hostId, "done", crossHostBody, createSuccessorInProcess(c));
     }
 

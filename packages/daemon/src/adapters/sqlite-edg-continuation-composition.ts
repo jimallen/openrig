@@ -19,6 +19,7 @@ import {
   buildActionStepReceipt,
   buildCompletedStepExecution,
   buildFailedStepExecution,
+  buildFallbackWakeFailureExecution,
   buildFallbackWakePlan,
   buildRunningStepExecution,
   buildSkippedSiblingExecutions,
@@ -57,6 +58,7 @@ export interface EdgContinuationCompositionDeps {
   readonly sessionTransport?: SessionTransport | undefined;
   readonly eventBus?: EventBus | undefined;
   readonly now?: () => Instant;
+  readonly onError?: ((context: string, err: unknown) => void) | undefined;
 }
 
 function readWorkflowAcceptanceVerdict(trails: WorkflowStepTrails | undefined, qitemId: QitemId): string | undefined {
@@ -88,6 +90,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
   private readonly workflowRuntime?: WorkflowRuntime | undefined;
   private readonly sessionTransport?: SessionTransport | undefined;
   private readonly now: () => Instant;
+  private readonly onError: (context: string, err: unknown) => void;
 
   constructor(deps: EdgContinuationCompositionDeps) {
     this.db = deps.db;
@@ -97,6 +100,11 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     this.workflowRuntime = deps.workflowRuntime;
     this.sessionTransport = deps.sessionTransport;
     this.now = deps.now ?? (() => instantOf(new Date()));
+    this.onError =
+      deps.onError ??
+      ((context, err) => {
+        console.error(`[edg-continuation] ${context}: ${err instanceof Error ? err.message : String(err)}`);
+      });
   }
 
   commitHandoffWithContinuation(input: {
@@ -206,21 +214,32 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     if (!wakePlan) {
       return { committed: true, events: [], wakeOutboxId: null };
     }
-    const created = this.queueRepo.createWithinTransaction({
-      sourceSession: wakePlan.sourceSession,
-      destinationSession: wakePlan.destinationSession,
-      body: wakePlan.body,
-      priority: wakePlan.priority,
-      tags: [...wakePlan.tags],
-      summary: wakePlan.summary,
-      nudge: wakePlan.nudge,
-      identityProvenance: wakePlan.identityProvenance,
+    const createdRes = this.runInSavepoint(() => {
+      const created = this.queueRepo.createWithinTransaction({
+        sourceSession: wakePlan.sourceSession,
+        destinationSession: wakePlan.destinationSession,
+        body: wakePlan.body,
+        priority: wakePlan.priority,
+        tags: [...wakePlan.tags],
+        summary: wakePlan.summary,
+        evidenceRef: wakePlan.evidenceRef,
+        nudge: wakePlan.nudge,
+        identityProvenance: wakePlan.identityProvenance,
+      });
+      this.queueRepo.stageWakeIntent(created.qitemId, wakePlan.sourceSession, wakePlan.destinationSession, null, wakePlan.nudge);
+      return created;
     });
-    this.queueRepo.stageWakeIntent(created.qitemId, wakePlan.sourceSession, wakePlan.destinationSession, null, wakePlan.nudge);
+    if (!createdRes.ok) {
+      // Never roll back the graph to stuck "active" and never silently swallow: record durable failed status + diagnostic execution row + log.
+      this.edgGraphStore.updateGraphStatus(graphId, { kind: "failed" }, nowText);
+      this.edgGraphStore.insertExecutionIfAbsent(buildFallbackWakeFailureExecution(graphId, createdRes.detail, nowText));
+      this.onError(`stageFallbackWakeInTxn(${graphId})`, new Error(createdRes.detail));
+      return { committed: true, events: [], wakeOutboxId: null };
+    }
     return {
       committed: true,
-      events: [created.persistedEvent],
-      wakeOutboxId: wakeIntentIdOf(created.qitemId),
+      events: [createdRes.value.persistedEvent],
+      wakeOutboxId: wakeIntentIdOf(createdRes.value.qitemId),
     };
   }
 
@@ -564,5 +583,6 @@ export function composeEdgContinuationService(deps: EdgContinuationCompositionDe
     committer,
     mintGraphId: () => `edg-cont-${randomUUID().replaceAll("-", "").slice(0, 16)}`,
     now: deps.now,
+    onError: deps.onError,
   });
 }

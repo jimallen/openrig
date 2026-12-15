@@ -2036,27 +2036,10 @@ export class QueueRepository {
     }
   }
 
-  /**
-   * Execute {@link handoff} inside a caller-owned SQLite transaction (workspaces-q0ygw.3.3).
-   * Opens no transaction and publishes no events; caller MUST invoke {@link publishCommittedEventsAndWake}
-   * strictly after the enclosing transaction commits.
-   */
-  handoffWithinTransaction(input: QueueHandoffInput): QueueHandoffTransactionResult {
-    return this.executeHandoffInTransaction(input, "handed-off");
-  }
-
-  /**
-   * Execute {@link handoffAndComplete} inside a caller-owned SQLite transaction (workspaces-q0ygw.3.3).
-   * Opens no transaction and publishes no events; caller MUST invoke {@link publishCommittedEventsAndWake}
-   * strictly after the enclosing transaction commits.
-   */
-  handoffAndCompleteWithinTransaction(input: QueueHandoffAndCompleteInput): QueueHandoffTransactionResult {
-    return this.executeHandoffInTransaction(input, "done");
-  }
-
   private executeHandoffInTransaction(
     input: QueueHandoffInput,
     sourceCloseState: "handed-off" | "done",
+    insertSuccessor: (args: Parameters<QueueItems["insertHandoffSuccessor"]>[0]) => void,
   ): QueueHandoffTransactionResult {
     assertSteeredWake(input);
     const source = this.getById(input.qitemId);
@@ -2118,7 +2101,7 @@ export class QueueRepository {
 
     const destinationTarget = this.resolveDestinationTarget(input.toSession);
 
-    this.items.insertHandoffSuccessor({
+    insertSuccessor({
       id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
       priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, destinationTarget,
     });
@@ -2206,6 +2189,15 @@ export class QueueRepository {
   }
 
   /**
+   * Execute {@link handoff} inside a caller-owned SQLite transaction (workspaces-q0ygw.3.3).
+   * Opens no transaction and publishes no events; caller MUST invoke {@link publishCommittedEventsAndWake}
+   * strictly after the enclosing transaction commits.
+   */
+  handoffWithinTransaction(input: QueueHandoffInput): QueueHandoffTransactionResult {
+    return this.executeHandoffInTransaction(input, "handed-off", (args) => this.items.insertHandoffSuccessor(args));
+  }
+
+  /**
    * Variant of {@link handoff} that closes the source qitem as `done`
    * (terminal closure) instead of `handed-off` (intermediate). Same atomic
    * close+create, same chain_of_record semantics, same default-nudge behavior.
@@ -2218,6 +2210,15 @@ export class QueueRepository {
       this.publishCommittedEventsAndWake(committed.persistedEvents, committed.wakeIntentOutboxId);
       resolve({ closed: committed.closed, created: committed.created });
     });
+  }
+
+  /**
+   * Execute {@link handoffAndComplete} inside a caller-owned SQLite transaction (workspaces-q0ygw.3.3).
+   * Opens no transaction and publishes no events; caller MUST invoke {@link publishCommittedEventsAndWake}
+   * strictly after the enclosing transaction commits.
+   */
+  handoffAndCompleteWithinTransaction(input: QueueHandoffAndCompleteInput): QueueHandoffTransactionResult {
+    return this.executeHandoffInTransaction(input, "done", (args) => this.items.insertHandoffSuccessor(args));
   }
 
   /**

@@ -10,6 +10,7 @@ export {
   buildCompletedStepExecution,
   buildContinuationCertificate,
   buildFailedStepExecution,
+  buildFallbackWakeFailureExecution,
   buildFallbackWakePlan,
   buildRunningStepExecution,
   buildSkippedSiblingExecutions,

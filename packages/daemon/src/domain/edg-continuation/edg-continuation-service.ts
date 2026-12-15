@@ -189,6 +189,7 @@ export interface FallbackWakePlan {
   readonly priority: ContinuationQueuePriority;
   readonly tags: readonly string[];
   readonly summary: string;
+  readonly evidenceRef: string;
   readonly nudge: true;
   readonly identityProvenance: null;
 }
@@ -206,9 +207,27 @@ export function buildFallbackWakePlan(
     priority: "urgent",
     tags: [CONTINUATION_FALLBACK_TAG, `edg:graph:${graph.graphId}`, `edg:reason:${reason}`],
     summary: `EDG continuation ${graph.graphId} halted (${reason}); author wake required.`,
+    evidenceRef: `edg:graph:${graph.graphId}`,
     nudge: true,
     identityProvenance: null,
   };
+}
+
+/** Durable diagnostic execution row recorded when even creating the author fallback wake fails (never silently dropped). */
+export function buildFallbackWakeFailureExecution(
+  graphId: string,
+  detail: string,
+  nowText: TimeText,
+): StoredEdgExecution {
+  return buildFailedStepExecution({
+    executionId: continuationExecutionIdOf(graphId, "__fallback__", 1),
+    graphId,
+    stepId: "__fallback__",
+    reason: "fallback_wake_failed",
+    detail: `fallback wake creation failed: ${detail}`,
+    startedAt: nowText,
+    finishedAt: nowText,
+  });
 }
 
 /** Source queue-item fields needed by domain handoff/close planners (keeps domain/edg-continuation free of QueueRepository). */
@@ -841,10 +860,31 @@ export function decideContinuationTransition(input: {
     .map((dep) => receiptsByStep.get(dep))
     .filter((r): r is StepReceipt => r !== undefined);
 
-  // Untaken sibling branches that watched ONLY this already-closed qitem are marked skipped so the graph can complete cleanly.
-  const untakenSiblingSteps = ineligible
-    .filter((s) => stepTargetsOnlyQitem(s, closedQitemId, receiptsByStep))
-    .map((s) => s.id);
+  // Untaken sibling branches that watched ONLY this already-closed qitem are marked skipped,
+  // PLUS the transitive closure of pending downstream dependents reachable only through skipped/non-ok steps (verify-qa F1).
+  const nonOkFinished: Set<StepId> = new Set();
+  for (const sid of finishedSteps) {
+    if (!doneSteps.has(sid)) nonOkFinished.add(sid);
+  }
+  const untakenSiblingSet: Set<StepId> = new Set(
+    ineligible
+      .filter((s) => stepTargetsOnlyQitem(s, closedQitemId, receiptsByStep))
+      .map((s) => s.id),
+  );
+  const unreachableDeps: Set<StepId> = new Set([...nonOkFinished, ...untakenSiblingSet]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const s of pendingSteps) {
+      if (s.id === chosen.id || untakenSiblingSet.has(s.id)) continue;
+      if (s.dependsOn.some((dep) => unreachableDeps.has(dep))) {
+        untakenSiblingSet.add(s.id);
+        unreachableDeps.add(s.id);
+        expanded = true;
+      }
+    }
+  }
+  const untakenSiblingSteps: StepId[] = [...untakenSiblingSet];
 
   const newlyFinished: Set<StepId> = new Set([chosen.id, ...untakenSiblingSteps]);
   const remainingPending = pendingSteps.filter((s) => !newlyFinished.has(s.id));
@@ -892,6 +932,7 @@ export interface EdgContinuationServiceOpts<TItem = unknown> {
   readonly committer: EdgContinuationCommitter<TItem>;
   readonly mintGraphId: () => string;
   readonly now?: (() => Instant) | undefined;
+  readonly onError?: ((context: string, err: unknown) => void) | undefined;
 }
 
 /** Pure domain service coordinating local `--on-receipt` continuation attachment, single-fire evaluation, and boot reconciliation. */
@@ -899,11 +940,17 @@ export class EdgContinuationService<TItem = unknown> {
   private readonly committer: EdgContinuationCommitter<TItem>;
   private readonly mintGraphId: () => string;
   private readonly now: () => Instant;
+  private readonly onError: (context: string, err: unknown) => void;
 
   constructor(opts: EdgContinuationServiceOpts<TItem>) {
     this.committer = opts.committer;
     this.mintGraphId = opts.mintGraphId;
     this.now = opts.now ?? (() => instantOf(new Date()));
+    this.onError =
+      opts.onError ??
+      ((context, err) => {
+        console.error(`[edg-continuation] ${context}: ${err instanceof Error ? err.message : String(err)}`);
+      });
   }
 
   /** Validate `onReceipt` fail-closed (rig_action-only + watched-scope) and atomically attach to a local handoff. */
@@ -970,8 +1017,9 @@ export class EdgContinuationService<TItem = unknown> {
             decideContinuationTransition({ graph: currentGraph, executions, closedQitemId, receiptOf }),
           buildContinuationCertificate,
         );
-      } catch {
-        // Isolate unexpected persistence faults per graph so sibling continuations still advance.
+      } catch (err) {
+        // Record the fault explicitly (never silently drop) while isolating sibling continuations.
+        this.onError(`onQueueItemClosed(${graph.graphId}, ${closedQitemId})`, err);
         continue;
       }
       if (outcome.kind !== "claimed_async") continue;
@@ -1058,8 +1106,8 @@ export class EdgContinuationService<TItem = unknown> {
     for (const graph of initialActive) {
       try {
         this.committer.recoverInterruptedClaimsInTransaction(graph.graphId, planInterruptedClaimRecovery);
-      } catch {
-        // Isolate per-graph faults so subsequent active graphs still recover cleanly.
+      } catch (err) {
+        this.onError(`reconcileActiveContinuations.recover(${graph.graphId})`, err);
       }
     }
 
@@ -1069,7 +1117,8 @@ export class EdgContinuationService<TItem = unknown> {
       let candidates: readonly QitemId[];
       try {
         candidates = this.committer.listWatchedQitemIds(graph);
-      } catch {
+      } catch (err) {
+        this.onError(`reconcileActiveContinuations.listWatched(${graph.graphId})`, err);
         continue;
       }
       for (const candidate of candidates) {
@@ -1088,11 +1137,15 @@ export class EdgContinuationService<TItem = unknown> {
     return eventBus.subscribe((event) => {
       if (event.type === "queue.updated" && isClosedState(event.toState)) {
         queueMicrotask(() => {
-          void this.onQueueItemClosed(event.qitemId).catch(() => {});
+          void this.onQueueItemClosed(event.qitemId).catch((err: unknown) => {
+            this.onError(`subscribeToEventBus(queue.updated:${event.qitemId})`, err);
+          });
         });
       } else if (event.type === "queue.handed_off") {
         queueMicrotask(() => {
-          void this.onQueueItemClosed(event.qitemId).catch(() => {});
+          void this.onQueueItemClosed(event.qitemId).catch((err: unknown) => {
+            this.onError(`subscribeToEventBus(queue.handed_off:${event.qitemId})`, err);
+          });
         });
       }
     });
