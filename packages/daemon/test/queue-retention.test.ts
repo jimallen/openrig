@@ -90,6 +90,25 @@ describe("queue-retention — archiveAgedTerminalTransitions", () => {
     expect(count(db, "SELECT COUNT(*) c FROM queue_transitions WHERE qitem_id=?", "q-done-recent")).toBe(2);
   });
 
+  it("archives a terminal qitem whose last transition is on the same UTC day as the cutoff and strictly before it (workspaces-39r49 L26)", () => {
+    const db = makeDb();
+    try {
+      // nowIso = 2026-07-08T12:00:00.000Z with transitionsRetentionDays = 30 → cutoff = 2026-06-08T12:00:00.000Z.
+      // A transition at 2026-06-08T06:00:00.000Z is strictly before cutoff on the same UTC calendar day;
+      // a one-day-earlier ceiling ("2026-06-08") would miss it lexicographically.
+      seedQitem(db, "q-same-day-before-cutoff", "done", ["2026-06-08T06:00:00.000Z"]);
+      const r = archiveAgedTerminalTransitions(
+        db,
+        { nowIso: "2026-07-08T12:00:00.000Z", transitionsRetentionDays: 30 },
+        new SqliteQueueTransitions(db),
+      );
+      expect(r.archivedQitems).toBe(1);
+      expect(r.archivedRows).toBe(1);
+      expect(count(db, "SELECT COUNT(*) c FROM queue_transitions WHERE qitem_id=?", "q-same-day-before-cutoff")).toBe(0);
+      expect(count(db, "SELECT COUNT(*) c FROM queue_transitions_archive WHERE qitem_id=?", "q-same-day-before-cutoff")).toBe(1);
+    } finally { db.close(); }
+  });
+
   it("ACTIVE-FRONTIER INVARIANT: never archives a NON-terminal qitem, at any age", () => {
     const db = makeDb();
     seedQitem(db, "q-inprogress-old", "in-progress", [OLD, OLD]);
