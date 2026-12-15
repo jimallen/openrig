@@ -11,6 +11,8 @@ import {
   type ManagedBlockGitTrackingPort,
 } from "../domain/managed-blocks.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../domain/workspace-repository.js";
+import { postureFor } from "../domain/permission-policy/ports.js";
+import type { AgyPermissionPosture } from "../domain/yolo-mode.js";
 import {
   AGY_FORBIDDEN_SHARED_CONVERSATION_FILES,
   AGY_PER_SEAT_HOME_ONBOARDING_JSON,
@@ -325,7 +327,7 @@ export function isAgyStatusBound(
     && status.launchId === launch.launchId;
 }
 
-export type AgyPermissionPosture = "floor" | "accept_edits" | "auto" | "full_bypass";
+export type { AgyPermissionPosture };
 
 /** Session-only settings.json passed via `--settings`: trusts ONLY `cwd` and `<seatDir>/workspace`
  *  (never `<seatDir>/daemon`), explicitly disables `allowNonWorkspaceAccess`, and pins explicit
@@ -1923,18 +1925,23 @@ export interface BuildAgyCommandOptions {
   perSeatHomeEnv?: Readonly<Record<string, string>> | undefined;
 }
 
-/** Resolve agy permission posture cleanly. Unset, `teamPermissionDefault`, and `kernelAuthority`
- *  default to `accept_edits` (parity with Claude's `--permission-mode acceptEdits` and Codex's
- *  `workspace-write` floor), never silently widening to `full_bypass` or `auto`. */
+/** Resolve agy permission posture via the domain PermissionPosture decision. Unset, `teamPermissionDefault`,
+ *  and `kernelAuthority` default to `accept_edits` (parity with Claude's `--permission-mode acceptEdits` and
+ *  Codex's `workspace-write` floor), never silently widening to `full_bypass` or `auto`. */
 export function resolveAgyPosture(opts: {
   launchPosture?: "floor" | "full_bypass" | "auto" | undefined;
   yolo?: boolean;
   kernelAuthority?: boolean | undefined;
   teamPermissionDefault?: boolean | undefined;
 }): AgyPermissionPosture {
-  if (opts.launchPosture) return opts.launchPosture;
-  if (opts.yolo) return "full_bypass";
-  return "accept_edits";
+  const decision = postureFor({
+    runtime: AGY_RUNTIME,
+    env: opts.yolo ? { OPENRIG_YOLO: "1" } : {},
+    launchPosture: opts.launchPosture,
+    kernelAuthority: opts.kernelAuthority,
+    teamPermissionDefault: opts.teamPermissionDefault,
+  });
+  return decision.harness.runtime === "agy" ? decision.harness.posture : "accept_edits";
 }
 
 export function buildAgyCommand(opts: BuildAgyCommandOptions): string {

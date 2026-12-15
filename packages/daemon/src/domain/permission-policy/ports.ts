@@ -7,3 +7,15 @@ export { parsePolicySpec, validatePolicySpec } from "./policy-spec.js";
 // enforces it). Re-exports only; the code lives where it did. A type is here when it is in the signature of a name published here.
 export { builtinLaunchPosture, resolvePermissionPolicyAttachment, resolvePermissionPolicyRefValue, validatePermissionPolicyRef } from "./policy-ref.js";
 export type { ResolvedPolicyAttachment } from "./policy-ref.js";
+export {
+  KERNEL_CLAUDE_ALLOW,
+  TEAM_CLAUDE_ALLOW,
+  TEAM_CLAUDE_ASK,
+  postureFor,
+} from "./permission-posture.js";
+export type {
+  ClaudeCommandRules,
+  HarnessPosture,
+  PermissionPosture,
+  PermissionPostureInput,
+} from "./permission-posture.js";

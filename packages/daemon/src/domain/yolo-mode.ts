@@ -98,6 +98,20 @@ export function piTrust(
   return yoloEnabled(env, resolvedPosture) ? "approve" : configured ?? "no-approve";
 }
 
+/** Agy launch permission posture (`accept_edits` matches Claude's acceptEdits and Codex's workspace-write floor). */
+export type AgyPermissionPosture = "floor" | "accept_edits" | "auto" | "full_bypass";
+
+/** Agy launch posture: explicit resolved posture overrides global YOLO in both directions;
+ *  otherwise global YOLO selects `full_bypass`, and unset/team/kernel default to `accept_edits`
+ *  (never silently widening to `full_bypass` or `auto`). */
+export function agyPosture(
+  env: NodeJS.ProcessEnv,
+  resolvedPosture?: ResolvedLaunchPosture,
+): AgyPermissionPosture {
+  if (resolvedPosture) return resolvedPosture;
+  return yoloEnabled(env, resolvedPosture) ? "full_bypass" : "accept_edits";
+}
+
 /**
  * OPR.0.5.3.1 — Claude classic-renderer launch env prefix.
  *
