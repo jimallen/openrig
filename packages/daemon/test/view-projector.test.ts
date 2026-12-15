@@ -111,6 +111,18 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     expect(view.rows[0]).toMatchObject({ qitem_id: "injected", source_session: "a@r", destination_session: "b@r", state: "in-progress", claimed_at: "bad claim", last_heartbeat: null, ts_updated: "raw update", pickup_state: "stalled-after-claim" });
     expect(String(view.rows[0]?.["pickup_evidence"])).toContain("bad claim");
   });
+  it("does not mistake the claim transition for progress in the pickup view", () => {
+    const items = sqliteQueuePorts(db).items;
+    vi.spyOn(items, "pickupQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("claim-skew"), sourceSession: "a@r", destinationSession: "b@r", state: "in-progress", claimedAt: storedTimeOf("2026-08-29T21:50:00.000Z"), lastHeartbeat: null, updatedAt: storedTimeOf("2026-08-29T21:50:00.000Z") }]);
+    const transitions = sqliteQueuePorts(db).transitions;
+    vi.spyOn(transitions, "motionAfterClaim").mockReturnValue(0);
+    vi.spyOn(transitions, "lastMeaningfulOf").mockReturnValue({ id: 1, at: storedTimeOf("2026-08-29T21:50:00.002Z") });
+    const isClaim = vi.spyOn(transitions, "isClaimTransition").mockReturnValueOnce(true).mockReturnValueOnce(false);
+    const view = composeViewProjector(db, transitions, items, { now: () => new Date("2026-08-29T22:00:00.000Z") });
+    expect(view.show("pickup").rows[0]?.["pickup_state"]).toBe("stalled-after-claim");
+    expect(view.show("pickup").rows[0]?.["pickup_state"]).toBe("working");
+    expect(isClaim).toHaveBeenCalledTimes(2);
+  });
   it("uses injected pod-load Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "podLoadForView").mockReturnValue([{ pod: "injected@r", activeCount: 7 }]);

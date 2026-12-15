@@ -1284,10 +1284,11 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
 
   // verify-screen N1 (workspaces-b5qy): the last meaningful change, not the claim time, is what keeps a claimed row "working".
   describe("the execution view's pickup state reads the last meaningful change through the port", () => {
-    const pickupOfLane31 = async (meaningfulAt: string | null): Promise<{ lane: unknown; park: unknown }> => {
+    const pickupOfLane31 = async (meaningfulAt: string | null, isClaim = false): Promise<{ lane: unknown; park: unknown }> => {
       class Scripted extends SqliteQueueTransitions {
         override motionAfterClaim(): number { return 0; } // no counted motion: only lastMeaningfulOf can keep the row working
         override lastMeaningfulOf(): { id: number; at: StoredTime } | null { return meaningfulAt === null ? null : { id: 1, at: storedTimeOf(meaningfulAt) }; }
+        override isClaimTransition(): boolean { return isClaim; }
       }
       projector.setExecutionDeps({
         repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: new Scripted(db), workflowInstances: new SqliteWorkflowInstances(db),
@@ -1306,6 +1307,18 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
 
     it("with no meaningful change the same row has stalled since its claim (control: the claim alone does not keep it working)", async () => {
       expect(await pickupOfLane31(null)).toEqual({ lane: "stalled-after-claim", park: "stalled-after-claim" });
+    });
+
+    it("does not show a skewed claim transition as lane progress", async () => {
+      db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = 'qitem-lane-31'").run("2026-08-29T21:50:00.000Z");
+      expect((await pickupOfLane31("2026-08-29T21:50:00.002Z", true)).lane).toBe("stalled-after-claim");
+      expect((await pickupOfLane31("2026-08-29T21:50:00.002Z", false)).lane).toBe("working");
+    });
+
+    it("does not show a skewed claim transition as park progress", async () => {
+      db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = 'qitem-lane-31'").run("2026-08-29T21:50:00.000Z");
+      expect((await pickupOfLane31("2026-08-29T21:50:00.002Z", true)).park).toBe("stalled-after-claim");
+      expect((await pickupOfLane31("2026-08-29T21:50:00.002Z", false)).park).toBe("working");
     });
   });
 
