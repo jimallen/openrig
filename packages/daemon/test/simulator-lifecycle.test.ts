@@ -589,6 +589,44 @@ describe("OF-208 SimulatorLifecycle", () => {
       }
     });
 
+    it("an invalid simulators.claim_dirs (env or hand-edited config.json) fails closed as claims_unreadable and erases nothing (workspaces-mm6ov)", async () => {
+      seedRig();
+      fs.mkdirSync(path.join(claims, UD(1)));
+      const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), "mm6ov-sim-cfg-"));
+      const cfgPath = path.join(cfgDir, "config.json");
+      const saved = process.env["OPENRIG_SIMULATORS_CLAIM_DIRS"];
+      delete process.env["OPENRIG_SIMULATORS_CLAIM_DIRS"];
+      try {
+        const store = openSettingsStore(cfgPath);
+        store.set("simulators.size_cap_gb", "5");
+        store.set("simulators.claim_dirs", claims);
+        const fake = fakeSimctl([{ udid: UD(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 8 * GB }]);
+        const sim = buildSimulatorLifecycle({ db, eventBus, settings: () => store, simctl: fake.exec, log: (l) => log.push(l) });
+        expect(sim.claimedUdids()).toEqual([UD(1)]);
+
+        // Invalid hand-edited config.json must fail closed (claims_unreadable), never fall back to "" and erase the claimed device
+        fs.writeFileSync(cfgPath, JSON.stringify({ simulators: { sizeCapGb: 5, claimDirs: `${claims},relative/typo` } }), { encoding: "utf8", mode: 0o600 });
+        expect(sim.claimedUdids()).toBeNull();
+        const fileSweep = await sim.sweepOverCap();
+        expect(fileSweep.status).toBe("ok");
+        expect(fileSweep.outcomes.some((o) => o.udid === UD(1) && o.action === "skipped" && o.reason === "claims_unreadable")).toBe(true);
+        expect(fake.erased()).toEqual([]);
+
+        // Invalid env override over a valid file value must also fail closed (claims_unreadable) and erase nothing
+        store.set("simulators.claim_dirs", claims);
+        expect(sim.claimedUdids()).toEqual([UD(1)]);
+        process.env["OPENRIG_SIMULATORS_CLAIM_DIRS"] = `${claims},relative/typo`;
+        expect(sim.claimedUdids()).toBeNull();
+        const envSweep = await sim.sweepOverCap();
+        expect(envSweep.status).toBe("ok");
+        expect(envSweep.outcomes.some((o) => o.udid === UD(1) && o.action === "skipped" && o.reason === "claims_unreadable")).toBe(true);
+        expect(fake.erased()).toEqual([]);
+      } finally {
+        if (saved === undefined) delete process.env["OPENRIG_SIMULATORS_CLAIM_DIRS"]; else process.env["OPENRIG_SIMULATORS_CLAIM_DIRS"] = saved;
+        fs.rmSync(cfgDir, { recursive: true, force: true });
+      }
+    });
+
     it("startup.ts builds the service through buildSimulatorLifecycle with the settings store, and nowhere constructs it bare", () => {
       const startup = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf8");
       expect(startup).toContain("buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: ");  // OF-221 adds the notice port; the settings store is still what it reads

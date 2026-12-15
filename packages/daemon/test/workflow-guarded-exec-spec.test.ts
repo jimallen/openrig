@@ -21,6 +21,7 @@ import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-reposi
 import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import {
+  FAIL_CLOSED_GUARDED_EXEC_POLICY,
   GUARDED_EXEC_LIMITS,
   WORKFLOW_GUARDED_EXEC_KEYS,
   WORKFLOW_GUARDED_EXEC_OUTCOME_KEYS,
@@ -657,6 +658,30 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     });
     expect(deniedRig.ok).toBe(false);
     expect(deniedRig.issues.map((i) => i.code)).toContain("guarded_exec_policy_denied");
+  });
+
+  it("SettingsGuardedExecPolicyReader fails closed on malformed policies.edg.allowed_commands in env or hand-edited config.json (workspaces-mm6ov)", () => {
+    // 1. Malformed env override over a valid file allowlist must fail closed, never fall back to the file allowlist
+    const validFile = memorySettingsFile();
+    const setupStore = new SettingsStore(validFile, "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");
+    setupStore.set("policies.edg.guarded_exec_enabled", "true");
+    setupStore.set("policies.edg.allowed_commands", JSON.stringify({ openrig: [["npm", "run", "gate:fast"]] }));
+    const envBadStore = new SettingsStore(
+      validFile,
+      "/mem/.openrig",
+      { OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS: "{not-json" },
+      NOOP_DIAGNOSTIC_SINK,
+      () => "UTC",
+    );
+    const envReader = new SettingsGuardedExecPolicyReader(envBadStore);
+    expect(envReader.readForRig("openrig")).toEqual(FAIL_CLOSED_GUARDED_EXEC_POLICY);
+
+    // 2. Malformed hand-edited config.json must fail closed (enabled: false), never fall back to "" with enabled: true
+    const badFile = memorySettingsFile();
+    badFile.write(JSON.stringify({ policies: { edg: { guardedExecEnabled: true, allowedCommands: "{not-json" } } }));
+    const fileBadStore = new SettingsStore(badFile, "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");
+    const fileReader = new SettingsGuardedExecPolicyReader(fileBadStore);
+    expect(fileReader.readForRig("openrig")).toEqual(FAIL_CLOSED_GUARDED_EXEC_POLICY);
   });
 
   it("WorkflowRuntime.validate and instantiate fail closed on default/unwired policy, evaluate live wired adapters, and refuse pre-P3c instantiate", async () => {

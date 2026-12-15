@@ -299,4 +299,29 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
       vi.resetModules();
     }
   }));
+
+  it("an invalid pi.operator_login_dir (env or hand-edited config.json) refuses every read instead of silently dropping protection (workspaces-mm6ov)", async () => {
+    await withUserHome(async (userHome) => {
+      const envBoot = await bootOver(userHome, false, { OPENRIG_PI_OPERATOR_LOGIN_DIR: "rel-pi" });
+      try {
+        for (const rel of [".codex/auth.json", "plain.md"]) expect(await answer(envBoot.app, rel), `env ${rel}`).toBe("403 path_protected");
+      } finally {
+        envBoot.db.close();
+        vi.resetModules();
+      }
+    });
+
+    vi.unstubAllEnvs();
+    await withUserHome(async (userHome) => {
+      const fileBoot = await bootOver(userHome, false);
+      try {
+        expect(await answer(fileBoot.app, "plain.md")).toBe("200 ");
+        writeFileSync(join(userHome, "instance", "config.json"), JSON.stringify({ pi: { operatorLoginDir: "rel-pi" } }), { mode: 0o600 });
+        for (const rel of [".codex/auth.json", "plain.md"]) expect(await answer(fileBoot.app, rel), `file ${rel}`).toBe("403 path_protected");
+      } finally {
+        fileBoot.db.close();
+        vi.resetModules();
+      }
+    });
+  });
 });
