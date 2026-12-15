@@ -1,7 +1,6 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseSubprocessGuidedRefusal } from "../src/daemon-refusal.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
@@ -124,45 +123,15 @@ async function setupWorktreeRepo(home: string): Promise<void> {
 }
 
 async function runCliProcess(
-  home: string,
-  url: string,
+  daemon: Awaited<ReturnType<typeof guidedRefusalDaemon>>,
   args: string[],
   opts: { omitOpenrigUrl?: boolean | undefined; extraEnv?: Record<string, string>; json?: boolean } = {},
 ) {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) => !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key),
-    ),
-  );
-  Object.assign(env, {
-    HOME: home,
-    OPENRIG_HOME: home,
-    OPENRIG_SESSION_NAME: "ob79@stub",
-    XDG_CONFIG_HOME: join(home, "config"),
-    XDG_CACHE_HOME: join(home, "cache"),
-    XDG_STATE_HOME: join(home, "state"),
-    AWS_CONFIG_FILE: "/dev/null",
-    AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
-    ...(opts.omitOpenrigUrl ? {} : { OPENRIG_URL: url }),
-    ...(opts.extraEnv ?? {}),
+  return daemon.run(args, undefined, {
+    ...(opts.json !== undefined ? { json: opts.json } : {}),
+    ...(opts.omitOpenrigUrl !== undefined ? { omitOpenrigUrl: opts.omitOpenrigUrl } : {}),
+    ...(opts.extraEnv !== undefined ? { env: opts.extraEnv } : {}),
   });
-  const cli = fileURLToPath(new URL("../dist/bin-wrapper.js", import.meta.url));
-  const argv = opts.json === false ? [cli, ...args] : [cli, ...args, "--json"];
-  const child = spawn(process.execPath, argv, {
-    cwd: home,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.setEncoding("utf8").on("data", (part: string) => { stdout += part; });
-  child.stderr.setEncoding("utf8").on("data", (part: string) => { stderr += part; });
-  const exit = await new Promise<number | null>((resolve, reject) => {
-    const timer = setTimeout(() => child.kill(), 15_000);
-    child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("close", (code) => { clearTimeout(timer); resolve(code); });
-  });
-  return { stdout, stderr, exit };
 }
 
 const rows: Row[] = [
@@ -347,7 +316,7 @@ describe("workspaces-ob79.2 Slice C: --json guided refusal document across core 
           ...(args[0] === "heartbeat" ? { OPENRIG_SHARED_DOCS_ROOT: join(daemon.home, "shared-docs") } : {}),
           ...(args[0] === "preflight" ? { OPENRIG_TEST_LISTENER: "loopback" } : {}),
         };
-        const result = await runCliProcess(daemon.home, daemon.url, resolvedArgs, { omitOpenrigUrl, extraEnv });
+        const result = await runCliProcess(daemon, resolvedArgs, { omitOpenrigUrl, extraEnv });
         expect(daemon.requests).toContain(target);
         forbidAfterTarget?.(daemon.requests);
         expect(typeof result.exit).toBe("number");
@@ -370,7 +339,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
       const body = { outcome: "retained", messageId: "m-ret-1", warning: "queued", ...GUIDED_REFUSAL };
       const daemon = await guidedRefusalDaemon({ responses: { "POST /api/transport/send": { status, body } } });
       try {
-        const result = await runCliProcess(daemon.home, daemon.url, ["send", "worker@ob79", "hello"]);
+        const result = await runCliProcess(daemon, ["send", "worker@ob79", "hello"]);
         expect(daemon.requests).toContain("POST /api/transport/send");
         expect(result.exit).toBe(1);
         const parsed: unknown = JSON.parse(result.stdout);
@@ -388,7 +357,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
       responses: { "GET /api/proof": { status: 403, body: GUIDED_REFUSAL } },
     });
     try {
-      const result = await runCliProcess(daemon.home, daemon.url, ["proof", "show"], { json: false });
+      const result = await runCliProcess(daemon, ["proof", "show"], { json: false });
       expect(daemon.requests).toContain("GET /api/proof");
       expect(result.exit).toBe(1);
       expect(result.stdout.trim()).toBe("");
@@ -405,8 +374,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
     });
     try {
       const r403 = await runCliProcess(
-        daemon403.home,
-        daemon403.url,
+        daemon403,
         ["startup-proof", "submit", "--challenge-id", "ch-1", "--answer", "ans-1"],
         { json: false },
       );
@@ -428,8 +396,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
     });
     try {
       const r200 = await runCliProcess(
-        daemon200.home,
-        daemon200.url,
+        daemon200,
         ["startup-proof", "submit", "--challenge-id", "ch-1", "--answer", "ans-1"],
         { json: false },
       );
@@ -447,7 +414,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
     });
     try {
       await setupHeartbeatFixture(daemonFail.home);
-      const rFail = await runCliProcess(daemonFail.home, daemonFail.url, ["heartbeat", "--nudge"], {
+      const rFail = await runCliProcess(daemonFail, ["heartbeat", "--nudge"], {
         json: false,
         extraEnv: { OPENRIG_SHARED_DOCS_ROOT: join(daemonFail.home, "shared-docs") },
       });
@@ -470,7 +437,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
     });
     try {
       await setupHeartbeatFixture(daemonOk.home);
-      const rOk = await runCliProcess(daemonOk.home, daemonOk.url, ["heartbeat", "--nudge"], {
+      const rOk = await runCliProcess(daemonOk, ["heartbeat", "--nudge"], {
         json: false,
         extraEnv: { OPENRIG_SHARED_DOCS_ROOT: join(daemonOk.home, "shared-docs") },
       });
@@ -494,8 +461,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
         `hosts:\n  - id: ob79\n    transport: http\n    url: ${daemon.url}\n`,
       );
       const res = await runCliProcess(
-        daemon.home,
-        daemon.url,
+        daemon,
         ["roster", "show", "team", "--folder", join(daemon.home, "rosters")],
         { json: false },
       );
@@ -521,7 +487,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
         join(daemon.home, "hosts.yaml"),
         `hosts:\n  - id: ob79\n    transport: http\n    url: ${daemon.url}\n`,
       );
-      const res = await runCliProcess(daemon.home, daemon.url, ["host", "doctor", "ob79"], { json: false });
+      const res = await runCliProcess(daemon, ["host", "doctor", "ob79"], { json: false });
       expect(daemon.requests).toEqual(["GET /healthz"]);
       expect(res.exit).toBe(1);
       expect(res.stdout).toContain("daemon reachable but refused this host");
@@ -539,14 +505,14 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
       },
     });
     try {
-      const proofRes = await runCliProcess(daemon.home, daemon.url, ["proof", "show"]);
+      const proofRes = await runCliProcess(daemon, ["proof", "show"]);
       expect(proofRes.exit).toBe(0);
       expect(proofRes.stderr).not.toContain("what to do:");
       const proofParsed: unknown = JSON.parse(proofRes.stdout);
       expect(proofParsed).toMatchObject({ scope: "01-slice" });
       expect(proofParsed).not.toHaveProperty("ok", false);
 
-      const slackRes = await runCliProcess(daemon.home, daemon.url, ["slack", "status"]);
+      const slackRes = await runCliProcess(daemon, ["slack", "status"]);
       expect(slackRes.exit).toBe(0);
       expect(slackRes.stderr).not.toContain("what to do:");
       const slackParsed: unknown = JSON.parse(slackRes.stdout);
