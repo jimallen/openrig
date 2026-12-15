@@ -1088,6 +1088,8 @@ interface RunnerArgs {
   linkOperatorModels?: boolean;
   /** workspaces-sgwi: Pi only. The seat's `pi.skills` override list, reconciled into agent/settings.json. */
   piSkills?: readonly PiSkillOverride[];
+  /** workspaces-q0ygw.5: Pi only. When true, load the read-only Code Mode extension after rig-body-guard.cjs. */
+  codeMode?: boolean;
 }
 
 /** OF-87: the pane editor for the Pi and OMP runners. A Ctrl-C byte inside a bracketed paste is pasted text, so one
@@ -1156,6 +1158,11 @@ export function resolvePiKilledCommandNote(exists: (file: string) => boolean, ad
     : { ok: false, error: `the killed-command note extension is missing (${file}); not starting Pi without it` };
 }
 
+/** workspaces-q0ygw.5: Pi extension exposing read-only `openrig_code_exec` when Code Mode is enabled. */
+export function piCodeModeExtensionPath(adaptersDir: string = import.meta.dirname): string {
+  return nodePath.resolve(adaptersDir, "../../assets/plugins/openrig-core/pi/code-mode-extension.cjs");
+}
+
 export function parseRunnerArgs(argv: string[]): RunnerArgs {
   const args: Partial<RunnerArgs> & { trust?: "approve" | "no-approve" } = {};
   for (let i = 0; i < argv.length; i++) {
@@ -1206,6 +1213,7 @@ export function parseRunnerArgs(argv: string[]): RunnerArgs {
         break;
       }
       case "--link-operator-models": args.linkOperatorModels = true; break;
+      case "--code-mode": args.codeMode = true; break;
       case "--skills": {
         let parsed: unknown;
         try { parsed = JSON.parse(next()); } catch { throw new Error("--skills is not JSON"); }
@@ -1419,6 +1427,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const extensionSpecs: PiExtensionSpec[] = runtime === "pi" ? [
     { id: "rig-body-guard", path: piRigBodyGuardExtensionPath(), required: true, missingReason: "the rig-body guard extension is missing" },
     { id: "killed-command-note", path: piKilledCommandNoteExtensionPath(), required: true, missingReason: "the killed-command note extension is missing" },
+    ...(args.codeMode === true ? [{ id: "openrig-code-mode", path: piCodeModeExtensionPath(), required: true, missingReason: "the openrig code-mode extension is missing" }] : []),
   ] : [];
   const resolvedExtensions = resolvePiExtensions(extensionSpecs, (file) => fs.existsSync(file));
   if (!resolvedExtensions.ok) {

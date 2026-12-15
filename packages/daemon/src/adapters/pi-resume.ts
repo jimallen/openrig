@@ -107,6 +107,7 @@ export class PiResumeAdapter implements PiSeatResume {
     model?: string | null,
     // OPR.0.4.8.3 Seam B: persisted resolved posture (resource-trust wording for Pi).
     resolvedPosture?: "floor" | "full_bypass" | "auto",
+    codeMode?: boolean,
   ): Promise<ResumeResult> {
     if (!this.canResume(resumeType, resumeToken)) {
       return { ok: false, code: "no_resume", message: `${this.label} resume not available` };
@@ -189,6 +190,7 @@ export class PiResumeAdapter implements PiSeatResume {
       operatorLoginDir: this.runtime === "pi" ? this.options.operatorLoginDirFor?.() : undefined,
       linkOperatorModels: this.runtime === "pi" ? (this.options.linkOperatorModelsFor?.(tmuxSessionName) ?? false) : false,
       piSkills,
+      codeMode: this.runtime === "pi" ? codeMode === true : undefined,
     });
     if (useTui && this.options.tuiAssetsDir) {
       cmd = `${cmd} --assets-dir ${shellQuote(this.options.tuiAssetsDir)}`;

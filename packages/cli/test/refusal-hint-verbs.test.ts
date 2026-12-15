@@ -1131,6 +1131,19 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     expect(json.exitCode).toBe(1);
   });
 
+  it("rig seat set-code-mode: prints the body's message, then the hint (human and --json)", async () => {
+    const d = daemon();
+    const human = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-code-mode", "dev@my-rig", "on", "--reason", "q0ygw5"]));
+    expect(d.seen).toContainEqual({ path: "/api/seat/set-code-mode/dev%40my-rig", status: 403 });
+    expectHintUnder(human.stderr, String(BODY["message"]).split(":")[0]!);
+    expect(human.exitCode).toBe(1);
+
+    const json = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-code-mode", "dev@my-rig", "on", "--reason", "q0ygw5", "--json"]));
+    expect(json.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
+    expect(json.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([HINT]);
+    expect(json.exitCode).toBe(1);
+  });
+
   it("rig context check: prints the guided refusal message, then the hint (human and --json)", async () => {
     const d = daemon();
     const human = await run(() => contextCommand(d.deps).parseAsync(["node", "context", "check"]));
@@ -1231,8 +1244,9 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     // workspaces-qfjq.3 classified seat.ts:1198 (set-env-passthrough -> runLifecycleVerb) as hint kept;
     // workspaces-h07j classified context.ts:956 (contextCommand:getClient, not applicable) and context.ts:957 (contextCommand:get -> throwIfGuidedRefusal/handleContextError, hint kept);
     // workspaces-cxgju classified adapters/edg-http-reporter.ts:52 (report:post, not applicable: best-effort report whose failure never alters local outcome; prior digest 517edc7453aff55eafecd4830b8a68e69aca84b46b0af7b19aabfdea8e0e8cef).
+    // workspaces-q0ygw.5 classified seat.ts:1296 (set-code-mode -> runLifecycleVerb, hint kept; prior digest db85c1b702a064caa77d293cde40502b69ab7b1654fedde49f3ffb0f46352f59).
     expect(auditDigest(rows))
-      .toBe("db85c1b702a064caa77d293cde40502b69ab7b1654fedde49f3ffb0f46352f59");
+      .toBe("d9f7439f18841968ac3f8ad33a84ac0996394f7cd353a59959ed646a843befb7");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)

@@ -35,10 +35,11 @@ import {
   copyAgyConversationIntoSeatHome, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState,
   parseAgyPaneComposer, parseAgyStatusState, preflightAgyExplicitSkills, preflightAgyPerSeatHome,
-  prepareAgyLeanSeatManifests, prepareAgyPerSeatHome, projectAgyExplicitSkills,
+  prepareAgyLeanSeatManifests, prepareAgyPerSeatHome, projectAgyCodeModeMcpConfig, projectAgyExplicitSkills,
   resolveAgyPosture, stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
   type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
+import { resolveCodeModeMcpServerPath } from "./code-mode-executor.js";
 import { isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
@@ -404,6 +405,12 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       if (!leanResult.ok) {
         return { ok: false, error: leanResult.error };
       }
+      projectAgyCodeModeMcpConfig(this.fs, this.stateRoot, paths, {
+        codeMode: binding.codeMode,
+        nodeBinary: this.nodeExecPath ?? process.execPath,
+        mcpServerPath: resolveCodeModeMcpServerPath(),
+        workspaceRoot: binding.cwd,
+      });
       writeConfinedFile(
         this.fs,
         this.stateRoot,

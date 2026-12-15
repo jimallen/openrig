@@ -10,15 +10,24 @@
 // bash call of the seat on a guard bug. check() has its own fail-closed fallback for the commands that matter.
 
 const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
-const { check } = loadLocal("../hooks/scripts/rig-body-guard.cjs");
+const { check, checkCodeModeExec } = loadLocal("../hooks/scripts/rig-body-guard.cjs");
 
 module.exports = function rigBodyGuard(pi) {
   pi.on("tool_call", async (event) => {
     try {
-      if (!event || event.toolName !== "bash") return undefined;
-      const command = event.input && event.input.command;
-      const verdict = check(command);
-      if (verdict.block) return { block: true, reason: verdict.reason };
+      if (!event) return undefined;
+      if (event.toolName === "bash") {
+        const command = event.input && event.input.command;
+        const verdict = check(command);
+        if (verdict.block) return { block: true, reason: verdict.reason };
+        return undefined;
+      }
+      if (event.toolName === "openrig_code_exec") {
+        const code = event.input && event.input.code;
+        const verdict = checkCodeModeExec(code);
+        if (verdict.block) return { block: true, reason: verdict.reason };
+        return undefined;
+      }
     } catch {
       /* a guard fault must not stop the seat's other bash calls */
     }

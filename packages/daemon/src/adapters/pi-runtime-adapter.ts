@@ -463,6 +463,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       operatorLoginDir: this.runtime === "pi" ? this.operatorLoginDirFor() : undefined,
       linkOperatorModels: this.runtime === "pi" ? this.linkOperatorModelsFor(sessionName) : false,
       piSkills,
+      codeMode: this.runtime === "pi" ? binding.codeMode === true : undefined,
     });
     if (useTui && this.tuiAssetsDir) {
       cmd = `${cmd} --assets-dir ${shellQuote(this.tuiAssetsDir)}`;
