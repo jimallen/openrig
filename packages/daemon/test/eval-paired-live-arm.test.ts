@@ -225,7 +225,7 @@ function sampleEdgRunDocument(opts: {
     attemptStartedAt: ts,
     steps,
     certificates: opts.certSteps.map((s, i) => ({
-      certId: `cert-${i + 1}`,
+      certId: `cert-${String(i + 1)}`,
       graphId: opts.graphId,
       graphHash: hash,
       stepId: s,
@@ -539,11 +539,11 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         expect(env["OPENRIG_NO_KERNEL"]).toBe("1");
         expect(env["OPENRIG_HOME"]).toBe(path.resolve(openrigHome));
         expect(env["OPENRIG_DB"]).toBe(path.join(path.resolve(openrigHome), "openrig.sqlite"));
-        expect(env["OPENRIG_URL"]).toBe(`http://127.0.0.1:${port}`);
+        expect(env["OPENRIG_URL"]).toBe(`http://127.0.0.1:${String(port)}`);
         expect(env["OPENRIG_SESSION_NAME"]).toBeUndefined();
         return Promise.resolve({
           port,
-          baseUrl: `http://127.0.0.1:${port}`,
+          baseUrl: `http://127.0.0.1:${String(port)}`,
           env,
           stop(): Promise<void> {
             stoppedHomes.push(openrigHome);
@@ -691,7 +691,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           tornDownRigs.push(args[1]!);
           return { code: 0, stdout: "", stderr: "" };
         }
-        return { code: 1, stdout: "", stderr: `unexpected rig cmd: ${cmd}` };
+        return { code: 1, stdout: "", stderr: `unexpected rig cmd: ${cmd ?? "(missing)"}` };
       };
 
       const fakeNow = (): Date => {
@@ -1387,7 +1387,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         if (cmd === "down") {
           return Promise.resolve({ code: 0, stdout: "down", stderr: "" });
         }
-        return Promise.resolve({ code: 1, stdout: "", stderr: `unexpected cmd ${cmd}` });
+        return Promise.resolve({ code: 1, stdout: "", stderr: `unexpected cmd ${cmd ?? "(missing)"}` });
       };
 
       const ledgerRegistry = new PairedArmLedgerRegistry();
@@ -1432,7 +1432,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
               return Promise.resolve({
                 openrigHome,
                 port,
-                baseUrl: `http://127.0.0.1:${port}`,
+                baseUrl: `http://127.0.0.1:${String(port)}`,
                 env: buildPrivateArmDaemonEnv(openrigHome, port, { isolateUserHome: true }),
                 stop: () => Promise.resolve(),
               });
@@ -1579,6 +1579,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         if (args[0] === "ps") {
           const rigIdx = args.indexOf("--rig");
           const rigName = rigIdx >= 0 ? args[rigIdx + 1] : "paired-u7h-normal-stop-edg_off-r1";
+          if (rigName === undefined) throw new Error("missing --rig operand");
           return Promise.resolve({
             code: 0,
             stdout: JSON.stringify({
@@ -1590,6 +1591,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         if (args[0] === "whoami") return Promise.resolve({ code: 0, stdout: JSON.stringify({ identity: { occupantGeneration: "gen-n2" } }), stderr: "" });
         return Promise.resolve({ code: 0, stdout: "", stderr: "" });
       };
+      expect(() => normalStopExec(["ps", "--rig"], {}, tmp)).toThrow("missing --rig operand");
       const normalStopDriver = new RigPairedArmDriver({
         fixtureReposRoot: path.join(tmp, "repos"),
         liveArmDeps: {

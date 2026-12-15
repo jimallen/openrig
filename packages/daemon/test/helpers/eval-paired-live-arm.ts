@@ -279,7 +279,7 @@ export function buildPrivateArmDaemonEnv(
     OPENRIG_HOME: resolvedHome,
     OPENRIG_DB: path.join(resolvedHome, "openrig.sqlite"),
     OPENRIG_PORT: String(port),
-    OPENRIG_URL: `http://${TEST_DAEMON_BIND_HOST}:${port}`,
+    OPENRIG_URL: `http://${TEST_DAEMON_BIND_HOST}:${String(port)}`,
     OPENRIG_BIND_HOST: "",
     OPENRIG_TEST_LISTENER: TEST_DAEMON_LISTENER,
   };
@@ -378,8 +378,8 @@ async function defaultStartPrivateDaemon(
     const startRes = await execRig(["daemon", "start", "--port", String(port)], env, openrigHome, 45_000);
     if (startRes.code !== 0) {
       throw new Error(
-        `RigPairedArmDriver: private daemon failed to start on 127.0.0.1:${port} `
-          + `(code=${startRes.code}): ${(startRes.stderr || startRes.stdout).trim().slice(0, 400)}`,
+        `RigPairedArmDriver: private daemon failed to start on 127.0.0.1:${String(port)} `
+          + `(code=${String(startRes.code)}): ${(startRes.stderr || startRes.stdout).trim().slice(0, 400)}`,
       );
     }
   } catch (err) {
@@ -391,7 +391,7 @@ async function defaultStartPrivateDaemon(
     throw err;
   }
 
-  const baseUrl = `http://${TEST_DAEMON_BIND_HOST}:${port}`;
+  const baseUrl = `http://${TEST_DAEMON_BIND_HOST}:${String(port)}`;
   let stopped = false;
   return {
     port,
@@ -659,7 +659,7 @@ async function waitForSeatIdle(opts: {
     await opts.sleep(opts.pollMs);
   }
   throw waitTimedOut(
-    `RigPairedArmDriver: seat '${opts.sessionName}' did not reach idle during ${opts.phase} within ${opts.timeoutMs}ms`,
+    `RigPairedArmDriver: seat '${opts.sessionName}' did not reach idle during ${opts.phase} within ${String(opts.timeoutMs)}ms`,
     bound,
   );
 }
@@ -768,7 +768,7 @@ export function createLiveIsolatedRigArmRunner(
 
       const upRes = await execRig(["up", ctx.rigSpecPath, "--json"], daemon.env, ctx.workspaceDir, commandTimeoutMs);
       if (upRes.code !== 0) {
-        throw new Error(`rig up failed (code=${upRes.code}): ${(upRes.stderr || upRes.stdout).trim().slice(0, 400)}`);
+        throw new Error(`rig up failed (code=${String(upRes.code)}): ${(upRes.stderr || upRes.stdout).trim().slice(0, 400)}`);
       }
       const up = parseRigUpJson(upRes.stdout);
       spawnedRigId = up.rigId;
@@ -822,7 +822,7 @@ export function createLiveIsolatedRigArmRunner(
         commandTimeoutMs,
       );
       if (sendRes.code !== 0) {
-        throw new Error(`rig send failed (code=${sendRes.code}): ${(sendRes.stderr || sendRes.stdout).trim().slice(0, 400)}`);
+        throw new Error(`rig send failed (code=${String(sendRes.code)}): ${(sendRes.stderr || sendRes.stdout).trim().slice(0, 400)}`);
       }
 
       await waitForSeatIdle({

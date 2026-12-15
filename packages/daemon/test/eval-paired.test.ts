@@ -698,7 +698,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
         executeArm(req) {
           neverRanCalls += 1;
           return Promise.resolve({
-            seat: { runtime: req.runtime, sessionName: `nr-${neverRanCalls}` },
+            seat: { runtime: req.runtime, sessionName: `nr-${String(neverRanCalls)}` },
             window: win,
             wallClockMs: 50,
             acceptance: { pass: false, exitCode: null, summary: "skipped" },
