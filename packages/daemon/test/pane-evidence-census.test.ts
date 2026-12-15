@@ -39,11 +39,12 @@ describe("pane evidence is read with soft wraps joined (workspaces-o9o.3)", () =
     expect(tails).toEqual([]);
     const calls = files.flatMap((f) => (fs.readFileSync(f, "utf8").match(/\bjoinedPaneEvidence\(/g) ?? []).map(() => path.relative(SRC, f)));
     expect(calls.filter((f) => f !== "domain/terminal/pane-evidence.ts").sort()).toEqual([
-      "adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts",
+      // workspaces-siv6.5: ended-terminal resume helpers delegate to classifyEndedResumeTerminal and read evidence once.
+      "adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts",
       // The shell timeout also retains launch evidence (workspaces-ihum).
-      "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts",
-      "adapters/codex-resume.ts", "adapters/codex-resume.ts",
-      "adapters/codex-runtime-adapter.ts", "adapters/codex-runtime-adapter.ts", "adapters/codex-runtime-adapter.ts",
+      "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts",
+      "adapters/codex-resume.ts", "adapters/codex-resume.ts", "adapters/codex-resume.ts",
+      "adapters/codex-runtime-adapter.ts", "adapters/codex-runtime-adapter.ts", "adapters/codex-runtime-adapter.ts", "adapters/codex-runtime-adapter.ts",
       "adapters/pi-resume.ts",
       "domain/resume-settle.ts",
     ]);

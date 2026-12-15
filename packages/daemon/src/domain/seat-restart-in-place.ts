@@ -29,6 +29,9 @@ import { sameProcessIdentity } from "./process-start-clock.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isStagedSendScriptPath } from "./staged-send-script.js";
+import { runnerTerminalEnded, type TerminalEndedHost } from "./runner-terminal-ended.js";
+import type { SeatActivityReadPort } from "./agent-activity-store.js";
+import type { AgentActivity } from "./agent-activity.js";
 import type { PaneListRead, PaneListReads, SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -49,7 +52,7 @@ import type { SessionName } from "./session-name.js";
 export type InPlaceRestartTmux = Pick<SeatTerminalSurface,
   | "getPanePid" | "getPaneCommand" | "listPanes" | "getSessionEnv" | "signalPid" | "holdPane"
   | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "readPaneHold" | "restorePaneHold"
-  | "capturePaneHistory"> & PaneListReads;
+  | "capturePaneHistory"> & PaneListReads & TerminalEndedHost;
 
 /** The Codex runtime adapter's resume surface this operation reuses. */
 export interface InPlaceCodexLauncher {
@@ -130,6 +133,8 @@ export interface InPlaceRestartDeps {
   tmux: InPlaceRestartTmux;
   codex: InPlaceCodexLauncher;
   activity?: { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } | null;
+  /** workspaces-siv6.5: optional activity-hook reader to verify the replacement posted a post-restart current-generation hook. */
+  activityStore?: SeatActivityReadPort | undefined;
   listProcesses?: NativeProcessLister | undefined;
   /** Reads a process's HOME (the node adapter's, wired from the composition root); none handed: no home is known. */
   resolveHomeDirByPid?: ResolveHomeDirByPid | undefined;
@@ -313,10 +318,11 @@ export class CodexInPlaceRestart {
     });
     // From here every exit records a result, including a throw: a started restart with no result would
     // otherwise refuse every later restart and preview of this seat.
+    const priorHook = this.deps.activityStore?.getLatestForNode({ nodeId: seat.nodeId, sessionName }) ?? null;
     const progress: RestartProgress = { stage: "stop", paneHeld: undefined };
     let result: InPlaceRestartReport;
     try {
-      result = await this.restart(target, observed, progress);
+      result = await this.restart(target, observed, progress, priorHook);
     } catch (error) {
       result = {
         ...report, outcome: "native_unknown", recoveryCommand: observed.relaunch.core,
@@ -324,6 +330,14 @@ export class CodexInPlaceRestart {
         couldNotSee: [`what happened after an error during ${progress.stage}: ${error instanceof Error ? error.message : String(error)}`],
         message: `The restart stopped with an error during ${progress.stage}; the seat's state was not observed afterwards.`,
       };
+    }
+    // workspaces-siv6.5: if restart stopped the prior occupant and did not produce a verified live replacement,
+    // never leave sessions.startup_status="ready" stale in SQLite (guarded on current session ownership).
+    if (result.outcome === "incomplete" || result.outcome === "native_unknown") {
+      const current = this.deps.sessionRecords.latestRestoreIdentity(seat.nodeId);
+      if (current?.id === target.sessionId && current.sessionName === sessionName) {
+        this.deps.seatWriter.markStartup(seatId(seat.rigId, seat.logicalId), "attention_required");
+      }
     }
     // The Account lines already in the pane when the restart finished. --verify counts only lines beyond
     // these, so text that was there before (anywhere in history or on screen) is never evidence.
@@ -340,7 +354,7 @@ export class CodexInPlaceRestart {
   }
 
   /** The restart after its started event. Updates `progress` so a throw is reported at its stage. */
-  private async restart(target: InPlaceRestartTarget, observed: Observed, progress: RestartProgress): Promise<InPlaceRestartReport> {
+  private async restart(target: InPlaceRestartTarget, observed: Observed, progress: RestartProgress, priorHook: AgentActivity | null): Promise<InPlaceRestartReport> {
     const { report, codexPid, codexStartedAt, panePid, relaunch, priorHoldSetting, cwd, oldExe } = observed;
     const { sessionName } = target;
     const pane = report.pane;
@@ -384,7 +398,7 @@ export class CodexInPlaceRestart {
         return socketHome !== null ? this.socketRestartFailed(unproven, socketHome, cwd, causeClear, causeAttempt) : unproven;
       }
       progress.stage = "identity check";
-      return this.verifyReplacement(target, report, oldExe);
+      return this.verifyReplacement(target, report, oldExe, priorHook);
     }
     if (report.paneShape === "shell_backed") {
       const stopped = await this.stopUnderShell(pane, panePid, codexPid, codexStartedAt);
@@ -404,7 +418,7 @@ export class CodexInPlaceRestart {
       // workspaces-jx8: the resume above is proven from the pane, and this terminal still shows the stopped original's screen, so that
       // proof can come before the shell has started the replacement. Wait for it to show, as the stop waited for the original to go.
       await this.awaitReplacement(pane, report.conversationId);
-      return this.verifyReplacement(target, report, oldExe);
+      return this.verifyReplacement(target, report, oldExe, priorHook);
     }
 
     // Hold the pane before any signal: without the hold, Codex exiting would destroy the pane and
@@ -438,7 +452,7 @@ export class CodexInPlaceRestart {
     launch = await this.deps.codex.verifyResumeInPane(sessionName, report.conversationId);
     if (!launch.ok) return this.incomplete(report, launch, recoveryCommand, held);
     progress.stage = "identity check";
-    const verified = await this.verifyReplacement(target, report, oldExe);
+    const verified = await this.verifyReplacement(target, report, oldExe, priorHook);
     if (verified.outcome !== "restarted_account_unverified") return { ...verified, paneHeld: held };
     progress.stage = "restoring pane hold";
     const restored = await this.deps.tmux.restorePaneHold(pane, priorHoldSetting);
@@ -768,7 +782,14 @@ export class CodexInPlaceRestart {
     return last ? "stopped" : last === null ? "unknown" : "running";
   }
 
-  private async verifyReplacement(target: InPlaceRestartTarget, report: InPlaceRestartReport, oldExe: string | null): Promise<InPlaceRestartReport> {
+  private async verifyReplacement(target: InPlaceRestartTarget, report: InPlaceRestartReport, oldExe: string | null, priorHook: AgentActivity | null): Promise<InPlaceRestartReport> {
+    if (await runnerTerminalEnded(this.deps.tmux, target.sessionName)) {
+      return {
+        ...report, outcome: "incomplete",
+        remainingStep: "The replacement Codex exited at start and its terminal ended. Inspect the terminal output and relaunch.",
+        message: "Replacement Codex exited at start and its terminal ended.",
+      };
+    }
     const identity = await this.deps.store.rebindAndVerifyPaneIdentity({
       sessionRecords: this.deps.sessionRecords, seatWriter: this.deps.seatWriter, tmux: this.deps.tmux,
       seat: seatId(target.seat.rigId, target.seat.logicalId), nodeId: target.seat.nodeId, sessionName: target.sessionName, runtime: "codex",
@@ -780,6 +801,13 @@ export class CodexInPlaceRestart {
     const currentPane = identity.ok ? identity.pane : report.pane;
     const now = await this.observeCodex(currentPane, report.conversationId);
     if (!identity.ok || !now || now === "unavailable") {
+      if (await runnerTerminalEnded(this.deps.tmux, target.sessionName)) {
+        return {
+          ...report, pane: currentPane, outcome: "incomplete",
+          remainingStep: "The replacement Codex exited at start and its terminal ended. Inspect the terminal output and relaunch.",
+          message: "Replacement Codex exited at start and its terminal ended.",
+        };
+      }
       return { ...report, outcome: "native_unknown", couldNotSee: [`the replacement Codex's identity: ${!identity.ok ? identity.detail
         : now === "unavailable" ? "the process table could not be read" : "process not observed"}`],
         message: "Codex reported a resumed conversation, but the process in the pane could not be proven to be that conversation." };
@@ -787,6 +815,39 @@ export class CodexInPlaceRestart {
     const after = await this.io.readProcess(now.process.pid);
     const before = report.oldProcess;
     const startedAt = now.process.startedAt ?? null;
+    if (this.deps.activityStore) {
+      const hookUnproven = (latest: AgentActivity | null): boolean => {
+        if (latest?.reason === "generation_mismatch"
+          || latest?.reason === "generation_unverifiable"
+          || latest?.reason === "generation_unresolvable"
+          || latest?.generationProvenance === "unresolved") {
+          return true;
+        }
+        if (priorHook !== null) {
+          return latest === null
+            || (latest.eventAt === priorHook.eventAt && latest.rawEvent === priorHook.rawEvent && latest.generation === priorHook.generation);
+        }
+        return false;
+      };
+      const maxChecks = Math.min(30, Math.max(1, Math.ceil(this.timing.timeoutMs / Math.max(this.timing.pollMs, 1))));
+      let latest = this.deps.activityStore.getLatestForNode({ nodeId: target.seat.nodeId, sessionName: target.sessionName });
+      for (let i = 1; i < maxChecks && hookUnproven(latest); i++) {
+        await this.timing.sleep(this.timing.pollMs);
+        latest = this.deps.activityStore.getLatestForNode({ nodeId: target.seat.nodeId, sessionName: target.sessionName });
+      }
+      if (hookUnproven(latest)) {
+        return {
+          ...report, pane: currentPane, outcome: "incomplete",
+          newProcess: { pid: now.process.pid, startedAt, sameExecutable: after?.exe && oldExe ? after.exe === oldExe : null },
+          remainingStep: "The replacement Codex process is running, but posted no post-restart activity hook for the current occupant generation. Verify hook registration before trusting seat readiness.",
+          message: latest?.reason === "generation_mismatch"
+            ? "Replacement Codex posted no activity hook for the current occupant generation (generation_mismatch); restart readiness is unverified."
+            : latest?.generationProvenance === "unresolved" || latest?.reason === "generation_unverifiable" || latest?.reason === "generation_unresolvable"
+              ? `Replacement Codex activity hook has unresolved generation attribution (${latest.reason ?? "unresolved"}); restart readiness is unverified.`
+              : "Replacement Codex posted no post-restart activity hook; only the pre-restart hook remains, so restart readiness is unverified.",
+        };
+      }
+    }
     return {
       ...report, pane: currentPane, outcome: "restarted_account_unverified",
       newProcess: { pid: now.process.pid, startedAt, sameExecutable: after?.exe && oldExe ? after.exe === oldExe : null },

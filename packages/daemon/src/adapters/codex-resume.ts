@@ -6,7 +6,8 @@ import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import type { ResumeResult } from "./claude-resume.js";
 import type { CodexSeatResume } from "../domain/seat-resume-ports.js";
-import { assessNativeResumeProbe, buildCodexResumeCore } from "../domain/native-resume-probe.js";
+import { assessNativeResumeProbe, buildCodexResumeCore, classifyEndedResumeTerminal } from "../domain/native-resume-probe.js";
+import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
@@ -201,6 +202,9 @@ export class CodexResumeAdapter implements CodexSeatResume {
     const attempts = Math.max(1, Math.floor(maxWaitMs / Math.max(pollMs, 1)) + 1);
 
     for (let attempt = 0; attempt < attempts; attempt++) {
+      if (await runnerTerminalEnded(this.tmux, tmuxSessionName)) {
+        return this.classifyEndedTerminal(tmuxSessionName);
+      }
       const paneCommand = await this.tmux.getPaneCommand(tmuxSessionName);
       // workspaces-siv6.4: only what this launch wrote; a kept pane still holds an earlier launch's refusal above it.
       const paneContent = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40)) ?? "";
@@ -232,12 +236,19 @@ export class CodexResumeAdapter implements CodexSeatResume {
       }
 
       if (probe.status === "resumed") {
+        if (await runnerTerminalEnded(this.tmux, tmuxSessionName)) {
+          return this.classifyEndedTerminal(tmuxSessionName);
+        }
         return { ok: true };
       }
 
       if (attempt < attempts - 1) {
         await sleepFn(pollMs);
       }
+    }
+
+    if (await runnerTerminalEnded(this.tmux, tmuxSessionName)) {
+      return this.classifyEndedTerminal(tmuxSessionName);
     }
 
     const finalCommand = await this.tmux.getPaneCommand(tmuxSessionName);
@@ -268,6 +279,9 @@ export class CodexResumeAdapter implements CodexSeatResume {
     }
 
     if (finalProbe.status === "resumed") {
+      if (await runnerTerminalEnded(this.tmux, tmuxSessionName)) {
+        return this.classifyEndedTerminal(tmuxSessionName);
+      }
       return { ok: true };
     }
 
@@ -283,6 +297,25 @@ export class CodexResumeAdapter implements CodexSeatResume {
       ok: false,
       code: "resume_failed",
       message: "Codex resume failed: timed out waiting for Codex to become active",
+    };
+  }
+
+  private async classifyEndedTerminal(tmuxSessionName: SessionName): Promise<ResumeResult> {
+    const endedContent = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40)) ?? "";
+    const endedProbe = assessNativeResumeProbe({ runtime: "codex", paneCommand: null, paneContent: endedContent });
+    const decision = classifyEndedResumeTerminal("codex", endedProbe);
+    if (decision.legacyCode === "attention_required") {
+      return {
+        ok: false,
+        code: "attention_required",
+        message: decision.legacyMessage,
+        evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
+      };
+    }
+    return {
+      ok: false,
+      code: decision.legacyCode,
+      message: decision.legacyMessage,
     };
   }
 }

@@ -35,7 +35,8 @@ import {
   type ResolveHomeDirByPid,
 } from "../domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "./sqlite-codex-thread-log-store.js";
-import { assessNativeResumeProbe, buildCodexResumeCore, hasCodexUpdateHeader, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
+import { assessNativeResumeProbe, buildCodexResumeCore, classifyEndedResumeTerminal, hasCodexUpdateHeader, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
+import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
 import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/provider/codex/codex-daemon-support.js";
 import { codexHcPreflight, type CodexVersionDetector } from "../domain/provider/codex/codex-hc-floor.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/provider/codex/codex-network-default.js";
@@ -865,6 +866,16 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     }
     const alive = await this.tmux.hasSession(binding.tmuxSession);
     if (!alive) {
+      // workspaces-siv6.5: on hc, a finished terminal (reason "exited") is positive evidence the runtime exited at start.
+      // Preserve any auth refusal shown on the finished screen; otherwise fail fast with code "runner_exited".
+      if (await runnerTerminalEnded(this.tmux, binding.tmuxSession)) {
+        const endedContent = await this.captureProbeScreen(binding.tmuxSession);
+        const endedProbe = assessNativeResumeProbe({ runtime: "codex", paneCommand: null, paneContent: endedContent });
+        if (endedProbe.status === "attention_required") {
+          return { ready: false, code: endedProbe.code, reason: endedProbe.detail };
+        }
+        return { ready: false, code: "runner_exited", reason: "Codex exited at start and its terminal ended." };
+      }
       return { ready: false, reason: "tmux session not responsive" };
     }
 
@@ -901,6 +912,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     tmuxSession: SessionName, updatePrompt: UpdatePromptAttempt, attempts = 6,
   ): Promise<boolean> {
     for (let attempt = 0; attempt < attempts; attempt++) {
+      if (await runnerTerminalEnded(this.tmux, tmuxSession)) return false;
       const paneCommand = await this.tmux.getPaneCommand(tmuxSession);
       const paneContent = await this.captureProbeScreen(tmuxSession);
       const probe = assessNativeResumeProbe({ runtime: "codex", paneCommand, paneContent });
@@ -1291,6 +1303,12 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         break;
       }
 
+      // workspaces-siv6.5: hc terminal.read succeeds on finished terminals (reason "exited"), so an ended hc terminal
+      // must fail closed before reading the finished screen as a live Codex TUI or burning retry sleeps.
+      if (await runnerTerminalEnded(this.tmux, tmuxSession)) {
+        return this.classifyEndedResumeTerminal(tmuxSession);
+      }
+
       const paneCommand = await this.tmux.getPaneCommand(tmuxSession);
       const paneContent = await this.captureProbeScreen(tmuxSession);
       let probe = assessNativeResumeProbe({
@@ -1330,6 +1348,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       }
 
       if (probe.status === "resumed") {
+        if (await runnerTerminalEnded(this.tmux, tmuxSession)) {
+          return this.classifyEndedResumeTerminal(tmuxSession);
+        }
         return {
           ok: true,
           resumeToken: opts?.resumeToken,
@@ -1366,6 +1387,19 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         ?? "Codex resume could not be confirmed: the process is alive but a restored conversation was never proven.",
       recovery: "attention_required",
       evidence: await joinedPaneEvidence(this.tmux, tmuxSession),
+    };
+  }
+
+  private async classifyEndedResumeTerminal(tmuxSession: SessionName): Promise<HarnessLaunchResult> {
+    const endedContent = await this.captureProbeScreen(tmuxSession);
+    const endedProbe = assessNativeResumeProbe({ runtime: "codex", paneCommand: null, paneContent: endedContent });
+    const decision = classifyEndedResumeTerminal("codex", endedProbe);
+    return {
+      ok: false,
+      error: decision.error,
+      recovery: decision.recovery,
+      ...(decision.missingConversation ? { missingConversation: true } : {}),
+      ...(decision.includeEvidence ? { evidence: await joinedPaneEvidence(this.tmux, tmuxSession) } : {}),
     };
   }
 

@@ -116,6 +116,8 @@ export interface SeatLifecycleDeps {
   runtimeAdapters?: Record<string, RuntimeAdapter> | undefined;
   occupantInvalidator?: OccupantInvalidator | undefined;
   activityOracle?: { declareOccupantSwap(nodeId: NodeId, generation: string): void; getSeatState?(nodeId: NodeId): ArbitratedSeatState | null } | undefined;
+  /** workspaces-siv6.5: optional activity-hook reader forwarded into CodexInPlaceRestart. */
+  activityStore?: import("./agent-activity-store.js").SeatActivityReadPort | undefined;
   /** Test seams for the in-place restart's OS reads and stop timing; production uses the defaults. */
   inPlaceRestartIo?: Partial<InPlaceRestartIo>;
   /** The host, for the home the in-place restart's default thread-id read falls back to. */
@@ -463,6 +465,7 @@ export class SeatLifecycleService {
   private readonly runtimeAdapters: Record<string, RuntimeAdapter>;
   private readonly occupantInvalidator: OccupantInvalidator | null;
   private readonly activityOracle: SeatLifecycleDeps["activityOracle"] | null;
+  private readonly activityStore: SeatLifecycleDeps["activityStore"];
   private readonly inPlaceRestartIo: Partial<InPlaceRestartIo> | undefined;
   private readonly host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
   private readonly inPlaceRestartTiming: Partial<PaneCutoverTiming> | undefined;
@@ -505,6 +508,7 @@ export class SeatLifecycleService {
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
     this.occupantInvalidator = deps.occupantInvalidator ?? null;
     this.activityOracle = deps.activityOracle ?? null;
+    this.activityStore = deps.activityStore;
     this.inPlaceRestartIo = deps.inPlaceRestartIo;
     this.host = deps.host;
     this.inPlaceRestartTiming = deps.inPlaceRestartTiming;
@@ -2344,7 +2348,7 @@ export class SeatLifecycleService {
     return this.inPlaceRestart.restarter({
       host: this.host,
       sessionRecords: this.sessionRecords, seatWriter: this.seatWriter, eventBus: this.eventBus, tmux: this.tmuxAdapter,
-      codex: adapter, activity, listProcesses: this.listProcesses, resolveHomeDirByPid: this.resolveHomeDirByPid,
+      codex: adapter, activity, ...(this.activityStore ? { activityStore: this.activityStore } : {}), listProcesses: this.listProcesses, resolveHomeDirByPid: this.resolveHomeDirByPid,
       io: this.inPlaceRestartIo, timing: this.inPlaceRestartTiming, daemonStartedAt: this.inPlaceRestartDaemonStartedAt,
     });
   }
@@ -2389,12 +2393,16 @@ export class SeatLifecycleService {
       ?? this.rigRepo.getRigPolicyProvenance(seat.rigId)?.launchPosture
       ?? "floor";
     // OPR.0.7.0.7: an in-place restart is a managed continuation, so it relaunches with the seat's saved effort.
+    // workspaces-siv6.5: stamp the current occupant tenure's launchGeneration so restarted Codex exports
+    // the live OPENRIG_OCCUPANT_GENERATION instead of inheriting a stale prior-generation env var.
     const savedEffort = resolveSeatEffort(node);
+    const launchGeneration = this.sessionRecords.currentTenureOf(node.id)?.generationUuid;
     return {
       seat, sessionId: session.id, sessionName: session.sessionName,
       saved: { model: node.model ?? null, effort: savedEffort.effective, codexConfigProfile: node.codexConfigProfile ?? null, effortSource: savedEffort.source },
       binding: {
         ...binding, cwd: node.cwd ?? ".",
+        ...(launchGeneration ? { launchGeneration } : {}),
         ...(node.model ? { model: node.model } : {}),
         ...(savedEffort.effective ? { effort: savedEffort.effective } : {}),
         ...(node.codexConfigProfile ? { codexConfigProfile: node.codexConfigProfile } : {}),

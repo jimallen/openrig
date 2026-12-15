@@ -43,6 +43,9 @@ export type RecordHookActivityResult =
   /** workspaces-o9o.124: Code Mode's code output, relayed as a UserPromptSubmit by a relay copy older than o9o.124. Not recorded. */
   | { ok: false; code: "code_output_not_a_prompt"; error: string };
 
+/** workspaces-siv6.5: narrow read-only port for checking a seat's latest activity hook state. */
+export type SeatActivityReadPort = Pick<AgentActivityStore, "getLatestForNode">;
+
 interface AgentActivityStoreDeps {
   sessions: AgentActivitySessions;
   eventBus: EventBus;

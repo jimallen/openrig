@@ -29,6 +29,7 @@ export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, Bo
   startupSleep?: (ms: number) => Promise<void>;
   settings?: import("../domain/user-settings/settings-store.js").SettingsReader;
   launchLines?: import("../domain/launch-line-observation.js").LaunchLineObservation;
+  activityStore?: import("../domain/agent-activity-store.js").SeatActivityReadPort;
 }
 
 /** Connection identity is a composition fact, not a property of the domain service. */
@@ -71,7 +72,8 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
         tmuxAdapter: deps.tmuxAdapter, host: deps.host, launchLines: deps.launchLines,
         personaLaunchWriter: deps.personaLaunchWriter, personaDeliveryEvidence: deps.personaDeliveryEvidence,
         outboxPorts: deps.outboxPorts, ...(deps.startupSleep ? { sleep: deps.startupSleep } : {}),
-        ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}), seatHistory: deps.seatHistory });
+        ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}),
+        ...(deps.activityStore ? { activityStore: deps.activityStore } : {}), seatHistory: deps.seatHistory });
       return startup.startNode(input);
     } },
     startupContext: { record: (input) => writeStartupContext(db, input) },

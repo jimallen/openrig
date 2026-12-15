@@ -617,8 +617,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       transcriptPath: (session) => agyAdapter.readTranscriptPath(session),
     }),
   });
+  // workspaces-siv6.5: late-bound read-only view of agentActivityStore (constructed below at ~1860)
+  // so SeatInventoryService, RestoreOrchestrator, and StartupOrchestrator can see generation_mismatch.
+  let liveActivityStore: import("./domain/agent-activity-store.js").SeatActivityReadPort | null = null;
+  const activityStorePort: import("./domain/agent-activity-store.js").SeatActivityReadPort = {
+    getLatestForNode: (query) => liveActivityStore?.getLatestForNode(query) ?? null,
+  };
   const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
-    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord, env: process.env, attachCommand: seatAttachCommand });
+    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord, env: process.env, attachCommand: seatAttachCommand, activityStore: activityStorePort });
   const seatDirectory = new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords));
   const sessionRegistry = new SessionRegistry(sessionRecords);
   // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.
@@ -1179,7 +1185,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           ? agySeatPaths(agyStateRoot, sessionName).agentsMdPath
           : null;
   const rigTopologyFacts = new SqliteRigTopologyFacts(db);
-  const composedRestore = composeRestoreOrchestrator({ launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
+  const composedRestore = composeRestoreOrchestrator({ launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ topology: rigTopologyFacts, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
@@ -1348,7 +1354,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { AgyRuntimeAdapter } = await import("./adapters/agy-runtime-adapter.js");
 
-  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence });
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
   const runtimeSettings = openSettingsStore().resolveConfig();
   const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p) }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }), projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
   // workspaces-hfdb.3: codexSocket is `transport.codex_socket`, read at each launch (a changed setting reaches the next launch).
@@ -1882,6 +1888,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     modelErrorLoop: (sessionName) => piAdapter.modelErrorLoop(sessionName),
     onActivityRecorded: settleQuestionsOnActivity(seatQuestionStore),
   });
+  liveActivityStore = agentActivityStore;
   // workspaces-gy8r: which open task represents each live seat. Sources: OpenRig's own open queue rows always, and the host's tracker command when
   // `seat_tasks.command` is set (read per call). A source that cannot answer makes a seat UNKNOWN, never unrepresented.
   const { queueSeatTasks, sqliteOpenQueueRows } = await import("./adapters/queue-seat-tasks.js");
@@ -2303,7 +2310,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     reviewFiles: nodeReviewFiles,
     gatewayPersistence: { audit: nodeConnectionAuditLog, humans: nodeHumanRegistryFiles, buffer: nodeDispatchBufferFiles, state: nodeStateFs },
     seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
-    seatLifecycleStore: sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter }),
+    seatLifecycleStore: sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter, activityStore: agentActivityStore }),
     fileIo,
     protectedPaths,
     authProbe,

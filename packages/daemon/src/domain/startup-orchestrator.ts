@@ -27,6 +27,7 @@ import type { ProjectionPlan } from "./projection-planner.js";
 import { issueStartupChallenge, STARTUP_PROOF_INSTRUCTION_LINE } from "./startup-proof.js";
 import { resolveStartupProof } from "./startup-resolver.js";
 import type { AppliedLaunchObservationWriter } from "./applied-launch-observation-store.js";
+import type { SeatActivityReadPort } from "./agent-activity-store.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle } from "./rig-ref.js";
@@ -258,6 +259,8 @@ interface StartupOrchestratorDeps {
   launchLines?: LaunchLineObservation | undefined;
   /** How long one text may take to reach the seat's gate (tests shorten it). */
   startupTextWaitMs?: number;
+  /** workspaces-siv6.5: read-only activity-hook port used to catch resumed seats with generation_mismatch before marking ready. */
+  activityStore?: SeatActivityReadPort | undefined;
 }
 
 /**
@@ -301,6 +304,7 @@ export class StartupOrchestrator {
   private now: () => number;
   private readonly launchLines: LaunchLineObservation | undefined;
   private startupTextWaitMs: number;
+  private readonly activityStore: SeatActivityReadPort | undefined;
 
   constructor(deps: StartupOrchestratorDeps) {
     this.personaLaunchWriter = deps.personaLaunchWriter;
@@ -323,6 +327,7 @@ export class StartupOrchestrator {
     this.startupTextWaitMs = deps.startupTextWaitMs ?? STARTUP_TEXT_WAIT_MS;
     this.appliedLaunchStore = deps.launchObservations;
     this.sessionTransport = deps.sessionTransport;
+    this.activityStore = deps.activityStore;
   }
 
   /** Attach runtime-dispatched pane composer parsers to the orchestrator's internal transport after adapter assembly. */
@@ -650,6 +655,12 @@ export class StartupOrchestrator {
           errors.push(`Startup requires attention: ${readiness.reason ?? "unknown"}`);
           return this.fail(input, "attention_required", errors, undefined, isFreshLaunch, undefined, false, undefined, isFreshLaunch && await this.terminalGone(input.binding));
         }
+        if (readiness.code === "runner_exited") {
+          const content = await this.paneContent(input.binding.tmuxSession);
+          const diagnosis = classifyLaunchFailurePane(input.adapter.runtime, content);
+          errors.push(`Runtime exited at start and its terminal ended${boundedReadinessDetail(readiness.code, readiness.reason)}${PANE_TAIL_NOT_STORED} [check=runner_exited code=runner_exited]${formatLaunchFailureDiagnosis(diagnosis)}`);
+          return this.fail(input, "failed", errors, undefined, false, undefined, false, paneTailQuote(content) || undefined);
+        }
         // The persisted error contains only fixed text, a bounded readiness code, and any fixed classified cause; the pane tail is response-only.
         const content = await this.paneContent(input.binding.tmuxSession);
         const diagnosis = classifyLaunchFailurePane(input.adapter.runtime, content);
@@ -848,6 +859,10 @@ export class StartupOrchestrator {
         if (!readiness.ready && isAttentionRequiredReadinessCode(readiness.code)) {
           return this.fail(deliveryInput, "attention_required", [readiness.reason ?? "The native provider prerequisite failed after context delivery."]);
         }
+        if (!readiness.ready && (readiness.code === "runner_exited"
+          || (input.binding.tmuxSession && await runnerTerminalEnded(this.tmuxAdapter, input.binding.tmuxSession)))) {
+          return this.fail(deliveryInput, "failed", [readiness.reason ?? "Runtime exited after context delivery and its terminal ended."]);
+        }
       } catch (error) {
         // An unavailable observation is not a positive provider prerequisite.
         const reason = `Post-delivery runtime state is unverified: ${(error as Error).message}`;
@@ -871,6 +886,26 @@ export class StartupOrchestrator {
       return this.fail(deliveryInput, "attention_required", [
         "Native resume was observed but its requested type or current session metadata conflicts or could not be retained; session preserved.",
       ]);
+    }
+
+    // workspaces-siv6.5: never mark ready if the hc terminal already exited at start or if a resumed
+    // conversation has posted no activity hook for its current occupant generation (generation_mismatch).
+    if (!input.skipHarnessLaunch && input.binding.tmuxSession && await runnerTerminalEnded(this.tmuxAdapter, input.binding.tmuxSession)) {
+      const tail = await this.paneTail(input.binding.tmuxSession);
+      return this.fail(deliveryInput, "failed", [
+        `Runtime exited at start and its terminal ended before startup could be marked ready${tail ? ` — ${tail}` : ""}`,
+      ], tail || undefined);
+    }
+    if (!input.skipHarnessLaunch && continuityOutcome === "resumed" && input.resumeToken && this.activityStore) {
+      const latestActivity = this.activityStore.getLatestForNode({
+        nodeId: input.nodeId,
+        sessionName: input.sessionName ?? input.binding.tmuxSession,
+      });
+      if (latestActivity?.reason === "generation_mismatch") {
+        return this.fail(deliveryInput, "attention_required", [
+          "Resumed conversation posted no activity hook for the current occupant generation (generation_mismatch); readiness is unverified.",
+        ]);
+      }
     }
 
     // 8. Mark ready
@@ -931,6 +966,18 @@ export class StartupOrchestrator {
       if (result.ready) return result;
       if (isAttentionRequiredReadinessCode(result.code)) {
         return result;
+      }
+      if (result.code === "runner_exited") {
+        return result;
+      }
+      if (binding.tmuxSession && await runnerTerminalEnded(this.tmuxAdapter, binding.tmuxSession)) {
+        return {
+          ready: false,
+          code: "runner_exited",
+          reason: result.reason && result.reason !== "tmux session not responsive"
+            ? result.reason
+            : "Runtime exited at start and its terminal ended.",
+        };
       }
 
       const remaining = timeoutMs - (Date.now() - startTime);

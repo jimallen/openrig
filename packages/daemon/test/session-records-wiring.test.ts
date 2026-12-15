@@ -357,7 +357,7 @@ describe("every production construction of an ownership reader hands it the sess
     expect(store, "the lifecycle route supplies the checked store").not.toBeNull();
     expect(store!.getText(site.source)).toContain("seatLifecycleStore");
     const startup = files.find((file) => file.rel === "startup.ts")!.source.getFullText();
-    expect(startup).toContain("sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter })");
+    expect(startup).toContain("sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter, activityStore: agentActivityStore })");
     const adapter = readFileSync(nodePath.resolve(import.meta.dirname, "../src/adapters/sqlite-seat-lifecycle-ports.ts"), "utf-8");
     expect(adapter).toContain("readonly rigRepo = deps.composedRigRepo.repository");
     const lifecycle = files.find((file) => file.rel === "domain/seat-lifecycle-service.ts")!.source.getFullText();

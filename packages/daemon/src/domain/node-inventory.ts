@@ -452,6 +452,8 @@ export interface SeatInventoryDeps {
   env?: NodeJS.ProcessEnv;
   /** workspaces-43k2.69: the attach command line for a seat, written by the terminal adapter (the domain names no terminal grammar). */
   attachCommand: SeatAttachCommand;
+  /** workspaces-siv6.5: optional activity-hook reader so running/ready seats with generation_mismatch are never projected ready. */
+  activityStore?: import("./agent-activity-store.js").SeatActivityReadPort | undefined;
 }
 
 /** PL-007: the rig's typed workspace block from its stored JSON; absent or malformed is no workspace (null). */
@@ -484,7 +486,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
     const rows = d.facts.seatRows({ rig: rigId });
 
     return rows.map((row) =>
-      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord, env: d.env, attachCommand: d.attachCommand }),
+      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord, env: d.env, attachCommand: d.attachCommand, activityStore: d.activityStore }),
     );
   });
 }
@@ -499,6 +501,7 @@ interface InventoryBuildContext {
   personaRelease?: SeatInventoryDeps["personaRelease"];
   env?: SeatInventoryDeps["env"];
   attachCommand: SeatInventoryDeps["attachCommand"];
+  activityStore?: SeatInventoryDeps["activityStore"];
   usableSnapshot: Snapshot | null;
   workspaceSpec: WorkspaceSpec | null;
   identityVerdicts: ReadonlyMap<LogicalId, SeatIdentity>;
@@ -545,9 +548,14 @@ function buildInventoryEntry(
   // the current status. Unavailable tmux and process mismatches are not absence.
   const sessionStatus = row.sessionStatus === "running" && identityVerdictConfirmsSessionMissing(identityVerdict)
     ? "detached" : row.sessionStatus;
+  // workspaces-siv6.5: a running/ready seat whose latest hook is generation_mismatch
+  // has no verified activity from its current occupant; downrank both startupStatus and lifecycleState.
+  const activityMismatchDownranks = row.sessionStatus === "running"
+    && row.startupStatus === "ready"
+    && ctx.activityStore?.getLatestForNode({ nodeId: row.nodeId, sessionName: row.sessionName })?.reason === "generation_mismatch";
   const lifecycleState = deriveNodeLifecycleState({
     sessionStatus,
-    startupStatus: row.startupStatus,
+    startupStatus: activityMismatchDownranks ? "attention_required" : row.startupStatus,
     restoreOutcome,
     nodeId: row.nodeId,
     usableSnapshot,
@@ -576,10 +584,13 @@ function buildInventoryEntry(
     intentionallyStopped: row.intentionallyStopped
       && row.sessionStatus === "exited" && row.bindingId === null,
     // Match the graph's current-status projection without rewriting the startup
-    // result. Applicable mismatch (including ambiguity) or pane_missing overrides it.
+    // result. Applicable mismatch (including ambiguity) or pane_missing overrides it
+    // (check stored row.sessionStatus so pane_missing -> detached still downranks startupStatus;
+    // workspaces-siv6.5), and a running/ready seat whose latest hook is generation_mismatch
+    // also downranks out of "ready".
     storedStartupStatus: row.startupStatus as NodeInventoryEntry["startupStatus"],
-    startupStatus: sessionStatus === "running"
-      && identityVerdictDownranksRunning(identityVerdict?.verdict)
+    startupStatus: (row.sessionStatus === "running" && identityVerdictDownranksRunning(identityVerdict?.verdict))
+      || activityMismatchDownranks
       ? "attention_required"
       : row.startupStatus as NodeInventoryEntry["startupStatus"],
     restoreOutcome,
@@ -660,6 +671,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
       conversationRecord: d.conversationRecord,
       env: d.env,
       attachCommand: d.attachCommand,
+      activityStore: d.activityStore,
     });
     let list = out.get(row.rigId);
     if (!list) { list = []; out.set(row.rigId, list); }

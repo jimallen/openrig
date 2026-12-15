@@ -2,7 +2,7 @@ import { shellQuote } from "./shell-quote.js";
 import { claudeCodeModePrefix } from "./provider/ports.js";
 import { codexPostureArg } from "./yolo-mode.js";
 import type { SessionName } from "./session-name.js";
-import { programOfNative } from "./runtime.js";
+import { programOfNative, type NativeRuntime } from "./runtime.js";
 import { isClaudeChromeIntroduction } from "./provider/ports.js";
 
 // L3 adds `attention_required` for the Claude resume-selection prompt proxy.
@@ -510,4 +510,86 @@ function looksLikeCodexModelSelectionPrompt(paneContent: string): boolean {
   ));
 
   return numberedModelOptions.length >= 2;
+}
+
+export interface EndedResumeTerminalDecision {
+  kind: "missing_conversation" | "attention_required" | "exited";
+  error: string;
+  recovery: "retry_fresh" | "attention_required";
+  missingConversation?: true;
+  includeEvidence: boolean;
+  legacyCode: "retry_fresh" | "attention_required" | "resume_failed";
+  legacyMessage: string;
+}
+
+/**
+ * workspaces-siv6.5: single domain policy classifying an hc terminal that ended
+ * ("exited") during resume verification, shared by all managed and legacy
+ * Claude and Codex resume adapters so recovery decisions live in the domain.
+ */
+export function classifyEndedResumeTerminal(
+  runtime: NativeRuntime,
+  endedProbe: NativeResumeProbeResult,
+): EndedResumeTerminalDecision {
+  if (runtime === "codex") {
+    if (endedProbe.code === "no_saved_session") {
+      return {
+        kind: "missing_conversation",
+        error: "Codex resume failed: no saved session found for the requested session",
+        recovery: "retry_fresh",
+        missingConversation: true,
+        includeEvidence: false,
+        legacyCode: "retry_fresh",
+        legacyMessage: "Codex resume failed: no saved session found for the requested token",
+      };
+    }
+    if (endedProbe.status === "attention_required") {
+      return {
+        kind: "attention_required",
+        error: endedProbe.detail,
+        recovery: "attention_required",
+        includeEvidence: true,
+        legacyCode: "attention_required",
+        legacyMessage: endedProbe.detail,
+      };
+    }
+    return {
+      kind: "exited",
+      error: "Codex resume failed: Codex exited at start and its terminal ended.",
+      recovery: "attention_required",
+      includeEvidence: true,
+      legacyCode: "resume_failed",
+      legacyMessage: "Codex resume failed: Codex exited at start and its terminal ended.",
+    };
+  }
+
+  if (endedProbe.code === "no_conversation_found") {
+    return {
+      kind: "missing_conversation",
+      error: "Claude resume failed: no conversation found for the requested session",
+      recovery: "retry_fresh",
+      missingConversation: true,
+      includeEvidence: false,
+      legacyCode: "retry_fresh",
+      legacyMessage: "Claude resume failed: no conversation found for the requested session",
+    };
+  }
+  if (endedProbe.status === "attention_required" || endedProbe.code === "claude_auto_identity_required") {
+    return {
+      kind: "attention_required",
+      error: endedProbe.detail,
+      recovery: "attention_required",
+      includeEvidence: true,
+      legacyCode: "attention_required",
+      legacyMessage: endedProbe.detail,
+    };
+  }
+  return {
+    kind: "exited",
+    error: "Claude resume failed: the terminal ended during launch",
+    recovery: "retry_fresh",
+    includeEvidence: false,
+    legacyCode: "retry_fresh",
+    legacyMessage: "Claude resume failed: the terminal ended during launch",
+  };
 }

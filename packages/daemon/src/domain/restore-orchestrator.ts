@@ -2096,7 +2096,9 @@ export class RestoreOrchestrator {
       ...(this.piIdentityReader ? { piIdentityReader: this.piIdentityReader } : {}),
     });
     const markManagedResumeAttention = () => {
-      if (!managedClaudeResume || !sessionId) return;
+      // workspaces-siv6.5: mark attention_required for ANY runtime (not only Claude) when joined
+      // restore verification fails on the launched running session, so startup_status never stays "ready".
+      if (!sessionId) return;
       // The join awaits native observations. Only the exact launched row, still
       // current and running, owns this readiness write after those awaits.
       const current = this.sessionRecords.latestRestoreIdentity(node.id);

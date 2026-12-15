@@ -20,6 +20,7 @@ import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 /** The adapter owns the one lifecycle store and validates its collaborators before exposing it. */
 export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
   composedRigRepo: ComposedRigRepository; sessionRecords: SessionRecords; eventBus: EventBus; seatWriter: SeatWriter;
+  activityStore?: import("../domain/agent-activity-store.js").SeatActivityReadPort;
 }): SeatLifecycleStore {
   if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
   if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
@@ -37,6 +38,7 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
         defaultIo: defaultInPlaceRestartIo,
         restarter: (restartDeps) => new CodexInPlaceRestart({
           ...restartDeps,
+          activityStore: restartDeps.activityStore ?? deps.activityStore,
           store: createSqliteInPlaceRestartStore(db),
           baseIo: defaultInPlaceRestartIo(restartDeps.host, restartDeps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER),
           personaLaunchWriter: new SqlitePersonaLaunchWriter(db),

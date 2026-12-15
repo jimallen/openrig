@@ -21,7 +21,7 @@ import type {
 } from "../domain/runtime-adapter.js";
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
-import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
+import { assessNativeResumeProbe, classifyEndedResumeTerminal, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
 import { claudeChromeIntroductionRemedy } from "../domain/provider/claude/claude-chrome-introduction.js";
 import { claudeCodeModeEnv, claudeCodeModePrefix, codeModeAnswerPlan } from "../domain/provider/claude/claude-code-mode.js";
 import { writeGuardedClaudeState, type GuardedStateFs, type GuardedStateOutcome } from "./claude-state-write.js";
@@ -585,6 +585,14 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     }
     const alive = await this.tmux.hasSession(binding.tmuxSession);
     if (!alive) {
+      if (await runnerTerminalEnded(this.tmux, binding.tmuxSession)) {
+        const endedContent = (await captureLaunchOutput(this.tmux, binding.tmuxSession, 40)) ?? "";
+        const endedProbe = await this.assessManagedProbe(binding, null, endedContent, launchOutputObserved(this.tmux, binding.tmuxSession, endedContent));
+        if (endedProbe.status === "attention_required" || endedProbe.code === "claude_auto_identity_required") {
+          return { ready: false, code: endedProbe.code, reason: endedProbe.detail };
+        }
+        return { ready: false, code: "runner_exited", reason: "Claude exited at start and its terminal ended." };
+      }
       return { ready: false, reason: "tmux session not responsive" };
     }
 
@@ -726,10 +734,13 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       }
 
       if (await runnerTerminalEnded(this.tmux, tmuxSession)) {
-        return { ok: false, error: "Claude resume failed: the terminal ended during launch", recovery: "retry_fresh" };
+        return this.endedResumeResult(tmuxSession, probe);
       }
 
       if (probe.status === "resumed") {
+        if (await runnerTerminalEnded(this.tmux, tmuxSession)) {
+          return this.endedResumeResult(tmuxSession, probe);
+        }
         return { ok: true };
       }
 
@@ -770,6 +781,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const finalContent = (await captureLaunchOutput(this.tmux, tmuxSession, 40)) ?? "";
     const finalProbe = await this.assessManagedProbe(binding, finalCommand, finalContent, launchOutputObserved(this.tmux, tmuxSession, finalContent));
 
+    if (await runnerTerminalEnded(this.tmux, tmuxSession)) {
+      return this.endedResumeResult(tmuxSession, finalProbe);
+    }
+
     if (finalProbe.status === "resumed") {
       return { ok: true };
     }
@@ -796,6 +811,17 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // The shell might still run the staged command; timeout is not evidence of exit.
     const paneTail = paneTailQuote(finalContent);
     return { ok: false, error: `Claude resume was not ready within ${String(timeoutMs / 1000)} seconds`, ...(paneTail ? { paneTail } : {}) };
+  }
+
+  private async endedResumeResult(tmuxSession: SessionName, endedProbe: NativeResumeProbeResult): Promise<HarnessLaunchResult> {
+    const decision = classifyEndedResumeTerminal("claude-code", endedProbe);
+    return {
+      ok: false,
+      error: decision.error,
+      recovery: decision.recovery,
+      ...(decision.missingConversation ? { missingConversation: true } : {}),
+      ...(decision.includeEvidence ? { evidence: await joinedPaneEvidence(this.tmux, tmuxSession) } : {}),
+    };
   }
 
   private projectEntry(entry: ProjectionEntry, cwd: string, managedBlockFile: ClaudeManagedBlockFile, warnings: string[], owner?: string): boolean {

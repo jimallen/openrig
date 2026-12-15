@@ -12,7 +12,7 @@ import { claudeCodeModeEnv, claudeCodeModePrefix } from "../domain/provider/clau
 import type { NodeBinding } from "../domain/runtime-adapter.js";
 import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNameMissing } from "./claude-remote-control.js";
 import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
-import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
+import { assessNativeResumeProbe, classifyEndedResumeTerminal, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
 import { claudeChromeIntroductionRemedy } from "../domain/provider/claude/claude-chrome-introduction.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
 import { launchedProcessOf, validateClaudeSingleTokenFlag, verifyClaudePaneProcess, watchProcessTable, type NativeProcessLister } from "../domain/native-process-lineage.js";
@@ -266,7 +266,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       }
 
       if (await runnerTerminalEnded(this.tmux, tmuxSessionName)) {
-        return { ok: false, code: "retry_fresh", message: "Claude resume failed: the terminal ended during launch" };
+        return this.endedResumeResult(tmuxSessionName, probe);
       }
 
       // L3: Claude resume-selection prompt → attention_required (not failed).
@@ -284,6 +284,9 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       }
 
       if (probe.status === "resumed") {
+        if (await runnerTerminalEnded(this.tmux, tmuxSessionName)) {
+          return this.endedResumeResult(tmuxSessionName, probe);
+        }
         return { ok: true };
       }
 
@@ -307,6 +310,10 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       paneContent: finalContent,
       launchOutputObserved: launchOutputObserved(this.tmux, tmuxSessionName, finalContent),
     });
+
+    if (await runnerTerminalEnded(this.tmux, tmuxSessionName)) {
+      return this.endedResumeResult(tmuxSessionName, finalProbe);
+    }
 
     if (finalProbe.code === "no_conversation_found") {
       return { ok: false, code: "retry_fresh", message: "Claude resume failed: no conversation found for the requested session" };
@@ -371,6 +378,23 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       code: "attention_required",
       message: `Claude resume was not ready within ${String(maxWaitMs / 1000)} seconds; launch retained: ${finalProbe.detail}`,
       evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
+    };
+  }
+
+  private async endedResumeResult(tmuxSessionName: SessionName, endedProbe: NativeResumeProbeResult): Promise<ResumeResult> {
+    const decision = classifyEndedResumeTerminal("claude-code", endedProbe);
+    if (decision.legacyCode === "attention_required") {
+      return {
+        ok: false,
+        code: "attention_required",
+        message: endedProbe.code === "claude_chrome_intro" ? `${decision.legacyMessage} ${claudeChromeIntroductionRemedy(tmuxSessionName)}` : decision.legacyMessage,
+        evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
+      };
+    }
+    return {
+      ok: false,
+      code: decision.legacyCode,
+      message: decision.legacyMessage,
     };
   }
 }
