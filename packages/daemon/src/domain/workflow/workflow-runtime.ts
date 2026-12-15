@@ -23,7 +23,8 @@ import type { WorkflowSpec } from "./workflow-types.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 import type { WorkflowStepTrails } from "./workflow-step-trails.js";
 import type { EventBus } from "../event-bus.js";
-import type { QueueItem, QueueRepository } from "../queue-repository.js";
+import type { ClosureReason } from "../hot-potato-enforcer.js";
+import type { QueueItem, QueueRepository, QueueState } from "../queue-repository.js";
 import type { WorkflowRuntimeCommitter } from "./workflow-runtime-committer.js";
 import {
   WorkflowInstanceStore,
@@ -660,8 +661,17 @@ export class WorkflowRuntime {
     const advisories: string[] = [];
     let boundRig: string | null;
     if (input.targetRig != null) {
-      // AUTHORITATIVE path: honor the operator's explicit demand or fail loud.
-      if (!rigIsRegistered(input.targetRig)) {
+      // AUTHORITATIVE path: resolve through canonical resolveRigReference (exact id first, archived refused, ambiguity refused).
+      const resolved = this.rigDirectory.resolveRig(input.targetRig);
+      if (resolved.kind === "ambiguous") {
+        const matchingIds = resolved.rigs.map((r) => r.id);
+        throw new WorkflowProjectorError(
+          "bound_rig_unknown",
+          `cannot instantiate: target rig "${input.targetRig}" is ambiguous (${String(matchingIds.length)} live rigs share that name: ${matchingIds.join(", ")}). Pass an explicit rig id via --rig <rigId>.`,
+          { specPath: input.specPath, targetRig: input.targetRig, matchingRigIds: matchingIds },
+        );
+      }
+      if (resolved.kind === "not_found") {
         const registered = registeredRigNames();
         throw new WorkflowProjectorError(
           "bound_rig_unknown",
@@ -673,16 +683,20 @@ export class WorkflowRuntime {
       }
       boundRig = input.targetRig;
     } else if (specRow.spec.target?.rig != null) {
-      // ADVISORY path: the spec author's DEFAULT hint. Unknown → degrade
+      // ADVISORY path: the spec author's DEFAULT hint. Unknown or ambiguous → degrade
       // to unbound with a loud advisory (never a hard-fail on a default).
       const specDefaultRig = specRow.spec.target.rig;
-      if (!rigIsRegistered(specDefaultRig)) {
+      const resolved = this.rigDirectory.resolveRig(specDefaultRig);
+      if (resolved.kind !== "found") {
         const registered = registeredRigNames();
         boundRig = null;
+        const reason = resolved.kind === "ambiguous"
+          ? `is ambiguous (${String(resolved.rigs.length)} live rigs share that name: ${resolved.rigs.map((r) => r.id).join(", ")})`
+          : "is not a registered rig on this daemon";
         advisories.push(
-          `workflow spec default target.rig "${specDefaultRig}" is not a registered rig on this daemon — instantiating UNBOUND. ` +
+          `workflow spec default target.rig "${specDefaultRig}" ${reason} — instantiating UNBOUND. ` +
             `Steps route via their declared preferred_targets; any role-only step (no preferred_targets) will fail per-role at the right time ` +
-            `(entry at instantiate, later steps at projection). Pass --rig <name> to bind explicitly. ` +
+            `(entry at instantiate, later steps at projection). Pass --rig <name|rigId> to bind explicitly. ` +
             `Registered rigs: ${registered.length > 0 ? registered.join(", ") : "(none)"}.`,
         );
       } else {
@@ -947,6 +961,8 @@ export class WorkflowRuntime {
         ? {
             actorSession: input.createdBySession,
             identityProvenance: input.identityProvenance ?? null,
+            packetState: "blocked",
+            closureReason: "blocked_on",
             blockedOn: entryGate.parkOn,
             transitionNote: `workflow gate: parked on ${entryGate.parkOn} pending sign-off`,
           }
@@ -1022,7 +1038,13 @@ export class WorkflowRuntime {
   reconcileStuckExceptions(instanceId?: string): number {
     let closedCount = 0;
     const persisted = this.runtimeCommitter.commitStuckExceptionClosures(() => {
-      const closures: { qitemId: QitemId; actorSession: string; transitionNote: string }[] = [];
+      const closures: {
+        qitemId: QitemId;
+        actorSession: string;
+        packetState: QueueState;
+        closureReason: ClosureReason;
+        transitionNote: string;
+      }[] = [];
       const rows = this.queueRepo.itemReads.workflowStuckExceptionCandidates(instanceId);
       // OF-159: a stuck-exception item whose saved tags are damaged cannot be rechecked (its instance and packet live there). It is
       // named every pass and left open, never skipped as if it were not an item.
@@ -1076,6 +1098,8 @@ export class WorkflowRuntime {
         closures.push({
           qitemId: row.qitemId,
           actorSession: instance.createdBySession,
+          packetState: "done",
+          closureReason: "no-follow-on",
           transitionNote: `workflow overdue occurrence resolved: instance ${id}, packet ${packetId}; ${live ? `packet is ${packet.state} and no longer overdue` : "packet is no longer an active frontier obligation"}`,
         });
       }
@@ -1185,6 +1209,11 @@ export class WorkflowRuntime {
           reason: input.reason,
           closedAt,
           expectedVersion: requireWorkflowInstanceVersion(instance),
+          packetState: "canceled",
+          closureReason: "failed",
+          instanceStatus: "aborted",
+          currentStepId: "clear",
+          transitionNote: `workflow abort by ${input.actorSession}: ${input.reason}`,
           packets,
           event: {
             type: "workflow.failed",
@@ -1347,6 +1376,7 @@ export class WorkflowRuntime {
         actorSession: input.actorSession,
         identityProvenance: input.identityProvenance ?? null,
         expectedVersion: requireWorkflowInstanceVersion(instance),
+        instanceStatus: "active",
         redrivePacket: {
           qitemId: redrivePacketId,
           sourceSession: input.actorSession,
@@ -1423,7 +1453,7 @@ export class WorkflowRuntime {
     failedPacketId: QitemId,
     stepId: string,
     input: { actorSession: string; decision?: string | undefined },
-  ): { qitemId: QitemId; transitionNote: string }[] {
+  ): { qitemId: QitemId; packetState: QueueState; closureReason: ClosureReason; transitionNote: string }[] {
     const openItems = this.queueRepo.itemReads.workflowFailureExceptionIds(instanceId, failedPacketId);
     // OF-159: an exception item for this occurrence whose saved tags are damaged cannot be closed here (nor read to prove it is this
     // occurrence's); it is named and left open, so the redrive does not report the occurrence cleared while it hides.
@@ -1431,7 +1461,12 @@ export class WorkflowRuntime {
       console.error(`[workflow-runtime] exception item ${damaged.qitemId} for occurrence ${failedPacketId} left open: its saved tags are not readable JSON (repair or remove the row)`);
     }
     const transitionNote = `workflow resume: occurrence resolved by ${input.actorSession} redriving step ${stepId}${input.decision ? ` — ${input.decision}` : ""}`;
-    return openItems.map((qitemId) => ({ qitemId, transitionNote }));
+    return openItems.map((qitemId) => ({
+      qitemId,
+      packetState: "done",
+      closureReason: "no-follow-on",
+      transitionNote,
+    }));
   }
 
   private async resumeFailureOccurrence(input: {
@@ -1521,6 +1556,7 @@ export class WorkflowRuntime {
         actorSession: input.actorSession,
         identityProvenance: input.identityProvenance ?? null,
         expectedVersion: requireWorkflowInstanceVersion(instance),
+        instanceStatus: "active",
         redrivePacket: {
           qitemId: redrivePacketId,
           sourceSession: input.actorSession,
@@ -1726,6 +1762,8 @@ export class WorkflowRuntime {
         expectedVersion: requireWorkflowInstanceVersion(instance),
         instanceStatus: instance.status,
         closeOldPacket: {
+          packetState: "handed-off",
+          closureReason: "handed_off_to",
           transitionNote: `workflow route: ${input.actorSession} re-routed step ${selectedStepId ?? "?"} from ${fromSession} to ${input.toSession}${input.reason ? ` — ${input.reason}` : ""}`,
         },
         newPacket: {
@@ -1760,6 +1798,8 @@ export class WorkflowRuntime {
         },
         repark: oldPacket.state === "blocked" && oldPacket.blockedOn
           ? {
+              packetState: "blocked",
+              closureReason: "blocked_on",
               blockedOn: oldPacket.blockedOn,
               transitionNote: `workflow route: park preserved (${oldPacket.blockedOn})`,
               wakeAfterSeconds: step?.re_present_after_seconds,

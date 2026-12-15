@@ -4,39 +4,50 @@
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
+import { resolveRigReference, type RigRefLookup, type RigReferenceResolution } from "../domain/rig-ref.js";
 import type { WorkflowRigDirectory } from "../domain/workflow/workflow-rig-directory.js";
+import { dbRigLookup } from "./sqlite-rig-ref-lookup.js";
 
 export class SqliteWorkflowRigDirectory implements WorkflowRigDirectory {
   private readonly db: Database.Database;
+  private readonly rigLookup: RigRefLookup;
   constructor(db: Database.Database) {
     this.db = db;
+    this.rigLookup = dbRigLookup(db);
   }
 
-  registeredRigNames(): string[] {
-    return (this.db.prepare(`SELECT DISTINCT name FROM rigs ORDER BY name`).all() as { name: string }[]).map(
-      (r) => r.name,
+  private hasArchivedAtColumn(): boolean {
+    return (this.db.prepare(`PRAGMA table_info(rigs)`).all() as { name: string }[]).some(
+      (col) => col.name === "archived_at",
     );
   }
 
-  isRigRegistered(name: string): boolean {
-    return this.db.prepare(`SELECT id FROM rigs WHERE name = ? LIMIT 1`).get(name) !== undefined;
+  registeredRigNames(): string[] {
+    const whereArchived = this.hasArchivedAtColumn() ? " WHERE archived_at IS NULL" : "";
+    return (
+      this.db.prepare(`SELECT DISTINCT name FROM rigs${whereArchived} ORDER BY name`).all() as { name: string }[]
+    ).map((r) => r.name);
   }
 
-  boundRigId(name: string): RigId | null {
-    const rig = this.db
-      .prepare(`SELECT id FROM rigs WHERE name = ? ORDER BY created_at LIMIT 1`)
-      .get(name) as { id: RigId } | undefined;
-    return rig ? rig.id : null;
+  resolveRig(ref: string): RigReferenceResolution {
+    return resolveRigReference(this.rigLookup, ref);
   }
 
-  rigDeclaresRole(rigName: string, role: string): boolean {
+  isRigRegistered(ref: string): boolean {
+    return this.resolveRig(ref).kind === "found";
+  }
+
+  boundRigId(ref: string): RigId | null {
+    const resolved = this.resolveRig(ref);
+    return resolved.kind === "found" ? resolved.rig.id : null;
+  }
+
+  rigDeclaresRole(rigRef: string, role: string): boolean {
+    const rigId = this.boundRigId(rigRef);
+    if (!rigId) return false;
     const row = this.db
-      .prepare(
-        `SELECT COUNT(*) as c FROM nodes n
-         JOIN rigs r ON r.id = n.rig_id
-        WHERE r.name = ? AND n.role = ?`,
-      )
-      .get(rigName, role) as { c: number };
+      .prepare(`SELECT COUNT(*) as c FROM nodes WHERE rig_id = ? AND role = ?`)
+      .get(rigId, role) as { c: number };
     return row.c > 0;
   }
 

@@ -22,7 +22,16 @@ import type { WorkflowGuardedExecOutcome, WorkflowGuardedExecSpec, WorkflowSpec,
 import {
   WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS, WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS, WORKFLOW_STEP_EXECUTORS,
 } from "./workflow-types.js";
-import { pinOfSpecVersion, RETAINED_STATUS, type SpecVersionPin, type StoredWorkflowSpec, type WorkflowSpecs, type WorkflowSpecWrite } from "./workflow-specs.js";
+import {
+  isWorkflowSpecPrunable,
+  pinOfSpecVersion,
+  RETAINED_STATUS,
+  storedSpecIdentity,
+  type SpecVersionPin,
+  type StoredWorkflowSpec,
+  type WorkflowSpecs,
+  type WorkflowSpecWrite,
+} from "./workflow-specs.js";
 
 export { RETAINED_STATUS };
 
@@ -875,17 +884,7 @@ export class WorkflowSpecCache {
   storedIdentity(specId: string): { name: string; version: string } | null | "unreadable" {
     const row = this.specs.findById(specId);
     if (!row) return null;
-    if (row.version) return { name: row.name, version: row.version };
-    if (!row.specJson) return null;
-    try {
-      const stored = JSON.parse(row.specJson) as { id?: unknown; version?: unknown };
-      return typeof stored.id === "string" && typeof stored.version === "string" ? { name: stored.id, version: stored.version } : null;
-    } catch {
-      // OF-136: a stored spec that cannot be parsed is NOT a row with no identity. The caller deletes a vanished file's rows
-      // unless unfinished work pins their version, and the pin is looked up by this identity: "no identity" would delete a
-      // possibly pinned version on a guess. The caller must leave the row alone.
-      return "unreadable";
-    }
+    return storedSpecIdentity(row);
   }
 
   /** #511 — keep a pinned version whose file is gone: readable by name and version, hidden from discovery. */
@@ -923,7 +922,9 @@ export class WorkflowSpecCache {
    * convenience for tests that operate fully outside any install).
    */
   pruneNoiseDirRows(installRoot?: string): number {
-    return this.specs.pruneNoiseDirRows(installRoot);
+    return this.specs.pruneNoiseDirRows(installRoot, (row) =>
+      isWorkflowSpecPrunable(row, (name, version) => this.specs.instanceStatusesOf(name, version)),
+    );
   }
 
   getByIdOrThrow(specId: string): WorkflowSpecRow {
