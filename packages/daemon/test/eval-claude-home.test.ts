@@ -386,16 +386,19 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
   const session = canonicalPairedSeatSessionName(rigName);
 
   /** A fake private daemon and rig; `trustInto` is where the fake bootstrap writes the workspace trust entry. */
-  async function runArm(opts: { trustInto: string | null; claudeHome: LiveArmRunContext["claudeHome"] | undefined }) {
+  async function runArm(opts: { trustInto: "eval-home" | "operator-home" | "daemon-home" | null; claudeHome: LiveArmRunContext["claudeHome"] | undefined }) {
     const ws = path.join(tmp, "arm-workspace");
     mkdirSync(ws, { recursive: true });
     const openrigHome = path.join(tmp, "arm-openrig-home");
     let downCalled = 0;
+    let daemonHome: string | null = null;
     const execRig: LiveRigExecFn = (args) => {
       const ok = (stdout: string) => Promise.resolve({ code: 0, stdout, stderr: "" });
       if (args[0] === "up") {
-        if (opts.trustInto) {
-          writeFileSync(path.join(opts.trustInto, ".claude.json"), JSON.stringify({ projects: { [ws]: { hasTrustDialogAccepted: true } } }));
+        const into = opts.trustInto === "daemon-home" ? daemonHome : opts.trustInto === "eval-home" ? evalHome : opts.trustInto === "operator-home" ? operatorHome : null;
+        if (into) {
+          if (opts.trustInto === "daemon-home") writeFileSync(path.join(evalHome, ".claude.json"), JSON.stringify({ projects: { [ws]: {} } }));
+          writeFileSync(path.join(into, ".claude.json"), JSON.stringify({ projects: { [ws]: { hasTrustDialogAccepted: true } } }));
         }
         return ok(JSON.stringify({ status: "completed", rigId: "rig-o0fxd" }));
       }
@@ -411,7 +414,10 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
     const runner = createLiveIsolatedRigArmRunner({
       startDaemon: (home) => {
         mkdirSync(home, { recursive: true });
-        return Promise.resolve({ port: 42_900, baseUrl: "http://127.0.0.1:42900", env: buildPrivateArmDaemonEnv(home, 42_900, { isolateUserHome: true }), stop: () => Promise.resolve() });
+        const daemonEnv = buildPrivateArmDaemonEnv(home, 42_900, { isolateUserHome: true });
+        daemonHome = daemonEnv["HOME"] ?? null;
+        if (daemonHome) mkdirSync(daemonHome, { recursive: true });
+        return Promise.resolve({ port: 42_900, baseUrl: "http://127.0.0.1:42900", env: daemonEnv, stop: () => Promise.resolve() });
       },
       execRig,
       sleep: () => Promise.resolve(),
@@ -439,16 +445,22 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
   }
 
   it("passes when the arm's trust entry is in the eval home only", async () => {
-    const { out, downCalled } = await runArm({ trustInto: evalHome, claudeHome: { evalHome, operatorHome } });
+    const { out, downCalled } = await runArm({ trustInto: "eval-home", claudeHome: { evalHome, operatorHome } });
     expect(out.error).toBeNull();
     expect(downCalled).toBe(1);
   });
 
   it("fails the arm when its trust entry went to the operator's .claude.json, and still tears down", async () => {
     writeFileSync(path.join(evalHome, ".claude.json"), JSON.stringify({ projects: { [path.join(tmp, "arm-workspace")]: {} } }));
-    const { out, downCalled } = await runArm({ trustInto: operatorHome, claudeHome: { evalHome, operatorHome } });
+    const { out, downCalled } = await runArm({ trustInto: "operator-home", claudeHome: { evalHome, operatorHome } });
     expect(out.error).toMatch(/^claude_isolation_receipt: the arm workspace .* has a trust entry in .*operator-home\/\.claude\.json/);
     expect(downCalled).toBe(1);
+  });
+
+  it("fails the arm when its trust entry went to the private daemon's HOME .claude.json", async () => {
+    const { out } = await runArm({ trustInto: "daemon-home", claudeHome: { evalHome, operatorHome } });
+    expect(out.error).toMatch(/^claude_isolation_receipt: the arm workspace .* has a trust entry in .*\/\.claude\.json, so the arm wrote the operator's Claude state$/);
+    expect(out.error).not.toContain("operator-home");
   });
 
   it("fails the arm when nothing reached the eval home", async () => {
@@ -457,7 +469,7 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
   });
 
   it("fails a claude-code arm that carries no eval home", async () => {
-    const { out } = await runArm({ trustInto: evalHome, claudeHome: undefined });
+    const { out } = await runArm({ trustInto: "eval-home", claudeHome: undefined });
     expect(out.error).toBe("claude_isolation_receipt: a claude-code arm ran without an eval Claude home");
     expect(existsSync(path.join(operatorHome, ".claude.json"))).toBe(false);
   });
