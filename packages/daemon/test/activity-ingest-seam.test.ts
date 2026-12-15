@@ -97,6 +97,13 @@ describe("S19 A4 — the mapping: store-normalized state → oracle evidence (on
   const base = { seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", seq: 1 };
   const AT = 2_000_000;
 
+  it("orders delayed hook evidence by event time, falling back to sample time", () => {
+    const sampled = activity("running", AT);
+    const eventAt = instantOf(new Date(AT - 10_000));
+    expect(evidenceFromHookActivity({ ...base, activity: { ...sampled, eventAt } })?.observedAt).toBe(eventAt);
+    expect(evidenceFromHookActivity({ ...base, activity: sampled })?.observedAt).toBe(sampled.sampledAt);
+  });
+
   it("running → working on the lifecycle-hooks rung", () => {
     const ev = evidenceFromHookActivity({ ...base, activity: activity("running", AT) })!;
     expect(ev.rung).toBe("lifecycle-hooks");
