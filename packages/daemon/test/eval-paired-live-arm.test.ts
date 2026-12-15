@@ -32,6 +32,8 @@ import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { runPairedEvalCli } from "./helpers/eval-paired-cli.js";
 import {
   buildPrivateArmDaemonEnv,
+  applyPrivateArmCoreEnv,
+  defaultStartPrivateHcCore,
   canonicalPairedSeatSessionName,
   collectEdgGraphFacts,
   createLiveIsolatedRigArmRunner,
@@ -48,6 +50,8 @@ import {
 } from "./helpers/eval-paired-live-arm.js";
 import { PI_SESSION_LEDGER_SOURCE, PI_SQLITE_LEDGER_SOURCE } from "./helpers/eval-ledger-pi.js";
 import { resolveHcSocket } from "../src/adapters/hc-client.js";
+import { HcClient } from "../src/adapters/hc-client.js";
+import { HC, waitUntil } from "./helpers/hc-private-core.js";
 import { runPairedEvals } from "./helpers/eval-paired-runner.js";
 import { DEFAULT_ACCEPTANCE_TIMEOUT_MS, type PairedEvalCase, type PairedEvalRuntime } from "./helpers/eval-paired-schema.js";
 import type { PairedEvalReport } from "./helpers/eval-paired-report.js";
@@ -253,6 +257,47 @@ function sampleEdgRunDocument(opts: {
 }
 
 describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2 scratch rig spec", () => {
+  it("p94rw: arm env disables Claude updates even when isolation was not requested", () => {
+    const home = path.join(os.tmpdir(), "p94rw-arm", "openrig-home");
+    const env = buildPrivateArmDaemonEnv(home, 42000, {
+      isolateUserHome: false,
+      parentEnv: { HOME: "/operator-home", XDG_DATA_HOME: "/operator-home/data", DISABLE_UPDATES: "0" },
+    });
+    expect(env["HOME"]).toBe("/operator-home");
+    expect(env["DISABLE_UPDATES"]).toBe("1");
+    const coreEnv: NodeJS.ProcessEnv = { DISABLE_UPDATES: "0" };
+    applyPrivateArmCoreEnv(coreEnv);
+    expect(coreEnv["DISABLE_UPDATES"]).toBe("1");
+    const processEnv: NodeJS.ProcessEnv = { HOME: "/tmp/private-home", HC_SESSION: "p94rw", XDG_RUNTIME_DIR: "/tmp/private-runtime" };
+    let atStart: string | undefined;
+    const core = defaultStartPrivateHcCore(() => ({
+      env: processEnv,
+      start: () => { atStart = processEnv["DISABLE_UPDATES"]; },
+      stop: () => {},
+    }));
+    expect(atStart).toBe("1");
+    expect(core.env["DISABLE_UPDATES"]).toBe("1");
+    core.cleanup();
+    expect(buildPrivateArmDaemonEnv(home, 42000, { parentEnv: {}, runtime: "pi" })["DISABLE_UPDATES"]).toBeUndefined();
+    const piCoreEnv: NodeJS.ProcessEnv = {};
+    applyPrivateArmCoreEnv(piCoreEnv, "pi");
+    expect(piCoreEnv["DISABLE_UPDATES"]).toBeUndefined();
+  });
+  it.skipIf(!HC)("p94rw: a private hc terminal inherits the update switch without launching an agent", async () => {
+    const core = defaultStartPrivateHcCore();
+    try {
+      const home = core.env["HOME"];
+      if (!home) throw new Error("private core has no home");
+      const probe = path.join(home, "p94rw-env-probe");
+      const client = new HcClient(core.socketPath);
+      await client.call("terminal.run", {
+        argv: [process.execPath, "-e", 'require("node:fs").writeFileSync(process.argv[1], process.env.DISABLE_UPDATES ?? "missing")', probe],
+        name: "p94rw-probe", no_parent: true, no_notify: true,
+      });
+      await waitUntil(() => Promise.resolve(existsSync(probe)), Boolean, "private terminal environment probe", 10000);
+      expect(readFileSync(probe, "utf8")).toBe("1");
+    } finally { core.cleanup(); }
+  }, 40000);
   it("(1) RigPairedArmDriver is wired by default and --paired --provider rig is no longer refused as unwired", async () => {
     const tmp = mkdtempSync(path.join(os.tmpdir(), "u7f-wire-"));
     try {
@@ -1487,6 +1532,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         socketPath: hcSocketPath,
         env: {
           HC_SESSION: "s90d91",
+          DISABLE_UPDATES: "1",
           XDG_RUNTIME_DIR: hcRuntimeDir,
           XDG_STATE_HOME: hcStateDir,
         },
@@ -1570,6 +1616,24 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       expect(startCmdEnv?.["XDG_RUNTIME_DIR"]).toBe(hcRuntimeDir);
       expect(startCmdEnv?.["XDG_STATE_HOME"]).toBe(hcStateDir);
       expect(startCmdEnv?.["HC_SOCKET"]).toBeUndefined();
+
+      let unsafeCoreCleaned = 0;
+      const unsafeDriver = new RigPairedArmDriver({
+        fixtureReposRoot: path.join(tmp, "repos"),
+        liveArmDeps: {
+          rigBin: fakeRigBin,
+          startHcCore: () => ({ ...fakeCore, env: { ...fakeCore.env, DISABLE_UPDATES: undefined }, cleanup: () => { unsafeCoreCleaned++; } }),
+          execRig: () => { throw new Error("must refuse before starting the daemon"); },
+        },
+      });
+      const unsafeOut = await unsafeDriver.executeArm({
+        caseId: "p94rw-unsafe-core", prompt: "hi", fixtureRepo: "mini", runtime: "claude-code", pinnedModel: "test-model",
+        arm: { id: "edg_off", includeEdgSkill: false }, repetition: 1, orderIndex: 0,
+        acceptance: { argv: [process.execPath, "-e", "process.exit(0)"], timeoutMs: 5_000, expectExitCode: 0, expectFiles: [] },
+      });
+      await unsafeOut.dispose?.();
+      expect(unsafeOut.error).toContain("private hc core must disable Claude updates");
+      expect(unsafeCoreCleaned).toBe(1);
 
       // 1d (N2 pin): normal arm completion tears down the private daemon and invokes hcCore.cleanup() exactly once.
       let coreCleanedOnNormalStop = 0;

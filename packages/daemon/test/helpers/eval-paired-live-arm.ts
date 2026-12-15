@@ -20,6 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { resolveHcSocket } from "../../src/adapters/hc-client.js";
+import { selfUpdateOffEnv } from "../../src/adapters/hc-runtime-requirements.js";
 import { NodeSettingsFile, STDERR_DIAGNOSTIC_SINK } from "../../src/adapters/node-settings-file.js";
 import { runFromDocument } from "../../src/domain/edg/ports.js";
 import { codexSeatHomePath } from "../../src/domain/provider/ports.js";
@@ -103,7 +104,7 @@ export class PairedArmLedgerRegistry {
 export interface LiveIsolatedRigArmDeps {
   readonly rigBin?: string;
   /** Optional seam for starting one arm's private `hc` core (default: `PrivateCore` maker). */
-  readonly startHcCore?: () => PrivateArmHcCore;
+  readonly startHcCore?: (runtime: PairedEvalRuntime) => PrivateArmHcCore;
   readonly startDaemon?: (
     openrigHome: string,
     opts: {
@@ -228,6 +229,7 @@ export function buildPrivateArmDaemonEnv(
     readonly isolateUserHome?: boolean;
     readonly parentEnv?: NodeJS.ProcessEnv;
     readonly hcCore?: PrivateArmHcCore;
+    readonly runtime?: PairedEvalRuntime;
   } = {},
 ): Record<string, string | undefined> {
   const parent = opts.parentEnv ?? process.env;
@@ -262,6 +264,7 @@ export function buildPrivateArmDaemonEnv(
           XDG_CACHE_HOME: path.join(isolatedHome, ".cache"),
         }
       : {}),
+    ...selfUpdateOffEnv(opts.runtime ?? "claude-code"),
     TMUX_TMPDIR: path.join(resolvedHome, "tmux"),
     ...(opts.hcCore
       ? {
@@ -297,10 +300,11 @@ export function buildPrivateArmDaemonEnv(
   return env;
 }
 
-export function defaultStartPrivateHcCore(): PrivateArmHcCore {
+export function defaultStartPrivateHcCore(makeCore: () => Pick<PrivateCore, "env" | "start" | "stop"> = () => new PrivateCore(), runtime: PairedEvalRuntime = "claude-code"): PrivateArmHcCore {
   // Route through OpenRig's canonical PrivateCore maker (hc-private-core.ts), which allocates its root
   // under hcScratchBase, checks the platform socket-length bound, arms PrivateCoreGuard, and cleans up on stop().
-  const core = new PrivateCore();
+  const core = makeCore();
+  applyPrivateArmCoreEnv(core.env, runtime);
   core.start();
   const socketPath = resolveHcSocket(core.env, core.env["HOME"]);
   const session = core.env["HC_SESSION"] ?? `p${String(process.pid)}`;
@@ -310,6 +314,11 @@ export function defaultStartPrivateHcCore(): PrivateArmHcCore {
     env: core.env,
     cleanup: () => core.stop(),
   };
+}
+
+/** The hc server passes its own environment to terminals it starts. */
+export function applyPrivateArmCoreEnv(env: NodeJS.ProcessEnv, runtime: PairedEvalRuntime = "claude-code"): void {
+  Object.assign(env, selfUpdateOffEnv(runtime));
 }
 
 function defaultExecRig(rigBin: string): LiveRigExecFn {
@@ -348,7 +357,7 @@ async function defaultStartPrivateDaemon(
   },
   execRig: LiveRigExecFn,
   rigBin: string,
-  startHcCore: () => PrivateArmHcCore,
+  startHcCore: (runtime: PairedEvalRuntime) => PrivateArmHcCore,
 ): Promise<LiveArmDaemonHandle> {
   if (!existsSync(rigBin)) {
     throw new Error(`RigPairedArmDriver: rig CLI is not built at ${rigBin} — run 'npm run build -w packages/cli' first`);
@@ -364,12 +373,15 @@ async function defaultStartPrivateDaemon(
 
   // workspaces-90d91 (U7h): start a dedicated private `hc` core for this arm (never the host's live core),
   // and guarantee its verified teardown on both failed start and normal arm stop.
-  const hcCore = startHcCore();
+  const hcCore = startHcCore(opts.runtime);
   let env: Record<string, string | undefined>;
   let port: number;
   try {
+    if (opts.runtime === "claude-code" && hcCore.env["DISABLE_UPDATES"] !== "1") {
+      throw new Error("paired eval refused: private hc core must disable Claude updates before starting");
+    }
     port = await getFreeLoopbackPort();
-    env = buildPrivateArmDaemonEnv(openrigHome, port, { isolateUserHome: opts.isolateUserHome, hcCore });
+    env = buildPrivateArmDaemonEnv(openrigHome, port, { isolateUserHome: opts.isolateUserHome, hcCore, runtime: opts.runtime });
     if (opts.isolateUserHome && env["HOME"]) {
       mkdirSync(env["HOME"], { recursive: true });
     }
@@ -728,7 +740,7 @@ export function createLiveIsolatedRigArmRunner(
 ): (ctx: LiveArmRunContext) => Promise<LiveArmRunOutput> {
   const rigBin = deps.rigBin ?? DEFAULT_RIG_BIN;
   const execRig = deps.execRig ?? defaultExecRig(rigBin);
-  const startHcCore = deps.startHcCore ?? defaultStartPrivateHcCore;
+  const startHcCore = deps.startHcCore ?? ((runtime: PairedEvalRuntime) => defaultStartPrivateHcCore(undefined, runtime));
   const startDaemon = deps.startDaemon
     ?? ((home, opts) => defaultStartPrivateDaemon(home, opts, execRig, rigBin, startHcCore));
   const resolveLedger = deps.resolveLedgerPaths ?? resolvePrivateArmLedgerPaths;
