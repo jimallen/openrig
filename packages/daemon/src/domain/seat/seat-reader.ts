@@ -37,6 +37,8 @@ export interface SeatReader extends SeatAttachmentQuery {
   declaredLaunchPosture(id: SeatId): { seat: string | null; rig: string | null } | null;
   /** Whether this daemon's store keeps a per-seat Claude home at all (an older database does not). */
   claudeHomeSupported(): boolean;
+  /** Whether this daemon's store keeps the per-seat Code Mode declaration column (`nodes.code_mode`). */
+  codeModeSupported(): boolean;
   /** The seat's saved native permission selection, as the launch it would apply to `runtime` sees it. */
   permissionLaunchOverride(id: SeatId, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault">;
   /** The names of the MCP servers switched on for the seat, sorted; null when its stored selection cannot be read. */

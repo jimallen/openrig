@@ -101,6 +101,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   savedEffortOf(): never { throw new Error("InMemorySeats does not model effort"); }
   declaredLaunchPosture(): never { throw new Error("InMemorySeats does not model launch posture"); }
   claudeHomeSupported(): never { throw new Error("InMemorySeats does not model the Claude-home column"); }
+  codeModeSupported(): never { throw new Error("InMemorySeats does not model the code_mode column"); }
   permissionLaunchOverride(): never { throw new Error("InMemorySeats does not model native permission selections"); }
   mcpServersOn(): never { throw new Error("InMemorySeats does not model MCP selections"); }
   identityForNode(): never { throw new Error("InMemorySeats does not model node-id identity lookups"); }
@@ -109,6 +110,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   // a domain test that needs one drives the SQLite writer. Each refuses loudly, never a plausible default.
   changeModel(): never { throw new Error("InMemorySeats does not model the lifecycle command changeModel"); }
   changeClaudeHome(): never { throw new Error("InMemorySeats does not model the lifecycle command changeClaudeHome"); }
+  changeCodeMode(): never { throw new Error("InMemorySeats does not model the lifecycle command changeCodeMode"); }
   changeEnvPassthrough(): never { throw new Error("InMemorySeats does not model the lifecycle command changeEnvPassthrough"); }
   changeEffort(): never { throw new Error("InMemorySeats does not model the lifecycle command changeEffort"); }
   changeMcpServer(): never { throw new Error("InMemorySeats does not model the lifecycle command changeMcpServer"); }

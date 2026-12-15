@@ -6301,6 +6301,14 @@
     },
     {
       "file": "packages/cli/src/commands/seat.ts",
+      "line": 1296,
+      "site": "seatCommand:runLifecycleVerb",
+      "verdict": "workspaces-q0ygw.5: set-code-mode calls runLifecycleVerb, which handles guided refusals via handleGuidedRefusal (seat.ts:1040) and non-guided errors via printSeatError -> printRefusalHint (seat.ts:538), keeping what_to_do in human and --json modes",
+      "evidence": "packages/cli/src/commands/seat.ts:534-538,992-1073,1296; packages/cli/test/refusal-hint-verbs.test.ts rig seat set-code-mode row",
+      "classification": "hint kept"
+    },
+    {
+      "file": "packages/cli/src/commands/seat.ts",
       "line": 1365,
       "site": "seatCommand:getDeps",
       "verdict": "dependency construction; no refusal response handled at this call",

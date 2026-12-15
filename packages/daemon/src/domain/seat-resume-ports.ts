@@ -57,6 +57,7 @@ export interface CodexSeatResume {
     kernelAuthority?: boolean,
     teamPermissionDefault?: boolean,
     mcpServers?: SeatMcpSelection,
+    codeMode?: boolean,
   ): Promise<ResumeResult>;
 }
 
@@ -70,6 +71,7 @@ export interface PiSeatResume {
     cwd: string,
     model?: string | null,
     resolvedPosture?: ResumePosture,
+    codeMode?: boolean,
   ): Promise<ResumeResult>;
 }
 
@@ -84,5 +86,6 @@ export interface AgySeatResume {
     model?: string | null,
     resolvedPosture?: ResumePosture,
     effort?: string | null,
+    codeMode?: boolean,
   ): Promise<ResumeResult>;
 }
