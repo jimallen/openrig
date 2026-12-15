@@ -65,8 +65,10 @@ import {
   WorkflowValidator,
 } from "./workflow-validator.js";
 import {
+  FAIL_CLOSED_EXECUTABLE_RESOLVER,
   FAIL_CLOSED_GUARDED_EXEC_POLICY,
   type GuardedExecPolicyReader,
+  type GuardedExecutableResolver,
   type WorkflowSpecProvenanceReader,
 } from "./workflow-guarded-exec-policy.js";
 import type { WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
@@ -156,6 +158,8 @@ export interface WorkflowRuntimeDeps {
   guardedExecProvenance?: WorkflowSpecProvenanceReader;
   /** workspaces-q0ygw.3.2 (EDG P3b): operator-owned guarded_exec policy reader (fails closed when omitted). */
   guardedExecPolicy?: GuardedExecPolicyReader;
+  /** workspaces-q0ygw.3.2 (EDG P3b, verify-sec F2): OS-truth argv[0] realpath resolver (fails closed when omitted). */
+  guardedExecResolver?: GuardedExecutableResolver;
 }
 
 export interface InstantiateInput {
@@ -239,6 +243,7 @@ export class WorkflowRuntime {
   private readonly runtimeCommitter: WorkflowRuntimeCommitter;
   private readonly guardedExecProvenance: WorkflowSpecProvenanceReader;
   private readonly guardedExecPolicy: GuardedExecPolicyReader;
+  private readonly guardedExecResolver: GuardedExecutableResolver;
 
   constructor(deps: WorkflowRuntimeDeps) {
     this.guidanceLibrary = deps.guidanceLibrary;
@@ -264,6 +269,7 @@ export class WorkflowRuntime {
     this.guardedExecPolicy = deps.guardedExecPolicy ?? {
       readForRig: () => FAIL_CLOSED_GUARDED_EXEC_POLICY,
     };
+    this.guardedExecResolver = deps.guardedExecResolver ?? FAIL_CLOSED_EXECUTABLE_RESOLVER;
     this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.lifecycleFiles, this.now);
     this.workflowInstances = deps.workflowInstances;
     this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
@@ -482,6 +488,7 @@ export class WorkflowRuntime {
     return {
       policy: this.guardedExecPolicy.readForRig(effectiveRig),
       provenance: this.guardedExecProvenance.inspect(sourcePath),
+      executableResolver: this.guardedExecResolver,
     };
   }
 

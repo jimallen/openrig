@@ -23,10 +23,11 @@ export {
   type WorkflowGuardedExecOutcome, type WorkflowGuardedExecSpec, type WorkflowSpec, type WorkflowStepExecutor, type WorkflowStepSpec,
 } from "./workflow-types.js";
 export {
-  FAIL_CLOSED_GUARDED_EXEC_POLICY, FORBIDDEN_GUARDED_EXEC_EXECUTABLES, GUARDED_EXEC_LIMITS,
+  FAIL_CLOSED_EXECUTABLE_RESOLVER, FAIL_CLOSED_GUARDED_EXEC_POLICY, FORBIDDEN_GUARDED_EXEC_EXECUTABLES, GUARDED_EXEC_LIMITS,
   evaluateGuardedExecPolicy, isAllowedGuardedExecutable, matchesAllowedCommand, parseAllowedCommandsConfig,
-  type GuardedExecAllowedCommand, type GuardedExecAllowlistByRig, type GuardedExecDenialCode, type GuardedExecPolicy,
-  type GuardedExecPolicyReader, type GuardedExecPolicyVerdict, type UntrustedProvenanceReason,
+  type ExecutableResolutionResult, type GuardedExecAllowedCommand, type GuardedExecAllowlistByRig,
+  type GuardedExecDenialCode, type GuardedExecPolicy, type GuardedExecPolicyReader, type GuardedExecPolicyVerdict,
+  type GuardedExecutableResolver, type UntrustedProvenanceReason,
   type WorkflowSpecProvenance, type WorkflowSpecProvenanceReader,
 } from "./workflow-guarded-exec-policy.js";
 export { isRetainedWorkflowSpec } from "./workflow-specs.js";

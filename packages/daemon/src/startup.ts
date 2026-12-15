@@ -330,6 +330,7 @@ import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.j
 import { SqliteEdgGraphStore } from "./adapters/sqlite-edg-graph-store.js";
 import { composeEdgContinuationService } from "./adapters/sqlite-edg-continuation-composition.js";
 import { NodeWorkflowSpecProvenanceReader } from "./adapters/node-workflow-provenance.js";
+import { NodeGuardedExecutableResolver } from "./adapters/node-guarded-executable-resolver.js";
 import { SettingsGuardedExecPolicyReader } from "./adapters/settings-guarded-exec-policy-reader.js";
 import { resolveWorkflowHumanDestination } from "./domain/workflow/workflow-human-destination.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "./adapters/sqlite-policy-composition.js";
@@ -2632,8 +2633,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         },
         humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles)),
       },
-      // workspaces-q0ygw.3.2 (EDG P3b): wire live operator-owned guarded_exec policy and tracked-spec provenance readers.
+      // workspaces-q0ygw.3.2 (EDG P3b): wire live operator-owned guarded_exec policy, tracked-spec provenance, and OS-truth executable resolver.
       guardedExecPolicy: new SettingsGuardedExecPolicyReader(() => openSettingsStore()),
+      guardedExecResolver: new NodeGuardedExecutableResolver(() => process.env["PATH"] ?? ""),
       guardedExecProvenance: new NodeWorkflowSpecProvenanceReader({
         builtinSpecsDir,
         workspaceSpecsRoot: () => {

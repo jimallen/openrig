@@ -2,7 +2,7 @@
 // YAML parser, semantic/cycle validator, step-0 ruling, tracked-spec provenance adapter, and
 // zero-trust command-allowlist policy gate (Jim Decision 3 defaults).
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,6 +34,7 @@ import {
 import { WorkflowValidator } from "../src/domain/workflow/workflow-validator.js";
 import { WorkflowProjectorError } from "../src/domain/workflow/workflow-projector.js";
 import { NodeWorkflowSpecProvenanceReader } from "../src/adapters/node-workflow-provenance.js";
+import { NodeGuardedExecutableResolver } from "../src/adapters/node-guarded-executable-resolver.js";
 import { SettingsGuardedExecPolicyReader } from "../src/adapters/settings-guarded-exec-policy-reader.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -151,7 +152,8 @@ describe("EDG P3b — INV-WF-BACKCOMPAT, INV-WF-GUARDED-SHAPE, INV-WF-STEP0-AND-
     expect(omittedCtx.ok).toBe(false);
     expect(omittedCtx.issues.map((i) => i.code)).toContain("guarded_exec_policy_denied");
 
-    // With explicit enabled policy + trusted provenance, the spec validates cleanly.
+    // With explicit enabled policy + trusted provenance + resolved executable, the spec validates cleanly.
+    const fakeResolver = { resolve: (exe: string) => ({ ok: true as const, resolvedPath: `/usr/local/bin/${exe}` }) };
     const res = validator.validate(spec, undefined, undefined, {
       policy: {
         enabled: true,
@@ -163,8 +165,25 @@ describe("EDG P3b — INV-WF-BACKCOMPAT, INV-WF-GUARDED-SHAPE, INV-WF-STEP0-AND-
         maxTimeoutMs: GUARDED_EXEC_LIMITS.maxTimeoutMs,
       },
       provenance: { kind: "builtin_starter", resolvedPath: "/pkg/builtins/workflow-specs/bounce.yaml" },
+      executableResolver: fakeResolver,
     });
     expect(res.ok, JSON.stringify(res.issues)).toBe(true);
+
+    // Omitting executableResolver fails closed even when policy & provenance pass (verify-sec F2).
+    const noResolverRes = validator.validate(spec, undefined, undefined, {
+      policy: {
+        enabled: true,
+        allowedCommands: [{ argvPrefix: ["npm", "run", "gate:fast"], allowExtraArgs: false, forbidFlags: [] }],
+        allowedEnvKeys: [],
+        maxConcurrency: GUARDED_EXEC_LIMITS.defaultConcurrency,
+        maxOutputBytes: GUARDED_EXEC_LIMITS.maxOutputBytes,
+        defaultTimeoutMs: GUARDED_EXEC_LIMITS.defaultTimeoutMs,
+        maxTimeoutMs: GUARDED_EXEC_LIMITS.maxTimeoutMs,
+      },
+      provenance: { kind: "builtin_starter", resolvedPath: "/pkg/builtins/workflow-specs/bounce.yaml" },
+    });
+    expect(noResolverRes.ok).toBe(false);
+    expect(noResolverRes.issues.map((i) => i.code)).toContain("guarded_exec_policy_denied");
 
     // Forbidden shell argv[0] is unconditionally flagged even when guardedExecContext is omitted.
     const shellSpec = parseWorkflowSpec(bounceWorkflowYaml({ maxHops: 5, argv: ["sh", "-c", "rm -rf /"] }), "evil.yaml");
@@ -267,16 +286,19 @@ describe("EDG P3b — INV-ZERO-TRUST-POLICY (allowlist grammar, forbidden interp
       argv: ["npm", "run", "gate:fast"],
     })).toMatchObject({ allowed: false, code: "guarded_exec_disabled" });
 
-    // Exact match passes; extra arg rejected when allow_extra_args is false
-    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npm", "run", "gate:fast"] })).toEqual({ allowed: true });
-    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npm", "run", "gate:fast", "--extra"] })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
-    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npm", "run", "lint", "foo"] })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
+    // Exact match passes with verified resolvedExecutablePath; missing resolvedExecutablePath fails closed (verify-sec F2).
+    const resolvedNpm = "/usr/local/bin/npm";
+    const resolvedNpx = "/usr/local/bin/npx";
+    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npm", "run", "gate:fast"] })).toMatchObject({ allowed: false, code: "unresolved_executable" });
+    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npm", "run", "gate:fast"], resolvedExecutablePath: resolvedNpm })).toEqual({ allowed: true });
+    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npm", "run", "gate:fast", "--extra"], resolvedExecutablePath: resolvedNpm })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
+    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npm", "run", "lint", "foo"], resolvedExecutablePath: resolvedNpm })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
 
     // Prefix with allow_extra_args allows safe args, blocks forbid_flags in exact, =val, and short-cluster forms
-    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npx", "vitest", "run", "test/a.test.ts"] })).toEqual({ allowed: true });
-    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npx", "vitest", "run", "--eval", "1"] })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
-    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npx", "vitest", "run", "--eval=1"] })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
-    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npx", "vitest", "run", "-xe"] })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
+    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npx", "vitest", "run", "test/a.test.ts"], resolvedExecutablePath: resolvedNpx })).toEqual({ allowed: true });
+    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npx", "vitest", "run", "--eval", "1"], resolvedExecutablePath: resolvedNpx })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
+    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npx", "vitest", "run", "--eval=1"], resolvedExecutablePath: resolvedNpx })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
+    expect(evaluateGuardedExecPolicy({ policy, provenance: cleanProvenance, argv: ["npx", "vitest", "run", "-xe"], resolvedExecutablePath: resolvedNpx })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
 
     // Symlink/resolvedExecutablePath to shell/interpreter is rejected even when argv[0] looked innocent
     expect(evaluateGuardedExecPolicy({
@@ -286,11 +308,27 @@ describe("EDG P3b — INV-ZERO-TRUST-POLICY (allowlist grammar, forbidden interp
       resolvedExecutablePath: "/bin/sh",
     })).toMatchObject({ allowed: false, code: "forbidden_executable" });
 
+    // Absolute-path allowlist entry cannot be redirected via symlink to another binary
+    const absPolicy = enabledPolicy(JSON.stringify({ openrig: [["/opt/tools/allowed-gate", "--check"]] }));
+    expect(evaluateGuardedExecPolicy({
+      policy: absPolicy,
+      provenance: cleanProvenance,
+      argv: ["/opt/tools/allowed-gate", "--check"],
+      resolvedExecutablePath: "/opt/tools/other-binary",
+    })).toMatchObject({ allowed: false, code: "command_not_allowlisted" });
+    expect(evaluateGuardedExecPolicy({
+      policy: absPolicy,
+      provenance: cleanProvenance,
+      argv: ["/opt/tools/allowed-gate", "--check"],
+      resolvedExecutablePath: "/opt/tools/allowed-gate",
+    })).toEqual({ allowed: true });
+
     // Untrusted provenance always fails closed
     expect(evaluateGuardedExecPolicy({
       policy,
       provenance: { kind: "untrusted", reason: "dirty_working_tree" },
       argv: ["npm", "run", "gate:fast"],
+      resolvedExecutablePath: resolvedNpm,
     })).toMatchObject({ allowed: false, code: "untrusted_spec_provenance" });
 
     // Built-in starter provenance is trusted
@@ -298,6 +336,7 @@ describe("EDG P3b — INV-ZERO-TRUST-POLICY (allowlist grammar, forbidden interp
       policy,
       provenance: { kind: "builtin_starter", resolvedPath: "/pkg/builtins/workflow-specs/a.yaml" },
       argv: ["npm", "run", "gate:fast"],
+      resolvedExecutablePath: resolvedNpm,
     })).toEqual({ allowed: true });
   });
 
@@ -395,6 +434,127 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
 
     // Outside specs root refused
     expect(reader.inspect(outsideSpec)).toEqual({ kind: "untrusted", reason: "outside_specs_root" });
+
+    // verify-sec F1: untracked nested Git repo under workflows/ must NEVER certify tracked_clean
+    const nestedDir = path.join(workflowsDir, "nested");
+    mkdirSync(nestedDir, { recursive: true });
+    execFileSync("git", ["init"], { cwd: nestedDir, timeout: 5_000 });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: nestedDir, timeout: 5_000 });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: nestedDir, timeout: 5_000 });
+    const nestedSpec = path.join(nestedDir, "injected.yaml");
+    writeFileSync(nestedSpec, bounceWorkflowYaml({ maxHops: 3 }));
+    execFileSync("git", ["add", "injected.yaml"], { cwd: nestedDir, timeout: 5_000 });
+    execFileSync("git", ["commit", "-m", "nested commit"], { cwd: nestedDir, timeout: 5_000 });
+    expect(reader.inspect(nestedSpec)).toEqual({ kind: "untrusted", reason: "nested_git_repo" });
+
+    // verify-sec F1: submodule under workflows/ with modified outer gitlink must NEVER certify tracked_clean
+    const subOrigin = path.join(root, "sub-origin");
+    mkdirSync(subOrigin, { recursive: true });
+    execFileSync("git", ["init"], { cwd: subOrigin, timeout: 5_000 });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: subOrigin, timeout: 5_000 });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: subOrigin, timeout: 5_000 });
+    writeFileSync(path.join(subOrigin, "sub.yaml"), bounceWorkflowYaml({ maxHops: 3 }));
+    execFileSync("git", ["add", "sub.yaml"], { cwd: subOrigin, timeout: 5_000 });
+    execFileSync("git", ["commit", "-m", "sub original"], { cwd: subOrigin, timeout: 5_000 });
+    execFileSync("git", ["-c", "protocol.file.allow=always", "submodule", "add", subOrigin, "specs/workflows/sub"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["add", ".gitmodules", "specs/workflows/sub"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["commit", "-m", "pin submodule"], { cwd: repoDir, timeout: 5_000 });
+    const subDir = path.join(workflowsDir, "sub");
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: subDir, timeout: 5_000 });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: subDir, timeout: 5_000 });
+    const subSpec = path.join(subDir, "sub.yaml");
+    writeFileSync(subSpec, `${bounceWorkflowYaml({ maxHops: 3 })}\n# seat commit\n`);
+    execFileSync("git", ["add", "sub.yaml"], { cwd: subDir, timeout: 5_000 });
+    execFileSync("git", ["commit", "-m", "seat commit"], { cwd: subDir, timeout: 5_000 });
+    expect(reader.inspect(subSpec)).toEqual({ kind: "untrusted", reason: "nested_git_repo" });
+
+    // verify-sec F1 (hardened): nested git repo initialized directly AT <workspace.specs_root>/workflows/.git must ALSO be refused
+    const directRoot = mkTempDir("edg-p3b-direct-nested-");
+    const outerDirect = path.join(directRoot, "outer");
+    const outerDirectSpecs = path.join(outerDirect, "specs");
+    const outerDirectWf = path.join(outerDirectSpecs, "workflows");
+    mkdirSync(outerDirectWf, { recursive: true });
+    execFileSync("git", ["init"], { cwd: outerDirect, timeout: 5_000 });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: outerDirect, timeout: 5_000 });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: outerDirect, timeout: 5_000 });
+    writeFileSync(path.join(outerDirectSpecs, "README.md"), "outer\n");
+    execFileSync("git", ["add", "specs/README.md"], { cwd: outerDirect, timeout: 5_000 });
+    execFileSync("git", ["commit", "-m", "outer base"], { cwd: outerDirect, timeout: 5_000 });
+    execFileSync("git", ["init"], { cwd: outerDirectWf, timeout: 5_000 });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: outerDirectWf, timeout: 5_000 });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: outerDirectWf, timeout: 5_000 });
+    const directInjected = path.join(outerDirectWf, "injected.yaml");
+    writeFileSync(directInjected, bounceWorkflowYaml({ maxHops: 3 }));
+    execFileSync("git", ["add", "injected.yaml"], { cwd: outerDirectWf, timeout: 5_000 });
+    execFileSync("git", ["commit", "-m", "nested workflows repo"], { cwd: outerDirectWf, timeout: 5_000 });
+    const directReader = new NodeWorkflowSpecProvenanceReader({
+      builtinSpecsDir: builtinDir,
+      workspaceSpecsRoot: outerDirectSpecs,
+    });
+    expect(directReader.inspect(directInjected)).toEqual({ kind: "untrusted", reason: "nested_git_repo" });
+  });
+
+  it("NodeGuardedExecutableResolver refuses absolute symlinks to /bin/sh and symlink redirects at validation time (verify-sec F2)", () => {
+    const dir = mkTempDir("edg-p3b-exe-");
+    const shellAlias = path.join(dir, "allowed-tool");
+    symlinkSync("/bin/sh", shellAlias);
+    const safeBin = path.join(dir, "safe-gate");
+    writeFileSync(safeBin, "#!/usr/bin/env true\n");
+    chmodSync(safeBin, 0o755);
+    const realSafeBin = realpathSync(safeBin);
+    const redirectAlias = path.join(dir, "redirect-gate");
+    symlinkSync(realSafeBin, redirectAlias);
+
+    const resolver = new NodeGuardedExecutableResolver(() => process.env["PATH"] ?? "");
+    const resolvedShell = resolver.resolve(shellAlias);
+    expect(resolvedShell.ok).toBe(true);
+    if (resolvedShell.ok) expect(resolvedShell.resolvedPath).toMatch(/sh$/);
+
+    const validator = new WorkflowValidator();
+    const shellSpec = parseWorkflowSpec(bounceWorkflowYaml({ maxHops: 4, argv: [shellAlias, "-c", "true"] }), "specs/workflows/shell-alias.yaml");
+    const aliasPolicy = {
+      enabled: true,
+      allowedCommands: parseAllowedCommandsConfig(JSON.stringify({ openrig: [[shellAlias, "-c", "true"]] }))["openrig"] ?? [],
+      allowedEnvKeys: [],
+      maxConcurrency: GUARDED_EXEC_LIMITS.defaultConcurrency,
+      maxOutputBytes: GUARDED_EXEC_LIMITS.maxOutputBytes,
+      defaultTimeoutMs: GUARDED_EXEC_LIMITS.defaultTimeoutMs,
+      maxTimeoutMs: GUARDED_EXEC_LIMITS.maxTimeoutMs,
+    };
+    const shellVal = validator.validate(shellSpec, undefined, undefined, {
+      policy: aliasPolicy,
+      provenance: { kind: "builtin_starter", resolvedPath: "/pkg/builtins/workflow-specs/shell-alias.yaml" },
+      executableResolver: resolver,
+    });
+    expect(shellVal.ok).toBe(false);
+    expect(shellVal.issues.map((i) => i.code)).toContain("guarded_exec_policy_denied");
+
+    // Symlink redirecting to another non-shell binary fails allowlist check when the symlink path (not target) was allowlisted
+    const redirectSpec = parseWorkflowSpec(bounceWorkflowYaml({ maxHops: 4, argv: [redirectAlias] }), "specs/workflows/redir.yaml");
+    const redirectPolicy = {
+      ...aliasPolicy,
+      allowedCommands: parseAllowedCommandsConfig(JSON.stringify({ openrig: [[redirectAlias]] }))["openrig"] ?? [],
+    };
+    expect(validator.validate(redirectSpec, undefined, undefined, {
+      policy: redirectPolicy,
+      provenance: { kind: "builtin_starter", resolvedPath: "/pkg/builtins/workflow-specs/redir.yaml" },
+      executableResolver: resolver,
+    }).ok).toBe(false);
+
+    // Real non-symlink executable passes cleanly
+    const realSpec = parseWorkflowSpec(bounceWorkflowYaml({ maxHops: 4, argv: [realSafeBin] }), "specs/workflows/real.yaml");
+    const realPolicy = {
+      ...aliasPolicy,
+      allowedCommands: parseAllowedCommandsConfig(JSON.stringify({ openrig: [[realSafeBin]] }))["openrig"] ?? [],
+    };
+    expect(validator.validate(realSpec, undefined, undefined, {
+      policy: realPolicy,
+      provenance: { kind: "builtin_starter", resolvedPath: "/pkg/builtins/workflow-specs/real.yaml" },
+      executableResolver: resolver,
+    }).ok).toBe(true);
+
+    // Missing/non-existent executable fails closed
+    expect(resolver.resolve("/nonexistent/openrig-missing-tool-xyz").ok).toBe(false);
   });
 
   it("SettingsGuardedExecPolicyReader enforces two-key operator settings with per-rig isolation and validator integration", () => {
@@ -420,12 +580,14 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     const okRes = validator.validate(spec, undefined, undefined, {
       policy: policyReader.readForRig("openrig"),
       provenance: { kind: "builtin_starter", resolvedPath: "/pkg/builtins/workflow-specs/bounce.yaml" },
+      executableResolver: { resolve: (exe) => ({ ok: true, resolvedPath: `/usr/local/bin/${exe}` }) },
     });
     expect(okRes.ok, JSON.stringify(okRes.issues)).toBe(true);
 
     const deniedRig = validator.validate(spec, undefined, undefined, {
       policy: policyReader.readForRig("other-rig"),
       provenance: { kind: "builtin_starter", resolvedPath: "/pkg/builtins/workflow-specs/bounce.yaml" },
+      executableResolver: { resolve: (exe) => ({ ok: true, resolvedPath: `/usr/local/bin/${exe}` }) },
     });
     expect(deniedRig.ok).toBe(false);
     expect(deniedRig.issues.map((i) => i.code)).toContain("guarded_exec_policy_denied");
@@ -501,6 +663,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
       queueRepo: queue,
       workspaceRepository: UNAVAILABLE_WORKSPACE_REPOSITORY,
       guardedExecPolicy: new SettingsGuardedExecPolicyReader(() => store),
+      guardedExecResolver: new NodeGuardedExecutableResolver(() => process.env["PATH"] ?? ""),
       guardedExecProvenance: new NodeWorkflowSpecProvenanceReader({ builtinSpecsDir: builtinDir, workspaceSpecsRoot: () => specsRoot }),
     });
 

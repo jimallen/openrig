@@ -22,8 +22,9 @@ import {
   type WorkflowSpec, type WorkflowStepSpec,
 } from "./workflow-types.js";
 import {
-  FAIL_CLOSED_GUARDED_EXEC_POLICY, GUARDED_EXEC_LIMITS, evaluateGuardedExecPolicy, isAllowedGuardedExecutable,
-  type GuardedExecPolicy, type WorkflowSpecProvenance,
+  FAIL_CLOSED_EXECUTABLE_RESOLVER, FAIL_CLOSED_GUARDED_EXEC_POLICY, GUARDED_EXEC_LIMITS,
+  evaluateGuardedExecPolicy, isAllowedGuardedExecutable,
+  type GuardedExecPolicy, type GuardedExecutableResolver, type WorkflowSpecProvenance,
 } from "./workflow-guarded-exec-policy.js";
 import { resolveNextStep } from "./workflow-projector.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
@@ -58,10 +59,12 @@ export type SeatLivenessCheckFn = (sessionRef: string) => { alive: boolean; reas
  *  the production validate/instantiate path always injects it. */
 export type HostRegistryLookupFn = (hostId: string) => { registered: boolean; registeredIds: string[] };
 
-/** Optional zero-trust evaluation context injected at validate time for workflows with guarded_exec steps (P3b). */
+/** Zero-trust evaluation context injected at validate time for workflows with guarded_exec steps (P3b). */
 export interface GuardedExecValidationContext {
   readonly policy: GuardedExecPolicy;
   readonly provenance: WorkflowSpecProvenance;
+  /** OS-truth argv[0] realpath resolver (fails closed when omitted). */
+  readonly executableResolver?: GuardedExecutableResolver | undefined;
 }
 
 export class WorkflowValidator {
@@ -245,11 +248,15 @@ export class WorkflowValidator {
           const effectiveContext: GuardedExecValidationContext = guardedExecContext ?? {
             policy: FAIL_CLOSED_GUARDED_EXEC_POLICY,
             provenance: { kind: "untrusted", reason: "missing_provenance" },
+            executableResolver: FAIL_CLOSED_EXECUTABLE_RESOLVER,
           };
+          const resolver = effectiveContext.executableResolver ?? FAIL_CLOSED_EXECUTABLE_RESOLVER;
+          const resolvedExe = ge.argv.length > 0 && ge.argv[0] !== undefined ? resolver.resolve(ge.argv[0]) : undefined;
           const verdict = evaluateGuardedExecPolicy({
             policy: effectiveContext.policy,
             provenance: effectiveContext.provenance,
             argv: ge.argv,
+            resolvedExecutablePath: resolvedExe?.ok ? resolvedExe.resolvedPath : undefined,
           });
           if (!verdict.allowed) {
             issues.push({

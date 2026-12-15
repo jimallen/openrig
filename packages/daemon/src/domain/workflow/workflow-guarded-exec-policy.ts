@@ -64,6 +64,7 @@ export interface GuardedExecPolicy {
 export type UntrustedProvenanceReason =
   | "untracked_file"
   | "dirty_working_tree"
+  | "nested_git_repo"
   | "outside_specs_root"
   | "symlink_escape"
   | "not_in_git_repo"
@@ -80,6 +81,7 @@ export type GuardedExecDenialCode =
   | "guarded_exec_disabled"
   | "untrusted_spec_provenance"
   | "forbidden_executable"
+  | "unresolved_executable"
   | "command_not_allowlisted"
   | "invalid_policy_limits";
 
@@ -106,6 +108,25 @@ export interface WorkflowSpecProvenanceReader {
 /** Outbound port reading the operator-owned two-key guarded_exec policy for a rig (adapter: adapters/settings-guarded-exec-policy-reader.ts). */
 export interface GuardedExecPolicyReader {
   readForRig(rigName: string | null): GuardedExecPolicy;
+}
+
+/** Result of resolving argv[0] to an OS-truth realpath (symlink-resolved) outside the domain. */
+export type ExecutableResolutionResult =
+  | { readonly ok: true; readonly resolvedPath: string }
+  | { readonly ok: false; readonly reason: string };
+
+/** Outbound port resolving argv[0] to its OS-truth realpath (adapter: adapters/node-guarded-executable-resolver.ts). */
+export interface GuardedExecutableResolver {
+  resolve(executable: string): ExecutableResolutionResult;
+}
+
+/** Fail-closed default executable resolver used when no OS-truth resolver is wired. */
+export const FAIL_CLOSED_EXECUTABLE_RESOLVER: GuardedExecutableResolver = {
+  resolve: () => ({ ok: false, reason: "executable_resolver_unwired" }),
+};
+
+function isAbsoluteExecutablePath(exe: string): boolean {
+  return exe.startsWith("/") || /^[A-Za-z]:[\\/]/.test(exe);
 }
 
 function normalizedExeBasename(exe: string): string {
@@ -268,7 +289,7 @@ export function evaluateGuardedExecPolicy(input: {
   readonly policy: GuardedExecPolicy;
   readonly provenance: WorkflowSpecProvenance;
   readonly argv: readonly string[];
-  /** Optional OS-resolved realpath of argv[0] (defense against symlinks pointing at forbidden shells/interpreters). */
+  /** Required OS-resolved realpath of argv[0] (fail-closed when omitted or non-absolute; defends against symlinks to shells/interpreters). */
   readonly resolvedExecutablePath?: string | undefined;
 }): GuardedExecPolicyVerdict {
   const { policy, provenance, argv, resolvedExecutablePath } = input;
@@ -314,18 +335,35 @@ export function evaluateGuardedExecPolicy(input: {
       reason: `guarded_exec executable "${argv[0]!}" is forbidden (shells, interpreters, relative paths, and globs are refused).`,
     };
   }
-  if (resolvedExecutablePath !== undefined && !isAllowedGuardedExecutable(resolvedExecutablePath)) {
+  if (typeof resolvedExecutablePath !== "string" || resolvedExecutablePath.length === 0) {
+    return {
+      allowed: false,
+      code: "unresolved_executable",
+      reason: `guarded_exec executable "${argv[0]!}" could not be resolved to a verified OS realpath (fail-closed; symlinks to shells/interpreters cannot be ruled out without realpath resolution).`,
+    };
+  }
+  if (!isAbsoluteExecutablePath(resolvedExecutablePath) || !isAllowedGuardedExecutable(resolvedExecutablePath)) {
     return {
       allowed: false,
       code: "forbidden_executable",
       reason: `guarded_exec resolved executable "${resolvedExecutablePath}" targets a forbidden shell/interpreter or unsafe path.`,
     };
   }
-  if (!policy.allowedCommands.some((rule) => matchesAllowedCommand(argv, rule))) {
+  const resolvedArgv = [resolvedExecutablePath, ...argv.slice(1)];
+  const matched = policy.allowedCommands.some((rule) => {
+    if (!matchesAllowedCommand(argv, rule)) return false;
+    // If the allowlist entry pins an absolute path, require the OS-resolved realpath to match the allowlist entry as well
+    // so an allowlisted absolute symlink cannot redirect to a different binary.
+    if (isAbsoluteExecutablePath(rule.argvPrefix[0]!)) {
+      return matchesAllowedCommand(resolvedArgv, rule);
+    }
+    return true;
+  });
+  if (!matched) {
     return {
       allowed: false,
       code: "command_not_allowlisted",
-      reason: `guarded_exec command ${JSON.stringify(argv)} does not match any entry in this rig's policies.edg.allowed_commands allowlist.`,
+      reason: `guarded_exec command ${JSON.stringify(argv)} (resolved: "${resolvedExecutablePath}") does not match any entry in this rig's policies.edg.allowed_commands allowlist.`,
     };
   }
   return { allowed: true };

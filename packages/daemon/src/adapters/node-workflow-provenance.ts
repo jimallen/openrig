@@ -53,10 +53,10 @@ export class NodeWorkflowSpecProvenanceReader implements WorkflowSpecProvenanceR
     this.getWorkspaceSpecsRoot = typeof raw === "function" ? raw : () => raw;
   }
 
-  private resolveWorkspaceWorkflowsDir(): string | null {
+  private resolveWorkspaceSpecsRoot(): string | null {
     try {
       const root = this.getWorkspaceSpecsRoot();
-      return root && root.trim().length > 0 ? path.join(root, "workflows") : null;
+      return root && root.trim().length > 0 ? root : null;
     } catch {
       return null;
     }
@@ -72,8 +72,9 @@ export class NodeWorkflowSpecProvenanceReader implements WorkflowSpecProvenanceR
     }
     const realParent = tryRealPath(path.dirname(specPath));
     const realBuiltin = tryRealPath(this.builtinSpecsDir);
-    const workspaceWorkflowsDir = this.resolveWorkspaceWorkflowsDir();
-    const realWorkflows = workspaceWorkflowsDir ? tryRealPath(workspaceWorkflowsDir) : null;
+    const workspaceSpecsRoot = this.resolveWorkspaceSpecsRoot();
+    const realSpecsRoot = workspaceSpecsRoot ? tryRealPath(workspaceSpecsRoot) : null;
+    const realWorkflows = workspaceSpecsRoot ? tryRealPath(path.join(workspaceSpecsRoot, "workflows")) : null;
 
     // Detect symlink escape first: parent directory lies inside a trusted root, but resolved file target escapes it.
     if (realParent !== null) {
@@ -89,16 +90,31 @@ export class NodeWorkflowSpecProvenanceReader implements WorkflowSpecProvenanceR
       return { kind: "builtin_starter", resolvedPath: realSpec };
     }
 
-    if (realWorkflows === null || !isWithinDir(realSpec, realWorkflows)) {
+    if (realSpecsRoot === null || realWorkflows === null || !isWithinDir(realWorkflows, realSpecsRoot) || !isWithinDir(realSpec, realWorkflows)) {
       return { kind: "untrusted", reason: "outside_specs_root" };
     }
 
-    const specDir = path.dirname(realSpec);
-    const top = runGit(specDir, REV_PARSE_SHOW_TOPLEVEL);
-    if (!top.ok) return { kind: "untrusted", reason: "not_in_git_repo" };
-    const realRepoRoot = tryRealPath(top.stdout.trim());
-    if (realRepoRoot === null || !isWithinDir(realSpec, realRepoRoot)) {
+    // Anchor git provenance to the repository containing the configured workspace.specs_root,
+    // NEVER to the workflows subdir or spec's own nearest directory (verify-sec F1: defeats untracked nested repos including workflows/.git and modified submodules).
+    const outerTop = runGit(realSpecsRoot, REV_PARSE_SHOW_TOPLEVEL);
+    if (!outerTop.ok) return { kind: "untrusted", reason: "not_in_git_repo" };
+    const realRepoRoot = tryRealPath(outerTop.stdout.trim());
+    if (
+      realRepoRoot === null ||
+      !isWithinDir(realSpecsRoot, realRepoRoot) ||
+      !isWithinDir(realWorkflows, realRepoRoot) ||
+      !isWithinDir(realSpec, realRepoRoot)
+    ) {
       return { kind: "untrusted", reason: "symlink_escape" };
+    }
+
+    // Refuse any nested git repository or submodule boundary below workflows: the spec's nearest toplevel MUST equal the outer workspace repo root.
+    const specDir = path.dirname(realSpec);
+    const specTop = runGit(specDir, REV_PARSE_SHOW_TOPLEVEL);
+    if (!specTop.ok) return { kind: "untrusted", reason: "not_in_git_repo" };
+    const realSpecRepoRoot = tryRealPath(specTop.stdout.trim());
+    if (realSpecRepoRoot === null || realSpecRepoRoot !== realRepoRoot) {
+      return { kind: "untrusted", reason: "nested_git_repo" };
     }
 
     const head = runGit(realRepoRoot, REV_PARSE_HEAD);
@@ -113,11 +129,11 @@ export class NodeWorkflowSpecProvenanceReader implements WorkflowSpecProvenanceR
       return { kind: "untrusted", reason: "symlink_escape" };
     }
 
-    // Must be tracked in git index.
+    // Must be tracked directly as a regular blob in the outer workspace repo index.
     const tracked = runGit(realRepoRoot, ["ls-files", "--error-unmatch", "--", relPath]);
     if (!tracked.ok) return { kind: "untrusted", reason: "untracked_file" };
 
-    // Must have zero unstaged or staged modifications relative to HEAD.
+    // Outer workspace repo must have zero unstaged or staged modifications relative to HEAD for this path.
     const porcelain = runGit(realRepoRoot, ["status", "--porcelain", "--", relPath]);
     if (!porcelain.ok || porcelain.stdout.trim().length > 0) {
       return { kind: "untrusted", reason: "dirty_working_tree" };

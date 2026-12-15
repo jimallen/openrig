@@ -47,6 +47,9 @@ describe("workspaces-q0ygw.3.2 positional census", () => {
     expect(filesMatching(/\bclass\s+SettingsGuardedExecPolicyReader\b|\bimplements\s+GuardedExecPolicyReader\b/)).toEqual([
       "packages/daemon/src/adapters/settings-guarded-exec-policy-reader.ts",
     ]);
+    expect(filesMatching(/\bclass\s+NodeGuardedExecutableResolver\b|\bimplements\s+GuardedExecutableResolver\b/)).toEqual([
+      "packages/daemon/src/adapters/node-guarded-executable-resolver.ts",
+    ]);
   });
 
   it("only domain/workflow/workflow-spec-cache.ts parses guarded_exec YAML and only domain/workflow/workflow-validator.ts enforces step-0 guarded_exec refusal", () => {
