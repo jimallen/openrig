@@ -99,6 +99,31 @@ files: []
     expect(existsSync(join(userRoot, "pinned", "manifest.yaml"))).toBe(false);
   });
 
+  it("prune({ dryRun: false, force: true }) removes a single-root protected image while force: false leaves it intact (workspaces-39r49 L110)", () => {
+    writeImage(userRoot, "pinned-prune", `
+name: pinned-prune
+version: 1
+runtime: claude-code
+source_seat: x@y
+source_session_id: sid
+source_resume_token: tok
+files: []
+`, {});
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    lib.scan();
+    const id = agentImageId("pinned-prune", "1");
+    lib.pin(id);
+
+    const nonForced = lib.prune({ dryRun: false, force: false, specRoots: [], specLibrary: nodeSpecLibrary });
+    expect(nonForced).toMatchObject({ dryRun: false, forced: false, deleted: [], errors: [] });
+    expect(existsSync(join(userRoot, "pinned-prune", "manifest.yaml"))).toBe(true);
+
+    const forced = lib.prune({ dryRun: false, force: true, specRoots: [], specLibrary: nodeSpecLibrary });
+    expect(forced).toMatchObject({ dryRun: false, forced: true, deleted: [id], errors: [] });
+    expect(existsSync(join(userRoot, "pinned-prune", "manifest.yaml"))).toBe(false);
+    expect(lib.list()).toEqual([]);
+  });
+
   it("scans an image and emits a normalized entry", () => {
     writeImage(userRoot, "smoke", `
 name: smoke
