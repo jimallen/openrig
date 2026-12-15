@@ -17,7 +17,6 @@ import {
   CrossHostContinuationObserver,
   crossHostContinuationGraphIdOf,
   parseRemoteQueueItemReceipt,
-  type EdgContinuationService,
 } from "../src/domain/edg-continuation/ports.js";
 import { nodeRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
 import { READ_THROUGH_ALLOWLIST } from "../src/domain/hosts/read-through.js";
@@ -92,7 +91,7 @@ function makeHarness(opts: HarnessOpts = {}) {
   const remoteClient = opts.remoteClient ?? defaultRemoteClient;
   const nowFn = opts.now ?? (() => instantOf(new Date()));
 
-  const service: EdgContinuationService = composeEdgContinuationService({
+  const service = composeEdgContinuationService({
     db,
     queueRepo,
     edgGraphStore,
@@ -114,12 +113,11 @@ function makeHarness(opts: HarnessOpts = {}) {
 
   const app = new Hono();
   app.use("*", async (c, next) => {
-    const set = c.set.bind(c) as (k: string, v: unknown) => void;
-    set("eventBus", bus);
-    set("queueRepo", queueRepo);
-    set("edgContinuationService", service);
-    set("hostRegistryLoader", hostRegistry);
-    if (opts.remoteFetchImpl) set("remoteFetchImpl", opts.remoteFetchImpl);
+    c.set("eventBus", bus);
+    c.set("queueRepo", queueRepo);
+    c.set("edgContinuationService", service);
+    c.set("hostRegistryLoader", hostRegistry);
+    if (opts.remoteFetchImpl) c.set("remoteFetchImpl", opts.remoteFetchImpl);
     await next();
   });
   app.route("/api/queue", queueRoutes());
