@@ -17,7 +17,7 @@
 //     archive changed the rig's record: archiving a rig already archived revokes nothing, and its records are not read.
 import type { NodeId } from "../node-id.js";
 import { storedInstantMs } from "../time-values.js";
-import type { SeatCredentialRevokeReason } from "./seat-credentials.js";
+import { SEAT_CREDENTIAL_REVOKE_REASONS, type SeatCredentialRevokeReason } from "./seat-credentials.js";
 
 /** A credential record's revocation as stored: its time and its reason, read as they are, never interpreted by the store. */
 export interface StoredRevocation {
@@ -26,6 +26,12 @@ export interface StoredRevocation {
 }
 
 const RESPAWN: SeatCredentialRevokeReason = "respawn";
+const KNOWN_REVOKE_REASONS: ReadonlySet<string> = new Set(SEAT_CREDENTIAL_REVOKE_REASONS);
+
+/** Whether a stored revocation reason belongs to the closed domain set; unknown or null values are malformed. */
+export function isKnownRevokeReason(reason: string | null): reason is SeatCredentialRevokeReason {
+  return typeof reason === "string" && KNOWN_REVOKE_REASONS.has(reason);
+}
 
 /** Clause 1: live only with neither a stored revocation time nor a stored reason. */
 export function isLiveCredential(stored: StoredRevocation): boolean {
@@ -77,7 +83,7 @@ export interface StoredCredentialRetentionRecord extends StoredCredentialRevocat
 
 /**
  * Clause 6 (workspaces-6oe5x F515): which expired revocation audit rows may be pruned.
- * - Fail-closed on non-finite clock/retention or malformed rows (missing reason, unparseable timestamp).
+ * - Fail-closed on non-finite clock/retention or malformed rows (missing/unknown reason, unparseable timestamp).
  * - Prunes only rows strictly older than `nowMs - retentionMs` (`revokedAtMs < cutoff`).
  * - Non-exposure guard per `(seat, generation)`: never prunes a row with `id > minExposableId`, where
  *   `minExposableId` is the smallest `id` of any row in that `(seat, generation)` that is live under
@@ -101,7 +107,8 @@ export function decideExpiredRevocationPrunes(
   const pruneIds: number[] = [];
   for (const record of records) {
     if (isLiveCredential(record)) continue;
-    if (record.revokedAt === null || record.reason === null) continue;
+    if (!Number.isSafeInteger(record.id)) continue;
+    if (typeof record.revokedAt !== "string" || !isKnownRevokeReason(record.reason)) continue;
     const revokedAtMs = storedInstantMs(record.revokedAt);
     if (revokedAtMs === null || !(revokedAtMs < cutoffMs)) continue;
     const key = `${record.seat}\0${record.generation}`;
