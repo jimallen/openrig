@@ -43,8 +43,10 @@ import {
   resolvePrivateArmLedgerPaths,
   writePrivatePiDaemonConfig,
   type LiveArmDaemonHandle,
+  type LiveRigExecFn,
 } from "./helpers/eval-paired-live-arm.js";
 import type { PairedEvalReport } from "./helpers/eval-paired-report.js";
+import type { PairedEvalRuntime } from "./helpers/eval-paired-schema.js";
 import {
   buildPairedScratchAgentYaml,
   buildPairedScratchRigName,
@@ -1239,6 +1241,204 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         expect(seenOpDir).toBe(layout.dir);
         expect(seenRigYaml.includes("link_operator_models: true")).toBe(layout.expectLinkModels);
       }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("(8) workspaces-crixw: --provider rig --runtimes claude-code,pi launches zero codex daemons, creates zero codex-seats dirs or auth.json symlinks, and reports codex NOT RUN", async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "u7g-rig-exclude-codex-"));
+    try {
+      const casesDir = path.join(tmp, "cases");
+      const reposRoot = path.join(tmp, "repos");
+      const repoDir = path.join(reposRoot, "mini-repo");
+      mkdirSync(casesDir, { recursive: true });
+      mkdirSync(repoDir, { recursive: true });
+      writeFileSync(path.join(repoDir, "seed.txt"), "seed\n", "utf8");
+
+      writeFileSync(
+        path.join(casesDir, "paired.yaml"),
+        [
+          "- kind: paired",
+          "  id: u7g-rig-exclusion",
+          "  name: Rig exclusion of codex arm",
+          '  prompt: "Create artifacts/done.txt with ok"',
+          "  fixtureRepo: mini-repo",
+          "  runtimes: [claude-code, codex, pi]",
+          "  repetitions: 1",
+          "  arms:",
+          "    - id: edg_off",
+          "      includeEdgSkill: false",
+          "    - id: edg_on",
+          "      includeEdgSkill: true",
+          "  acceptance:",
+          "    argv: [node, -e, 'const fs=require(\"node:fs\"); process.exit(fs.readFileSync(\"artifacts/done.txt\",\"utf8\").trim()===\"ok\"?0:1)']",
+          "    expectFiles: [artifacts/done.txt]",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const startedRuntimes: string[] = [];
+      const startedHomes: string[] = [];
+      const observedCodexSeatDirs: string[] = [];
+      const rigUpSpecs: string[] = [];
+      const armClocks: Record<string, { boot: string; start: string; end: string }> = {
+        "claude-code:edg_off": { boot: "2026-12-14T12:47:59.000Z", start: "2026-12-14T12:48:00.000Z", end: "2026-12-14T12:49:00.000Z" },
+        "claude-code:edg_on": { boot: "2026-12-14T12:48:29.000Z", start: "2026-12-14T12:48:30.000Z", end: "2026-12-14T12:49:00.000Z" },
+        "pi:edg_off": { boot: "2026-12-14T12:42:59.000Z", start: "2026-12-14T12:43:00.000Z", end: "2026-12-14T12:46:00.000Z" },
+        "pi:edg_on": { boot: "2026-12-14T12:44:59.000Z", start: "2026-12-14T12:45:00.000Z", end: "2026-12-14T12:46:00.000Z" },
+      };
+
+      let nextPort = 41_800;
+      let currentKey = "";
+      let currentClockStep = 0;
+      const activeByHome: Map<string, { rigName: string; sessionName: string; runtime: PairedEvalRuntime; workspaceDir: string; sent: boolean; pollsAfterSend: number }> = new Map();
+
+      const fakeExecRig: LiveRigExecFn = (args, env) => {
+        const home = env["OPENRIG_HOME"]!;
+        const cmd = args[0];
+        if (cmd === "up") {
+          const rigSpec = readFileSync(args[1]!, "utf8");
+          rigUpSpecs.push(rigSpec);
+          const rigName = /^name:\s*"([^"]+)"/m.exec(rigSpec)![1]!;
+          const runtime = /^\s*runtime:\s*"([^"]+)"/m.exec(rigSpec)![1]! as PairedEvalRuntime;
+          const workspaceDir = /^\s*cwd:\s*"([^"]+)"/m.exec(rigSpec)![1]!;
+          const armId = rigName.includes("-edg_on-") ? "edg_on" : "edg_off";
+          const sessionName = canonicalPairedSeatSessionName(rigName);
+          currentKey = `${runtime}:${armId}`;
+          currentClockStep = 0;
+          activeByHome.set(home, { rigName, sessionName, runtime, workspaceDir, sent: false, pollsAfterSend: 0 });
+          return Promise.resolve({
+            code: 0,
+            stdout: JSON.stringify({ status: "completed", rigId: `rig-${rigName}` }),
+            stderr: "",
+          });
+        }
+        if (cmd === "whoami") {
+          return Promise.resolve({ code: 0, stdout: JSON.stringify({ occupantGeneration: "gen-u7g" }), stderr: "" });
+        }
+        if (cmd === "ps") {
+          const st = activeByHome.get(home)!;
+          if (!st.sent) {
+            return Promise.resolve({
+              code: 0,
+              stdout: JSON.stringify([{ rigName: st.rigName, canonicalSessionName: st.sessionName, agentActivity: { state: "idle" } }]),
+              stderr: "",
+            });
+          }
+          st.pollsAfterSend++;
+          const state = st.pollsAfterSend === 1 ? "running" : "idle";
+          return Promise.resolve({
+            code: 0,
+            stdout: JSON.stringify([{ rigName: st.rigName, canonicalSessionName: st.sessionName, agentActivity: { state } }]),
+            stderr: "",
+          });
+        }
+        if (cmd === "send") {
+          const st = activeByHome.get(home)!;
+          st.sent = true;
+          mkdirSync(path.join(st.workspaceDir, "artifacts"), { recursive: true });
+          writeFileSync(path.join(st.workspaceDir, "artifacts", "done.txt"), "ok\n", "utf8");
+          if (st.runtime === "pi") {
+            const piDir = path.join(home, "state", "pi", st.sessionName, "sessions");
+            mkdirSync(piDir, { recursive: true });
+            writeFileSync(
+              path.join(piDir, "session-1.jsonl"),
+              readFileSync(path.join(U7A_FIXTURES_DIR, "pi-session.jsonl"), "utf8"),
+              "utf8",
+            );
+          }
+          // Verify no codex-seats directory exists inside this arm's private OPENRIG_HOME.
+          if (existsSync(path.join(home, "codex-seats"))) {
+            observedCodexSeatDirs.push(path.join(home, "codex-seats"));
+          }
+          return Promise.resolve({ code: 0, stdout: "ok", stderr: "" });
+        }
+        if (cmd === "down") {
+          return Promise.resolve({ code: 0, stdout: "down", stderr: "" });
+        }
+        return Promise.resolve({ code: 1, stdout: "", stderr: `unexpected cmd ${cmd}` });
+      };
+
+      const ledgerRegistry = new PairedArmLedgerRegistry();
+      const res = await runPairedEvalCli(
+        [
+          "--paired",
+          "--provider", "rig",
+          "--runtimes", "claude-code,pi",
+          "--cases-dir", casesDir,
+          "--fixture-repos-root", reposRoot,
+          // Deliberately omit codex from --models: excluded codex must NOT require a model pin.
+          "--models", JSON.stringify({
+            "claude-code": "claude-opus-5-5",
+            pi: "omlx/Qwen4-35B-A3B-oQ4e-mtp",
+          }),
+          "--ceiling-claude", "60000000",
+          "--ceiling-pi", "60000000",
+        ],
+        {
+          defaultCasesDir: casesDir,
+          defaultFixtureReposRoot: reposRoot,
+          liveArmDeps: {
+            ledgerLocator: ledgerRegistry,
+            execRig: fakeExecRig,
+            pollMs: 1,
+            stableIdlePolls: 1,
+            bootTimeoutMs: 2_000,
+            turnTimeoutMs: 2_000,
+            sleep: () => Promise.resolve(),
+            now: () => {
+              if (!currentKey) return new Date("2026-12-14T12:00:00.000Z");
+              const clk = armClocks[currentKey]!;
+              const seq = [clk.start, clk.end, clk.end];
+              const iso = seq[Math.min(currentClockStep++, seq.length - 1)]!;
+              return new Date(iso);
+            },
+            startDaemon(openrigHome, opts) {
+              startedRuntimes.push(opts.runtime);
+              startedHomes.push(openrigHome);
+              mkdirSync(openrigHome, { recursive: true });
+              const port = nextPort++;
+              return Promise.resolve({
+                openrigHome,
+                port,
+                baseUrl: `http://127.0.0.1:${port}`,
+                env: buildPrivateArmDaemonEnv(openrigHome, port, { isolateUserHome: true }),
+                stop: () => Promise.resolve(),
+              });
+            },
+            resolveLedgerPaths(openrigHome, sessionName, runtime) {
+              const base = resolvePrivateArmLedgerPaths(openrigHome, sessionName, runtime);
+              if (runtime === "claude-code") {
+                return { ...base, claudeTranscriptPath: path.join(U7A_FIXTURES_DIR, "claude-code-transcript.jsonl") };
+              }
+              return base;
+            },
+          },
+        },
+      );
+
+      expect(res.exitCode, res.message).toBe(0);
+      // Zero codex daemons started, zero codex rig specs generated, zero codex-seats dirs or auth.json symlinks created.
+      expect(startedRuntimes).toEqual(["claude-code", "claude-code", "pi", "pi"]);
+      expect(startedHomes).toHaveLength(4);
+      expect(rigUpSpecs.every((y) => !y.includes('runtime: "codex"'))).toBe(true);
+      expect(observedCodexSeatDirs).toEqual([]);
+
+      const report = res.report!;
+      expect(report.excludedRuntimes).toEqual(["codex"]);
+      expect(report.pairs).toHaveLength(2); // 1 claude-code pair + 1 pi pair; 0 codex pairs
+      const codexCell = report.cells.find((c) => c.runtime === "codex")!;
+      expect(codexCell.excluded).toBe(true);
+      expect(codexCell.verdict).toBe("not_run");
+      expect(codexCell.validPairs).toBe(0);
+      expect(codexCell.passRateOff).toBeNull();
+      expect(codexCell.passRateOn).toBeNull();
+      const codexBudget = report.budgets.find((b) => b.runtime === "codex")!;
+      expect(codexBudget.excluded).toBe(true);
+      expect(codexBudget.measuredPhysicalTokens).toBeNull();
+      expect(res.markdown).toContain("NOT RUN (excluded)");
+      expect(res.message).toContain("not_run u7g-rig-exclusion[codex] NOT RUN (excluded)");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadPairedEvalCasesFromDir } from "./helpers/eval-cases.js";
 import type { TaskTokenLedger, TaskTokenMeasurement } from "./helpers/eval-ledger.js";
-import { runPairedEvalCli } from "./helpers/eval-paired-cli.js";
+import { parseRuntimesOption, runPairedEvalCli } from "./helpers/eval-paired-cli.js";
 import { FakePairedArmDriver, fakePairedArmKey } from "./helpers/eval-paired-fake-driver.js";
 import { median, renderPairedMarkdownReport, type PairedEvalReport } from "./helpers/eval-paired-report.js";
 import {
@@ -1148,6 +1148,293 @@ describe("workspaces-q0ygw.1.7.3 (U7c): end-to-end run-evals.mjs --paired --prov
     expect(errCli.exitCode).toBe(1);
     expect(errCli.message).toContain("regret_failed u7a-smoke-pair[claude-code] pass=1/1->0/1 [err:1] R_b=1.00");
     expect(errCli.message).not.toContain("pass=1/2");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("workspaces-crixw (U7g): --runtimes filter, NOT RUN reporting, and exit-2 refusals", () => {
+  it("parses valid comma-separated runtime subsets and refuses empty/unknown/malformed inputs", () => {
+    expect(parseRuntimesOption(null)).toBeUndefined();
+    expect(parseRuntimesOption("claude-code")).toEqual(["claude-code"]);
+    expect(parseRuntimesOption("claude-code, pi")).toEqual(["claude-code", "pi"]);
+    expect(parseRuntimesOption("pi,claude-code,pi")).toEqual(["pi", "claude-code"]);
+    expect(parseRuntimesOption("claude-code,codex,pi")).toEqual(["claude-code", "codex", "pi"]);
+
+    for (const empty of ["", "   "]) {
+      expect(() => parseRuntimesOption(empty), `expected empty-list refusal for ${JSON.stringify(empty)}`).toThrow(/--runtimes: empty runtime list/);
+    }
+    for (const badSeg of [",", "claude-code,", ",pi", "claude-code,,pi"]) {
+      expect(() => parseRuntimesOption(badSeg), `expected empty-entry refusal for ${JSON.stringify(badSeg)}`).toThrow(/--runtimes: empty entry in runtime list/);
+    }
+    for (const unknown of ["bogus", "CLAUDE-CODE", "claude-code,gpt"]) {
+      expect(() => parseRuntimesOption(unknown), `expected unknown-runtime refusal for ${JSON.stringify(unknown)}`).toThrow(/--runtimes: unknown runtime/);
+    }
+  });
+
+  it("excludes unselected runtimes cleanly (zero driver/ledger calls, NOT RUN, never pass or 0 measured tokens) and preserves default when absent", async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "u7g-runtimes-"));
+    try {
+      const casesDir = path.join(tmp, "cases");
+      mkdirSync(casesDir, { recursive: true });
+      writeFileSync(
+        path.join(casesDir, "paired.yaml"),
+        [
+          "- kind: paired",
+          "  id: u7g-filter-case",
+          "  name: Three-runtime filter test",
+          '  prompt: "Verify project"',
+          "  fixtureRepo: repo-a",
+          "  runtimes: [claude-code, codex, pi]",
+          "  repetitions: 2",
+          "  arms:",
+          "    - id: edg_off",
+          "      includeEdgSkill: false",
+          "    - id: edg_on",
+          "      includeEdgSkill: true",
+          "  acceptance:",
+          "    argv: [node, -e, 'process.exit(0)']",
+        ].join("\n"),
+        "utf8",
+      );
+
+      // Bundle deliberately OMITS codex pinned model, codex rollout, and codex arms so any attempt
+      // to validate, execute, or measure codex would fail immediately.
+      const bundleNoCodex = path.join(tmp, "bundle-no-codex.json");
+      writeFileSync(
+        bundleNoCodex,
+        JSON.stringify({
+          pinnedModels: {
+            "claude-code": "claude-opus-5-5",
+            pi: "omlx/Qwen4-35B-A3B-oQ4e-mtp",
+          },
+          claudeTranscripts: { "p-s@u7aclaude": path.join(U7A_FIXTURES_DIR, "claude-code-transcript.jsonl") },
+          piUsageEntriesJson: path.join(U7A_FIXTURES_DIR, "pi-usage-entries.json"),
+          arms: {
+            "u7g-filter-case:claude-code:edg_off": {
+              sessionName: "p-s@u7aclaude",
+              window: { startIso: "2026-12-14T12:48:00.000Z", endIso: "2026-12-14T12:49:00.000Z" },
+              wallClockMs: 12_000,
+              acceptance: { pass: true, exitCode: 0, summary: "ok" },
+            },
+            "u7g-filter-case:claude-code:edg_on": {
+              sessionName: "p-s@u7aclaude",
+              window: { startIso: "2026-12-14T12:48:30.000Z", endIso: "2026-12-14T12:49:00.000Z" },
+              wallClockMs: 5_000,
+              acceptance: { pass: true, exitCode: 0, summary: "ok" },
+            },
+            "u7g-filter-case:pi:edg_off": {
+              sessionName: "p-s@u7api",
+              window: { startIso: "2026-12-14T12:43:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
+              wallClockMs: 10_000,
+              acceptance: { pass: true, exitCode: 0, summary: "ok" },
+            },
+            "u7g-filter-case:pi:edg_on": {
+              sessionName: "p-s@u7api",
+              window: { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
+              wallClockMs: 3_000,
+              acceptance: { pass: true, exitCode: 0, summary: "ok" },
+            },
+          },
+        }),
+        "utf8",
+      );
+
+      const cliDefaults = { defaultCasesDir: casesDir, defaultFixtureReposRoot: tmp };
+
+      // 1. Exclusion via `--runtimes claude-code,pi` (and verify `--ceiling-codex 1 --projected-codex 999999` does not refuse excluded codex).
+      const outJson = path.join(tmp, "out", "filtered.json");
+      const outMd = path.join(tmp, "out", "filtered.md");
+      const filtered = await runPairedEvalCli(
+        [
+          "--paired",
+          "--provider", "fake",
+          "--cases-dir", casesDir,
+          "--fixtures", bundleNoCodex,
+          "--runtimes", "claude-code,pi",
+          "--ceiling-claude", "60000000",
+          "--ceiling-pi", "60000000",
+          "--ceiling-codex", "1",
+          "--projected-codex", "999999",
+          "--out", outJson,
+          "--report", outMd,
+        ],
+        cliDefaults,
+      );
+      expect(filtered.exitCode, filtered.message).toBe(0);
+      expect(filtered.message).toContain("not_run u7g-filter-case[codex] NOT RUN (excluded)");
+      expect(filtered.message).not.toContain("u7g-filter-case[codex] pass=");
+
+      const report = JSON.parse(readFileSync(outJson, "utf8")) as PairedEvalReport;
+      expect(report.excludedRuntimes).toEqual(["codex"]);
+      expect(report.warnings).toContain("runtime_excluded_by_filter:codex");
+      expect(report.pairs).toHaveLength(4); // 2 active runtimes x 2 reps; zero codex pairs
+      expect(report.pairs.some((p) => p.runtime === "codex")).toBe(false);
+
+      const codexCell = report.cells.find((c) => c.runtime === "codex")!;
+      expect(codexCell.excluded).toBe(true);
+      expect(codexCell.verdict).toBe("not_run");
+      expect(codexCell.totalPairs).toBe(0);
+      expect(codexCell.validPairs).toBe(0);
+      expect(codexCell.passOff).toBe(0);
+      expect(codexCell.passOn).toBe(0);
+      expect(codexCell.passRateOff).toBeNull();
+      expect(codexCell.passRateOn).toBeNull();
+      expect(codexCell.regret).toBeNull();
+      expect(codexCell.regretOk).toBe(false);
+      expect(codexCell.uncachedInputTokens.medianOff).toBeNull();
+      expect(codexCell.uncachedInputTokens.medianOn).toBeNull();
+      expect(codexCell.outputTokensIncludingReasoning.medianOff).toBeNull();
+      expect(codexCell.cacheReadTokens.medianOff).toBeNull();
+      expect(codexCell.cacheWriteTokens.medianOff).toBeNull();
+
+      const codexBudget = report.budgets.find((b) => b.runtime === "codex")!;
+      expect(codexBudget.excluded).toBe(true);
+      expect(codexBudget.measuredPhysicalTokens).toBeNull();
+      expect(codexBudget.plannedPairs).toBe(0);
+      expect(codexBudget.completedPairs).toBe(0);
+      expect(codexBudget.stoppedByBudget).toBe(false);
+
+      const ccCell = report.cells.find((c) => c.runtime === "claude-code")!;
+      expect(ccCell.excluded).toBe(false);
+      expect(ccCell.verdict).toBe("promote_candidate");
+      const piCell = report.cells.find((c) => c.runtime === "pi")!;
+      expect(piCell.excluded).toBe(false);
+      expect(piCell.verdict).toBe("promote_candidate");
+      expect(report.budgets.find((b) => b.runtime === "claude-code")!.excluded).toBe(false);
+      expect(report.budgets.find((b) => b.runtime === "pi")!.excluded).toBe(false);
+
+      const md = readFileSync(outMd, "utf8");
+      expect(md).toContain("Excluded Runtimes");
+      expect(md).toContain("| `codex` | `not_run` | NOT RUN (excluded) | 1 | NOT RUN | NOT RUN | excluded | n/a |");
+      expect(md).toContain("| `u7g-filter-case` | `codex` | NOT RUN (excluded) | n/a | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | `not_run` |");
+
+      // 2. `--runtimes=claude-code,pi` equals-syntax works identically.
+      const eqFiltered = await runPairedEvalCli(
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes=claude-code,pi"],
+        cliDefaults,
+      );
+      expect(eqFiltered.exitCode, eqFiltered.message).toBe(0);
+      expect(eqFiltered.report!.excludedRuntimes).toEqual(["codex"]);
+
+      // 3. Refusals with exit 2 for unknown, empty, trailing-comma, missing-value, and duplicate --runtimes flags.
+      const refusalCases: readonly (readonly string[])[] = [
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes"],
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes", ""],
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes", "   "],
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes", "claude-code,"],
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes", "bogus"],
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes", "claude-code,bogus"],
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes="],
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes=bogus"],
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex, "--runtimes", "claude-code", "--runtimes", "pi"],
+      ];
+      for (const badArgv of refusalCases) {
+        const res = await runPairedEvalCli(badArgv, cliDefaults);
+        expect(res.exitCode, `expected exit 2 for ${JSON.stringify(badArgv)}, got ${res.exitCode}: ${res.message}`).toBe(2);
+        expect(res.report).toBeNull();
+        expect(res.message).toContain("[REFUSED]");
+        expect(res.message).toContain("--runtimes");
+      }
+
+      // 4. Default unchanged when --runtimes is absent: demands codex pinned model (since bundleNoCodex omitted codex).
+      const defaultNeedsAll = await runPairedEvalCli(
+        ["--paired", "--provider", "fake", "--cases-dir", casesDir, "--fixtures", bundleNoCodex],
+        cliDefaults,
+      );
+      expect(defaultNeedsAll.exitCode).toBe(2);
+      expect(defaultNeedsAll.message).toContain('missing pinned model for runtime "codex"');
+
+      // 5. Direct runner API pins: never calls driver/ledger for excluded runtime; refuses empty/unknown includedRuntimes.
+      const seenDriverRuntimes: string[] = [];
+      const seenLedgerRuntimes: string[] = [];
+      const spyDriver: PairedArmDriver = {
+        name: "spy-driver",
+        executeArm(req) {
+          seenDriverRuntimes.push(req.runtime);
+          return Promise.resolve({
+            seat: { runtime: req.runtime, sessionName: `${req.runtime}-${req.arm.id}-${req.repetition}` },
+            window: { startIso: "2026-12-14T12:00:00.000Z", endIso: "2026-12-14T12:01:00.000Z" },
+            wallClockMs: 500,
+            acceptance: { pass: true, exitCode: 0, summary: "ok" },
+            graphFacts: null,
+            error: null,
+          });
+        },
+      };
+      const spyLedger: TaskTokenLedger = {
+        measure(seat) {
+          seenLedgerRuntimes.push(seat.runtime);
+          return Promise.resolve({
+            uncachedInputTokens: 100,
+            outputTokensIncludingReasoning: 50,
+            cacheReadTokens: 1_000,
+            cacheWriteTokens: 100,
+            costTotalUsd: null,
+            turns: 1,
+            source: "spy",
+            model: seat.runtime === "pi" ? "ollamacloud/glm-5.2" : "claude-opus-5-5",
+            warnings: [],
+          });
+        },
+      };
+      const directCase = samplePairedCase({ runtimes: ["claude-code", "codex", "pi"], repetitions: 1 });
+      const directFiltered = await runPairedEvals({
+        cases: [directCase],
+        driver: spyDriver,
+        ledger: spyLedger,
+        pinnedModels: { "claude-code": "claude-opus-5-5", pi: "ollamacloud/glm-5.2" },
+        includedRuntimes: ["claude-code", "pi"],
+      });
+      expect(seenDriverRuntimes).toEqual(["claude-code", "claude-code", "pi", "pi"]);
+      expect(seenLedgerRuntimes).toEqual(["claude-code", "claude-code", "pi", "pi"]);
+      expect(directFiltered.excludedRuntimes).toEqual(["codex"]);
+
+      // Direct default (omitting includedRuntimes) runs all 3 runtimes.
+      seenDriverRuntimes.length = 0;
+      const directDefault = await runPairedEvals({
+        cases: [directCase],
+        driver: spyDriver,
+        ledger: {
+          measure(seat) {
+            return Promise.resolve({
+              uncachedInputTokens: 100,
+              outputTokensIncludingReasoning: 50,
+              cacheReadTokens: 1_000,
+              cacheWriteTokens: 100,
+              costTotalUsd: null,
+              turns: 1,
+              source: "spy",
+              model: seat.runtime === "codex" ? "gpt-6.1-terra" : seat.runtime === "pi" ? "ollamacloud/glm-5.2" : "claude-opus-5-5",
+              warnings: [],
+            });
+          },
+        },
+        pinnedModels: { "claude-code": "claude-opus-5-5", codex: "gpt-6.1-terra", pi: "ollamacloud/glm-5.2" },
+      });
+      expect(seenDriverRuntimes).toEqual(["claude-code", "claude-code", "codex", "codex", "pi", "pi"]);
+      expect(directDefault.excludedRuntimes).toEqual([]);
+
+      await expect(
+        runPairedEvals({
+          cases: [directCase],
+          driver: spyDriver,
+          ledger: spyLedger,
+          pinnedModels: { "claude-code": "claude-opus-5-5" },
+          includedRuntimes: [],
+        }),
+      ).rejects.toThrow(/includedRuntimes must be a non-empty list/);
+
+      await expect(
+        runPairedEvals({
+          cases: [directCase],
+          driver: spyDriver,
+          ledger: spyLedger,
+          pinnedModels: { "claude-code": "claude-opus-5-5" },
+          includedRuntimes: ["bogus"],
+        }),
+      ).rejects.toThrow(/unknown runtime "bogus"/);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

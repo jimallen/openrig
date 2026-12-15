@@ -3,7 +3,7 @@
 //
 //   RUN IT (the TS helpers need the tsx loader, so use the package command, which supplies it):
 //     npm run eval -w packages/daemon -- [--provider fake|rig] [--transcripts <json>] [--out <json>]
-//     npm run eval -w packages/daemon -- --paired [--provider fake|rig] [--cases-dir <dir>] [--fixtures <json>] [--out <json>] [--report <md>]
+//     npm run eval -w packages/daemon -- --paired [--provider fake|rig] [--runtimes <claude-code,codex,pi>] [--cases-dir <dir>] [--fixtures <json>] [--out <json>] [--report <md>]
 //   Or directly: node --import tsx packages/daemon/scripts/run-evals.mjs [args]
 //
 // --provider fake (default): deterministic provider backed by canned transcripts (--transcripts)

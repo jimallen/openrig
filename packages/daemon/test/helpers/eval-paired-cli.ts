@@ -26,7 +26,7 @@ import {
   type PairedArmDriver,
   type PairedEvalBudgetConfig,
 } from "./eval-paired-runner.js";
-import type { PairedEvalRuntime } from "./eval-paired-schema.js";
+import { SUPPORTED_PAIRED_RUNTIMES, type PairedEvalRuntime } from "./eval-paired-schema.js";
 
 /** JSON bundle format accepted by `run-evals.mjs --paired --provider fake --fixtures <json>`. */
 export interface FakePairedBundle {
@@ -62,6 +62,64 @@ function readOptStrict(argv: readonly string[], name: string, def: string | null
     throw new Error(`${name}: missing required value`);
   }
   return next;
+}
+
+/** Reads `--runtimes` in either `--runtimes <list>` or `--runtimes=<list>` form; refuses missing or duplicate flags. */
+function readRuntimesRaw(argv: readonly string[]): string | null {
+  const matches: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const tok = argv[i]!;
+    if (tok === "--runtimes") {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("--")) {
+        throw new Error("--runtimes: missing required value");
+      }
+      matches.push(next);
+      i++;
+    } else if (tok.startsWith("--runtimes=")) {
+      matches.push(tok.slice("--runtimes=".length));
+    }
+  }
+  if (matches.length === 0) return null;
+  if (matches.length > 1) {
+    throw new Error("--runtimes: specified more than once");
+  }
+  return matches[0]!;
+}
+
+/**
+ * Parses `--runtimes <comma-separated subset of claude-code|codex|pi>`.
+ * Returns `undefined` when omitted (default: run all runtimes in cases).
+ * Refuses empty values, empty comma segments, and unknown runtime names loudly.
+ */
+export function parseRuntimesOption(raw: string | null): readonly PairedEvalRuntime[] | undefined {
+  if (raw === null) return undefined;
+  if (raw.trim().length === 0) {
+    throw new Error(
+      `--runtimes: empty runtime list (expected comma-separated subset of ${SUPPORTED_PAIRED_RUNTIMES.join(", ")})`,
+    );
+  }
+  const out: PairedEvalRuntime[] = [];
+  const seen: Set<PairedEvalRuntime> = new Set();
+  for (const segment of raw.split(",")) {
+    const trimmed = segment.trim();
+    if (trimmed.length === 0) {
+      throw new Error(
+        `--runtimes: empty entry in runtime list ${JSON.stringify(raw)} (expected comma-separated subset of ${SUPPORTED_PAIRED_RUNTIMES.join(", ")})`,
+      );
+    }
+    if (!(SUPPORTED_PAIRED_RUNTIMES as readonly string[]).includes(trimmed)) {
+      throw new Error(
+        `--runtimes: unknown runtime ${JSON.stringify(trimmed)} (supported: ${SUPPORTED_PAIRED_RUNTIMES.join(", ")})`,
+      );
+    }
+    const rt = trimmed as PairedEvalRuntime;
+    if (!seen.has(rt)) {
+      seen.add(rt);
+      out.push(rt);
+    }
+  }
+  return out;
 }
 
 function parseOptionalInt(raw: string | null, flag: string): number | undefined {
@@ -146,6 +204,7 @@ export async function runPairedEvalCli(
   let reportPath: string | null;
   let modelsJson: string | null;
   let fixtureReposRoot: string;
+  let includedRuntimes: readonly PairedEvalRuntime[] | undefined;
   const ceilingTokensByRuntime: Partial<Record<PairedEvalRuntime, number | null>> = {};
   const projectedTokensPerRunByRuntime: Partial<Record<PairedEvalRuntime, number>> = {};
 
@@ -157,6 +216,7 @@ export async function runPairedEvalCli(
     reportPath = readOptStrict(argv, "--report", null);
     modelsJson = readOptStrict(argv, "--models", null);
     fixtureReposRoot = readOptStrict(argv, "--fixture-repos-root", defaults.defaultFixtureReposRoot)!;
+    includedRuntimes = parseRuntimesOption(readRuntimesRaw(argv));
 
     const cClaude = parseOptionalInt(readOptStrict(argv, "--ceiling-claude"), "--ceiling-claude");
     const cCodex = parseOptionalInt(readOptStrict(argv, "--ceiling-codex"), "--ceiling-codex");
@@ -279,7 +339,14 @@ export async function runPairedEvalCli(
 
   let report: PairedEvalReport;
   try {
-    report = await runPairedEvals({ cases, driver, ledger, pinnedModels, budget });
+    report = await runPairedEvals({
+      cases,
+      driver,
+      ledger,
+      pinnedModels,
+      budget,
+      ...(includedRuntimes ? { includedRuntimes } : {}),
+    });
   } catch (err) {
     const prefix = err instanceof PairedBudgetRefusalError ? "[BUDGET REFUSED]" : "[REFUSED]";
     return refused(`${prefix} ${err instanceof Error ? err.message : String(err)}`);
@@ -300,6 +367,9 @@ export async function runPairedEvalCli(
     `paired[${driver.name}] ${report.pairs.length} pairs across ${report.cells.length} cells`,
     ...report.cells.map(
       (c) => {
+        if (c.excluded || c.verdict === "not_run") {
+          return `  not_run ${c.caseId}[${c.runtime}] NOT RUN (excluded)`;
+        }
         const errSuffix = c.erroredPairs > 0 ? ` [err:${c.erroredPairs}]` : "";
         return (
           `  ${c.verdict} ${c.caseId}[${c.runtime}] pass=${c.passOff}/${c.validPairs}->${c.passOn}/${c.validPairs}${errSuffix} `

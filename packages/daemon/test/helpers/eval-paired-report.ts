@@ -70,7 +70,8 @@ export type PairedCellVerdict =
   | "mixed_tradeoff"
   | "no_regret_no_reduction"
   | "regret_failed"
-  | "insufficient_data";
+  | "insufficient_data"
+  | "not_run";
 
 export interface PairedCellSummary {
   readonly caseId: string;
@@ -78,6 +79,8 @@ export interface PairedCellSummary {
   readonly taskKind: string | null;
   readonly runtime: PairedEvalRuntime;
   readonly pinnedModel: string;
+  /** True when this runtime was excluded by `--runtimes` (NOT RUN — zero arms launched, zero tokens measured). */
+  readonly excluded: boolean;
   readonly totalPairs: number;
   /** Pairs where both arms completed without infrastructure/model-pin error (denominator for pass rates and `R_b`). */
   readonly validPairs: number;
@@ -104,17 +107,22 @@ export interface RuntimeBudgetSummary {
   readonly pinnedModel: string;
   readonly ceilingTokens: number | null;
   readonly projectedTokens: number | null;
-  readonly measuredPhysicalTokens: number;
+  /** Cumulative physical tokens measured across executed arms; `null` when excluded (`NOT RUN`). */
+  readonly measuredPhysicalTokens: number | null;
   readonly completedPairs: number;
   readonly plannedPairs: number;
   readonly stoppedByBudget: boolean;
   readonly unmeasuredColumnsEncountered: number;
+  /** True when this runtime was excluded by `--runtimes` (NOT RUN — never counted as zero tokens measured). */
+  readonly excluded: boolean;
 }
 
 export interface PairedEvalReport {
   readonly schemaVersion: 1;
   readonly driver: string;
   readonly generatedAtIso: string;
+  /** Runtimes excluded by `--runtimes` (`[]` when default / unfiltered). */
+  readonly excludedRuntimes: readonly PairedEvalRuntime[];
   readonly budgets: readonly RuntimeBudgetSummary[];
   readonly cells: readonly PairedCellSummary[];
   readonly pairs: readonly PairedRepetitionOutcome[];
@@ -167,6 +175,57 @@ function summarizePairedColumn(
     medianOn: median(ons),
     medianPairedDiff: median(diffs),
     perPairDiffs: diffs,
+  };
+}
+
+function emptyPairedColumnStats(): PairedColumnStats {
+  return {
+    includedPairs: 0,
+    excludedPairs: 0,
+    medianOff: null,
+    medianOn: null,
+    medianPairedDiff: null,
+    perPairDiffs: [],
+  };
+}
+
+/** Builds an honest `NOT RUN` cell summary for a runtime excluded by `--runtimes`. Pure — no I/O. */
+export function summarizeExcludedPairedCell(meta: {
+  readonly caseId: string;
+  readonly caseName: string;
+  readonly taskKind: string | null;
+  readonly runtime: PairedEvalRuntime;
+  readonly pinnedModel: string;
+}): PairedCellSummary {
+  return {
+    caseId: meta.caseId,
+    caseName: meta.caseName,
+    taskKind: meta.taskKind,
+    runtime: meta.runtime,
+    pinnedModel: meta.pinnedModel,
+    excluded: true,
+    totalPairs: 0,
+    validPairs: 0,
+    erroredPairs: 0,
+    passOff: 0,
+    passOn: 0,
+    passRateOff: null,
+    passRateOn: null,
+    regret: null,
+    regretOk: false,
+    uncachedInputTokens: emptyPairedColumnStats(),
+    outputTokensIncludingReasoning: emptyPairedColumnStats(),
+    cacheReadTokens: emptyPairedColumnStats(),
+    cacheWriteTokens: emptyPairedColumnStats(),
+    turns: emptyPairedColumnStats(),
+    wallClockMs: emptyPairedColumnStats(),
+    edgOnGraphFacts: {
+      totalGraphRuns: 0,
+      totalCertifiedBypasses: 0,
+      totalGuardMissHalts: 0,
+      totalGraphResumes: 0,
+    },
+    verdict: "not_run",
   };
 }
 
@@ -248,6 +307,7 @@ export function summarizePairedCell(
     taskKind: meta.taskKind,
     runtime: meta.runtime,
     pinnedModel: meta.pinnedModel,
+    excluded: false,
     totalPairs,
     validPairs,
     erroredPairs,
@@ -296,6 +356,11 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
     "",
     `- **Driver:** \`${report.driver}\``,
     `- **Generated:** \`${report.generatedAtIso}\``,
+    ...(report.excludedRuntimes.length > 0
+      ? [
+          `- **Excluded Runtimes (\`--runtimes\` filter):** \`${report.excludedRuntimes.join(", ")}\` — **NOT RUN (excluded)**; zero arms launched and never counted as pass or zero measured tokens.`,
+        ]
+      : []),
     "- **Accounting rule (RFC 7.1 & 7.2):** Complete-task physical tokens reported separately per column (`uncachedInput`, `output+reasoning`, `cacheRead`, `cacheWrite`); never summed into one invented scalar and no synthetic \"tokens saved\" computed from unexecuted calls. Missing/unreadable columns exclude that pair from that column (never zero-filled). Promotion requires zero capability regret (`R_b = passRate(off) - passRate(on) <= 0`).",
     "",
     "## Runtime Budgets & Pinned Models",
@@ -305,6 +370,12 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
   ];
 
   for (const b of report.budgets) {
+    if (b.excluded) {
+      lines.push(
+        `| \`${b.runtime}\` | \`${b.pinnedModel}\` | NOT RUN (excluded) | ${b.ceilingTokens === null ? "none" : fmtNum(b.ceilingTokens)} | NOT RUN | NOT RUN | excluded | n/a |`,
+      );
+      continue;
+    }
     lines.push(
       `| \`${b.runtime}\` | \`${b.pinnedModel}\` | ${b.completedPairs}/${b.plannedPairs} | ${b.ceilingTokens === null ? "none" : fmtNum(b.ceilingTokens)} | ${b.projectedTokens === null ? "n/a" : fmtNum(b.projectedTokens)} | ${fmtNum(b.measuredPhysicalTokens)} | ${b.stoppedByBudget ? "YES" : "no"} | ${b.unmeasuredColumnsEncountered} |`,
     );
@@ -319,6 +390,12 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
   );
 
   for (const c of report.cells) {
+    if (c.excluded || c.verdict === "not_run") {
+      lines.push(
+        `| \`${c.caseId}\` | \`${c.runtime}\` | NOT RUN (excluded) | n/a | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | \`not_run\` |`,
+      );
+      continue;
+    }
     const errSuffix = c.erroredPairs > 0 ? ` [err:${c.erroredPairs}]` : "";
     const passText = `${c.passOff}/${c.validPairs} / ${c.passOn}/${c.validPairs}${errSuffix}`;
     const regretText = c.regret === null ? "n/a" : `${c.regret > 0 ? "+" : ""}${c.regret.toFixed(2)}`;

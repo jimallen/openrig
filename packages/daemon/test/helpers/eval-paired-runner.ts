@@ -24,6 +24,7 @@ import {
   type TaskTokenWindow,
 } from "./eval-ledger.js";
 import {
+  summarizeExcludedPairedCell,
   summarizePairedCell,
   type PairedAcceptanceVerdict,
   type PairedArmOutcome,
@@ -34,6 +35,7 @@ import {
   type RuntimeBudgetSummary,
 } from "./eval-paired-report.js";
 import {
+  SUPPORTED_PAIRED_RUNTIMES,
   validatePairedEvalCase,
   type PairedAcceptanceSpec,
   type PairedEvalArmId,
@@ -87,9 +89,15 @@ export interface RunPairedEvalsOptions {
   readonly cases: readonly PairedEvalCase[];
   readonly driver: PairedArmDriver;
   readonly ledger: TaskTokenLedger;
-  /** Pinned model ID per runtime (required for every runtime referenced in `cases`). */
+  /** Pinned model ID per runtime (required for every active/included runtime referenced in `cases`). */
   readonly pinnedModels: Partial<Record<PairedEvalRuntime, string>>;
   readonly budget?: PairedEvalBudgetConfig;
+  /**
+   * Optional allowlist of runtimes to execute (`--runtimes` filter).
+   * When omitted, every runtime declared in `cases` executes (default behavior).
+   * Excluded runtimes launch nothing and are reported as `NOT RUN` (`verdict: "not_run"`, `excluded: true`).
+   */
+  readonly includedRuntimes?: readonly string[];
   /** Optional clock seam for deterministic `generatedAtIso` in unit tests. */
   readonly nowIso?: () => string;
 }
@@ -162,10 +170,12 @@ function physicalTokensForBudget(measurement: TaskTokenMeasurement): { tokens: n
 export function assertPairedBudgetPreflight(
   cases: readonly PairedEvalCase[],
   budget: PairedEvalBudgetConfig = {},
+  includedRuntimeSet?: ReadonlySet<PairedEvalRuntime>,
 ): Map<PairedEvalRuntime, { plannedPairs: number; projectedTokens: number | null; ceilingTokens: number | null }> {
   const plannedPairsByRuntime: Map<PairedEvalRuntime, number> = new Map();
   for (const c of cases) {
     for (const rt of c.runtimes) {
+      if (includedRuntimeSet && !includedRuntimeSet.has(rt)) continue;
       plannedPairsByRuntime.set(rt, (plannedPairsByRuntime.get(rt) ?? 0) + c.repetitions);
     }
   }
@@ -206,8 +216,24 @@ export function assertPairedBudgetPreflight(
 
 /** Runs all paired cases across configured runtimes and repetitions, producing a full JSON-serializable report. */
 export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<PairedEvalReport> {
-  const { cases, driver, ledger, pinnedModels, budget = {} } = options;
+  const { cases, driver, ledger, pinnedModels, budget = {}, includedRuntimes } = options;
   const nowIso = options.nowIso ?? (() => new Date().toISOString());
+
+  let includedRuntimeSet: Set<PairedEvalRuntime> | undefined;
+  if (includedRuntimes !== undefined) {
+    if (includedRuntimes.length === 0) {
+      throw new Error("Paired eval: includedRuntimes must be a non-empty list of supported runtimes");
+    }
+    includedRuntimeSet = new Set();
+    for (const rt of includedRuntimes) {
+      if (!(SUPPORTED_PAIRED_RUNTIMES as readonly string[]).includes(rt)) {
+        throw new Error(
+          `Paired eval: unknown runtime ${JSON.stringify(rt)} in includedRuntimes (supported: ${SUPPORTED_PAIRED_RUNTIMES.join(", ")})`,
+        );
+      }
+      includedRuntimeSet.add(rt as PairedEvalRuntime);
+    }
+  }
 
   // Validate and canonicalize every case and enforce unique case.id before spending any tokens.
   const validatedCases: PairedEvalCase[] = [];
@@ -226,30 +252,40 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     validatedCases.push(check.case);
   }
 
-  // Validate pinned models up front so we never spend tokens on an unpinned runtime.
+  // Partition referenced runtimes into active (in-scope) vs excluded (`--runtimes` filter).
+  // Only active runtimes require a pinned model and budget pre-flight; excluded runtimes launch nothing.
   const referencedRuntimes: Set<PairedEvalRuntime> = new Set();
   for (const c of validatedCases) {
     for (const rt of c.runtimes) referencedRuntimes.add(rt);
   }
+  const activeRuntimes: Set<PairedEvalRuntime> = new Set();
+  const excludedRuntimes: PairedEvalRuntime[] = [];
   for (const rt of referencedRuntimes) {
+    if (includedRuntimeSet && !includedRuntimeSet.has(rt)) {
+      excludedRuntimes.push(rt);
+    } else {
+      activeRuntimes.add(rt);
+    }
+  }
+  for (const rt of activeRuntimes) {
     const m = pinnedModels[rt];
     if (typeof m !== "string" || m.trim().length === 0) {
       throw new Error(`Paired eval: missing pinned model for runtime "${rt}"`);
     }
   }
 
-  // Enforce pre-flight budget projection refusal before starting any arm.
-  const preflight = assertPairedBudgetPreflight(validatedCases, budget);
+  // Enforce pre-flight budget projection refusal before starting any arm (active runtimes only).
+  const preflight = assertPairedBudgetPreflight(validatedCases, budget, includedRuntimeSet);
 
   const spentByRuntime: Map<PairedEvalRuntime, number> = new Map();
   const completedPairsByRuntime: Map<PairedEvalRuntime, number> = new Map();
   const stoppedByBudgetRuntime: Set<PairedEvalRuntime> = new Set();
   const unmeasuredColsByRuntime: Map<PairedEvalRuntime, number> = new Map();
-  const warnings: string[] = [];
+  const warnings: string[] = excludedRuntimes.map((rt) => `runtime_excluded_by_filter:${rt}`);
   const allPairs: PairedRepetitionOutcome[] = [];
   const pairsByCellKey: Map<string, PairedRepetitionOutcome[]> = new Map();
 
-  for (const rt of referencedRuntimes) {
+  for (const rt of activeRuntimes) {
     spentByRuntime.set(rt, 0);
     completedPairsByRuntime.set(rt, 0);
     unmeasuredColsByRuntime.set(rt, 0);
@@ -370,6 +406,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
 
   for (const evalCase of validatedCases) {
     for (const runtime of evalCase.runtimes) {
+      if (!activeRuntimes.has(runtime)) continue;
       const pinnedModel = pinnedModels[runtime]!.trim();
       const ceiling = preflight.get(runtime)?.ceilingTokens ?? null;
       const cellKey = `${evalCase.id}::${runtime}`;
@@ -421,6 +458,18 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
   const cells: PairedCellSummary[] = [];
   for (const evalCase of validatedCases) {
     for (const runtime of evalCase.runtimes) {
+      if (!activeRuntimes.has(runtime)) {
+        cells.push(
+          summarizeExcludedPairedCell({
+            caseId: evalCase.id,
+            caseName: evalCase.name,
+            taskKind: evalCase.taskKind ?? null,
+            runtime,
+            pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
+          }),
+        );
+        continue;
+      }
       const cellKey = `${evalCase.id}::${runtime}`;
       const cellPairs = pairsByCellKey.get(cellKey) ?? [];
       cells.push(
@@ -440,6 +489,21 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
 
   const budgets: RuntimeBudgetSummary[] = [];
   for (const runtime of referencedRuntimes) {
+    if (!activeRuntimes.has(runtime)) {
+      budgets.push({
+        runtime,
+        pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
+        ceilingTokens: budget.ceilingTokensByRuntime?.[runtime] ?? null,
+        projectedTokens: null,
+        measuredPhysicalTokens: null,
+        completedPairs: 0,
+        plannedPairs: 0,
+        stoppedByBudget: false,
+        unmeasuredColumnsEncountered: 0,
+        excluded: true,
+      });
+      continue;
+    }
     const pf = preflight.get(runtime)!;
     budgets.push({
       runtime,
@@ -451,6 +515,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
       plannedPairs: pf.plannedPairs,
       stoppedByBudget: stoppedByBudgetRuntime.has(runtime),
       unmeasuredColumnsEncountered: unmeasuredColsByRuntime.get(runtime) ?? 0,
+      excluded: false,
     });
   }
 
@@ -458,6 +523,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     schemaVersion: 1,
     driver: driver.name,
     generatedAtIso: nowIso(),
+    excludedRuntimes,
     budgets,
     cells,
     pairs: allPairs,
