@@ -1088,11 +1088,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return typeof value === "string" && value.trim() ? value : undefined;
     } catch { return undefined; }
   };
-  // workspaces-oqgv: the protected list's read of pi.operator_login_dir. Unlike piOperatorLoginDir above, a failed read throws, so the
-  // file routes refuse rather than drop the operator's login from the list.
+  // workspaces-oqgv / workspaces-mm6ov: the protected list's read of pi.operator_login_dir. Unlike piOperatorLoginDir above,
+  // read strictly without silent fallback so an unreadable file or invalid value throws and the file routes fail closed.
   const piOperatorLoginDirOrThrow = (): string | null => {
-    const value = openSettingsStore().resolveOne("pi.operator_login_dir").value;
-    return typeof value === "string" && value.trim() ? value : null;
+    const { source, raw } = openSettingsStore().resolveRawStrict("pi.operator_login_dir");
+    if (source === "unset") return null;
+    if (typeof raw !== "string") throw new Error("Invalid pi.operator_login_dir: expected a path string");
+    if (raw !== raw.trim() || raw.includes("\0")) throw new Error(`Invalid pi.operator_login_dir: got ${JSON.stringify(raw)}`);
+    return raw;
   };
   // OF-279: the member's pi.link_operator_models, by session name, for every launch and resume (like the model overrides).
   const piLinkOperatorModelsFor = (...args: Parameters<typeof piRetained.linkOperatorModelsFor>) => piRetained.linkOperatorModelsFor(...args);
