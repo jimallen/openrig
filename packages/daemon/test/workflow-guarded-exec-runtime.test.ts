@@ -4,7 +4,7 @@
 // confinement, env secret stripping, 0o600 O_NOFOLLOW spill files, timeout process-group kill, rollback atomicity,
 // BR-2 boot-sweep crash recovery (zero re-execution), and per-rig concurrency cap + shutdown drain.
 import { execFileSync } from "node:child_process";
-import { chmodSync, constants as fsConstants, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, constants as fsConstants, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -726,22 +726,28 @@ echo "ALLOW=$ALLOWED_VAR"
     if (!confined.ok) return;
 
     const observedSpillOpens: { filePath: string; flags: number; mode: number }[] = [];
+    const envSource = () => ({
+      PATH: process.env["PATH"],
+      HOME: tmp,
+      LANG: "en_US.UTF-8",
+      LC_ALL: "C",
+      TERM: "xterm-256color",
+      TMPDIR: tmp,
+      ANTHROPIC_API_KEY: "sk-ant-top-secret",
+      OPENRIG_SECRET: "daemon-secret",
+      ALLOWED_VAR: "allowed-value",
+    });
+    // Wraps the actual openSync syscall invoked by NodeEdgProcessExecutor (no separate observer hook),
+    // so mutating ONLY the openSync call argument itself (stdout or stderr) is directly caught.
     const proc = new NodeEdgProcessExecutor({
-      envSource: () => ({
-        PATH: process.env["PATH"],
-        HOME: tmp,
-        LANG: "en_US.UTF-8",
-        LC_ALL: "C",
-        TERM: "xterm-256color",
-        TMPDIR: tmp,
-        ANTHROPIC_API_KEY: "sk-ant-top-secret",
-        OPENRIG_SECRET: "daemon-secret",
-        ALLOWED_VAR: "allowed-value",
-      }),
-      onSpillOpen: (filePath, flags, mode) => {
+      envSource,
+      openSpill: (filePath, flags, mode) => {
         observedSpillOpens.push({ filePath, flags, mode });
+        return openSync(filePath, flags, mode);
       },
     });
+    // Real-OS executor with zero openSpill override for pure behavioral refusal checks (N1).
+    const realProc = new NodeEdgProcessExecutor({ envSource });
     const spill = spillPaths.prepare("edg-wf-env-test", "verify_gate");
     const obs = await proc.execute(
       {
@@ -780,14 +786,15 @@ echo "ALLOW=$ALLOWED_VAR"
       expect(childEnvLines.some((line) => line.startsWith(forbidden)), `child env must not include ${forbidden}`).toBe(false);
     }
 
-    // F003 (kills E4 O_EXCL dropped): pre-existing REGULAR file at spill path MUST be refused without overwriting!
-    const existingRegular = {
+    // F003 / N1 (kills E4 O_EXCL dropped & stdout/stderr openSync arg mutations):
+    // Real node:fs openSync (no wrapper/hook involved) MUST refuse pre-created regular files AND symlinks on BOTH stdout and stderr!
+    const existingRegularOut = {
       stdoutPath: path.join(tmp, "preexisting-out.log"),
-      stderrPath: path.join(tmp, "preexisting-err.log"),
+      stderrPath: path.join(tmp, "preexisting-err-unused.log"),
     };
-    writeFileSync(existingRegular.stdoutPath, "preexisting-regular-bytes");
+    writeFileSync(existingRegularOut.stdoutPath, "preexisting-regular-bytes");
     await expect(
-      proc.execute(
+      realProc.execute(
         {
           argv: [envScript],
           cwd: confined.cwd,
@@ -795,18 +802,18 @@ echo "ALLOW=$ALLOWED_VAR"
           timeoutMs: 5_000,
           tailBytes: 8_192,
         },
-        existingRegular,
+        existingRegularOut,
       ),
     ).rejects.toThrow();
-    expect(readFileSync(existingRegular.stdoutPath, "utf8")).toBe("preexisting-regular-bytes");
+    expect(readFileSync(existingRegularOut.stdoutPath, "utf8")).toBe("preexisting-regular-bytes");
 
-    // Pre-planted symlink at spill path MUST be refused by O_CREAT | O_EXCL | O_NOFOLLOW
-    const victim = path.join(tmp, "victim.txt");
-    writeFileSync(victim, "untouched");
-    const evilSpill = { stdoutPath: path.join(tmp, "evil-out.log"), stderrPath: path.join(tmp, "evil-err.log") };
-    symlinkSync(victim, evilSpill.stdoutPath);
+    const existingRegularErr = {
+      stdoutPath: path.join(tmp, "preexisting-out-fresh.log"),
+      stderrPath: path.join(tmp, "preexisting-err.log"),
+    };
+    writeFileSync(existingRegularErr.stderrPath, "preexisting-stderr-bytes");
     await expect(
-      proc.execute(
+      realProc.execute(
         {
           argv: [envScript],
           cwd: confined.cwd,
@@ -814,7 +821,42 @@ echo "ALLOW=$ALLOWED_VAR"
           timeoutMs: 5_000,
           tailBytes: 8_192,
         },
-        evilSpill,
+        existingRegularErr,
+      ),
+    ).rejects.toThrow();
+    expect(readFileSync(existingRegularErr.stderrPath, "utf8")).toBe("preexisting-stderr-bytes");
+
+    // Pre-planted symlinks at stdout AND stderr spill paths MUST be refused by real openSync without touching victim!
+    const victim = path.join(tmp, "victim.txt");
+    writeFileSync(victim, "untouched");
+    const evilSpillOut = { stdoutPath: path.join(tmp, "evil-out.log"), stderrPath: path.join(tmp, "evil-err-1.log") };
+    symlinkSync(victim, evilSpillOut.stdoutPath);
+    await expect(
+      realProc.execute(
+        {
+          argv: [envScript],
+          cwd: confined.cwd,
+          env: { kind: "allowlist", names: [] },
+          timeoutMs: 5_000,
+          tailBytes: 8_192,
+        },
+        evilSpillOut,
+      ),
+    ).rejects.toThrow();
+    expect(readFileSync(victim, "utf8")).toBe("untouched");
+
+    const evilSpillErr = { stdoutPath: path.join(tmp, "evil-out-2.log"), stderrPath: path.join(tmp, "evil-err-2.log") };
+    symlinkSync(victim, evilSpillErr.stderrPath);
+    await expect(
+      realProc.execute(
+        {
+          argv: [envScript],
+          cwd: confined.cwd,
+          env: { kind: "allowlist", names: [] },
+          timeoutMs: 5_000,
+          tailBytes: 8_192,
+        },
+        evilSpillErr,
       ),
     ).rejects.toThrow();
     expect(readFileSync(victim, "utf8")).toBe("untouched");
