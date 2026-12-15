@@ -557,6 +557,14 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     expect(await response.json()).toMatchObject({ error: "record_identity_unverified" });
   });
 
+  it("Codex authorizes an offset-spelled future observed_at via observedAt.text (workspaces-39r49 L126)", async () => {
+    const { node, url } = seedCodex();
+    db.prepare("UPDATE seat_identity_verdicts SET observed_at = '2099-01-01T00:00:00+00:00' WHERE node_id = ?").run(node.id);
+    const response = await app.request(url);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ runtime: "codex", sessionId: threadId });
+  });
+
   it("Codex refuses ambiguous native threads under one pane", async () => {
     const { url } = seedCodex();
     vi.spyOn(ProcessCensus.prototype, "list").mockResolvedValue([
