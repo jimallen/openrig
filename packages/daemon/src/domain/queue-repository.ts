@@ -2510,7 +2510,7 @@ export class QueueRepository {
     // workspaces-pocg.34 F603: the seat's current work is decided here, under the ldf4 rule countOpenFor applies; the route only shapes it.
     const recent = splitByDestinationNode(this.labelDestinationNodes(this.rowsToItems(recentRows, true, "mark")));
     const inProgress = splitByDestinationNode(this.labelDestinationNodes(this.rowsToItems(this.items.inProgressForDestination(session))));
-    const prior = new Map<QitemId, QueueItem & QueueDestinationNodeMeta>();
+    const prior: Map<QitemId, QueueItem & QueueDestinationNodeMeta> = new Map();
     for (const row of [...recent.prior, ...inProgress.prior]) if (!prior.has(row.qitemId)) prior.set(row.qitemId, row);
     return {
       session,
@@ -2557,8 +2557,9 @@ export class QueueRepository {
 
   /** The in-progress rows of the seat's CURRENT node (workspaces-pocg.34 F603): rows recorded for a prior node are not the seat's work. */
   listInProgressForDestination(session: string): QueueItem[] {
-    return splitByDestinationNode(this.labelDestinationNodes(this.rowsToItems(this.items.inProgressForDestination(session)))).current
-      .map(({ destinationNodeId: _id, destinationNodeStatus: _status, ...item }) => item);
+    const rows = this.rowsToItems(this.items.inProgressForDestination(session));
+    const current = new Set(splitByDestinationNode(this.labelDestinationNodes(rows)).current.map((row) => row.qitemId));
+    return rows.filter((row) => current.has(row.qitemId));
   }
 
   /** A queue item entering pending or in-progress carries no closure metadata.
