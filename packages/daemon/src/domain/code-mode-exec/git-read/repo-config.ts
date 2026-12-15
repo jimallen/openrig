@@ -10,8 +10,12 @@ export interface RepoConfig {
   readonly bare: boolean;
 }
 
-/** Extensions that change nothing for a reader of objects, refs and the index, so a repository using them stays readable. */
-const HARMLESS_EXTENSIONS: ReadonlySet<string> = new Set(["objectformat", "worktreeconfig", "preciousobjects", "noop", "noop-v1"]);
+/**
+ * DESIGN v1: extensions.objectFormat (format version 1 only) is the one extension the reader reads; every other is refused by
+ * name, at any format version. git honours some extensions at version 0 too (measured, git 2.55.0: worktreeConfig makes git read
+ * config.worktree, whose core.abbrev changed its output at v0 and v1), so ignoring them at v0 would answer differently from git.
+ */
+const READ_EXTENSIONS: ReadonlySet<string> = new Set(["objectformat"]);
 
 interface ConfigEntry {
   readonly section: string; // lowercase, with the subsection kept as written: `remote "origin"` -> `remote.origin`
@@ -83,12 +87,12 @@ export function readRepoConfig(text: string): RepoConfig {
   }
   const version = Number(versionText);
   let format: ObjectFormat = "sha1";
-  if (version === 1) {
-    for (const entry of entries.filter((e) => e.section === "extensions")) {
-      if (!HARMLESS_EXTENSIONS.has(entry.key)) {
-        throw new GitReadError("git_repo_unsupported", `the repository uses extensions.${entry.key}, which the reader does not read`);
-      }
+  for (const entry of entries.filter((e) => e.section === "extensions")) {
+    if (version !== 1 || !READ_EXTENSIONS.has(entry.key)) {
+      throw new GitReadError("git_repo_unsupported", `the repository uses extensions.${entry.key}, which the reader does not read at format version ${versionText}`);
     }
+  }
+  if (version === 1) {
     const objectFormat = last("extensions", "objectformat")?.value?.toLowerCase();
     if (objectFormat === "sha256") format = "sha256";
     else if (objectFormat !== undefined && objectFormat !== "sha1") {

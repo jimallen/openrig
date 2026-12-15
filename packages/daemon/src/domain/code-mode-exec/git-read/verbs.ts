@@ -1,6 +1,5 @@
 // workspaces-q0ygw.9a: the closed Phase 2 verb set (9a: the object verbs). Every verb and flag outside the set is refused with
 // git_verb_refused, by name; nothing is passed through to anything that could interpret it.
-import { isSecretPath } from "../policy.js";
 import { GitReadError, parseTag, type ObjectId } from "./git-objects.js";
 import { formatMediumCommit, formatTagHeader, subject } from "./format.js";
 import { abbreviate, defaultAbbrevLength, isAncestor, mergeBases, walk } from "./history.js";
@@ -9,6 +8,7 @@ import { dwimRef } from "./refs.js";
 import { resolveRev, resolveRevPath } from "./revs.js";
 import { quotePath, renderNumstat, renderPatch, renderStat, type PatchContext } from "./patch.js";
 import { diffTrees, type TreeChange } from "./tree-diff.js";
+import { childPath, withoutSecretPaths } from "./visible-paths.js";
 
 export interface GitReadResult {
   readonly stdout: string;
@@ -248,7 +248,8 @@ function changesOf(repo: Repository, id: ObjectId): TreeChange[] | null {
   const commit = repo.commit(id);
   if (commit.parents.length > 1) return null; // merges: git log shows no diff; show refuses (combined diffs are not read)
   const parent = commit.parents[0];
-  return diffTrees(repo, parent ? repo.commit(parent).tree : null, commit.tree);
+  // C2: the one filter every log/show output form renders from.
+  return withoutSecretPaths(diffTrees(repo, parent ? repo.commit(parent).tree : null, commit.tree));
 }
 
 function patchContext(repo: Repository): PatchContext {
@@ -373,10 +374,9 @@ function show(ctx: GitReadContext, args: Args): GitReadResult {
     if (target.includes("..")) refuse("show: ranges are not read");
     const isPath = target.includes(":");
     const atPath = isPath ? resolveRevPath(repo, target) : null;
-    // C2: the secret-file denylist covers content in history too, so `show <rev>:.env` is refused like ws.read(".env").
-    if (atPath && isSecretPath(atPath.path)) throw new GitReadError("git_repo_denied", `secret_path_denied: ${atPath.path} matches the secret-file denylist`);
     const id = atPath ? atPath.id : resolveRev(repo, target);
-    const piece = showObject(repo, id, target, { noPatch, oneline, output, blobPath: atPath?.path ?? null });
+    const path = atPath ? atPath.path : isRootTreeRev(repo, target, id) ? "" : null;
+    const piece = showObject(repo, id, target, { noPatch, oneline, output, path });
     // git separates successive commits (and tags) in the medium format with a blank line.
     const separated = pieces.length > 0 && !oneline && repo.read(id).type !== "blob" && repo.read(id).type !== "tree";
     pieces.push(separated ? `\n${piece}` : piece);
@@ -384,27 +384,42 @@ function show(ctx: GitReadContext, args: Args): GitReadResult {
   return { stdout: pieces.join(""), exitCode: 0 };
 }
 
+/**
+ * `<commit-ish>^{tree}` names a commit's root tree, whose path is known (the root), so its listing is checked like `<rev>:`.
+ * A tag that points straight at a tree does not peel to a commit, so its tree's path stays unknown and it is refused.
+ */
+function isRootTreeRev(repo: Repository, target: string, id: ObjectId): boolean {
+  const suffix = "^{tree}";
+  if (!target.endsWith(suffix)) return false;
+  const base = resolveRev(repo, target.slice(0, -suffix.length));
+  if (repo.peel(base).object.type !== "commit") return false;
+  return repo.commit(repo.peelToCommit(base)).tree.hex === id.hex;
+}
+
 interface ShowOptions {
   readonly noPatch: boolean;
   readonly oneline: boolean;
   readonly output: DiffOutput;
-  /** The path a blob was named by; null when it was named by id (or through a tag), whose path the denylist cannot check. */
-  readonly blobPath: string | null;
+  /** The path a blob or tree was named by; null when it was named by id (or through a tag), whose path the denylist cannot check. */
+  readonly path: string | null;
 }
 
 function showObject(repo: Repository, id: ObjectId, named: string, opts: ShowOptions): string {
   const object = repo.read(id);
   if (object.type === "blob") {
-    if (opts.blobPath === null) refuse("show: name a blob as <rev>:<path>, so the secret-file denylist can check its path");
+    if (opts.path === null) refuse("show: name a blob as <rev>:<path>, so the secret-file denylist can check its path");
     return object.body.toString("utf8");
   }
   if (object.type === "tree") {
-    const names = repo.tree(id).map((entry) => (entry.mode === "40000" ? `${entry.name}/` : entry.name));
+    const treePath = opts.path;
+    if (treePath === null) refuse("show: name a tree as <rev>:<path>, so the secret-file denylist can check its entries");
+    const entries = withoutSecretPaths(repo.tree(id).map((entry) => ({ entry, path: childPath(treePath, entry.name) })));
+    const names = entries.map(({ entry }) => (entry.mode === "40000" ? `${entry.name}/` : entry.name));
     return `tree ${named}\n\n${names.map((name) => `${name}\n`).join("")}`;
   }
   if (object.type === "tag") {
     const tag = parseTag(object.body, repo.format);
-    return `${formatTagHeader(tag)}\n${showObject(repo, tag.object, named, { ...opts, blobPath: null })}`;
+    return `${formatTagHeader(tag)}\n${showObject(repo, tag.object, named, { ...opts, path: null })}`;
   }
   const commit = repo.commit(id);
   const changes = opts.output === "none" ? [] : changesOf(repo, id);
@@ -425,7 +440,7 @@ function lsFiles(ctx: GitReadContext, args: Args): GitReadResult {
   if (args.flag("-m", "--modified", "-o", "--others")) refuse("ls-files: -m and -o read the work tree, which is not available yet");
   if (args.positionals().length > 0) refuse("ls-files: pathspecs are not read; list everything and filter");
   const index = ctx.repo.index();
-  return { stdout: (index?.entries ?? []).map((entry) => `${quotePath(entry.path)}\n`).join(""), exitCode: 0 };
+  return { stdout: withoutSecretPaths(index?.entries ?? []).map((entry) => `${quotePath(entry.path)}\n`).join(""), exitCode: 0 };
 }
 
 // ---------------------------------------------------------------------------

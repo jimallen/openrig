@@ -64,14 +64,14 @@ interface FilePair {
 }
 
 /**
- * C2 for diffs: a diff renders blob content (hunks, or line and byte counts derived from it), so no content output is given
- * for a change set that touches a path on the secret denylist. Every renderer below passes through here before reading a
- * blob; names alone (--name-only, --name-status) are not content and stay available.
+ * C2 backstop: change sets reach the renderers already filtered (visible-paths.ts, withoutSecretPaths), so no secret path should
+ * arrive here. A diff renders blob content (hunks, or line and byte counts derived from it), so if one ever does, the whole
+ * output is refused rather than rendered. Every renderer below passes through here before reading a blob.
  */
 function refuseSecretContent(changes: readonly TreeChange[]): void {
   for (const change of changes) {
     if (isSecretPath(change.path)) {
-      throw new GitReadError("git_repo_denied", `${change.path} matches the secret denylist; its diff is not shown (--name-only and --name-status list names)`);
+      throw new GitReadError("git_repo_denied", `${change.path} matches the secret denylist and reached the diff renderer (change sets are filtered first)`);
     }
   }
 }

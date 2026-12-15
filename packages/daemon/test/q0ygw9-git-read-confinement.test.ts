@@ -87,6 +87,36 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
     expectRefusedWithoutOutside(read(inner, ["show", "HEAD:notes.txt"]), "git_repo_denied");
   });
 
+  // DESIGN v1: extensions.objectFormat (sha1/sha256) is the only extension read; any other is refused by name. worktreeConfig
+  // would make git read config.worktree (which can set keys such as core.abbrev the reader would ignore), so it is refused too.
+  it.each(["worktreeConfig", "preciousObjects", "noop", "partialClone", "unknownFutureExtension"])("extensions.%s is refused by name", (name) => {
+    layout = makeLayout();
+    layout.workspace.git(["config", "core.repositoryformatversion", "1"]);
+    layout.workspace.git(["config", `extensions.${name}`, name === "partialClone" ? "origin" : "true"]);
+    const result = read(layout.workspace.root, ["show", "HEAD:notes.txt"]);
+    expect(result.ok ? `read: ${result.stdout}` : result.code).toBe("git_repo_unsupported");
+  });
+
+  // Measured (git 2.55.0): git honours worktreeConfig under format version 0 too (config.worktree's core.abbrev=12 changed
+  // %h from 7 to 12 digits at v0 and at v1), and refuses objectFormat at v0 ("v1-only extension found").
+  it.each([["worktreeConfig", "true"], ["partialClone", "origin"], ["preciousObjects", "true"], ["objectFormat", "sha1"]])(
+    "at format version 0, extensions.%s is refused by name",
+    (name, value) => {
+      layout = makeLayout();
+      layout.workspace.git(["config", "core.repositoryformatversion", "0"]);
+      layout.workspace.git(["config", `extensions.${name}`, value]);
+      const result = read(layout.workspace.root, ["show", "HEAD:notes.txt"]);
+      expect(result.ok ? `read: ${result.stdout}` : result.code).toBe("git_repo_unsupported");
+    },
+  );
+
+  it("control: format version 1 with only extensions.objectFormat sha1 reads", () => {
+    layout = makeLayout();
+    layout.workspace.git(["config", "core.repositoryformatversion", "1"]);
+    layout.workspace.git(["config", "extensions.objectFormat", "sha1"]);
+    expect(read(layout.workspace.root, ["show", "HEAD:notes.txt"])).toEqual({ ok: true, stdout: `${INSIDE}\n`, exitCode: 0 });
+  });
+
   it("R13: commondir is refused", () => {
     layout = makeLayout();
     writeFileSync(path.join(layout.workspace.gitDir, "commondir"), `${layout.outside.gitDir}\n`);
@@ -130,7 +160,7 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
     expect(result.ok ? "read" : result.code).toBe("git_repo_denied");
   });
 
-  it("a ref is a name, not content: one whose name matches the secret denylist is listed like any other (C2 governs content)", () => {
+  it("a ref is not a workspace path: one whose name matches the secret denylist is listed like any other (C2 hides workspace paths)", () => {
     layout = makeLayout();
     layout.workspace.git(["branch", "deploy.pem"]);
     const result = read(layout.workspace.root, ["branch"]);
@@ -199,14 +229,28 @@ describe("q0ygw.9a confinement: no repository-configured program runs (F1, F2, T
   });
 });
 
-describe("q0ygw.9a confinement: C2, the secret denylist over history", () => {
+describe("q0ygw.9a confinement: C2, a secret path is invisible (no name, no content)", () => {
+  // Secret paths in the fixture: a secret file name (.env), a secret name in a plain directory (config/secrets.yaml), and a plain
+  // name inside a secret directory (secrets/prod.yaml). The oracle is git itself with those paths excluded by pathspec.
+  const SECRET_PATHS = [".env", "config/secrets.yaml", "secrets/prod.yaml"];
+  const EXCLUDED = ["--", ".", ...SECRET_PATHS.map((p) => `:(exclude,literal)${p}`)];
   let layout: Layout;
   beforeAll(() => {
     layout = makeLayout();
+    // HEAD~2: a commit that mixes secret and plain paths.
     layout.workspace.write(".env", "TOKEN=hunter2-q0ygw9\n");
     layout.workspace.write("config/secrets.yaml", "key: hunter2-q0ygw9\n");
-    layout.workspace.commit("secrets", 1_700_000_300);
+    layout.workspace.write("config/app.yaml", "port: 8080\n");
+    layout.workspace.write("secrets/prod.yaml", "key: hunter2-q0ygw9-prod\n");
+    layout.workspace.write("notes.txt", `${INSIDE}\nsecond line\n`);
+    layout.workspace.commit("mixed", 1_700_000_300);
+    // HEAD~1: a commit that changes only secret paths.
+    layout.workspace.write(".env", "TOKEN=hunter2-q0ygw9-rotated\n");
+    layout.workspace.write("secrets/prod.yaml", "key: hunter2-q0ygw9-prod-rotated\n");
+    layout.workspace.commit("rotate", 1_700_000_330);
     layout.workspace.git(["tag", "-a", "blobtag", "-m", "tag of a blob", "HEAD:.env"]);
+    layout.workspace.git(["tag", "-a", "treetag", "-m", "tag of a tree", "HEAD:secrets"]);
+    // HEAD: a plain change on top.
     layout.workspace.write("readme.txt", "plain\n");
     layout.workspace.commit("a plain change on top", 1_700_000_360);
   });
@@ -215,48 +259,106 @@ describe("q0ygw.9a confinement: C2, the secret denylist over history", () => {
     layout.outside.cleanup();
   });
 
+  function expectInvisible(result: ReturnType<typeof read>): void {
+    const text = JSON.stringify(result);
+    expect(text).not.toContain("hunter2");
+    expect(text).not.toMatch(/\.env|secrets\.yaml|prod\.yaml|secrets\//);
+  }
+
+  const OUTPUTS = [[], ["-p"], ["--stat"], ["--numstat"], ["--name-only"], ["--name-status"], ["-s"]] as const;
+  const COMMITS = ["HEAD~2", "HEAD~1", "HEAD"] as const;
+
+  it.each(COMMITS.flatMap((rev) => OUTPUTS.map((out) => [rev, out] as const)))("show %s %j equals git's with the secret paths excluded", (rev, out) => {
+    const result = read(layout.workspace.root, ["show", ...out, rev]);
+    expect(result.ok ? result.stdout : result.code).toBe(layout.workspace.git(["show", ...out, rev, ...EXCLUDED]));
+    expectInvisible(result);
+  });
+
+  // log keeps no -s (not in the kept flag set; refused by name).
+  it.each(OUTPUTS.filter((out) => out[0] !== "-s").map((out) => [out] as const))("log -n 1 %j over the mixed commit equals git's with the secret paths excluded", (out) => {
+    const result = read(layout.workspace.root, ["log", "-n", "1", ...out, "HEAD~2"]);
+    expect(result.ok ? result.stdout : result.code).toBe(layout.workspace.git(["log", "-n", "1", ...out, "HEAD~2", ...EXCLUDED]));
+    expectInvisible(result);
+  });
+
+  it.each([["-p"], ["--stat"], ["--numstat"], ["--name-only"], ["--name-status"], ["--oneline", "-p"]] as const)(
+    "log %j over the whole history names no secret path and keeps every commit, the secret-only one included",
+    (...out) => {
+      const result = read(layout.workspace.root, ["log", ...out]);
+      expect(result.ok ? "read" : result.code).toBe("read");
+      expectInvisible(result);
+      for (const subject of ["mixed", "rotate", "a plain change on top", "inside"]) expect(result.ok ? result.stdout : "").toContain(subject);
+      expect(result.ok ? result.stdout : "").toContain("config/app.yaml");
+    },
+  );
+
+  it("ls-files equals git's with the secret paths excluded", () => {
+    const result = read(layout.workspace.root, ["ls-files"]);
+    expect(result.ok ? result.stdout : result.code).toBe(layout.workspace.git(["ls-files", ...EXCLUDED]));
+    expectInvisible(result);
+  });
+
+  it("a tree listing omits secret entries: show HEAD: and show HEAD:config", () => {
+    const root = read(layout.workspace.root, ["show", "HEAD:"]);
+    const rootExpected = layout.workspace
+      .git(["show", "HEAD:"])
+      .split("\n")
+      .filter((line) => line !== ".env" && line !== "secrets/")
+      .join("\n");
+    expect(root.ok ? root.stdout : root.code).toBe(rootExpected);
+    expect(rootExpected).toContain("config/");
+    // <commit>^{tree} is the root tree, so it is listed and filtered the same way.
+    const peeled = read(layout.workspace.root, ["show", "HEAD^{tree}"]);
+    expect(peeled.ok ? peeled.stdout : peeled.code).toBe(rootExpected.replace("tree HEAD:\n", "tree HEAD^{tree}\n"));
+    expectInvisible(peeled);
+    const config = read(layout.workspace.root, ["show", "HEAD:config"]);
+    expect(config.ok ? config.stdout : config.code).toBe("tree HEAD:config\n\napp.yaml\n");
+    expectInvisible(root);
+    expectInvisible(config);
+  });
+
   it.each([
     [["show", "HEAD:.env"], "git_repo_denied"],
-    [["show", "HEAD:config/secrets.yaml"], "git_repo_denied"],
     [["show", "HEAD:./.env"], "git_repo_denied"],
+    [["show", "HEAD:config/secrets.yaml"], "git_repo_denied"],
+    [["show", "HEAD:secrets"], "git_repo_denied"],
+    [["show", "HEAD:secrets/prod.yaml"], "git_repo_denied"],
+    [["rev-parse", "HEAD:.env"], "git_repo_denied"],
+    [["rev-parse", "HEAD:secrets"], "git_repo_denied"],
+    // no existence oracle: a secret path that does not exist is refused the same way
+    [["show", "HEAD:missing.pem"], "git_repo_denied"],
+    [["rev-parse", "HEAD:config/missing-credentials.json"], "git_repo_denied"],
+    // an object named without a path cannot be checked against the denylist
     [["show", "blobtag"], "git_verb_refused"],
-    // F001: a diff renders blob content, so any content output over a commit that changes a secret path is refused too
-    [["show", "HEAD~1"], "git_repo_denied"],
-    [["show", "-p", "HEAD~1"], "git_repo_denied"],
-    [["show", "--stat", "HEAD~1"], "git_repo_denied"],
-    [["show", "--numstat", "HEAD~1"], "git_repo_denied"],
-    [["log", "-p"], "git_repo_denied"],
-    [["log", "--oneline", "-p"], "git_repo_denied"],
-    [["log", "--stat"], "git_repo_denied"],
-    [["log", "--numstat"], "git_repo_denied"],
+    [["show", "treetag"], "git_verb_refused"],
+    [["show", "treetag^{tree}"], "git_verb_refused"],
   ] as const)("refuses %j", (argv, code) => {
     const result = read(layout.workspace.root, argv);
     expect(result.ok ? result.stdout : result.code).toBe(code);
-    expect(JSON.stringify(result)).not.toContain("hunter2");
+    expectInvisible(result);
   });
 
-  it("refuses a blob named by its bare id", () => {
-    const id = layout.workspace.git(["rev-parse", "HEAD:.env"]).trim();
-    const result = read(layout.workspace.root, ["show", id]);
-    expect(result.ok ? result.stdout : result.code).toBe("git_verb_refused");
-  });
-
-  it("names are not content: --name-only and --name-status list a secret path's name", () => {
-    const names = read(layout.workspace.root, ["show", "--name-only", "--oneline", "HEAD~1"]);
-    expect(names.ok ? names.stdout : names.code).toMatch(/\n\.env\nconfig\/secrets\.yaml\n$/);
-    const status = read(layout.workspace.root, ["log", "--name-status", "--oneline", "-n", "1", "HEAD~1"]);
-    expect(status.ok ? status.stdout : status.code).toContain("A\t.env\n");
-  });
-
-  it("control: content output over a commit that changes no secret path reads", () => {
-    for (const argv of [["show", "HEAD"], ["show", "--stat", "HEAD"], ["show", "--numstat", "HEAD"], ["log", "-p", "-n", "1"]]) {
-      const result = read(layout.workspace.root, argv);
-      expect(result.ok ? result.stdout : result.code, argv.join(" ")).toContain("readme.txt");
+  it("refuses a blob and a tree named by bare id", () => {
+    for (const spec of ["HEAD:.env", "HEAD:secrets"]) {
+      const id = layout.workspace.git(["rev-parse", spec]).trim();
+      const result = read(layout.workspace.root, ["show", id]);
+      expect(result.ok ? result.stdout : result.code, spec).toBe("git_verb_refused");
+      expectInvisible(result);
     }
   });
 
-  it("control: a non-secret path at the same revision reads", () => {
-    expect(read(layout.workspace.root, ["show", "HEAD:notes.txt"])).toEqual({ ok: true, stdout: `${INSIDE}\n`, exitCode: 0 });
+  it("controls: a plain path at the same revision reads, through show and rev-parse", () => {
+    expect(read(layout.workspace.root, ["show", "HEAD:notes.txt"])).toEqual({ ok: true, stdout: `${INSIDE}\nsecond line\n`, exitCode: 0 });
+    expect(read(layout.workspace.root, ["rev-parse", "HEAD:config/app.yaml"])).toEqual({
+      ok: true,
+      stdout: layout.workspace.git(["rev-parse", "HEAD:config/app.yaml"]),
+      exitCode: 0,
+    });
+  });
+
+  it("control: the oracle bites - git's unfiltered output names the secret paths", () => {
+    expect(layout.workspace.git(["show", "--name-only", "HEAD~2"])).toMatch(/\.env/);
+    expect(layout.workspace.git(["ls-files"])).toContain("secrets/prod.yaml");
   });
 });
 

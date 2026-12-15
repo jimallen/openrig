@@ -3,6 +3,7 @@
 import { GitReadError, ObjectId, firstMatch } from "./git-objects.js";
 import { dwimRef } from "./refs.js";
 import type { Repository } from "./repository.js";
+import { refuseSecretPath } from "./visible-paths.js";
 
 const MIN_SHORT_HEX = 4;
 const MAX_REV_CHARS = 512;
@@ -99,6 +100,8 @@ export function resolveRevPath(repo: Repository, text: string): { id: ObjectId; 
   // `:<path>` (no revision) names the index entry in git; index reads are 9b, so it is refused here rather than read as HEAD.
   if (rev === "") throw new GitReadError("git_rev_invalid", "`:<path>` (an index entry) is not read; name a revision, e.g. HEAD:<path>");
   if (path.split("/").some((part) => part === ".." || part === ".")) throw new GitReadError("git_rev_invalid", `path ${path} is not read`);
+  // C2: refused before the lookup, so a secret path that does not exist answers exactly like one that does.
+  refuseSecretPath(path);
   const tree = repo.peelToTree(resolveRev(repo, rev));
   if (path === "") return { id: tree, mode: "40000", path };
   const entry = repo.entryAt(tree, path);
