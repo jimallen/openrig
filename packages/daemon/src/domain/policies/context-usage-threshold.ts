@@ -12,6 +12,9 @@ export function transcriptByteSource(meter: WatchedFileMeter): ContextUsageCondi
 
 export function makeContextUsageThresholdPolicy(source: ContextUsageConditionSource): Policy {
   const evaluateSync = (job: PolicyJob): PolicyEvaluation => {
+      if (typeof job.thresholdBytes === "object" && job.thresholdBytes !== null) {
+        return { action: "terminal", reason: "stored_threshold_unavailable" };
+      }
       if (!job.thresholdBytes) {
         return { action: "terminal", reason: "threshold_invalid" };
       }

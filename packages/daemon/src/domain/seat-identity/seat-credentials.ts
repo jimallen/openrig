@@ -19,6 +19,15 @@ import type { RespawnCredentialIssuer } from "./respawn-credential-issuer.js";
 import type { RigId } from "../rig-id.js";
 import type { PersistedEvent } from "../rig-event-types.js";
 
+/** A stored credential id cannot safely be used as a numeric identity. */
+export class SeatCredentialNumericUnavailableError extends Error {
+  readonly code = "stored_numeric_unavailable";
+  constructor() {
+    super("stored_numeric_unavailable: seat_credentials.id");
+    this.name = "SeatCredentialNumericUnavailableError";
+  }
+}
+
 /** Which kind of process start minted a credential, kept for the audit row. */
 export type SeatLaunchKind = "launch" | "handover" | "respawn";
 export type SeatCredentialRevokeReason = "archived" | "operator" | "respawn";
@@ -64,7 +73,7 @@ export type SeatCredentialAnswer =
   | { kind: "seat"; seat: NodeId; generation: string; sessionName: string }
   | { kind: "stale" }
   | { kind: "revoked" }
-  | { kind: "unknown" }
+  | { kind: "unknown"; reason?: "stored_numeric_unavailable" }
   | { kind: "absent" };
 
 /** A credential minted for one launch, and how to give it back if the launch does not happen. */
@@ -92,7 +101,11 @@ export class SeatCredentials {
       const credential = SeatCredential.fromRandom(this.deps.source.next());
       const id = this.deps.store.record({ seat, generation, kind, credential });
       return { credential, id };
-    } catch {
+    } catch (error) {
+      if (error instanceof SeatCredentialNumericUnavailableError) {
+        console.warn("[seat-credentials] unsafe credential id, refused; the launch goes on without one.");
+        return null;
+      }
       if (!SeatCredentials.recordWarned) {
         SeatCredentials.recordWarned = true;
         console.warn("[seat-credentials] a seat credential could not be issued; the launch goes on without one. " +
@@ -146,13 +159,19 @@ export class SeatCredentials {
     let stored: StoredSeatCredential | null;
     try {
       stored = this.deps.store.lookup(credential);
-    } catch {
-      return { kind: "unknown" };
+    } catch (error) {
+      return error instanceof SeatCredentialNumericUnavailableError
+        ? { kind: "unknown", reason: "stored_numeric_unavailable" } : { kind: "unknown" };
     }
     if (!stored) return { kind: "unknown" };
     if (stored.revoked) return { kind: "revoked" };
     if (this.deps.records.currentTenureOf(stored.seat)?.generationUuid !== stored.generation) return { kind: "stale" };
-    if (this.deps.store.newestId(stored.seat, stored.generation) !== stored.id) return { kind: "stale" };
+    try {
+      if (this.deps.store.newestId(stored.seat, stored.generation) !== stored.id) return { kind: "stale" };
+    } catch (error) {
+      return error instanceof SeatCredentialNumericUnavailableError
+        ? { kind: "unknown", reason: "stored_numeric_unavailable" } : { kind: "unknown" };
+    }
     const sessionName = this.deps.records.latestSessionOf(stored.seat)?.sessionName;
     if (!sessionName) return { kind: "stale" };
     return { kind: "seat", seat: stored.seat, generation: stored.generation, sessionName };

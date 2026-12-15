@@ -18,6 +18,7 @@ import { buildOrientedMap } from "../domain/startup-proof.js";
 import type { NodeOriented } from "../domain/lifecycle-state-types.js";
 import type { Binding } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 import { SEAT_RESTART_FINISHED_EVENT } from "../domain/seat-restart-outcome.js";
 import { requireSameConnection } from "./sqlite-connection.js";
 import { bindSqliteConnection, sqliteConnectionOf, type SqliteConnectionHandle } from "./sqlite-connection-identity.js";
@@ -320,7 +321,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     const row = this.db.prepare(
       "SELECT seq, payload FROM events WHERE node_id = ? AND type = 'node.held' ORDER BY seq DESC LIMIT 1",
     ).get(node) as { seq: number; payload: string } | undefined;
-    return row ?? null;
+    return row ? { ...row, seq: safeSqliteInteger(row.seq, "events.seq") } : null;
   }
 
   restoreReceiptsAfter(rig: RigId, seq: number): string[] {
@@ -386,7 +387,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
 
   recentEvents(node: NodeId, limit: number): SeatHistoryEvent[] {
     const rows = this.db.prepare("SELECT seq, rig_id AS rigId, node_id AS nodeId, type, payload, created_at AS createdAt FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT ?").all(node, limit) as (Omit<SeatHistoryEvent, "createdAt"> & { createdAt: string })[];
-    return rows.map((row) => ({ ...row, createdAt: storedTimeOf(row.createdAt) }));
+    return rows.map((row) => ({ ...row, seq: safeSqliteInteger(row.seq, "events.seq"), createdAt: storedTimeOf(row.createdAt) }));
   }
 
   edgesOf(rig: RigId, node: NodeId): SeatInventoryEdge[] {

@@ -354,8 +354,8 @@ export class LiveContextHealthSource implements HealthObservationSource {
                   observedAt: sample.sampledAt?.text ?? null,
                   nodeId: node.id,
                   sessionId: liveSession.sessionId,
-                  usedPercentage: sample.usedPercentage,
-                  available: true,
+                  usedPercentage: typeof sample.usedPercentage === "number" ? sample.usedPercentage : null,
+                  available: sample.usedPercentage === null || typeof sample.usedPercentage === "number",
                   fresh: Date.parse(evaluatedAt) - Date.parse(sample.sampledAt!.text)
                     <= LIVE_CONTEXT_FRESHNESS_SECONDS * 1000,
                 })),

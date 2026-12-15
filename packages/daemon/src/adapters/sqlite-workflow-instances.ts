@@ -2,6 +2,7 @@
 // 052), workflow_frontier_bindings and workflow_failure_occurrences (079), plus the reads of workflow_step_trails and queue_items that are asked from an instance.
 // It stores and finds; every judgement (the named error for a refused write, which instance is the slice's primary) stays in the domain.
 import type Database from "better-sqlite3";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 import { IDENTITY_PROVENANCES, isIdentityProvenance } from "../domain/identity-provenance.js";
 import { RowColumnReader, UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId, type QitemId } from "../domain/qitem-id.js";
@@ -197,10 +198,16 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
   }
 
   reviseLifecycle(instanceId: string, expectedVersion: number, workflowVersion: string, digest: string, binding: Record<string, unknown>): boolean {
-    const result = this.db
-      .prepare("UPDATE workflow_instances SET workflow_version = ?, compiled_input_digest = ?, lifecycle_binding_json = ?, version = version + 1 WHERE instance_id = ? AND version = ?")
-      .run(workflowVersion, digest, JSON.stringify(binding), instanceId, expectedVersion);
-    return result.changes === 1;
+    return this.db.transaction(() => {
+      if (!Number.isSafeInteger(expectedVersion)) return false;
+      const current = this.db.prepare("SELECT version FROM workflow_instances WHERE instance_id = ?").get(instanceId) as { version: number } | undefined;
+      if (!current || !Number.isSafeInteger(current.version) || current.version !== expectedVersion) return false;
+      safeSqliteInteger(current.version + 1, "workflow_instances.version");
+      const result = this.db
+        .prepare("UPDATE workflow_instances SET workflow_version = ?, compiled_input_digest = ?, lifecycle_binding_json = ?, version = version + 1 WHERE instance_id = ? AND version = ?")
+        .run(workflowVersion, digest, JSON.stringify(binding), instanceId, expectedVersion);
+      return result.changes === 1;
+    })();
   }
 
   commitLifecycleRevision(input: CommitLifecycleRevisionInput): CommitLifecycleRevisionOutcome {
@@ -249,39 +256,59 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
   }
 
   applyFrontierChange(instanceId: string, change: FrontierChange): FrontierChangeOutcome {
-    const setHop = change.bumpHopCount ? "hop_count = hop_count + 1, " : "";
-    const setResume =
-      change.resumeStamp && this.hasResumeColumns
-        ? `resume_count = ${String(Number(change.resumeStamp.resumeCount))}, hops_baseline = ${String(Number(change.resumeStamp.hopsBaseline))}, `
-        : "";
-    const guardVersion = change.expectedVersion !== undefined && this.hasVersionColumn;
-    const setVersion = guardVersion ? "version = version + 1, " : "";
-    const versionWhere = guardVersion ? " AND version = ?" : "";
-    const currentStepClause = change.currentStep === "preserve" ? "" : change.currentStep === "clear" ? "current_step_id = NULL, " : "current_step_id = ?, ";
-    const currentStepValue = typeof change.currentStep === "object" ? change.currentStep.set : undefined;
-    const sql = `UPDATE workflow_instances SET
-           ${setVersion}${setHop}${setResume}${currentStepClause}status = ?, current_frontier_json = ?,
-           last_continuation_decision_json = COALESCE(?, last_continuation_decision_json),
-           fallback_synthesis = COALESCE(?, fallback_synthesis),
-           completed_at = COALESCE(?, completed_at)
-         WHERE instance_id = ?${versionWhere}`;
-    const stmt = this.db.prepare(sql);
-    const params: unknown[] = [];
-    if (currentStepValue !== undefined) params.push(currentStepValue);
-    params.push(
-      change.nextStatus,
-      JSON.stringify(change.nextFrontier),
-      change.lastContinuationDecision ? JSON.stringify(change.lastContinuationDecision) : null,
-      change.fallbackSynthesis,
-      change.completedAt,
-      instanceId,
-    );
-    if (guardVersion) params.push(change.expectedVersion);
-    const info = stmt.run(...params);
-    return guardVersion && info.changes === 0 ? "version_conflict" : "applied";
+    return this.db.transaction(() => {
+      const stored = this.db.prepare(`SELECT hop_count${this.hasVersionColumn ? ", version" : ""} FROM workflow_instances WHERE instance_id = ?`)
+        .get(instanceId) as { hop_count: number; version?: number } | undefined;
+      if (stored) {
+        const hop = safeSqliteInteger(stored.hop_count, "workflow_instances.hop_count");
+        if (change.bumpHopCount) safeSqliteInteger(hop + 1, "workflow_instances.hop_count");
+        if (change.expectedVersion !== undefined && this.hasVersionColumn) {
+        if (!Number.isSafeInteger(change.expectedVersion) || !Number.isSafeInteger(stored.version)) return "version_conflict";
+        const version = stored.version!;
+          if (version === change.expectedVersion) safeSqliteInteger(version + 1, "workflow_instances.version");
+        }
+      }
+      if (change.resumeStamp && this.hasResumeColumns) {
+        safeSqliteInteger(change.resumeStamp.resumeCount, "workflow_instances.resume_count");
+        safeSqliteInteger(change.resumeStamp.hopsBaseline, "workflow_instances.hops_baseline");
+      }
+      const setHop = change.bumpHopCount ? "hop_count = hop_count + 1, " : "";
+      const setResume =
+        change.resumeStamp && this.hasResumeColumns
+          ? `resume_count = ${String(Number(change.resumeStamp.resumeCount))}, hops_baseline = ${String(Number(change.resumeStamp.hopsBaseline))}, `
+          : "";
+      const guardVersion = change.expectedVersion !== undefined && this.hasVersionColumn;
+      const setVersion = guardVersion ? "version = version + 1, " : "";
+      const versionWhere = guardVersion ? " AND version = ?" : "";
+      const currentStepClause = change.currentStep === "preserve" ? "" : change.currentStep === "clear" ? "current_step_id = NULL, " : "current_step_id = ?, ";
+      const currentStepValue = typeof change.currentStep === "object" ? change.currentStep.set : undefined;
+      const sql = `UPDATE workflow_instances SET
+             ${setVersion}${setHop}${setResume}${currentStepClause}status = ?, current_frontier_json = ?,
+             last_continuation_decision_json = COALESCE(?, last_continuation_decision_json),
+             fallback_synthesis = COALESCE(?, fallback_synthesis),
+             completed_at = COALESCE(?, completed_at)
+           WHERE instance_id = ?${versionWhere}`;
+      const stmt = this.db.prepare(sql);
+      const params: unknown[] = [];
+      if (currentStepValue !== undefined) params.push(currentStepValue);
+      params.push(
+        change.nextStatus,
+        JSON.stringify(change.nextFrontier),
+        change.lastContinuationDecision ? JSON.stringify(change.lastContinuationDecision) : null,
+        change.fallbackSynthesis,
+        change.completedAt,
+        instanceId,
+      );
+      if (guardVersion) params.push(change.expectedVersion);
+      const info = stmt.run(...params);
+      return guardVersion && info.changes === 0 ? "version_conflict" : "applied";
+    })();
   }
 
   insertFrontierBinding(binding: NewFrontierBinding): void {
+    safeSqliteInteger(binding.branchDrive, "workflow_frontier_bindings.branch_drive");
+    safeSqliteInteger(binding.hopCount, "workflow_frontier_bindings.hop_count");
+    safeSqliteInteger(binding.hopsBaseline, "workflow_frontier_bindings.hops_baseline");
     this.db
       .prepare(
         `INSERT INTO workflow_frontier_bindings
@@ -313,6 +340,9 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
   }
 
   insertFailureOccurrence(occurrence: NewFailureOccurrence): void {
+    safeSqliteInteger(occurrence.branchDrive, "workflow_failure_occurrences.branch_drive");
+    safeSqliteInteger(occurrence.hopCount, "workflow_failure_occurrences.hop_count");
+    safeSqliteInteger(occurrence.hopsBaseline, "workflow_failure_occurrences.hops_baseline");
     this.db
       .prepare(
         `INSERT INTO workflow_failure_occurrences
@@ -443,7 +473,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       status: row.status,
       currentStepId: row.current_step_id,
       currentFrontierJson: row.current_frontier_json,
-      hopCount: row.hop_count,
+      hopCount: safeSqliteInteger(row.hop_count, "workflow_instances.hop_count"),
       createdAt: storedTimeOf(row.created_at),
       completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at),
     }));
@@ -568,15 +598,15 @@ function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowIn
     currentFrontier: currentFrontier ?? [],
     ...(columns.unreadable.length > 0 || frontierWrongShape ? { unreadable: [...columns.unreadable, ...(frontierWrongShape ? ["current_frontier_json"] : [])] } : {}),
     currentStepId: row.current_step_id,
-    hopCount: row.hop_count,
+    hopCount: safeSqliteInteger(row.hop_count, "workflow_instances.hop_count"),
     fallbackSynthesis: row.fallback_synthesis,
     lastContinuationDecision,
     completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at),
     version: row.version === undefined ? 0
       : typeof row.version === "number" && Number.isSafeInteger(row.version) ? row.version
       : { kind: "unavailable", reason: "stored value is not an integer" },
-    resumeCount: row.resume_count ?? 0,
-    hopsBaseline: row.hops_baseline ?? 0,
+    resumeCount: row.resume_count === undefined ? 0 : safeSqliteInteger(row.resume_count, "workflow_instances.resume_count"),
+    hopsBaseline: row.hops_baseline === undefined ? 0 : safeSqliteInteger(row.hops_baseline, "workflow_instances.hops_baseline"),
     boundRig: row.bound_rig ?? null,
     lifecycleOperationKey: row.lifecycle_operation_key ?? null,
     compiledInputDigest: row.compiled_input_digest ?? null,
@@ -589,9 +619,9 @@ function rowToFrontierBinding(row: FrontierBindingRow): StoredFrontierBinding {
     instanceId: row.instance_id,
     packetId: row.packet_id,
     stepId: row.step_id,
-    branchDrive: row.branch_drive,
-    hopCount: row.hop_count,
-    hopsBaseline: row.hops_baseline,
+    branchDrive: safeSqliteInteger(row.branch_drive, "workflow_frontier_bindings.branch_drive"),
+    hopCount: safeSqliteInteger(row.hop_count, "workflow_frontier_bindings.hop_count"),
+    hopsBaseline: safeSqliteInteger(row.hops_baseline, "workflow_frontier_bindings.hops_baseline"),
     createdAt: storedTimeOf(row.created_at),
   };
 }
@@ -602,9 +632,9 @@ function rowToFailureOccurrence(row: FailureOccurrenceRow): StoredFailureOccurre
     instanceId: row.instance_id,
     failedPacketId: row.failed_packet_id,
     stepId: row.step_id,
-    branchDrive: row.branch_drive,
-    hopCount: row.hop_count,
-    hopsBaseline: row.hops_baseline,
+    branchDrive: safeSqliteInteger(row.branch_drive, "workflow_failure_occurrences.branch_drive"),
+    hopCount: safeSqliteInteger(row.hop_count, "workflow_failure_occurrences.hop_count"),
+    hopsBaseline: safeSqliteInteger(row.hops_baseline, "workflow_failure_occurrences.hops_baseline"),
     failureReason: row.failure_reason,
     status: row.status,
     redrivePacketId: row.redrive_packet_id,

@@ -70,7 +70,7 @@ export interface ClassificationAttempt extends AttemptIdentity {
   /** Current execution; only this value may finish the attempt. */
   executionId: string;
   status: AttemptStatus;
-  attemptCount: number;
+  attemptCount: number | { kind: "unavailable"; reason: "stored attempt count is not a safe integer" };
   leaseId: string;
   classifierSession: string;
   retryAfter: string | null;
@@ -79,6 +79,8 @@ export interface ClassificationAttempt extends AttemptIdentity {
   createdAt: StoredTime;
   updatedAt: StoredTime;
 }
+
+type CountedClassificationAttempt = ClassificationAttempt & { attemptCount: number };
 
 /** workspaces-pocg.15: an attempt as it is served (every route response, and the worker's port over HTTP): each stored time is the text
  *  the store holds, byte for byte, in the field's own position. */
@@ -214,6 +216,9 @@ export class ClassificationAttemptLedger {
         }),
       };
     }
+    if (typeof existing.attemptCount !== "number") {
+      return { kind: "refuse", error: new ClassificationAttemptError("attempt_count_unavailable", "stored attempt count is unavailable", { attemptId: existing.attemptId }) };
+    }
     if (status === "in_flight") {
       const abandoned =
         existing.leaseId !== input.leaseId ||
@@ -316,14 +321,14 @@ export class ClassificationAttemptLedger {
    * The finish policy, pure over the facts the store read inside its write transaction: the lease still holds, the attempt exists, this is its CURRENT
    * execution and it is in flight under this lease; then `choose` says how it ends.
    */
-  private finish(input: FinishInput, choose: (attempt: ClassificationAttempt) => FinishDecision): ClassificationAttempt {
+  private finish(input: FinishInput, choose: (attempt: CountedClassificationAttempt) => FinishDecision): ClassificationAttempt {
     requireStringFields(input, ["attemptId", "executionId", "leaseId", "classifierSession", "reason"]);
     const outcome = this.attempts.finish(input.attemptId, (facts) => this.decideFinish(input, facts, choose));
     if (outcome.kind === "refused") throw outcome.error;
     return outcome.attempt;
   }
 
-  private decideFinish(input: FinishInput, facts: FinishFacts, choose: (attempt: ClassificationAttempt) => FinishDecision): FinishDecision {
+  private decideFinish(input: FinishInput, facts: FinishFacts, choose: (attempt: CountedClassificationAttempt) => FinishDecision): FinishDecision {
     try {
       this.leaseManager.requireHolder(facts.activeLease, input.classifierSession, input.leaseId, input.expectedOccupant);
     } catch (error) {
@@ -349,7 +354,10 @@ export class ClassificationAttemptLedger {
         }),
       };
     }
-    return choose(row);
+    if (typeof row.attemptCount !== "number") {
+      return { kind: "refuse", error: new ClassificationAttemptError("attempt_count_unavailable", "stored attempt count is unavailable", { attemptId: row.attemptId }) };
+    }
+    return choose({ ...row, attemptCount: row.attemptCount });
   }
 
   private backoffMs(attemptCount: number): number {

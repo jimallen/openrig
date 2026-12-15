@@ -118,6 +118,17 @@ describe("the message pump", () => {
     pump = new MessagePump(w.deps(store));
   });
 
+  it("keeps a damaged message from sending while other seats continue", async () => {
+    accept("damaged");
+    accept("healthy", "other@r");
+    db.prepare("UPDATE outbox_entries SET attempts = ? WHERE outbox_id = 'damaged'").run(Buffer.from([1]));
+    const logs: string[] = [];
+    pump = new MessagePump({ ...w.deps(store), log: (line) => { logs.push(line); } });
+    await pump.tick();
+    expect(w.hop.calls.flatMap((message) => message.ids)).toEqual([messageId("healthy")]);
+    expect(logs.some((line) => line.includes("stored_numeric_unavailable"))).toBe(true);
+  });
+
   describe("id10 delivery path after the gate receipt", () => {
     it("records a native delivery for a real direct row", () => {
       const first = new OutboxHandler(db);

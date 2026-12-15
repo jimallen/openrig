@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { safeSqliteInteger, SqliteNumericUnavailableError } from "./sqlite-safe-integer.js";
 import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
@@ -74,7 +75,8 @@ export class SqliteQueueTransitions implements QueueTransitions {
                AND wi.current_frontier_json LIKE '%"' || q.qitem_id || '"%')`);
     return (function* (): Iterable<RetentionTransitionCandidate> {
       for (const row of candidates.iterate(...states, dayCeiling) as Iterable<{ qitemId: string; trail: string }>) {
-        yield { qitemId: mintQitemId(row.qitemId), trail: JSON.parse(row.trail) as [number, string][] };
+        const trail = JSON.parse(row.trail) as [number, string][];
+        yield { qitemId: mintQitemId(row.qitemId), trail: trail.map(([id, ts]) => [safeSqliteInteger(id, "queue_transitions.transition_id"), ts]) };
       }
     })();
   }
@@ -145,10 +147,15 @@ export class SqliteQueueTransitions implements QueueTransitions {
         WHERE qitem_id = ?`,
     );
     const deleteRows = this.db.prepare(`DELETE FROM queue_transitions WHERE qitem_id = ?`);
+    const unsafeId = this.db.prepare(`SELECT 1 FROM queue_transitions
+      WHERE qitem_id = ? AND (transition_id > ? OR transition_id < ?) LIMIT 1`);
 
     // One transaction PER qitem: the move for a given qitem is all-or-nothing, and
     // a batch that fails partway leaves already-moved qitems durably archived.
     const moveOne = this.db.transaction((qitemId: QitemId): number => {
+      if (unsafeId.get(qitemId, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER) !== undefined) {
+        throw new SqliteNumericUnavailableError("queue_transitions.transition_id");
+      }
       const inserted = selectRows.run(archivedAt, qitemId).changes;
       deleteRows.run(qitemId);
       return inserted;
@@ -187,7 +194,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
       FROM queue_transitions WHERE qitem_id = ?)
       WHERE state = 'pending' AND previous_state IS NOT 'pending' ORDER BY transition_id DESC LIMIT 1`)
       .get(id) as { transition_id: number } | undefined;
-    return row?.transition_id;
+    return row === undefined ? undefined : safeSqliteInteger(row.transition_id, "queue_transitions.transition_id");
   }
 
   hasReplyThreadChoice(note: string, actor: string): boolean {
@@ -217,7 +224,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const where = exclusions ? ` AND ${exclusions}` : "";
     const row = this.db.prepare(`SELECT MAX(t.transition_id) AS marker FROM queue_transitions t WHERE t.qitem_id = ?${where}`)
       .get(id, ...excludedPrefixes.map(prefix => `${prefix}%`)) as { marker: number | null } | undefined;
-    return row?.marker ?? 0;
+    return row?.marker == null ? 0 : safeSqliteInteger(row.marker, "queue_transitions.transition_id");
   }
 
   reviewSettledCandidates(floor: string): ReviewSettledCandidate[] {
@@ -301,7 +308,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
         transition_id: number; qitem_id: QitemId; ts: string; state: string; actor_session: string;
         transition_note: string | null; destination_session: string; source_session: string;
       }[];
-    return rows.map(r => ({ transitionId: r.transition_id, qitemId: r.qitem_id, ts: storedTimeOf(r.ts), state: r.state,
+    return rows.map(r => ({ transitionId: safeSqliteInteger(r.transition_id, "queue_transitions.transition_id"), qitemId: r.qitem_id, ts: storedTimeOf(r.ts), state: r.state,
       actorSession: r.actor_session, transitionNote: r.transition_note, destinationSession: r.destination_session, sourceSession: r.source_session }));
   }
 
@@ -312,34 +319,36 @@ export class SqliteQueueTransitions implements QueueTransitions {
   }
 
   append(input: QueueTransitionInput): QueueTransition {
-    const ts = instantOf(new Date());
-    const columns = ["qitem_id", "ts", "state", "transition_note", "actor_session", "closure_reason", "closure_target"];
-    const values: unknown[] = [
-      input.qitemId,
-      ts,
-      input.state,
-      input.transitionNote ?? null,
-      input.actorSession,
-      input.closureReason ?? null,
-      input.closureTarget ?? null,
-    ];
-    if (this.hasIdentityProvenanceColumn) {
-      columns.push("identity_provenance");
-      values.push(input.identityProvenance ?? null);
-    }
-    if (this.hasOwnerNotificationColumns) {
-      columns.push("owner_notification_kind", "owner_notification_level");
-      values.push(input.ownerNotificationKind ?? null, input.ownerNotificationLevel ?? null);
-    }
-    const result = this.db
-      .prepare(`INSERT INTO queue_transitions (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
-      .run(...values);
+    return this.db.transaction(() => {
+      const ts = instantOf(new Date());
+      const columns = ["qitem_id", "ts", "state", "transition_note", "actor_session", "closure_reason", "closure_target"];
+      const values: unknown[] = [
+        input.qitemId,
+        ts,
+        input.state,
+        input.transitionNote ?? null,
+        input.actorSession,
+        input.closureReason ?? null,
+        input.closureTarget ?? null,
+      ];
+      if (this.hasIdentityProvenanceColumn) {
+        columns.push("identity_provenance");
+        values.push(input.identityProvenance ?? null);
+      }
+      if (this.hasOwnerNotificationColumns) {
+        columns.push("owner_notification_kind", "owner_notification_level");
+        values.push(input.ownerNotificationKind ?? null, input.ownerNotificationLevel ?? null);
+      }
+      const result = this.db
+        .prepare(`INSERT INTO queue_transitions (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
+        .run(...values);
 
-    const row = this.db
-      .prepare("SELECT * FROM queue_transitions WHERE transition_id = ?")
-      .get(Number(result.lastInsertRowid)) as QueueTransitionRow;
+      const row = this.db
+        .prepare("SELECT * FROM queue_transitions WHERE transition_id = ?")
+        .get(safeSqliteInteger(result.lastInsertRowid, "queue_transitions.transition_id")) as QueueTransitionRow;
 
-    return this.rowToTransition(row);
+      return this.rowToTransition(row);
+    })();
   }
 
   listForQitem(qitemId: QitemId): QueueTransition[] {
@@ -503,7 +512,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
         SELECT *, LAG(state) OVER (ORDER BY transition_id) AS previous_state FROM queue_transitions WHERE qitem_id = ?
       ) t WHERE (t.actor_session NOT IN (${BOOKKEEPING_ACTORS.map(() => "?").join(", ")}) OR t.state IS NOT t.previous_state)
       ORDER BY t.transition_id DESC LIMIT 1`).get(qitemId, ...BOOKKEEPING_ACTORS) as { transition_id: number; ts: string } | undefined;
-    return row ? { id: row.transition_id, at: storedTimeOf(row.ts) } : null;
+    return row ? { id: safeSqliteInteger(row.transition_id, "queue_transitions.transition_id"), at: storedTimeOf(row.ts) } : null;
   }
 
   isClaimTransition(qitemId: QitemId, transitionId: number): boolean {
@@ -620,7 +629,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   private recentFact(row: RecentQueueTransitionRow): RecentQueueTransitionFact {
     return {
-      transitionId: row.transition_id,
+      transitionId: safeSqliteInteger(row.transition_id, "queue_transitions.transition_id"),
       qitemId: row.qitem_id,
       ts: storedTransitionInstant(row.ts),
       tsText: row.ts,
@@ -639,7 +648,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   private rowToTransition(row: QueueTransitionRow): QueueTransition {
     return {
-      transitionId: row.transition_id,
+      transitionId: safeSqliteInteger(row.transition_id, "queue_transitions.transition_id"),
       qitemId: row.qitem_id,
       ts: storedTransitionInstant(row.ts),
       tsText: row.ts,

@@ -297,6 +297,7 @@ export class ContextUsageStore {
 
   /** Convert a DB row to a ContextUsage, applying freshness. */
   private rowToUsage(row: ContextUsageRecord): ContextUsage {
+    if (row.reason === "stored_numeric_unavailable") return this.unknownUsage(row.reason);
     const sampledAt = row.sampledAt?.text ?? null;
     return { availability: row.availability, reason: row.reason, source: row.source, usedPercentage: row.usedPercentage,
       remainingPercentage: row.remainingPercentage, contextWindowSize: row.contextWindowSize, totalInputTokens: row.totalInputTokens,

@@ -20,6 +20,13 @@ export class SqliteLaunchedPersona implements LaunchedPersonaPort {
   }
 
   private readSnapshot(node: NodeId): LaunchedPersona {
+    const unsafeStartEvent = this.db.prepare(`
+      SELECT 1 FROM events WHERE node_id = ?
+        AND type IN ('seat.restart_in_place_started', 'seat.handover_started')
+        AND (typeof(seq) != 'integer' OR seq > ? OR seq < ?)
+      LIMIT 1
+    `).get(node, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER);
+    if (unsafeStartEvent !== undefined) return { kind: "unknown", reason: "stored_numeric_unavailable" };
     // sessions is a rowid table; insertion order remains truthful across wall-clock changes.
     const row = this.db.prepare(`
       SELECT b.covered_started_seq AS covered, p.release_id, p.relative_path, p.digest, p.occupant_generation,
@@ -30,8 +37,12 @@ export class SqliteLaunchedPersona implements LaunchedPersonaPort {
       JOIN sessions s ON s.id = b.persona_session_id AND s.node_id = b.node_id
         AND s.id = (SELECT id FROM sessions WHERE node_id = b.node_id ORDER BY rowid DESC LIMIT 1)
       WHERE b.node_id = ?
-    `).get(node) as { covered: number | null; started: number; release_id: string; relative_path: string; digest: string; occupant_generation: string } | undefined;
-    if (!row || row.covered === null || row.started > row.covered || this.sessionRecords.currentTenureOf(node)?.generationUuid !== row.occupant_generation) return { kind: "unknown", reason: "launch provenance unavailable or superseded" };
+    `).get(node) as { covered: unknown; started: unknown; release_id: string; relative_path: string; digest: string; occupant_generation: string } | undefined;
+    if (!row || row.covered === null) return { kind: "unknown", reason: "launch provenance unavailable or superseded" };
+    if (typeof row.covered !== "number" || !Number.isSafeInteger(row.covered) || typeof row.started !== "number" || !Number.isSafeInteger(row.started)) {
+      return { kind: "unknown", reason: "stored_numeric_unavailable" };
+    }
+    if (row.started > row.covered || this.sessionRecords.currentTenureOf(node)?.generationUuid !== row.occupant_generation) return { kind: "unknown", reason: "launch provenance unavailable or superseded" };
     const releaseId = agentsReleaseIdOf(row.release_id);
     const digest = row.digest.startsWith(RAW_PERSONA_DIGEST_PREFIX) ? personaDigestOf(row.digest.slice(RAW_PERSONA_DIGEST_PREFIX.length)) : null;
     if (!releaseId || !digest || !row.relative_path) return { kind: "unknown", reason: "launch provenance malformed" };

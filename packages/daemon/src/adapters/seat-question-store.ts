@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { planQuestionSettlement, type OpenQuestionForSettlement, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
+import { planQuestionSettlement, type OpenQuestionForSettlement, type RigWaitMinutes, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -104,10 +104,12 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
     return row?.v === 1;
   }
 
-  /** The rig's stored wait: null is the default, 0 is off. */
-  rigWaitMinutes(rigId: RigId): number | null {
-    const row = this.db.prepare("SELECT question_auto_answer_minutes AS m FROM rigs WHERE id = ?").get(rigId) as { m: number | null } | undefined;
-    return row?.m ?? null;
+  /** The rig's stored wait: null is the default, 0 is off, or unavailable when malformed. */
+  rigWaitMinutes(rigId: RigId): RigWaitMinutes {
+    const row = this.db.prepare("SELECT question_auto_answer_minutes AS m FROM rigs WHERE id = ?").get(rigId) as { m: unknown } | undefined;
+    if (!row || row.m === null || row.m === undefined) return null;
+    if (typeof row.m !== "number" || !Number.isSafeInteger(row.m)) return { unavailable: "stored_numeric_unavailable" };
+    return row.m;
   }
 }
 

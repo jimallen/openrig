@@ -41,18 +41,35 @@ export class SqliteSeatDeliveryGuardStorage implements SeatDeliveryGuardStorage 
         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(node_id) DO UPDATE SET
         desired=excluded.desired, actor=excluded.actor, reason=excluded.reason, changed_at=excluded.changed_at`)
         .run(nodeId, Number(enabled), Number(old.effective), actor, reason, at);
-      return this.db.prepare(`INSERT INTO seat_delivery_guard_changes(node_id, desired, previous_desired, previous_effective, actor, reason, requested_at)
+      const id = this.db.prepare(`INSERT INTO seat_delivery_guard_changes(node_id, desired, previous_desired, previous_effective, actor, reason, requested_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)`).run(nodeId, Number(enabled), Number(old.desired), Number(old.effective), actor, reason, at).lastInsertRowid;
+      if ((typeof id === "number" && !Number.isSafeInteger(id)) ||
+          (typeof id === "bigint" && (id > BigInt(Number.MAX_SAFE_INTEGER) || id < BigInt(Number.MIN_SAFE_INTEGER)))) {
+        throw new SeatDeliveryGuardNumericUnavailableError();
+      }
+      return id;
     })();
   }
 
   activatePreferenceChange(nodeId: NodeId, enabled: boolean, changeId: number | bigint, effectiveAt: Instant): void {
+    if ((typeof changeId === "number" && !Number.isSafeInteger(changeId)) ||
+        (typeof changeId === "bigint" && (changeId > BigInt(Number.MAX_SAFE_INTEGER) || changeId < BigInt(Number.MIN_SAFE_INTEGER)))) {
+      throw new SeatDeliveryGuardNumericUnavailableError();
+    }
     this.db.transaction(() => {
       // Later requests are serialized too. Apply each accepted transition, in order.
       this.db.prepare("UPDATE seat_delivery_guards SET effective = ? WHERE node_id = ?").run(Number(enabled), nodeId);
       this.db.prepare("UPDATE seat_delivery_guard_changes SET effective_at = ? WHERE id = ?")
         .run(effectiveAt, changeId);
     })();
+  }
+}
+
+export class SeatDeliveryGuardNumericUnavailableError extends Error {
+  readonly code = "stored_numeric_unavailable";
+  constructor() {
+    super("stored_numeric_unavailable: seat delivery guard change id");
+    this.name = "SeatDeliveryGuardNumericUnavailableError";
   }
 }
 

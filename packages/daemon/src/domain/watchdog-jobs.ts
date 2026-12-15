@@ -32,7 +32,7 @@ export interface WatchdogJobs {
   markTerminal(jobId: string, reason: string): void;
   stop(jobId: string, reason?: string): StopWatchdogJobResult;
   dropArmedByRegisteringGeneration(generationUuid: string, keepJobIds?: readonly string[]): number;
-  scheduleOf(jobId: string): { policy: string; intervalSeconds: number; lastEvaluationAt: StoredTime | null } | null;
+  scheduleOf(jobId: string): { policy: string; intervalSeconds: number | null; lastEvaluationAt: StoredTime | null; numericUnavailable?: "stored_numeric_unavailable" } | null;
   registeredAtOf(jobId: string): StoredTime | null;
   conditionReceiptOf(jobId: string): string | null;
   hasConditionReceipts(): boolean;

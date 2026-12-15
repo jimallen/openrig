@@ -23,8 +23,13 @@ export const QUESTION_WAIT_MAX_BODY_BYTES: number = 64 * 1024;
 
 export type SeatQuestionState = "waiting" | "held" | "answered_auto" | "confirmed_auto" | "answered_human" | "abandoned";
 
-/** The wait a rig's stored setting means, in ms. `null` stored is the default; 0 is off (returns 0). */
-export function autoAnswerWaitMs(storedMinutes: number | null | undefined): number {
+export type RigWaitMinutes = number | null | { readonly unavailable: "stored_numeric_unavailable" };
+
+/** The wait a rig's stored setting means, in ms. `null` stored is the default; 0 is off (returns 0). Non-safe-integer or unavailable fails closed to 0. */
+export function autoAnswerWaitMs(storedMinutes: RigWaitMinutes | undefined): number {
+  if (storedMinutes !== null && storedMinutes !== undefined) {
+    if (typeof storedMinutes !== "number" || !Number.isSafeInteger(storedMinutes)) return 0;
+  }
   const minutes = storedMinutes === null || storedMinutes === undefined ? DEFAULT_AUTO_ANSWER_MINUTES : storedMinutes;
   return Math.max(0, Math.min(minutes, MAX_AUTO_ANSWER_MINUTES)) * 60_000;
 }
@@ -176,8 +181,8 @@ export interface SeatQuestionRepository {
   markNoted(id: string, atIso: Instant): boolean;
   /** Questions the daemon answered since `sinceIso` (sent, or sent and seen to land). */
   autoAnsweredSince(sinceIso: Instant): { id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }[];
-  /** The rig's stored wait in minutes: null is the default, 0 is off. */
-  rigWaitMinutes(rigId: RigId): number | null;
+  /** The rig's stored wait in minutes: null is the default, 0 is off, or unavailable when corrupt. */
+  rigWaitMinutes(rigId: RigId): RigWaitMinutes;
 }
 
 export interface SeatQuestionRequest {
@@ -275,7 +280,9 @@ export class SeatQuestionService {
     const id = SeatQuestionService.rowId(seat.nodeId, req.requestId);
     let row = store.get(id);
     if (!row) {
-      const waitMs = autoAnswerWaitMs(store.rigWaitMinutes(seat.rigId));
+      const rigWait = store.rigWaitMinutes(seat.rigId);
+      if (rigWait !== null && typeof rigWait === "object") return { action: "none", why: rigWait.unavailable };
+      const waitMs = autoAnswerWaitMs(rigWait);
       const askedAt = instantOf(new Date(Math.min(req.askedAtMs, now().getTime())));
       const plan = planAnswer(req.toolInput);
       if (waitMs === 0) return { action: "none", why: "this rig does not auto-answer" };
@@ -319,7 +326,15 @@ export class SeatQuestionService {
     const { store, now } = this.deps;
     const atIso = instantOf(now());
     // The rig's setting now, not the one the question was asked under: a rig that turned the policy off while this waited gets no answer.
-    if (autoAnswerWaitMs(store.rigWaitMinutes(row.rigId)) === 0) {
+    const rigWait = store.rigWaitMinutes(row.rigId);
+    if (rigWait !== null && typeof rigWait === "object") {
+      const reason = rigWait.unavailable;
+      if (store.settle(row.id, ["waiting"], "held", atIso, reason)) {
+        this.deps.emit({ type: "seat.question_held", rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, questionId: row.id, askedAt: row.askedAt.text, reason });
+      }
+      return { action: "none", why: reason };
+    }
+    if (autoAnswerWaitMs(rigWait) === 0) {
       const reason = "the rig turned auto-answer off while this question waited";
       if (store.settle(row.id, ["waiting"], "held", atIso, reason)) {
         this.deps.emit({ type: "seat.question_held", rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, questionId: row.id, askedAt: row.askedAt.text, reason });

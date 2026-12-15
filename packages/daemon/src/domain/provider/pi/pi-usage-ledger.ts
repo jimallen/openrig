@@ -83,6 +83,40 @@ export interface PiLedgerCharge extends PiProviderChargeFields {
   generationCreatedAt: TimeText | null;
 }
 
+/** Refuse invalid numeric facts before a ledger adapter writes any part of a batch. */
+export class PiUsageNumericError extends Error {
+  readonly code = "pi_usage_numeric_invalid";
+  readonly field: string;
+  constructor(field: string) {
+    super(`pi_usage_numeric_invalid: ${field}`);
+    this.name = "PiUsageNumericError";
+    this.field = field;
+  }
+}
+
+/** A stored Pi usage fact cannot be represented safely. */
+export class PiStoredNumericUnavailableError extends Error {
+  readonly code = "stored_numeric_unavailable";
+  constructor(field: string) {
+    super(`stored_numeric_unavailable: ${field}`);
+    this.name = "PiStoredNumericUnavailableError";
+  }
+}
+
+export function assertValidPiLedgerFactNumbers(fact: PiLedgerFact): void {
+  for (const [field, value] of [["input", fact.input], ["output", fact.output], ["cacheRead", fact.cacheRead], ["cacheWrite", fact.cacheWrite]] as const) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new PiUsageNumericError(field);
+  }
+  if (fact.costTotal !== null && (typeof fact.costTotal !== "number" || !Number.isFinite(fact.costTotal))) throw new PiUsageNumericError("costTotal");
+}
+
+export function assertValidPiLedgerChargeNumbers(charge: PiLedgerCharge): void {
+  for (const [field, value] of [["totalCostUsd", charge.totalCostUsd], ["upstreamInferenceCostUsd", charge.upstreamInferenceCostUsd],
+    ["cacheDiscountUsd", charge.cacheDiscountUsd]] as const) {
+    if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new PiUsageNumericError(field);
+  }
+}
+
 /** A posted fact (already validated) as the ledger records it. The wire keeps Pi's text as a string; the ledger takes it as a TimeText. */
 export function piLedgerFactOf(fact: PiUsageFact): PiLedgerFact {
   return { ...fact, entryTimestamp: timeTextOf(fact.entryTimestamp) };

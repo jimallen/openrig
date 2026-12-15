@@ -5,6 +5,17 @@ import type { RetentionCutoffPlan } from "./retention-policy.js";
  * Pure domain contract: zero SQLite or filesystem types.
  */
 
+/** A persisted retention identifier cannot safely cross the numeric port. */
+export class RetentionNumericUnavailableError extends Error {
+  readonly code = "stored_numeric_unavailable";
+  readonly field: string;
+  constructor(field: string) {
+    super(`stored_numeric_unavailable: ${field}`);
+    this.name = "RetentionNumericUnavailableError";
+    this.field = field;
+  }
+}
+
 export interface LanePrunableCount {
   readonly total: number;
   readonly prunable: number;

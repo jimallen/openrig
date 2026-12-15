@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import type { MessageLedger } from "../domain/seat-messaging/message-ledger.js";
 import { composeMessageLedger } from "./sqlite-message-ledger-composition.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
 import { heldMessageQuotaAllows } from "../domain/seat-messaging/held-message-quota.js";
@@ -145,6 +146,10 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         for (const id of ids) {
           const row = this.getByIdRaw(id);
           const state = row ? parseDeliveryState(row.delivery_state) : null;
+          if (row && mode === "direct" && this.hasSeatMessageColumns) {
+            const attempts = safeSqliteInteger(row.attempts!, "outbox_entries.attempts");
+            safeSqliteInteger(attempts + 1, "outbox_entries.attempts");
+          }
           if (!row || !state || state === "sending" || claim.run(id).changes !== 1) throw rejected;
           previous.push({ id, state, path: row.delivery_path ?? null, evidence: row.ack_evidence ?? null,
             detail: row.ack_detail ?? null, messageState: row.message_state ?? null });
@@ -267,7 +272,13 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   /** A committed wake row's attempt: counted only. The drain owns the row, so it takes no message state. */
   countAttempt(outboxId: string): void {
     if (!this.hasSeatMessageColumns) return;
-    this.db.prepare("UPDATE outbox_entries SET attempts = attempts + 1 WHERE outbox_id = ?").run(outboxId);
+    this.db.transaction(() => {
+      const row = this.db.prepare("SELECT attempts FROM outbox_entries WHERE outbox_id = ?").get(outboxId) as { attempts: number } | undefined;
+      if (!row) return;
+      const attempts = safeSqliteInteger(row.attempts, "outbox_entries.attempts");
+      safeSqliteInteger(attempts + 1, "outbox_entries.attempts");
+      this.db.prepare("UPDATE outbox_entries SET attempts = attempts + 1 WHERE outbox_id = ?").run(outboxId);
+    })();
   }
 
   /** A row settled by today's paths is out of the pump's hands. */
@@ -986,7 +997,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     const deliveryPath = labels.oneOf("delivery_path", OUTBOX_DELIVERY_PATHS, row.delivery_path);
     const ackEvidence = labels.oneOf("ack_evidence", OUTBOX_ACK_EVIDENCE, row.ack_evidence);
     // A typed local: literal results keep their literal types here, and no assertion is needed (an inline literal ternary widens to number inside the object).
-    const lane: SeatMessageLane | null = row.lane === 0 ? 0 : row.lane === 1 ? 1 : row.lane === 2 ? 2 : null;
+    const validatedLane = row.lane === undefined || row.lane === null ? null : safeSqliteInteger(row.lane, "outbox_entries.lane");
+    const lane: SeatMessageLane | null = validatedLane === 0 ? 0 : validatedLane === 1 ? 1 : validatedLane === 2 ? 2 : null;
     const isOpen = isRowOpenForPump(row);
     const pauseReason = isOpen ? parseMessagePauseReason(row.message_pause_reason) : null;
     const waitReason = deriveMessageWaitReason({
@@ -999,7 +1011,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       messageId: row.message_id ?? row.outbox_id,
       messageClass: storedMessageClass(labels, row.class),
       lane,
-      attempts: row.attempts,
+      attempts: safeSqliteInteger(row.attempts, "outbox_entries.attempts"),
       occupantGeneration: row.occupant_generation ?? null,
       messageState: labels.oneOf("message_state", SEAT_MESSAGE_STATES, row.message_state),
       ...(pauseReason !== null ? { pauseReason } : {}),
@@ -1083,7 +1095,11 @@ function openHeadOf(db: Database.Database, seat: string): OpenHeadSnapshot | nul
 }
 
 /** Columns with no CHECK: a value this build does not know reads as the default, the lane and class nothing special happens on. */
-function laneOf(raw: number | null): SeatMessageLane { return raw === 0 || raw === 1 ? raw : 2; }
+function laneOf(raw: number | null): SeatMessageLane {
+  if (raw === null) return 2;
+  const safe = safeSqliteInteger(raw, "outbox_entries.lane");
+  return safe === 0 || safe === 1 ? safe : 2;
+}
 
 /** workspaces-865n, the anti-corruption step for an outbox row's class. A row written before every writer declared its class stores
  *  NULL, and the system has always meant "content" by that (classOf below, defaultLane, coalesce(class, 'content') in the pump), so
@@ -1118,9 +1134,10 @@ function toMessage(row: MessageRow): StoredMessage {
     ...(row.far_binding_mode === "far_unbound" ? { farBindingMode: "far_unbound" as const } : {}),
     state: row.message_state === "accepted" ? "accepted" : "attempting",
     lane: laneOf(row.lane), messageClass: classOf(row.class), urgency: urgencyOf(row.urgency),
-    attempts: row.attempts, nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
+    attempts: safeSqliteInteger(row.attempts, "outbox_entries.attempts"), nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
     pauseReason: parseMessagePauseReason(row.message_pause_reason), lastRefusal: row.message_last_refusal, acceptedAt: storedInstantOrNull(row.ts_dispatched), acceptedAtText: row.ts_dispatched,
-    parts: row.message_parts, partsDone: row.message_parts_done ?? 0,
+    parts: row.message_parts === null ? null : safeSqliteInteger(row.message_parts, "outbox_entries.message_parts"),
+    partsDone: row.message_parts_done === null ? 0 : safeSqliteInteger(row.message_parts_done, "outbox_entries.message_parts_done"),
   };
 }
 
@@ -1210,7 +1227,7 @@ export class MessageStore implements SeatMessages {
       id: messageId(String(row.outbox_id)),
       state: row.message_state === "attempting" ? "attempting" : "accepted",
       paused: row.paused === 1,
-      attempts: Number(row.attempts),
+      attempts: safeSqliteInteger(row.attempts, "outbox_entries.attempts"),
       evidence: RECORDED_DEPARTURES.filter((_, i) => row[`e${String(i)}`] === 1),
     }));
     const decision = decideSupersession(key, candidates);
@@ -1254,6 +1271,8 @@ export class MessageStore implements SeatMessages {
    *  here on the same schedule. A prior proven path becomes uncertain before another attempt can write a different way. The CAS on
    *  `attempts` means one claim per attempt. Leaves `accepted`. */
   private claimAttemptRow(message: StoredMessage, nextAttemptAtMs: number): boolean {
+    const attempts = safeSqliteInteger(message.attempts, "outbox_entries.attempts");
+    safeSqliteInteger(attempts + 1, "outbox_entries.attempts");
     const tracking = this.hasGateFamilyColumn() ? ", message_write_uncertain = CASE WHEN message_attempt_inflight = 1 THEN 1 ELSE message_write_uncertain END, message_attempt_inflight = 1" : "";
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', message_pump_owned = 1, attempts = attempts + 1,
         next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)${tracking}
@@ -1309,14 +1328,16 @@ export class MessageStore implements SeatMessages {
 
   /** Recorded before the write, so a crash after it still waits (M1). */
   recordSocketWrite(id: MessageId, atMs: number): void {
+    safeSqliteInteger(atMs, "outbox_entries.message_socket_written_ms");
     this.db.prepare("UPDATE outbox_entries SET message_socket_written_ms = ? WHERE outbox_id = ?").run(atMs, id);
   }
 
   /** Preserve the first observation across retries and daemon restarts. */
   startNoSocketWait(id: MessageId, atMs: number): number {
+    safeSqliteInteger(atMs, "outbox_entries.message_no_socket_since_ms");
     const row = this.db.prepare("UPDATE outbox_entries SET message_no_socket_since_ms = coalesce(message_no_socket_since_ms, ?) WHERE outbox_id = ? RETURNING message_no_socket_since_ms AS since").get(atMs, id) as { since: number } | undefined;
     if (row === undefined) throw new Error(`No outbox entry for no-socket wait: ${id}`);
-    return row.since;
+    return safeSqliteInteger(row.since, "outbox_entries.message_no_socket_since_ms");
   }
 
   clearNoSocketWait(id: MessageId): void {
@@ -1325,20 +1346,25 @@ export class MessageStore implements SeatMessages {
 
   /** Committed before the paste: from here the row is `received` when all its numbered parts are. */
   markParts(id: MessageId, parts: number): void {
+    safeSqliteInteger(parts, "outbox_entries.message_parts");
     this.db.prepare(`UPDATE outbox_entries SET message_parts = ?, message_parts_done = 0 WHERE outbox_id = ? AND ${OPEN}`).run(parts, id);
   }
 
   /** One atomic commit records the inline cut and clears its wait, before any part is pasted. */
   markInlineParts(id: MessageId, parts: number): void {
+    safeSqliteInteger(parts, "outbox_entries.message_parts");
     this.db.prepare(`UPDATE outbox_entries SET message_parts = ?, message_parts_done = 0, message_no_socket_since_ms = NULL WHERE outbox_id = ? AND ${OPEN}`).run(parts, id);
   }
 
   partsOf(id: MessageId): number | null {
-    return (this.db.prepare("SELECT message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(id) as { parts: number | null } | undefined)?.parts ?? null;
+    const parts = (this.db.prepare("SELECT message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(id) as { parts: number | null } | undefined)?.parts ?? null;
+    return parts === null ? null : safeSqliteInteger(parts, "outbox_entries.message_parts");
   }
 
   /** A part arrived, so the next is due at once, on a backoff of its own. Compare-and-set: a restart that sees the same record changes nothing. */
   recordPartsDone(message: StoredMessage, done: number): boolean {
+    safeSqliteInteger(done, "outbox_entries.message_parts_done");
+    safeSqliteInteger(message.partsDone, "outbox_entries.message_parts_done");
     const advanced = this.db.prepare(`UPDATE outbox_entries SET message_parts_done = ?, attempts = 0, next_attempt_at = NULL, message_pause_reason = NULL
       WHERE outbox_id = ? AND coalesce(message_parts_done, 0) = ? AND ${OPEN}`).run(done, message.id, message.partsDone).changes === 1;
     if (advanced) this.firstWrites.delete(message.id);
@@ -1346,7 +1372,8 @@ export class MessageStore implements SeatMessages {
   }
 
   lastSocketWriteMs(id: MessageId): number | null {
-    return (this.db.prepare("SELECT message_socket_written_ms AS at FROM outbox_entries WHERE outbox_id = ?").get(id) as { at: number | null } | undefined)?.at ?? null;
+    const at = (this.db.prepare("SELECT message_socket_written_ms AS at FROM outbox_entries WHERE outbox_id = ?").get(id) as { at: number | null } | undefined)?.at ?? null;
+    return at === null ? null : safeSqliteInteger(at, "outbox_entries.message_socket_written_ms");
   }
 
   /** Reconcile cleared this (id, nonce), a part's id naming its message: the hook recorded it and the agent died before persisting it (M5), so the message did not
@@ -1367,8 +1394,13 @@ export class MessageStore implements SeatMessages {
   /** The hop did not send, so the claim gives its attempt back: a pause spends no step of the backoff. */
   recordHopPause(id: MessageId, reason: HopPause, nextAttemptAtMs: number): void {
     const tracking = this.hasGateFamilyColumn() ? ", message_attempt_inflight = 0" : "";
-    this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = ?, message_pause_reason = ?${tracking}
-      WHERE outbox_id = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), reason, id);
+    this.db.transaction(() => {
+      const current = this.db.prepare(`SELECT attempts FROM outbox_entries WHERE outbox_id = ? AND ${OPEN}`).get(id) as { attempts: number } | undefined;
+      if (!current) return;
+      safeSqliteInteger(current.attempts, "outbox_entries.attempts");
+      this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = ?, message_pause_reason = ?${tracking}
+        WHERE outbox_id = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), reason, id);
+    })();
   }
 
   /** The gate cannot be read, or says to wait: no attempt was claimed, so there is none to give back. */
@@ -1380,7 +1412,12 @@ export class MessageStore implements SeatMessages {
   /** A row of a group that this attempt did not carry: its claim goes back, so it owes no backoff for bytes that never left. */
   releaseClaim(id: MessageId): void {
     const tracking = this.hasGateFamilyColumn() ? ", message_attempt_inflight = 0" : "";
-    this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = NULL${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(id);
+    this.db.transaction(() => {
+      const current = this.db.prepare(`SELECT attempts FROM outbox_entries WHERE outbox_id = ? AND ${OPEN}`).get(id) as { attempts: number } | undefined;
+      if (!current) return;
+      safeSqliteInteger(current.attempts, "outbox_entries.attempts");
+      this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = NULL${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(id);
+    })();
   }
 
   seatOf(id: MessageId): string | null {
@@ -1453,8 +1490,10 @@ export class MessageStore implements SeatMessages {
       message_last_refusal AS refusal, ${uncertainty} AS uncertain, ts_dispatched AS admitted, message_parts AS parts FROM outbox_entries WHERE outbox_id = ?`).get(id) as
       { seat: string; nonce: string | null; family: string | null; attempts: number; refusal: string | null; uncertain: number; admitted: string; parts: number | null } | undefined;
     if (!row) return null;
+    const attempts = safeSqliteInteger(row.attempts, "outbox_entries.attempts");
+    if (row.parts !== null) safeSqliteInteger(row.parts, "outbox_entries.message_parts");
     return { id, seat: row.seat, nonce: row.nonce, gateFamily: row.family === "hook" || row.family === "pi" ? row.family : null,
-      attempted: row.attempts > 0 || row.uncertain === 1, writeUncertain: row.uncertain === 1 || row.refusal?.startsWith("delivery_outcome_unknown") === true,
+      attempted: attempts > 0 || row.uncertain === 1, writeUncertain: row.uncertain === 1 || row.refusal?.startsWith("delivery_outcome_unknown") === true,
       admittedAt: storedInstantOrNull(row.admitted), multipart: row.parts !== null };
   }
 
@@ -1470,12 +1509,21 @@ export class MessageStore implements SeatMessages {
     // A long message is received only when every numbered part is (the pump reads them all), so its count is its total here: the counter alone
     // moves when the pump sees a part arrive and the next is due, and read short at `received` (OF-203).
     const write = this.firstWrites.get(record.id);
-    const received = this.db.prepare(`UPDATE outbox_entries SET message_state = 'received', gate_recorded_at = ?, message_gate_version = ?, gate_nonce = ?,
+    safeSqliteInteger(gateVersion, "outbox_entries.message_gate_version");
+    const received = this.db.transaction(() => {
+      const current = this.db.prepare(`SELECT attempts, message_parts, message_parts_done FROM outbox_entries WHERE outbox_id = ? AND ${OPEN}`).get(record.id) as
+        { attempts: number; message_parts: number | null; message_parts_done: number | null } | undefined;
+      if (!current) return false;
+      safeSqliteInteger(current.attempts, "outbox_entries.attempts");
+      if (current.message_parts !== null) safeSqliteInteger(current.message_parts, "outbox_entries.message_parts");
+      if (current.message_parts_done !== null) safeSqliteInteger(current.message_parts_done, "outbox_entries.message_parts_done");
+      return this.db.prepare(`UPDATE outbox_entries SET message_state = 'received', gate_recorded_at = ?, message_gate_version = ?, gate_nonce = ?,
         message_parts_done = coalesce(message_parts, message_parts_done),
         next_attempt_at = NULL, message_pause_reason = NULL, delivery_state = 'delivered', delivered_at = ?,
         ack_detail = CASE WHEN ack_evidence IS NULL AND attempts = 1 AND delivery_path IS NULL THEN ? ELSE NULL END,
         delivery_path = CASE WHEN ack_evidence IS NULL AND attempts = 1 AND delivery_path IS NULL THEN ? ELSE NULL END, ack_evidence = ?
       WHERE outbox_id = ? AND ${OPEN}`).run(record.recordedAtText, gateVersion, record.nonce, record.recordedAtText, write?.fallback ?? null, write?.path ?? null, record.evidence ?? "gate_seen", record.id).changes === 1;
+    })();
     if (received) this.firstWrites.delete(record.id);
     return received;
   }

@@ -52,7 +52,7 @@ export function isClaimStep(step: TransitionStep & { transitionNote: string | nu
 }
 
 /** A wait timer's job, as far as the waiting view reads it: whether it is active, and the scheduler's own due time (nextDueAt). */
-export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable"> & Partial<Pick<WatchdogJob, "lastFireAtText" | "deliveryRetryDueAt" | "deliveryRetryCount" | "deliveryRetryAnchor">>;
+export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable"> & Partial<Pick<WatchdogJob, "lastFireAtText" | "deliveryRetryDueAt" | "deliveryRetryCount" | "deliveryRetryAnchor" | "numericUnavailable">>;
 
 /** Routing's answer to who recovers a destination's obligation, on the Queue transaction's connection. */
 export interface WaitingRecoveryOwner {
@@ -174,8 +174,8 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
     // and the wake-now marker is due now (#860).
     const timerDue = timer ? nextDueAt(timer) : null;
     view.nextBackstop = timer ? {
-      owner: row.destinationSession, mechanism: `watchdog:${timer.jobId}`, intervalSeconds: timer.intervalSeconds,
-      dueAt: new Date(timerDue ?? Date.now()).toISOString(),
+      owner: row.destinationSession, mechanism: timer.numericUnavailable || timer.intervalSeconds === null ? `watchdog:${timer.jobId} stored_numeric_unavailable` : `watchdog:${timer.jobId}`, intervalSeconds: timer.intervalSeconds,
+      dueAt: timer.numericUnavailable || timer.intervalSeconds === null ? null : new Date(timerDue ?? Date.now()).toISOString(),
     } :{ owner: blocker?.destinationSession ?? row.destinationSession, mechanism: blocker ? "blocker-transition / queue-stuck-sweep" : "UNVERIFIED: no timed backstop", dueAt: null, intervalSeconds: blocker ? sweepInterval : null };
     if (timer) {
       let notice: { at: string; deliveryStatus: string } | undefined;

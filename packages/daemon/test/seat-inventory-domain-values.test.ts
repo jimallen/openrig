@@ -88,3 +88,12 @@ it("preserves unreadable stored timestamps in inventory output", () => {
     expect(JSON.stringify(detail)).toContain('"createdAt":"damaged-event"');
   } finally { db.close(); }
 });
+
+it("refuses an unsafe stored event sequence in inventory facts", () => {
+  const { db, facts } = fixture();
+  try {
+    db.prepare("INSERT INTO events(seq,rig_id,node_id,type,payload) VALUES (?, 'rig-1', 'n1', 'node.held', '{}')").run(9007199254740993n);
+    expect(() => facts.latestHeldEvent(nodeId("n1"))).toThrow("stored_numeric_unavailable");
+    expect(() => facts.recentEvents(nodeId("n1"), 20)).toThrow("stored_numeric_unavailable");
+  } finally { db.close(); }
+});

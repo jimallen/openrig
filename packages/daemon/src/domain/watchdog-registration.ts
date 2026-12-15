@@ -1,5 +1,10 @@
 import { PHASE_D_POLICIES, WatchdogJobsError, type RegisterWatchdogJobInput, type WatchdogPolicyName, type WatchdogJob } from "./watchdog-jobs-repository.js";
 
+/** The context-usage policy requires a persisted byte threshold. */
+export function watchdogRequiresThreshold(policy: string): boolean {
+  return policy === "context-usage-threshold";
+}
+
 /** Resolve registration defaults using the caller's transcript and file capabilities. */
 export function prepareWatchdogRegistration(input: {
   policy: string;
@@ -12,7 +17,7 @@ export function prepareWatchdogRegistration(input: {
   transcriptOfCurrent: (session: string) => string | null;
   isRegularFile: (path: string) => boolean;
 }): { watchedFilePath: string | null; thresholdBytes: number | null; requiresJobId: string | null } {
-  if (input.policy !== "context-usage-threshold") {
+  if (!watchdogRequiresThreshold(input.policy)) {
     return { watchedFilePath: null, thresholdBytes: null, requiresJobId: null };
   }
   const specWatchedFile = typeof input.context["watched_file"] === "string" ? input.context["watched_file"] : null;
@@ -43,7 +48,7 @@ export function assertKnownWatchdogPolicy(input: RegisterWatchdogJobInput): void
 }
 
 export function assertWatchdogInterval(intervalSeconds: number): void {
-  if (!Number.isInteger(intervalSeconds) || intervalSeconds <= 0) {
+  if (!Number.isSafeInteger(intervalSeconds) || intervalSeconds <= 0) {
     throw new WatchdogJobsError("interval_invalid", `interval_seconds must be a positive integer (got ${String(intervalSeconds)})`,
       { field: "interval_seconds", intervalSeconds });
   }
@@ -57,7 +62,7 @@ export function assertWatchdogTarget(input: RegisterWatchdogJobInput): void {
 }
 
 export function assertWatchdogContextRegistration(input: RegisterWatchdogJobInput): void {
-  const contextUsage = input.policy === "context-usage-threshold";
+  const contextUsage = watchdogRequiresThreshold(input.policy);
   if (contextUsage && (!Number.isInteger(input.thresholdBytes) || (input.thresholdBytes ?? 0) <= 0)) {
     throw new WatchdogJobsError("threshold_invalid", `threshold_bytes must be a positive integer (got ${String(input.thresholdBytes)})`);
   }

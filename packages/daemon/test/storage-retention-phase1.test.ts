@@ -155,6 +155,23 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     }
   });
 
+  it("does not prune an agent activity row when the retention boundary id is unsafe", async () => {
+    const db = migratedDb();
+    try {
+      db.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'r1')").run();
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'build.impl')").run();
+      const insert = db.prepare("INSERT INTO events (seq, rig_id, node_id, type, payload, created_at) VALUES (?, 'r1', 'n1', 'agent.activity', '{}', '2031-02-01 00:00:00')");
+      db.transaction(() => { for (let i = 3n; i < 203n; i++) insert.run(9_007_199_254_740_992n + i); })();
+      const before = db.prepare("SELECT CAST(seq AS TEXT) AS seq FROM events ORDER BY seq").all();
+      const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
+      expect(() => service.dryRun(RetentionPolicy.create({ eventsLaneEnabled: true }), NOW)).toThrow("stored_numeric_unavailable: events.seq");
+      let refusal: unknown = null;
+      try { await service.runSweep(RetentionPolicy.create({ eventsLaneEnabled: true }), NOW); } catch (error) { refusal = error; }
+      expect(db.prepare("SELECT CAST(seq AS TEXT) AS seq FROM events ORDER BY seq").all()).toEqual(before);
+      expect(refusal).toMatchObject({ code: "stored_numeric_unavailable" });
+    } finally { db.close(); }
+  });
+
   it("agent.activity keep-200-per-node rule: parked nodes keep their newest 200 rows past 48h; durable events untouched", async () => {
     const db = migratedDb();
     try {
@@ -386,6 +403,23 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     } finally {
       db.close();
     }
+  });
+
+  it("does not delete any usage row when a retained-row id is outside the safe integer range", async () => {
+    const db = migratedDb();
+    try {
+      const insert = db.prepare("INSERT INTO usage_samples (id, lane, seat_session, window, captured_at, used_percentage) VALUES (?, ?, ?, ?, ?, 10)");
+      insert.run(9_007_199_254_740_992n, "provider_window", "other@r", "weekly", "2031-03-04T20:00:00.000Z");
+      insert.run(9_007_199_254_740_993n, "context", "a@r", null, "2031-01-01T00:00:00.000Z");
+      insert.run(9_007_199_254_740_995n, "context", "a@r", null, "2031-01-02T00:00:00.000Z");
+      const before = db.prepare("SELECT CAST(id AS TEXT) AS id FROM usage_samples ORDER BY id").all();
+      const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
+      expect(() => service.dryRun(RetentionPolicy.create({ usageKeepLatestPerLane: true }), NOW)).toThrow("stored_numeric_unavailable: usage_samples.id");
+      let refusal: unknown = null;
+      try { await service.runSweep(RetentionPolicy.create({ usageKeepLatestPerLane: true }), NOW); } catch (error) { refusal = error; }
+      expect(db.prepare("SELECT CAST(id AS TEXT) AS id FROM usage_samples ORDER BY id").all()).toEqual(before);
+      expect(refusal).toMatchObject({ code: "stored_numeric_unavailable" });
+    } finally { db.close(); }
   });
 
   it("usage_samples keep-latest per lane preserves MAX(id) per seat_session (context) and per (seat_session, window, source) (provider_window)", async () => {

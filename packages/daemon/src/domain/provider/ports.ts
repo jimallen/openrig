@@ -55,6 +55,7 @@ export type { ClaudeManagedLaunch } from "./claude/claude-managed-launch.js";
 export type { RunningCodexLaunch } from "./codex/running-codex-launch.js";
 export type { ClaudeWindowSample } from "./claude-usage-windows.js";
 export type { PiUsage, PiUsageEntry } from "./pi/pi-usage-ledger.js";
+export { PiStoredNumericUnavailableError } from "./pi/pi-usage-ledger.js";
 export { claudeActivityRelayPath, isClaudeActivityHooksResource } from "./claude/claude-activity-hooks.js";
 export { hasCodexNetworkDefaultOverride } from "./codex/codex-network-default.js";
 export { namesCodexSeatWrapper, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile } from "./codex/codex-seat-socket-launch.js";

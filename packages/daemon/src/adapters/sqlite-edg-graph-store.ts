@@ -4,6 +4,7 @@ import type { EdgGraphSnapshot, EdgRecordResult } from "../domain/edg/edg-snapsh
 import { timeTextOf, type TimeText } from "../domain/time-values.js";
 import type { BypassedBoundary, EdgGraphStore, ExecutionStatus, GraphScope, GraphStatus, SelectorKind, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "../domain/edg/edg-graph-store.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 type Row = Record<string, unknown>;
 function text(row: Row, key: string): string {
@@ -57,21 +58,28 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
       .run(nextStatus.kind, updatedAt, id, expectedStatus.kind).changes === 1;
   }
   insertExecution(e: StoredEdgExecution): void {
+    const attempt = safeSqliteInteger(e.attempt, "edg_node_executions.attempt");
+    const exitCode = e.exitCode === null ? null : safeSqliteInteger(e.exitCode, "edg_node_executions.exit_code");
     this.db.prepare(`INSERT INTO edg_node_executions (execution_id,graph_id,node_id,attempt,status,exit_code,stdout_tail,stderr_tail,spill_path,receipt_hash,started_at,finished_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(e.executionId,e.graphId,e.nodeId,e.attempt,e.status.kind,e.exitCode,e.stdoutTail,e.stderrTail,e.spillPath,e.receiptHash,e.startedAt,e.finishedAt);
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(e.executionId,e.graphId,e.nodeId,attempt,e.status.kind,exitCode,e.stdoutTail,e.stderrTail,e.spillPath,e.receiptHash,e.startedAt,e.finishedAt);
   }
   insertExecutionIfAbsent(e: StoredEdgExecution): boolean {
+    const attempt = safeSqliteInteger(e.attempt, "edg_node_executions.attempt");
+    const exitCode = e.exitCode === null ? null : safeSqliteInteger(e.exitCode, "edg_node_executions.exit_code");
     return this.db.prepare(`INSERT OR IGNORE INTO edg_node_executions (execution_id,graph_id,node_id,attempt,status,exit_code,stdout_tail,stderr_tail,spill_path,receipt_hash,started_at,finished_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(e.executionId,e.graphId,e.nodeId,e.attempt,e.status.kind,e.exitCode,e.stdoutTail,e.stderrTail,e.spillPath,e.receiptHash,e.startedAt,e.finishedAt).changes === 1;
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(e.executionId,e.graphId,e.nodeId,attempt,e.status.kind,exitCode,e.stdoutTail,e.stderrTail,e.spillPath,e.receiptHash,e.startedAt,e.finishedAt).changes === 1;
   }
   updateExecution(e: StoredEdgExecution): boolean {
+    const attempt = safeSqliteInteger(e.attempt, "edg_node_executions.attempt");
+    const exitCode = e.exitCode === null ? null : safeSqliteInteger(e.exitCode, "edg_node_executions.exit_code");
     return this.db.prepare(`UPDATE edg_node_executions SET status = ?, exit_code = ?, stdout_tail = ?, stderr_tail = ?, spill_path = ?,
       receipt_hash = ?, started_at = ?, finished_at = ? WHERE execution_id = ? AND graph_id = ? AND node_id = ? AND attempt = ?`)
-      .run(e.status.kind,e.exitCode,e.stdoutTail,e.stderrTail,e.spillPath,e.receiptHash,e.startedAt,e.finishedAt,e.executionId,e.graphId,e.nodeId,e.attempt).changes === 1;
+      .run(e.status.kind,exitCode,e.stdoutTail,e.stderrTail,e.spillPath,e.receiptHash,e.startedAt,e.finishedAt,e.executionId,e.graphId,e.nodeId,attempt).changes === 1;
   }
   insertCertificate(c: StoredEdgCertificate): void {
+    const selectorTokens = c.selectorTokens.kind === "unmeasured" ? null : safeSqliteInteger(c.selectorTokens.value, "edg_substitution_certificates.selector_tokens");
     this.db.prepare(`INSERT INTO edg_substitution_certificates (cert_id,graph_id,graph_hash,node_id,pred_receipt_hashes_json,exact_args_hash,receipt_hash,bypassed_boundary,selector_kind,selector_tokens,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(c.certId,c.graphId,c.graphHash,c.nodeId,c.predReceiptHashesJson,c.exactArgsHash,c.receiptHash,c.bypassedBoundary.kind,c.selectorKind.kind,c.selectorTokens.kind === "unmeasured" ? null : c.selectorTokens.value,c.createdAt);
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(c.certId,c.graphId,c.graphHash,c.nodeId,c.predReceiptHashesJson,c.exactArgsHash,c.receiptHash,c.bypassedBoundary.kind,c.selectorKind.kind,selectorTokens,c.createdAt);
   }
   getGraph(id: string): StoredEdgGraph | null {
     const r = this.db.prepare("SELECT * FROM edg_graphs WHERE graph_id = ?").get(id) as Row | undefined;

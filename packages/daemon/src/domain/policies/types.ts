@@ -7,6 +7,7 @@
 // the corresponding RigEvent.
 
 import type { Instant } from "../time-values.js";
+import type { WatchdogStoredThreshold } from "../watchdog-jobs-repository.js";
 
 export interface PolicyJob {
   jobId: string;
@@ -30,7 +31,7 @@ export interface PolicyJob {
   registeredBySession: string;
   registeredAt: Instant | null;
   watchedFilePath: string | null;
-  thresholdBytes: number | null;
+  thresholdBytes: WatchdogStoredThreshold | null;
   requiresJobId: string | null;
   lastFiredGeneration: string | null;
   occupantGeneration: string | null;

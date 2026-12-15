@@ -90,14 +90,27 @@ describe("watchdog routes (PL-004 Phase C)", () => {
     expect(jobsRepo.listAll()).toEqual([original]);
   });
 
-  it.each([[1, 1], ["1.5", 1.5], ["", ""], [null, null]])("POST /register preserves successful single-element scan array: %j", async (value, stored) => {
-    const response = await app.request("/api/watchdog/register", {
+  // workspaces-emqy9 (CoS rulings 2026-12-14 22:51Z, 23:13Z & 2026-12-15 06:35Z):
+  // replaces the permissive #1131 coercion contract with positive safe-integer validation
+  // for scan_interval_seconds and safe-integer validation for active_wake_interval_seconds.
+  it("POST /register accepts a single-element positive safe-integer scan array and refuses non-integer/null elements", async () => {
+    const ok = await app.request("/api/watchdog/register", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...validRegisterBody, scanIntervalSeconds: [value] }),
+      body: JSON.stringify({ ...validRegisterBody, scanIntervalSeconds: [1] }),
     });
-    expect(response.status).toBe(201);
-    expect(((await response.json()) as { scanIntervalSeconds: unknown }).scanIntervalSeconds).toBe(stored);
-    expect(jobsRepo.listAll()[0]?.scanIntervalSeconds).toBe(stored);
+    expect(ok.status).toBe(201);
+    expect(((await ok.json()) as { scanIntervalSeconds: unknown }).scanIntervalSeconds).toBe(1);
+    expect(jobsRepo.listAll()[0]?.scanIntervalSeconds).toBe(1);
+
+    for (const value of ["1.5", "", null]) {
+      const bad = await app.request("/api/watchdog/register", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...validRegisterBody, scanIntervalSeconds: [value] }),
+      });
+      expect(bad.status, `scanIntervalSeconds=[${String(value)}]`).toBe(400);
+      expect(await bad.json()).toMatchObject({ error: "interval_invalid" });
+    }
+    expect(jobsRepo.listAll()).toHaveLength(1);
   });
 
   it("direct registration keeps a named validation error for an invalid bigint array", () => {
@@ -118,24 +131,42 @@ describe("watchdog routes (PL-004 Phase C)", () => {
     expect(jobsRepo.listActive()).toHaveLength(0);
   });
 
-  it.each(["scanIntervalSeconds", "activeWakeIntervalSeconds"])("POST /register preserves accepted optional %s values", async (field) => {
-    for (const value of [1.5, 0, -1, "1.5", "0", "", null, undefined]) {
+  it("POST /register accepts valid optional scanIntervalSeconds and refuses non-positive or non-integer values", async () => {
+    for (const [value, expected] of [[1, 1], [30, 30], [null, null], [undefined, null]] as const) {
       const response = await app.request("/api/watchdog/register", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...validRegisterBody, [field]: value }),
+        body: JSON.stringify({ ...validRegisterBody, scanIntervalSeconds: value }),
       });
-      expect(response.status, `${field}=${String(value)}`).toBe(201);
-      expect(((await response.json()) as Record<string, unknown>)[field]).toBe(value == null ? null : value === "" ? "" : Number(value));
+      expect(response.status, `scanIntervalSeconds=${String(value)}`).toBe(201);
+      expect(((await response.json()) as { scanIntervalSeconds: unknown }).scanIntervalSeconds).toBe(expected);
+    }
+    for (const bad of [1.5, 0, -1, "1.5", "0", ""]) {
+      const response = await app.request("/api/watchdog/register", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...validRegisterBody, scanIntervalSeconds: bad }),
+      });
+      expect(response.status, `scanIntervalSeconds=${String(bad)}`).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "interval_invalid" });
     }
   });
 
-  it("POST /register does not impose a new active-wake cadence check", async () => {
-    const response = await app.request("/api/watchdog/register", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...validRegisterBody, activeWakeIntervalSeconds: "invalid" }),
-    });
-    expect(response.status).toBe(201);
-    expect(((await response.json()) as { activeWakeIntervalSeconds?: unknown }).activeWakeIntervalSeconds).toBe("invalid");
+  it("POST /register accepts safe-integer or absent activeWakeIntervalSeconds and refuses non-integer values", async () => {
+    for (const [value, expected] of [[30, 30], [0, 0], [-1, -1], [null, null], [undefined, null]] as const) {
+      const response = await app.request("/api/watchdog/register", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...validRegisterBody, activeWakeIntervalSeconds: value }),
+      });
+      expect(response.status, `activeWakeIntervalSeconds=${String(value)}`).toBe(201);
+      expect(((await response.json()) as { activeWakeIntervalSeconds: unknown }).activeWakeIntervalSeconds).toBe(expected);
+    }
+    for (const bad of [1.5, "1.5", "0", "", "invalid"]) {
+      const response = await app.request("/api/watchdog/register", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...validRegisterBody, activeWakeIntervalSeconds: bad }),
+      });
+      expect(response.status, `activeWakeIntervalSeconds=${String(bad)}`).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "interval_invalid" });
+    }
   });
 
   it("POST /register returns 201 + persists job + emits watchdog.job_registered", async () => {

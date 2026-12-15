@@ -4,6 +4,7 @@ import { timeTextOf } from "../domain/time-values.js";
 import type { Install, InstallSummary, JournalEntry, InstallRepository } from "../domain/install-repository.js";
 import { PackageInstallService, type PackageInstallServiceDeps } from "../domain/bundle/package-install-service.js";
 import { bindSqliteConnection, sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 interface InstallRow {
   id: string;
@@ -120,7 +121,7 @@ export class SqliteInstallRepository implements InstallRepository {
     const maxSeq = this.db
       .prepare("SELECT MAX(seq) as max_seq FROM install_journal WHERE install_id = ?")
       .get(opts.installId) as { max_seq: number | null };
-    const seq = (maxSeq.max_seq ?? 0) + 1;
+    const seq = safeSqliteInteger(safeSqliteInteger(maxSeq.max_seq ?? 0, "install_journal.seq") + 1, "install_journal.seq");
 
     this.db
       .prepare(
@@ -167,7 +168,7 @@ export class SqliteInstallRepository implements InstallRepository {
     return {
       id: row.id,
       installId: row.install_id,
-      seq: row.seq,
+      seq: safeSqliteInteger(row.seq, "install_journal.seq"),
       action: row.action,
       exportType: row.export_type,
       classification: row.classification,

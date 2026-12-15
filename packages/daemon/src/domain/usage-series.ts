@@ -14,7 +14,7 @@
 // any served shape.
 import type { ContextCostSample, UsageSamples, UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
 export type { UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
-import type { PiUsage, PiUsageEntry } from "./provider/ports.js";
+import { PiStoredNumericUnavailableError, type PiUsage, type PiUsageEntry } from "./provider/ports.js";
 import { openRouterChargeTarget } from "./openrouter-charge.js";
 import { timeTextOf } from "./time-values.js";
 
@@ -54,7 +54,7 @@ export interface SeatBurn {
 
 export interface UnknownSeat {
   seatSession: string;
-  reason: "no_fresh_samples" | "insufficient_samples";
+  reason: "no_fresh_samples" | "insufficient_samples" | "stored_numeric_unavailable";
 }
 
 export interface TopBurnResult {
@@ -87,6 +87,11 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
     if (rawContext.length === 0) {
       // history exists (the seat appeared in the census) but nothing fresh
       unknown.push({ seatSession: seat, reason: "no_fresh_samples" });
+      continue;
+    }
+    if (rawContext.some((row) => (row.totalInputTokens !== null && typeof row.totalInputTokens !== "number") ||
+      (row.totalOutputTokens !== null && typeof row.totalOutputTokens !== "number"))) {
+      unknown.push({ seatSession: seat, reason: "stored_numeric_unavailable" });
       continue;
     }
     // Missing counters are unknown observations, not a restart to zero.
@@ -123,6 +128,10 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
 
     const windows: WindowVelocity[] = [];
     const providerRows = samples.completeSeries({ seatSession: seat, lane: "provider_window", sinceIso, untilIso });
+    if (providerRows.some((row) => row.windowUsedPercent !== null && typeof row.windowUsedPercent !== "number")) {
+      unknown.push({ seatSession: seat, reason: "stored_numeric_unavailable" });
+      continue;
+    }
     for (const w of ["five_hour", "weekly"] as const) {
       const rows = providerRows.filter(
         (r) => r.window === w,
@@ -131,13 +140,14 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
       const first = rows[0]!;
       const last = rows[rows.length - 1]!;
       const wSpan = hoursBetween(first.capturedAt.text, last.capturedAt.text);
-      const measurable =
-        rows.length >= 2 && wSpan > 0 && first.windowUsedPercent !== null && last.windowUsedPercent !== null;
+      const firstPercent = typeof first.windowUsedPercent === "number" ? first.windowUsedPercent : null;
+      const lastPercent = typeof last.windowUsedPercent === "number" ? last.windowUsedPercent : null;
+      const measurable = rows.length >= 2 && wSpan > 0 && firstPercent !== null && lastPercent !== null;
       windows.push({
         window: w,
-        usedPercentFirst: first.windowUsedPercent,
-        usedPercentLast: last.windowUsedPercent,
-        percentPerHour: measurable ? (last.windowUsedPercent! - first.windowUsedPercent!) / wSpan : null,
+        usedPercentFirst: firstPercent,
+        usedPercentLast: lastPercent,
+        percentPerHour: measurable ? (lastPercent - firstPercent) / wSpan : null,
         resetsAt: last.resetsAt?.text ?? null,
       });
     }
@@ -195,7 +205,8 @@ export type SeatCost =
       tokens: { input: number | null; output: number | null };
     }
   | PiSeatCost
-  | { seatSession: string; runtime: null; status: "unknown"; reason: string };
+  | { seatSession: string; runtime: "pi"; status: "unknown"; reason: "stored_numeric_unavailable" }
+  | { seatSession: string; runtime: null | "claude-code"; status: "unknown"; reason: string };
 
 /** OPR.0.7.0.2 (Pi atom): a Pi seat's model-priced estimate from its persisted entries. */
 export interface PiSeatCost {
@@ -275,7 +286,13 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
   const seats: SeatCost[] = [];
   for (const [seatSession, seatRows] of bySeat) {
     const latest = seatRows[seatRows.length - 1]!;
-    const tokens = { input: latest.totalInputTokens, output: latest.totalOutputTokens };
+    if (seatRows.some((row) => (row.totalInputTokens !== null && typeof row.totalInputTokens !== "number") ||
+      (row.totalOutputTokens !== null && typeof row.totalOutputTokens !== "number"))) {
+      seats.push({ seatSession, runtime: null, status: "unknown", reason: "stored_numeric_unavailable" });
+      continue;
+    }
+    const tokens = { input: typeof latest.totalInputTokens === "number" ? latest.totalInputTokens : null,
+      output: typeof latest.totalOutputTokens === "number" ? latest.totalOutputTokens : null };
     const asOf = (latest.sampledAt ?? latest.capturedAt).text;
     if (latest.source === "codex_token_count_jsonl") {
       seats.push({ seatSession, runtime: "codex", status: "no-cost-method", note: CODEX_NO_COST_NOTE,
@@ -288,7 +305,12 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
     }
     // The latest native session's estimates, in order. A drop within the session is a reset: the window restarts.
     const session = latest.nativeSessionId;
-    const estimates = session ? seatRows.filter((r) => r.nativeSessionId === session && r.clientCostEstimateUsd !== null) : [];
+    if (session && seatRows.some((row) => row.nativeSessionId === session && row.clientCostEstimateUsd !== null && typeof row.clientCostEstimateUsd !== "number")) {
+      seats.push({ seatSession, runtime: "claude-code", status: "unknown", reason: "stored_numeric_unavailable" });
+      continue;
+    }
+    const estimates = session ? seatRows.filter((r): r is ContextCostSample & { clientCostEstimateUsd: number } =>
+      r.nativeSessionId === session && typeof r.clientCostEstimateUsd === "number") : [];
     if (estimates.length === 0) {
       seats.push({ seatSession, runtime: "claude-code", status: "absent",
         reason: !withCost ? "this daemon's usage series has no cost columns yet"
@@ -300,7 +322,7 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
     let resets = 0;
     let since = (estimates[0]!.sampledAt ?? estimates[0]!.capturedAt).text;
     for (let i = 1; i < estimates.length; i += 1) {
-      if (estimates[i]!.clientCostEstimateUsd! < estimates[i - 1]!.clientCostEstimateUsd!) {
+      if (estimates[i]!.clientCostEstimateUsd < estimates[i - 1]!.clientCostEstimateUsd) {
         resets += 1;
         since = (estimates[i]!.sampledAt ?? estimates[i]!.capturedAt).text;
       }
@@ -310,11 +332,12 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
     const age = Number.isNaN(now) || Number.isNaN(Date.parse(lastAt)) ? null : Math.max(0, Math.round((now - Date.parse(lastAt)) / 1000));
     seats.push({
       seatSession, runtime: "claude-code", status: "reported", kind: "client-side estimate", source: "Claude statusline cost.total_cost_usd",
-      costUsd: last.clientCostEstimateUsd!,
+      costUsd: last.clientCostEstimateUsd,
       window: { nativeSessionId: session!, since, asOf: lastAt },
       coverage: "this native Claude session since its last reset, as Claude's client estimates it; not an invoice, and not the seat's other sessions",
       resets, stale: age === null ? true : age * 1000 > staleAfter, ageSeconds: age,
-      tokens: { input: last.totalInputTokens, output: last.totalOutputTokens },
+      tokens: { input: typeof last.totalInputTokens === "number" ? last.totalInputTokens : null,
+        output: typeof last.totalOutputTokens === "number" ? last.totalOutputTokens : null },
     });
   }
   for (const piSeat of piSeatCosts(pi, q.seatSession)) {
@@ -372,51 +395,58 @@ function providerChargeView(pi: PiUsage, seat: string, piSession: string): PiPro
 
 /** Each Pi seat's latest Pi session: the one whose facts first arrived most recently (a late entry for an older
  *  session doesn't make it current again). Earlier sessions stay stored as history. */
-function piSeatCosts(pi: PiUsage, seatSession?: string): PiSeatCost[] {
+function piSeatCosts(pi: PiUsage, seatSession?: string): SeatCost[] {
   const latest = pi.latestSessions(seatSession);
   const sum = (rows: PiUsageEntry[]): number | null => {
     const priced = rows.filter((r) => r.costTotal !== null);
     return priced.length ? priced.reduce((total, r) => total + r.costTotal!, 0) : null;
   };
   return latest.map(({ seatSession: seat, piSessionId: piSession }) => {
-    const rows = pi.sessionEntries(seat, piSession);
-    const own = rows.filter((r) => r.origin === "own");
-    let firstTime: PiUsageEntry["entryTimestamp"] | null = null;
-    let lastTime: PiUsageEntry["entryTimestamp"] | null = null;
-    for (const { entryTimestamp: time } of own) {
-      if (!time.at) continue;
-      if (!firstTime || (firstTime.at && time.at < firstTime.at)) firstTime = time;
-      if (!lastTime || (lastTime.at && time.at >= lastTime.at)) lastTime = time;
+    try {
+      const rows = pi.sessionEntries(seat, piSession);
+      const own = rows.filter((r) => r.origin === "own");
+      let firstTime: PiUsageEntry["entryTimestamp"] | null = null;
+      let lastTime: PiUsageEntry["entryTimestamp"] | null = null;
+      for (const { entryTimestamp: time } of own) {
+        if (!time.at) continue;
+        if (!firstTime || (firstTime.at && time.at < firstTime.at)) firstTime = time;
+        if (!lastTime || (lastTime.at && time.at >= lastTime.at)) lastTime = time;
+      }
+      const charged = pi.hasChargeOutcome(piSession);
+      const inherited = rows.filter((r) => r.origin === "inherited");
+      const unknown = rows.filter((r) => r.origin === "unknown");
+      const kinds = { assistant: 0, usage: 0, tool_result: 0, compaction: 0, branch_summary: 0 };
+      for (const r of own) kinds[r.kind] += 1;
+      const ownCost = sum(own);
+      return {
+        seatSession: seat, runtime: "pi" as const,
+        status: ownCost === null ? "absent" as const : "reported" as const,
+        kind: "model-priced estimate" as const, source: "Pi persisted session entries (usage.cost.total)" as const,
+        ...(ownCost === null
+          ? { reason: own.length === 0 ? "no own entries with usage are stored for this Pi session yet" : "Pi recorded no cost on this session's own entries" }
+          : { costUsd: ownCost }),
+        window: { piSessionId: piSession, since: firstTime?.text ?? null, asOf: lastTime?.text ?? null },
+        coverage: charged ? PI_COST_COVERAGE_WITH_CHARGE : PI_COST_COVERAGE,
+        kinds,
+        entries: {
+          own: own.length,
+          ownWithoutCost: own.filter((r) => r.costTotal === null).length,
+          errorOrAborted: own.filter((r) => r.kind === "assistant" && (r.stopReason === "error" || r.stopReason === "aborted")).length,
+          inherited: { count: inherited.length, costUsd: sum(inherited) },
+          unknownOrigin: { count: unknown.length, costUsd: sum(unknown) },
+        },
+        tokens: {
+          input: own.reduce((t, r) => t + r.inputTokens, 0), output: own.reduce((t, r) => t + r.outputTokens, 0),
+          cacheRead: own.reduce((t, r) => t + r.cacheReadTokens, 0), cacheWrite: own.reduce((t, r) => t + r.cacheWriteTokens, 0),
+        },
+        // Only once this session has a charge outcome, so with the charge lookup off the view is unchanged.
+        ...(charged ? { providerCharge: providerChargeView(pi, seat, piSession) } : {}),
+      };
+    } catch (error) {
+      if (error instanceof PiStoredNumericUnavailableError) {
+        return { seatSession: seat, runtime: "pi" as const, status: "unknown" as const, reason: "stored_numeric_unavailable" as const };
+      }
+      throw error;
     }
-    const charged = pi.hasChargeOutcome(piSession);
-    const inherited = rows.filter((r) => r.origin === "inherited");
-    const unknown = rows.filter((r) => r.origin === "unknown");
-    const kinds = { assistant: 0, usage: 0, tool_result: 0, compaction: 0, branch_summary: 0 };
-    for (const r of own) kinds[r.kind] += 1;
-    const ownCost = sum(own);
-    return {
-      seatSession: seat, runtime: "pi" as const,
-      status: ownCost === null ? "absent" as const : "reported" as const,
-      kind: "model-priced estimate" as const, source: "Pi persisted session entries (usage.cost.total)" as const,
-      ...(ownCost === null
-        ? { reason: own.length === 0 ? "no own entries with usage are stored for this Pi session yet" : "Pi recorded no cost on this session's own entries" }
-        : { costUsd: ownCost }),
-      window: { piSessionId: piSession, since: firstTime?.text ?? null, asOf: lastTime?.text ?? null },
-      coverage: charged ? PI_COST_COVERAGE_WITH_CHARGE : PI_COST_COVERAGE,
-      kinds,
-      entries: {
-        own: own.length,
-        ownWithoutCost: own.filter((r) => r.costTotal === null).length,
-        errorOrAborted: own.filter((r) => r.kind === "assistant" && (r.stopReason === "error" || r.stopReason === "aborted")).length,
-        inherited: { count: inherited.length, costUsd: sum(inherited) },
-        unknownOrigin: { count: unknown.length, costUsd: sum(unknown) },
-      },
-      tokens: {
-        input: own.reduce((t, r) => t + r.inputTokens, 0), output: own.reduce((t, r) => t + r.outputTokens, 0),
-        cacheRead: own.reduce((t, r) => t + r.cacheReadTokens, 0), cacheWrite: own.reduce((t, r) => t + r.cacheWriteTokens, 0),
-      },
-      // Only once this session has a charge outcome, so with the charge lookup off the view is unchanged.
-      ...(charged ? { providerCharge: providerChargeView(pi, seat, piSession) } : {}),
-    };
   });
 }

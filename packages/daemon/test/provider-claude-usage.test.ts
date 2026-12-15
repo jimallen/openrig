@@ -116,6 +116,19 @@ describe("Claude windows: the seats' status-line samples", () => {
     expect(w.project(NOW)).toEqual([expect.objectContaining({ identity: null, unavailableReason: "the status-line samples could not be read: no such table: usage_samples" })]);
   });
 
+  it("reports an invalid stored percentage as unavailable", () => {
+    const db = createDb();
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      db.prepare(`INSERT INTO usage_samples (lane, seat_session, sampled_at, captured_at, window, window_used_percent)
+        VALUES ('provider_window', 'a@rig', ?, ?, 'weekly', ?)`).run(NOW, NOW, Buffer.from([1]));
+      const store = new SqliteUsageSamples(db);
+      const view = windowsWith(() => store.latestWindowSamples()).project(NOW);
+      expect(view).toEqual([expect.objectContaining({ currentAvailability: "unknown", windows: [],
+        unavailableReason: "the status-line samples could not be read: stored_numeric_unavailable: window_used_percent" })]);
+    } finally { db.close(); }
+  });
+
   it("reads each seat's latest provider-window sample per window from usage_samples", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);

@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { ContextUsageRecord, ContextUsageRecords, ContextUsageWrite } from "../domain/context-usage-records.js";
+import { assertValidContextUsageWrite, type ContextUsageRecord, type ContextUsageRecords, type ContextUsageWrite } from "../domain/context-usage-records.js";
 import { nodeId, type NodeId } from "../domain/node-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import type { ContextUsage } from "../domain/context-usage-types.js";
@@ -11,6 +11,17 @@ interface ContextUsageRow {
   sampled_at: string | null;
 }
 function fromRow(row: ContextUsageRow): ContextUsageRecord {
+  const fractional = [row.used_percentage, row.remaining_percentage];
+  const integer = [row.context_window_size, row.total_input_tokens, row.total_output_tokens];
+  const corrupt = fractional.some((value) => value !== null && (typeof value !== "number" || !Number.isFinite(value)))
+    || integer.some((value) => value !== null && (typeof value !== "number" || !Number.isSafeInteger(value)));
+  if (corrupt) {
+    return { nodeId: nodeId(row.node_id), sessionId: row.session_id, sessionName: row.session_name,
+      availability: "unknown", reason: "stored_numeric_unavailable", source: row.source as ContextUsage["source"],
+      usedPercentage: null, remainingPercentage: null, contextWindowSize: null, totalInputTokens: null, totalOutputTokens: null,
+      currentUsage: row.current_usage, transcriptPath: row.transcript_path,
+      sampledAt: row.sampled_at === null ? null : storedTimeOf(row.sampled_at) };
+  }
   return { nodeId: nodeId(row.node_id), sessionId: row.session_id, sessionName: row.session_name,
     availability: row.availability as ContextUsage["availability"], reason: row.reason as ContextUsage["reason"],
     source: row.source as ContextUsage["source"], usedPercentage: row.used_percentage, remainingPercentage: row.remaining_percentage,
@@ -25,6 +36,7 @@ export class SqliteContextUsageRecords implements ContextUsageRecords {
     this.db = db;
   }
   save(nodeId: NodeId, usage: ContextUsageWrite): void {
+    assertValidContextUsageWrite(usage);
     this.db.prepare(`
       INSERT INTO context_usage (
         node_id, session_id, session_name, availability, reason, source,

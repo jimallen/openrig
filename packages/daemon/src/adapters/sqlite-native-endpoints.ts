@@ -3,6 +3,7 @@ import type { NativeEndpointProbeRepair, NativeEndpointSnapshot, NativeEndpointW
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import { sessionName, type SessionName } from "../domain/session-name.js";
 import { storedTimeOf } from "../domain/time-values.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 interface NativeEndpointSqlRow {
   node_id: string;
@@ -37,7 +38,7 @@ export class SqliteNativeEndpoints implements NativeEndpoints {
       generation: row.generation,
       socketPath: row.socket_path,
       transcriptPath: row.transcript_path,
-      claudePid: row.claude_pid,
+      claudePid: row.claude_pid === null ? null : safeSqliteInteger(row.claude_pid, "seat_native_endpoints.claude_pid"),
       execPath: row.exec_path,
       claudeVersion: row.claude_version,
       probeResult: row.probe_result,
@@ -57,7 +58,7 @@ export class SqliteNativeEndpoints implements NativeEndpoints {
       generation: endpoint.generation,
       socket_path: endpoint.socketPath,
       transcript_path: endpoint.transcriptPath,
-      claude_pid: endpoint.claudePid,
+      claude_pid: endpoint.claudePid === null ? null : safeSqliteInteger(endpoint.claudePid, "seat_native_endpoints.claude_pid"),
       exec_path: endpoint.execPath,
       claude_version: endpoint.claudeVersion,
       probe_result: endpoint.probeResult,
@@ -67,8 +68,9 @@ export class SqliteNativeEndpoints implements NativeEndpoints {
   }
 
   repairProbe(input: NativeEndpointProbeRepair): void {
+    const claudePid = input.claudePid === null ? null : safeSqliteInteger(input.claudePid, "seat_native_endpoints.claude_pid");
     this.db.prepare("UPDATE seat_native_endpoints SET exec_path=@exec_path, claude_version=@claude_version, probe_result='pass', name_envelope=@name_envelope WHERE node_id=@node_id AND claude_pid=@claude_pid AND probe_result=@was")
-      .run({ exec_path: input.execPath, claude_version: input.version, name_envelope: input.nameEnvelope ? 1 : 0, node_id: input.nodeId, claude_pid: input.claudePid, was: input.was });
+      .run({ exec_path: input.execPath, claude_version: input.version, name_envelope: input.nameEnvelope ? 1 : 0, node_id: input.nodeId, claude_pid: claudePid, was: input.was });
   }
 
   sessions(): { seat: SessionName; transcript: string | null }[] {

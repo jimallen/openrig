@@ -6,6 +6,7 @@ import type { RigId } from "../domain/rig-id.js";
 import { timeTextOf } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
 
 interface BootstrapRunSqlRow {
   id: string;
@@ -47,7 +48,7 @@ function toBootstrapActionRecord(row: BootstrapActionSqlRow): BootstrapActionRec
   return {
     id: row.id,
     bootstrapId: row.bootstrap_id,
-    seq: row.seq,
+    seq: safeSqliteInteger(row.seq, "bootstrap_actions.seq"),
     actionKind: row.action_kind,
     subjectType: row.subject_type,
     subjectName: row.subject_name,
@@ -84,7 +85,10 @@ export class SqliteBootstrapRecords implements BootstrapRecords {
     return this.db.transaction((): PersistedEvent | null => {
       const row = this.db.prepare("SELECT settled_event_seq FROM bootstrap_runs WHERE id = ?").get(id) as { settled_event_seq: number | null } | undefined;
       if (!row) throw new Error(`bootstrap run ${id} does not exist`);
-      if (row.settled_event_seq !== null) return null;
+      if (row.settled_event_seq !== null) {
+        safeSqliteInteger(row.settled_event_seq, "bootstrap_runs.settled_event_seq");
+        return null;
+      }
       const event = appendEventInTransaction(this.db, settlement.event);
       const appliedAt = settlement.applied ? new Date().toISOString() : null;
       this.db.prepare(
@@ -114,13 +118,14 @@ export class SqliteBootstrapRecords implements BootstrapRecords {
     status: ActionStatus,
     opts?: { provider?: string; commandPreview?: string; detailJson?: string },
   ): void {
+    const safeSeq = safeSqliteInteger(seq, "bootstrap_actions.seq");
     this.db.prepare(
       `INSERT INTO bootstrap_actions (id, bootstrap_id, seq, action_kind, subject_type, subject_name, provider, command_preview, status, detail_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       bootstrapId,
-      seq,
+      safeSeq,
       actionKind,
       subjectType,
       subjectName,

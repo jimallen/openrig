@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
 import { RAW_PERSONA_DIGEST_PREFIX, type PersonaLaunchWriter } from "../domain/persona-release-drift.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { SqliteNumericUnavailableError } from "./sqlite-safe-integer.js";
 
 export class SqlitePersonaLaunchWriter implements PersonaLaunchWriter {
   private readonly db: Database.Database;
@@ -23,6 +24,13 @@ export class SqlitePersonaLaunchWriter implements PersonaLaunchWriter {
 
   /** Called inside the transaction that makes the new occupant current. */
   beginOccupant(node: NodeId, sessionId: string): string {
+    const unsafeEvent = this.db.prepare(`
+      SELECT 1 FROM events WHERE node_id = ?
+        AND type IN ('seat.restart_in_place_started', 'seat.handover_started')
+        AND (typeof(seq) != 'integer' OR seq > ? OR seq < ?)
+      LIMIT 1
+    `).get(node, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER);
+    if (unsafeEvent !== undefined) throw new SqliteNumericUnavailableError("events.seq");
     const nonce = this.nonce();
     const result = this.db.prepare(`UPDATE bindings SET launch_nonce = ?, persona_session_id = ?, covered_started_seq = (
       SELECT COALESCE(MAX(seq), 0) FROM events WHERE node_id = ?
