@@ -19,12 +19,13 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HcClient } from "../src/adapters/hc-client.js";
 import {
+  defaultStartPrivateHcCore,
   DynamicPrivatePiLedger,
   PairedArmLedgerRegistry,
   type PrivateArmHcCore,
 } from "./helpers/eval-paired-live-arm.js";
 import { RigPairedArmDriver } from "./helpers/eval-paired-rig-driver.js";
-import { HC_SCRATCH_ROOT_ENV, startHcScratch } from "./helpers/hc-scratch.js";
+import { accountDefaultHcSocket } from "./helpers/trusted-scaffold.js";
 
 interface LiveCoreSnapshot {
   readonly defaultSocketPath: string;
@@ -41,18 +42,8 @@ interface HcServerStatusReply {
   readonly core?: { readonly id?: string } | null;
 }
 
-function liveAccountDefaultHcSocket(): string {
-  const accountHome = os.userInfo().homedir;
-  if (process.platform === "linux") {
-    const uid = typeof process.getuid === "function" ? process.getuid() : 1000;
-    const runtimeSock = `/run/user/${uid}/herdr-core/default.sock`;
-    if (existsSync(runtimeSock)) return runtimeSock;
-  }
-  return path.join(accountHome, ".local", "state", "herdr-core", "default", "default.sock");
-}
-
 async function snapshotLiveCore(): Promise<LiveCoreSnapshot> {
-  const defaultSocketPath = liveAccountDefaultHcSocket();
+  const defaultSocketPath = accountDefaultHcSocket();
   let defaultSocketInode: number | null = null;
   let defaultSocketMtimeMs: number | null = null;
   let defaultCorePid: number | null = null;
@@ -176,15 +167,9 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
             turnTimeoutMs: 15_000,
             pollMs: 250,
             stableIdlePolls: 1,
-            // Transparent observer around real `startHcScratch` so we assert the exact private socket & cleanup.
+            // Transparent observer around real `defaultStartPrivateHcCore` (`PrivateCore` maker) so we assert the exact private socket & cleanup.
             startHcCore: (): PrivateArmHcCore => {
-              const baseEnv: Record<string, string | undefined> = {
-                PATH: process.env["PATH"],
-                ...(process.env[HC_SCRATCH_ROOT_ENV]
-                  ? { [HC_SCRATCH_ROOT_ENV]: process.env[HC_SCRATCH_ROOT_ENV] }
-                  : {}),
-              };
-              const realCore = startHcScratch({ baseEnv });
+              const realCore = defaultStartPrivateHcCore();
               observedPrivateSocket = realCore.socketPath;
               observedPrivateSession = realCore.session;
               socketExistedBeforeCleanup = existsSync(realCore.socketPath);

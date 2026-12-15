@@ -42,7 +42,7 @@ import {
 import type { PairedGraphFacts } from "./eval-paired-report.js";
 import type { LiveArmRunContext, LiveArmRunOutput } from "./eval-paired-rig-driver.js";
 import type { PairedEvalRuntime } from "./eval-paired-schema.js";
-import { HC_SCRATCH_ROOT_ENV, startHcScratch } from "./hc-scratch.js";
+import { PrivateCore } from "./hc-private-core.js";
 import { fixedHostEnvironment } from "./host-environment.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
 
@@ -102,7 +102,7 @@ export class PairedArmLedgerRegistry {
 
 export interface LiveIsolatedRigArmDeps {
   readonly rigBin?: string;
-  /** Optional seam for starting one arm's private `hc` core (default: `startHcScratch`). */
+  /** Optional seam for starting one arm's private `hc` core (default: `PrivateCore` maker). */
   readonly startHcCore?: () => PrivateArmHcCore;
   readonly startDaemon?: (
     openrigHome: string,
@@ -297,14 +297,19 @@ export function buildPrivateArmDaemonEnv(
   return env;
 }
 
-function defaultStartPrivateHcCore(): PrivateArmHcCore {
-  // Pass only PATH (plus optional test scratch root) so ambient HC_SOCKET/HC_TERMINAL_* in an operator
-  // or seat shell never reach or block the private core built under its own short /tmp/hcs-XXXXXX root.
-  const baseEnv: Record<string, string | undefined> = {
-    PATH: process.env["PATH"],
-    ...(process.env[HC_SCRATCH_ROOT_ENV] ? { [HC_SCRATCH_ROOT_ENV]: process.env[HC_SCRATCH_ROOT_ENV] } : {}),
+export function defaultStartPrivateHcCore(): PrivateArmHcCore {
+  // Route through OpenRig's canonical PrivateCore maker (hc-private-core.ts), which allocates its root
+  // under hcScratchBase, checks the platform socket-length bound, arms PrivateCoreGuard, and cleans up on stop().
+  const core = new PrivateCore();
+  core.start();
+  const socketPath = resolveHcSocket(core.env, core.env["HOME"]);
+  const session = core.env["HC_SESSION"] ?? `p${String(process.pid)}`;
+  return {
+    session,
+    socketPath,
+    env: core.env,
+    cleanup: () => core.stop(),
   };
-  return startHcScratch({ baseEnv });
 }
 
 function defaultExecRig(rigBin: string): LiveRigExecFn {

@@ -2,6 +2,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readd
 import { tmpdir, userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { HC_SCRATCH_ROOT_ENV } from "./hc-scratch.js";
+import { resolveHcSocket } from "../../src/adapters/hc-client.js";
 import { TRUSTED_RUN_ROOT_PREFIX, removeTrustedRunRoots, runRoots, sweepAbandonedRunRoots } from "./trusted-run-root.js";
 import { prepareHermeticEnv, type HermeticScaffold, type PrepareHermeticEnvOptions } from "./hermetic-env.js";
 
@@ -139,6 +140,21 @@ export function installTrustedScenario(scaffold: HermeticScaffold, scenarioYaml:
 /** The OS account username, centralized here so no `*.test.ts` file calls `userInfo()` directly (hc-test-isolation census). */
 export function accountUsername(): string {
   return userInfo().username;
+}
+
+/**
+ * The default `herdr-core` socket path for read-only live-core isolation probes, centralized here so no `*.test.ts`
+ * calls `userInfo()` directly (hc-test-isolation census). In a contained run (`OPENRIG_TEST_SCRATCH_ROOT` set), stays
+ * inside the run's own env (`resolveHcSocket(env)`) and never reaches the account home.
+ */
+export function accountDefaultHcSocket(env: EnvLike = process.env): string {
+  if (env[HC_SCRATCH_ROOT_ENV]) return resolveHcSocket(env);
+  if (process.platform === "linux") {
+    const uid = typeof process.getuid === "function" ? process.getuid() : 1000;
+    const runtimeSock = `/run/user/${String(uid)}/herdr-core/default.sock`;
+    if (existsSync(runtimeSock)) return runtimeSock;
+  }
+  return join(userInfo().homedir, ".local", "state", "herdr-core", "default", "default.sock");
 }
 
 // The run-root bookkeeping lives in ./trusted-run-root.ts (a leaf, see its header); re-exported so callers keep one import.
