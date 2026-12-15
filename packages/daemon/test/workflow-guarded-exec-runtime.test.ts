@@ -4,10 +4,12 @@
 // confinement, env secret stripping, 0o600 O_NOFOLLOW spill files, timeout process-group kill, rollback atomicity,
 // BR-2 boot-sweep crash recovery (zero re-execution), and per-rig concurrency cap + shutdown drain.
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, constants as fsConstants, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Hono } from "hono";
+import { workflowRoutes } from "../src/routes/workflow.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -183,6 +185,7 @@ function setupHarness(opts: {
   allowedCommands: unknown;
   allowedEnvKeys?: readonly string[];
   envSource?: () => Readonly<Record<string, string | undefined>>;
+  pathEnv?: () => string;
   killGraceMs?: number;
   rigName?: string;
   processExecutorOverride?: NodeEdgProcessExecutor;
@@ -239,7 +242,7 @@ function setupHarness(opts: {
     builtinSpecsDir: opts.builtinDir,
     workspaceSpecsRoot: () => opts.specsRoot,
   });
-  const executableResolver = new NodeGuardedExecutableResolver(() => process.env["PATH"] ?? "");
+  const executableResolver = new NodeGuardedExecutableResolver(opts.pathEnv ?? (() => process.env["PATH"] ?? ""));
   const processExecutor =
     opts.processExecutorOverride ??
     new NodeEdgProcessExecutor({
@@ -703,15 +706,17 @@ exit 0
     expect(() => readFileSync(marker)).toThrow();
   });
 
-  it("strips daemon secrets from child env, caps stdout to 8 KiB, enforces 0o600 O_NOFOLLOW spill files", async () => {
+  it("strips daemon secrets and base keys from child env (F002), caps stdout to 8 KiB, enforces 0o600 O_EXCL O_NOFOLLOW spill files (F003)", async () => {
     const tmp = mkTempDir("edg-p3c-env-");
+    const envDumpFile = path.join(tmp, "child-env.txt");
     const envScript = writeExecutableScript(
       path.join(tmp, "dump-env"),
       `#!/bin/sh
 echo "SECRET=$ANTHROPIC_API_KEY"
 echo "OPENRIG=$OPENRIG_SECRET"
 echo "ALLOW=$ALLOWED_VAR"
-awk 'BEGIN { for (i=0; i<25000; i++) printf "A" }'
+/usr/bin/env > "${envDumpFile}"
+/usr/bin/awk 'BEGIN { for (i=0; i<25000; i++) printf "A" }'
 `,
     );
     const spillPaths = new NodeEdgSpillPaths(path.join(tmp, "home"));
@@ -720,14 +725,22 @@ awk 'BEGIN { for (i=0; i<25000; i++) printf "A" }'
     expect(confined.ok).toBe(true);
     if (!confined.ok) return;
 
+    const observedSpillOpens: { filePath: string; flags: number; mode: number }[] = [];
     const proc = new NodeEdgProcessExecutor({
       envSource: () => ({
         PATH: process.env["PATH"],
         HOME: tmp,
+        LANG: "en_US.UTF-8",
+        LC_ALL: "C",
+        TERM: "xterm-256color",
+        TMPDIR: tmp,
         ANTHROPIC_API_KEY: "sk-ant-top-secret",
         OPENRIG_SECRET: "daemon-secret",
         ALLOWED_VAR: "allowed-value",
       }),
+      onSpillOpen: (filePath, flags, mode) => {
+        observedSpillOpens.push({ filePath, flags, mode });
+      },
     });
     const spill = spillPaths.prepare("edg-wf-env-test", "verify_gate");
     const obs = await proc.execute(
@@ -745,12 +758,47 @@ awk 'BEGIN { for (i=0; i<25000; i++) printf "A" }'
     expect(Buffer.byteLength(obs.stdoutTail, "utf8")).toBeLessThanOrEqual(8_192);
     expect((statSync(spill.stdoutPath).mode & 0o777)).toBe(0o600);
     expect((statSync(spill.stderrPath).mode & 0o777)).toBe(0o600);
+    // F003 (kills E3 O_NOFOLLOW dropped & E5 mode): verify exact POSIX flags passed to openSync
+    expect(observedSpillOpens).toHaveLength(2);
+    for (const op of observedSpillOpens) {
+      expect((op.flags & fsConstants.O_CREAT) !== 0).toBe(true);
+      expect((op.flags & fsConstants.O_EXCL) !== 0).toBe(true);
+      expect((op.flags & fsConstants.O_NOFOLLOW) !== 0).toBe(true);
+      expect(op.mode).toBe(0o600);
+    }
+
     const fullOut = readFileSync(spill.stdoutPath, "utf8");
     expect(fullOut).toContain("SECRET=\n");
     expect(fullOut).toContain("OPENRIG=\n");
     expect(fullOut).toContain("ALLOW=allowed-value\n");
     expect(fullOut).not.toContain("sk-ant-top-secret");
     expect(fullOut).not.toContain("daemon-secret");
+    // F002: child receives ONLY policy.allowedEnvKeys — NONE of PATH/HOME/LANG/LC_ALL/TERM/TMPDIR or secrets!
+    const childEnvLines = readFileSync(envDumpFile, "utf8").split("\n").filter(Boolean);
+    expect(childEnvLines).toContain("ALLOWED_VAR=allowed-value");
+    for (const forbidden of ["PATH=", "HOME=", "LANG=", "LC_ALL=", "TERM=", "TMPDIR=", "ANTHROPIC_API_KEY=", "OPENRIG_SECRET="]) {
+      expect(childEnvLines.some((line) => line.startsWith(forbidden)), `child env must not include ${forbidden}`).toBe(false);
+    }
+
+    // F003 (kills E4 O_EXCL dropped): pre-existing REGULAR file at spill path MUST be refused without overwriting!
+    const existingRegular = {
+      stdoutPath: path.join(tmp, "preexisting-out.log"),
+      stderrPath: path.join(tmp, "preexisting-err.log"),
+    };
+    writeFileSync(existingRegular.stdoutPath, "preexisting-regular-bytes");
+    await expect(
+      proc.execute(
+        {
+          argv: [envScript],
+          cwd: confined.cwd,
+          env: { kind: "allowlist", names: [] },
+          timeoutMs: 5_000,
+          tailBytes: 8_192,
+        },
+        existingRegular,
+      ),
+    ).rejects.toThrow();
+    expect(readFileSync(existingRegular.stdoutPath, "utf8")).toBe("preexisting-regular-bytes");
 
     // Pre-planted symlink at spill path MUST be refused by O_CREAT | O_EXCL | O_NOFOLLOW
     const victim = path.join(tmp, "victim.txt");
@@ -1153,5 +1201,328 @@ wait
       }),
     ).rejects.toMatchObject({ code: "guarded_exec_resume_unsupported" });
     expect(readFileSync(counter, "utf8").trim().split("\n")).toHaveLength(1);
+  });
+
+  it("F001: refuses workflow.route and external workflow.project on an in-flight daemon:edg packet so command outcome and CCS survive", async () => {
+    const tmp = mkTempDir("edg-p3c-f001-");
+    const startedFile = path.join(tmp, "started.txt");
+    const slowGate = writeExecutableScript(
+      path.join(tmp, "slow-f001"),
+      `#!/bin/sh
+echo STARTED > "${startedFile}"
+/bin/sleep 0.35
+echo DONE
+exit 0
+`,
+    );
+    const ws = setupTrackedWorkspace(bounceSpecYaml({ id: "p3c-f001", argv: [slowGate] }), "f001.yaml");
+    const h = setupHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[slowGate]] },
+    });
+
+    const inst = await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "F001 in-flight route/project guard",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+    // Refuse routing a seat packet TO daemon:edg as well.
+    await expect(
+      h.runtime.route({
+        instanceId: inst.instance.instanceId,
+        packetId: inst.entryQitemId,
+        toSession: DAEMON_EDG_ACTOR,
+        actorSession: "cos@openrig",
+        reason: "attempt to route seat step to daemon:edg",
+      }),
+    ).rejects.toMatchObject({ code: "guarded_exec_route_unsupported" });
+
+    const p1 = await h.runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    const gatePacketId = p1.nextQitemId!;
+
+    await waitUntil(() => {
+      try {
+        return readFileSync(startedFile, "utf8").includes("STARTED");
+      } catch {
+        return false;
+      }
+    });
+
+    // While slowGate is running, BOTH route() and external project() (including spoofed daemon:edg) MUST be refused!
+    await expect(
+      h.runtime.route({
+        instanceId: inst.instance.instanceId,
+        packetId: gatePacketId,
+        toSession: "impl@openrig",
+        actorSession: "cos@openrig",
+        reason: "attempt to hijack in-flight guarded_exec",
+      }),
+    ).rejects.toMatchObject({ code: "guarded_exec_route_unsupported" });
+
+    await expect(
+      h.runtime.project({
+        instanceId: inst.instance.instanceId,
+        currentPacketId: gatePacketId,
+        exit: "handoff",
+        actorSession: "impl@openrig",
+        resultNote: "attempt to forge guarded_exec completion",
+      }),
+    ).rejects.toMatchObject({ code: "guarded_exec_actor_forbidden" });
+
+    await expect(
+      h.runtime.project({
+        instanceId: inst.instance.instanceId,
+        currentPacketId: gatePacketId,
+        exit: "handoff",
+        actorSession: DAEMON_EDG_ACTOR,
+        identityProvenance: "claimed:v1",
+        resultNote: "spoofed external daemon:edg completion",
+      }),
+    ).rejects.toMatchObject({ code: "guarded_exec_actor_forbidden" });
+
+    // HTTP route boundary: 409 on route(), 403 on project() (including spoofed actorSession: "daemon:edg")!
+    const httpApp: Hono<{ Variables: Record<string, unknown> }> = new Hono();
+    httpApp.use("*", async (c, next) => {
+      c.set("eventBus", h.bus);
+      c.set("workflowRuntime", h.runtime);
+      await next();
+    });
+    httpApp.route("/api/workflow", workflowRoutes());
+
+    const routeRes = await httpApp.request(`/api/workflow/${inst.instance.instanceId}/route`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        packetId: gatePacketId,
+        toSession: "impl@openrig",
+        actorSession: "cos@openrig",
+        reason: "http hijack attempt",
+      }),
+    });
+    expect(routeRes.status).toBe(409);
+    expect(await routeRes.json()).toMatchObject({ error: "guarded_exec_route_unsupported" });
+
+    const projRes = await httpApp.request("/api/workflow/project", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        instanceId: inst.instance.instanceId,
+        currentPacketId: gatePacketId,
+        exit: "handoff",
+        actorSession: "impl@openrig",
+      }),
+    });
+    expect(projRes.status).toBe(403);
+    expect(await projRes.json()).toMatchObject({ error: "guarded_exec_actor_forbidden" });
+
+    const spoofRes = await httpApp.request("/api/workflow/project", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        instanceId: inst.instance.instanceId,
+        currentPacketId: gatePacketId,
+        exit: "handoff",
+        actorSession: DAEMON_EDG_ACTOR,
+      }),
+    });
+    expect(spoofRes.status).toBe(403);
+    expect(await spoofRes.json()).toMatchObject({ error: "guarded_exec_actor_forbidden" });
+
+    // Non-project workflow HTTP endpoints ALSO refuse spoofed daemon:edg actor at the route boundary!
+    const spoofAbortRes = await httpApp.request(`/api/workflow/${inst.instance.instanceId}/abort`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        reason: "spoofed daemon:edg abort attempt",
+        actorSession: DAEMON_EDG_ACTOR,
+      }),
+    });
+    expect(spoofAbortRes.status).toBe(403);
+    expect(await spoofAbortRes.json()).toMatchObject({ error: "guarded_exec_actor_forbidden" });
+
+    // In-flight command finishes cleanly and records its real outcome + daemon_workflow_step CCS!
+    await h.executor.waitForIdle();
+    expect(h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId).toBe("review");
+    const graphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
+    expect(graphs).toHaveLength(1);
+    expect(h.edgGraphStore.listCertificates(graphs[0]!.graphId)).toHaveLength(1);
+  });
+
+  it("F004 (kills E2 & X2): spawns ONLY the OS-truth resolved realpath (not authored symlink argv[0]) with shell:false literal metacharacters", async () => {
+    const tmp = mkTempDir("edg-p3c-f004-");
+    const realDir = path.join(tmp, "real-bin");
+    const linkDir = path.join(tmp, "link-bin");
+    mkdirSync(realDir, { recursive: true });
+    mkdirSync(linkDir, { recursive: true });
+    const injectMarker = path.join(tmp, "shell-injected.txt");
+    const realGate = realpathSync(
+      writeExecutableScript(
+        path.join(realDir, "real-gate"),
+        `#!/bin/sh
+echo "ARGV0=$0"
+echo "ARG1=$1"
+echo "ARG2=$2"
+exit 0
+`,
+      ),
+    );
+    const linkGate = path.join(linkDir, "link-gate");
+    symlinkSync(realGate, linkGate);
+
+    const metacharArg1 = `hello; echo PWNED > "${injectMarker}"`;
+    const metacharArg2 = "$(echo SUBSHELL_EXPANDED)";
+    const ws = setupTrackedWorkspace(
+      bounceSpecYaml({ id: "p3c-f004", argv: ["link-gate", metacharArg1, metacharArg2] }),
+      "f004.yaml",
+    );
+    const h = setupHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [{ argv_prefix: ["link-gate"], allow_extra_args: true }] },
+      allowedEnvKeys: ["ALLOWED_VAR"],
+      envSource: () => ({ ALLOWED_VAR: "ok", PATH: linkDir }),
+      pathEnv: () => linkDir,
+    });
+
+    const inst = await h.runtime.instantiate({
+      specPath: ws.specPath,
+      rootObjective: "F004 resolved realpath + shell:false pin",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+    await h.runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    await h.executor.waitForIdle();
+
+    expect(h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId).toBe("review");
+    // Kills E2 (shell: true): shell metacharacters MUST NOT execute or expand!
+    expect(() => readFileSync(injectMarker)).toThrow();
+    const graphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
+    expect(graphs).toHaveLength(1);
+    const execs = h.edgGraphStore.listExecutions(graphs[0]!.graphId);
+    expect(execs).toHaveLength(1);
+    const out = execs[0]!.stdoutTail ?? "";
+    // Kills X2 (spawns raw linkGate instead of realGate): child observes resolved realGate as $0!
+    expect(out).toContain(`ARGV0=${realGate}`);
+    expect(out).not.toContain(`ARGV0=${linkGate}`);
+    expect(out).toContain(`ARG1=${metacharArg1}`);
+    expect(out).toContain(`ARG2=${metacharArg2}`);
+    // F002 CCS match: spec_json env_allowlist matches policy.allowedEnvKeys
+    expect(graphs[0]!.specJson).toContain('"env_allowlist":["ALLOWED_VAR"]');
+  });
+
+  it("F005 (kills T1 & T2): stages 0 wake intents and makes 0 deliverWakeForSuccessor calls for daemon:edg on BOTH linear and dependency-graph workflows", async () => {
+    const tmp = mkTempDir("edg-p3c-f005-");
+    const gate = writeExecutableScript(path.join(tmp, "gate-f005"), "#!/bin/sh\necho ok\n");
+
+    // 1. Linear workflow path (kills T2 if projector calls deliverWakeForSuccessor for daemon:edg)
+    const wsLinear = setupTrackedWorkspace(bounceSpecYaml({ id: "p3c-f005-linear", argv: [gate] }), "f005-linear.yaml");
+    const hLinear = setupHarness({
+      openrigHome: wsLinear.openrigHome,
+      builtinDir: wsLinear.builtinDir,
+      specsRoot: wsLinear.specsRoot,
+      workspaceRoot: wsLinear.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+    });
+    const linearStageSpy = vi.spyOn(hLinear.queueRepo, "stageWakeIntent");
+    const linearDeliverSpy = vi.spyOn(hLinear.queueRepo, "deliverWakeForSuccessor");
+
+    const instL = await hLinear.runtime.instantiate({
+      specPath: wsLinear.specPath,
+      rootObjective: "F005 linear zero-wake pin",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+    linearStageSpy.mockClear();
+    linearDeliverSpy.mockClear();
+
+    await hLinear.runtime.project({
+      instanceId: instL.instance.instanceId,
+      currentPacketId: instL.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    await hLinear.executor.waitForIdle();
+    expect(linearStageSpy.mock.calls.filter((call) => call[2] === DAEMON_EDG_ACTOR)).toHaveLength(0);
+    expect(linearDeliverSpy.mock.calls.filter((call) => call[1] === DAEMON_EDG_ACTOR)).toHaveLength(0);
+
+    // 2. Dependency-graph (depends_on) workflow path (kills T1 if DAG committer stages a wake intent for daemon:edg)
+    const dagYaml = `workflow:
+  id: p3c-f005-dag
+  version: "1.0"
+  target:
+    rig: openrig
+  entry:
+    role: implementer
+  roles:
+    implementer:
+      preferred_targets: ["impl@openrig"]
+    reviewer:
+      preferred_targets: ["qa@openrig"]
+  steps:
+    - id: implement
+      actor_role: implementer
+      allowed_exits: [handoff]
+    - id: verify_gate
+      depends_on: [implement]
+      executor: guarded_exec
+      guarded_exec:
+        argv: ${JSON.stringify([gate])}
+        outcomes:
+          - guard: { op: exit_code, node: self, eq: 0 }
+            exit: handoff
+            summary: "dag gate passed"
+        default_exit: failed
+      allowed_exits: [handoff, failed]
+    - id: review
+      depends_on: [verify_gate]
+      actor_role: reviewer
+      allowed_exits: [done]
+`;
+    const wsDag = setupTrackedWorkspace(dagYaml, "f005-dag.yaml");
+    const hDag = setupHarness({
+      openrigHome: wsDag.openrigHome,
+      builtinDir: wsDag.builtinDir,
+      specsRoot: wsDag.specsRoot,
+      workspaceRoot: wsDag.repoDir,
+      allowedCommands: { openrig: [[gate]] },
+    });
+    const dagStageSpy = vi.spyOn(hDag.queueRepo, "stageWakeIntent");
+    const dagDeliverSpy = vi.spyOn(hDag.queueRepo, "deliverWakeForSuccessor");
+
+    const instD = await hDag.runtime.instantiate({
+      specPath: wsDag.specPath,
+      rootObjective: "F005 DAG zero-wake pin",
+      createdBySession: "cos@openrig",
+      targetRig: "openrig",
+    });
+    dagStageSpy.mockClear();
+    dagDeliverSpy.mockClear();
+
+    await hDag.runtime.project({
+      instanceId: instD.instance.instanceId,
+      currentPacketId: instD.entryQitemId,
+      exit: "handoff",
+      actorSession: "impl@openrig",
+    });
+    await hDag.executor.waitForIdle();
+    expect(hDag.runtime.instanceStore.getByIdOrThrow(instD.instance.instanceId).currentStepId).toBe("review");
+    expect(dagStageSpy.mock.calls.filter((call) => call[2] === DAEMON_EDG_ACTOR)).toHaveLength(0);
+    expect(dagDeliverSpy.mock.calls.filter((call) => call[1] === DAEMON_EDG_ACTOR)).toHaveLength(0);
   });
 });

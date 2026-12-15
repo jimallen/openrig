@@ -1680,6 +1680,13 @@ export class WorkflowRuntime {
         selectedStepId && specRow
           ? specRow.spec.steps.find((s) => s.id === selectedStepId) ?? null
           : null;
+      if (fromSession === DAEMON_EDG_ACTOR || step?.executor === "guarded_exec" || input.toSession === DAEMON_EDG_ACTOR) {
+        throw new WorkflowProjectorError(
+          "guarded_exec_route_unsupported",
+          `frontier packet ${oldPacketId} cannot be re-routed from or to daemon guarded_exec actor (${DAEMON_EDG_ACTOR})`,
+          { instanceId: instance.instanceId, packetId: oldPacketId, stepId: selectedStepId, toSession: input.toSession },
+        );
+      }
       if (step) {
         reconcileExplicitOwnerHarness(step, input.toSession, (session) =>
           nodeRuntimeOf(this.rigDirectory, session, this.sessionNames),
