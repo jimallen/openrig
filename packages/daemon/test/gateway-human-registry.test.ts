@@ -1,6 +1,6 @@
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { stringify as stringifyYaml } from "yaml";
@@ -132,6 +132,12 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
     if (loaded.ok) {
       expect(loaded.entities.map((e) => e.entityId)).toEqual(["founder", "mike"]); // sorted
     }
+  });
+
+  it("L21: human fragment and generated projection files are created with mode 0600", () => {
+    expect(addHumanFragment(fragment({ entityId: "mike" }), home, nodeHumanRegistryFiles).ok).toBe(true);
+    expect(statSync(join(humansDir(home), "mike.yaml")).mode & 0o777).toBe(0o600);
+    expect(statSync(projectionPath(home)).mode & 0o777).toBe(0o600);
   });
 
   it("a fragment EDIT re-projects (projection tracks the fragment = truth)", () => {
