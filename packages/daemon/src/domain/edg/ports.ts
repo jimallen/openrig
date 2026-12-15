@@ -78,3 +78,5 @@ export { fromDocument as runFromDocument, toDocument as runToDocument, type Grap
 export { decideNext, type Decision } from "./edg-scheduler.js";
 export { receiptPacket, resumeStepOf, selectorContextOf, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary } from "./edg-receipt-cap.js";
 export { certificateFor, type SubstitutionCertificate } from "./edg-certificate.js";
+
+export type { EdgGraphSnapshotWire } from "./edg-snapshot.js";
