@@ -21,6 +21,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { BootstrapOrchestrator, type BootstrapSpecFile } from "../src/domain/bootstrap-orchestrator.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { bootstrapOrchestratorDeps, refusingBundleInstallFacts } from "./helpers/bootstrap-orchestrator-deps.js";
 
 /** An in-memory ledger: runs, their settled event, and the events in commit order. */
 class InMemoryBootstrapRecords implements BootstrapRecords {
@@ -128,7 +129,10 @@ describe("BootstrapRuns: a run settles once, with its event (workspaces-43k2.43)
 describe("BootstrapOrchestrator.bootstrap: a run with no caller starts and settles through the lifecycle (kernel-boot, topology leaf)", () => {
   type Deps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
   const orchestratorOver = (runs: BootstrapRuns, repo: BootstrapRepository, specFile: BootstrapSpecFile) =>
-    new BootstrapOrchestrator(stubOf<Deps>({ specFile, fsOps: { readFile: () => "", exists: () => false }, bootstrapRepo: repo, bootstrapRuns: runs }));
+    new BootstrapOrchestrator(bootstrapOrchestratorDeps(
+      { bundleInstallFacts: refusingBundleInstallFacts() },
+      { specFile, fsOps: { readFile: () => "", exists: () => false }, bootstrapRepo: repo, bootstrapRuns: runs },
+    ));
 
   let records: InMemoryBootstrapRecords;
   let repo: BootstrapRepository;
@@ -156,10 +160,13 @@ describe("BootstrapOrchestrator.bootstrap: a run with no caller starts and settl
 
   it("a throw settles the run as failed with its message, then rethrows", async () => {
     // The bundle peek makes its directory before any stage guards a failure: the throw escapes the stages.
-    const orchestrator = new BootstrapOrchestrator(stubOf<Deps>({
-      bootstrapRepo: repo, bootstrapRuns: runs, host: stubOf<Deps["host"]>({ tempDir: () => "/tmp" }),
-      bundleIo: stubOf<Deps["bundleIo"]>({ writer: stubOf<Deps["bundleIo"]["writer"]>({ makeUniqueDirectory: () => { throw new Error("disk gone"); } }) }),
-    }));
+    const orchestrator = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
+      { bundleInstallFacts: refusingBundleInstallFacts() },
+      {
+        bootstrapRepo: repo, bootstrapRuns: runs, host: stubOf<Deps["host"]>({ tempDir: () => "/tmp" }),
+        bundleIo: stubOf<Deps["bundleIo"]>({ writer: stubOf<Deps["bundleIo"]["writer"]>({ makeUniqueDirectory: () => { throw new Error("disk gone"); } }) }),
+      },
+    ));
     await expect(orchestrator.bootstrap({ mode: "apply", sourceRef: "/bundles/b.rigbundle", sourceKind: "rig_bundle" })).rejects.toThrow("disk gone");
     const [run] = [...records.runs.values()];
     expect(run?.status).toBe("failed");

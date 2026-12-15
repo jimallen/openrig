@@ -21,6 +21,7 @@ import type { ReadResult } from "../src/domain/files/files-ports.js";
 import { readSpecSource, readSpecSourceWith } from "../src/domain/recorded-spec-source-judge.js";
 import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { bootstrapOrchestratorDeps, refusingBundleInstallFacts } from "./helpers/bootstrap-orchestrator-deps.js";
 
 /** What a pre-ca02.3 port threw for a missing file in a fake: a message, and no errno code. */
 const codeless = (): never => { throw new Error("missing"); };
@@ -176,14 +177,17 @@ describe("a direct bootstrap reads its rig spec in the domain's words", () => {
   type Deps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
   const bootstrap = (specFile: BootstrapSpecFile) => {
     const statuses: string[] = [];
-    const orchestrator = new BootstrapOrchestrator(stubOf<Deps>({
-      specFile, fsOps: { readFile: codeless, exists: () => false },
-      // workspaces-43k2.43: the run starts and settles through the run lifecycle; the status it settles at is what is recorded here.
-      bootstrapRuns: stubOf<Deps["bootstrapRuns"]>({
-        start: () => stubOf<ReturnType<Deps["bootstrapRuns"]["start"]>>({ id: "run-1", sourceRef: "/specs/rig.yaml" }),
-        settle: (_run: unknown, outcome: { status: string }) => { statuses.push(outcome.status); return true; },
-      }),
-    }));
+    const orchestrator = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
+      { bundleInstallFacts: refusingBundleInstallFacts() },
+      {
+        specFile, fsOps: { readFile: codeless, exists: () => false },
+        // workspaces-43k2.43: the run starts and settles through the run lifecycle; the status it settles at is what is recorded here.
+        bootstrapRuns: stubOf<Deps["bootstrapRuns"]>({
+          start: () => stubOf<ReturnType<Deps["bootstrapRuns"]["start"]>>({ id: "run-1", sourceRef: "/specs/rig.yaml" }),
+          settle: (_run: unknown, outcome: { status: string }) => { statuses.push(outcome.status); return true; },
+        }),
+      },
+    ));
     return { statuses, run: orchestrator.bootstrap({ mode: "apply", sourceRef: "/specs/rig.yaml" }) };
   };
   it("absent is file_not_found", async () => {

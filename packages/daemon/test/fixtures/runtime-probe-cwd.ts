@@ -21,6 +21,7 @@ import { NODE_PATH_JUDGE_IO } from "../helpers/node-path-judge-io.js";
 import { refusingSeatInventory } from "../helpers/seat-inventory.js";
 import { setContextValue } from "../helpers/context.js";
 import { stubOf } from "../helpers/tmux-stub.js";
+import { bootstrapOrchestratorDeps, refusingBundleInstallFacts } from "../helpers/bootstrap-orchestrator-deps.js";
 import type { LegacyRigSpec } from "../../src/domain/legacy-rigspec-types.js";
 import { nodeRuntimeProbeExec } from "../../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../../src/adapters/node-bootstrap-spec-file.js";
@@ -76,12 +77,15 @@ const legacyResult = await legacy.check(stubOf<LegacyRigSpec>({
 const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
 type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
-const bootstrap = new BootstrapOrchestrator(stubOf<BootstrapDeps>({ specFile: nodeBootstrapSpecFile, runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
-  host: fixedHostEnvironment(),
-  inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRuns: stubOf<BootstrapDeps["bootstrapRuns"]>({ open: () => stubOf<ReturnType<BootstrapDeps["bootstrapRuns"]["open"]>>({ id: "probe" }), settle: () => true, fail: () => true }),
-  runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({}), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({}), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),
-  podInstantiator: Object.assign(stubOf<NonNullable<BootstrapDeps["podInstantiator"]>>({ resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) }), { deps: { fsOps } }),
-}));
+const bootstrap = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
+  { bundleInstallFacts: refusingBundleInstallFacts() },
+  { specFile: nodeBootstrapSpecFile, runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
+    host: fixedHostEnvironment(),
+    inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRuns: stubOf<BootstrapDeps["bootstrapRuns"]>({ open: () => stubOf<ReturnType<BootstrapDeps["bootstrapRuns"]["open"]>>({ id: "probe" }), settle: () => true, fail: () => true }),
+    runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({}), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({}), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),
+    podInstantiator: Object.assign(stubOf<NonNullable<BootstrapDeps["podInstantiator"]>>({ resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) }), { deps: { fsOps } }),
+  },
+));
 const bootstrapApp = new Hono();
 bootstrapApp.use("*", async (c, next) => {
   setContextValue(c, "bootstrapOrchestrator", bootstrap);

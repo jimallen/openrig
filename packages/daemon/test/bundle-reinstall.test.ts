@@ -59,7 +59,7 @@ describe("bundle reinstall through both public routes", () => {
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true }); });
 
-  async function bundle(name: string, version = "1.0.0", profile = "none", memberCount = 1) {
+  async function bundle(name: string, version = "1.0.0", profile = "none", memberCount = 1, manifestName = name) {
     const stage = fs.mkdtempSync(path.join(root, "stage-"));
     fs.writeFileSync(path.join(stage, "rig.yaml"), stringify({
       version: "0.2", name,
@@ -70,8 +70,8 @@ describe("bundle reinstall through both public routes", () => {
       readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p),
       writeFile: (p, c) => fs.writeFileSync(p, c), exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"],
     });
-    fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({ schema_version: 2, name, version, created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity }));
-    const archive = path.join(root, `${name}-${version}.rigbundle`);
+    fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({ schema_version: 2, name: manifestName, version, created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity }));
+    const archive = path.join(root, `${manifestName}-${version}.rigbundle`);
     await pack(stage, archive);
     return archive;
   }
@@ -291,6 +291,27 @@ describe("bundle reinstall through both public routes", () => {
     expect(result.status, JSON.stringify(result.body)).toBe(409);
     expect(result.body).toMatchObject({ code: "rig_name_running", bundleInstall: { existing: [portRig] } });
     expect(fs.existsSync(result.target)).toBe(false);
+  });
+
+  it("nsqc W2b: pod-bundle install queries bundleInstallFacts.contextOf by rig.yaml name, not bundle manifest name", async () => {
+    const portRig = { rigId: "rig-from-port", name: "workshop-rig", state: "running" as const, source: "port-source", version: null };
+    const contextOf = vi.fn((rigName: string, offered: { name: string; version: string | null; source: string }) =>
+      ({ offered, existing: rigName === "workshop-rig" ? [portRig] : [], resolutions: rigName === "workshop-rig" ? ["port-resolution"] : [] }));
+    Object.assign(setup.bootstrapOrchestrator, { bundleInstallFacts: { contextOf } });
+    const archive = await bundle("workshop-rig", "2.0.0", "none", 1, "workshop-pack");
+    const result = await install("/api/up", archive);
+    expect(contextOf).toHaveBeenCalledOnce();
+    expect(contextOf.mock.calls[0]!.slice(0, 2)).toEqual(["workshop-rig", { name: "workshop-pack", version: "2.0.0", source: archive }]);
+    expect(result.status, JSON.stringify(result.body)).toBe(409);
+    expect(result.body).toMatchObject({ code: "rig_name_running", bundleInstall: { existing: [portRig] } });
+    expect(fs.existsSync(result.target)).toBe(false);
+  });
+
+  it("nsqc O1: no daemon test constructs BootstrapOrchestrator via stubOf omitting bundleInstallFacts", () => {
+    const testDir = path.resolve(import.meta.dirname);
+    const files = fs.readdirSync(testDir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+    const bareStubSites = files.filter((f) => /new BootstrapOrchestrator\(\s*stubOf\b/.test(fs.readFileSync(path.join(testDir, f), "utf8")));
+    expect(bareStubSites).toEqual([]);
   });
 
   it.each([["/api/bundles/install", "workshop"], ["/api/up", "kernel"]])("%s replaces stopped %s, preserves edited files and returns recovery", async (route, name) => {

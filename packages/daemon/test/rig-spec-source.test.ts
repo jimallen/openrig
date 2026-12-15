@@ -1,5 +1,7 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
+import { bootstrapOrchestratorDeps } from "./helpers/bootstrap-orchestrator-deps.js";
+import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -179,15 +181,18 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
     const db = createFullTestDb();
     type BootDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
     const instantiate = vi.fn<NonNullable<BootDeps["podInstantiator"]>["instantiate"]>(() => Promise.resolve().then(() => ({ ok: true as const, result: { rigId: mintRigId("rig-1"), specName: "team", specVersion: "0.2", nodes: [] } })));
-    const orch = new BootstrapOrchestrator(stubOf<BootDeps>({ specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
-      inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
-      ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
-      // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
-      runtimeVerifier: stubOf<BootDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootDeps["installExecutor"]>({}), packageInstallService: stubOf<BootDeps["packageInstallService"]>({}),
-      fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
-      bundleIo: stubOf<BootDeps["bundleIo"]>({ reader: stubOf<BootDeps["bundleIo"]["reader"]>({ nativeRealPath: (p: string) => fs.realpathSync.native(p) }) }),
-      podInstantiator: stubOf<NonNullable<BootDeps["podInstantiator"]>>({ instantiate }),
-    }));
+    const orch = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
+      { bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)) },
+      { specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
+        inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
+        ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
+        // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
+        runtimeVerifier: stubOf<BootDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootDeps["installExecutor"]>({}), packageInstallService: stubOf<BootDeps["packageInstallService"]>({}),
+        fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
+        bundleIo: stubOf<BootDeps["bundleIo"]>({ reader: stubOf<BootDeps["bundleIo"]["reader"]>({ nativeRealPath: (p: string) => fs.realpathSync.native(p) }) }),
+        podInstantiator: stubOf<NonNullable<BootDeps["podInstantiator"]>>({ instantiate }),
+      },
+    ));
     try {
       const result = await orch.bootstrap({ mode: "apply", sourceRef, ...(specSourceRef ? { specSourceRef } : {}) });
       expect(result.status, JSON.stringify(result)).toBe("completed");

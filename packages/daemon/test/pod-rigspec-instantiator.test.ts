@@ -6,6 +6,8 @@ import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js"
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { bootstrapOrchestratorDeps } from "./helpers/bootstrap-orchestrator-deps.js";
+import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -1366,9 +1368,12 @@ profiles:
         return Promise.resolve("");
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter });
-      const bootstrap = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>({}),
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({}), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({}),
-      }));
+      const bootstrap = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
+        { bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)) },
+        { specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>({}),
+          runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({}), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({}),
+        },
+      ));
       const predecessor = scenario.startsWith("inherited") ? rigRepo.createRig("test-rig") : undefined;
       if (predecessor) rigRepo.setServicesRecord(predecessor.id, {
         kind: "compose", specJson: "{}", rigRoot: RIG_ROOT, composeFile: "compose.yaml", projectName: "legacy-project",
