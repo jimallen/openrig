@@ -32,10 +32,10 @@ function makeDeps(seatResult: SeatSearchResult) {
       ]),
     },
     rigRepo: {
-      findRigsByName: vi.fn((): Rig[] => [
+      findRigById: vi.fn(() => null),
+      findUnarchivedRigsByName: vi.fn((): Rig[] => [
         { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
       ]),
-      getRig: vi.fn(() => null),
     },
     historyQuery: {
       search: vi.fn((): Promise<SearchResult> => Promise.resolve({ backend: "rg", excerpts: [], insufficient: true })),

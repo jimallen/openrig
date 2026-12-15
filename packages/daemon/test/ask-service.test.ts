@@ -8,7 +8,11 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { stubOf } from "./helpers/tmux-stub.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function makeHistoryQuery(overrides?: Partial<AskDeps["historyQuery"]>): AskDeps["historyQuery"] {
   return {
@@ -50,10 +54,10 @@ function makeDeps(overrides?: Partial<AskDeps>): AskDeps {
       ]),
     },
     rigRepo: {
-      findRigsByName: vi.fn((): Rig[] => [
+      findRigById: vi.fn(() => null),
+      findUnarchivedRigsByName: vi.fn((): Rig[] => [
         { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
       ]),
-      getRig: vi.fn(() => null),
     },
     historyQuery: makeHistoryQuery(),
     transcriptsEnabled: true,
@@ -79,8 +83,8 @@ describe("AskService", () => {
   it("returns guidance when rig is not found", async () => {
     const deps = makeDeps({
       rigRepo: {
-        findRigsByName: vi.fn(() => []),
-        getRig: vi.fn(() => null),
+        findRigById: vi.fn(() => null),
+        findUnarchivedRigsByName: vi.fn(() => []),
       },
       psProjectionService: {
         getEntries: vi.fn(() => []),
@@ -96,11 +100,11 @@ describe("AskService", () => {
   it("returns guidance when rig is ambiguous", async () => {
     const deps = makeDeps({
       rigRepo: {
-        findRigsByName: vi.fn(() => [
+        findRigById: vi.fn(() => null),
+        findUnarchivedRigsByName: vi.fn(() => [
           { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01"), updatedAt: timeTextOf("2026-01-01") },
           { id: mintRigId("rig-2"), name: "my-rig", createdAt: timeTextOf("2026-01-02"), updatedAt: timeTextOf("2026-01-02") },
         ]),
-        getRig: vi.fn(() => null),
       },
     });
     const svc = new AskService(deps);
@@ -284,17 +288,10 @@ describe("AskService", () => {
         searchChat: vi.fn(() => []),
       }),
       rigRepo: {
-        findRigsByName: vi.fn((): Rig[] => [
+        findRigById: vi.fn(() => null),
+        findUnarchivedRigsByName: vi.fn((): Rig[] => [
           { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
         ]),
-        getRig: vi.fn(() => stubOf<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>>({
-          rig: { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
-          nodes: [
-            stubOf<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>["nodes"][number]>({ id: mintNodeId("node-1"), logicalId: mintLogicalId("dev.impl"), runtime: "claude-code", podId: "pod-dev", binding: stubOf<NonNullable<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>["nodes"][number]["binding"]>>({ tmuxSession: mintSessionName("dev-impl@my-rig") }) }),
-            stubOf<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>["nodes"][number]>({ id: mintNodeId("node-2"), logicalId: mintLogicalId("dev.qa"), runtime: "codex", podId: "pod-dev", binding: stubOf<NonNullable<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>["nodes"][number]["binding"]>>({ tmuxSession: mintSessionName("dev-qa@my-rig") }) }),
-          ],
-          edges: [],
-        })),
       },
       whoamiService: {
         resolve: vi.fn(() => null),
@@ -308,5 +305,156 @@ describe("AskService", () => {
     expect(result.evidence.excerpts).toEqual([]);
     expect(result.guidance).toContain("identity");
     expect(searchSpy).not.toHaveBeenCalled();
+  });
+
+  describe("workspaces-pocg.42 (F606): canonical rig resolution via resolveRigReference", () => {
+    function makeRealRepo() {
+      const db = createDb();
+      migrate(db, ALL_MIGRATIONS);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      return { db, rigRepo };
+    }
+
+    it("resolves a live rig by name even when an archived rig shares the same name", async () => {
+      const { db, rigRepo } = makeRealRepo();
+      try {
+        const archived = rigRepo.createRig("r");
+        expect(rigRepo.archiveRig(archived.id)).toBe(true);
+        const live = rigRepo.createRig("r");
+        const searchSpy = vi.fn((): Promise<SearchResult> => Promise.resolve({
+          backend: "rg",
+          excerpts: ["deployment started", "deployment finished"],
+          insufficient: false,
+        }));
+        const searchChatSpy = vi.fn(() => []);
+        const historyQuery = makeHistoryQuery({ search: searchSpy, searchChat: searchChatSpy });
+        const svc = new AskService({
+          psProjectionService: {
+            getEntries: () => [
+              {
+                rigId: live.id,
+                name: "r",
+                rigName: "r",
+                nodeCount: 1,
+                runningCount: 1,
+                activeCount: 0,
+                hasWorkCount: 0,
+                status: "running",
+                lifecycleState: "running",
+                uptime: "10m",
+                latestSnapshot: null,
+                archivedAt: null,
+                isArchived: false,
+                periodicSnapshotActive: false,
+                periodicSnapshotIntervalSeconds: 0,
+                autoPeriodicSnapshotCount: 0,
+                attentionCount: 0,
+              },
+            ],
+          },
+          rigRepo,
+          historyQuery,
+          transcriptsEnabled: true,
+        });
+
+        const result = await svc.ask("r", "what about deployment?");
+        expect(result.rig).not.toBeNull();
+        expect(result.rig?.name).toBe("r");
+        expect(result.rig?.status).toBe("running");
+        expect(result.insufficient).toBe(false);
+        expect(searchSpy).toHaveBeenCalledWith("r", "what about deployment?");
+        expect(searchChatSpy).toHaveBeenCalledWith(live.id, "what about deployment?");
+      } finally {
+        db.close();
+      }
+    });
+
+    it("resolves a live rig by exact rig id and searches transcripts under its canonical name", async () => {
+      const { db, rigRepo } = makeRealRepo();
+      try {
+        const live = rigRepo.createRig("r");
+        const searchSpy = vi.fn((): Promise<SearchResult> => Promise.resolve({
+          backend: "rg",
+          excerpts: ["deployment started", "deployment finished"],
+          insufficient: false,
+        }));
+        const searchChatSpy = vi.fn(() => []);
+        const historyQuery = makeHistoryQuery({ search: searchSpy, searchChat: searchChatSpy });
+        const svc = new AskService({
+          psProjectionService: {
+            getEntries: () => [
+              {
+                rigId: live.id,
+                name: "r",
+                rigName: "r",
+                nodeCount: 1,
+                runningCount: 1,
+                activeCount: 0,
+                hasWorkCount: 0,
+                status: "running",
+                lifecycleState: "running",
+                uptime: "10m",
+                latestSnapshot: null,
+                archivedAt: null,
+                isArchived: false,
+                periodicSnapshotActive: false,
+                periodicSnapshotIntervalSeconds: 0,
+                autoPeriodicSnapshotCount: 0,
+                attentionCount: 0,
+              },
+            ],
+          },
+          rigRepo,
+          historyQuery,
+          transcriptsEnabled: true,
+        });
+
+        const result = await svc.ask(live.id, "what about deployment?");
+        expect(result.rig).not.toBeNull();
+        expect(result.rig?.name).toBe("r");
+        expect(result.rig?.status).toBe("running");
+        expect(result.insufficient).toBe(false);
+        expect(searchSpy).toHaveBeenCalledWith("r", "what about deployment?");
+        expect(searchChatSpy).toHaveBeenCalledWith(live.id, "what about deployment?");
+      } finally {
+        db.close();
+      }
+    });
+
+    it("treats archived-only rigs (by name or id) as not found and two live same-named rigs as ambiguous", async () => {
+      const { db, rigRepo } = makeRealRepo();
+      try {
+        const archived = rigRepo.createRig("archived-only");
+        expect(rigRepo.archiveRig(archived.id)).toBe(true);
+        const dup1 = rigRepo.createRig("dup");
+        const dup2 = rigRepo.createRig("dup");
+        expect(dup1.id).not.toBe(dup2.id);
+
+        const svc = new AskService({
+          psProjectionService: { getEntries: () => [] },
+          rigRepo,
+          historyQuery: makeHistoryQuery(),
+          transcriptsEnabled: true,
+        });
+
+        const byArchivedName = await svc.ask("archived-only", "any?");
+        expect(byArchivedName.rig).toBeNull();
+        expect(byArchivedName.guidance).toContain("not found");
+
+        const byArchivedId = await svc.ask(archived.id, "any?");
+        expect(byArchivedId.rig).toBeNull();
+        expect(byArchivedId.guidance).toContain("not found");
+
+        const byDupName = await svc.ask("dup", "any?");
+        expect(byDupName.rig).toBeNull();
+        expect(byDupName.guidance).toContain("ambiguous");
+
+        const byDupId = await svc.ask(dup2.id, "any?");
+        expect(byDupId.rig?.name).toBe("dup");
+        expect(byDupId.insufficient).toBe(false);
+      } finally {
+        db.close();
+      }
+    });
   });
 });

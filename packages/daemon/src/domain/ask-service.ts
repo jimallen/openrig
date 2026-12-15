@@ -1,18 +1,17 @@
 import type { PsEntry } from "./ps-projection.js";
-import type { Rig } from "./types.js";
 import type { SearchResult, ChatSearchResult, SeatSearchResult, SeatHit, SessionSearchResult } from "./history-query.js";
-import type { RigWithRelations } from "./types.js";
 import type { WhoamiResult } from "./whoami-service.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import { resolveRigReference, type RigRefLookup } from "./rig-ref.js";
 
 export type { ChatSearchResult };
 
 export interface AskDeps {
   psProjectionService: { getEntries(): PsEntry[] };
-  rigRepo: { findRigsByName(name: string): Rig[]; getRig(rigId: RigId): RigWithRelations | null };
+  rigRepo: RigRefLookup;
   historyQuery: {
     search(rigName: string, question: string): Promise<SearchResult>;
     searchChat(rigId: RigId, question: string): ChatSearchResult[];
@@ -77,36 +76,38 @@ export class AskService {
     this.deps = deps;
   }
 
-  async ask(rigName: string, question: string, context?: { nodeId?: NodeId | undefined; sessionName?: SessionName | undefined; seat?: string | undefined; session?: string | undefined }): Promise<AskResult> {
-    // Resolve rig
-    const rigs = this.deps.rigRepo.findRigsByName(rigName);
+  async ask(rigRef: string, question: string, context?: { nodeId?: NodeId | undefined; sessionName?: SessionName | undefined; seat?: string | undefined; session?: string | undefined }): Promise<AskResult> {
+    // Resolve rig via the canonical live-rig reference rule (workspaces-pocg.42 / F606).
+    const resolved = resolveRigReference(this.deps.rigRepo, rigRef);
 
-    if (rigs.length === 0) {
+    if (resolved.kind === "not_found") {
       return {
         question,
         rig: null,
         evidence: { backend: "rg", excerpts: [] },
         insufficient: true,
-        guidance: `Rig '${rigName}' not found. List rigs with: rig ps`,
+        guidance: `Rig '${rigRef}' not found. List rigs with: rig ps`,
       };
     }
 
-    if (rigs.length > 1) {
+    if (resolved.kind === "ambiguous") {
       return {
         question,
         rig: null,
         evidence: { backend: "rg", excerpts: [] },
         insufficient: true,
-        guidance: `Rig '${rigName}' is ambiguous — ${String(rigs.length)} rigs share that name. Remove duplicates or use a unique name.`,
+        guidance: `Rig '${rigRef}' is ambiguous — ${String(resolved.rigs.length)} rigs share that name. Remove duplicates or use a unique name.`,
       };
     }
+
+    const rig = resolved.rig;
 
     // Get topology info
     const entries = this.deps.psProjectionService.getEntries();
-    const psEntry = entries.find((e) => e.name === rigName);
+    const psEntry = entries.find((e) => e.rigId === rig.id);
     const rigInfo: AskRigInfo = psEntry
       ? { name: psEntry.name, status: psEntry.status, nodeCount: psEntry.nodeCount, runningCount: psEntry.runningCount, uptime: psEntry.uptime }
-      : { name: rigName, status: "unknown", nodeCount: 0, runningCount: 0, uptime: null };
+      : { name: rig.name, status: "unknown", nodeCount: 0, runningCount: 0, uptime: null };
 
     // L2 — session-scoped archaeology: an explicit session TOKEN searches that
     // one session's provider JSONL (read-only, not the OpenRig transcripts, so
@@ -152,7 +153,7 @@ export class AskService {
           guidance: "Transcripts are disabled. Enable with: rig config set transcripts.enabled true",
         };
       }
-      const seatResult = await this.deps.historyQuery.searchSeat(rigName, context.seat, question);
+      const seatResult = await this.deps.historyQuery.searchSeat(rig.name, context.seat, question);
       const excerpts = seatResult.hits.map((h) => `[gen ${String(h.generation)}] ${h.text}`);
       let guidance: string | undefined;
       if (seatResult.degraded) {
@@ -179,7 +180,7 @@ export class AskService {
       };
     }
 
-    const structured = this.answerStructuredQuestion(rigs[0]!.id, question, context);
+    const structured = this.answerStructuredQuestion(rig.id, question, context);
     if (structured) {
       return {
         question,
@@ -205,11 +206,10 @@ export class AskService {
     }
 
     // Search transcripts
-    const searchResult = await this.deps.historyQuery.search(rigName, question);
+    const searchResult = await this.deps.historyQuery.search(rig.name, question);
 
     // Search chat messages via the shared history-query seam
     let chatExcerpts: string[] | undefined;
-    const rig = rigs[0]!;
     const chatResults = this.deps.historyQuery.searchChat(rig.id, question);
     if (chatResults.length > 0) {
       chatExcerpts = chatResults.map((r) => `[${r.sender}] ${r.body}`);
@@ -221,7 +221,7 @@ export class AskService {
 
     if (isInsufficient) {
       if (searchResult.noTranscriptDir) {
-        guidance = `No transcript directory for rig '${rigName}'. Transcripts start automatically on next rig up.`;
+        guidance = `No transcript directory for rig '${rig.name}'. Transcripts start automatically on next rig up.`;
       } else if (searchResult.error) {
         // Backend failure
         guidance = searchResult.error;

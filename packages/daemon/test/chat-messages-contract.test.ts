@@ -95,7 +95,7 @@ it("uses an injected chat port in the route and history search", async () => {
   vi.spyOn(query, "search").mockResolvedValue({ backend: "none", excerpts: [], insufficient: true });
   const ask = new AskService({
     psProjectionService: { getEntries: () => [] },
-    rigRepo: { findRigsByName: () => [{ id: r, name: "rig-a", createdAt: timeTextOf("2026-01-01"), updatedAt: timeTextOf("2026-01-01") }], getRig: () => null },
+    rigRepo: { findRigById: () => null, findUnarchivedRigsByName: () => [{ id: r, name: "rig-a", createdAt: timeTextOf("2026-01-01"), updatedAt: timeTextOf("2026-01-01") }] },
     historyQuery: query,
     transcriptsEnabled: true,
   });
