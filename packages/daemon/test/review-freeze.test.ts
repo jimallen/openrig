@@ -420,6 +420,23 @@ describe("POST /api/review/freeze", () => {
     expect(html).not.toContain('href="../../outside-secret.mp4"'); // no escaping link either
   });
 
+  it("absolute media ref pointing inside the slice dir is still refused and never inlined (workspaces-39r49 L103)", async () => {
+    const dir = approvedSlice("37-abs-inside");
+    const proofDir = path.join(dir, "proof");
+    fs.mkdirSync(proofDir, { recursive: true });
+    const insideAbs = path.join(proofDir, "inside-abs.png");
+    const marker = Buffer.from("89504e470d0a1a0a494e534944455f4142535f4d41524b4552", "hex");
+    writeFileSync(insideAbs, marker);
+    writeFileSync(path.join(dir, "PROOF.md"), `# Proof\n\n![abs](${insideAbs})\n`);
+
+    const res = await freeze("37-abs-inside");
+    expect(res.status).toBe(200);
+    const { path: frozen } = await jsonOf<FreezeResponse>(res);
+    const html = fs.readFileSync(frozen!, "utf8");
+    expect(html).not.toContain(marker.toString("base64").slice(0, 24));
+    expect((html.match(/media outside slice dir/g) ?? []).length).toBe(1);
+  });
+
   it("a symlink inside the slice pointing outside is refused (realpath containment)", async () => {
     const dir = approvedSlice("37-symlink");
     const outside = path.join(ws.root, "outside-symlinked.png");
