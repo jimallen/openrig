@@ -178,8 +178,9 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
   it("does not terminalize a job stopped before a stale terminal decision", () => {
     const job = repo.register(validInput());
     const stopped = repo.stop(job.jobId, "operator stopped");
+    expect(stopped.changed).toBe(true);
     repo.markTerminal(job.jobId, "stale policy decision");
-    expect(repo.getByIdOrThrow(job.jobId)).toEqual(stopped);
+    expect(repo.getByIdOrThrow(job.jobId)).toEqual(stopped.job);
   });
 
   it("does not overwrite a stop between the terminal decision and its write", () => {
@@ -194,11 +195,22 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
     expect(repo.getByIdOrThrow(job.jobId)).toMatchObject({ state: "stopped", terminalReason: "operator stopped" });
   });
 
-  it("stop sets state=stopped + records reason", () => {
+  it("stop sets state=stopped + records reason once and reports changed=false on repeat", () => {
     const job = repo.register(validInput());
-    const stopped = repo.stop(job.jobId, "operator stop reason");
-    expect(stopped.state).toBe("stopped");
-    expect(stopped.terminalReason).toBe("operator stop reason");
+    const first = repo.stop(job.jobId, "operator stop reason");
+    expect(first.changed).toBe(true);
+    expect(first.job.state).toBe("stopped");
+    expect(first.job.terminalReason).toBe("operator stop reason");
+    expect(first.event?.type).toBe("watchdog.job_stopped");
+
+    const second = repo.stop(job.jobId, "second reason");
+    expect(second.changed).toBe(false);
+    expect(second.job.state).toBe("stopped");
+    expect(second.job.terminalReason).toBe("operator stop reason");
+    expect(second.event).toBeUndefined();
+
+    const events = db.prepare("SELECT payload FROM events WHERE type = 'watchdog.job_stopped'").all();
+    expect(events).toHaveLength(1);
   });
 
   it("stop on already-terminal job throws job_terminal", () => {

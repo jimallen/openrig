@@ -122,18 +122,22 @@ describe("watchdog job persistence port", () => {
       migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
       const jobs = new SqliteWatchdogJobs(db);
       const seen: boolean[] = [];
+      const eventInTxn: boolean[] = [];
       const prepare = db.prepare.bind(db);
       vi.spyOn(db, "prepare").mockImplementation((sql) => {
         if (sql.includes("watchdog_jobs")) seen.push(db.inTransaction);
+        if (sql.includes("INSERT INTO events")) eventInTxn.push(db.inTransaction);
         return prepare(sql);
       });
       const job = jobs.register({ policy: "periodic-reminder", specYaml: "x", targetSession: "a@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" });
       expect(seen.length).toBeGreaterThan(1);
       expect(seen.every(Boolean)).toBe(true);
       seen.length = 0;
-      jobs.stop(job.jobId);
+      const outcome = jobs.stop(job.jobId);
+      expect(outcome.changed).toBe(true);
       expect(seen.length).toBeGreaterThan(1);
       expect(seen.every(Boolean)).toBe(true);
+      expect(eventInTxn).toEqual([true]);
     } finally { db.close(); }
   });
 });

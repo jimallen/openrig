@@ -2,9 +2,10 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import { WatchdogJobsError, type WatchdogJob, type WatchdogPolicyName, type WatchdogJobState, type RegisterWatchdogJobInput, type EnsureAutoRegistrationInput } from "../domain/watchdog-jobs-repository.js";
 import { storedInstantOf, storedTimeOf } from "../domain/time-values.js";
-import type { WatchdogJobs } from "../domain/watchdog-jobs.js";
+import type { StopWatchdogJobResult, WatchdogJobs } from "../domain/watchdog-jobs.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
-import { assertKnownWatchdogPolicy, assertWatchdogInterval, assertWatchdogTarget, assertWatchdogContextRegistration, assertWatchdogRequirement, selectAutoRegistration, watchdogStopDecision, watchdogTerminalDecision, watchdogBindingState } from "../domain/watchdog-registration.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { assertKnownWatchdogPolicy, assertWatchdogInterval, assertWatchdogTarget, assertWatchdogContextRegistration, assertWatchdogRequirement, selectAutoRegistration, planWatchdogStop, watchdogTerminalDecision, watchdogBindingState } from "../domain/watchdog-registration.js";
 
 interface JobRow {
   job_id: string;
@@ -83,6 +84,14 @@ function detectWatchdogColumn(db: Database.Database, columnName: string): boolea
   }
 }
 
+function detectWatchdogTable(db: Database.Database, tableName: string): boolean {
+  try {
+    return db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 export class SqliteWatchdogJobs implements WatchdogJobs {
   private readonly db: Database.Database;
   private readonly now: () => Date;
@@ -95,6 +104,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   private readonly hasContextUsageColumns: boolean;
   private readonly hasWatchedFileGenerationColumn: boolean;
   private readonly hasDeliveryRetryColumns: boolean;
+  private readonly hasEventsTable: boolean;
   constructor(
     db: Database.Database,
     now: () => Date = () => new Date(),
@@ -109,6 +119,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
     this.hasContextUsageColumns = detectWatchdogColumn(db, "last_fired_generation_uuid");
     this.hasWatchedFileGenerationColumn = detectWatchdogColumn(db, "watched_file_generation_uuid");
     this.hasDeliveryRetryColumns = detectWatchdogColumn(db, "delivery_retry_due_at") && detectWatchdogColumn(db, "delivery_retry_count") && detectWatchdogColumn(db, "delivery_retry_anchor");
+    this.hasEventsTable = detectWatchdogTable(db, "events");
   }
 
   scheduleOf(jobId: string): ReturnType<WatchdogJobs["scheduleOf"]> {
@@ -479,14 +490,19 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
       .run(reason, jobId, existing.state);
   }
 
-  stop(jobId: string, reason = "operator_stopped"): WatchdogJob {
+  stop(jobId: string, reason = "operator_stopped"): StopWatchdogJobResult {
     return this.db.transaction(() => {
       const existing = this.getByIdOrThrow(jobId);
-      if (watchdogStopDecision(existing) === "already-stopped") return existing;
+      const transition = planWatchdogStop(existing, reason);
+      if (transition.decision === "already-stopped") return { job: existing, changed: false };
       this.db
         .prepare(`UPDATE watchdog_jobs SET state = 'stopped', terminal_reason = ? WHERE job_id = ?`)
         .run(reason, jobId);
-      return this.getByIdOrThrow(jobId);
+      const job = this.getByIdOrThrow(jobId);
+      const event = transition.event && this.hasEventsTable
+        ? appendEventInTransaction(this.db, transition.event)
+        : undefined;
+      return { job, changed: true, ...(event ? { event } : {}) };
     }).immediate();
   }
 
