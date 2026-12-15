@@ -20,13 +20,20 @@ const guardPath = join(pluginRoot, "hooks", "scripts", "rig-body-guard.cjs");
 const piExtensionPath = join(pluginRoot, "pi", "rig-body-guard.cjs");
 const require = createRequire(import.meta.url);
 const guard = require(guardPath) as {
-  check: (command: unknown, options?: { budgetMs?: number }) => { block: boolean; violations: { kind: string; command: string | null }[]; reason: string };
+  check: (command: unknown, options?: { budgetMs?: number; clock?: () => number }) => { block: boolean; violations: { kind: string; command: string | null }[]; reason: string };
   hookDecision: (raw: string) => { output: unknown; note: string | null };
   maskPieces: (text: string, marks: [number, number][]) => string;
   DEFAULT_BUDGET_MS: number;
 };
 
 const T = "`"; // a backtick, so the table below stays readable
+// workspaces-auuod: this test thread's own CPU time in ms. The guard's work budget and the cost bounds below are read on it, so a verdict
+// pinned here depends on the work the parse does, not on how much CPU other processes leave this one (a loaded gate ran the 1.5 s budget out).
+const cpuMs = (): number => {
+  const used = process.threadCpuUsage();
+  return (used.user + used.system) / 1000;
+};
+const onCpu = { clock: cpuMs };
 const NEST = (n: number): string => {
   let s = `rig send a ${"\""}x ${T}y${T}${"\""}`;
   for (let i = 0; i < n; i++) s = `echo $(${s})`;
@@ -379,7 +386,7 @@ describe("rig-body-guard parser table", () => {
 
   for (const row of ROWS) {
     it(`${row.id} ${row.deny ? "refuses" : "allows"}: ${row.note}`, () => {
-      const verdict = guard.check(row.cmd, row.budgetMs === undefined ? undefined : { budgetMs: row.budgetMs });
+      const verdict = guard.check(row.cmd, row.budgetMs === undefined ? onCpu : { ...onCpu, budgetMs: row.budgetMs });
       expect(verdict.block).toBe(row.deny);
       if (row.deny) {
         expect(verdict.violations[0]?.kind).toBe(row.kind);
@@ -407,16 +414,16 @@ describe("OF-251 review F-3: the mask is linear", () => {
     const n = 200_000;
     const text = "$(a)".repeat(n);
     const marks: [number, number][] = Array.from({ length: n }, (_, k) => [k * 4, k * 4 + 4]);
-    const t0 = Date.now();
+    const t0 = cpuMs();
     const out = guard.maskPieces(text, marks);
-    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(cpuMs() - t0).toBeLessThan(2000);
     expect(out.length).toBe(n);
   });
   it("a command just under the bound is judged in a few seconds at most, and one over it is refused before any masking", () => {
     for (const marks of [19_999, 150_000]) {
-      const t0 = Date.now();
-      guard.check(`ssh h "${"$(a)".repeat(marks)}; rig send s hi"`);
-      expect(Date.now() - t0, `${String(marks)} marks`).toBeLessThan(3000);
+      const t0 = cpuMs();
+      guard.check(`ssh h "${"$(a)".repeat(marks)}; rig send s hi"`, onCpu);
+      expect(cpuMs() - t0, `${String(marks)} marks`).toBeLessThan(3000);
     }
   });
 });
@@ -430,9 +437,9 @@ describe("OF-251 review (68f3b6c8) F-1: nested unquoted here-documents are scann
   it("the reviewer's 700 KB shape (7 levels) is judged by the real parse, not by the work budget, and the obfuscated name behind it is refused", () => {
     const cmd = nested(100_000, 7, `r""ig send s "$(touch m9)"`);
     expect(cmd.length).toBeGreaterThan(690_000);
-    const t0 = Date.now();
-    const verdict = guard.check(cmd);
-    const ms = Date.now() - t0;
+    const t0 = cpuMs();
+    const verdict = guard.check(cmd, onCpu);
+    const ms = cpuMs() - t0;
     expect(verdict.block).toBe(true);
     expect(verdict.violations[0]?.kind).toBe("substitution"); // "unparseable" would mean the 1.5 s budget ran out (the doubled scan took 3.8 s here)
     expect(ms).toBeLessThan(3000);
@@ -443,11 +450,11 @@ describe("OF-251 review (68f3b6c8) F-1: nested unquoted here-documents are scann
   });
   it("the reviewer's shape, doubled to 200 KB: 40,000 shells in one pipeline, then a name spelled with a backslash-newline, is judged by the real parse in a fraction of the budget", () => {
     const cmd = `true${" | sh".repeat(40_000)}\nri\\\ng send s "$(touch m8)"`;
-    const t0 = Date.now();
-    const verdict = guard.check(cmd);
+    const t0 = cpuMs();
+    const verdict = guard.check(cmd, onCpu);
     expect(verdict.block).toBe(true);
     expect(verdict.violations[0]?.kind).toBe("substitution"); // "unparseable" would mean the budget ran out (the producers were re-walked per shell)
-    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(cpuMs() - t0).toBeLessThan(3000);
     expect(guard.check(cmd, { budgetMs: -1 }).block).toBe(true);
   });
   it("a hard input that does outrun the budget is refused by the guard itself where a guarded rig command is named", () => {
@@ -457,6 +464,15 @@ describe("OF-251 review (68f3b6c8) F-1: nested unquoted here-documents are scann
     expect(verdict.violations[0]?.kind).toBe("unparseable");
     expect(guard.check(nested(1000, 3, "echo hi"), { budgetMs: -1 }).block).toBe(true);   // R3-1: no rig anywhere, substitutions in the bodies: refused
     expect(guard.check("echo hi; ls", { budgetMs: -1 }).block).toBe(false);               // nothing to refuse
+  });
+  it("workspaces-auuod: the budget is read on the clock the caller passes, and the next call without one is back on the wall clock", () => {
+    const cmd = nested(1000, 3, `r""ig send s "$(touch m9)"`);
+    let t = 0;
+    const leaping = { clock: (): number => (t += 1_000_000_000) }; // each reading a million seconds later: the default budget is spent at once
+    expect(guard.check(cmd, leaping).violations[0]?.kind).toBe("unparseable");
+    expect(t).toBeGreaterThan(1_000_000_000);
+    expect(guard.check(cmd, onCpu).violations[0]?.kind).toBe("substitution");
+    expect(guard.check(cmd).violations[0]?.kind).toBe("substitution");
   });
 });
 
@@ -557,15 +573,15 @@ describe("OF-264: the cost of reading assembled command names stays bounded", ()
   };
   for (const [name, cmd] of Object.entries(SHAPES)) {
     it(`${name}: judged (refused or not) within 1.5 s, never throws`, () => {
-      const t0 = Date.now();
-      const v = guard.check(cmd);
-      expect(Date.now() - t0).toBeLessThan(1500);
+      const t0 = cpuMs();
+      const v = guard.check(cmd, onCpu);
+      expect(cpuMs() - t0).toBeLessThan(1500);
       expect(typeof v.block).toBe("boolean");
     });
   }
   it("the shapes that must refuse still refuse (the bound is not met by giving up open)", () => {
     for (const name of ["3000 assignments then an assembled send", "5,000 commands, each an assembled send", "2,000 ANSI-C names", "7 nested bash -c around an assembled send", "10,000 ${IFS} in one name"]) {
-      expect(guard.check(SHAPES[name]!).block, name).toBe(true);
+      expect(guard.check(SHAPES[name]!, onCpu).block, name).toBe(true);
     }
   });
 });

@@ -57,8 +57,12 @@ let OUTER_SUB = "\uE000";
 // before the wrapper's 3 s watchdog and Claude's 5 s hook timeout (a timeout fails open). Overridable per call for tests.
 const DEFAULT_BUDGET_MS = 1500;
 let deadline = Infinity;
+// workspaces-auuod: the clock the budget is read on. The hook passes none and keeps the wall clock (the watchdog and Claude's timeout are wall
+// time); a test passes its own thread's CPU time, so that a verdict it pins does not change because other processes load the host.
+let now = Date.now;
+const clockOf = (options) => (options && typeof options.clock === "function" ? options.clock : Date.now);
 let work = 0;
-function tick() { if ((++work & 1023) === 0 && Date.now() > deadline) throw new ParseError("work budget exceeded"); }
+function tick() { if ((++work & 1023) === 0 && now() > deadline) throw new ParseError("work budget exceeded"); }
 const MAX_MASK_MARKS = 20_000;
 const MAX_MASK_BYTES = 262_144;
 const MAX_DEPTH = 8;
@@ -852,7 +856,7 @@ function isMessageRig(res) {
 
 function scan(src, depth, out) {
   if (depth > MAX_DEPTH) throw new ParseError("nested too deep");
-  if (Date.now() > deadline) throw new ParseError("work budget exceeded");
+  if (now() > deadline) throw new ParseError("work budget exceeded");
   const { cmds, subs } = lex(src);
   collectAssigns(cmds);
   const resolved = cmds.map((c) => resolve(c.words));
@@ -1101,7 +1105,7 @@ const KILL_FALLBACK_RE = /(?:^|[^\w./-])(?:pkill|killall)(?![\w-])|(?:^|[^\w./-]
 // subcommand. Refused (when the parse fails) unless the text carries core.hooksPath=/dev/null.
 const GIT_FALLBACK_RE = /(?:^|[^\w./-])git(?![\w-])[\s\S]*?(?:^|[^\w./-])(?:clone|checkout|switch|pull|merge|rebase|commit|am|cherry-pick|revert|push|worktree|submodule)(?![\w-])/;
 
-/** check(command[, { budgetMs }]) -> { block, violations, reason }. Never throws. */
+/** check(command[, { budgetMs, clock }]) -> { block, violations, reason }. Never throws. clock() returns milliseconds (default Date.now). */
 function check(command, options) {
   if (typeof command !== "string" || command.length === 0) return { block: false, violations: [], reason: "" };
   let violations = [];
@@ -1111,7 +1115,8 @@ function check(command, options) {
     work = 0;
     ASSIGNS = new Map();
     PATTERN_VARS = new Set();
-    deadline = Date.now() + (options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS);
+    now = clockOf(options);
+    deadline = now() + (options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS);
     scan(command, 0, violations);
   } catch {
     violations = [];
@@ -1130,6 +1135,7 @@ function check(command, options) {
     if (GIT_FALLBACK_RE.test(command)) violations.push({ kind: "git-hooks", command: null });
   }
   deadline = Infinity;
+  now = Date.now;
   if (violations.length === 0) return { block: false, violations, reason: "" };
   return { block: true, violations, reason: refusal(violations) };
 }
@@ -1242,7 +1248,7 @@ function firstWord(words) {
   return k < words.length ? words[k].text : "";
 }
 
-/** checkBackground(command[, { budgetMs }]) -> { block, kind, reason }. kind is "ampersand" or "detach". Never throws; fails open. */
+/** checkBackground(command[, { budgetMs, clock }]) -> { block, kind, reason }. kind is "ampersand" or "detach". Never throws; fails open. */
 function checkBackground(command, options) {
   const allow = { block: false, kind: null, reason: "" };
   if (typeof command !== "string" || command.length === 0 || command.length > MAX_LEN) return allow;
@@ -1251,12 +1257,14 @@ function checkBackground(command, options) {
   try {
     OUTER_SUB = pickMarker(command);
     work = 0;
-    deadline = Date.now() + (options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS);
+    now = clockOf(options);
+    deadline = now() + (options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS);
     cmds = lex(command).cmds;
   } catch {
     return allow;
   } finally {
     deadline = Infinity;
+    now = Date.now;
   }
   if (cmds.some((c) => runsDetacher(c.words))) return { block: true, kind: "detach", reason: backgroundRefusal("detach") };
   let last = -1;
@@ -1497,7 +1505,7 @@ function checkReplCode(code, options) {
   let result;
   try { result = findReplApiViolation(ast); } catch { const violations = [{ kind: "unparseable-repl", command: null }]; return { block: true, violations, reason: replRefusal(violations) }; }
   if (result.violation) { const violations = [result.violation]; return { block: true, violations, reason: replRefusal(violations) }; }
-  deadline = Date.now() + budget;
+  deadline = clockOf(options)() + budget;
   for (const literal of result.strings) {
     const verdict = check(literal, options);
     if (verdict.block) return verdict;
