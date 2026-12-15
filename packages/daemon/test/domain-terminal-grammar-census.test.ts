@@ -81,7 +81,7 @@ describe("domain terminal grammar census (F506, F521)", () => {
       'const g = ["sh", "-c", cmd]; const h = ["sh"]; const shells = ["sh", "bash", "dash"];',
       "// a comment saying hc attach, remain-on-exit, tmux_probe_failed, HERDR_AGENT and [\"sh\"] is not code",
     ].join("\n");
-    const forms = censusOf("control.ts", control).hits.map((h) => `${h.line}:${h.form}`);
+    const forms = censusOf("control.ts", control).hits.map((h) => `${String(h.line)}:${h.form}`);
     expect(forms).toEqual([
       "1:port method named for the tmux option", "1:port method named for the tmux option",
       "2:tmux option name", "3:tmux-layer code", "4:hc attach line", "5:hc attach line", "6:Herdr agent hint",
@@ -98,8 +98,8 @@ describe("domain terminal grammar census (F506, F521)", () => {
       strings += result.strings;
       hits.push(...result.hits);
     }
-    console.log(`domain terminal grammar census: ${files.length} files, ${strings} string-like nodes, ${hits.length} hits`);
-    for (const h of hits) console.log(`  ${h.file}:${h.line} [${h.form}] ${h.text}`);
+    console.log(`domain terminal grammar census: ${String(files.length)} files, ${String(strings)} string-like nodes, ${String(hits.length)} hits`);
+    for (const h of hits) console.log(`  ${h.file}:${String(h.line)} [${h.form}] ${h.text}`);
     expect(files.length, "the walker found the domain tree").toBeGreaterThan(800);
     expect(strings, "the walker read string nodes").toBeGreaterThan(10000);
     expect(hits).toEqual([]);
