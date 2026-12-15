@@ -228,6 +228,13 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     expect(both.logs).toEqual([]);
     expect(both.errors.join("\n")).toMatch(/--window.*--since|--since.*--window/);
     expect(seen.length).toBe(0);
+
+    // F3: combining --window with --until MUST also fail fast with exit 1 and 0 requests
+    const winUntil = await run(["edg", "--window", "1h", "--until", "2026-12-15T18:00:00.000Z"], runningDeps(port));
+    expect(winUntil.exitCode).toBe(1);
+    expect(winUntil.logs).toEqual([]);
+    expect(winUntil.errors.join("\n")).toMatch(/--window.*--until|--until.*--window/);
+    expect(seen.length).toBe(0);
   });
 
   it("formatEdgSummaryLines renders empty state, unassigned null rig/seat, since/until bounds, and zero synthetic savings", async () => {
@@ -282,6 +289,37 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     expect(text).toContain("seat=(unassigned)");
     expect(text).toContain("0 measured");
     expect(text).not.toContain("unmeasured");
+
+    // N1: when ALL Jev calls are unmeasured, print "1 unmeasured" WITHOUT misleading "0 measured"
+    const allUnmeasuredLines = formatEdgSummaryLines({
+      graphs: 1,
+      executions: 1,
+      certificates: 1,
+      fallbackGraphs: 0,
+      resumes: 0,
+      bypassesByBoundary: { in_seat_turn: 1 },
+      jevSelectorCalls: 1,
+      jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+      window: { since: null, until: null, windowHours: null },
+      filters: { rig: null, seat: null },
+      byRigSeat: [
+        {
+          rigId: "openrig",
+          ownerSession: "impl@openrig",
+          graphs: 1,
+          executions: 1,
+          certificates: 1,
+          fallbackGraphs: 0,
+          resumes: 0,
+          bypassesByBoundary: { in_seat_turn: 1 },
+          jevSelectorCalls: 1,
+          jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+        },
+      ],
+    });
+    const unmeasuredText = allUnmeasuredLines.join("\n");
+    expect(unmeasuredText).toContain("jev_selector_calls=1 (tokens: 1 unmeasured)");
+    expect(unmeasuredText).not.toContain("0 measured");
   });
 
   it("usage edg end-to-end against real SqliteEdgGraphStore + graphRoutes returns exact SQLite-backed counts", async () => {

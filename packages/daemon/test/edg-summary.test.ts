@@ -364,20 +364,141 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         "window_hours=0",
         "window_hours=-2",
         "window_hours=abc",
+        "window_hours=0x10",
+        "window_hours=1e2",
         "window_hours=1e30",
+        "window_hours=999999999999",
         "since=not-a-date",
+        "since=1",
+        "since=hello%201",
+        "since=2026-02-30T00:00:00Z",
+        "since=2026-12-15T11:00:00",
         "until=not-a-date",
+        "until=2026-02-30T00:00:00Z",
+        "until=2026-12-15T11:00:00",
         "window_hours=1&since=2026-12-15T00:00:00.000Z",
+        "window_hours=1&until=2026-12-15T18:00:00.000Z",
         "since=2026-12-15T12:00:00.000Z&until=2026-12-15T12:00:00.000Z",
         "since=2026-12-15T13:00:00.000Z&until=2026-12-15T12:00:00.000Z",
         "rig=",
         "seat=%20%20",
+        // F3: unknown and duplicate query parameters MUST be refused with HTTP 400 (never silently ignored!)
+        "window=1h",
+        "rig_id=rig-other",
+        "rig=rig-a&rig=rig-other",
+        "seat=a@r&seat=b@r",
+        "since=2026-12-15T10:00:00Z&since=2026-12-15T11:00:00Z",
       ]) {
         const res = await app.request(`/api/graphs/summary?${badQuery}`);
         expect(res.status, `expected 400 for ?${badQuery}`).toBe(400);
         const body = (await res.json()) as { error?: unknown };
         expect(typeof body.error).toBe("string");
       }
+
+      // F2 positive pin: explicit timezone offset normalizes cleanly to UTC ISO-8601
+      const tzRes = await app.request("/api/graphs/summary?since=2026-12-15T12:00:00%2B01:00");
+      expect(tzRes.status).toBe(200);
+      expect(await tzRes.json()).toMatchObject({
+        window: { since: "2026-12-15T11:00:00.000Z", until: null, windowHours: null },
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("F1 multi-step resume pin & verify-qa boundary pins (since-inclusive, until-exclusive, updatedAt-in-window)", async () => {
+    const db = createFullTestDb();
+    try {
+      const app = mountDeterministicGraphsApp(db, "2026-12-15T12:00:00.000Z");
+      const post = (body: unknown) =>
+        app.request("/api/graphs/record", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+
+      // F1: 3-node graph (s1, s2, s3) with 1 attempt-1 failure (s1) + 1 resume (attempt 2 across all 3 nodes)
+      // MUST report resumes: 1 (NOT 3!), and adding a 2nd resume (attempt 3 across 2 nodes) -> resumes: 2!
+      const multiRaw = {
+        version: 1,
+        graph_id: "g-multi-resume",
+        nodes: [
+          { id: "s1", kind: "exec", argv: ["true"] },
+          { id: "s2", kind: "exec", argv: ["true"], depends_on: ["s1"], guard: { op: "exit_code", node: "s1", eq: 0 } },
+          { id: "s3", kind: "exec", argv: ["true"], depends_on: ["s2"], guard: { op: "exit_code", node: "s2", eq: 0 } },
+        ],
+      };
+      const multiChecked = validateGraph(multiRaw);
+      if (!multiChecked.ok) throw new Error("multi-node fixture refused");
+      const multiSnap: EdgGraphSnapshotWire = {
+        graph: {
+          graphId: "g-multi-resume",
+          graphHash: multiChecked.spec.graphHash,
+          scope: "in_seat",
+          rigId: "rig-multi",
+          ownerSession: "impl@multi",
+          workflowInstanceId: null,
+          rootQitemId: null,
+          specJson: JSON.stringify(multiRaw),
+          status: "completed",
+          createdAt: "2026-12-15T11:00:00.000Z",
+          updatedAt: "2026-12-15T11:30:00.000Z",
+        },
+        executions: [
+          { executionId: "m-1", graphId: "g-multi-resume", nodeId: "s1", attempt: 1, status: "failed", exitCode: 1, stdoutTail: "", stderrTail: "", spillPath: null, receiptHash: "a".repeat(64), startedAt: "2026-12-15T11:00:00.000Z", finishedAt: "2026-12-15T11:01:00.000Z" },
+          { executionId: "m-2a", graphId: "g-multi-resume", nodeId: "s1", attempt: 2, status: "ok", exitCode: 0, stdoutTail: "", stderrTail: "", spillPath: null, receiptHash: "a".repeat(64), startedAt: "2026-12-15T11:10:00.000Z", finishedAt: "2026-12-15T11:10:01.000Z" },
+          { executionId: "m-2b", graphId: "g-multi-resume", nodeId: "s2", attempt: 2, status: "ok", exitCode: 0, stdoutTail: "", stderrTail: "", spillPath: null, receiptHash: "a".repeat(64), startedAt: "2026-12-15T11:10:02.000Z", finishedAt: "2026-12-15T11:10:03.000Z" },
+          { executionId: "m-2c", graphId: "g-multi-resume", nodeId: "s3", attempt: 2, status: "ok", exitCode: 0, stdoutTail: "", stderrTail: "", spillPath: null, receiptHash: "a".repeat(64), startedAt: "2026-12-15T11:10:04.000Z", finishedAt: "2026-12-15T11:10:05.000Z" },
+        ],
+        certificates: [],
+      };
+      expect((await post(multiSnap)).status).toBe(200);
+      expect(await (await app.request("/api/graphs/summary?rig=rig-multi")).json()).toMatchObject({
+        graphs: 1,
+        executions: 4,
+        resumes: 1,
+      });
+
+      // Exact boundary pins (kills M1-since-inclusive and M2-until-exclusive):
+      // m-1 startedAt === 11:00:00Z (inclusive lower bound -> INCLUDED)
+      // m-2a startedAt === 11:10:00Z (exclusive upper bound -> EXCLUDED)
+      expect(
+        await (
+          await app.request(
+            "/api/graphs/summary?rig=rig-multi&since=2026-12-15T11:00:00.000Z&until=2026-12-15T11:10:00.000Z",
+          )
+        ).json(),
+      ).toMatchObject({
+        graphs: 1,
+        executions: 1, // ONLY m-1 at exact since; m-2a at exact until excluded!
+        resumes: 0,
+      });
+
+      // updatedAt-in-window pin (kills M5-updatedAt-window):
+      // Graph created BEFORE since with 0 execs/certs inside window, whose updatedAt IS inside [11:25Z, 11:35Z)
+      const updatedOnly = makeSnapshot({
+        graphId: "g-updated-only",
+        rigId: "rig-upd",
+        ownerSession: "impl@upd",
+        status: "completed",
+        createdAt: "2026-12-15T09:00:00.000Z",
+        updatedAt: "2026-12-15T11:30:00.000Z",
+        executions: [
+          { executionId: "u-1", attempt: 1, status: "ok", startedAt: "2026-12-15T09:00:00.000Z" },
+        ],
+        certificates: [],
+      });
+      expect((await post(updatedOnly)).status).toBe(200);
+      expect(
+        await (
+          await app.request(
+            "/api/graphs/summary?rig=rig-upd&since=2026-12-15T11:25:00.000Z&until=2026-12-15T11:35:00.000Z",
+          )
+        ).json(),
+      ).toMatchObject({
+        graphs: 1,
+        executions: 0,
+      });
     } finally {
       db.close();
     }
@@ -399,7 +520,7 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
     expect(summaryHandlerIdx).toBeGreaterThan(-1);
     expect(getByIdIdx).toBeGreaterThan(summaryHandlerIdx);
     const summaryBlock = routesSrc.slice(summaryHandlerIdx, getByIdIdx);
-    expect(summaryBlock).toContain("parseEdgSummaryFilter");
+    expect(summaryBlock).toContain("parseEdgSummaryQueryEntries");
     expect(summaryBlock).toContain("summarizeEdgGraphs");
     expect(summaryBlock).not.toContain("listExecutions");
     expect(summaryBlock).not.toContain("listCertificates");
