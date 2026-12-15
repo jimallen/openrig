@@ -100,12 +100,31 @@ export function replayGateEntries(entries: readonly GateLogEntry[]): SeatGateSta
   return { markerStates, openIntents, seenAt };
 }
 
+/** An untrusted or replayed gate entry checked by `isGateEntryComplete`. */
+export interface UncheckedGateLogEntry {
+  readonly op: "intent" | "seen" | "cleared";
+  readonly at: unknown;
+  readonly markers: readonly unknown[];
+  readonly sessionTarget?: GateSessionTarget;
+}
+
+/** Runtime shape guard for a persisted `(id, nonce)` marker element. */
+export function isSeatMarker(value: unknown): value is SeatMarker {
+  return value !== null
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && "id" in value
+    && "nonce" in value
+    && typeof value.id === "string"
+    && typeof value.nonce === "string";
+}
+
 /** Domain completeness rule for a single replayed gate entry (retired targets cannot prove absence from malformed entries). */
-export function isGateEntryComplete(entry: GateLogEntry): boolean {
+export function isGateEntryComplete(entry: GateLogEntry | UncheckedGateLogEntry): boolean {
   return typeof entry.at === "string"
-    && (entry.op !== "intent" || entry.sessionTarget.kind !== "malformed")
-    && entry.markers.every((marker) =>
-      typeof marker.id === "string" && typeof marker.nonce === "string");
+    && (entry.op !== "intent" || (entry.sessionTarget !== undefined && entry.sessionTarget.kind !== "malformed"))
+    && Array.isArray(entry.markers)
+    && entry.markers.every(isSeatMarker);
 }
 
 /** When a replayed state says this `(id, nonce)` reached the agent, or null. */

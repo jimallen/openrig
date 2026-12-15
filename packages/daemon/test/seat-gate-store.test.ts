@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { piSeatGate } from "../src/adapters/seat-gate-readers.js";
-import { gateLogInFlight, gateLogRecord, gateTextSha, retiredGateLogComplete, seatGateLogPath, sessionUserTextShas, SeatGateStore, userMessageText } from "../src/adapters/seat-gate-store.js";
+import { gateLogInFlight, gateLogRecord, gateTextSha, retiredGateLogComplete, retiredGateLogRecord, seatGateLogPath, sessionUserTextShas, SeatGateStore, userMessageText } from "../src/adapters/seat-gate-store.js";
 
 const M = { id: "m1", nonce: "0123456789abcdef" };
 const N = { id: "m2", nonce: "fedcba9876543210" };
@@ -197,6 +197,23 @@ describe("SeatGateStore", () => {
     expect(retiredGateLogComplete(malformed)).toBe(false);
   });
 
+  it("F1: retiredGateLogComplete and log readers return false/null (never throw TypeError) on malformed marker elements", () => {
+    const badMarkers: readonly unknown[] = [null, 42, "not-a-marker", ["arr"], { id: "m1" }, { nonce: "aaaaaaaaaaaaaaaa" }, { id: 1, nonce: "aaaaaaaaaaaaaaaa" }, { id: "m1", nonce: 1 }];
+    for (const bad of badMarkers) {
+      const line = `${JSON.stringify({ op: "seen", at: "2026-12-15T00:00:00Z", via: "x", markers: [bad] })}\n`;
+      expect(retiredGateLogComplete(line), `bad=${JSON.stringify(bad)}`).toBe(false);
+      expect(gateLogRecord(line, M), `gateLogRecord bad=${JSON.stringify(bad)}`).toBeNull();
+      expect(retiredGateLogRecord(line, M), `retiredGateLogRecord bad=${JSON.stringify(bad)}`).toBeNull();
+      expect(gateLogInFlight(line, M), `gateLogInFlight bad=${JSON.stringify(bad)}`).toBe(false);
+    }
+    // Mixed valid + malformed marker in the same entry must also be rejected cleanly.
+    const mixed = `${JSON.stringify({ op: "seen", at: "2026-12-15T00:00:00Z", via: "x", markers: [M, null] })}\n`;
+    expect(retiredGateLogComplete(mixed)).toBe(false);
+    expect(gateLogRecord(mixed, M)).toBeNull();
+    expect(retiredGateLogRecord(mixed, M)).toBeNull();
+    expect(gateLogInFlight(mixed, M)).toBe(false);
+  });
+
   it("reconcile still clears a no-session-file intent without reading even if persisted sessionOffset is malformed", () => {
     SeatGateStore.open(log).admit([M], "same", null);
     const record = JSON.parse(fs.readFileSync(log, "utf8")) as Record<string, unknown>;
@@ -318,6 +335,9 @@ describe("the session file", () => {
     expect(sessionUserTextShas(file, Number.POSITIVE_INFINITY)).toBeNull();
     expect(sessionUserTextShas(path.join(dir, "absent"), -1)).toBeNull();
     expect(userMessageText({ content: [{ type: "image" }] })).toBeNull();
+    expect(userMessageText({ content: [null, 42, "str", { type: "text", text: "ok" }] })).toBe("ok");
+    fs.writeFileSync(file, `null\n42\n${JSON.stringify({ type: "message", message: null })}\n${userLine("valid")}`);
+    expect(sessionUserTextShas(file, 0)).toEqual([gateTextSha("valid")]);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });

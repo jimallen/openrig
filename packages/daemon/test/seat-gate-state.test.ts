@@ -196,6 +196,16 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
     expect(isGateEntryComplete({ op: "intent", at: 123, markers: [M], textSha: "sha", sessionTarget: { kind: "none" } })).toBe(false);
     expect(isGateEntryComplete({ op: "intent", at: "2026-12-15T12:00:00Z", markers: [M], textSha: "sha", sessionTarget: { kind: "malformed", reason: "malformed_session_offset" } })).toBe(false);
 
+    // F1: domain completeness predicate returns false (never throws TypeError) on null/primitive/incomplete marker elements.
+    const badMarkers: readonly unknown[] = [null, 42, "not-a-marker", ["arr"], { id: "m1" }, { nonce: "aaaaaaaaaaaaaaaa" }, { id: 1, nonce: "aaaaaaaaaaaaaaaa" }, { id: "m1", nonce: 1 }];
+    for (const bad of badMarkers) {
+      expect(
+        isGateEntryComplete({ op: "seen", at: "2026-12-15T12:00:00Z", markers: [bad] }),
+        `bad=${JSON.stringify(bad)}`,
+      ).toBe(false);
+    }
+    expect(isGateEntryComplete({ op: "seen", at: "2026-12-15T12:00:00Z", markers: [M, null] })).toBe(false);
+
     const admitted = admitGateIntent(emptySeatGateState(), {
       markers: [M],
       textSha: "sha",

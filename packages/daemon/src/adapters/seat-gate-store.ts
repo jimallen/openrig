@@ -22,6 +22,7 @@ import {
   gateMarkerSeenAt,
   isGateEntryComplete,
   isGateMarkerInFlight,
+  isSeatMarker,
   replayGateEntries,
   retiredGateMarkerSeenAt,
   SeatGate,
@@ -36,36 +37,46 @@ export function seatGateLogPath(seatRoot: string): string {
   return nodePath.join(seatRoot, "seat-gate.log");
 }
 
-interface RawGateRecord {
-  op?: unknown;
-  at?: unknown;
-  markers?: unknown;
-  via?: unknown;
-  textSha?: unknown;
-  sessionFile?: unknown;
-  sessionOffset?: unknown;
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasErrorCode(err: unknown, code: string): boolean {
+  return isPlainRecord(err) && err["code"] === code;
 }
 
 export function gateTextSha(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+function parseMarkers(raw: unknown): SeatMarker[] | null {
+  if (!Array.isArray(raw)) return null;
+  const markers: SeatMarker[] = [];
+  for (const item of raw) {
+    if (!isSeatMarker(item)) return null;
+    markers.push({ id: item.id, nonce: item.nonce });
+  }
+  return markers;
+}
+
 function parseRecord(line: string): GateLogEntry | null {
   try {
-    const value = JSON.parse(line) as RawGateRecord | null;
-    if (value === null || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.markers)) return null;
-    const markers = value.markers as SeatMarker[];
-    if (value.op === "intent") {
+    const value: unknown = JSON.parse(line);
+    if (!isPlainRecord(value)) return null;
+    const markers = parseMarkers(value["markers"]);
+    if (markers === null) return null;
+    const op = value["op"];
+    if (op === "intent") {
       return {
         op: "intent",
-        at: value.at,
+        at: value["at"],
         markers,
-        textSha: typeof value.textSha === "string" ? value.textSha : "",
-        sessionTarget: parseGateSessionTarget(value.sessionFile, value.sessionOffset),
+        textSha: typeof value["textSha"] === "string" ? value["textSha"] : "",
+        sessionTarget: parseGateSessionTarget(value["sessionFile"], value["sessionOffset"]),
       };
     }
-    if (value.op === "seen" || value.op === "cleared") {
-      return { op: value.op, markers, via: value.via, at: value.at };
+    if (op === "seen" || op === "cleared") {
+      return { op, markers, via: value["via"], at: value["at"] };
     }
     return null;
   } catch { return null; }
@@ -117,16 +128,18 @@ export function sessionUserTextShas(sessionFile: string, offset: number): string
     const whole = fs.readFileSync(sessionFile);
     bytes = whole.subarray(Math.min(validOffset, whole.length));
   } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "ENOENT" ? [] : null;
+    return hasErrorCode(err, "ENOENT") ? [] : null;
   }
   const text = bytes.toString("utf8");
   const shas: string[] = [];
   for (const line of text.slice(0, text.lastIndexOf("\n") + 1).split("\n")) {
     if (line.length === 0) continue;
     try {
-      const entry = JSON.parse(line) as { type?: unknown; message?: { role?: unknown; content?: unknown } };
-      if (entry.type !== "message" || entry.message?.role !== "user") continue;
-      const body = userMessageText(entry.message);
+      const entry: unknown = JSON.parse(line);
+      if (!isPlainRecord(entry) || entry["type"] !== "message") continue;
+      const message = entry["message"];
+      if (!isPlainRecord(message) || message["role"] !== "user") continue;
+      const body = userMessageText(message);
       if (body !== null) shas.push(gateTextSha(body));
     } catch { /* not an entry: a line the offset cut, or noise */ }
   }
@@ -138,10 +151,12 @@ export function userMessageText(message: { content?: unknown } | undefined): str
   const content = message?.content;
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return null;
-  const parts = content.flatMap((part) => {
-    const block = part as { type?: unknown; text?: unknown } | null;
-    return block?.type === "text" && typeof block.text === "string" ? [block.text] : [];
-  });
+  const parts: string[] = [];
+  for (const part of content) {
+    if (isPlainRecord(part) && part["type"] === "text" && typeof part["text"] === "string") {
+      parts.push(part["text"]);
+    }
+  }
   return parts.length > 0 ? parts.join("") : null;
 }
 
