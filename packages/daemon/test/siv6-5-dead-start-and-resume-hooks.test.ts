@@ -1320,4 +1320,96 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     expect(seenBindings).toHaveLength(1);
     expect(seenBindings[0]!.launchGeneration).toBe("gen-tenure-live-88");
   });
+
+  it("workspaces-ky8mv (siv6.5 R2 M2): confirmed-missing (detached) seat with generation_mismatch keeps stored startupStatus=ready instead of downranking", () => {
+    const db = makeDb();
+    const composedRig = composeRigRepository(db);
+    const rig = composedRig.repository.createRig("siv65-detached-mismatch");
+    const node = composedRig.repository.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "codex", cwd: "/tmp" });
+    const sessionRecords = new SqliteSessionRecords(db);
+    const sessionRegistry = new SessionRegistry(sessionRecords);
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const sessName = mintSessionName("build-impl@siv65-detached-mismatch");
+
+    // Tenure 1 posted a hook under gen-prior-m2; tenure 2 is stored running/ready under gen-cur-m2
+    // with zero hooks -> AgentActivityStore reports reason "generation_mismatch".
+    const prior = sessionRegistry.registerSession(node.id, sessName, "initial", "gen-prior-m2");
+    forceSessionStatus(sessionRegistry, prior.id, "exited");
+    const activityStore = new AgentActivityStore({
+      sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
+      eventBus,
+      resolveOccupantGeneration: (nId) => sessionRecords.currentTenureOf(nId)?.generationUuid ?? null,
+      isRegisteredOccupantGeneration: (nId, gen) => sessionRecords.generationRegisteredOn(nId, gen),
+    });
+    activityStore.recordHookEvent({
+      sessionName: sessName,
+      hookEvent: "Stop",
+      generation: "gen-prior-m2",
+      runtime: "codex",
+      occurredAt: "2026-12-15T11:00:00.000Z",
+    });
+
+    const current = sessionRegistry.registerSession(node.id, sessName, "handover", "gen-cur-m2", false, true);
+    forceSessionStatus(sessionRegistry, current.id, "running");
+    forceStartupStatus(sessionRegistry, current.id, "ready");
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessName, terminalAddress: "t17m", attachmentType: "hc" });
+
+    expect(activityStore.getLatestForNode({ nodeId: node.id, sessionName: sessName })?.reason).toBe("generation_mismatch");
+
+    // Confirm the seat's terminal is missing -> projected sessionStatus is "detached" while storedSessionStatus remains "running".
+    const identityStore = new SeededSeatIdentityStore(db);
+    identityStore.upsert({
+      nodeId: node.id,
+      sessionName: sessName,
+      verdict: "pane_missing",
+      reason: "session_missing",
+      evidenceSource: "tmux_session",
+      evidence: { registeredPane: "t17m", observedPid: null, observedCommand: null, matchedLayer: null },
+      observedAt: instantOf(new Date("2099-01-01T00:00:00.000Z")),
+    });
+
+    const inventory = new SeatInventoryService({
+      facts: testSeatInventoryFacts(db),
+      attachCommand: testAttachCommand,
+      activityStore,
+    });
+    const detachedEntry = inventory.ofRig(rig.id)[0]!;
+    expect(detachedEntry.storedSessionStatus).toBe("running");
+    expect(detachedEntry.sessionStatus).toBe("detached");
+    expect(detachedEntry.lifecycleState).toBe("detached");
+    expect(detachedEntry.storedStartupStatus).toBe("ready");
+    // activityMismatchDownranks must key off projected sessionStatus === "running", NOT row.sessionStatus:
+    // a detached seat retains its stored startupStatus intact (fmfe/yt0e class B).
+    expect(detachedEntry.startupStatus).toBe("ready");
+
+    const statusSvc = new SeatStatusService({
+      rigRepo: composedRig.repository,
+      eventLog: new SqliteRigEventLog(db),
+      inventory,
+      nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+      launchObservations: new SqliteAppliedLaunchObservations(db),
+    });
+    const detachedStatus = statusSvc.getStatus(sessName);
+    expect(detachedStatus.ok).toBe(true);
+    if (detachedStatus.ok) {
+      expect(detachedStatus.status.session_status).toBe("detached");
+      expect(detachedStatus.status.startup_status).toBe("ready");
+    }
+
+    // Control: once identity is verified (projected sessionStatus === "running") with generation_mismatch still present,
+    // both startupStatus and lifecycleState downrank to "attention_required".
+    identityStore.upsert({
+      nodeId: node.id,
+      sessionName: sessName,
+      verdict: "verified",
+      reason: null,
+      evidenceSource: null,
+      evidence: { registeredPane: "t17m", observedPid: 4242, observedCommand: "codex", matchedLayer: 1 },
+      observedAt: instantOf(new Date("2099-01-01T00:01:00.000Z")),
+    });
+    const runningEntry = inventory.ofRig(rig.id)[0]!;
+    expect(runningEntry.sessionStatus).toBe("running");
+    expect(runningEntry.startupStatus).toBe("attention_required");
+    expect(runningEntry.lifecycleState).toBe("attention_required");
+  });
 });
