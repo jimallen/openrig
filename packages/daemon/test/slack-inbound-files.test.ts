@@ -11,7 +11,10 @@ import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js
 // unchanged. RED at base: the row-landing pins fail at the admission layer.
 import { describe, it, expect, vi } from "vitest";
 import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
 import { InboundRouter, ingestDecision, handleEnvelope, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
@@ -153,6 +156,30 @@ describe("inbound files: the row carries our local copy, never Slack's URL", () 
     await deliver(h, fileEvent({ channel: "C1", files: [F_IMG] }));
     expect(h.rows).toHaveLength(2);
     expect(h.media.size).toBe(2);
+  });
+
+  it("a3gh I1: nodeSlackInboundFiles persists downloaded inbound attachment bytes to disk", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slack-inbound-i1-"));
+    try {
+      const mediaDir = path.join(tmp, "nested", "inbound");
+      const { transport } = stubFetch({ [F_IMG.url_private]: PNG_BYTES });
+      const filePort = makeInboundFilePort({
+        token: "xox" + "b-test-token",
+        mediaDir,
+        transport,
+        mkdirp: nodeSlackInboundFiles.mkdirp,
+        writeFile: nodeSlackInboundFiles.writeFile,
+        log: () => {},
+      });
+      const result = await filePort.transfer([F_IMG], "500.1", "C1");
+      expect(result.failed).toEqual([]);
+      expect(result.stored).toHaveLength(1);
+      const localPath = result.stored[0]!.localPath;
+      expect(fs.existsSync(localPath)).toBe(true);
+      expect(new Uint8Array(fs.readFileSync(localPath))).toEqual(PNG_BYTES);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it("single image into a MAPPED thread: row lands with a local path whose bytes hash-match the original", async () => {

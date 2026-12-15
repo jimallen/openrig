@@ -110,6 +110,24 @@ describe("Slice-11 config — first-class + honest unconfigured (item 5)", () =>
     const by2 = Object.fromEntries(r2.map((x) => [x.label, x.ok]));
     expect(by2["bot-token"] && by2["app-token (Socket Mode)"] && by2["channel"] && by2["enabled"]).toBe(true);
   });
+
+  it("a3gh G4: saveConfig narrows an existing group-writable slack-connector.json instead of refusing (own: true)", () => {
+    const p = path.join(home, "slack-connector.json");
+    fs.writeFileSync(p, JSON.stringify({ ...DEFAULT_CONFIG, channel: "C0" }), { mode: 0o644 });
+    fs.chmodSync(p, 0o664);
+    expect(fs.statSync(p).mode & 0o777).toBe(0o664);
+    saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C9" }, home);
+    expect(fs.statSync(p).mode & 0o777).toBe(0o644);
+    expect(loadConfig(home).channel).toBe("C9");
+  });
+
+  it("a3gh G5: saveConfig creates a missing nested home directory before writing slack-connector.json", () => {
+    const freshHome = path.join(home, "nested", "fresh-openrig-home");
+    expect(fs.existsSync(freshHome)).toBe(false);
+    const p = saveConfig({ ...DEFAULT_CONFIG, channel: "C7" }, freshHome);
+    expect(fs.existsSync(p)).toBe(true);
+    expect(loadConfig(freshHome).channel).toBe("C7");
+  });
 });
 
 describe("Slice-11 secrets — resolution + hygiene (item 7 + 10)", () => {
