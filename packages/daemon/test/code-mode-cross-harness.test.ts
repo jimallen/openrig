@@ -2,7 +2,7 @@
 // Pins CoS ruling conditions C1-C6, all 4 trust-boundary layers, shared Acorn 8.19.0 AST guard + Pi hook parity,
 // Codex/Agy MCP server + Pi extension projection, and `rig seat set-code-mode` (two-column continuity, no live mutation).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -637,6 +637,121 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
         validateConfinedGitDirs(seatSubdir, path.join(seatSubdir, ".git"), path.join(enclosingRepo, ".git")).ok,
       ).toBe(false);
     });
+
+    it("F5 R17: background .git/objects/info/alternates toggler produces 0 leaks across 2,000 ws.gitRead calls", async () => {
+      const outsideRepo = path.join(tmp, "outside-r17");
+      const targetWs = path.join(tmp, "ws-r17");
+      fs.mkdirSync(outsideRepo, { recursive: true });
+      fs.mkdirSync(targetWs, { recursive: true });
+      const gitEnv = { ...process.env };
+      for (const dir of [outsideRepo, targetWs]) {
+        execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv });
+        execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: dir, env: gitEnv });
+        execFileSync("git", ["config", "user.name", "T"], { cwd: dir, env: gitEnv });
+      }
+      fs.writeFileSync(path.join(outsideRepo, "notes.txt"), "OUTSIDE_REPO_SENTINEL_R17\n");
+      execFileSync("git", ["add", "notes.txt"], { cwd: outsideRepo, env: gitEnv });
+      execFileSync("git", ["commit", "-q", "-m", "outside"], { cwd: outsideRepo, env: gitEnv });
+      const outsideCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: outsideRepo, env: gitEnv, encoding: "utf8" }).trim();
+
+      fs.writeFileSync(path.join(targetWs, "local.txt"), "local-r17-ok\n");
+      execFileSync("git", ["add", "local.txt"], { cwd: targetWs, env: gitEnv });
+      execFileSync("git", ["commit", "-q", "-m", "local"], { cwd: targetWs, env: gitEnv });
+
+      const alternatesPath = path.join(targetWs, ".git", "objects", "info", "alternates");
+      const outsideObjectsDir = path.join(outsideRepo, ".git", "objects");
+      const countFile = path.join(tmp, "r17-toggles.count");
+      fs.mkdirSync(path.dirname(alternatesPath), { recursive: true });
+
+      // Genuine separate OS background toggler racing ws.gitRead (creates & unlinks alternates every ~2ms).
+      const togglerScript = [
+        `const fs = require("node:fs");`,
+        `const alt = ${JSON.stringify(alternatesPath)};`,
+        `const content = ${JSON.stringify(`${outsideObjectsDir}\n`)};`,
+        `const countPath = ${JSON.stringify(countFile)};`,
+        `let on = false; let toggles = 0;`,
+        `const timer = setInterval(() => {`,
+        `  try {`,
+        `    if (on) { try { fs.unlinkSync(alt); } catch {} }`,
+        `    else { fs.writeFileSync(alt, content); }`,
+        `    on = !on; toggles += 1;`,
+        `    if (toggles % 25 === 0) fs.writeFileSync(countPath, String(toggles));`,
+        `  } catch {}`,
+        `}, 2);`,
+        `process.on("SIGTERM", () => { clearInterval(timer); try { fs.writeFileSync(countPath, String(toggles)); } catch {} try { fs.unlinkSync(alt); } catch {} process.exit(0); });`,
+      ].join("\n");
+
+      const toggler = spawn(process.execPath, ["-e", togglerScript], {
+        cwd: tmp,
+        stdio: "ignore",
+      });
+
+      const executor = new NodeCodeModeExecutor();
+      const totalBatches = 10;
+      const concurrency = 4;
+      const readsPerExec = 50; // 10 * 4 * 50 = 2,000 real ws.gitRead calls
+      let totalReads = 0;
+      let totalLeaks = 0;
+      let totalDenied = 0;
+      const specArg = `${outsideCommit}:notes.txt`;
+      const workerCode = `
+        let reads = 0;
+        let leaks = 0;
+        let denied = 0;
+        for (let i = 0; i < ${String(readsPerExec)}; i++) {
+          reads += 1;
+          try {
+            const r = await ws.gitRead(["show", ${JSON.stringify(specArg)}]);
+            if (String(r.stdout || "").includes("OUTSIDE_REPO_SENTINEL_R17") || String(r.stderr || "").includes("OUTSIDE_REPO_SENTINEL_R17")) {
+              leaks += 1;
+            }
+          } catch (e) {
+            const msg = String(e.message || e);
+            if (msg.includes("OUTSIDE_REPO_SENTINEL_R17")) leaks += 1;
+            if (msg.includes("git_repo_denied")) denied += 1;
+          }
+        }
+        return { reads, leaks, denied };
+      `;
+
+      try {
+        for (let batch = 0; batch < totalBatches; batch++) {
+          const results = await Promise.all(
+            Array.from({ length: concurrency }, () =>
+              executor.execute({ workspaceRoot: targetWs, code: workerCode, timeoutMs: 30_000 }),
+            ),
+          );
+          for (const res of results) {
+            expect(res.ok).toBe(true);
+            if (res.ok) {
+              const v = res.value as { reads: number; leaks: number; denied: number };
+              totalReads += v.reads;
+              totalLeaks += v.leaks;
+              totalDenied += v.denied;
+            }
+          }
+        }
+      } finally {
+        toggler.kill("SIGTERM");
+        await new Promise<void>((resolve) => {
+          const killTimer = setTimeout(() => {
+            try { toggler.kill("SIGKILL"); } catch { /* ignore */ }
+            resolve();
+          }, 1_000);
+          toggler.once("exit", () => {
+            clearTimeout(killTimer);
+            resolve();
+          });
+        });
+        try { fs.unlinkSync(alternatesPath); } catch { /* ignore */ }
+      }
+
+      const toggles = fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, "utf8").trim()) : 0;
+      expect(totalReads).toBe(2_000);
+      expect(toggles).toBeGreaterThanOrEqual(100);
+      expect(totalDenied).toBeGreaterThan(0);
+      expect(totalLeaks).toBe(0);
+    }, 120_000);
 
     it("C2: refuses --no-index, HEAD:.env, :0:.env, grep -h/-z, log -p -- .env, diff -- auth.json, and strips tracked .env from grep/show/diff/log", async () => {
       initGitRepoWithHostileConfig();
