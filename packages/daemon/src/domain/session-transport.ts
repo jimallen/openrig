@@ -333,7 +333,7 @@ interface StyledCell { ch: string; faint: boolean }
 const ESC_CHAR = String.fromCharCode(0x1b);
 const BEL_CHAR = String.fromCharCode(0x07);
 const STYLED_ANSI_RE = new RegExp(
-  `${ESC_CHAR}\\[([0-9;:?]*)[ -/]*([@-~])|${ESC_CHAR}\\][^${BEL_CHAR}${ESC_CHAR}]*(?:${BEL_CHAR}|${ESC_CHAR}\\\\)|${ESC_CHAR}.`,
+  `${ESC_CHAR}\\[([0-9;:?>=]*)([ -/]*)([@-~])|${ESC_CHAR}\\][^${BEL_CHAR}${ESC_CHAR}]*(?:${BEL_CHAR}|${ESC_CHAR}\\\\)|${ESC_CHAR}[ -/][0-~]|${ESC_CHAR}.`,
   "g",
 );
 const PROMPT_ANSWER_FORBIDDEN_RE = new RegExp(`[\\r\\n${ESC_CHAR}]`);
@@ -346,7 +346,7 @@ function styledLines(styledPane: string): StyledCell[][] {
     for (const match of raw.matchAll(STYLED_ANSI_RE)) {
       for (const ch of raw.slice(offset, match.index)) cells.push({ ch, faint });
       offset = match.index + match[0].length;
-      if (match[2] !== "m") continue;
+      if (match[3] !== "m" || match[2] !== "" || !/^[0-9;:]*$/.test(match[1] ?? "")) continue;
       const codes = match[1]!.split(";");
       for (let i = 0; i < codes.length; i++) {
         const code = codes[i]!;

@@ -146,7 +146,7 @@ export class HcAdapter extends TmuxAdapter {
 
   // Capture
   override capturePaneContent(...a: Parameters<HcCapture["capturePaneContent"]>): ReturnType<HcCapture["capturePaneContent"]> { return this.capture.capturePaneContent(...a); }
-  captureStyledComposer(paneId: string): Promise<string | null> { return this.capture.capturePaneContent(paneId, 20, { escapeSequences: true }); }
+  override captureStyledComposer(paneId: string): Promise<string | null> { return this.capture.capturePaneContent(paneId, 20, { escapeSequences: true }); }
   override capturePaneScreen(...a: Parameters<HcCapture["capturePaneScreen"]>): ReturnType<HcCapture["capturePaneScreen"]> { return this.capture.capturePaneScreen(...a); }
   override capturePaneHistory(...a: Parameters<HcCapture["capturePaneHistory"]>): ReturnType<HcCapture["capturePaneHistory"]> { return this.capture.capturePaneHistory(...a); }
   override capturePanesContent(...a: Parameters<HcCapture["capturePanesContent"]>): ReturnType<HcCapture["capturePanesContent"]> { return this.capture.capturePanesContent(...a); }

@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { classifyPaneActivity, classifyStyledFrame } from "../src/domain/session-transport.js";
+import { describe, expect, it, vi } from "vitest";
+import { classifyPaneActivity, classifyStyledFrame, probeSessionActivity } from "../src/domain/session-transport.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // verify-ops 2026-12-15: Claude 2.1.347 on hc 0.1.23, isolated private core.
 // The fixtures preserve the screen paint from the soft reset through its trailing cursor and title metadata;
@@ -58,6 +61,24 @@ async function observedPaint(paint: string): Promise<string | null> {
 }
 
 describe("hc styled recheck", () => {
+  it.each(["tmux", "hc"] as const)("poll and send agree on the %s adapter for matching faint text", async (kind) => {
+    const adapter = kind === "tmux" ? new TmuxAdapter(() => Promise.resolve("")) : new HcAdapter(new FakeHc({}));
+    const plain = "● Ready.\n\n❯\u00a0suggested text\n  ⏵⏵ accept edits on (shift+tab to cycle)\n";
+    let styled = plain.replace("suggested text", "\x1b[2msuggested text\x1b[0m");
+    const capture = kind === "tmux" ? vi.spyOn(adapter, "capturePaneContent") : vi.spyOn(HcCapture.prototype, "capturePaneContent");
+    capture.mockImplementation((_pane, _lines, opts) => Promise.resolve(opts?.escapeSequences ? styled : plain));
+    vi.spyOn(adapter, "probeSession").mockResolvedValue({ state: "present" });
+    const sessionName = mintSessionName("dev@rig");
+    try {
+      const polled = await new SeatStructuralActivityService(adapter).pollSeat(sessionName, undefined, "claude-code");
+      const sent = await probeSessionActivity({ sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() });
+      expect(polled?.state).toBe("agent_idle");
+      expect(sent.state).toBe("idle");
+      styled = plain;
+      expect((await new SeatStructuralActivityService(adapter).pollSeat(sessionName, undefined, "claude-code"))?.state).toBe("attention");
+      expect((await probeSessionActivity({ sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() })).state).toBe("needs_input");
+    } finally { capture.mockRestore(); }
+  });
   it("keeps the real draft and turns a matching constructed faint composer idle through the structural poller", async () => {
     const raw = fixture("draft-paint.txt");
     const plain = fixture("draft-read.txt");
@@ -87,8 +108,15 @@ describe("hc styled recheck", () => {
     ["erase in composer", "screen\r\n❯\u00a0\x1b[Kx\r\nfooter\r\n"],
     ["backspace in composer", "screen\r\n❯\u00a0x\by\r\nfooter\r\n"],
     ["cursor before prompt", "❯ older\r\n\x1b[2C❯\u00a0x\r\nfooter\r\n"],
+    ["private CSI in composer", "screen\r\n❯\u00a0\x1b[?4;2mx\r\nfooter\r\n"],
     ["cursor moves back to composer and writes", "screen\r\n❯\u00a0\x1b[2mx\x1b[0m\r\nfooter\x1b[1Atyped\r\n"],
     ["cursor moves back to composer and erases", "screen\r\n❯\u00a0\x1b[2mx\x1b[0m\r\nfooter\x1b[1A\x1b[2K"],
+    ["reverse index after composer", "screen\r\n❯\u00a0\x1b[2mx\x1b[0m\r\nfooter\x1bM\r\n"],
+    ["terminal reset after composer", "screen\r\n❯\u00a0\x1b[2mx\x1b[0m\r\nfooter\x1bc\r\n"],
+    ["repeat character after cursor move", "screen\r\n❯\u00a0\x1b[2mx\x1b[0m\r\nfooter\x1b[1A\x1b[3b\r\n"],
+    ["alternate screen after composer", "screen\r\n❯\u00a0\x1b[2mx\x1b[0m\r\nfooter\x1b[?1049h\r\n"],
+    ["save cursor after composer", "screen\r\n❯\u00a0x\r\nfooter\x1b7\r\n"],
+    ["restore cursor after composer", "screen\r\n❯\u00a0x\r\nfooter\x1b8\r\n"],
     ["unterminated composer", "screen\r\n❯\u00a0x"],
   ])("fails closed on %s", async (_case, paint) => {
     const source = paintOpener(Buffer.from(paint));
@@ -135,6 +163,18 @@ describe("hc styled recheck", () => {
     const opener: HcAttachOpener = { open: () => Promise.reject(new Error("unavailable")) };
     const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+  });
+
+  it("fails closed when the stream ends before a complete quiet paint", async () => {
+    let detached = 0;
+    const opener: HcAttachOpener = { open: (_params, handlers) => {
+      queueMicrotask(() => { handlers.onData(Buffer.from("❯\u00a0\x1b[2mx\x1b[0m\r\n")); handlers.onEnd({ reason: "core_lost" }); });
+      return Promise.resolve({ terminal: terminal(), observe: true, write: () => {}, resize: () => {}, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });
+    } };
+    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    expect(detached).toBe(1);
   });
 
   it("times out an attach that never completes", async () => {

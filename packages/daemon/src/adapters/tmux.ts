@@ -1737,6 +1737,10 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     }
   }
 
+  captureStyledComposer(paneId: string): Promise<string | null> {
+    return this.capturePaneContent(paneId, 20, { escapeSequences: true });
+  }
+
   /**
    * Capture the currently VISIBLE pane screen (no scrollback). Returns null if
    * unavailable. The live-terminal seed (OPR.0.4.0.38) must use the visible

@@ -37,8 +37,12 @@ function safeComposerPaint(paint: string): string | null {
   if (rows.length < 2) return null;
   const esc = String.fromCharCode(27);
   const bel = String.fromCharCode(7);
-  const sgr = new RegExp(`${esc}\\[[0-9;:?]*m`, "g");
+  const sgr = new RegExp(`${esc}\\[[0-9;:]*m`, "g");
   const control = new RegExp(`${esc}\\[[0-9;:?>=]*[ -/]*[@-~]|${esc}\\][^${bel}${esc}]*(?:${bel}|${esc}\\\\)|${esc}[ -/][0-~]|${esc}.`, "g");
+  const suffixStyle = new RegExp(`^${esc}\\[(?:[0-9;:]*m|>[0-9;]*m|=[0-9;]*u)$`);
+  const suffixCharset = new RegExp(`^${esc}[()][0-~]$`);
+  const suffixOsc = new RegExp(`^${esc}\\][^${bel}${esc}]*(?:${bel}|${esc}\\\\)$`);
+  const suffixCursor = new RegExp(`^${esc}\\[[0-9;]*[ABCDEFGHf\x60ade]$`);
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i]!;
     const text = row.replace(sgr, "");
@@ -49,22 +53,27 @@ function safeComposerPaint(paint: string): string | null {
         if (code < 32 || code === 127) { hasControl = true; break; }
       }
       if (i === rows.length - 1 || hasControl) return null;
-      // The paint may end by positioning the cursor, but output after a cursor move can
-      // overwrite the composer. Erase/edit controls can change it even without output.
+      // Only known harmless metadata and cursor positioning are understood here.
+      // After a cursor move, even a space may overwrite the composer.
       const suffix = rows.slice(i + 1).join("\r\n");
       let moved = false;
       let offset = 0;
+      const safeText = (part: string): boolean => {
+        for (let j = 0; j < part.length; j++) {
+          const code = part.charCodeAt(j);
+          if (code === 10 || code === 13) continue;
+          if (moved || code < 32 || code === 127) return false;
+        }
+        return true;
+      };
       for (const match of suffix.matchAll(control)) {
-        if (moved && /[^\r\n]/.test(suffix.slice(offset, match.index))) return null;
+        if (!safeText(suffix.slice(offset, match.index))) return null;
         const seq = match[0];
-        if (seq.startsWith(`${esc}[`)) {
-          const end = seq.at(-1);
-          if (end && "JKXP@LMST".includes(end)) return null;
-          if (end && "ABCDEFGHf`adeu".includes(end)) moved = true;
-        } else if (seq === `${esc}7` || seq === `${esc}8`) moved = true;
+        if (suffixCursor.test(seq)) moved = true;
+        else if (!suffixStyle.test(seq) && !suffixCharset.test(seq) && !suffixOsc.test(seq)) return null;
         offset = match.index + seq.length;
       }
-      if (moved && /[^\r\n]/.test(suffix.slice(offset))) return null;
+      if (!safeText(suffix.slice(offset))) return null;
       return paint;
     }
   }

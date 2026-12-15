@@ -3097,6 +3097,19 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
       Promise.resolve(opts?.escapeSequences ? styled : plain) }),
   });
 
+  it("strips hc private trailers while preserving an anchored warning footer", async () => {
+    const warning = "You've used 42% of your weekly limit · resets 5pm (UTC)";
+    const oldWarning = "  ✘ Auto-update failed: no write permission to npm prefix · Run claude doctor";
+    const plain = warningLayout(plainPrompt).replace(oldWarning, warning);
+    const styled = warningLayout(faintPrompt).replace(oldWarning, `${warning}\x1b[>4;2m\x1b[66;4H\x1b[0m\x1b[=5;1u\x1b(B`);
+    expect(await probe(plain, styled)).toMatchObject({ state: "idle" });
+  });
+
+  it.each(["\x1b[?4;2m", "\x1b[>4;2m", "\x1b[4;2 m"])("does not interpret private or intermediate CSI as faint", async (control) => {
+    expect(promptTextIsFaint(`● Ready.\n${control}❯\u00a0typed\n  ⏵⏵ accept edits on (shift+tab to cycle)`)).toBe(false);
+    expect(await probe(framedLayout("❯\u00a0typed"), framedLayout(`${control}❯\u00a0typed`))).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
+  });
+
   it("from a plain capture: framed, warning-row and unframed nonempty composers read as drafts", () => {
     expect(classifyPaneActivity(framedLayout(plainPrompt))).toMatchObject({ state: "attention", reason: "prompt_draft" });
     expect(classifyPaneActivity(warningLayout(plainPrompt))).toMatchObject({ state: "attention", reason: "prompt_draft" });
