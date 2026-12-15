@@ -148,3 +148,53 @@ it("fails admission closed and names the invalid reason in representation and no
     else fs.writeFileSync(DEFAULT_CONFIG_PATH, previous, { encoding: "utf8", mode: 0o600 });
   }
 }, 30_000);
+
+it("fails admission closed and names the error when reading config.json throws in seatTasksCommand (workspaces-8yqsc N1)", async () => {
+  const previous = fs.existsSync(DEFAULT_CONFIG_PATH) ? fs.readFileSync(DEFAULT_CONFIG_PATH, "utf8") : null;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
+  try {
+    vi.stubEnv("OPENRIG_SEAT_TASKS_COMMAND", "");
+    vi.stubEnv("OPENRIG_SEAT_TASKS_PROMPT_MINUTES", "1");
+    daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
+    fs.mkdirSync(path.dirname(DEFAULT_CONFIG_PATH), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(DEFAULT_CONFIG_PATH, "{ not valid json", { encoding: "utf8", mode: 0o600 });
+    const { deps } = daemon;
+    const admission = deps.seatAdmission;
+    const representation = deps.seatRepresentation;
+    const notifier = deps.unrepresentedSeatPromptNotifier;
+    if (!admission || !representation || !notifier || !deps.queueRepo) throw new Error("startup did not wire seat-task ports");
+    const rig = deps.rigRepo.createRig("corrupt-cfg-rig");
+    const seat = { rigName: "corrupt-cfg-rig", logicalId: logicalId("dev.impl"), sessionName: "dev-impl@corrupt-cfg-rig" };
+    const node = deps.rigRepo.addNode(rig.id, logicalId("dev.impl"), { runtime: "terminal" });
+    const session = deps.sessionRegistry.registerSession(node.id, sessionName(seat.sessionName));
+    forceSessionStatus(deps.sessionRegistry, session.id, "running");
+    forceStartupStatus(deps.sessionRegistry, session.id, "ready", "2026-01-01T00:00:00.000Z");
+
+    expect(admission.tracker()?.source).toBe("command");
+    const verdict = await admitSeat(seat, "task-open", admission);
+    expect(verdict.admitted).toBe(false);
+    if (verdict.admitted) throw new Error("expected corrupt config.json to refuse admission");
+    expect(verdict.code).toBe("task_unknown");
+    expect(verdict.message).toMatch(/config\.json|JSON|parse/i);
+    const rows = new Map((await representation.read("corrupt-cfg-rig")).map((row) => [row.seat.sessionName, row.representation]));
+    const rep = rows.get(seat.sessionName);
+    expect(rep?.state).toBe("unknown");
+    if (rep?.state !== "unknown") throw new Error("expected unknown seat representation");
+    expect(rep.reasons).toHaveLength(1);
+    expect(rep.reasons[0]).toMatch(/^command: /);
+
+    warn.mockClear();
+    await notifier.tick();
+    expect(deps.queueRepo.list({ tag: "unrepresented-seat" })).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[unrepresented-seat\] pass failed: .*malformed/i));
+  } finally {
+    warn.mockRestore();
+    daemon?.contextMonitor.stop();
+    daemon?.eventLoopMonitor.stop();
+    daemon?.db.close();
+    vi.unstubAllEnvs();
+    if (previous === null) { if (fs.existsSync(DEFAULT_CONFIG_PATH)) fs.unlinkSync(DEFAULT_CONFIG_PATH); }
+    else fs.writeFileSync(DEFAULT_CONFIG_PATH, previous, { encoding: "utf8", mode: 0o600 });
+  }
+}, 30_000);
