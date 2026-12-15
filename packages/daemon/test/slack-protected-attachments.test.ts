@@ -85,4 +85,15 @@ describe("protected Slack attachments", () => {
     try { expect(read(file)).toEqual({ skipped: "protected path" }); }
     finally { spy.mockRestore(); }
   });
+  it("fails closed when stating a protected file throws a non-ENOENT error (ELOOP) while still allowing ENOENT", () => {
+    const file = path.join(home, "plain.png");
+    fs.writeFileSync(file, "image");
+    const missingProtected = path.join(home, "absent-secret");
+    expect(defaultReadLocalImage(file, { files: [missingProtected], folders: [] })).toMatchObject({ filename: "plain.png" });
+    const loopA = path.join(home, "loop-a");
+    const loopB = path.join(home, "loop-b");
+    fs.symlinkSync(loopB, loopA);
+    fs.symlinkSync(loopA, loopB);
+    expect(defaultReadLocalImage(file, { files: [loopA], folders: [] })).toEqual({ skipped: "unreadable (ELOOP)" });
+  });
 });
