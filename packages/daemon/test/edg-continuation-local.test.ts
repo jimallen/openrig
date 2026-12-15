@@ -473,6 +473,38 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(h.sentMessages.filter((m) => m.sessionName === "qa@openrig")).toHaveLength(0);
   });
 
+  it("does not fire a continuation when another evaluation already claimed its step", async () => {
+    const h = makeHarness({ autoSubscribe: false });
+    const src = await h.queueRepo.create({
+      qitemId: mintQitemId("qitem-competing-claim"), sourceSession: "cos@openrig",
+      destinationSession: "cos@openrig", body: "work", nudge: false,
+    });
+    const res = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
+      toSession: "impl@openrig", nudge: false,
+      onReceipt: { version: 1, nodes: [{
+        id: "handoff_qa", kind: "rig_action",
+        guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" },
+        action: { verb: "queue.handoff", qitem_id: "$root", to: "verify-qa@openrig", note: "single fire" },
+      }] },
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { created: { qitemId: QitemId }; continuation: { graphId: string } };
+    h.queueRepo.update({ qitemId: body.created.qitemId, actorSession: "impl@openrig", state: "done", closureReason: "no-follow-on" });
+    const insert = h.edgGraphStore.insertExecutionIfAbsent.bind(h.edgGraphStore);
+    const claim = vi.spyOn(h.edgGraphStore, "insertExecutionIfAbsent").mockImplementation((row) => {
+      expect(insert(row)).toBe(true);
+      return false;
+    });
+
+    await h.service.onQueueItemClosed(body.created.qitemId);
+
+    expect(claim).toHaveBeenCalledOnce();
+    expect(h.queueRepo.list({ destinationSession: "verify-qa@openrig" })).toHaveLength(0);
+    expect(h.edgGraphStore.listCertificates(body.continuation.graphId)).toHaveLength(0);
+    expect(h.edgGraphStore.listExecutions(body.continuation.graphId)).toHaveLength(1);
+    expect(h.edgGraphStore.getGraph(body.continuation.graphId)?.status).toEqual({ kind: "active" });
+  });
+
   it("INV-CONT-SINGLE-FIRE-CAS concurrency test & boot reconciliation: concurrent/repeated closes fire exactly once; missed close recovers on boot", async () => {
     const h = makeHarness({ autoSubscribe: false });
     const src = await h.queueRepo.create({
