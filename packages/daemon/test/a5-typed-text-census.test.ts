@@ -27,6 +27,7 @@ const CLASSIFIED: Record<string, Row> = {
   // The second is the viewer's `paste` (a text frame a person types at a live view, sent with blocked: allow like
   // terminal-ws.ts's): that one is `person`, through the same HcInput.sendText.
   "adapters/hc-adapter.ts": { sendText: 2, send: 0, cls: "impl (delegation) + person (the viewer's paste, blocked: allow)" },
+  "adapters/sqlite-edg-continuation-composition.ts": { sendText: 0, send: 1, cls: "person (seat-authored continuation seat.send via SessionTransport under deterministic deliveryId)" },
   "domain/startup-orchestrator.ts": { sendText: 1, send: 1, cls: "stripped (typed text) + constant (guarded retry sends no text)" },
   "routes/terminal-ws.ts": { sendText: 1, send: 0, cls: "person (a text frame typed at the live terminal, sent with blocked: allow: someone at the broker may answer a dialog)" },
   "routes/transport.ts": { sendText: 0, send: 1, cls: "person" },

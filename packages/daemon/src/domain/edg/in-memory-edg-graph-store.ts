@@ -1,7 +1,7 @@
 import { applyEdgSnapshot } from "./edg-snapshot-record.js";
 import type { EdgGraphSnapshot, EdgRecordResult } from "./edg-snapshot.js";
 import type { TimeText } from "../time-values.js";
-import type { EdgGraphStore, GraphStatus, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "./edg-graph-store.js";
+import type { EdgGraphStore, GraphScope, GraphStatus, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "./edg-graph-store.js";
 
 /** A storage-independent fake with the same identity and parent constraints as the database. */
 export class InMemoryEdgGraphStore implements EdgGraphStore {
@@ -34,9 +34,21 @@ export class InMemoryEdgGraphStore implements EdgGraphStore {
     this.graphs.set(id, { ...graph, status: structuredClone(status), updatedAt });
     return true;
   }
+  compareAndSwapGraphStatus(id: string, expectedStatus: GraphStatus, nextStatus: GraphStatus, updatedAt: TimeText): boolean {
+    const graph = this.graphs.get(id);
+    if (graph === undefined || graph.status.kind !== expectedStatus.kind) return false;
+    this.graphs.set(id, { ...graph, status: structuredClone(nextStatus), updatedAt });
+    return true;
+  }
   insertExecution(execution: StoredEdgExecution): void {
     if (!this.graphs.has(execution.graphId) || this.executions.has(execution.executionId)) throw new Error("invalid execution");
     this.executions.set(execution.executionId, structuredClone(execution));
+  }
+  insertExecutionIfAbsent(execution: StoredEdgExecution): boolean {
+    if (!this.graphs.has(execution.graphId)) throw new Error("invalid execution");
+    if (this.executions.has(execution.executionId)) return false;
+    this.executions.set(execution.executionId, structuredClone(execution));
+    return true;
   }
   updateExecution(execution: StoredEdgExecution): boolean {
     const old = this.executions.get(execution.executionId);
@@ -50,6 +62,9 @@ export class InMemoryEdgGraphStore implements EdgGraphStore {
   }
   getGraph(id: string): StoredEdgGraph | null { return structuredClone(this.graphs.get(id) ?? null); }
   listGraphs(): StoredEdgGraph[] { return structuredClone([...this.graphs.values()]); }
+  listActiveGraphsByScope(scope: GraphScope): StoredEdgGraph[] {
+    return structuredClone([...this.graphs.values()].filter((g) => g.scope.kind === scope.kind && g.status.kind === "active"));
+  }
   listExecutions(id: string): StoredEdgExecution[] { return structuredClone([...this.executions.values()].filter(x => x.graphId === id)); }
   listCertificates(id: string): StoredEdgCertificate[] { return structuredClone([...this.certificates.values()].filter(x => x.graphId === id)); }
 }

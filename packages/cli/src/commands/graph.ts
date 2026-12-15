@@ -3,7 +3,6 @@
 // to U3's local outbound adapters (EdgProcessExecutor, EdgFileStore, EdgWorkingDirectory).
 // Runs 100% locally in the invoking seat's process (no daemon HTTP calls).
 // Exit codes: 0 complete/valid/inspected, 2 halted, 3 invalid graph/input/syntax, 4 refused/locked/unknown.
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { Command } from "commander";
 import { ulid } from "ulid";
 import { parse as parseYaml } from "yaml";
@@ -24,11 +23,11 @@ import { EdgFileStore } from "../adapters/edg-file-store.js";
 import { EdgJevSelector } from "../adapters/edg-jev-selector.js";
 import { EdgProcessExecutor } from "../adapters/edg-process-executor.js";
 import { EdgWorkingDirectory } from "../adapters/edg-working-directory.js";
+import { GRAPH_INPUT_MAX_BYTES, readBoundedFile, readBoundedStdin } from "../edg-input.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import type { readBounded } from "./project-jev.js";
 
-/** Maximum bytes accepted for a graph spec via --file or --stdin (1 MiB; CoS Q2 ruling). */
-export const GRAPH_INPUT_MAX_BYTES: number = 1024 * 1024;
+export { GRAPH_INPUT_MAX_BYTES, readBoundedFile };
 export const GRAPH_EXIT_COMPLETE: number = 0;
 export const GRAPH_EXIT_HALTED: number = 2;
 export const GRAPH_EXIT_INVALID: number = 3;
@@ -85,71 +84,6 @@ interface InspectOptions {
 type ReadWireResult =
   | { readonly ok: true; readonly wire: unknown }
   | { readonly ok: false; readonly code: "invalid_input" | "parse_error"; readonly message: string };
-
-export function readBoundedFile(filePath: string, maxBytes: number): string {
-  const fd = openSync(filePath, constants.O_RDONLY);
-  try {
-    if (!fstatSync(fd).isFile()) {
-      throw new Error(`graph input "${filePath}" is not a regular file`);
-    }
-    const chunks: Buffer[] = [];
-    const scratch = Buffer.allocUnsafe(64 * 1024);
-    let total = 0;
-    for (;;) {
-      const n = readSync(fd, scratch, 0, scratch.length, null);
-      if (n === 0) break;
-      total += n;
-      if (total > maxBytes) {
-        throw new Error(`graph input exceeds ${String(maxBytes)} byte limit`);
-      }
-      chunks.push(Buffer.from(scratch.subarray(0, n)));
-    }
-    return Buffer.concat(chunks, total).toString("utf8");
-  } finally {
-    closeSync(fd);
-  }
-}
-
-function readBoundedStdin(maxBytes: number): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let total = 0;
-    let settled = false;
-    const onData = (chunk: Buffer | string): void => {
-      if (settled) return;
-      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
-      total += buf.length;
-      if (total > maxBytes) {
-        settled = true;
-        cleanup();
-        process.stdin.destroy();
-        reject(new Error(`graph input exceeds ${String(maxBytes)} byte limit`));
-        return;
-      }
-      chunks.push(buf);
-    };
-    const onEnd = (): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve(Buffer.concat(chunks, total).toString("utf8"));
-    };
-    const onError = (err: Error): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(err);
-    };
-    const cleanup = (): void => {
-      process.stdin.off("data", onData);
-      process.stdin.off("end", onEnd);
-      process.stdin.off("error", onError);
-    };
-    process.stdin.on("data", onData);
-    process.stdin.on("end", onEnd);
-    process.stdin.on("error", onError);
-  });
-}
 
 function defaultCreateRunner(openRigHome: string, cwd: string, selector?: StepSelector): EdgRunner {
   return new EdgRunner({

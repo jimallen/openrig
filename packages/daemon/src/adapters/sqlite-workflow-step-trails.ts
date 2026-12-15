@@ -100,6 +100,15 @@ export class SqliteWorkflowStepTrails implements WorkflowStepTrails {
     return rows.map((row) => ({ priorQitemId: qitemId(row.prior_qitem_id), stepId: row.step_id }));
   }
 
+  listByPriorQitemId(priorQitemId: QitemId): StoredStepTrail[] {
+    const present = this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'workflow_step_trails'`).get() !== undefined;
+    if (!present) return [];
+    const rows = this.db
+      .prepare(`SELECT * FROM workflow_step_trails WHERE prior_qitem_id = ? ORDER BY rowid DESC`)
+      .all(priorQitemId) as TrailRow[];
+    return rows.map(rowToEntry);
+  }
+
   count(instanceId: string): number {
     const row = this.db.prepare(`SELECT COUNT(*) AS n FROM workflow_step_trails WHERE instance_id = ?`).get(instanceId) as { n: number };
     return row.n;

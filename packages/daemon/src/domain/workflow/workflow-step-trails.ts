@@ -19,4 +19,6 @@ export interface WorkflowStepTrails {
   count(instanceId: string): number;
   /** Each closed packet and the step that closed it (a packet closed twice keeps the later entry the caller sees last). A store with no trail table answers empty. */
   listPriorPacketSteps(instanceId: string): { priorQitemId: QitemId; stepId: string }[];
+  /** Trail entries whose prior_qitem_id matches `priorQitemId`, newest first (workspaces-q0ygw.3.3, workflow-backed acceptance verdict lookup). */
+  listByPriorQitemId?(priorQitemId: QitemId): StoredStepTrail[];
 }

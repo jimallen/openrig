@@ -25,6 +25,7 @@ const SITES: { file: string; calls: number; class: Class; id: string; note: stri
   { file: "domain/post-restart-notifier.ts", calls: 1, class: "pump-owns-row", id: "post-restart-<seq>-<node>; gated: accepted at the restore. ungated: the row stays open between its own retries", note: "the wiring in startup.ts" },
   { file: "routes/messages.ts", calls: 1, class: "transport-commits-row", id: "seat-msg-xh-<hash of origin host and sender's id>; only for a seat the pump takes, so it hands off and writes nothing", note: "the far daemon's cross-host accept" },
   { file: "domain/queue-repository.ts", calls: 1, class: "row-exists-first", id: "wake-intent-*, or guard-nudge-<qitem>-<hash>, the qitem id put into the marker alphabet (`markableIdPart`)", note: "wake intents: committed ids; a plain nudge goes through the transport's row under its fixed id. On a seat the pump serves both go to the pump, which owns their retries; the ladder reads the row and sends nothing (S4d)" },
+  { file: "adapters/sqlite-edg-continuation-composition.ts", calls: 1, class: "transport-commits-row", id: "edg-cont-<markableIdPart(graphId)>-<markableIdPart(stepId)>", note: "workspaces-q0ygw.3.3 (EDG P3d): continuation rig_action seat.send, deterministic id per graph step" },
 ];
 
 /** Text written past SessionTransport. Not S1's (Jim, via the lead, 2026-11-01): these 4 paths are what S4 leaves, and keep their own loops until
@@ -79,9 +80,9 @@ describe("every daemon send into SessionTransport is classified", () => {
     expect([...found.entries()].sort()).toEqual([...known.entries()].sort());
   });
 
-  it("has a positive control: the population is not empty and sums to the classified total (18)", () => {
-    expect([...found.values()].reduce((a, b) => a + b, 0)).toBe(18);
-    expect(SITES.reduce((a, s) => a + s.calls, 0)).toBe(18);
+  it("has a positive control: the population is not empty and sums to the classified total (19)", () => {
+    expect([...found.values()].reduce((a, b) => a + b, 0)).toBe(19);
+    expect(SITES.reduce((a, s) => a + s.calls, 0)).toBe(19);
   });
 
   it("every class is one the rule names", () => {

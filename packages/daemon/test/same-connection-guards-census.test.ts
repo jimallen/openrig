@@ -30,6 +30,8 @@ import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
 import { composeSnapshotCapturer } from "../src/adapters/sqlite-snapshot-capturer-composition.js";
+import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
+import { composeEdgContinuationService } from "../src/adapters/sqlite-edg-continuation-composition.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -237,6 +239,10 @@ const ROWS: Row[] = [
     act: (db, other) => checkedInventoryCaptureOptions(on(other).sessionRecords, new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }, openPrivateShadowWriter), on(db).composedRigRepo) },
   { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
     act: (db, other) => composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({ ...on(db), queueRepo: on(other).queueRepo })) },
+  { site: "adapters/sqlite-edg-continuation-composition.ts", text: "EdgContinuation: edgGraphStore must share the database connection with db",
+    act: (db, other) => composeEdgContinuationService({ db, queueRepo: on(db).queueRepo, edgGraphStore: new SqliteEdgGraphStore(other) }) },
+  { site: "adapters/sqlite-edg-continuation-composition.ts", text: "EdgContinuation: queueRepo must share the database connection with db",
+    act: (db, other) => composeEdgContinuationService({ db, queueRepo: on(other).queueRepo, edgGraphStore: new SqliteEdgGraphStore(db) }) },
   { site: "adapters/sqlite-workflow-exception-composition.ts", text: "Stuck exception: Queue items must share the exception database connection",
     act: (db, other) => composeEnsureStuckExceptionItem(partial<Parameters<typeof composeEnsureStuckExceptionItem>[0]>({ db, queueRepo: on(other).queueRepo })) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Wake ladder: Queue items must share the ladder database connection",

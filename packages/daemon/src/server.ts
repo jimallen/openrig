@@ -339,6 +339,9 @@ export interface AppDeps {
   slowOpRecorder?: SlowOperationInstrumentation | undefined;
   requestPhaseObserver?: import("./domain/request-phase-observer.js").RequestPhaseObserver | undefined;
   queueRepo?: ComposedQueueRepository | undefined;
+  /** workspaces-q0ygw.3.3 (EDG P3d): durable EDG graph store and local --on-receipt continuation service. */
+  edgGraphStore?: import("./domain/edg/ports.js").EdgGraphStore | undefined;
+  edgContinuationService?: import("./domain/edg-continuation/ports.js").EdgContinuationService<import("./domain/queue-repository.js").QueueItem> | undefined;
   /** S02 — the standing stuck sweep's observable heartbeat (ADDITIVE on healthz;
    *  absent = legacy body). Set by the index.ts scheduler when the loop starts. */
   stuckSweepStatus?: import("./domain/queue/queue-stuck-sweep.js").StuckSweepStatus;
@@ -876,6 +879,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("streamStore", deps.streamStore);
     c.set("classifierOccupants", deps.classifierOccupants);
     c.set("queueRepo", deps.queueRepo);
+    c.set("edgGraphStore", deps.edgGraphStore);
+    c.set("edgContinuationService", deps.edgContinuationService);
     c.set("inboxHandler", deps.inboxHandler);
     c.set("outboxHandler", deps.outboxHandler);
     c.set("seatMessages", seatMessages);

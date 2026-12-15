@@ -31,6 +31,7 @@ import { nodeCurrentWorkFiles } from "../adapters/node-current-work-files.js";
 import type { HumanQuestion } from "../domain/human-questions.js";
 import { queryLimit } from "./query-limit.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
+import { EdgContinuationError } from "../domain/edg-continuation/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { UnmatchedDestinationSeat } from "../domain/seat-destination.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
@@ -287,6 +288,10 @@ export function queueRoutes(): Hono {
     }
     // OF-117: a damaged saved row is a named refusal (422), the same answer the read routes give.
     if (err instanceof UnreadableRowError) return unreadableRowErrorResponse(err);
+    if (err instanceof EdgContinuationError) {
+      const status = err.code === "continuation_cross_host_unsupported" ? 501 : 400;
+      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
+    }
     const message = err instanceof Error ? err.message : "internal error";
     return c.json({ error: "internal_error", message }, 500);
   }
@@ -717,6 +722,8 @@ export function queueRoutes(): Hono {
       // OPR.0.4.6.MH3 FR-1: the out-of-band host envelope (BR-1). Absent /
       // "" / "local" = today's local transactional path, byte-identical.
       hostId?: string;
+      /** workspaces-q0ygw.3.3 (EDG P3d): optional rig_action-only continuation EDG attached atomically to local handoffs. */
+      onReceipt?: unknown;
     }>(c);
     // P21 I3: the handoff actor is the transport header, never body.fromSession.
     const identity = requireActingIdentity(c, { verb: "queue handoff", route: "queue.handoff", bodyClaim: body.fromSession });
@@ -746,6 +753,12 @@ export function queueRoutes(): Hono {
       ...(body.steer === true ? { steer: true } : {}),
     };
     if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, getSelfHostId())) {
+      if (body.onReceipt !== undefined) {
+        return c.json({
+          error: "continuation_cross_host_unsupported",
+          message: "Cross-host --on-receipt continuations require EDG P3e (not yet shipped).",
+        }, 501);
+      }
       return crossHostHandoff(c, qitemId, body.hostId, "handed-off", crossHostBody);
     }
     // Exact self id: finish a handoff that an earlier self-forward already started.
@@ -755,6 +768,32 @@ export function queueRoutes(): Hono {
     }
 
     try {
+      if (body.onReceipt !== undefined) {
+        const contSvc = c.get("edgContinuationService");
+        if (!contSvc) {
+          return c.json({ error: "continuation_unavailable", message: "EDG continuation service is not wired on this daemon." }, 503);
+        }
+        const attached = contSvc.handoffWithContinuation({
+          qitemId,
+          fromSession,
+          toSession: body.toSession,
+          mode: "handoff",
+          body: body.body,
+          transitionNote: body.transitionNote,
+          priority: body.priority,
+          tier: body.tier,
+          tags: body.tags,
+          targetRepo: body.targetRepo,
+          summary: body.summary,
+          evidenceRef: body.evidenceRef,
+          nudge: (body as { nudge?: boolean }).nudge,
+          ...(body.steer === true ? { steer: true } : {}),
+          identityProvenance: resolveRecordedProvenance(c, identity),
+          onReceipt: body.onReceipt,
+        });
+        const advisory = destinationAdvisory(c, attached.created.destinationSession);
+        return c.json({ ...attached, ...(advisory ? { advisories: [advisory] } : {}) }, 201);
+      }
       const result = await getRepo(c).handoff({
         qitemId,
         fromSession,
@@ -799,6 +838,8 @@ export function queueRoutes(): Hono {
       evidenceRef?: string | null;
       // OPR.0.4.6.MH3 FR-1: the out-of-band host envelope (BR-1).
       hostId?: string;
+      /** workspaces-q0ygw.3.3 (EDG P3d): optional rig_action-only continuation EDG attached atomically to local handoff-and-complete. */
+      onReceipt?: unknown;
     }>(c);
     // P21 I3: the handoff-and-complete actor is the transport header, never body.fromSession.
     const identity = requireActingIdentity(c, { verb: "queue handoff-and-complete", route: "queue.handoff-and-complete", bodyClaim: body.fromSession });
@@ -826,6 +867,12 @@ export function queueRoutes(): Hono {
       ...(body.steer === true ? { steer: true } : {}),
     };
     if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, getSelfHostId())) {
+      if (body.onReceipt !== undefined) {
+        return c.json({
+          error: "continuation_cross_host_unsupported",
+          message: "Cross-host --on-receipt continuations require EDG P3e (not yet shipped).",
+        }, 501);
+      }
       return crossHostHandoff(c, qitemId, body.hostId, "done", crossHostBody);
     }
     // Exact self id: finish a handoff that an earlier self-forward already started.
@@ -835,6 +882,32 @@ export function queueRoutes(): Hono {
     }
 
     try {
+      if (body.onReceipt !== undefined) {
+        const contSvc = c.get("edgContinuationService");
+        if (!contSvc) {
+          return c.json({ error: "continuation_unavailable", message: "EDG continuation service is not wired on this daemon." }, 503);
+        }
+        const attached = contSvc.handoffWithContinuation({
+          qitemId,
+          fromSession,
+          toSession: body.toSession,
+          mode: "handoff_and_complete",
+          body: body.body,
+          transitionNote: body.transitionNote,
+          priority: body.priority,
+          tier: body.tier,
+          tags: body.tags,
+          targetRepo: body.targetRepo,
+          summary: body.summary,
+          evidenceRef: body.evidenceRef,
+          nudge: body.nudge,
+          ...(body.steer === true ? { steer: true } : {}),
+          identityProvenance: resolveRecordedProvenance(c, identity),
+          onReceipt: body.onReceipt,
+        });
+        const advisory = destinationAdvisory(c, attached.created.destinationSession);
+        return c.json({ ...attached, ...(advisory ? { advisories: [advisory] } : {}) }, 201);
+      }
       const result = await getRepo(c).handoffAndComplete({
         qitemId,
         fromSession,

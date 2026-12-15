@@ -44,6 +44,30 @@ function jsonFieldOf(receipt: StepReceipt | undefined, path: readonly string[]):
   return value;
 }
 
+/** Collect every QueueItemTarget referenced anywhere in an EdgGuard (single-owner guard traversal). */
+export function guardQueueTargets(guard: EdgGuard): readonly QueueItemTarget[] {
+  const out: QueueItemTarget[] = [];
+  const walk = (g: EdgGuard): void => {
+    switch (g.op) {
+      case "queue_exit_eq":
+      case "acceptance_verdict_in":
+        out.push(g.qitem);
+        return;
+      case "and":
+      case "or":
+        for (const child of g.guards) walk(child);
+        return;
+      case "not":
+        walk(g.guard);
+        return;
+      default:
+        return;
+    }
+  };
+  walk(guard);
+  return out;
+}
+
 /** Resolve a literal qitem id or a $successor_of:<step> pointer from observed receipts only; undefined when unresolved. */
 export function resolveQueueItemTarget(
   target: QueueItemTarget,

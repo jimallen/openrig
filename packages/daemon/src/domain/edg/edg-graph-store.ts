@@ -39,11 +39,17 @@ export interface EdgGraphStore {
   getCertificate(certId: string): StoredEdgCertificate | null;
   insertGraph(graph: StoredEdgGraph): void;
   updateGraphStatus(graphId: string, status: GraphStatus, updatedAt: TimeText): boolean;
+  /** Atomic CAS graph status transition (workspaces-q0ygw.3.3): returns true iff current status matched expectedStatus. */
+  compareAndSwapGraphStatus(graphId: string, expectedStatus: GraphStatus, nextStatus: GraphStatus, updatedAt: TimeText): boolean;
   insertExecution(execution: StoredEdgExecution): void;
+  /** Atomic single-fire execution claim (workspaces-q0ygw.3.3): returns true iff executionId was absent and inserted. */
+  insertExecutionIfAbsent(execution: StoredEdgExecution): boolean;
   insertCertificate(certificate: StoredEdgCertificate): void;
   updateExecution(execution: StoredEdgExecution): boolean;
   getGraph(graphId: string): StoredEdgGraph | null;
   listGraphs(): StoredEdgGraph[];
+  /** List active graphs for a scope (workspaces-q0ygw.3.3). */
+  listActiveGraphsByScope(scope: GraphScope): StoredEdgGraph[];
   listExecutions(graphId: string): StoredEdgExecution[];
   listCertificates(graphId: string): StoredEdgCertificate[];
 }

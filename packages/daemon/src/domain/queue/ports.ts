@@ -4,7 +4,7 @@
 export { classifyDestinationNode, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier } from "./queue-destination-node.js";
 export type { DestinationClassifier, DestinationNodeStatus } from "./queue-destination-node.js";
 export { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js";
-export { isOpenState, isTerminalState, QUEUE_STATES, TERMINAL_QUEUE_STATES } from "./queue-states.js";
+export { isClosedState, isOpenState, isTerminalState, QUEUE_STATES, TERMINAL_QUEUE_STATES } from "./queue-states.js";
 export type { QueueState } from "./queue-states.js";
 export { CLAIM_ADOPTED_NOTE_PREFIX, CLAIM_TRANSITION_NOTE, isClaimNote, isClaimStep, readWaitingView } from "./queue-waiting.js";
 export type { WaitingActivityReader, WaitingRecoveryOwner, WaitingView } from "./queue-waiting.js";

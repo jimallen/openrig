@@ -88,6 +88,8 @@ declare module "hono" {
     streamStore: CreateAppDeps["streamStore"];
     classifierOccupants: CreateAppDeps["classifierOccupants"];
     queueRepo: CreateAppDeps["queueRepo"];
+    edgGraphStore: CreateAppDeps["edgGraphStore"];
+    edgContinuationService: CreateAppDeps["edgContinuationService"];
     inboxHandler: CreateAppDeps["inboxHandler"];
     outboxHandler: CreateAppDeps["outboxHandler"];
     seatMessages: SeatMessages | undefined;

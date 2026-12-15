@@ -328,6 +328,8 @@ import {
 } from "./domain/continuity-policy-materializer.js";
 import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
+import { SqliteEdgGraphStore } from "./adapters/sqlite-edg-graph-store.js";
+import { composeEdgContinuationService } from "./adapters/sqlite-edg-continuation-composition.js";
 import { resolveWorkflowHumanDestination } from "./domain/workflow/workflow-human-destination.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "./adapters/sqlite-policy-composition.js";
 import { makeParkedOwnerConsumerPolicy } from "./domain/policies/parked-owner-consumer.js";
@@ -2628,6 +2630,20 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
     deps.workflowRuntime = workflowRuntime;
 
+    // workspaces-q0ygw.3.3 (EDG P3d): wire SqliteEdgGraphStore and local --on-receipt continuation service.
+    const edgGraphStore = new SqliteEdgGraphStore(db);
+    deps.edgGraphStore = edgGraphStore;
+    const edgContinuationService = composeEdgContinuationService({
+      db,
+      queueRepo: queueRepoForWorkflow,
+      edgGraphStore,
+      workflowStepTrails: workflowStepTrailsStore,
+      workflowRuntime,
+      sessionTransport: deps.sessionTransport,
+      eventBus,
+    });
+    deps.edgContinuationService = edgContinuationService;
+
     // OPR.0.4.6.WF5 FR-2 class (b): the shared detection-time exception
     // ensurer — sweep + keepalive both call it; dedup by occurrence tags.
     {
@@ -3556,6 +3572,18 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           `workflow boot sweep: failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`,
         );
       }
+    }
+
+    // workspaces-q0ygw.3.3 (EDG P3d): reconcile interrupted async claims + missed closed qitems BEFORE subscribing to live EventBus events (DDD-004).
+    if (deps.edgContinuationService) {
+      try {
+        await deps.edgContinuationService.reconcileActiveContinuations();
+      } catch (err) {
+        console.warn(
+          `edg continuation boot reconciliation: failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      deps.edgContinuationService.subscribeToEventBus(eventBus);
     }
 
     // W1 (transactional closure) FR — the wake-intent RECOVERY SWEEP. Deliver

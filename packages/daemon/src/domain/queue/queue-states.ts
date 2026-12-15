@@ -32,3 +32,8 @@ export const OPEN_QUEUE_STATES: readonly ["pending", "in-progress", "blocked"] =
 export function isOpenState(state: string): boolean {
   return (OPEN_QUEUE_STATES as readonly string[]).includes(state);
 }
+
+/** Single-owner closed-state predicate (workspaces-q0ygw.3.3): exact complement of `isOpenState` (done, failed, denied, canceled, handed-off). */
+export function isClosedState(state: string): boolean {
+  return !isOpenState(state);
+}

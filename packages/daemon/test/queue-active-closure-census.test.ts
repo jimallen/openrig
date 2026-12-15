@@ -30,9 +30,13 @@ it("classifies every queue state SQL writer and requires the active closure inva
   const expected = {};
   expect(census(source)).toEqual(expected);
   expect(census(adapter)).toEqual({ recordHandoff: 1, recordClaim: 2, recordUnclaim: 1, recordFallbackRoute: 1, releaseGenerationClaim: 1, updateStateAndClosure: 1, resumeBlockedItem: 1 });
-  for (const name of ["handoff", "handoffAndComplete", "closeCrossHostHandoffSource"]) {
+  for (const name of ["executeHandoffInTransaction", "closeCrossHostHandoffSource"]) {
     const method = ts.createSourceFile("queue-repository.ts", source, ts.ScriptTarget.Latest, true).statements.flatMap(node => ts.isClassDeclaration(node) ? [...node.members] : []).find(node => ts.isMethodDeclaration(node) && node.name.getText() === name);
     expect(method?.getText()).toContain("this.items.recordHandoff(");
+  }
+  for (const [name, target] of [["handoff", "this.handoffWithinTransaction("], ["handoffAndComplete", "this.handoffAndCompleteWithinTransaction("]] as const) {
+    const method = ts.createSourceFile("queue-repository.ts", source, ts.ScriptTarget.Latest, true).statements.flatMap(node => ts.isClassDeclaration(node) ? [...node.members] : []).find(node => ts.isMethodDeclaration(node) && node.name.getText() === name);
+    expect(method?.getText()).toContain(target);
   }
   const file = ts.createSourceFile("queue-repository.ts", source, ts.ScriptTarget.Latest, true);
   const activeWriters = new Set(["claim", "unclaim", "routeToFallback", "updateInTransactionalContext", "propagateBlockerCompletion", "releaseClaimsByGeneration"]);

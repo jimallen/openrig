@@ -394,6 +394,14 @@ export interface QueueHandoffInput {
  */
 export type QueueHandoffAndCompleteInput = QueueHandoffInput;
 
+/** Result of a handoff executed inside a caller-owned SQLite transaction (workspaces-q0ygw.3.3). */
+export interface QueueHandoffTransactionResult {
+  readonly closed: QueueItem;
+  readonly created: QueueItem;
+  readonly persistedEvents: PersistedEvent[];
+  readonly wakeIntentOutboxId: string | null;
+}
+
 export interface QueueClaimInput {
   qitemId: QitemId;
   destinationSession: string;
@@ -447,7 +455,7 @@ const PLAIN_NUDGE_PREFIX = "guard-nudge-";
 /** A queue item's wake: its id carries the item's id, put into the alphabet a gate marker carries, since a caller may choose the item's id
  *  (`rig queue create --id`). Outside it the transport sends the wake past the pump (workspaces-d7l). Readers find the item by the row's
  *  `audit_pointer`, never by this id. */
-function wakeIntentIdOf(qitemId: QitemId): string {
+export function wakeIntentIdOf(qitemId: QitemId): string {
   return `${WAKE_INTENT_PREFIX}${markableIdPart(qitemId)}`;
 }
 
@@ -2015,20 +2023,53 @@ export class QueueRepository {
    * closure_reason=handed_off_to) and create a new qitem owned by `toSession`,
    * with `handed_off_from` recording the chain. One atomic transaction.
    */
-  handoff(input: QueueHandoffInput): Promise<{ closed: QueueItem; created: QueueItem }> {
-    return new Promise((resolve) => {
-      assertSteeredWake(input);
-      const source = this.getById(input.qitemId);
+  /**
+   * Publish post-commit queue events and schedule wake-intent delivery for an already-committed
+   * caller-owned transaction (workspaces-q0ygw.3.3).
+   */
+  publishCommittedEventsAndWake(persistedEvents: readonly PersistedEvent[], wakeIntentOutboxId: string | null): void {
+    for (const e of persistedEvents) {
+      this.events.publishCommitted(e);
+    }
+    if (wakeIntentOutboxId !== null) {
+      this.deliverWakeIntentAfterCommit(wakeIntentOutboxId);
+    }
+  }
+
+  /**
+   * Execute {@link handoff} inside a caller-owned SQLite transaction (workspaces-q0ygw.3.3).
+   * Opens no transaction and publishes no events; caller MUST invoke {@link publishCommittedEventsAndWake}
+   * strictly after the enclosing transaction commits.
+   */
+  handoffWithinTransaction(input: QueueHandoffInput): QueueHandoffTransactionResult {
+    return this.executeHandoffInTransaction(input, "handed-off");
+  }
+
+  /**
+   * Execute {@link handoffAndComplete} inside a caller-owned SQLite transaction (workspaces-q0ygw.3.3).
+   * Opens no transaction and publishes no events; caller MUST invoke {@link publishCommittedEventsAndWake}
+   * strictly after the enclosing transaction commits.
+   */
+  handoffAndCompleteWithinTransaction(input: QueueHandoffAndCompleteInput): QueueHandoffTransactionResult {
+    return this.executeHandoffInTransaction(input, "done");
+  }
+
+  private executeHandoffInTransaction(
+    input: QueueHandoffInput,
+    sourceCloseState: "handed-off" | "done",
+  ): QueueHandoffTransactionResult {
+    assertSteeredWake(input);
+    const source = this.getById(input.qitemId);
     if (!source) {
       throw new QueueRepositoryError(
         "qitem_not_found",
-        `qitem ${input.qitemId} not found`
+        `qitem ${input.qitemId} not found`,
       );
     }
     if (isTerminalState(source.state)) {
       throw new QueueRepositoryError(
         "qitem_already_terminal",
-        `qitem ${input.qitemId} is already in terminal state ${source.state}`
+        `qitem ${input.qitemId} is already in terminal state ${source.state}`,
       );
     }
     if (!this.validateRig(input.toSession)) {
@@ -2059,106 +2100,108 @@ export class QueueRepository {
     }
 
     const events: PersistedEvent[] = [];
+    const isComplete = sourceCloseState === "done";
+    this.items.recordHandoff(source.qitemId, sourceCloseState, ts, input.toSession, input.toSession);
 
-    const txn = this.transaction(() => {
-      this.items.recordHandoff(source.qitemId, "handed-off", ts, input.toSession, input.toSession);
-
-      this.transitions.append({
-        qitemId: source.qitemId,
-        state: "handed-off",
-        actorSession: input.fromSession,
-        transitionNote: input.transitionNote ?? `handed off to ${input.toSession}`,
-        closureReason: "handed_off_to",
-        closureTarget: input.toSession,
-        identityProvenance: input.identityProvenance ?? null, // P21 §4 era-stamp
-      });
-
-      // OPR.0.5.8.1 S1b — THE ROUTE THE FOUNDING SPECIMEN TOOK. Row b7a70333 went
-      // handed-off at 10:02:03Z and its timer still fired at 10:18:07Z, because
-      // handoff() is its own transaction and never passes through update().
-      this.retireParkGeneratedTimer(source.qitemId, "park_ended:handed-off");
-
-      const destinationTarget = this.resolveDestinationTarget(input.toSession);
-
-      this.items.insertHandoffSuccessor({ id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
-        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, destinationTarget });
-
-      this.persistSummary(newId, input.summary ?? null);
-      this.persistEvidenceRef(newId, input.evidenceRef ?? null);
-      this.persistMintingGeneration(newId, input.fromSession);
-
-      const successorNotification = this.classifyOwnerNotification({
-        action: "create",
-        destinationSession: input.toSession,
-        nextState: "pending",
-      });
-      this.transitions.append({
-        qitemId: newId,
-        state: "pending",
-        actorSession: input.fromSession,
-        transitionNote: `handoff from ${source.qitemId}`,
-        identityProvenance: input.identityProvenance ?? null, // P21 §4 era-stamp
-        ownerNotificationKind: successorNotification?.kind,
-        ownerNotificationLevel: successorNotification?.level,
-      });
-
-      // W1-a: the durable wake intent joins the SAME transaction as the close +
-      // successor create. If this (or anything above) throws, the whole act rolls
-      // back — one act or none.
-      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer, destinationTarget);
-
-      const handoffEvent = this.events.recordInTransaction({
-        type: "queue.handed_off",
-        qitemId: source.qitemId,
-        fromSession: input.fromSession,
-        toSession: input.toSession,
-        closureReason: "handed_off_to",
-        summary: source.summary ?? null,
-      });
-      events.push(handoffEvent);
-
-      // OPR.0.5.6.26 — a handed-off blocker actuates its attached rows through the one
-      // propagation site, with the update path's exact effect set.
-      for (const dependentEvent of this.propagateBlockerCompletion({
-        qitemId: source.qitemId,
-        terminalState: "handed-off",
-        actorSession: input.fromSession,
-        identityProvenance: input.identityProvenance ?? null,
-        ts,
-      })) {
-        events.push(dependentEvent);
-      }
-
-      const createdEvent = this.events.recordInTransaction({
-        type: "queue.created",
-        qitemId: newId,
-        sourceSession: input.fromSession,
-        destinationSession: input.toSession,
-        priority,
-        tier,
-        summary: input.summary ?? null,
-      });
-      events.push(createdEvent);
-
-      // W1-c: the seam guard — the LAST statement in the terminal txn. A close
-      // that intended a wake cannot commit without its durable intent; a throw
-      // here rolls the whole act back at the seam.
-      this.assertTerminalClosureHasIntent(source.qitemId, newId, input.nudge);
+    this.transitions.append({
+      qitemId: source.qitemId,
+      state: sourceCloseState,
+      actorSession: input.fromSession,
+      transitionNote: input.transitionNote ?? (isComplete ? `handoff-and-complete to ${input.toSession}` : `handed off to ${input.toSession}`),
+      closureReason: "handed_off_to",
+      closureTarget: input.toSession,
+      identityProvenance: input.identityProvenance ?? null, // P21 §4 era-stamp
     });
 
-    txn();
-    for (const e of events) {
-      this.events.publishCommitted(e);
+    // OPR.0.5.8.1 S1b — retire any park-generated timer on terminal handoff close.
+    this.retireParkGeneratedTimer(source.qitemId, isComplete ? "park_ended:done" : "park_ended:handed-off");
+
+    const destinationTarget = this.resolveDestinationTarget(input.toSession);
+
+    this.items.insertHandoffSuccessor({
+      id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
+      priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, destinationTarget,
+    });
+
+    this.persistSummary(newId, input.summary ?? null);
+    this.persistEvidenceRef(newId, input.evidenceRef ?? null);
+    this.persistMintingGeneration(newId, input.fromSession);
+
+    const successorNotification = this.classifyOwnerNotification({
+      action: "create",
+      destinationSession: input.toSession,
+      nextState: "pending",
+    });
+    this.transitions.append({
+      qitemId: newId,
+      state: "pending",
+      actorSession: input.fromSession,
+      transitionNote: isComplete ? `handoff-and-complete from ${source.qitemId}` : `handoff from ${source.qitemId}`,
+      ...(isComplete ? {} : { identityProvenance: input.identityProvenance ?? null }),
+      ownerNotificationKind: successorNotification?.kind,
+      ownerNotificationLevel: successorNotification?.level,
+    });
+
+    // W1-a: the durable wake intent joins the SAME transaction as the close +
+    // successor create. If this (or anything above) throws, the whole act rolls
+    // back — one act or none.
+    this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer, destinationTarget);
+
+    const handoffEvent = this.events.recordInTransaction({
+      type: "queue.handed_off",
+      qitemId: source.qitemId,
+      fromSession: input.fromSession,
+      toSession: input.toSession,
+      closureReason: "handed_off_to",
+      summary: source.summary ?? null,
+    });
+    events.push(handoffEvent);
+
+    // OPR.0.5.6.26 — a handed-off/done blocker actuates its attached rows through the one
+    // propagation site, with the update path's exact effect set.
+    for (const dependentEvent of this.propagateBlockerCompletion({
+      qitemId: source.qitemId,
+      terminalState: sourceCloseState,
+      actorSession: input.fromSession,
+      identityProvenance: input.identityProvenance ?? null,
+      ts,
+    })) {
+      events.push(dependentEvent);
     }
 
-    // Closure and successor are persisted. Delivery is separate and recoverable
-    // from the committed intent; a slow terminal must not hold the receipt.
-    if (input.nudge !== false) this.deliverWakeIntentAfterCommit(wakeIntentIdOf(newId));
+    const createdEvent = this.events.recordInTransaction({
+      type: "queue.created",
+      qitemId: newId,
+      sourceSession: input.fromSession,
+      destinationSession: input.toSession,
+      priority,
+      tier,
+      summary: input.summary ?? null,
+    });
+    events.push(createdEvent);
 
-      resolve({
-        closed: this.getByIdOrThrow(source.qitemId),
-        created: this.getByIdOrThrow(newId),
-      });
+    // W1-c: the seam guard — the LAST statement in the terminal txn. A close
+    // that intended a wake cannot commit without its durable intent; a throw
+    // here rolls the whole act back at the seam.
+    this.assertTerminalClosureHasIntent(source.qitemId, newId, input.nudge);
+
+    return {
+      closed: this.getByIdOrThrow(source.qitemId),
+      created: this.getByIdOrThrow(newId),
+      persistedEvents: events,
+      wakeIntentOutboxId: input.nudge !== false ? wakeIntentIdOf(newId) : null,
+    };
+  }
+
+  /**
+   * Transactional handoff: closes source as `handed-off` and creates a new
+   * successor qitem with chain_of_record preserved.
+   */
+  handoff(input: QueueHandoffInput): Promise<{ closed: QueueItem; created: QueueItem }> {
+    return new Promise((resolve) => {
+      const committed = this.transaction(() => this.handoffWithinTransaction(input))();
+      this.publishCommittedEventsAndWake(committed.persistedEvents, committed.wakeIntentOutboxId);
+      resolve({ closed: committed.closed, created: committed.created });
     });
   }
 
@@ -2171,142 +2214,9 @@ export class QueueRepository {
    */
   handoffAndComplete(input: QueueHandoffAndCompleteInput): Promise<{ closed: QueueItem; created: QueueItem }> {
     return new Promise((resolve) => {
-      assertSteeredWake(input);
-      const source = this.getById(input.qitemId);
-    if (!source) {
-      throw new QueueRepositoryError(
-        "qitem_not_found",
-        `qitem ${input.qitemId} not found`
-      );
-    }
-    if (isTerminalState(source.state)) {
-      throw new QueueRepositoryError(
-        "qitem_already_terminal",
-        `qitem ${input.qitemId} is already in terminal state ${source.state}`
-      );
-    }
-    if (!this.validateRig(input.toSession)) {
-      throw destinationValidationError("to_session", input.toSession, this.loadHumanRegistryFn);
-    }
-
-    const newId = newQitemId();
-    const ts = instantOf(new Date());
-    // The successor inherits by the one rule every handoff path shares (queue-handoff-successor.ts, workspaces-egy6.11).
-    const successor = inheritHandoffSuccessor(source, input);
-    const { body, priority, tier, targetRepo } = successor;
-    const tags = successor.tags ? JSON.stringify(successor.tags) : null;
-    const chain = JSON.stringify(successor.chainOfRecord);
-
-    // OPR.0.4.4.19 FR-4/FR-5 — same new-item enforcement as handoff().
-    const humanRoute = validateHumanRoute({
-      tier,
-      destinationSession: input.toSession,
-      summary: input.summary ?? null,
-      evidenceRef: input.evidenceRef ?? null,
-    });
-    if (!humanRoute.ok) {
-      throw new QueueRepositoryError(humanRoute.code, humanRoute.message, {
-        missingFields: humanRoute.missingFields,
-      });
-    }
-
-    const events: PersistedEvent[] = [];
-
-    const txn = this.transaction(() => {
-      this.items.recordHandoff(source.qitemId, "done", ts, input.toSession, input.toSession);
-
-      this.transitions.append({
-        qitemId: source.qitemId,
-        state: "done",
-        actorSession: input.fromSession,
-        transitionNote: input.transitionNote ?? `handoff-and-complete to ${input.toSession}`,
-        closureReason: "handed_off_to",
-        closureTarget: input.toSession,
-        identityProvenance: input.identityProvenance ?? null, // P21 §4 era-stamp
-      });
-
-      // OPR.0.5.8.1 S1b — same structural bypass as handoff(): own transaction,
-      // never routes through update().
-      this.retireParkGeneratedTimer(source.qitemId, "park_ended:done");
-
-      const destinationTarget = this.resolveDestinationTarget(input.toSession);
-
-      this.items.insertHandoffSuccessor({ id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
-        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, destinationTarget });
-
-      this.persistSummary(newId, input.summary ?? null);
-      this.persistEvidenceRef(newId, input.evidenceRef ?? null);
-      this.persistMintingGeneration(newId, input.fromSession);
-
-      const successorNotification = this.classifyOwnerNotification({
-        action: "create",
-        destinationSession: input.toSession,
-        nextState: "pending",
-      });
-      this.transitions.append({
-        qitemId: newId,
-        state: "pending",
-        actorSession: input.fromSession,
-        transitionNote: `handoff-and-complete from ${source.qitemId}`,
-        ownerNotificationKind: successorNotification?.kind,
-        ownerNotificationLevel: successorNotification?.level,
-      });
-
-      // W1-a: the durable wake intent joins the SAME transaction as the close +
-      // successor create — one act or none (symmetric with handoff()).
-      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer, destinationTarget);
-
-      const handoffEvent = this.events.recordInTransaction({
-        type: "queue.handed_off",
-        qitemId: source.qitemId,
-        fromSession: input.fromSession,
-        toSession: input.toSession,
-        closureReason: "handed_off_to",
-        summary: source.summary ?? null,
-      });
-      events.push(handoffEvent);
-
-      // OPR.0.5.6.26 — a done-via-handoff-and-complete blocker actuates its attached rows through the one
-      // propagation site, with the update path's exact effect set (the confirmed R-2 prediction).
-      for (const dependentEvent of this.propagateBlockerCompletion({
-        qitemId: source.qitemId,
-        terminalState: "done",
-        actorSession: input.fromSession,
-        identityProvenance: input.identityProvenance ?? null,
-        ts,
-      })) {
-        events.push(dependentEvent);
-      }
-
-      const createdEvent = this.events.recordInTransaction({
-        type: "queue.created",
-        qitemId: newId,
-        sourceSession: input.fromSession,
-        destinationSession: input.toSession,
-        priority,
-        tier,
-        summary: input.summary ?? null,
-      });
-      events.push(createdEvent);
-
-      // W1-c: the seam guard — the LAST statement in the terminal txn. A close
-      // that intended a wake cannot commit without its durable intent; a throw
-      // here rolls the whole act back at the seam.
-      this.assertTerminalClosureHasIntent(source.qitemId, newId, input.nudge);
-    });
-
-    txn();
-    for (const e of events) {
-      this.events.publishCommitted(e);
-    }
-
-    // Return the persisted closure and successor without awaiting terminal delivery.
-    if (input.nudge !== false) this.deliverWakeIntentAfterCommit(wakeIntentIdOf(newId));
-
-      resolve({
-        closed: this.getByIdOrThrow(source.qitemId),
-        created: this.getByIdOrThrow(newId),
-      });
+      const committed = this.transaction(() => this.handoffAndCompleteWithinTransaction(input))();
+      this.publishCommittedEventsAndWake(committed.persistedEvents, committed.wakeIntentOutboxId);
+      resolve({ closed: committed.closed, created: committed.created });
     });
   }
 

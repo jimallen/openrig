@@ -19,6 +19,7 @@ import { damagedRowsIn, warnDamagedRows, warnSavedRowRefusal, type DamagedKind }
 import { warnWithheldBodies } from "../lib/withheld-bodies.js";
 import { warnRelayedActors } from "../lib/relayed-provenance.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
+import { loadOnReceiptContinuationWire } from "../edg-input.js";
 
 /**
  * `rig queue` — coordination primitive L3/inbox/outbox commands (PL-004 Phase A).
@@ -1281,6 +1282,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .option("--summary <text>", "OPR.0.4.1.18: short human-readable 1-2 sentence summary for the new qitem — what it is and why this seat, skimmable in the needs-you view (--body stays source of truth). Warned-if-missing.")
     .option("--evidence-ref <path>", "OPR.0.4.4.19 FR-5: durable-artifact pointer for the new qitem. Required by the daemon when the new qitem is human-routed; optional otherwise.")
     .option("--host <id>", QUEUE_HOST_OPTION_HELP)
+    .option("--on-receipt <path>", "Attach a rig_action-only continuation EDG YAML/JSON file (or - for stdin; mutually exclusive with --body - / --body-file -) evaluated when the handed-off qitem closes")
     .option("--no-nudge", "Suppress the default nudge to the new destination")
     .option("--steer", "Wake the destination with an urgent message, ahead of unattempted routine messages. A working Codex seat can take either priority inside its current turn; a draft, a dialog or an unreadable screen still holds it. The item's --priority does not set message urgency.")
     .option("--full", "Print the whole response row(s) as today, even when output.compact is on (the receipt's waiting keeps only blocker and nextBackstop)")
@@ -1299,6 +1301,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       summary?: string;
       evidenceRef?: string;
       host?: string;
+      onReceipt?: string;
       nudge?: boolean;
       steer?: boolean;
       json?: boolean;
@@ -1307,6 +1310,25 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       // P21 I3 reconcile: the handing-off seat is DERIVED from the seat env (X-OpenRig-Session) —
       // --from deprecated + ignored, no body fromSession. Verify the env or the daemon returns 400 actor_required (no seat identity to record; P18 retired the 401 refusal).
       if (!requireSeatSession("from")) return;
+      // workspaces-q0ygw.3.3 (EDG P3d): validate --on-receipt (stdin-clash, 1 MiB cap, rig_action-only) BEFORE reading --body or contacting the daemon.
+      let onReceiptWire: unknown;
+      if (opts.onReceipt !== undefined) {
+        const loaded = await loadOnReceiptContinuationWire({
+          onReceipt: opts.onReceipt,
+          body: opts.body,
+          bodyFile: opts.bodyFile,
+        });
+        if (!loaded.ok) {
+          if (opts.json) {
+            process.stdout.write(`${JSON.stringify({ ok: false, error: loaded.code, message: loaded.message, ...(loaded.refusals ? { refusals: loaded.refusals } : {}) })}\n`);
+          } else {
+            process.stderr.write(`Error (${loaded.code}): ${loaded.message}\n`);
+          }
+          process.exitCode = 1;
+          return;
+        }
+        onReceiptWire = loaded.wire;
+      }
       // slice-08 OPR.0.4.7.8 — body-input parity. Resolve through the shipped
       // resolveQueueBody ONLY when a body source is supplied; neither preserves
       // today's source-body default (POST body undefined). Both/invalid reject
@@ -1358,6 +1380,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           nudge: opts.nudge,
           ...(opts.steer ? { steer: true } : {}),
           ...(hostResolved.hostId !== undefined ? { hostId: hostResolved.hostId } : {}),
+          ...(onReceiptWire !== undefined ? { onReceipt: onReceiptWire } : {}),
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, {
           verb: "handoff", nudgeSuppressed: opts.nudge === false, remoteHost: remoteHostOf(hostResolved.hostId),
@@ -1383,6 +1406,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .option("--summary <text>", "OPR.0.4.1.18: short human-readable 1-2 sentence summary for the new qitem — what it is and why this seat, skimmable in the needs-you view (--body stays source of truth). Warned-if-missing.")
     .option("--evidence-ref <path>", "OPR.0.4.4.19 FR-5: durable-artifact pointer for the new qitem. Required by the daemon when the new qitem is human-routed; optional otherwise.")
     .option("--host <id>", QUEUE_HOST_OPTION_HELP)
+    .option("--on-receipt <path>", "Attach a rig_action-only continuation EDG YAML/JSON file (or - for stdin; mutually exclusive with --body - / --body-file -) evaluated when the handed-off qitem closes")
     .option("--no-nudge", "Suppress the default nudge to the new destination")
     .option("--steer", "Wake the destination with an urgent message, ahead of unattempted routine messages. A working Codex seat can take either priority inside its current turn; a draft, a dialog or an unreadable screen still holds it. The item's --priority does not set message urgency.")
     .option("--full", "Print the whole response row(s) as today, even when output.compact is on (the receipt's waiting keeps only blocker and nextBackstop)")
@@ -1401,6 +1425,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       summary?: string;
       evidenceRef?: string;
       host?: string;
+      onReceipt?: string;
       nudge?: boolean;
       steer?: boolean;
       json?: boolean;
@@ -1409,6 +1434,25 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       // P21 I3 reconcile: the handing-off seat is DERIVED from the seat env (X-OpenRig-Session) —
       // --from deprecated + ignored, no body fromSession. Verify the env or the daemon returns 400 actor_required (no seat identity to record; P18 retired the 401 refusal).
       if (!requireSeatSession("from")) return;
+      // workspaces-q0ygw.3.3 (EDG P3d): validate --on-receipt (stdin-clash, 1 MiB cap, rig_action-only) BEFORE reading --body or contacting the daemon.
+      let onReceiptWire: unknown;
+      if (opts.onReceipt !== undefined) {
+        const loaded = await loadOnReceiptContinuationWire({
+          onReceipt: opts.onReceipt,
+          body: opts.body,
+          bodyFile: opts.bodyFile,
+        });
+        if (!loaded.ok) {
+          if (opts.json) {
+            process.stdout.write(`${JSON.stringify({ ok: false, error: loaded.code, message: loaded.message, ...(loaded.refusals ? { refusals: loaded.refusals } : {}) })}\n`);
+          } else {
+            process.stderr.write(`Error (${loaded.code}): ${loaded.message}\n`);
+          }
+          process.exitCode = 1;
+          return;
+        }
+        onReceiptWire = loaded.wire;
+      }
       // slice-08 OPR.0.4.7.8 — body-input parity (same contract as handoff):
       // resolve only when a body source is supplied; neither keeps the
       // source-body default; both/invalid reject before daemon contact.
@@ -1458,6 +1502,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           nudge: opts.nudge,
           ...(opts.steer ? { steer: true } : {}),
           ...(hostResolved.hostId !== undefined ? { hostId: hostResolved.hostId } : {}),
+          ...(onReceiptWire !== undefined ? { onReceipt: onReceiptWire } : {}),
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, {
           verb: "handoff-and-complete", nudgeSuppressed: opts.nudge === false, remoteHost: remoteHostOf(hostResolved.hostId),

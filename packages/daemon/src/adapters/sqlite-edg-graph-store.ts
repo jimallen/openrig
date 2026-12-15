@@ -3,6 +3,7 @@ import { applyEdgSnapshot } from "../domain/edg/edg-snapshot-record.js";
 import type { EdgGraphSnapshot, EdgRecordResult } from "../domain/edg/edg-snapshot.js";
 import { timeTextOf, type TimeText } from "../domain/time-values.js";
 import type { BypassedBoundary, EdgGraphStore, ExecutionStatus, GraphScope, GraphStatus, SelectorKind, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "../domain/edg/edg-graph-store.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 type Row = Record<string, unknown>;
 function text(row: Row, key: string): string {
@@ -32,7 +33,10 @@ const executionStatuses: readonly ExecutionStatus["kind"][] = ["running", "ok", 
 
 export class SqliteEdgGraphStore implements EdgGraphStore {
   private readonly db: Database.Database;
-  constructor(db: Database.Database) { this.db = db; }
+  constructor(db: Database.Database) {
+    this.db = db;
+    bindSqliteConnection(this, db);
+  }
   recordSnapshot(snapshot: EdgGraphSnapshot): EdgRecordResult {
     return this.db.transaction(() => applyEdgSnapshot(this, snapshot)).immediate();
   }
@@ -43,9 +47,17 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
   updateGraphStatus(id: string, status: GraphStatus, updatedAt: TimeText): boolean {
     return this.db.prepare("UPDATE edg_graphs SET status = ?, updated_at = ? WHERE graph_id = ?").run(status.kind, updatedAt, id).changes === 1;
   }
+  compareAndSwapGraphStatus(id: string, expectedStatus: GraphStatus, nextStatus: GraphStatus, updatedAt: TimeText): boolean {
+    return this.db.prepare("UPDATE edg_graphs SET status = ?, updated_at = ? WHERE graph_id = ? AND status = ?")
+      .run(nextStatus.kind, updatedAt, id, expectedStatus.kind).changes === 1;
+  }
   insertExecution(e: StoredEdgExecution): void {
     this.db.prepare(`INSERT INTO edg_node_executions (execution_id,graph_id,node_id,attempt,status,exit_code,stdout_tail,stderr_tail,spill_path,receipt_hash,started_at,finished_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(e.executionId,e.graphId,e.nodeId,e.attempt,e.status.kind,e.exitCode,e.stdoutTail,e.stderrTail,e.spillPath,e.receiptHash,e.startedAt,e.finishedAt);
+  }
+  insertExecutionIfAbsent(e: StoredEdgExecution): boolean {
+    return this.db.prepare(`INSERT OR IGNORE INTO edg_node_executions (execution_id,graph_id,node_id,attempt,status,exit_code,stdout_tail,stderr_tail,spill_path,receipt_hash,started_at,finished_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(e.executionId,e.graphId,e.nodeId,e.attempt,e.status.kind,e.exitCode,e.stdoutTail,e.stderrTail,e.spillPath,e.receiptHash,e.startedAt,e.finishedAt).changes === 1;
   }
   updateExecution(e: StoredEdgExecution): boolean {
     return this.db.prepare(`UPDATE edg_node_executions SET status = ?, exit_code = ?, stdout_tail = ?, stderr_tail = ?, spill_path = ?,
@@ -62,6 +74,9 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
   }
   listGraphs(): StoredEdgGraph[] {
     return (this.db.prepare("SELECT * FROM edg_graphs ORDER BY rowid").all() as Row[]).map(r => this.graphFromRow(r));
+  }
+  listActiveGraphsByScope(scope: GraphScope): StoredEdgGraph[] {
+    return (this.db.prepare("SELECT * FROM edg_graphs WHERE scope = ? AND status = 'active' ORDER BY rowid").all(scope.kind) as Row[]).map(r => this.graphFromRow(r));
   }
   private graphFromRow(r: Row): StoredEdgGraph {
     return { graphId: text(r,"graph_id"), graphHash: text(r,"graph_hash"), scope: { kind: member(r,"scope",graphScopes) },
