@@ -1,0 +1,40 @@
+# RFC §6.3 Scenario 1 (workspaces-q0ygw.3.6): Happy-path guarded_exec bounce loop.
+# implement -> verify_gate (fail) -> implement -> verify_gate (pass) -> review,
+# with 0 CoS wakes and factual daemon_workflow_step CCS certificates on /api/graphs/summary.
+# Executed end-to-end hermetically in packages/daemon/test/edg-phase3-artery-scenarios.test.ts.
+scenario: edg-guarded-exec-bounce
+topology: ./edg-layer2-stub.yaml
+steps:
+  - up: {}
+  - workflow:
+      op: instantiate
+      spec: scripts/edg-bounce-workflow.yaml
+      root_objective: "RFC 6.3 Scenario 1: guarded_exec bounce loop"
+      created_by: edg-cos@edg-layer2-stub
+      rig: edg-layer2-stub
+      as: wf
+  - workflow:
+      op: project
+      instance: $wf.instanceId
+      current_packet: $wf.packetId
+      exit: handoff
+      actor_session: edg-impl@edg-layer2-stub
+      result_note: "attempt 1 ready for gate"
+  - expect:
+      surface: workflow
+      view: show
+      instance: $wf.instanceId
+      within: 20s
+      match:
+        status: active
+        currentStepId: implement
+  - expect:
+      surface: graphs
+      view: summary
+      within: 20s
+      match:
+        graphs: 1
+        certificates: 1
+        bypassesByBoundary:
+          daemon_workflow_step: 1
+  - down: {}

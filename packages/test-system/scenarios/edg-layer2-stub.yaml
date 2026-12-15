@@ -1,0 +1,13 @@
+version: "0.2"
+name: edg-layer2-stub
+culture_file: culture.md
+pods:
+  - id: edg
+    label: EDG Layer 2 Conformance Pod
+    members:
+      - {id: cos, agent_ref: "local:agents/lead", profile: default, runtime: stub, cwd: .}
+      - {id: impl, agent_ref: "local:agents/impl", profile: default, runtime: stub, cwd: .}
+      - {id: qa, agent_ref: "local:agents/qa", profile: default, runtime: stub, cwd: .}
+    edges:
+      - {kind: delegates_to, from: cos, to: impl}
+      - {kind: delegates_to, from: impl, to: qa}

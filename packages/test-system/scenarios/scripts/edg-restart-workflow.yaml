@@ -1,0 +1,37 @@
+# workspaces-q0ygw.3.6 (EDG P3f Scenario 3 workflow spec): daemon restart mid-guarded_exec fail-closed recovery (BR-2).
+workflow:
+  id: edg-p3f-restart
+  version: "1.0"
+  target:
+    rig: edg-layer2-stub
+  entry:
+    role: implementer
+  roles:
+    implementer:
+      preferred_targets: ["edg-impl@edg-layer2-stub"]
+    reviewer:
+      preferred_targets: ["edg-qa@edg-layer2-stub"]
+  steps:
+    - id: implement
+      actor_role: implementer
+      allowed_exits: [handoff]
+      next_hop:
+        on:
+          handoff: verify_gate
+    - id: verify_gate
+      executor: guarded_exec
+      guarded_exec:
+        argv: ["/bin/sleep", "20"]
+        timeout_ms: 30000
+        outcomes:
+          - guard: { op: exit_code, node: self, eq: 0 }
+            exit: handoff
+            summary: "gate passed"
+        default_exit: waiting
+      allowed_exits: [handoff, waiting, failed]
+      next_hop:
+        on:
+          handoff: review
+    - id: review
+      actor_role: reviewer
+      allowed_exits: [done]

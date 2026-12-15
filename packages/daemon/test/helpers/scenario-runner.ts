@@ -29,7 +29,16 @@ export interface ScenarioRunnerDeps {
   /** Read a shipped surface for an `expect`. */
   /** `since` (workspaces-o9o.172): the runner clock when the expect began, so a reader can say whether what it read was confirmed during
    *  this step (the tui_view reader's confirmedDuringStep). */
-  observe: (surface: ExpectSurface, opts: { seat?: string | undefined; since?: number }) => Promise<unknown>;
+  observe: (
+    surface: ExpectSurface,
+    opts: {
+      seat?: string | undefined;
+      since?: number;
+      view?: string | undefined;
+      instance?: string | undefined;
+      graphId?: string | undefined;
+    },
+  ) => Promise<unknown>;
   /** Injected monotonic clock (ms) for the poll bound. */
   now: () => number;
   /** Injected sleep between polls. */
@@ -124,15 +133,15 @@ export async function runValidatedScenario(
       }
       return notRunResult(scenario.scenario, { step: i, verb, reason: error.reason }, deps);
     }
-    // workspaces-o9o.29: `up: { fails: { contains } }` expects the launch to fail, saying `contains` in its output.
-    const expectedFailure = verb === "up" ? upFailureExpected(value) : null;
+    // workspaces-o9o.29: `up: { fails: { contains } }` and workspaces-q0ygw.3.6 `expect_fail: { contains }` expect non-zero exit with text.
+    const expectedFailure = verb === "up" ? upFailureExpected(value) : actionFailureExpected(value);
     if (expectedFailure !== null) {
       const output = [res.stdout, res.stderr].filter(Boolean).join("\n");
       if (res.code === 0) {
-        return fail(scenario.scenario, i, `action \`up\` was expected to fail and exited 0: ${output}`, deps);
+        return fail(scenario.scenario, i, `action \`${verb}\` was expected to fail and exited 0: ${output}`, deps);
       }
       if (!output.includes(expectedFailure)) {
-        return fail(scenario.scenario, i, `action \`up\` failed (exit ${String(res.code)}) as expected, but its output does not contain ${JSON.stringify(expectedFailure)}: ${output}`, deps);
+        return fail(scenario.scenario, i, `action \`${verb}\` failed (exit ${String(res.code)}) as expected, but its output does not contain ${JSON.stringify(expectedFailure)}: ${output}`, deps);
       }
       continue;
     }
@@ -169,6 +178,14 @@ function upFailureExpected(value: unknown): string | null {
   return typeof contains === "string" ? contains : null;
 }
 
+function actionFailureExpected(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const ef = (value as { expect_fail?: unknown }).expect_fail;
+  if (typeof ef !== "object" || ef === null) return null;
+  const contains = (ef as { contains?: unknown }).contains;
+  return typeof contains === "string" ? contains : null;
+}
+
 /** Execute one `expect`, retaining the actual failed read alongside its DIFF. */
 async function runExpect(
   exp: Record<string, unknown>,
@@ -188,8 +205,11 @@ async function runExpect(
   }
 
   const { predicate, expected } = buildSingleSurfacePredicate(exp);
+  const view = typeof exp["view"] === "string" ? exp["view"] : undefined;
+  const instance = typeof exp["instance"] === "string" ? exp["instance"] : undefined;
+  const graphId = typeof exp["graph_id"] === "string" ? exp["graph_id"] : undefined;
   const res = await pollUntilMatch({
-    observe: () => deps.observe(surface, { seat, since }),
+    observe: () => deps.observe(surface, { seat, since, view, instance, graphId }),
     predicate,
     expected,
     withinMs,

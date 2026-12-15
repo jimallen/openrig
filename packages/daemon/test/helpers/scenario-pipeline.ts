@@ -354,6 +354,7 @@ export async function runScenarioFile(
       // workspaces-o9o.132 (R-12): a per-step `up: {topology}` resolves against the scenario's folder in plain host mode; a staged
       // topology has no such folder to offer, so there the step fails loud.
       scenarioDir: staged ? undefined : dirname(path),
+      assetDir: dirname(path),
       scopeMission: typeof loaded.loaded.scenario.env?.["scope_mission"] === "string"
         ? (loaded.loaded.scenario.env["scope_mission"])
         : undefined,

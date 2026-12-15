@@ -96,6 +96,8 @@ export interface RealDepsOptions {
   /** workspaces-o9o.132 (ROUTING R-12): the scenario file's folder, which a per-step `up: {topology: <path>}` is relative to. Host mode
    *  without staged scripts passes it; where it is absent (staged or container topologies) a per-step topology fails loud. */
   scenarioDir?: string | undefined;
+  /** workspaces-q0ygw.3.6 (EDG P3f): scenario file folder used to resolve relative workflow spec and --on-receipt file paths even when stub_scripts staging sets scenarioDir=undefined. */
+  assetDir?: string | undefined;
 }
 
 /** `rig up` is heavy (real tmux seat launch) — give it a generous ceiling. */
@@ -114,6 +116,22 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
   // workspaces-o9o.132 (R-12): the further rigs a per-step `up: {topology}` brought up, in order. `down` stops them too, latest first, so a
   // second rig never outlives the scenario; `restart` keeps targeting the scenario's own rig.
   const extraRigs: string[] = [];
+  // workspaces-q0ygw.3.6 (EDG P3f): captured ULIDs from workflow and queue_handoff actions for deterministic alias resolution.
+  const captured: Map<string, string> = new Map();
+  const resolveRef = (raw: string): string => {
+    if (!raw.startsWith("$")) return raw;
+    const hit = captured.get(raw.slice(1));
+    if (hit !== undefined) return hit;
+    return raw;
+  };
+  const resolveAssetPath = (raw: string): string => {
+    const base = opts.assetDir ?? opts.scenarioDir;
+    return base ? resolve(base, raw) : raw;
+  };
+  const envWithSession = (session: string | undefined): Record<string, string | undefined> =>
+    session ? { ...daemon.readEnv, OPENRIG_SESSION_NAME: session } : daemon.readEnv;
+  const strField = (obj: Record<string, unknown>, key: string): string =>
+    typeof obj[key] === "string" ? obj[key] : "";
 
   const runAction = async (verb: string, payload: unknown, seat?: string): Promise<ActionResult> => {
     switch (verb) {
@@ -194,6 +212,147 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
           return fail(e instanceof Error ? e.message : String(e));
         }
       }
+      case "workflow": {
+        const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+        const op = strField(p, "op");
+        const alias = typeof p["as"] === "string" ? p["as"] : undefined;
+        let args: string[];
+        let session: string | undefined;
+        if (op === "instantiate") {
+          const specPath = resolveAssetPath(strField(p, "spec"));
+          session = strField(p, "created_by");
+          args = [
+            "workflow", "instantiate", specPath,
+            "--root-objective", strField(p, "root_objective"),
+            "--created-by", session,
+          ];
+          if (typeof p["entry_owner"] === "string") args.push("--entry-owner", p["entry_owner"]);
+          if (typeof p["rig"] === "string") args.push("--rig", p["rig"]);
+          args.push("--json");
+        } else if (op === "project") {
+          session = strField(p, "actor_session");
+          args = [
+            "workflow", "project",
+            "--instance", resolveRef(strField(p, "instance")),
+            "--current-packet", resolveRef(strField(p, "current_packet")),
+            "--exit", strField(p, "exit"),
+            "--actor-session", session,
+          ];
+          if (typeof p["result_note"] === "string") args.push("--result-note", p["result_note"]);
+          if (typeof p["blocked_on"] === "string") args.push("--blocked-on", p["blocked_on"]);
+          if (typeof p["next_owner"] === "string") args.push("--next-owner", p["next_owner"]);
+          args.push("--json");
+        } else if (op === "validate") {
+          args = ["workflow", "validate", resolveAssetPath(strField(p, "spec")), "--json"];
+        } else if (op === "route") {
+          session = strField(p, "actor_session");
+          args = [
+            "workflow", "route", resolveRef(strField(p, "instance")),
+            "--to", strField(p, "to"),
+            "--actor-session", session,
+          ];
+          if (typeof p["packet"] === "string") args.push("--packet", resolveRef(p["packet"]));
+          if (typeof p["reason"] === "string") args.push("--reason", p["reason"]);
+          args.push("--json");
+        } else if (op === "resume") {
+          session = strField(p, "actor_session");
+          args = [
+            "workflow", "resume", resolveRef(strField(p, "instance")),
+            "--actor-session", session,
+          ];
+          if (typeof p["decision"] === "string") args.push("--decision", p["decision"]);
+          const occ = typeof p["occurrence"] === "string" ? p["occurrence"] : typeof p["occurrence_id"] === "string" ? p["occurrence_id"] : undefined;
+          if (occ !== undefined) args.push("--occurrence", resolveRef(occ));
+          args.push("--json");
+        } else if (op === "abort") {
+          session = strField(p, "actor_session");
+          args = [
+            "workflow", "abort", resolveRef(strField(p, "instance")),
+            "--actor-session", session,
+            "--reason", strField(p, "reason"),
+            "--json",
+          ];
+        } else {
+          return fail(`workflow: unknown op ${JSON.stringify(op)}`);
+        }
+        const r = await runRig(args, envWithSession(session), rigBin);
+        if (r.code === 0) {
+          try {
+            const j = JSON.parse(r.stdout) as Record<string, unknown>;
+            const inst = (j["instance"] as Record<string, unknown> | undefined) ?? undefined;
+            const instanceId = typeof inst?.["instanceId"] === "string" ? inst["instanceId"] : undefined;
+            const packetId =
+              typeof j["entryQitemId"] === "string" ? j["entryQitemId"]
+              : typeof j["nextQitemId"] === "string" ? j["nextQitemId"]
+              : typeof j["newPacketId"] === "string" ? j["newPacketId"]
+              : undefined;
+            if (instanceId) {
+              captured.set("last_workflow", instanceId);
+              if (alias) captured.set(`${alias}.instanceId`, instanceId);
+            }
+            if (packetId) {
+              captured.set("last_packet", packetId);
+              if (alias) captured.set(`${alias}.packetId`, packetId);
+            }
+          } catch {
+            // Non-JSON stdout is left uncaptured.
+          }
+        }
+        return r;
+      }
+      case "queue_handoff": {
+        const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+        const qitem = resolveRef(strField(p, "qitem"));
+        const from = strField(p, "from");
+        const to = strField(p, "to");
+        const alias = typeof p["as"] === "string" ? p["as"] : undefined;
+        const subcmd = p["complete"] === true ? "handoff-and-complete" : "handoff";
+        const args = ["queue", subcmd, qitem, "--to", to];
+        if (typeof p["on_receipt"] === "string") args.push("--on-receipt", resolveAssetPath(p["on_receipt"]));
+        if (typeof p["body"] === "string") args.push("--body", p["body"]);
+        if (typeof p["summary"] === "string") args.push("--summary", p["summary"]);
+        if (typeof p["note"] === "string") args.push("--note", p["note"]);
+        if (Array.isArray(p["tags"])) {
+          const tags = p["tags"].filter((t): t is string => typeof t === "string" && t.length > 0);
+          if (tags.length > 0) args.push("--tags", tags.join(","));
+        }
+        if (p["nudge"] === false) args.push("--no-nudge");
+        args.push("--json");
+        const r = await runRig(args, envWithSession(from), rigBin);
+        if (r.code === 0) {
+          try {
+            const j = JSON.parse(r.stdout) as Record<string, unknown>;
+            const created = (j["created"] as Record<string, unknown> | undefined) ?? undefined;
+            const cont = (j["continuation"] as Record<string, unknown> | undefined) ?? undefined;
+            const qitemId = typeof created?.["qitemId"] === "string" ? created["qitemId"] : undefined;
+            const graphId = typeof cont?.["graphId"] === "string" ? cont["graphId"] : undefined;
+            if (qitemId) {
+              captured.set("last_qitem", qitemId);
+              if (alias) captured.set(`${alias}.qitemId`, qitemId);
+            }
+            if (graphId) {
+              captured.set("last_graph", graphId);
+              if (alias) captured.set(`${alias}.graphId`, graphId);
+            }
+          } catch {
+            // Non-JSON stdout is left uncaptured.
+          }
+        }
+        return r;
+      }
+      case "queue_update": {
+        const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+        const qitem = resolveRef(strField(p, "qitem"));
+        const actor = strField(p, "actor");
+        const state = strField(p, "state");
+        const args = ["queue", "update", qitem, "--state", state];
+        if (typeof p["closure_reason"] === "string") args.push("--closure-reason", p["closure_reason"]);
+        if (typeof p["note"] === "string") args.push("--note", p["note"]);
+        if (typeof p["summary"] === "string") args.push("--summary", p["summary"]);
+        if (typeof p["evidence_ref"] === "string") args.push("--evidence-ref", p["evidence_ref"]);
+        args.push("--json");
+        return runRig(args, envWithSession(actor), rigBin);
+      }
       case "seed_regression": {
         const regressionClass = payload && typeof payload === "object"
           ? (payload as { class?: unknown }).class : undefined;
@@ -209,11 +368,27 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
     }
   };
 
-  const observe = (surface: ExpectSurface, o: { seat?: string | undefined; since?: number }): Promise<unknown> =>
+  const observe = (
+    surface: ExpectSurface,
+    o: {
+      seat?: string | undefined;
+      since?: number;
+      view?: string | undefined;
+      instance?: string | undefined;
+      graphId?: string | undefined;
+    },
+  ): Promise<unknown> =>
     readSurface(
       surface,
       { rigBin, readEnv: daemon.readEnv, baseUrl: daemon.baseUrl },
-      { seat: o.seat, scopeMission: opts.scopeMission, ...(o.since !== undefined ? { since: o.since } : {}) },
+      {
+        seat: o.seat,
+        scopeMission: opts.scopeMission,
+        ...(o.since !== undefined ? { since: o.since } : {}),
+        ...(o.view !== undefined ? { view: o.view } : {}),
+        ...(o.instance !== undefined ? { instance: resolveRef(o.instance) } : {}),
+        ...(o.graphId !== undefined ? { graphId: resolveRef(o.graphId) } : {}),
+      },
     );
 
   return {
