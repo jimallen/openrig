@@ -634,6 +634,9 @@ function validateQueueHandoff(
   if (value["on_receipt"] !== undefined && !isNonEmptyString(value["on_receipt"])) {
     push("QUEUE_HANDOFF_INVALID", `${path}.on_receipt: must be a non-empty file path`, `${path}.on_receipt`);
   }
+  if (value["host"] !== undefined && !isNonEmptyString(value["host"])) {
+    push("QUEUE_HANDOFF_INVALID", `${path}.host: must be a non-empty host id`, `${path}.host`);
+  }
   if (value["as"] !== undefined && !isNonEmptyString(value["as"])) {
     push("QUEUE_HANDOFF_INVALID", `${path}.as: must be a non-empty alias string`, `${path}.as`);
   }

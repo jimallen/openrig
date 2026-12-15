@@ -1,7 +1,8 @@
-# RFC §6.3 Scenario 5 (workspaces-q0ygw.3.6 — local half; cross-host half extends after P3e merges):
-# Local queue handoff --on-receipt continuation fires queue.handoff preserving chain_of_record
+# RFC §6.3 Scenario 5 (workspaces-q0ygw.3.6 — local & cross-host):
+# Queue handoff --on-receipt continuation fires queue.handoff preserving chain_of_record
 # and records a deterministic seat_wakeup CCS certificate with 0 authoring-seat wakeups.
-# Executed end-to-end hermetically in packages/daemon/test/edg-phase3-artery-scenarios.test.ts.
+# Both local and two-daemon cross-host + remote-timeout/unreachable fail-closed halves are
+# executed hermetically in packages/daemon/test/edg-phase3-artery-scenarios.test.ts.
 scenario: edg-continuation-chain-of-record
 topology: ./edg-layer2-stub.yaml
 env:
