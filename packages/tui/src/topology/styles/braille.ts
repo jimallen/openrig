@@ -23,7 +23,8 @@ class BrailleField {
     const cellX = Math.floor(px / 2);
     const cellY = Math.floor(py / 4);
     const key = `${String(cellX)},${String(cellY)}`;
-    const bits = DOT_BITS[px % 2]![py % 4]!;
+    const bits = DOT_BITS[px % 2]?.[py % 4];
+    if (bits === undefined) throw new Error(`Braille dot coordinate out of range: (${String(px)}, ${String(py)})`);
     const existing = this.cells.get(key);
     this.cells.set(key, { bits: (existing?.bits ?? 0) | bits, token: existing?.token ?? token });
   }

@@ -15,7 +15,9 @@ const LONG_RIG = "stub-rig-with-a-really-long-name-for-truncation-and-wrapping-c
 
 function fleet(): FleetSnapshot {
   const snap = demoSnapshot();
-  snap.hosts[0]!.rigs[0]!.name = LONG_RIG;
+  const rig = snap.hosts[0]?.rigs[0];
+  if (!rig) throw new Error("Expected first rig in demoSnapshot");
+  rig.name = LONG_RIG;
   return snap;
 }
 

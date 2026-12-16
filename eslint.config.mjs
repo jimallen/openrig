@@ -958,6 +958,15 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/tui/src/observe/view-digest.ts",
   "packages/tui/src/theme.ts",
   "packages/tui/src/topology/canvas.ts",
+  // tui cohort 3/4 slice 3/3 (workspaces-oi4t.23.151)
+  "packages/tui/src/topology/styles/braille.ts",
+  "packages/tui/test/activity-stream-deadline.test.ts",
+  "packages/tui/test/command-error-visible.test.ts",
+  "packages/tui/test/crash-cart-triage.test.ts",
+  "packages/tui/test/daemon-down-mid-session.test.ts",
+  "packages/tui/test/health-age-since-start.test.ts",
+  "packages/tui/test/held-seat.test.ts",
+  "packages/tui/src/attention/attention-model.ts",
 ];
 
 export default defineConfig(
