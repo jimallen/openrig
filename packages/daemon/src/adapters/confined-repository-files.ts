@@ -6,9 +6,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
 import { Repository } from "../domain/code-mode-exec/git-read/repository.js";
-import { hasEdgeWhiteSpaceComponent, isDeniedRepositoryPath, isGitRelPath, type GitRelPath, type RepositoryFiles } from "../domain/code-mode-exec/git-read/repository-files.js";
+import { hasEdgeWhiteSpaceComponent, isDeniedRepositoryPath, isGitRelPath, type FileTime, type GitRelPath, type RepositoryFiles } from "../domain/code-mode-exec/git-read/repository-files.js";
 import { runGitRead, type GitReadResult } from "../domain/code-mode-exec/git-read/verbs.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
+import { ConfinedWorkTreeFiles } from "./confined-work-tree-files.js";
 
 export interface ConfinedRepositoryFilesOptions {
   readonly platform?: NodeJS.Platform | undefined;
@@ -109,6 +110,13 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
     return this.withFile(rel, (_fd, size) => size);
   }
 
+  gitFileMtime(rel: GitRelPath): FileTime | null {
+    return this.withFile(rel, (fd) => {
+      const ns = fs.fstatSync(fd, { bigint: true }).mtimeNs;
+      return { sec: Number(ns / 1_000_000_000n), nsec: Number(ns % 1_000_000_000n) };
+    });
+  }
+
   /**
    * Names in a repository directory. The walk refuses symlinked components before the read, and the directory's real path is
    * checked after it, so a directory swapped mid-call is refused. A directory exposes names only; every file is still opened
@@ -159,10 +167,7 @@ export const GIT_READ_LIMITS: GitReadLimits = {
   timeoutMs: 5_000,
 };
 
-/**
- * Run one read-only git verb against the workspace's own repository, with no git process. Not yet exposed in Code Mode
- * (the Code Mode verb arrives with 9b); the composition lives here so tests reach the real adapter.
- */
+/** Run one read-only git verb against the workspace's own repository and work tree, with no git process. */
 export function runConfinedGitRead(
   workspaceRootReal: string,
   argv: readonly string[],
@@ -178,5 +183,5 @@ export function runConfinedGitRead(
     deadlineMs: now() + limits.timeoutMs,
     now,
   });
-  return runGitRead({ repo, workTree: workspaceRootReal }, argv);
+  return runGitRead({ repo, workTree: workspaceRootReal, workTreeFiles: new ConfinedWorkTreeFiles(workspaceRootReal, opts) }, argv);
 }

@@ -8,6 +8,33 @@ export interface RepoConfig {
   /** core.abbrev as a number of hex digits, or null for git's automatic length. */
   readonly abbrev: number | null;
   readonly bare: boolean;
+  /** workspaces-q0ygw.9b: the keys that change how the work tree is compared and shown (D2, D5). Read here, refused per verb. */
+  readonly workTree: WorkTreeConfig;
+}
+
+export interface WorkTreeConfig {
+  /** core.fileMode (default true): whether the executable bit is compared. */
+  readonly fileMode: boolean;
+  /** core.ignoreCase (default false): index lookup and ignore matching fold case. */
+  readonly ignoreCase: boolean;
+  /** core.precomposeUnicode (default false): refused only when a work-tree name is not NFC. */
+  readonly precomposeUnicode: boolean;
+  /** core.symlinks (default true); false is refused. */
+  readonly symlinks: boolean;
+  /** core.autocrlf / core.eol, when set at all (D2: any conversion is refused). */
+  readonly conversionKeys: readonly string[];
+  /** status.showUntrackedFiles: null when unset. */
+  readonly showUntrackedFiles: string | null;
+  /** status.branch (default false): -s prints the branch line; --porcelain does not (measured, git 2.55). */
+  readonly statusBranch: boolean;
+  /** status.aheadBehind, when set (refused: the reader prints git's default only). */
+  readonly aheadBehindSet: boolean;
+  /** color.status or color.ui set to always: -s would colour its output, so -s is refused. */
+  readonly colorAlways: boolean;
+  /** branch.<name>.remote and branch.<name>.merge, for status -b. */
+  readonly upstreams: ReadonlyMap<string, { readonly remote: string; readonly merge: string }>;
+  /** remote.<name>.fetch refspecs, for mapping an upstream to its tracking ref. */
+  readonly fetchSpecs: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -106,5 +133,45 @@ export function readRepoConfig(text: string): RepoConfig {
     else if (["no", "false", "off"].includes(abbrevText.toLowerCase())) abbrev = format === "sha256" ? 64 : 40;
     else throw new GitReadError("git_repo_unsupported", "core.abbrev has a value the reader does not read");
   }
-  return { format, abbrev, bare: isTrue(last("core", "bare")?.value ?? "false") };
+  return { format, abbrev, bare: isTrue(last("core", "bare")?.value ?? "false"), workTree: readWorkTreeConfig(entries, last) };
+}
+
+function readWorkTreeConfig(entries: readonly ConfigEntry[], last: (section: string, key: string) => ConfigEntry | undefined): WorkTreeConfig {
+  const bool = (section: string, key: string, fallback: boolean): boolean => {
+    const entry = last(section, key);
+    if (entry === undefined) return fallback;
+    if (entry.value === null) return true;
+    const value = entry.value.toLowerCase();
+    if (["true", "yes", "on", "1"].includes(value)) return true;
+    if (["false", "no", "off", "0", ""].includes(value)) return false;
+    throw new GitReadError("git_repo_unsupported", `${section}.${key} has a value the reader does not read`);
+  };
+  const always = (section: string): boolean => last(section, "ui")?.value?.toLowerCase() === "always" || last(section, "status")?.value?.toLowerCase() === "always";
+  const upstreams: Map<string, { remote: string; merge: string }> = new Map();
+  const fetchSpecs: Map<string, string[]> = new Map();
+  for (const entry of entries) {
+    if (entry.section.startsWith("branch.")) {
+      const name = entry.section.slice("branch.".length);
+      const remote = last(entry.section, "remote")?.value;
+      const merge = last(entry.section, "merge")?.value;
+      if (remote && merge) upstreams.set(name, { remote, merge });
+    }
+    if (entry.section.startsWith("remote.") && entry.key === "fetch" && entry.value !== null) {
+      const name = entry.section.slice("remote.".length);
+      fetchSpecs.set(name, [...(fetchSpecs.get(name) ?? []), entry.value]);
+    }
+  }
+  return {
+    fileMode: bool("core", "filemode", true),
+    ignoreCase: bool("core", "ignorecase", false),
+    precomposeUnicode: bool("core", "precomposeunicode", false),
+    symlinks: bool("core", "symlinks", true),
+    conversionKeys: ["autocrlf", "eol"].filter((key) => last("core", key) !== undefined).map((key) => `core.${key}`),
+    showUntrackedFiles: last("status", "showuntrackedfiles")?.value?.toLowerCase() ?? null,
+    statusBranch: bool("status", "branch", false),
+    aheadBehindSet: last("status", "aheadbehind") !== undefined,
+    colorAlways: always("color"),
+    upstreams,
+    fetchSpecs,
+  };
 }

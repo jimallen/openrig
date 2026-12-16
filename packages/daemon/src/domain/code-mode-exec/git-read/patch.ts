@@ -11,6 +11,10 @@ export interface PatchContext {
   readonly repo: Repository;
   readonly abbreviate: (id: ObjectId) => string;
   readonly abbrevLength: number;
+  /** 9b: a blob that is not in the store (a work-tree file, hashed by the reader); null when the id is the store's. */
+  readonly content?: ((id: ObjectId) => Buffer | null) | undefined;
+  /** Lines of context around each change (-U<n>); git's default is 3. */
+  readonly contextLines?: number | undefined;
 }
 
 const CONTEXT_LINES = 3;
@@ -101,9 +105,11 @@ function filePairs(changes: readonly TreeChange[]): FilePair[] {
   return pairs;
 }
 
-function blob(repo: Repository, side: Side | null): Buffer {
+function blob(ctx: PatchContext, side: Side | null): Buffer {
   if (side === null) return Buffer.alloc(0);
-  const object = repo.read(side.id);
+  const overlay = ctx.content?.(side.id) ?? null;
+  if (overlay !== null) return overlay;
+  const object = ctx.repo.read(side.id);
   if (object.type !== "blob") throw new GitReadError("git_read_failed", `${side.id.toString()} is a ${object.type}, not a blob`);
   return object.body;
 }
@@ -131,12 +137,12 @@ function filePatch(ctx: PatchContext, pair: FilePair): string {
     if (old.id.equals(next.id)) return out;
     out += `index ${ctx.abbreviate(old.id)}..${ctx.abbreviate(next.id)}${old.mode === next.mode ? ` ${old.mode}` : ""}\n`;
   }
-  const oldBytes = blob(ctx.repo, old);
-  const newBytes = blob(ctx.repo, next);
+  const oldBytes = blob(ctx, old);
+  const newBytes = blob(ctx, next);
   const oldName = old === null ? "/dev/null" : quotePath(path, "a/");
   const newName = next === null ? "/dev/null" : quotePath(path, "b/");
   if (isBinaryContent(oldBytes) || isBinaryContent(newBytes)) return `${out}Binary files ${oldName} and ${newName} differ\n`;
-  const hunks = diffHunks(oldBytes, newBytes, { context: CONTEXT_LINES });
+  const hunks = diffHunks(oldBytes, newBytes, { context: ctx.contextLines ?? CONTEXT_LINES });
   if (hunks.length === 0) return out;
   // git ends a name that contains a space with a tab on these two lines, so a patch tool can find where the name stops.
   const tab = path.includes(" ") ? "\t" : "";
@@ -165,8 +171,8 @@ function statEntries(ctx: PatchContext, changes: readonly TreeChange[]): StatEnt
     const old = sideOf(change.oldMode, change.oldId);
     const next = sideOf(change.newMode, change.newId);
     if (old !== null && next !== null && old.id.equals(next.id)) return { name, binary: false, added: 0, deleted: 0 };
-    const oldBytes = blob(ctx.repo, old);
-    const newBytes = blob(ctx.repo, next);
+    const oldBytes = blob(ctx, old);
+    const newBytes = blob(ctx, next);
     if (isBinaryContent(oldBytes) || isBinaryContent(newBytes)) return { name, binary: true, added: newBytes.length, deleted: oldBytes.length };
     const counts = lineCounts(oldBytes, newBytes);
     return { name, binary: false, added: counts.added, deleted: counts.deleted };

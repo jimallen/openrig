@@ -103,6 +103,12 @@ export function dirRepositoryFiles(gitDir: string, reads: string[] = []): Reposi
       const file = resolve(rel);
       return kind(file) === "file" ? lstatSync(file).size : null;
     },
+    gitFileMtime(rel) {
+      const file = resolve(rel);
+      if (kind(file) !== "file") return null;
+      const ns = lstatSync(file, { bigint: true }).mtimeNs;
+      return { sec: Number(ns / 1_000_000_000n), nsec: Number(ns % 1_000_000_000n) };
+    },
     listGitDir(rel, maxEntries) {
       const dir = resolve(rel);
       if (kind(dir) !== "dir") return null;

@@ -30,6 +30,11 @@ export class Repository {
     this.budget = budget;
   }
 
+  /** The largest object (or work-tree file) one call may read. */
+  get maxObjectBytes(): number {
+    return this.budget.maxObjectBytes;
+  }
+
   get format(): ObjectFormat {
     return this.config.format;
   }

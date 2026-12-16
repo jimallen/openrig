@@ -120,7 +120,7 @@ export function abbreviate(repo: Repository, id: ObjectId, minimum: number): str
   const max = HEX_LENGTH[repo.format];
   for (let length = Math.min(minimum, max); length < max; length++) {
     const prefix = id.hex.slice(0, length);
-    if (repo.objects.idsWithPrefix(prefix, 2).length <= 1) return prefix;
+    if (repo.objects.idsWithPrefix(prefix, 2).filter((other) => !other.equals(id)).length === 0) return prefix;
   }
   return id.hex;
 }
