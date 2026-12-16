@@ -46,7 +46,7 @@ export function makeEdgeArtifactRequiredPolicy(pools: ArtifactPoolSource): Polic
   return {
     name: "edge-artifact-required",
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
-      if (!job.target?.session) {
+      if (!job.target.session) {
         throw Object.assign(new Error("edge-artifact-required: target.session is required"), {
           code: "policy_spec_invalid",
           policy: "edge-artifact-required",
@@ -81,7 +81,7 @@ export function makeEdgeArtifactRequiredPolicy(pools: ArtifactPoolSource): Polic
         ...p,
         include_statuses: [] as string[],
       }));
-      const keyField = source?.key_field ?? "entry";
+      const keyField = source.key_field ?? "entry";
 
       const sources = await scanArtifactPools(pools, sourcePools);
       const targets = await scanArtifactPools(pools, targetPools);

@@ -188,7 +188,7 @@ export class KernelBootTracker {
 
   private onBootstrapComplete(result: BootstrapResult): void {
     this.bootstrapInFlight = false;
-    if (result.errors && result.errors.length > 0) {
+    if (result.errors.length > 0) {
       this.cancelTimer();
       this.state = "bootstrap_failed";
       this.detail = result.errors.join("; ");
@@ -295,7 +295,7 @@ export class KernelBootTracker {
     this.cancelTimer();
     this.degradedTimer = setTimeout(() => { this.checkDegraded(); }, ms);
     // Allow the daemon to exit cleanly without waiting on the timer.
-    this.degradedTimer.unref?.();
+    this.degradedTimer.unref();
   }
 
   private cancelTimer(): void {

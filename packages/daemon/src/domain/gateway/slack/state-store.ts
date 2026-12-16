@@ -290,11 +290,13 @@ export class ChannelCoverageStore {
     if (raw === undefined) return {};
     const data: unknown = JSON.parse(raw);
     if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("invalid coverage store");
-    const record = data as Record<string, ChannelCoverage>;
-    for (const c of Object.values(record)) {
-      const start = slackMicros(c?.coverageStart), through = slackMicros(c?.coveredThrough);
+    const record = data as Record<string, unknown>;
+    for (const rawEntry of Object.values(record)) {
+      if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) throw new Error("invalid coverage checkpoint");
+      const c = rawEntry as Partial<ChannelCoverage>;
+      const start = slackMicros(c.coverageStart), through = slackMicros(c.coveredThrough);
       if (start === null || through === null || start > through ||
-        !["newest-durable-landing", "feature-adoption"].includes(c.seedBasis) ||
+        typeof c.seedBasis !== "string" || !["newest-durable-landing", "feature-adoption"].includes(c.seedBasis) ||
         (c.historyLimited !== undefined && typeof c.historyLimited !== "boolean") ||
         (c.nextRetryAt !== undefined && (!Number.isFinite(c.nextRetryAt) || c.nextRetryAt < 0))) throw new Error("invalid coverage checkpoint");
       if (c.pending) {
@@ -302,7 +304,7 @@ export class ChannelCoverageStore {
         if (upper === null || next === null || next <= through || next > upper) throw new Error("invalid pending interval");
       }
     }
-    return record;
+    return data as Record<string, ChannelCoverage>;
   }
 
   save(channel: string, coverage: ChannelCoverage): void {

@@ -624,8 +624,8 @@ export async function verifyPiRuntimeAvailable(
   warnings: string[] = [],
   probeSeatRuntime?: SeatRuntimeProbe,
 ): Promise<string[]> {
-  const hasPiMember = (rigSpec.pods ?? []).some((pod: RigSpecPod) =>
-    (pod.members ?? []).some((member: RigSpecPodMember) => member.runtime === "pi"),
+  const hasPiMember = rigSpec.pods.some((pod: RigSpecPod) =>
+    pod.members.some((member: RigSpecPodMember) => member.runtime === "pi"),
   );
   if (!hasPiMember) return [];
   try {

@@ -29,8 +29,9 @@ interface StoredCheckpoint { actor: string; checkpoint: HealthCheckpoint; episod
 function text(value: unknown): asserts value is string { if (typeof value !== "string" || !value.trim() || value.length > 4096) throw new Error("Expected a nonempty bounded string"); }
 function timestamp(value: unknown): number { text(value); const time = Date.parse(value); if (!Number.isFinite(time)) throw new Error("Invalid checkpoint timestamp"); return time; }
 function scope(value: unknown): asserts value is HealthScope {
-  const type = (value as HealthScope)?.type;
-  const fields = { instance: ["instanceId"], rig: ["rigId"], seat: ["rigId", "seatId"], mission: ["projectId", "missionId"], slice: ["projectId", "missionId", "sliceId"] }[type];
+  const rawType = value && typeof value === "object" ? (value as { type?: unknown }).type : undefined;
+  const fieldsByType: Record<string, string[] | undefined> = { instance: ["instanceId"], rig: ["rigId"], seat: ["rigId", "seatId"], mission: ["projectId", "missionId"], slice: ["projectId", "missionId", "sliceId"] };
+  const fields = typeof rawType === "string" ? fieldsByType[rawType] : undefined;
   if (!fields) throw new Error("Unknown health scope");
   const s = object(value, ["type", ...fields]); fields.forEach((f) => { text(s[f]); });
 }

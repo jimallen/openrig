@@ -88,7 +88,7 @@ export class InstallPlanner {
     // Plan skills
     for (const skill of exports.skills) {
       // R2-H2: Scope enforcement — skip/defer entries that don't support project_shared
-      if (skill.supportedScopes && !skill.supportedScopes.includes("project_shared")) {
+      if (!skill.supportedScopes.includes("project_shared")) {
         entries.push({
           exportType: "skill",
           exportName: skill.name,
@@ -143,7 +143,7 @@ export class InstallPlanner {
     // Plan guidance
     for (const g of exports.guidance) {
       // R2-H2: Scope enforcement
-      if (g.supportedScopes && !g.supportedScopes.includes("project_shared")) {
+      if (!g.supportedScopes.includes("project_shared")) {
         entries.push({
           exportType: "guidance",
           exportName: g.name,

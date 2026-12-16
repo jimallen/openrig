@@ -169,13 +169,12 @@ function specShaFromLockedArtifacts(fs: ScopeFsDeps, sliceDir: string, fm: strin
   // `kind: spec` entry (the plan-lock convention), falling back to the first path of
   // any kind, else the PRD. Entries are delimited by their `- ` item starts so a
   // non-spec kind listed first cannot steal the hash (39a1c477 review nit).
-  let candidate: string | null = null;
-  let firstPath: string | null = null;
+  const found: { candidate: string | null; firstPath: string | null } = { candidate: null, firstPath: null };
   let entryPath: string | null = null;
   let entryIsSpec = false;
   const closeEntry = () => {
-    if (entryPath && !firstPath) firstPath = entryPath;
-    if (entryPath && entryIsSpec && !candidate) candidate = entryPath;
+    if (entryPath && !found.firstPath) found.firstPath = entryPath;
+    if (entryPath && entryIsSpec && !found.candidate) found.candidate = entryPath;
     entryPath = null;
     entryIsSpec = false;
   };
@@ -186,8 +185,7 @@ function specShaFromLockedArtifacts(fs: ScopeFsDeps, sliceDir: string, fm: strin
     if (/^\s+(?:-\s+)?kind:\s*spec\s*$/.test(line)) entryIsSpec = true;
   }
   closeEntry();
-  if (!candidate) candidate = firstPath;
-  if (!candidate) candidate = "SPEC.md";
+  const candidate = found.candidate ?? found.firstPath ?? "SPEC.md";
   const p = path.join(sliceDir, candidate);
   const bytes = fs.exists(p) ? fs.readFile(p) : null;
   if (bytes === null) return null;

@@ -141,7 +141,7 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
     const sessionStatus = overlay?.sessionStatus !== undefined ? overlay.sessionStatus : (latestSession ? latestSession.status : null);
     const effectiveStartupStatus: RFNodeData["startupStatus"] = overlay
       ? overlay.startupStatus
-      : latestSession?.status === "running" ? (latestSession.startupStatus ?? null) : null;
+      : latestSession?.status === "running" ? latestSession.startupStatus : null;
 
     // Track pods
     if (node.podId) {
@@ -170,7 +170,7 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
         startupStatus: effectiveStartupStatus,
         storedStartupStatus: overlay?.storedStartupStatus !== undefined
           ? overlay.storedStartupStatus
-          : latestSession?.status === "running" ? (latestSession.startupStatus ?? null) : null,
+          : latestSession?.status === "running" ? latestSession.startupStatus : null,
         canonicalSessionName: overlay?.canonicalSessionName ?? latestSession?.sessionName ?? null,
         podId: node.podId ?? null,
         restoreOutcome: overlay?.restoreOutcome ?? "n-a",

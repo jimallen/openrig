@@ -529,7 +529,7 @@ export class StartupOrchestrator {
         let launchResumeToken = input.resumeToken;
         let attemptedFreshFallback = false;
 
-        while (true) {
+        for (;;) {
           if (input.adapter.runtime === "claude-code") {
             // Before the launch: Claude's SessionStart hook can land before launchHarness returns.
             try {
@@ -965,7 +965,7 @@ export class StartupOrchestrator {
     let delay = 1000; // Start at 1s
     const maxDelay = 16_000;
 
-    while (true) {
+    for (;;) {
       const result = await adapter.checkReady(binding);
       if (result.ready) return result;
       if (isAttentionRequiredReadinessCode(result.code)) {

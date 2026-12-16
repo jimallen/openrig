@@ -298,9 +298,7 @@ export class SeatActivityService {
         return this.pollAllRunningTmuxSeats(seats);
       });
     }, intervalMs);
-    if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
-      (this.timer).unref();
-    }
+    this.timer.unref();
   }
 
   /** Stop the scheduler. Safe to call before start or multiple times. */
@@ -546,7 +544,7 @@ export class SeatActivityService {
     if (authority.activity === evidence.activity) {
       entry.agreements += 1;
       if (entry.firstAgreementAtMs === null) entry.firstAgreementAtMs = this.now().getTime();
-      const spanMs = this.now().getTime() - (entry.firstAgreementAtMs ?? 0);
+      const spanMs = this.now().getTime() - entry.firstAgreementAtMs;
       if (entry.agreements >= RUNG_PROMOTION_AGREEMENT_COUNT && spanMs >= RUNG_PROMOTION_MIN_WINDOW_MS) {
         seat.trust.set(evidence.rung, "authoritative");
         this.emitRungHealth(seat, evidence.rung, evidence.sourceId, "trial", "authoritative",

@@ -428,7 +428,7 @@ export function normalizeManifest(raw: unknown): PackageManifest {
     name: m["name"] as string,
     version: m["version"] as string,
     summary: m["summary"] as string,
-    compatibility: { runtimes: ((m["compatibility"] as Record<string, unknown>)?.["runtimes"] as string[]) ?? [] },
+    compatibility: { runtimes: ((m["compatibility"] as Record<string, unknown> | undefined)?.["runtimes"] as string[] | undefined) ?? [] },
     exports: { skills, guidance, agents, hooks, mcp },
     requirements: normalizeRequirements(m["requirements"]),
     installPolicy: normalizeInstallPolicy(m["install_policy"]),
