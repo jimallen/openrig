@@ -29,7 +29,8 @@ export function wouldCreateLaunchCycle(edges: readonly { kind: string; sourceId:
   const seen: Set<NodeId> = new Set();
   const stack = [precedence.then];
   while (stack.length > 0) {
-    const at = stack.pop()!;
+    const at = stack.pop();
+    if (at === undefined) break;
     if (at === precedence.first) return true;
     if (seen.has(at)) continue;
     seen.add(at);

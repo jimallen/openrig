@@ -151,7 +151,8 @@ export class MessageLedger {
 
   /** Settle only the attempt that holds custody. */
   settleClaimed(custody: DeliveryCustody, result: AttemptResult, opts?: { keepOpenOnRefusal?: boolean | undefined }): void {
-    const id = custody.ids[0]!;
+    const id = custody.ids[0];
+    if (id === undefined) throw new Error("DeliveryCustody has no claimed message id");
     // At base, a sequential reattempt can write again, but a terminal row's
     // recorded outcome does not move. The claim is temporary in that case.
     const prior = custody.previous.find(row => row.id === id);

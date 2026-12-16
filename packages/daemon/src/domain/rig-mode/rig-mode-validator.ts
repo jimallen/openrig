@@ -330,9 +330,9 @@ export function disambiguateModeInvocation(rawInput: string): OperatorContextMod
   if (trimmed.length === 0) return null;
 
   // Explicit prefix wins.
-  const prefixMatch = /^mode\s*:\s*(\S+)/i.exec(trimmed);
-  if (prefixMatch) {
-    const candidate = prefixMatch[1]!.toLowerCase();
+  const prefixToken = /^mode\s*:\s*(\S+)/i.exec(trimmed)?.[1];
+  if (prefixToken !== undefined) {
+    const candidate = prefixToken.toLowerCase();
     if ((OPERATOR_CONTEXT_MODES as readonly string[]).includes(candidate)) {
       return candidate as OperatorContextMode;
     }

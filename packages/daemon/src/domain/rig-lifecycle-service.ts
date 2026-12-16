@@ -203,7 +203,8 @@ export class RigLifecycleService {
   async unclaimSession(sessionRef: string): Promise<UnclaimSessionResult> {
     const { exact, matches } = this.sessionRecords.claimedSessions(sessionRef);
 
-    if (matches.length === 0) {
+    const [session] = matches;
+    if (!session) {
       return { ok: false, code: "session_not_found", error: `Claimed session '${sessionRef}' not found.` };
     }
     if (!exact && matches.length > 1) {
@@ -214,7 +215,6 @@ export class RigLifecycleService {
       };
     }
 
-    const session = matches[0]!;
     // The seat's attachment belongs to its latest session. Resolve the row again under the same lifecycle lease used by
     // replacement operations so neither the ownership decision nor the terminal writes can race a new occupant.
     const guard = this.tmuxAdapter?.deliveryGuard;
