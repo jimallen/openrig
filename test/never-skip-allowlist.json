@@ -1738,5 +1738,131 @@
   "kind": "skipIf",
   "task": "workspaces-ztzw: real TUI shows relayed Mission Control actions as relayed and unverified",
   "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/cli/test/atomic-text-write.test.ts",
+  "kind": "skipIf",
+  "task": "a new file in a default-ACL directory gets exactly the mode and ACL a plain write gives (a)",
+  "when": "aclProbe === null"
+ },
+ {
+  "file": "packages/cli/test/worktree-sweep-adapters.test.ts",
+  "kind": "skipIf",
+  "task": "z3 worktree sweep: the real /proc in-use adapter (Linux only; NOT RUN elsewhere)",
+  "when": "!LINUX"
+ },
+ {
+  "file": "packages/daemon/test/atomic-write-modes-census.test.ts",
+  "kind": "skipIf",
+  "task": "file writer gives a new file in a default-ACL directory exactly the mode and ACL a plain write gives (a)",
+  "when": "aclProbe === null"
+ },
+ {
+  "file": "packages/daemon/test/atomic-write-modes-census.test.ts",
+  "kind": "skipIf",
+  "task": "settings writer gives a new file in a default-ACL directory exactly the mode and ACL a plain write gives (a)",
+  "when": "aclProbe === null"
+ },
+ {
+  "file": "packages/daemon/test/git-worktree-shim.test.ts",
+  "kind": "skipIf",
+  "task": "worktree add from a linked worktree: <repo> is the main working tree (workspaces-g6bt) > bash:3.2: from a linked tree, <main>/.rig-worktrees/<name> reaches git and a path nested in the linked tree is refused (NOT RUN without docker and the bash:3.2 image)",
+  "when": "!dockerImagePresent(\"bash:3.2\")"
+ },
+ {
+  "file": "packages/daemon/test/herdr-app-cli-exec.test.ts",
+  "kind": "runIf",
+  "task": "the herdr-app CLI adapter's process boundary (workspaces-rang review N1, N2)",
+  "when": "process.platform === \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/host-memory-watch-kill.test.ts",
+  "kind": "skipIf",
+  "task": "isolated real-process proof (dummy Node trees only; never touches real rigs/agents/simulators) > kills dummy parent (SIGTERM-ignoring) + child via SIGTERM->SIGKILL while leaving a same-PGID sibling ALIVE, and aborts on mismatched start time or protected PID",
+  "when": "process.platform !== \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/host-memory-watch.test.ts",
+  "kind": "skipIf",
+  "task": "node host memory & memory-held adapters > reads live Linux /proc/meminfo and /proc/<self>/status cleanly",
+  "when": "process.platform !== \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/j4ax-startup-owner-phase.real.test.ts",
+  "kind": "skipIf",
+  "task": "logs the database claim boundary while a private daemon is waiting on the held lock",
+  "when": "process.platform !== \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/linux-proc-cwds.test.ts",
+  "kind": "skipIf",
+  "task": "linux proc cwds > on Linux (skipped elsewhere: /proc is Linux's) the real reader finds this process's own cwd",
+  "when": "process.platform !== \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/orphan-reaper-hc-core.test.ts",
+  "kind": "skipIf",
+  "task": "the watchdog stops a private hc core through `hc server stop` (workspaces-1lk; Linux)",
+  "when": "!hasProcFs() || !canSweepEnviron()"
+ },
+ {
+  "file": "packages/daemon/test/orphan-reaper-hc-core.test.ts",
+  "kind": "skipIf",
+  "task": "the private-core guard arms its watchdog with its core's hc target (workspaces-1lk)",
+  "when": "!hasProcFs() || !canSweepEnviron()"
+ },
+ {
+  "file": "packages/daemon/test/orphan-reaper-hc-core.test.ts",
+  "kind": "skipIf",
+  "task": "hc-scratch arms its watchdog with its core's hc target (workspaces-1lk)",
+  "when": "!hasProcFs() || !canSweepEnviron() || !findHc()"
+ },
+ {
+  "file": "packages/daemon/test/orphan-reaper-hc-core.test.ts",
+  "kind": "skipIf",
+  "task": "the stand-in hc ends only what it recorded",
+  "when": "!hasProcFs()"
+ },
+ {
+  "file": "packages/daemon/test/private-instance-account-core.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-2xig (4t07 review F3): a `link/..` location is judged where the OS lands, not where `..` collapses lexically > XDG_RUNTIME_DIR=<link>/.. into /run/user/<uid> is refused (NOT RUN where /run/user/<uid> has no folder to link to, e.g. macOS)",
+  "when": "runtimeSub === null"
+ },
+ {
+  "file": "packages/daemon/test/qdlz-runner-refusals.test.ts",
+  "kind": "runIf",
+  "task": "stub runner reports with no credential, even with /proc/net/tcp unreadable",
+  "when": "process.platform === \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/qdlz-runner-refusals.test.ts",
+  "kind": "runIf",
+  "task": "pi runner reports with no credential, even with /proc/net/tcp unreadable",
+  "when": "process.platform === \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/worktree-inside.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-j98a: a repo reached through a symlink (Linux: /proc cwds)",
+  "when": "process.platform !== \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/worktree-sweep-c29b.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-c29b: EACCES on provably unrelated system processes vs fail-closed unclassified processes > on real Linux (with real same-UID sshd/systemd/ssh-agent EACCES processes), linuxProcCwds succeeds and sees process.cwd()",
+  "when": "process.platform !== \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/worktree-sweep-wiring.test.ts",
+  "kind": "skipIf",
+  "task": "worktree sweep wiring (startup.ts) > reports a removed seat's surviving child with owner marker=true",
+  "when": "process.platform !== \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/worktree-sweep-wiring.test.ts",
+  "kind": "skipIf",
+  "task": "worktree sweep wiring (startup.ts) > reports a removed seat's surviving child with owner marker=false",
+  "when": "process.platform !== \"linux\""
  }
 ]
