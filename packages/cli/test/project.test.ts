@@ -116,11 +116,11 @@ describe("rig project CLI (PL-004 Phase B)", () => {
     const { deps, calls } = makeDeps({ routes: {} });
     const program = createProgram({ projectDeps: deps });
     program.exitOverride();
-    program.configureOutput({ writeErr: () => {} });
+    program.configureOutput({ writeErr: () => { /* noop */ } });
     for (const sub of program.commands) {
       sub.exitOverride();
-      sub.configureOutput({ writeErr: () => {} });
-      for (const leaf of sub.commands) { leaf.exitOverride(); leaf.configureOutput({ writeErr: () => {} }); }
+      sub.configureOutput({ writeErr: () => { /* noop */ } });
+      for (const leaf of sub.commands) { leaf.exitOverride(); leaf.configureOutput({ writeErr: () => { /* noop */ } }); }
     }
     await expect(program.parseAsync(["node", "rig", "project", "classify", "stream-x", "--session", "alice@rig"])).rejects.toThrow(/lease-id/);
     expect(calls.find((c) => c.path === "/api/projects/project")).toBeUndefined();

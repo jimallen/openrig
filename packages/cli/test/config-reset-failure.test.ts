@@ -13,8 +13,8 @@ it("reports a failed reset instead of claiming the configuration was removed", a
   fs.mkdirSync(config, { recursive: true });
   fs.writeFileSync(path.join(config, "retained"), "keep");
   expect(() => { new ConfigStore(config).reset(); }).toThrow();
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   await configCommand(config).parseAsync(["reset"], { from: "user" });
   expect(process.exitCode).toBe(1);
   expect(log).not.toHaveBeenCalled();

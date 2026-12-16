@@ -91,8 +91,8 @@ describe("bootstrap source paths respect the daemon target", () => {
     priorExitCode = process.exitCode;
     process.exitCode = undefined;
     vi.spyOn(process, "cwd").mockReturnValue(callerDir);
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   });
 
   afterEach(async () => {

@@ -89,8 +89,8 @@ describe("workspaces-0c8n: daemonStatusGuard prints guided /healthz refusals in 
   }, 20_000);
 
   it("daemonStatusGuard human formatting matches omdx with port/pid, handles omitted port, detail, fallback error, and siblingHint", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
 
     // With port + pid (matches rig daemon status / omdx)
     process.exitCode = 0;

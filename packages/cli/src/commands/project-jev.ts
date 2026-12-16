@@ -125,7 +125,7 @@ export class JevRun {
     const operation = (async () => {
       const res = await this.send(JEV_ENDPOINT, { method: "POST", redirect: "error", signal: controller.signal,
         headers: { Authorization: "Bearer " + this.key, "Content-Type": "application/json" }, body });
-      if (res.status !== 200 || !res.body) { void res.body?.cancel().catch(() => {}); throw Error("provider unavailable"); }
+      if (res.status !== 200 || !res.body) { void res.body?.cancel().catch(() => { /* ignore body cancel rejection */ }); throw Error("provider unavailable"); }
       const reader = res.body.getReader(); const chunks: Uint8Array[] = []; let bytes = 0;
       try {
         for (;;) {
@@ -136,7 +136,7 @@ export class JevRun {
           if (bytes > MAX_RESPONSE) throw Error("response exceeds byte limit");
           chunks.push(chunk);
         }
-      } finally { void reader.cancel().catch(() => {}); reader.releaseLock(); }
+      } finally { void reader.cancel().catch(() => { /* ignore reader cancel rejection */ }); reader.releaseLock(); }
       const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       return validateJev(value, questions);
     })().finally(() => { this.pending = false; });

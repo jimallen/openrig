@@ -94,7 +94,7 @@ describe("advisory bundle check", () => {
 
   it("command does not resolve a daemon, create a bundle, or invoke preflight", async () => {
     const factory = vi.fn(() => { throw new Error("daemon must not be used"); });
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       const deps = { clientFactory: factory, lifecycleDeps: new Proxy(asLifecycleDeps({}), { get() { throw new Error("lifecycle must not be used"); } }) } as StatusDeps;
       await new Command().addCommand(bundleCommand(deps)).parseAsync(["bundle", "check", root, "--json"], { from: "user" });
@@ -105,7 +105,7 @@ describe("advisory bundle check", () => {
 
   it("human output names the file a finding is about", async () => {
     fs.writeFileSync(path.join(root, "rig.yaml"), SPEC.replace("docs: [{path: README.md}]", "docs: [{path: README.md}, {path: docs/missing.md}]"));
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const exitCode = process.exitCode;
     try {
       const deps: StatusDeps = { clientFactory: vi.fn(), lifecycleDeps: asLifecycleDeps({}) };

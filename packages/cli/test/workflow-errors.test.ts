@@ -94,7 +94,7 @@ describe("wire-level FR-5 behavior", () => {
 
   it("human mode: named 409 renders 3-part on stderr, exit code stays 1", async () => {
     const errSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({
       workflowDeps: makeDeps({ "POST /api/workflow/project": CONFLICT }),
     });
@@ -113,7 +113,7 @@ describe("wire-level FR-5 behavior", () => {
   });
 
   it("--json: the raw daemon error body passes through byte-identically", async () => {
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({
       workflowDeps: makeDeps({ "POST /api/workflow/project": CONFLICT }),
     });
@@ -129,7 +129,7 @@ describe("wire-level FR-5 behavior", () => {
   });
 
   it("human mode: unrecognized 500 keeps the raw-JSON fallback and exit 2", async () => {
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({
       workflowDeps: makeDeps({
         "GET /api/workflow/WF1": { status: 500, data: { error: "internal_error", message: "boom" } },

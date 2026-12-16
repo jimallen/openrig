@@ -60,7 +60,7 @@ describe("shared kernel TUI", () => {
     const attachShared = vi.fn(() => Promise.resolve(0));
     const launchTui = vi.fn(() => Promise.resolve(0));
     const exit = vi.fn();
-    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: () => Promise.resolve("actual-terminal"), attachShared, launchTui, exit, err: () => {} }));
+    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: () => Promise.resolve("actual-terminal"), attachShared, launchTui, exit, err: () => { /* noop */ } }));
     await cli.parseAsync(["node", "rig", "tui", "--shared"]);
     expect(attachShared).toHaveBeenCalledWith("actual-terminal");
     expect(launchTui).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe("shared kernel TUI", () => {
   });
   it("tells the person how to detach from hc, not from tmux", async () => {
     const lines: string[] = [];
-    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: () => Promise.resolve("t"), attachShared: () => Promise.resolve(0), exit: () => {}, err: (l) => lines.push(l) }));
+    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: () => Promise.resolve("t"), attachShared: () => Promise.resolve(0), exit: () => { /* noop */ }, err: (l) => lines.push(l) }));
     await cli.parseAsync(["node", "rig", "tui", "--shared"]);
     const text = lines.join("\n");
     expect(text).toContain("Ctrl-\\ detaches");
@@ -79,7 +79,7 @@ describe("shared kernel TUI", () => {
   it("a piped shared request never attaches or resolves a target", async () => {
     const sharedTarget = vi.fn();
     const exit = vi.fn();
-    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: false, sharedTarget, exit, err: () => {} }));
+    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: false, sharedTarget, exit, err: () => { /* noop */ } }));
     await cli.parseAsync(["node", "rig", "tui", "--shared"]);
     expect(sharedTarget).not.toHaveBeenCalled();
     expect(exit).toHaveBeenCalledWith(1);

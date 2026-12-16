@@ -245,7 +245,7 @@ describe("rig seat status", () => {
     const paths: string[] = [];
     const bodies: unknown[] = [];
     const command = makeCommand(makeDeps({ status: 200, data: { ok: true, revoked: 1 } }, paths, bodies));
-    const output = await captureLogs(() => command.parseAsync(["node", "rig", "seat", "revoke-credential", "dev-impl@seat-rig", "--json"]).then(() => {}));
+    const output = await captureLogs(() => command.parseAsync(["node", "rig", "seat", "revoke-credential", "dev-impl@seat-rig", "--json"]).then(() => { /* noop */ }));
     expect(paths).toEqual(["/api/seat/dev-impl%40seat-rig/credential/revoke"]);
     expect(bodies).toEqual([{}]);
     expect(JSON.parse(must(output.logs[0], "JSON log output"))).toMatchObject({ ok: true, revoked: 1 });
@@ -695,7 +695,7 @@ describe("rig seat status", () => {
   it("handover human output prints each successor-launch warning (workspaces-o9o.10)", async () => {
     const warnings = ["tmux mouse default not applied: test", "/h/settings.json sets no model and the seat has none of its own"];
     const deps = makeDeps({ status: 200, data: { ...HANDOVER_RESULT, warnings } }, []);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     try {
       const { exitCode } = await captureLogs(async () => {
         await makeCommand(deps).parseAsync(["node", "rig", "seat", "handover", "dev-impl@seat-rig", "--source", "discovered:disc-1", "--reason", "mvp-proof"]);
@@ -707,7 +707,7 @@ describe("rig seat status", () => {
 
   it("control: handover human output with no warnings prints none", async () => {
     const deps = makeDeps({ status: 200, data: HANDOVER_RESULT }, []);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     try {
       await captureLogs(async () => {
         await makeCommand(deps).parseAsync(["node", "rig", "seat", "handover", "dev-impl@seat-rig", "--source", "discovered:disc-1", "--reason", "mvp-proof"]);

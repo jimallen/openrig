@@ -564,7 +564,7 @@ describe("Chatroom CLI", () => {
     const get = vi.spyOn(DaemonClient.prototype, "get")
       .mockResolvedValueOnce({ status: 200, data: rigSummary })
       .mockResolvedValue({ status: 200, data: [] });
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const previousExitCode = process.exitCode;
     process.exitCode = undefined;
     try {
@@ -672,7 +672,7 @@ describe("Chatroom CLI", () => {
       const get = vi.spyOn(DaemonClient.prototype, "get")
         .mockResolvedValueOnce({ status: 200, data: rigSummary })
         .mockRejectedValue(failure);
-      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
       try {
         await expect(makeCmd().parseAsync([
           "node", "rig", "chatroom", "wait", "my-rig", "--after", "000", "--timeout", "3600",

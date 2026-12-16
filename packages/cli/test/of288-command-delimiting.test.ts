@@ -30,7 +30,7 @@ function deps(route: Route): StatusDeps {
     fetch: () => Promise.resolve(({ ok: true })),
     kill: () => true,
     readFile: (p) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port: 1, db: "t.sqlite", startedAt: "2026-11-13T00:00:00Z" }) : null),
-    writeFile: () => {}, removeFile: () => {}, exists: (p) => p === STATE_FILE, mkdirp: () => {},
+    writeFile: () => { /* noop */ }, removeFile: () => { /* noop */ }, exists: (p) => p === STATE_FILE, mkdirp: () => { /* noop */ },
     openForAppend: () => 3, isProcessAlive: () => true,
   };
   const answer = (method: "GET" | "POST", path: string, body?: unknown) => route(method, path, body) ?? { status: 404, data: { error: "not found" } };

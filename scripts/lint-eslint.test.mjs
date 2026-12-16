@@ -935,7 +935,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 45);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 75);
   const emptyCliC1S1Files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -990,6 +990,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of emptyCliC1S2Files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.197 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const emptyCliC2S1Files = [
+    "packages/cli/test/down-folder.test.ts",
+    "packages/cli/test/helpers/send-file-driver.ts",
+    "packages/cli/test/of288-command-delimiting.test.ts",
+    "packages/cli/test/project.test.ts",
+    "packages/cli/test/proof.test.ts",
+    "packages/cli/test/ps-scope-metadata.test.ts",
+    "packages/cli/test/queue-forwarded-response-outcome.test.ts",
+    "packages/cli/test/queue-update-metadata-reject-cli.test.ts",
+    "packages/cli/test/seat-stop-paths-guard.test.ts",
+    "packages/cli/test/seat.test.ts",
+    "packages/cli/test/shared-docs-follows-openrig-home.test.ts",
+    "packages/cli/test/shared-tui.test.ts",
+    "packages/cli/test/workflow-errors.test.ts",
+    "packages/cli/test/yrq3-down-resolution-refusal.test.ts",
+    "packages/cli/test/yrq3-rig-handle-refusal.test.ts",
+    "packages/cli/src/client.ts",
+    "packages/cli/src/commands/project-jev.ts",
+    "packages/cli/test/0c8n-human-health-refusal.test.ts",
+    "packages/cli/test/6u1l-7-guards.test.ts",
+    "packages/cli/test/b8-probe-honesty.test.ts",
+    "packages/cli/test/bootstrap-source-paths.test.ts",
+    "packages/cli/test/bundle-behaviour-link.test.ts",
+    "packages/cli/test/bundle-check.test.ts",
+    "packages/cli/test/bundle-link-commands.test.ts",
+    "packages/cli/test/chatroom.test.ts",
+    "packages/cli/test/config-reset-failure.test.ts",
+    "packages/cli/test/context-add-yaml-name.test.ts",
+    "packages/cli/test/context-auto-start.test.ts",
+    "packages/cli/test/context-pack-add-ref-safety.test.ts",
+    "packages/cli/test/d14-loud-queue-transport-failure.test.ts",
+  ];
+  for (const relPath of emptyCliC2S1Files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.80 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

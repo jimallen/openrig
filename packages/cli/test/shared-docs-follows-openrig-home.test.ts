@@ -78,7 +78,7 @@ describe("o9o.46: the CLI tells a box with a non-default home how to keep its ol
     vi.stubEnv("OPENRIG_HOME", instanceHome);
     vi.stubEnv("RIGGED_HOME", undefined);
     vi.stubEnv("OPENRIG_SHARED_DOCS_ROOT", undefined);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     expect(resolveSharedDocsRoot()).toBe(join(instanceHome, "shared-docs"));
     resolveSharedDocsRoot();
     const notices = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("OPENRIG_SHARED_DOCS_ROOT"));
@@ -96,7 +96,7 @@ describe("o9o.46 (review): the CLI takes the same one rule", () => {
     vi.stubEnv("OPENRIG_SHARED_DOCS_ROOT", "relative-docs");
     vi.resetModules();
     const { resolveSharedDocsRoot: resolve } = await import("../src/openrig-compat.js");
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     expect(resolve()).toBe(join(instanceHome, "shared-docs"));
   });
 
@@ -108,7 +108,7 @@ describe("o9o.46 (review): the CLI takes the same one rule", () => {
     writeQueue(legacy, "legacy-item");
     const logs: string[] = [];
     vi.spyOn(console, "log").mockImplementation((...a) => { logs.push(a.join(" ")); });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const exitBefore = process.exitCode;
     try {
       await heartbeatCommand({ env: { OPENRIG_SHARED_DOCS_ROOT: configured, RIGX_SHARED_DOCS_ROOT: legacy }, now: () => new Date("2026-04-24T12:00:00Z") })

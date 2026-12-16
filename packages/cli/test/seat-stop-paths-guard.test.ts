@@ -41,7 +41,7 @@ afterEach(() => {
 
 function destroyDeps(): DestroyDeps {
   return {
-    stopDaemon: vi.fn(async () => {}),
+    stopDaemon: vi.fn(async () => { /* noop */ }),
     inspectListener: vi.fn(() => Promise.resolve({ kind: "openrig" as const, healthy: true })),
     findListeningPid: vi.fn(() => 4242),
     killProcess: vi.fn(),
@@ -53,9 +53,9 @@ function destroyDeps(): DestroyDeps {
     killTmuxSession: vi.fn(() => true),
     listManagedHcSeats: vi.fn(() => ["a@r"]),
     killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
-    sleep: vi.fn(async () => {}),
+    sleep: vi.fn(async () => { /* noop */ }),
     now: vi.fn(() => new Date("2026-04-10T08:10:11Z")),
-    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
     findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
   };
 }

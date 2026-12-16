@@ -23,8 +23,8 @@ describe("bundle link command dispatch", () => {
   let oldExit: typeof process.exitCode;
   beforeEach(() => {
     oldExit = process.exitCode; process.exitCode = undefined;
-    log = vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     f.post.mockReset(); f.imported.mockReset();
     f.imported.mockResolvedValue({ client: { post: f.post }, bundlePath: "/tmp/owned/bundle.rigbundle", res: { status: 201, data: identity } });
     f.post.mockResolvedValue({ status: 200, data: { ...identity, manifest: { name: "fixture", version: "1.0" }, digestValid: true, integrityResult: { passed: true }, status: "completed" } });

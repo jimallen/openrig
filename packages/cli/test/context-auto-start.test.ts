@@ -33,8 +33,8 @@ describe("context add local auto-start", () => {
     vi.stubEnv("RIGGED_HOST", "");
     previousExit = process.exitCode;
     process.exitCode = undefined;
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   });
   afterEach(() => {
     process.exitCode = previousExit;
