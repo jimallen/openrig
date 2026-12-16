@@ -11,26 +11,46 @@ const css = readFileSync(path.join(UI, "src", "globals.css"), "utf8");
 const flow = readFileSync(path.join(UI, "src", "components", "PackageInstallFlow.tsx"), "utf8");
 
 type Hsl = [number, number, number];
+type Rgb = [number, number, number];
+
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 function tokens(selector: ":root" | ".dark"): Record<string, Hsl> {
   const start = css.indexOf(`${selector} {`);
   const body = css.slice(start, css.indexOf("\n}", start) + 1);
   const out: Record<string, Hsl> = {};
-  for (const m of body.matchAll(/^\s*--([a-z0-9-]+):\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%\s*;/gm)) out[m[1]!] = [Number(m[2]), Number(m[3]), Number(m[4])];
+  for (const m of body.matchAll(/^\s*--([a-z0-9-]+):\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%\s*;/gm)) {
+    const [, name, h, s, l] = m;
+    if (name !== undefined && h !== undefined && s !== undefined && l !== undefined) {
+      out[name] = [Number(h), Number(s), Number(l)];
+    }
+  }
   return out;
 }
-function rgb([h, s, l]: Hsl): number[] {
+function rgb([h, s, l]: Hsl): Rgb {
   const S = s / 100, L = l / 100, k = (n: number) => (n + h / 30) % 12, a = S * Math.min(L, 1 - L);
-  return [0, 8, 4].map((n) => Math.round((L - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))) * 255));
+  const channel = (n: number) => Math.round((L - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))) * 255);
+  return [channel(0), channel(8), channel(4)];
 }
-function luminance(c: number[]): number {
-  const lin = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * lin[0]! + 0.7152 * lin[1]! + 0.0722 * lin[2]!;
+function luminance([r, g, b]: Rgb): number {
+  const linearize = (v: number) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
 }
 /** Contrast of `ink` drawn at `alpha` over `bg`: the colour the eye sees is the blend. */
 function contrastAt(ink: Hsl, alpha: number, bg: Hsl): number {
-  const f = rgb(ink), b = rgb(bg);
-  const seen = f.map((v, i) => Math.round(v * alpha + b[i]! * (1 - alpha)));
-  const x = luminance(seen), y = luminance(b);
+  const [fr, fg, fb] = rgb(ink);
+  const [br, bgc, bb] = rgb(bg);
+  const blend = (v: number, w: number) => Math.round(v * alpha + w * (1 - alpha));
+  const seen: Rgb = [blend(fr, br), blend(fg, bgc), blend(fb, bb)];
+  const x = luminance(seen), y = luminance([br, bgc, bb]);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
@@ -47,7 +67,11 @@ describe("the install stepper's inactive steps are readable (o9o.118)", () => {
   for (const [theme, name] of [[":root", "light"], [".dark", "dark"]] as const) {
     it(`${name}: the inactive step text on --background clears 4.5:1`, () => {
       const t = tokens(theme);
-      const ratio = contrastAt(t["on-surface-variant"]!, inactiveAlpha(), t["background"]!);
+      const ratio = contrastAt(
+        must(t["on-surface-variant"], `${theme} --on-surface-variant`),
+        inactiveAlpha(),
+        must(t["background"], `${theme} --background`),
+      );
       expect(ratio, `inactive step (${name}) = ${ratio.toFixed(2)} at opacity ${String(inactiveAlpha())}`).toBeGreaterThanOrEqual(4.5);
     });
   }
@@ -55,7 +79,13 @@ describe("the install stepper's inactive steps are readable (o9o.118)", () => {
   it("control: at the old 30% the same measure is far below 4.5:1 in both themes (the instrument sees the failure)", () => {
     for (const theme of [":root", ".dark"] as const) {
       const t = tokens(theme);
-      expect(contrastAt(t["on-surface-variant"]!, 0.3, t["background"]!)).toBeLessThan(2);
+      expect(
+        contrastAt(
+          must(t["on-surface-variant"], `${theme} --on-surface-variant`),
+          0.3,
+          must(t["background"], `${theme} --background`),
+        ),
+      ).toBeLessThan(2);
     }
   });
 });

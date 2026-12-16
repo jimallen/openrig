@@ -196,12 +196,21 @@ function tokenizeYamlLineBody(line: string): Token[] {
   // Match leading indent + key + ": " + value.
   const m = /^(\s*)([\w.-]+)(:)(\s*)(.*)$/.exec(line);
   if (m) {
+    const [, indent, key, colon, space, rest] = m;
+    if (
+      indent === undefined ||
+      key === undefined ||
+      colon === undefined ||
+      space === undefined ||
+      rest === undefined
+    ) {
+      throw new Error("Expected YAML line match groups to be defined");
+    }
     const out: Token[] = [];
-    out.push(token("plain", m[1]!));
-    out.push(token("tag", m[2]!));
-    out.push(token("punctuation", m[3]!));
-    out.push(token("plain", m[4]!));
-    const rest = m[5]!;
+    out.push(token("plain", indent));
+    out.push(token("tag", key));
+    out.push(token("punctuation", colon));
+    out.push(token("plain", space));
     if (rest.startsWith('"') || rest.startsWith("'")) {
       out.push(token("string", rest));
     } else if (/^\d+(\.\d+)?$/.test(rest)) {

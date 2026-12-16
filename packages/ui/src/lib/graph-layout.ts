@@ -66,10 +66,12 @@ export function applyTreeLayout(
       continue;
     }
 
-    if (!membersByGroup.has(node.parentId)) {
-      membersByGroup.set(node.parentId, []);
+    let groupMembers = membersByGroup.get(node.parentId);
+    if (!groupMembers) {
+      groupMembers = [];
+      membersByGroup.set(node.parentId, groupMembers);
     }
-    membersByGroup.get(node.parentId)!.push(node);
+    groupMembers.push(node);
   }
 
   const entities: LayoutEntity[] = [];
@@ -129,14 +131,20 @@ export function applyTreeLayout(
     }
 
     if (entity.kind === "standalone") {
-      const standalone = laidOutById.get(entity.node.id)!;
+      const standalone = laidOutById.get(entity.node.id);
+      if (!standalone) {
+        throw new Error(`Missing laid-out node for standalone entity ${entity.node.id}`);
+      }
       standalone.position = { x: positioned.x, y: positioned.y };
       standalone.initialWidth = NODE_WIDTH;
       standalone.initialHeight = NODE_HEIGHT;
       continue;
     }
 
-    const groupNode = laidOutById.get(entity.node.id)!;
+    const groupNode = laidOutById.get(entity.node.id);
+    if (!groupNode) {
+      throw new Error(`Missing laid-out node for group entity ${entity.node.id}`);
+    }
     groupNode.position = { x: positioned.x, y: positioned.y };
     groupNode.initialWidth = entity.width;
     groupNode.initialHeight = entity.height;
@@ -150,9 +158,11 @@ export function applyTreeLayout(
       boxShadow: "0 0 0 1px rgba(84, 96, 115, 0.10)",
     };
 
-    for (let index = 0; index < entity.members.length; index += 1) {
-      const member = entity.members[index]!;
-      const laidOutMember = laidOutById.get(member.id)!;
+    for (const [index, member] of entity.members.entries()) {
+      const laidOutMember = laidOutById.get(member.id);
+      if (!laidOutMember) {
+        throw new Error(`Missing laid-out node for group member ${member.id}`);
+      }
       laidOutMember.position = getMemberPosition(index);
       laidOutMember.initialWidth = NODE_WIDTH;
       laidOutMember.initialHeight = NODE_HEIGHT;
@@ -247,10 +257,14 @@ function layoutSingleColumn(
     if (!entityById.has(edge.source) || !entityById.has(edge.target)) {
       continue;
     }
-    if (outgoing.get(edge.source)!.has(edge.target)) {
+    const sourceOutgoing = outgoing.get(edge.source);
+    if (!sourceOutgoing) {
+      throw new Error(`Missing outgoing edge set for entity ${edge.source}`);
+    }
+    if (sourceOutgoing.has(edge.target)) {
       continue;
     }
-    outgoing.get(edge.source)!.add(edge.target);
+    sourceOutgoing.add(edge.target);
     indegree.set(edge.target, (indegree.get(edge.target) ?? 0) + 1);
   }
 
@@ -269,7 +283,10 @@ function layoutSingleColumn(
     const queued = new Set(queue);
 
     while (queue.length > 0) {
-      const currentId = queue.shift()!;
+      const currentId = queue.shift();
+      if (currentId === undefined) {
+        break;
+      }
       if (visited.has(currentId)) {
         continue;
       }

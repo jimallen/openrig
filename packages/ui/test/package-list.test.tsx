@@ -43,6 +43,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 function mockFetchPackages(data: PackageSummary[]) {
   fetchMock.mockResolvedValue({
     ok: true,
@@ -92,8 +99,8 @@ describe("PackageList", () => {
     });
 
     const cards = screen.getAllByTestId("package-card");
-    expect(cards[0]!.textContent).toContain("test-tools");
-    expect(cards[1]!.textContent).toContain("acme-standards");
+    expect(must(cards[0], "first package card").textContent).toContain("test-tools");
+    expect(must(cards[1], "second package card").textContent).toContain("acme-standards");
   });
 
   // Test 1: Renders package cards with name, version, source
@@ -121,13 +128,13 @@ describe("PackageList", () => {
     await waitFor(() => {
       const counts = screen.getAllByTestId("install-count");
       expect(counts).toHaveLength(2);
-      expect(counts[0]!.textContent).toBe("1");
-      expect(counts[1]!.textContent).toBe("3");
+      expect(must(counts[0], "first install count").textContent).toBe("1");
+      expect(must(counts[1], "second install count").textContent).toBe("3");
     });
 
     const statuses = screen.getAllByTestId("install-status");
-    expect(statuses[0]!.textContent).toBe("ROLLED BACK");
-    expect(statuses[1]!.textContent).toBe("APPLIED");
+    expect(must(statuses[0], "first install status").textContent).toBe("ROLLED BACK");
+    expect(must(statuses[1], "second install status").textContent).toBe("APPLIED");
   });
 
   it("empty state exposes import and bootstrap entry points without install-package CTA", async () => {
@@ -239,7 +246,7 @@ describe("PackageList", () => {
       expect(cards).toHaveLength(2);
     });
 
-    const card = screen.getAllByTestId("package-card")[0]!;
+    const card = must(screen.getAllByTestId("package-card")[0], "first package card");
     expect(card.getAttribute("role")).toBe("link");
     expect(card.className).toContain("cursor-pointer");
 

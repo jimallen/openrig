@@ -40,24 +40,36 @@ function useActiveTopologyContext(): {
   // /topology/seat/$rigId/$logicalId
   const seatMatch = /^\/topology\/seat\/([^/]+)\/(.+)$/.exec(pathname);
   if (seatMatch) {
-    const rigId = decodeURIComponent(seatMatch[1]!);
-    const logicalId = decodeURIComponent(seatMatch[2]!);
+    const [, rawRigId, rawLogicalId] = seatMatch;
+    if (rawRigId === undefined || rawLogicalId === undefined) {
+      throw new Error("Expected seat route capture groups to be defined");
+    }
+    const rigId = decodeURIComponent(rawRigId);
+    const logicalId = decodeURIComponent(rawLogicalId);
     const podName = inferPodName(logicalId) ?? "default";
     return { rigId, podName, logicalId };
   }
   // /topology/pod/$rigId/$podName
   const podMatch = /^\/topology\/pod\/([^/]+)\/([^/]+)$/.exec(pathname);
   if (podMatch) {
+    const [, rawRigId, rawPodName] = podMatch;
+    if (rawRigId === undefined || rawPodName === undefined) {
+      throw new Error("Expected pod route capture groups to be defined");
+    }
     return {
-      rigId: decodeURIComponent(podMatch[1]!),
-      podName: decodeURIComponent(podMatch[2]!),
+      rigId: decodeURIComponent(rawRigId),
+      podName: decodeURIComponent(rawPodName),
       logicalId: null,
     };
   }
   // /topology/rig/$rigId
   const rigMatch = /^\/topology\/rig\/([^/]+)$/.exec(pathname);
   if (rigMatch) {
-    return { rigId: decodeURIComponent(rigMatch[1]!), podName: null, logicalId: null };
+    const [, rawRigId] = rigMatch;
+    if (rawRigId === undefined) {
+      throw new Error("Expected rig route capture group to be defined");
+    }
+    return { rigId: decodeURIComponent(rawRigId), podName: null, logicalId: null };
   }
   return { rigId: null, podName: null, logicalId: null };
 }
@@ -167,8 +179,12 @@ function RigBranch({ rigId, rigName, activeRigId, activePodName, activeLogicalId
   const podsMap: Map<string, { logicalId: string; label: string; runtime?: string | null }[]> = new Map();
   for (const n of nodes ?? []) {
     const pod = inferPodName(n.logicalId) ?? "default";
-    if (!podsMap.has(pod)) podsMap.set(pod, []);
-    podsMap.get(pod)!.push({
+    let podSeats = podsMap.get(pod);
+    if (!podSeats) {
+      podSeats = [];
+      podsMap.set(pod, podSeats);
+    }
+    podSeats.push({
       logicalId: n.logicalId,
       label: n.canonicalSessionName ?? n.logicalId,
       runtime: n.runtime,
@@ -234,7 +250,8 @@ function ArchiveSection({ activeRigId, activePodName, activeLogicalId }: {
 }) {
   const [open, setOpen] = useState(false);
   const { data: archived } = useArchivedRigs({ enabled: open });
-  const count = archived?.length ?? 0;
+  const archivedList = archived ?? [];
+  const count = archivedList.length;
 
   return (
     <li data-testid="topology-archive-section">
@@ -255,7 +272,7 @@ function ArchiveSection({ activeRigId, activePodName, activeLogicalId }: {
               No archived rigs.
             </li>
           ) : (
-            archived!.map((r) => (
+            archivedList.map((r) => (
               <RigBranch
                 key={r.id}
                 rigId={r.id}

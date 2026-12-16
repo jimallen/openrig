@@ -40,6 +40,11 @@ import {
 const mockFetch = vi.fn();
 globalThis.fetch = mockFetch;
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 beforeEach(() => {
   navigateSpy.mockClear();
   mockFetch.mockReset();
@@ -134,12 +139,13 @@ function setupFetchOk(opts: {
   graphsByRigId?: Record<string, { nodes: unknown[]; edges: unknown[] }>;
 }) {
   mockFetch.mockImplementation((url: string) => {
-    if (url.split("?")[0] === "/api/ps") {
+    const pathname = url.split("?")[0] ?? "";
+    if (pathname === "/api/ps") {
       return Promise.resolve(new Response(JSON.stringify(opts.ps ?? PS_RESPONSE)));
     }
-    const m = /\/api\/rigs\/([^/]+)\/graph/.exec((url.split("?")[0]!));
+    const m = /\/api\/rigs\/([^/]+)\/graph/.exec(pathname);
     if (m) {
-      const rigId = decodeURIComponent(m[1]!);
+      const rigId = decodeURIComponent(must(m[1], "rigId capture"));
       return Promise.resolve(new Response(
         JSON.stringify(opts.graphsByRigId?.[rigId] ?? { nodes: [], edges: [] }),
       ));
@@ -165,14 +171,17 @@ describe("multi-rig-layout: prefixRigData (P5.2-3 cross-rig prefixing)", () => {
       ],
       [{ id: "e1", source: "n1", target: "n2" }],
     );
-    expect(nodes[0]!.id).toBe("rig-1::n1");
-    expect(nodes[1]!.id).toBe("rig-1::n2");
-    expect(nodes[0]!.data?.rigId).toBe("rig-1");
-    expect(nodes[1]!.data?.foo).toBe("bar");
-    expect(nodes[1]!.data?.rigId).toBe("rig-1");
-    expect(edges[0]!.id).toBe("rig-1::e1");
-    expect(edges[0]!.source).toBe("rig-1::n1");
-    expect(edges[0]!.target).toBe("rig-1::n2");
+    const node0 = must(nodes[0], "nodes[0]");
+    const node1 = must(nodes[1], "nodes[1]");
+    const edge0 = must(edges[0], "edges[0]");
+    expect(node0.id).toBe("rig-1::n1");
+    expect(node1.id).toBe("rig-1::n2");
+    expect(node0.data?.rigId).toBe("rig-1");
+    expect(node1.data?.foo).toBe("bar");
+    expect(node1.data?.rigId).toBe("rig-1");
+    expect(edge0.id).toBe("rig-1::e1");
+    expect(edge0.source).toBe("rig-1::n1");
+    expect(edge0.target).toBe("rig-1::n2");
   });
 
   it("two rigs with overlapping internal IDs have NO collision after prefixing (ritual #9)", () => {
@@ -211,10 +220,12 @@ describe("multi-rig-layout: packRigGroups (P5.2-6 outer offset packing)", () => 
       ],
       1024,
     );
-    expect(packed[0]!.offsetX).toBe(0);
-    expect(packed[0]!.offsetY).toBe(0);
-    expect(packed[1]!.offsetX).toBeGreaterThan(0);
-    expect(packed[1]!.offsetY).toBe(0);
+    const packed0 = must(packed[0], "packed[0]");
+    const packed1 = must(packed[1], "packed[1]");
+    expect(packed0.offsetX).toBe(0);
+    expect(packed0.offsetY).toBe(0);
+    expect(packed1.offsetX).toBeGreaterThan(0);
+    expect(packed1.offsetY).toBe(0);
   });
 
   it("wraps to next row when total row width exceeds viewport", () => {
@@ -227,8 +238,8 @@ describe("multi-rig-layout: packRigGroups (P5.2-6 outer offset packing)", () => 
       800,
     );
     // First fits at row 0; second wraps; third also wraps.
-    expect(packed[0]!.offsetY).toBe(0);
-    expect(packed[1]!.offsetY).toBeGreaterThan(0);
+    expect(must(packed[0], "packed[0]").offsetY).toBe(0);
+    expect(must(packed[1], "packed[1]").offsetY).toBeGreaterThan(0);
   });
 
   it("returns empty array for zero rigs", () => {

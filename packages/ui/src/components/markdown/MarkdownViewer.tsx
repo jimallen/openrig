@@ -141,7 +141,8 @@ function parseMarkdown(content: string): ParsedDocument {
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) break;
 
     // Fenced code block. Language matcher accepts hyphens so 0.3.1
     // slice 06 fenced-block grammars like `risk-table` parse cleanly.
@@ -151,7 +152,11 @@ function parseMarkdown(content: string): ParsedDocument {
       const isMermaid = language?.toLowerCase() === "mermaid";
       const start = i + 1;
       let end = start;
-      while (end < lines.length && !(/^```\s*$/.exec((lines[end]!)))) end++;
+      while (end < lines.length) {
+        const endLine = lines[end];
+        if (endLine === undefined || (/^```\s*$/.exec(endLine))) break;
+        end++;
+      }
       const text = lines.slice(start, end).join("\n");
       blocks.push({ type: "code", language, text, isMermaid });
       i = end + 1;
@@ -161,7 +166,13 @@ function parseMarkdown(content: string): ParsedDocument {
     // Heading.
     const heading = /^(#{1,4})\s+(.+?)\s*$/.exec(line);
     if (heading) {
-      blocks.push({ type: "heading", level: heading[1]!.length as 1 | 2 | 3 | 4, text: heading[2]! });
+      const hashes = heading[1];
+      const text = heading[2];
+      if (hashes === undefined || text === undefined) {
+        throw new Error("Expected heading capture groups");
+      }
+      const level: 1 | 2 | 3 | 4 = hashes.length === 1 ? 1 : hashes.length === 2 ? 2 : hashes.length === 3 ? 3 : 4;
+      blocks.push({ type: "heading", level, text });
       i++;
       continue;
     }
@@ -172,17 +183,25 @@ function parseMarkdown(content: string): ParsedDocument {
       const items: { depth: number; text: string; ordinal: number | null }[] = [];
       const ordered = firstListItem[3] !== undefined;
       while (i < lines.length) {
-        const m = LIST_ITEM_LINE.exec((lines[i]!));
+        const currentLine = lines[i];
+        if (currentLine === undefined) break;
+        const m = LIST_ITEM_LINE.exec(currentLine);
         if (!m) break;
-        const indent = m[1]!.length;
-        const parts = [m[4]!.trim()];
+        const indentCapture = m[1];
+        const itemText = m[4];
+        if (indentCapture === undefined || itemText === undefined) {
+          throw new Error("Expected list item capture groups");
+        }
+        const indent = indentCapture.length;
+        const parts = [itemText.trim()];
         const ordinal = m[3] === undefined ? null : Number(m[3]);
         i++;
         // A nonblank, non-item line belongs to this item only when it is
         // strictly deeper than the authored marker. Joined display text uses
         // one space, retaining containment without inventing another item.
         while (i < lines.length) {
-          const continuation = lines[i]!;
+          const continuation = lines[i];
+          if (continuation === undefined) break;
           if (continuation.trim() === "" || LIST_ITEM_LINE.test(continuation)) break;
           const continuationIndent = continuation.length - continuation.trimStart().length;
           if (continuationIndent <= indent) break;
@@ -200,12 +219,15 @@ function parseMarkdown(content: string): ParsedDocument {
     }
 
     // Table (header + separator + body rows).
-    if ((/^\s*\|.*\|\s*$/.exec(line)) && i + 1 < lines.length && (/^\s*\|[\s\-:|]+\|\s*$/.exec((lines[i + 1]!)))) {
+    const separatorLine = lines[i + 1];
+    if ((/^\s*\|.*\|\s*$/.exec(line)) && separatorLine !== undefined && (/^\s*\|[\s\-:|]+\|\s*$/.exec(separatorLine))) {
       const headers = parseTableRow(line);
       i += 2; // skip header + separator
       const rows: string[][] = [];
-      while (i < lines.length && (/^\s*\|.*\|\s*$/.exec((lines[i]!)))) {
-        rows.push(parseTableRow(lines[i]!));
+      while (i < lines.length) {
+        const rowLine = lines[i];
+        if (rowLine === undefined || !(/^\s*\|.*\|\s*$/.exec(rowLine))) break;
+        rows.push(parseTableRow(rowLine));
         i++;
       }
       blocks.push({ type: "table", headers, rows });
@@ -223,8 +245,8 @@ function parseMarkdown(content: string): ParsedDocument {
     const paragraph: string[] = [line];
     i++;
     while (i < lines.length) {
-      const next = lines[i]!;
-      if (next.trim() === "") break;
+      const next = lines[i];
+      if (next === undefined || next.trim() === "") break;
       if ((/^```/.exec(next)) || (/^#{1,4}\s/.exec(next)) || LIST_ITEM_LINE.test(next) || (/^\s*\|.*\|\s*$/.exec(next))) break;
       paragraph.push(next);
       i++;
@@ -247,9 +269,14 @@ function stripFrontmatter(content: string): { frontmatter: Record<string, string
   for (const line of fmText.split("\n")) {
     const m = /^([\w.-]+):\s*(.+?)\s*$/.exec(line);
     if (m) {
-      let v = m[2]!;
+      const key = m[1];
+      const rawValue = m[2];
+      if (key === undefined || rawValue === undefined) {
+        throw new Error("Expected frontmatter key/value capture groups");
+      }
+      let v = rawValue;
       if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-      frontmatter[m[1]!] = v;
+      frontmatter[key] = v;
     }
   }
   return { frontmatter, body };
@@ -375,8 +402,12 @@ function renderInline(text: string, assetBasePath?: string): React.ReactNode {
     // Image: ![alt](src)
     const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)/.exec(remaining);
     if (imgMatch) {
+      const rawSrc = imgMatch[2];
+      if (rawSrc === undefined) {
+        throw new Error("Expected image src capture group");
+      }
       flushPlain(plainStart, i);
-      const src = resolveAssetUrl(imgMatch[2]!, assetBasePath);
+      const src = resolveAssetUrl(rawSrc, assetBasePath);
       nodes.push(
         <img
           key={key++}

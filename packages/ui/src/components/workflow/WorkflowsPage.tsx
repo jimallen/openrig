@@ -30,18 +30,35 @@ function groupByWorkflow(
   const byKey: Map<string, WorkflowInstanceWithDeadline[]> = new Map();
   for (const r of rows) {
     const key = `${r.workflowName}:${r.workflowVersion}`;
-    if (!byKey.has(key)) byKey.set(key, []);
-    byKey.get(key)!.push(r);
+    let groupRows = byKey.get(key);
+    if (!groupRows) {
+      groupRows = [];
+      byKey.set(key, groupRows);
+    }
+    groupRows.push(r);
   }
-  const groups = [...byKey.entries()].map(([key, groupRows]) => ({
-    key,
-    name: groupRows[0]!.workflowName,
-    version: groupRows[0]!.workflowVersion,
-    rows: groupRows.sort((a, b) => instanceAttentionRank(a) - instanceAttentionRank(b)),
-  }));
+  const groups = [...byKey.entries()].map(([key, groupRows]) => {
+    const sortedRows = groupRows.sort((a, b) => instanceAttentionRank(a) - instanceAttentionRank(b));
+    const hottest = sortedRows[0];
+    if (!hottest) {
+      throw new Error(`Expected non-empty workflow group for ${key}`);
+    }
+    return {
+      key,
+      name: hottest.workflowName,
+      version: hottest.workflowVersion,
+      rows: sortedRows,
+      hottestRank: instanceAttentionRank(hottest),
+    };
+  });
   // Attention-first between groups too: a group ranks by its hottest row.
-  groups.sort((a, b) => instanceAttentionRank(a.rows[0]!) - instanceAttentionRank(b.rows[0]!));
-  return groups;
+  groups.sort((a, b) => a.hottestRank - b.hottestRank);
+  return groups.map(({ key, name, version, rows: groupRows }) => ({
+    key,
+    name,
+    version,
+    rows: groupRows,
+  }));
 }
 
 export function WorkflowsPage(): JSX.Element {
@@ -92,10 +109,11 @@ export function WorkflowsPage(): JSX.Element {
         {groups.map((g) => {
           const gAttention = g.rows.filter((r) => instanceAttentionRank(r) <= 1).length;
           const gLive = g.rows.filter((r) => r.status === "active" || r.status === "waiting").length;
+          const damagedCols = damagedSpecs.get(g.key);
           return (
             <section key={g.key} data-testid={`workflows-group-${g.name}`} className="space-y-2">
               <div className="flex items-center gap-2">
-                {damagedSpecs.has(g.key) ? (
+                {damagedCols ? (
                   // OF-136: the library review of a damaged spec cannot be built, so it is not offered here either.
                   <span
                     data-testid={`workflows-group-spec-unopenable-${g.name}`}
@@ -122,13 +140,13 @@ export function WorkflowsPage(): JSX.Element {
                   {g.rows.length} instance{g.rows.length === 1 ? "" : "s"} · {gLive} live
                   {gAttention > 0 ? ` · ▲ ${String(gAttention)}` : ""}
                 </span>
-                {damagedSpecs.has(g.key) ? (
+                {damagedCols ? (
                   <span
                     data-testid={`workflows-group-spec-damaged-${g.name}`}
-                    title={damagedExplanation(damagedSpecs.get(g.key)!)}
+                    title={damagedExplanation(damagedCols)}
                     className="font-mono text-[10px] text-on-surface"
                   >
-                    ▲ spec DAMAGED ({damagedSpecs.get(g.key)!.join(", ")}) · cannot be opened
+                    ▲ spec DAMAGED ({damagedCols.join(", ")}) · cannot be opened
                   </span>
                 ) : null}
               </div>

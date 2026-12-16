@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 883, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 909, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -1078,6 +1078,37 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_152_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.152 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_54_files = [
+    "packages/ui/test/storytelling-feed-adapter.test.ts",
+    "packages/ui/test/package-detail.test.tsx",
+    "packages/ui/test/focused-terminal-reconnect.test.tsx",
+    "packages/ui/test/story-graph-model.test.ts",
+    "packages/ui/test/p5-2-host-multi-rig-graph.test.tsx",
+    "packages/ui/test/twin-a11y-scan-cleanup.test.ts",
+    "packages/ui/src/components/markdown/MarkdownViewer.tsx",
+    "packages/ui/test/storytelling-primitives.test.ts",
+    "packages/ui/test/terminal-launcher.test.tsx",
+    "packages/ui/twin/fetch-stub.ts",
+    "packages/ui/test/rig-graph.test.tsx",
+    "packages/ui/test/warning-ink-contrast.test.ts",
+    "packages/ui/test/bootstrap-wizard.test.tsx",
+    "packages/ui/test/install-plan-noop-contrast.test.ts",
+    "packages/ui/test/install-stepper-contrast.test.ts",
+    "packages/ui/src/lib/graph-layout.ts",
+    "packages/ui/test/feed-multi-host.test.tsx",
+    "packages/ui/test/focused-terminal-initial-text.test.tsx",
+    "packages/ui/test/p5-slice-scope.test.tsx",
+    "packages/ui/src/components/topology/TopologyTreeView.tsx",
+    "packages/ui/src/components/workflow/WorkflowsPage.tsx",
+    "packages/ui/test/activity-feed.test.tsx",
+    "packages/ui/test/focused-terminal-size.test.tsx",
+    "packages/ui/test/package-list.test.tsx",
+    "packages/ui/test/use-activity-feed-attention-invalidation.test.tsx",
+    "packages/ui/src/components/markdown/SyntaxHighlight.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_54_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.54 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

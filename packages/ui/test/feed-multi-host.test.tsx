@@ -22,6 +22,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 function wrapper({ children }: { children: React.ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
@@ -57,9 +64,10 @@ describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-
     await waitFor(() => expect(result.current.data).toBeDefined());
     expect(result.current.data).toEqual({ items: [item("q-1")], hosts: [] });
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe("/api/queue/list?attention=1&limit=50"); // today's wire, byte-for-byte
-    expect(calls[0]!.url.startsWith("/")).toBe(true); // local-daemon-relative — never a remote origin
-    expect(calls[0]!.init?.headers).toBeUndefined(); // NO Authorization / bearer material in the browser
+    const firstCall = must(calls[0], "first fetch call");
+    expect(firstCall.url).toBe("/api/queue/list?attention=1&limit=50"); // today's wire, byte-for-byte
+    expect(firstCall.url.startsWith("/")).toBe(true); // local-daemon-relative — never a remote origin
+    expect(firstCall.init?.headers).toBeUndefined(); // NO Authorization / bearer material in the browser
   });
 
   it("aggregated=true: polls the local aggregate endpoint (still relative, still bearer-free) and returns items + per-host statuses", async () => {
@@ -80,11 +88,13 @@ describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-
     }));
     const { result } = renderHook(() => useAttentionItems(50, true), { wrapper });
     await waitFor(() => expect(result.current.data).toBeDefined());
-    expect(calls[0]!.url).toBe("/api/queue/attention-aggregate");
-    expect(calls[0]!.init?.headers).toBeUndefined();
-    expect(result.current.data!.items.map((i) => i.hostId)).toEqual(["local", "vps-b"]);
-    expect(result.current.data!.hosts).toHaveLength(3);
-    expect(result.current.data!.hosts[2]).toMatchObject({ hostId: "vps-c", status: "unreachable" });
+    const firstCall = must(calls[0], "first fetch call");
+    const data = must(result.current.data, "attention items data");
+    expect(firstCall.url).toBe("/api/queue/attention-aggregate");
+    expect(firstCall.init?.headers).toBeUndefined();
+    expect(data.items.map((i) => i.hostId)).toEqual(["local", "vps-b"]);
+    expect(data.hosts).toHaveLength(3);
+    expect(data.hosts[2]).toMatchObject({ hostId: "vps-c", status: "unreachable" });
   });
 });
 
