@@ -19,7 +19,7 @@ function sseServer(): Promise<{ server: Server; url: string; push: (data: unknow
   return new Promise((resolve) => {
     const sockets: Set<import("node:http").ServerResponse> = new Set();
     const server = createServer((req, res) => {
-      if (!req.url!.endsWith("/api/events")) { res.writeHead(404); res.end(); return; }
+      if (!req.url?.endsWith("/api/events")) { res.writeHead(404); res.end(); return; }
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
       res.write(": connected\n\n");
       sockets.add(res);

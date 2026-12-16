@@ -41,7 +41,8 @@ describe("bounded event-stream refusal body", () => {
       .mockResolvedValue({ done: true, value: undefined });
     const cancel = vi.fn(() => Promise.resolve());
     const response = new Response(new ReadableStream<Uint8Array>(), { status: 503, headers: { "content-type": "application/json" } });
-    vi.spyOn(response.body!, "getReader").mockReturnValue({
+    if (!response.body) throw new Error("expected response body");
+    vi.spyOn(response.body, "getReader").mockReturnValue({
       read,
       cancel,
       closed: Promise.resolve(undefined),
@@ -60,7 +61,8 @@ describe("bounded event-stream refusal body", () => {
   it("cancels a rejected event-stream response without reading it", async () => {
     const cancel = vi.fn();
     const response = new Response(new ReadableStream<Uint8Array>({ cancel }), { status: 401, headers: { "content-type": "text/event-stream" } });
-    const getReader = vi.spyOn(response.body!, "getReader");
+    if (!response.body) throw new Error("expected response body");
+    const getReader = vi.spyOn(response.body, "getReader");
     const report = vi.fn();
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: () => Promise.resolve(response) });
     await expect(client.openFleetEvents(null)).resolves.toBeNull();

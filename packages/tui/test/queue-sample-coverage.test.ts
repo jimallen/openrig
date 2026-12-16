@@ -99,7 +99,11 @@ describe("bounded queue route to topology/Pulse render", () => {
     expect(f.render(snap, "rig")).toContain("may be incomplete");
     const model = buildPulseModel(snap); const lines = renderPulseView(model);
     expect(lines.map(row => row.text).join("\n")).toContain("Queue counts are samples");
-    for (const target of pulseLaneTargets(model)) expect(lines[target.lineIndex]?.text).toContain(model.lanes[target.lane]!.rows[target.row]!.label);
+    for (const target of pulseLaneTargets(model)) {
+      const label = model.lanes[target.lane]?.rows[target.row]?.label;
+      if (label === undefined) throw new Error(`missing pulse row label at lane ${String(target.lane)} row ${String(target.row)}`);
+      expect(lines[target.lineIndex]?.text).toContain(label);
+    }
   });
 
   it("attention/state overlap counts once in seat work and Pulse exceptions", async () => {

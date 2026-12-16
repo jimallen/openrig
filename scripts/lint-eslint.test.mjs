@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 724, "cohort positive scope must list at least the 724 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 754, "cohort positive scope must list at least the 754 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -1022,6 +1022,41 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of tuiCohort3Slice3Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.151 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const tuiCohort4Slice1Files = [
+    "packages/tui/test/ob79-refusal-document.test.ts",
+    "packages/tui/test/opho-event-body.test.ts",
+    "packages/tui/test/queue-sample-coverage.test.ts",
+    "packages/tui/test/render-no-runtime-io.test.ts",
+    "packages/tui/test/s08-rig-terminal-link.test.ts",
+    "packages/tui/test/seat-status-served.test.ts",
+    "packages/tui/test/spec-launch-signal.test.ts",
+    "packages/tui/src/commands/help.ts",
+    "packages/tui/src/crash-cart/crash-cart-model.ts",
+    "packages/tui/src/live.ts",
+    "packages/tui/src/motion.ts",
+    "packages/tui/test/activity-stream-response.test.ts",
+    "packages/tui/test/attention-count-real.test.ts",
+    "packages/tui/test/command-registry-parity.test.ts",
+    "packages/tui/test/cost-journey.test.ts",
+    "packages/tui/test/crash-cart-restore-words.test.ts",
+    "packages/tui/test/drill-rereads-unknown-name.test.ts",
+    "packages/tui/test/explorer-rig-state-shown.test.ts",
+    "packages/tui/test/feed-source-continuity.test.ts",
+    "packages/tui/test/graph-detached-glyph.test.ts",
+    "packages/tui/test/helpers/daemon-answers.ts",
+    "packages/tui/test/home-end-keys.test.ts",
+    "packages/tui/test/ledger-explorer.test.ts",
+    "packages/tui/test/live-events.test.ts",
+    "packages/tui/test/mismatch-producer-to-screen.test.ts",
+    "packages/tui/test/mission-unread-sources-real.test.ts",
+    "packages/tui/test/needs-input-feed-agreement.test.ts",
+    "packages/tui/test/open-window.test.ts",
+    "packages/tui/test/opho-startup-shape-types.test.ts",
+    "packages/tui/test/organizer.test.ts",
+  ];
+  for (const relPath of tuiCohort4Slice1Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.59 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

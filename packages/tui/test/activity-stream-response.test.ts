@@ -27,7 +27,8 @@ describe("activity stream response ownership", () => {
     const client = new DaemonClient({ fetchImpl: vi.fn<typeof fetch>(() => Promise.resolve(response)) });
     expect(await client.openFleetEvents(null)).toBe(response);
     expect(cancel).not.toHaveBeenCalled();
-    await response.body!.cancel();
+    if (!response.body) throw new Error("expected response body");
+    await response.body.cancel();
     expect(cancel).toHaveBeenCalledOnce();
   });
 

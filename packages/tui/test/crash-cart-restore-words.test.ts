@@ -50,7 +50,7 @@ describe("workspaces-n3a: the restore view prints no daemon snake_case token", (
 
   it("a verdict or outcome the daemon adds later reads with spaces", () => {
     const vm = buildRestoreLifecycleVM({ ...frame("done", "some_new_verdict") });
-    expect(renderRestoreLifecycleView(vm)[0]!.text).toBe("⚠ FLEET RESTORE: some new verdict");
+    expect(renderRestoreLifecycleView(vm)[0]?.text).toBe("⚠ FLEET RESTORE: some new verdict");
     const running = buildRestoreLifecycleVM({ ...frame("running", "mixed"), rollup: { ...frame("running", "mixed").rollup, sequence: [{ rigId: "delta", outcome: "rolled_back" }] } });
     expect(renderRestoreLifecycleView(running).map((line) => line.text)).toContain(" ◌ delta  rolled back");
   });

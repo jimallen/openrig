@@ -67,8 +67,9 @@ describe("command bar — terminal <view>", () => {
 
   it("refuses without a view and completes rig views from the snapshot", () => {
     expect(parseCommand("terminal")).toMatchObject({ type: "error" });
-    const entry = COMMAND_REGISTRY.find((c) => c.name === "terminal")!;
-    expect(entry.complete!({ snapshot: snap, state: createViewState({ instanceId: "s08", getSnapshot: () => snap }).get() })).toContain(`rig:${RIG}`);
+    const entry = COMMAND_REGISTRY.find((c) => c.name === "terminal");
+    if (!entry?.complete) throw new Error("expected terminal command with complete handler");
+    expect(entry.complete({ snapshot: snap, state: createViewState({ instanceId: "s08", getSnapshot: () => snap }).get() })).toContain(`rig:${RIG}`);
   });
 
   it("does not replace the passive terminal-preview verb", () => {
