@@ -86,7 +86,7 @@ describe("OF-136 workflow instance rows", () => {
     expect(instanceAttentionRank(instance({ status: "active" }))).toBe(3);
     const sorted = selectSpecInstances([instance({ instanceId: "A", status: "failed" }), instance({ instanceId: "B" }), instance({ instanceId: "D", unreadable: ["x_json"] })]);
     expect(sorted.map((i) => i.instanceId).slice(0, 2).sort()).toEqual(["A", "D"]);
-    expect(sorted[2]!.instanceId).toBe("B");
+    expect(sorted[2]?.instanceId).toBe("B");
   });
 
   it("the row says DAMAGED, names the columns and says position is unknown, instead of FAILED/ACTIVE and a step", async () => {

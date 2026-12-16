@@ -25,7 +25,7 @@ function install(opts: { host?: string; rootPath?: string; briefStatus?: number 
     const url = String(input);
     if (url.includes("/api/hosts")) return Promise.resolve(json({ ownName: "localhost", selected: host, hosts: [] }));
     const m = /\/api\/missions\/([^/?]+)/.exec(url);
-    if (m) return Promise.resolve(json({ missionId: decodeURIComponent(m[1]!), missionPath: "/ws/missions/m", slices: [], workflow_spec: null, topology: null }));
+    if (m?.[1] !== undefined) return Promise.resolve(json({ missionId: decodeURIComponent(m[1]), missionPath: "/ws/missions/m", slices: [], workflow_spec: null, topology: null }));
     if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: rootPath }] }));
     if (url.includes("/api/files/read")) return Promise.resolve(json({ error: "x" }, opts.briefStatus ?? 404));
     return Promise.resolve(json([]));

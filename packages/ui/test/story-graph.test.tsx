@@ -4,6 +4,7 @@ import storyGraphCss from "../src/components/project/StoryGraph.css?raw";
 import { StoryGraph } from "../src/components/project/StoryGraph.js";
 import { QueueItemViewer } from "../src/components/drawer-viewers/QueueItemViewer.js";
 import { DrawerSelectionContext } from "../src/components/AppShell.js";
+import type { DrawerSelection } from "../src/components/SharedDetailDrawer.js";
 import { buildStoryForest, type StoryQitemInput } from "../src/lib/story-graph-model.js";
 
 afterEach(cleanup);
@@ -106,7 +107,7 @@ describe("StoryGraph", () => {
   // Guard B2 (round 2) — through the DRAWER PATH: "Open full queue item" must carry
   // the full detail (chain + the omitted non-row fields claimedAt/targetRepo + fullDetail).
   it("Open full queue item carries the full detail into the drawer selection", () => {
-    const setSelection = vi.fn();
+    const setSelection = vi.fn<(selection: DrawerSelection) => void>();
     const forest = buildStoryForest([
       qitem({
         qitemId: "full",
@@ -124,13 +125,13 @@ describe("StoryGraph", () => {
     fireEvent.click(getByTestId("story-row-full"));
     fireEvent.click(getByTestId("story-open-full"));
     expect(setSelection).toHaveBeenCalledTimes(1);
-    const arg = setSelection.mock.calls[0]![0] as { type: string; data: Record<string, unknown> };
-    const data: Partial<Record<"fullDetail" | "chain" | "claimedAt" | "targetRepo", unknown>> = arg.data;
+    const arg = setSelection.mock.calls[0]?.[0];
+    if (!arg || arg.type !== "qitem") throw new Error("Expected qitem drawer selection");
     expect(arg.type).toBe("qitem");
-    expect(data.fullDetail).toBe(true);
-    expect(data.chain).toContain("root-q");
-    expect(data.claimedAt).toBe("2026-06-23T02:30:00.000Z");
-    expect(data.targetRepo).toBe("openrig");
+    expect(arg.data.fullDetail).toBe(true);
+    expect(arg.data.chain).toContain("root-q");
+    expect(arg.data.claimedAt).toBe("2026-06-23T02:30:00.000Z");
+    expect(arg.data.targetRepo).toBe("openrig");
   });
 });
 
