@@ -38,8 +38,8 @@ export const realHcDeps: ChatroomHcDeps = {
   coreListening: () => hcCoreListening(),
   runHc(args) {
     // No shell: the rig name only ever travels as one argv element.
-    const r = spawnSync("hc", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "", spawnError: r.error?.message };
+    const r: { status: number | null; stdout: string | null | undefined; stderr: string | null | undefined; error?: Error | undefined } = spawnSync("hc", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", spawnError: r.error?.message };
   },
   selfArgv: () => [process.execPath, process.argv[1] ?? "rig"],
 };

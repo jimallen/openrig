@@ -1876,9 +1876,9 @@ async function runFanOutPs(
         r.ok && r.nodes ? r.nodes.map((row) => ({ ...row, hostId: r.host })) : [],
       );
       if (opts.rig) {
-        narrowed = narrowed.filter((e) => {
+        narrowed = narrowed.filter((e: { rigName?: string | null; [key: string]: unknown }) => {
           const rowName = Object.entries(e).find(([k]) => k === "name")?.[1];
-          return (e.rigName || (typeof rowName === "string" ? rowName : undefined)) === opts.rig;
+          return (e.rigName ?? (typeof rowName === "string" ? rowName : undefined)) === opts.rig;
         });
       }
       if (opts.session) narrowed = narrowed.filter((n) => n.canonicalSessionName === opts.session);
