@@ -486,7 +486,7 @@ def render_topology(
     for node in nodes:
         chain_file = node / "LEARNED.md"
         text = read(chain_file)
-        label = node.relative_to(root) or Path()
+        label = node.relative_to(root)
         if text is None:
             output.append(f"\n### {label}\nMISSING LINK — {chain_file}")
             continue
@@ -513,7 +513,7 @@ _DEFAULT_WORK_OPTIONS = _WorkRenderOptions()
 
 
 def _work_spec(node: Path, root: Path, depth: str) -> str:
-    label = node.relative_to(root) or Path()
+    label = node.relative_to(root)
     spec = next((path for path in (node / "SPEC.md", node / "README.md") if path.is_file()), None)
     if spec is None:
         return f"\n### {label}\nMISSING LINK — no SPEC.md or README.md at {node}"

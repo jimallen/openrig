@@ -8,16 +8,23 @@ import { describe, expect, it } from "vitest";
 const trace = fileURLToPath(new URL("../assets/plugins/openrig-core/skills/refocusing/scripts/trace-to-root.py", import.meta.url));
 const python = process.env["OPENRIG_TEST_PYTHON"] ?? "/usr/bin/python3";
 
-function runTrace(args: string[], input: string | ((root: string) => string), whoami: string) {
+function runTrace(
+  args: string[] | ((root: string) => string[]),
+  input: string | ((root: string) => string),
+  whoami: string,
+  setup?: (root: string) => void,
+) {
   const root = mkdtempSync(join(tmpdir(), "openrig-trace-test-"));
   try {
     writeFileSync(join(root, "python3"), '#!/bin/sh\nexec "$OPENRIG_TEST_CHILD_PYTHON" "$@"\n', { mode: 0o700 });
     const rig = join(root, "rig");
     writeFileSync(rig, `#!/bin/sh\nprintf '%s\\n' '${whoami}'\n`);
     chmodSync(rig, 0o755);
+    setup?.(root);
+    const resolvedArgs = typeof args === "function" ? args(root) : args;
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
       !key.startsWith("OPENRIG_") && !key.startsWith("RIGGED_") && !key.startsWith("PYTHON")));
-    return spawnSync("python3", [trace, ...args], {
+    return spawnSync("python3", [trace, ...resolvedArgs], {
       cwd: root,
       env: { ...env, PATH: root, HOME: root, OPENRIG_TEST_CHILD_PYTHON: python, OPENRIG_WORKSPACE_ROOT: root, OPENRIG_TOPOLOGY_ROOT: root },
       input: typeof input === "function" ? input(root) : input,
@@ -89,5 +96,20 @@ describe("refocus trace malformed input", () => {
     const result = runTrace(["--trees", "topology"], "", '{"identity":null}');
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("identity");
+  });
+
+  it("renders root-level topology and work headings with '.' when start equals root (workspaces-oi4t.23.452)", () => {
+    const result = runTrace(
+      (root) => ["--trees", "both", "--topology-start", root, "--work-start", root],
+      "",
+      '{"ok":true,"resolution":null}',
+      (root) => {
+        writeFileSync(join(root, "LEARNED.md"), "Root learned note.\n");
+        writeFileSync(join(root, "SPEC.md"), "---\nintent: root-level work\n---\n");
+      },
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("### . · LEARNED.md\nRoot learned note.");
+    expect(result.stdout).toContain("### . · SPEC.md\nintent: root-level work");
   });
 });

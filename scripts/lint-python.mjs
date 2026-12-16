@@ -77,5 +77,5 @@ check(spawnSync("ruff", ["format", "--check", "--no-cache", ...scripts], { stdio
 check(spawnSync("ruff", ["check", "--no-cache", "--ignore-noqa", ...scripts], { stdio: "inherit", env }), "ruff");
 check(spawnSync("pyright", ["--project", ".", "--warnings", ...scripts], { stdio: "inherit", env }), "pyright");
 for (const script of scripts) {
-  check(spawnSync("mypy", ["--strict", "--warn-unreachable", "--cache-dir", "/dev/null", script], { stdio: "inherit", env }), "mypy");
+  check(spawnSync("mypy", ["--strict", "--warn-unreachable", "--enable-error-code", "truthy-bool", "--cache-dir", "/dev/null", script], { stdio: "inherit", env }), "mypy");
 }
