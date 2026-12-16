@@ -882,7 +882,7 @@ test("workspaces-r5ix2: --stage verify-head passes only at the expected sha with
   try {
     const { wt } = makeFixtureRepo(root);
     const logs = join(root, "logs");
-    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: wt, encoding: "utf8" }).trim();
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { env: hermeticGitEnv(), cwd: wt, encoding: "utf8" }).trim();
     const ok = runStage(wt, logs, "verify-head", {}, ["--expect-head", head]);
     assert.equal(ok.status, 0, ok.stdout + ok.stderr);
     assert.match(ok.stdout, new RegExp(`verify-head ok: ${head}, clean`));

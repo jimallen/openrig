@@ -1,4 +1,5 @@
 // workspaces-r5ix2: the merge gate as chained Executable Decision Graphs.
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -6,6 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { PARTS, PART_WALL_MS, buildGateGraph, chainContinues, gateOptionProblems } from "./merge-gate-graph-core.mjs";
+
+scrubInheritedGitEnv();
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const RUNNER = join(REPO_ROOT, "scripts", "merge-gate-graph.mjs");
