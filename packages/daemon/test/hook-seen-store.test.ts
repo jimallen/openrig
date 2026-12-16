@@ -7,6 +7,7 @@ import { HookSeenStore, seatGateFolder, seatGateRoot, transcriptMarkers } from "
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { NONCE, SEAT, marker, sessionStart, stubSeat, submit, type StubSeat } from "./helpers/stub-claude-hook.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
@@ -57,9 +58,9 @@ describe("the SeatGate over the seen store", () => {
     const [name] = readdirSync(dir);
     const m1 = { id: "m-1", nonce: NONCE };
     expect(storeOf(s).read(SEAT, m1).kind).toBe("seen");
-    writeFileSync(join(dir, name!), JSON.stringify({ id: "m-2", nonce: NONCE, recordedAt: "2020-01-01T00:00:00.000Z" }));
+    writeFileSync(join(dir, must(name)), JSON.stringify({ id: "m-2", nonce: NONCE, recordedAt: "2020-01-01T00:00:00.000Z" }));
     expect(storeOf(s).read(SEAT, m1)).toEqual({ kind: "not_seen" });
-    writeFileSync(join(dir, name!), "not json");
+    writeFileSync(join(dir, must(name)), "not json");
     expect(storeOf(s).read(SEAT, m1)).toEqual({ kind: "unavailable", cause: "malformed_record" });
   });
 
@@ -88,7 +89,7 @@ describe("transcriptMarkers", () => {
     const path = join(s.home, "t.jsonl");
     const text = marker("m-1");
     writeFileSync(path, `${userRecord(`${"x".repeat(90)}\n${text}`)}\n`);
-    expect([...transcriptMarkers(path, 64)!.values()]).toEqual([{ id: "m-1", nonce: NONCE }]);
+    expect([...must(transcriptMarkers(path, 64)).values()]).toEqual([{ id: "m-1", nonce: NONCE }]);
   });
 
   // A real record, scrubbed: Sparky's s0 transcript (2.1.316). What matters is that the text goes on past the marker: `</cross-session-message>`,
@@ -103,7 +104,7 @@ describe("transcriptMarkers", () => {
   it("finds a real peer record: the marker, the close tag, then Claude's paragraph", () => {
     const path = join(seat().home, "t.jsonl");
     writeFileSync(path, `${JSON.stringify(real())}\n`);
-    expect([...transcriptMarkers(path)!.values()]).toEqual([{ id: "m-1", nonce: NONCE }]);
+    expect([...must(transcriptMarkers(path)).values()]).toEqual([{ id: "m-1", nonce: NONCE }]);
   });
 
   it("finds a real peer record with no wrapper: the marker, then Claude's paragraph", () => {
@@ -111,13 +112,13 @@ describe("transcriptMarkers", () => {
     const plain = real((text) => text.replace(/^<cross-session-message[^>]*>\n/, "").replace("\n</cross-session-message>", ""));
     expect(plain.message.content).not.toContain("cross-session-message");
     writeFileSync(path, `${JSON.stringify(plain)}\n`);
-    expect([...transcriptMarkers(path)!.values()]).toEqual([{ id: "m-1", nonce: NONCE }]);
+    expect([...must(transcriptMarkers(path)).values()]).toEqual([{ id: "m-1", nonce: NONCE }]);
   });
 
   it("whatever Claude's paragraph says: the rule is the record's origin, not its wording", () => {
     const path = join(seat().home, "t.jsonl");
     writeFileSync(path, `${JSON.stringify(real((text) => text.replace(/This came from[^]*$/, "Different words in a later Claude.")))}\n`);
-    expect(transcriptMarkers(path)!.size).toBe(1);
+    expect(must(transcriptMarkers(path)).size).toBe(1);
   });
 
   it("the same text is no prompt without the peer origin: a person's text after a marker quotes it", () => {
@@ -125,14 +126,14 @@ describe("transcriptMarkers", () => {
     const person = real();
     person.origin.kind = "user";
     writeFileSync(path, `${JSON.stringify(person)}\n`);
-    expect(transcriptMarkers(path)!.size).toBe(0);
+    expect(must(transcriptMarkers(path)).size).toBe(0);
   });
 
   it("a peer quoting a marker earlier in its text confirms nothing: only its last lines count", () => {
     const path = join(seat().home, "t.jsonl");
     const quoting = real((text) => text.replace(marker("m-1"), `${marker("m-1")}\n\nand then more of the peer's own words`));
     writeFileSync(path, `${JSON.stringify(quoting)}\n`);
-    expect(transcriptMarkers(path)!.size).toBe(0);
+    expect(must(transcriptMarkers(path)).size).toBe(0);
   });
 
   // Real record shapes: a key census of live transcripts, Claude 2.1.310 to 2.1.316.
@@ -153,7 +154,7 @@ describe("transcriptMarkers", () => {
     it(`${name} is no prompt`, () => {
       const path = join(seat().home, "t.jsonl");
       writeFileSync(path, `${line}\n`);
-      expect(transcriptMarkers(path)!.size).toBe(0);
+      expect(must(transcriptMarkers(path)).size).toBe(0);
     });
   }
 
@@ -161,19 +162,19 @@ describe("transcriptMarkers", () => {
     it(`${name} is a prompt`, () => {
       const path = join(seat().home, "t.jsonl");
       writeFileSync(path, `${line}\n`);
-      expect([...transcriptMarkers(path)!.values()]).toEqual([{ id: "m-1", nonce: NONCE }]);
+      expect([...must(transcriptMarkers(path)).values()]).toEqual([{ id: "m-1", nonce: NONCE }]);
     });
   }
 
   it("a torn last line is not durable yet", () => {
     const path = join(seat().home, "t.jsonl");
     writeFileSync(path, userRecord(prompt));
-    expect(transcriptMarkers(path)!.size).toBe(0);
+    expect(must(transcriptMarkers(path)).size).toBe(0);
   });
 
   it("no file is an empty answer; an unreadable one is no answer", () => {
     const s = seat();
-    expect(transcriptMarkers(join(s.home, "absent"))!.size).toBe(0);
+    expect(must(transcriptMarkers(join(s.home, "absent"))).size).toBe(0);
     const path = join(s.home, "t.jsonl");
     writeFileSync(path, "x");
     chmodSync(path, 0o000);

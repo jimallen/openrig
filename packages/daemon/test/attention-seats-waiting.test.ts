@@ -28,6 +28,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { activityTimeOf, instantOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 interface SeatStateDouble {
   getSeatActivity: () => null;
@@ -108,7 +109,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     const read = app();
     const all = await read();
     expect(seatItems(all).map((i) => i.id)).toEqual([`seat:${qa.nodeId}`]);
-    const item = seatItems(all)[0]!;
+    const item = must(seatItems(all)[0]);
     expect(item).toMatchObject({ kind: "action", scope: "rig acme-team", project: null, recipient: null });
     expect(item.summary).toBe("verify-qa@acme-team needs input: permission prompt"); // workspaces-9cx: the reason in words
     expect(item.at).not.toBeNull();
@@ -130,8 +131,8 @@ describe("GET /api/attention: seats waiting on input", () => {
     const items = seatItems(await read());
     expect(items.map((i) => i.id)).toEqual([`seat:${held.nodeId}`]);
     expect(items[0]).toMatchObject({ kind: "action", urgency: "blocked" });
-    expect(items[0]!.summary).toBe("verify-qa@acme-team launch is blocked: the runner never reported ready. Fix: rig seat launch verify-qa@acme-team --fresh");
-    expect(items[0]!.summary).not.toContain("needs input");
+    expect(must(items[0]).summary).toBe("verify-qa@acme-team launch is blocked: the runner never reported ready. Fix: rig seat launch verify-qa@acme-team --fresh");
+    expect(must(items[0]).summary).not.toContain("needs input");
     const lines = (await read(`seat:${held.nodeId}`)).detail?.lines.join("\n") ?? "";
     expect(lines).toContain("Error: the runner never reported ready. Fix: rig seat launch verify-qa@acme-team --fresh");
     expect(lines).not.toContain("Reason: permission prompt");
@@ -199,7 +200,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     verdict(odd, "pane_missing", "process_identity_mismatch");
     const entry = inventoryOver(db).ofRig(mintRigId(odd.rigId)).find((n) => n.nodeId === odd.nodeId);
     expect(entry?.identityVerdict?.verdict, "premise: the inventory serves the verdict").toBe("pane_missing");
-    const [waiting] = seatsWaitingOnInput([{ ...entry!, startupStatus: "ready" }], {}, new Date());
+    const [waiting] = seatsWaitingOnInput([{ ...must(entry), startupStatus: "ready" }], {}, new Date());
     expect([waiting?.kind, waiting?.reason]).toEqual(["attention-required", "its identity check reads pane missing (process identity mismatch)"]);
     expect(waiting?.decidedBy).toBe("the seat's identity verdict");
   });
@@ -208,7 +209,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   it("0yz3: a model-error row carries no latestError even when the seat has one", () => {
     const looping = seat("acme-team", "verify.qa");
     const entry = inventoryOver(db).ofRig(mintRigId(looping.rigId)).find((n) => n.nodeId === looping.nodeId);
-    const [waiting] = seatsWaitingOnInput([{ ...entry!, latestError: "an old launch error" }], { modelErrorLoop: () => ({ line: "looping on model errors" }) }, new Date());
+    const [waiting] = seatsWaitingOnInput([{ ...must(entry), latestError: "an old launch error" }], { modelErrorLoop: () => ({ line: "looping on model errors" }) }, new Date());
     expect([waiting?.kind, waiting?.latestError, waiting?.reason]).toEqual(["model-error", null, "looping on model errors"]);
   });
 
@@ -220,7 +221,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     beforeEach(() => {
       const s0 = seat("acme-team", "lab.research", "exited");
       verdict(s0, "pane_missing", "session_missing");
-      entry = inventoryOver(db).ofRig(mintRigId(s0.rigId)).find((n) => n.nodeId === s0.nodeId)!;
+      entry = must(inventoryOver(db).ofRig(mintRigId(s0.rigId)).find((n) => n.nodeId === s0.nodeId));
     });
     const feedOf = (over: Partial<NodeInventoryEntry>) => seatsWaitingOnInput([{ ...entry, heldReason: REASON, ...over }], {}, new Date()).map((w) => [w.kind, w.reason]);
     const rows: [string, Partial<NodeInventoryEntry>, string][] = [
@@ -294,7 +295,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     });
     const items = seatItems(await app()());
     expect(items.map((i) => i.id)).toEqual([`seat:${qa.nodeId}`]);
-    expect(items[0]!.summary).toBe("verify-qa@acme-team needs input: selection prompt");
+    expect(must(items[0]).summary).toBe("verify-qa@acme-team needs input: selection prompt");
   });
 
   it("an authoritative observed clear wins over a needs_input hook, and a stale hook is not an item", async () => {
@@ -328,7 +329,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     // No arbitrated state is set in this row, so the rig count reads the same hook store the Feed does.
     const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
     expect(feed).toBe(2);
-    expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
+    expect(must(ps.find((e) => e.name === "acme-team")).attentionCount).toBe(feed);
   });
 
   it("with neither activity source wired the seats source says it is unavailable, never an empty all-clear", async () => {
@@ -383,13 +384,13 @@ describe("GET /api/attention: seats waiting on input", () => {
     const feed = seatItems(await app()()).length;
     const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
     expect(feed).toBe(1);
-    expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
+    expect(must(ps.find((e) => e.name === "acme-team")).attentionCount).toBe(feed);
   });
 
   // workspaces-yt0e: the rig attention count is the Feed's own predicate (seat-status.ts seatAttentionKind), so the census classes where the count's
   // old boolean said yes and the Feed (and the table) said no now agree. One row per class; each would read [0, 1] at the base.
   const countAndFeed = async (): Promise<[number, number]> => [seatItems(await app()()).length,
-    new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries().find((e) => e.name === "acme-team")!.attentionCount];
+    must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries().find((e) => e.name === "acme-team")).attentionCount];
   const failLaunch = (s: { rigId: string; nodeId: string }): void => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(s.rigId, s.nodeId, JSON.stringify({ type: "node.startup_failed", error: "spawn failed" }));
   };
@@ -439,12 +440,12 @@ describe("GET /api/attention: seats waiting on input", () => {
     const read = await app()();
     const items = seatItems(read);
     expect(items.map((i) => [i.id, i.urgency]), "listed as model-error").toEqual([[`seat:${s.nodeId}`, "model-error"]]);
-    expect(items[0]!.summary).toMatch(/^verify-qa@acme-team is looping on model errors: 11 failed requests since /);
-    expect(items[0]!.summary).toContain('last "terminated"');
+    expect(must(items[0]).summary).toMatch(/^verify-qa@acme-team is looping on model errors: 11 failed requests since /);
+    expect(must(items[0]).summary).toContain('last "terminated"');
     expect(seatsSourceAvailable(read)).toBe(true);
     // same count/Feed agreement held closed, now for model-error
     const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
-    expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(items.length);
+    expect(must(ps.find((e) => e.name === "acme-team")).attentionCount).toBe(items.length);
   });
 
   it("icgv: a running CLAUDE seat is never a model-error item (the loop is Pi/OMP only), and a non-running Pi seat is not read for it", async () => {

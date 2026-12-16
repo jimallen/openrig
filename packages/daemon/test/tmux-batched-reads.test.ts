@@ -16,6 +16,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 // A tmux "server": sessions (one current window each, plus an inactive one for s2) and panes.
 const WINDOWS = [
@@ -31,7 +32,7 @@ function fakeExec() {
     if (cmd.startsWith("tmux list-panes -a")) return Promise.resolve(PANES.map(([p, pid, c]) => `${p}|${String(pid)}|${c}`).join("\n") + "\n");
     const m = /^tmux display-message -p -t (\S+) ["']#\{(\w+)\}["']$/.exec(cmd);
     if (!m) return Promise.reject(new Error(`unexpected: ${cmd}`));
-    const target = unquote(m[1]!), field = m[2]!;
+    const target = unquote(must(m[1])), field = must(m[2]);
     if (field === "window_activity") { const w = WINDOWS.find(([s, a]) => s === target.replace(/^=/, "").replace(/:$/, "") && a === 1); if (!w) return Promise.reject(new Error("no session")); return Promise.resolve(`${String(w[2])}\n`); }
     const p = PANES.find(([id]) => id === target); if (!p) return Promise.reject(new Error("no pane"));
     return Promise.resolve(field === "pane_pid" ? `${String(p[1])}\n` : `${p[2]}\n`);
@@ -46,10 +47,10 @@ describe("batched tmux reads", () => {
     expect(calls).toHaveLength(1);
     for (const s of ["s1@rig", "s2@rig", "s3@rig", "s4@rig"]) {
       const per = await tmux.readPaneLastActivity(s);
-      expect(batch!.get(s) ?? null, s).toBe(per);
+      expect(must(batch).get(s) ?? null, s).toBe(per);
     }
-    expect(batch!.get("s2@rig")).toBe(1790000050);   // the CURRENT window, as display-message -t <session> reads
-    expect(batch!.has("s3@rig")).toBe(false);          // 0 is not a timestamp: left out, like the per-target null
+    expect(must(batch).get("s2@rig")).toBe(1790000050);   // the CURRENT window, as display-message -t <session> reads
+    expect(must(batch).has("s3@rig")).toBe(false);          // 0 is not a timestamp: left out, like the per-target null
   });
 
   it("readAllPaneProcesses equals getPanePid/getPaneCommand for every pane, in one call", async () => {
@@ -58,8 +59,8 @@ describe("batched tmux reads", () => {
     expect(calls).toHaveLength(1);
     for (const [id] of PANES) {
       const pid = await tmux.getPanePid(id), cmd = await tmux.getPaneCommand(id);
-      if (pid === null) expect(batch!.has(id), id).toBe(false);
-      else expect(batch!.get(id), id).toEqual({ pid, command: cmd });
+      if (pid === null) expect(must(batch).has(id), id).toBe(false);
+      else expect(must(batch).get(id), id).toEqual({ pid, command: cmd });
     }
   });
 
@@ -115,9 +116,9 @@ describe("SeatActivityService sweep with the batch", () => {
     expect(per.calls).toHaveLength(5);                                   // one display-message per seat before
     expect(bat.calls.filter((c) => c.startsWith("tmux list-windows -a"))).toHaveLength(1);
     // misses fall back: s3 (no valid timestamp) and gone@rig (no such session); s1, s2, s4 come from the batch
-    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => /-t (\S+)/.exec(c)![1]!).map(unquote).sort()).toEqual(["=gone@rig:", "=s3@rig:"]);
-    expect(bat.out["s1@rig"]!.isActiveWithinWindow).toBe(true);
-    expect(bat.out["s2@rig"]!.isActiveWithinWindow).toBe(false);
+    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => must(must(/-t (\S+)/.exec(c))[1])).map(unquote).sort()).toEqual(["=gone@rig:", "=s3@rig:"]);
+    expect(must(bat.out["s1@rig"]).isActiveWithinWindow).toBe(true);
+    expect(must(bat.out["s2@rig"]).isActiveWithinWindow).toBe(false);
   });
 
   it("a failed batch reads every seat per target, as before", async () => {
@@ -196,6 +197,6 @@ describe("SeatIdentityReconciler with the batch", () => {
     expect(per.calls.filter((c) => c.startsWith("tmux display-message"))).toHaveLength(6);   // 4 pids + 2 commands (no command read once the pid is gone)
     expect(bat.calls.filter((c) => c.startsWith("tmux list-panes -a"))).toHaveLength(1);
     // only the misses (%3 without a pid, %9 unknown) are read per pane
-    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => unquote(/-t (\S+)/.exec(c)![1]!)).sort()).toEqual(["%3", "%9"]);
+    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => unquote(must(must(/-t (\S+)/.exec(c))[1]))).sort()).toEqual(["%3", "%9"]);
   });
 });

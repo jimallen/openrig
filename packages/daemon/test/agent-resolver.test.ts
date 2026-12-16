@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { resolveAgentRef, type AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import { expectCode } from "./helpers/expect-code.js";
+import { must } from "./helpers/must.js";
 
 /** Helper: create a minimal valid agent.yaml */
 function validAgentYaml(overrides?: { name?: string; version?: string; imports?: string; resources?: string }): string {
@@ -19,7 +20,7 @@ function validAgentYamlWithSkill(name: string, skillId: string): string {
 function mockFs(files: Record<string, string>): AgentResolverFsOps {
   return {
     readFile: (path: string) => {
-      if (path in files) return files[path]!;
+      if (path in files) return must(files[path]);
       throw new Error(`File not found: ${path}`);
     },
     exists: (path: string) => path in files,
@@ -91,7 +92,7 @@ describe("AgentSpec source resolver + import resolver", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.imports).toHaveLength(1);
-      expect(result.imports[0]!.spec.version).toBe("1.0.0");
+      expect(must(result.imports[0]).spec.version).toBe("1.0.0");
     }
   });
 
@@ -140,7 +141,7 @@ describe("AgentSpec source resolver + import resolver", () => {
       expect(result.collisions.length).toBeGreaterThan(0);
       const collision = result.collisions.find((c) => c.resourceId === "shared-skill");
       expect(collision).toBeDefined();
-      expect(collision!.sources).toHaveLength(2);
+      expect(must(collision).sources).toHaveLength(2);
     }
   });
 
@@ -159,8 +160,8 @@ describe("AgentSpec source resolver + import resolver", () => {
     if (result.ok) {
       const collision = result.collisions.find((c) => c.resourceId === "foo");
       expect(collision).toBeDefined();
-      const libSource = collision!.sources.find((s) => s.specName === "lib");
-      expect(libSource!.qualifiedId).toBe("lib:foo");
+      const libSource = must(collision).sources.find((s) => s.specName === "lib");
+      expect(must(libSource).qualifiedId).toBe("lib:foo");
     }
   });
 
@@ -232,8 +233,8 @@ describe("AgentSpec source resolver + import resolver", () => {
     if (result.ok) {
       const collision = result.collisions.find((c) => c.resourceId === "shared");
       expect(collision).toBeDefined();
-      expect(collision!.sources).toHaveLength(2);
-      expect(collision!.sources.map((s) => s.qualifiedId).sort()).toEqual(["lib-a:shared", "lib-b:shared"]);
+      expect(must(collision).sources).toHaveLength(2);
+      expect(must(collision).sources.map((s) => s.qualifiedId).sort()).toEqual(["lib-a:shared", "lib-b:shared"]);
     }
   });
 

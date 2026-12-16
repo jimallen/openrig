@@ -6,6 +6,7 @@ import path from "node:path";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { piSeatGate } from "../src/adapters/seat-gate-readers.js";
 import { gateLogInFlight, gateLogRecord, gateTextSha, retiredGateLogComplete, retiredGateLogRecord, seatGateLogPath, sessionUserTextShas, SeatGateStore, userMessageText } from "../src/adapters/seat-gate-store.js";
+import { must } from "./helpers/must.js";
 
 const M = { id: "m1", nonce: "0123456789abcdef" };
 const N = { id: "m2", nonce: "fedcba9876543210" };
@@ -24,7 +25,7 @@ describe("SeatGateStore", () => {
 
   it("a repeat is refused while in flight and after it was seen, across a reopen; another nonce is another message", () => {
     const store = SeatGateStore.open(log);
-    const intent = store.admit([M], "hi", null)!;
+    const intent = must(store.admit([M], "hi", null));
     expect(store.admit([M], "hi", null)).toBeNull();
     store.seen(intent, "message_start");
     const again = SeatGateStore.open(log);
@@ -44,13 +45,13 @@ describe("SeatGateStore", () => {
 
   it("a wake group passes when any row is new, and intends only the new row", () => {
     const store = SeatGateStore.open(log);
-    store.seen(store.admit([M], "x", null)!, "t");
-    expect(store.admit([M, N], "x", null)!.markers).toEqual([N]);
+    store.seen(must(store.admit([M], "x", null)), "t");
+    expect(must(store.admit([M, N], "x", null)).markers).toEqual([N]);
   });
 
   it("clear lets a resend pass, in this life and the next", () => {
     const store = SeatGateStore.open(log);
-    store.clear(store.admit([M], "x", null)!, "refused");
+    store.clear(must(store.admit([M], "x", null)), "refused");
     expect(SeatGateStore.open(log).admit([M], "x", null)).not.toBeNull();
   });
 
@@ -233,9 +234,9 @@ describe("SeatGateStore", () => {
     store.admit([N], "newer", session);
     fs.appendFileSync(session, userLine("newer"));
     const lines = fs.readFileSync(log, "utf8").trim().split("\n");
-    const first = JSON.parse(lines[0]!) as Record<string, unknown>;
+    const first = JSON.parse(must(lines[0])) as Record<string, unknown>;
     first["sessionOffset"] = { bad: true };
-    fs.writeFileSync(log, `${JSON.stringify(first)}\n${lines[1]!}\n`);
+    fs.writeFileSync(log, `${JSON.stringify(first)}\n${must(lines[1])}\n`);
     const again = SeatGateStore.open(log);
     expect(again.reconcile()).toBe(1);
     const afterLog = fs.readFileSync(log, "utf8");
@@ -247,7 +248,7 @@ describe("SeatGateStore", () => {
   });
   it("a torn tail is cut on open, so the next record does not glue onto it", () => {
     const store = SeatGateStore.open(log);
-    store.seen(store.admit([M], "x", null)!, "t");
+    store.seen(must(store.admit([M], "x", null)), "t");
     fs.appendFileSync(log, '{"op":"intent","mark');
     SeatGateStore.open(log).admit([N], "y", null);
     // Glued onto the torn bytes, this intent would be unreadable: a killed runner would have lost track of a message it sent.
@@ -277,12 +278,12 @@ describe("SeatGateStore", () => {
 
   it("gateLogRecord answers only for seen, not for an intent, a clear or another nonce", () => {
     const store = SeatGateStore.open(log);
-    const intent = store.admit([M], "x", null)!;
+    const intent = must(store.admit([M], "x", null));
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).toBeNull();
     store.seen(intent, "t");
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).not.toBeNull();
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), { ...M, nonce: "bbbbbbbbbbbbbbbb" })).toBeNull();
-    store.clear(store.admit([N], "y", null)!, "t");
+    store.clear(must(store.admit([N], "y", null)), "t");
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), N)).toBeNull();
   });
 });
@@ -297,7 +298,7 @@ describe("gateLogInFlight, the daemon's read of a held message (OF-214)", () => 
   it("is true from the intent until a record settles it, and only under the row's own nonce", () => {
     const store = SeatGateStore.open(log);
     expect(gateLogInFlight(text(), M)).toBe(false);
-    const intent = store.admit([M], "x", null)!;
+    const intent = must(store.admit([M], "x", null));
     expect(gateLogInFlight(text(), M)).toBe(true);
     expect(gateLogInFlight(text(), { ...M, nonce: "bbbbbbbbbbbbbbbb" })).toBe(false);
     expect(gateLogInFlight(text(), N)).toBe(false);
@@ -306,13 +307,13 @@ describe("gateLogInFlight, the daemon's read of a held message (OF-214)", () => 
   });
   it("is false again once Pi refused it or a restart found no trace of it (cleared), so the resend passes", () => {
     const store = SeatGateStore.open(log);
-    store.clear(store.admit([M], "x", null)!, "refused_by_runtime");
+    store.clear(must(store.admit([M], "x", null)), "refused_by_runtime");
     expect(gateLogInFlight(text(), M)).toBe(false);
     expect(SeatGateStore.open(log).admit([M], "x", null)).not.toBeNull();
   });
   it("agrees with the runner's own gate: in flight exactly when admit would drop a repeat and no record is seen", () => {
     const store = SeatGateStore.open(log);
-    const intent = store.admit([M], "x", null)!;
+    const intent = must(store.admit([M], "x", null));
     expect(store.admit([M], "x", null)).toBeNull();
     expect(gateLogInFlight(text(), M)).toBe(true);
     store.seen(intent, "t");
@@ -351,7 +352,7 @@ describe("piSeatGate, the SeatGate port", () => {
     expect(await gate.lookup("seat", messageId("m1"))).toEqual({ kind: "unavailable", cause: "EISDIR" });
     fs.rmdirSync(seatGateLogPath(path.join(root, "seat")));
     const store = SeatGateStore.open(seatGateLogPath(path.join(root, "seat")), () => "2026-02-03T04:05:06.000Z");
-    store.seen(store.admit([M], "x", null)!, "t");
+    store.seen(must(store.admit([M], "x", null)), "t");
     expect(await gate.lookup("seat", messageId("m1"))).toEqual({ kind: "seen", record: { id: "m1", recordedAt: "2026-02-03T04:05:06.000Z", recordedAtText: "2026-02-03T04:05:06.000Z", nonce: M.nonce } });
     expect(await gate.lookup("seat", messageId("m2"))).toEqual({ kind: "not_seen" });
     expect(gate.version).toBe(1);

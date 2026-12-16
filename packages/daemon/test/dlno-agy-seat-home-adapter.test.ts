@@ -18,6 +18,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { must } from "./helpers/must.js";
 
 function makeRealFsOps(): AgyAdapterFsOps {
   const lstat = (p: string): AgyLstatKind => {
@@ -132,7 +133,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
     });
 
     const binding = makeBinding(f.cwd);
-    const result = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const result = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(result.ok).toBe(true);
 
     const seat = agySeatPaths(f.stateRoot, "build-impl@openrig");
@@ -179,7 +180,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
     // If a seeded file becomes world-readable or source updates, next launch refreshes and re-tightens to 0600.
     fs.chmodSync(scopeTarget, 0o644);
     writeFileDeep(path.join(f.daemonHome, ".gemini", "antigravity-cli", "jetski_state.pbtxt"), "account: op-v2\n");
-    const relaunch = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const relaunch = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(relaunch.ok).toBe(true);
     expect(fs.readFileSync(jetskiTarget, "utf-8")).toBe("account: op-v2\n");
     expect(fs.statSync(scopeTarget).mode & 0o777).toBe(0o600);
@@ -202,7 +203,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
       platform: "linux",
       perSeatHome: false,
     });
-    const offLaunch = await offAdapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const offLaunch = await offAdapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(offLaunch.ok).toBe(false);
     if (!offLaunch.ok) expect(offLaunch.error).toContain("hooks.json");
 
@@ -217,7 +218,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
       platform: "darwin",
       perSeatHome: true,
     });
-    const darwinLaunch = await darwinAdapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const darwinLaunch = await darwinAdapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(darwinLaunch.ok).toBe(false);
     if (!darwinLaunch.ok) expect(darwinLaunch.error).toContain("hooks.json");
 
@@ -233,7 +234,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
         perSeatHome: true,
       },
     );
-    const resumeRes = await darwinResume.resume(binding.tmuxSession!, "agy_id", cid, f.cwd);
+    const resumeRes = await darwinResume.resume(must(binding.tmuxSession), "agy_id", cid, f.cwd);
     expect(resumeRes.ok).toBe(false);
     if (!resumeRes.ok) expect(resumeRes.message).toContain("hooks.json");
   });
@@ -331,7 +332,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
       platform: "linux",
       perSeatHome: true,
     });
-    const authRes = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const authRes = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(authRes.ok).toBe(false);
     if (!authRes.ok) expect(authRes.error).toMatch(/symlink/i);
 
@@ -345,7 +346,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
     fs.symlinkSync(secretFile, path.join(srcCli, "brain", cid, "escape.md"));
 
     const symBinding = makeBinding(f.cwd, "sym-brain@openrig");
-    const brainRes = await adapter.launchHarness(symBinding, { name: symBinding.tmuxSession!, resumeToken: cid });
+    const brainRes = await adapter.launchHarness(symBinding, { name: must(symBinding.tmuxSession), resumeToken: cid });
     expect(brainRes.ok).toBe(false);
     if (!brainRes.ok) expect(brainRes.error).toMatch(/symlink/i);
   });
@@ -447,7 +448,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
         perSeatHome: true,
       });
       const binding = makeBinding(f.cwd, "f1-launch@openrig");
-      const launchRes = await launchAdapter.launchHarness(binding, { name: binding.tmuxSession!, resumeToken: badToken });
+      const launchRes = await launchAdapter.launchHarness(binding, { name: must(binding.tmuxSession), resumeToken: badToken });
       expect(launchRes.ok).toBe(false);
       expect(sentCommands).toHaveLength(0);
     });
@@ -510,7 +511,7 @@ describe("workspaces-dlno.7: the per-seat HOME auth seed carries agy's signed-in
     fs.unlinkSync(path.join(f.daemonHome, ".config", "antigravity", "credential-user-scope"));
     const { tmux } = makeTmux();
     const binding = makeBinding(f.cwd);
-    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: binding.tmuxSession! });
+    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(result.ok).toBe(true);
 
     const seat = agySeatPaths(f.stateRoot, "build-impl@openrig");
@@ -529,7 +530,7 @@ describe("workspaces-dlno.7: the per-seat HOME auth seed carries agy's signed-in
     fs.symlinkSync(path.join(f.root, "elsewhere"), path.join(f.daemonHome, markerRel));
     const { tmux, sentCommands } = makeTmux();
     const binding = makeBinding(f.cwd);
-    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: binding.tmuxSession! });
+    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(result.ok).toBe(false);
     expect(result.ok ? "" : result.error).toContain(`auth seed source "${path.join(f.daemonHome, markerRel)}"`);
     expect(sentCommands).toEqual([]);
@@ -542,7 +543,7 @@ describe("workspaces-dlno.7: the per-seat HOME auth seed carries agy's signed-in
     // Verbatim tail of the pane agy 1.5.31 showed in the dlno.6 real run (real-run3.txt): no "your", no "Google OAuth".
     tmux.capturePaneContent = vi.fn(() => Promise.resolve("Select login method:\n> 1. Continue with Google\n  2. Use enterprise SSO\n↑/↓ Navigate · enter Select"));
     const binding = makeBinding(f.cwd);
-    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: binding.tmuxSession! });
+    const result = await launchAdapter(f, tmux).launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.recovery).toBe("attention_required");
@@ -605,8 +606,8 @@ describe("workspaces-dlno.6: per-seat agy conversations are kept across relaunch
 
     const { runtime, resume } = adapters(f);
     const binding = makeBinding(f.cwd);
-    expect((await runtime.launchHarness(binding, { name: binding.tmuxSession! })).ok).toBe(true);
-    expect((await runtime.launchHarness(binding, { name: binding.tmuxSession! })).ok).toBe(true);
+    expect((await runtime.launchHarness(binding, { name: must(binding.tmuxSession) })).ok).toBe(true);
+    expect((await runtime.launchHarness(binding, { name: must(binding.tmuxSession) })).ok).toBe(true);
     const session = mintSessionName("build-impl@openrig");
     expect((await resume.resume(session, "agy_id", cid, f.cwd)).ok).toBe(true);
     expect((await resume.resume(session, "agy_id", otherCid, f.cwd)).ok).toBe(true);

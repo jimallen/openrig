@@ -65,6 +65,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
@@ -204,7 +205,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         .prepare("SELECT status FROM sessions")
         .all() as { status: string }[];
       expect(sessions).toHaveLength(1);
-      expect(sessions[0]!.status).toBe("running");
+      expect(must(sessions[0]).status).toBe("running");
 
       const detachedEvents = value.db
         .prepare("SELECT type FROM events WHERE type = 'session.detached'")
@@ -245,7 +246,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
 
       const sessions = db.prepare("SELECT status FROM sessions").all() as { status: string }[];
       expect(sessions).toHaveLength(1);
-      expect(sessions[0]!.status).toBe("detached");
+      expect(must(sessions[0]).status).toBe("detached");
 
       const detachedEvents = db
         .prepare("SELECT type FROM events WHERE type = 'session.detached'")
@@ -284,7 +285,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           .prepare("SELECT status FROM sessions")
           .all() as { status: string }[];
         expect(sessions).toHaveLength(1);
-        expect(sessions[0]!.status).toBe("running");
+        expect(must(sessions[0]).status).toBe("running");
 
         // No detached event.
         const detached = value.db
@@ -344,7 +345,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
       // Patch the persisted snapshot to embed a resume_token so the orchestrator
       // exercises the legacy resume path with non-pod-aware nodes.
-      const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
+      const fullSnap = must(snapshotRepo.getSnapshot(snap.id));
       const data = JSON.parse(JSON.stringify(fullSnap.data)) as Record<string, unknown>;
       data["sessions"] = [{
         id: "sess-1",
@@ -451,7 +452,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const rig = rigRepo.createRig("r86");
         const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime, cwd: "/tmp" });
         const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
-        const data = JSON.parse(JSON.stringify(snapshotRepo.getSnapshot(snap.id)!.data)) as Record<string, unknown>;
+        const data = JSON.parse(JSON.stringify(must(snapshotRepo.getSnapshot(snap.id)).data)) as Record<string, unknown>;
         data["sessions"] = [{ id: "sess-1", nodeId: node.id, sessionName: "r86-worker", status: "running",
           resumeType: runtime === "codex" ? "codex_id" : "claude_id", resumeToken: "tok-abc", restorePolicy: "resume_if_possible" }];
         data["activeSessionIdByNode"] = { [node.id]: "sess-1" };
@@ -474,7 +475,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const payloads = (ctx.db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").all() as { payload: string }[]).map((r) => r.payload);
         expect(payloads).toHaveLength(1);
         expect(payloads[0]).toContain("[REDACTED]");
-        expect(payloads[0]!.replace(/\\n/g, "")).not.toContain(TOKEN);
+        expect(must(payloads[0]).replace(/\\n/g, "")).not.toContain(TOKEN);
         ctx.db.close();
       });
     });
@@ -586,7 +587,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const rig = rigRepo.createRig("r97");
         const node = rigRepo.addNode(rig.id, mintLogicalId("codex-worker"), { role: "worker", runtime: "codex", cwd: "/tmp" });
         const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
-        const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
+        const fullSnap = must(snapshotRepo.getSnapshot(snap.id));
         const data = JSON.parse(JSON.stringify(fullSnap.data)) as Record<string, unknown>;
         data["sessions"] = [{
           id: "sess-codex-1",
@@ -782,7 +783,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const claudeAtt = rigRepo.addNode(rig.id, mintLogicalId("claude-att"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
       const codexFail = rigRepo.addNode(rig.id, mintLogicalId("codex-fail"), { role: "worker", runtime: "codex", cwd: "/tmp" });
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
-      const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
+      const fullSnap = must(snapshotRepo.getSnapshot(snap.id));
       const data = JSON.parse(JSON.stringify(fullSnap.data)) as Record<string, unknown>;
       data["sessions"] = [
         { id: "s-ok", nodeId: claudeOk.id, sessionName: "r77-claude-ok",
@@ -863,7 +864,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const a = rigRepo.addNode(rig.id, mintLogicalId("a"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
       const b = rigRepo.addNode(rig.id, mintLogicalId("b"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
-      const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
+      const fullSnap = must(snapshotRepo.getSnapshot(snap.id));
       const data = JSON.parse(JSON.stringify(fullSnap.data)) as Record<string, unknown>;
       data["sessions"] = [
         { id: "s-a", nodeId: a.id, sessionName: "r66-a", status: "running",
@@ -996,8 +997,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         .prepare("SELECT payload FROM events WHERE rig_id = ? AND type = 'restore.completed'")
         .all(ctx.rig.id) as { payload: string }[];
       expect(completed).toHaveLength(1);
-      const parsed = JSON.parse(completed[0]!.payload) as { result: { nodes: { status: string }[] } };
-      expect(parsed.result.nodes[0]!.status).toBe("failed");
+      const parsed = JSON.parse(must(completed[0]).payload) as { result: { nodes: { status: string }[] } };
+      expect(must(parsed.result.nodes[0]).status).toBe("failed");
 
       ctx.db.close();
     });
@@ -1238,7 +1239,7 @@ describe("Slice-05 items 5+6 — real send/capture vs ps running (cross-contract
       expect(cap.ok).toBe(false);
       expect(cap.reason).toBe("session_missing");
       // INVARIANT: ps must not report running the seat send+capture just declared missing.
-      const rig = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
+      const rig = must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(rig.runningCount).toBe(1); // <-- RED: currently 2 (s1 fabricated running)
     } finally {
       db.close();
@@ -1256,7 +1257,7 @@ describe("Slice-05 items 5+6 — real send/capture vs ps running (cross-contract
       expect(send.reason).toBe("session_missing");
       expect(cap.ok).toBe(false);
       expect(cap.reason).toBe("session_missing");
-      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.runningCount).toBe(0); // <-- RED: currently 1 despite the definitive session_missing
       expect(entry.status).not.toBe("running"); // <-- RED
     } finally {

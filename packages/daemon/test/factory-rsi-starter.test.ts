@@ -47,6 +47,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const BUILTIN_WORKFLOW_DIR = resolve(import.meta.dirname, "../src/builtins/workflow-specs");
 const RSI_SPEC = join(BUILTIN_WORKFLOW_DIR, "factory-rsi.yaml");
@@ -100,9 +101,9 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
     // The inner loop forwards review → release_prep; the remediation branches are
     // declared on the closed exit enum.
     const stepById = Object.fromEntries(spec.steps.map((s) => [s.id, s]));
-    expect(stepById["review"]!.next_hop?.suggested_roles).toEqual(["release_manager"]);
-    expect(stepById["qa_check"]!.next_hop?.on).toEqual({ failed: "implement" });
-    expect(stepById["review"]!.next_hop?.on).toEqual({ failed: "implement" });
+    expect(must(stepById["review"]).next_hop?.suggested_roles).toEqual(["release_manager"]);
+    expect(must(stepById["qa_check"]).next_hop?.on).toEqual({ failed: "implement" });
+    expect(must(stepById["review"]).next_hop?.on).toEqual({ failed: "implement" });
     // Dogfood is DECOUPLED: a declared role (targeting the dogfood seat) that feeds
     // the next plan out-of-band — intentionally NOT an inner-loop step.
     expect(spec.roles?.["dogfood"]?.preferred_targets).toEqual(["dogfood-tester@factory-rsi"]);
@@ -116,9 +117,9 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
     // Prep-before-sign-off (rev1 fix): release_prep is UN-gated (the
     // release-manager's prep runs first) and hands off to the SEPARATE gated
     // release_signoff step, which holds the ship decision on the human seat.
-    expect(stepById["release_prep"]!.gate).toBeUndefined();
-    expect(stepById["release_prep"]!.next_hop?.on).toEqual({ handoff: "release_signoff" });
-    expect(stepById["release_signoff"]!.gate?.target).toBe("human@kernel");
+    expect(must(stepById["release_prep"]).gate).toBeUndefined();
+    expect(must(stepById["release_prep"]).next_hop?.on).toEqual({ handoff: "release_signoff" });
+    expect(must(stepById["release_signoff"]).gate?.target).toBe("human@kernel");
 
     const validation = new WorkflowValidator().validate(spec);
     expect(validation.issues.filter((i) => i.severity === "error")).toEqual([]);
@@ -151,7 +152,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
       });
       expect(projected.nextStepId).toBe(nextStep);
       expect(projected.nextOwnerSession).toBe(nextOwner);
-      packetId = projected.nextQitemId!;
+      packetId = must(projected.nextQitemId);
     }
   });
 
@@ -178,7 +179,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
     expect(toSignoff.nextStepId).toBe("release_signoff");
     // NOW — and only now, after prep exists — the human gate parks the packet on
     // the human seat, with summary + evidence_ref carried (migrations 044 + 048).
-    const signoffItem = queueRepo.getById(toSignoff.nextQitemId!);
+    const signoffItem = queueRepo.getById(must(toSignoff.nextQitemId));
     expect(signoffItem?.state).toBe("blocked");
     expect(signoffItem?.blockedOn).toBe("human@kernel");
     expect(signoffItem?.summary).toBeTruthy();
@@ -201,7 +202,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
         exit: "handoff",
         actorSession: actor,
       });
-      packetId = p.nextQitemId!;
+      packetId = must(p.nextQitemId);
     }
     const projected = await runtime.project({
       instanceId: created.instance.instanceId,
@@ -240,9 +241,9 @@ async function walkToReleasePrep(
       exit: "handoff",
       actorSession: actor,
     });
-    packetId = p.nextQitemId!;
-    stepId = p.nextStepId!;
-    ownerSession = p.nextOwnerSession!;
+    packetId = must(p.nextQitemId);
+    stepId = must(p.nextStepId);
+    ownerSession = must(p.nextOwnerSession);
   }
   return { instanceId: created.instance.instanceId, packetId, stepId, ownerSession };
 }

@@ -3,6 +3,7 @@ import { findExactNativeResumeProcess, observeClaudePaneStartedAt, observeClaude
 
 import { operationalLaunchArgs } from "../src/adapters/kernel-authority.js";
 import { processStart } from "./helpers/process-start-stamp.js";
+import { must } from "./helpers/must.js";
 
 const token = "00000000-0000-7000-8000-000000000001";
 const parent = "00000000-0000-7000-8000-0000000000fa";
@@ -25,7 +26,7 @@ describe("joined native Codex identity", () => {
     expect(findExactNativeResumeProcess(rows(), 10, "codex", token)?.pid).toBe(13);
   });
   it("proves direct-native resume", async () => {
-    expect((await check(() => [{ ...rows()[3]!, pid: 10, ppid: 1 }]))?.process.pid).toBe(10);
+    expect((await check(() => [{ ...must(rows()[3]), pid: 10, ppid: 1 }]))?.process.pid).toBe(10);
   });
   it.each([
     `resume ${token} --add-dir /Users/me/code/Bob's app`,
@@ -64,8 +65,8 @@ describe("joined native Codex identity", () => {
     ["missing root", r => r.slice(1)],
     ["missing ancestry", r => r.filter(x => x.pid !== 11)],
     ["cyclic ancestry", r => r.map(x => x.pid === 11 ? { ...x, ppid: 13 } : x)],
-    ["multiple native candidates", r => [...r, { ...r[3]!, pid: 14 }]],
-    ["duplicate PID", r => [...r, r[3]!]],
+    ["multiple native candidates", r => [...r, { ...must(r[3]), pid: 14 }]],
+    ["duplicate PID", r => [...r, must(r[3])]],
     ["missing start time", r => r.map(x => ({ ...x, startedAt: undefined }))],
     ["missing group", r => r.map(x => ({ ...x, tpgid: undefined }))],
     ["exited native", r => r.filter(x => x.pid !== 13)],
@@ -158,8 +159,8 @@ describe("observeClaudePaneStartedAt", () => {
 
 describe("Claude identity with inline settings in ps output", () => {
   const settings: [string, string][] = [
-    ["kernel", operationalLaunchArgs("claude-code", { kernelAuthority: true })[1]!],
-    ["team", operationalLaunchArgs("claude-code", { teamPermissionDefault: true })[1]!],
+    ["kernel", must(operationalLaunchArgs("claude-code", { kernelAuthority: true })[1])],
+    ["team", must(operationalLaunchArgs("claude-code", { teamPermissionDefault: true })[1])],
     ["escaped quotes and hooks", JSON.stringify({
       permissions: { allow: ["Bash(npm run test:*)"] },
       hooks: { PreToolUse: [{ hooks: [{ type: "command", command: 'node "/fixture with spaces/check.cjs" --label "it\'s fine"', timeout: 5 }] }] },
@@ -211,7 +212,7 @@ describe("Claude identity with inline settings in ps output", () => {
     expect((await observeClaudeDelivery({ ...actual, expectedToken: "different" })).state).toBe("unknown");
   });
   it("preserves an apostrophe in the native Claude executable path", async () => {
-    const actual = input(`--settings ${settings[0]![1]} --session-id ${token}`);
+    const actual = input(`--settings ${must(settings[0])[1]} --session-id ${token}`);
     const list = (await actual.listProcesses()).map(r => r.pid === 21 ? { ...r,
       executableName: "2.1.1", command: r.command.replace(/^claude/, "/home/o'neil/.local/share/claude/versions/2.1.1"),
     } : r);
@@ -223,8 +224,8 @@ describe("Claude identity with inline settings in ps output", () => {
   it.each([
     `--settings ${JSON.stringify({ label: `two words --session-id ${token}` })}`,
     `--settings {"env":{"note":"text --session-id ${token} --model trailing`,
-    `--settings ${settings[0]![1]} --session-id ${token} --session-id different`,
-    `--settings ${settings[1]![1]} --session-id ${token} --unknown`,
+    `--settings ${must(settings[0])[1]} --session-id ${token} --session-id different`,
+    `--settings ${must(settings[1])[1]} --session-id ${token} --unknown`,
   ])("does not promote ambiguous argv: %s", async args => {
     expect(await verifyClaudePaneProcess(input(args))).toBeNull();
     expect((await observeClaudeDelivery(input(args))).state).not.toBe("verified");
@@ -269,7 +270,7 @@ describe("observeClaudeDelivery's idle-shell policy: delivery versus launch", ()
   const starting: NativeProcessRow[] = [{ ...shell, tpgid: 12 }, { pid: 12, ppid: 10, pgid: 12, tpgid: 12, command: "bash ./start-agent.sh", executableName: "bash", startedAt }];
   const input = (...samples: NativeProcessRow[][]) => {
     let call = 0;
-    return { target: "%1", tmux: { getPanePid: () => Promise.resolve(10) }, listProcesses: () => Promise.resolve(samples[Math.min(call++, samples.length - 1)]!) };
+    return { target: "%1", tmux: { getPanePid: () => Promise.resolve(10) }, listProcesses: () => Promise.resolve(must(samples[Math.min(call++, samples.length - 1)])) };
   };
 
   it("delivery keeps a positive idle shell when the other sample is unknown", async () => {
@@ -322,9 +323,9 @@ describe("Codex behind a spawning launcher", () => {
     expect(await check(() => deeperLast().reverse())).toBeNull();
   });
   it("still refuses Codex processes on different branches", async () => {
-    const siblings = (r: NativeProcessRow[]) => [...r, { ...r[4]!, pid: 15 }];
+    const siblings = (r: NativeProcessRow[]) => [...r, { ...must(r[4]), pid: 15 }];
     expect(await check(() => siblings(launcherRows()), { requireResume: false })).toBeNull();
-    const twoNatives = launcherRows().filter(r => r.pid !== 14).concat({ ...launcherRows()[3]!, pid: 15, ppid: 12 });
+    const twoNatives = launcherRows().filter(r => r.pid !== 14).concat({ ...must(launcherRows()[3]), pid: 15, ppid: 12 });
     expect(await check(() => twoNatives, { requireResume: false })).toBeNull();
   });
   it("still refuses a non-Codex foreground", async () => {
@@ -432,14 +433,14 @@ describe("Claude exact-resume finder behind a spawning launcher", () => {
   // #1091 round 3.
   it("does not count a grandchild of an intermediate Claude runtime against the launcher", () => {
     const rows = scriptRows("claude --settings /shim/settings.json");
-    rows.push({ ...rows[2]!, pid: 13, ppid: 12, command: `claude --session-id ${other}` });
+    rows.push({ ...must(rows[2]), pid: 13, ppid: 12, command: `claude --session-id ${other}` });
     expect(find(rows)).toBe(11);
   });
   const helper = (pid: number, args: string): NativeProcessRow =>
     ({ pid, ppid: 11, pgid: 11, tpgid: 11, executableName: "ugrep", command: `ugrep -n claude ${args} file.ts`, startedAt });
   it("returns the exact Claude child, never a helper, whatever the row order", () => {
     const base = scriptRows(`claude --resume ${token}`);
-    const withHelper = [...base.slice(0, 2), helper(9, `--session-id ${token}`), base[2]!];
+    const withHelper = [...base.slice(0, 2), helper(9, `--session-id ${token}`), must(base[2])];
     expect(find(withHelper)).toBe(12);
     expect(find([...withHelper].reverse())).toBe(12);
     expect(find([...base, helper(13, `--session-id ${token}`)])).toBe(12);

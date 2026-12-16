@@ -19,6 +19,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { must } from "./helpers/must.js";
 
 type Row = "running" | "detached" | "exited" | "superseded";
 type Shape = "none" | "dangling" | "damaged" | "contradict";
@@ -54,9 +55,9 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
       if (state === "superseded") sessionRegistry.markSuperseded(row.id); else forceSessionStatus(sessionRegistry, row.id, state);
       return row;
     });
-    const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
     const event = (payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'seat.fresh_launched', ?)").run(rig.id, node.id, payload);
-    if (shape === "dangling") event(JSON.stringify({ nodeId: node.id, sessionId: made[0]!.id, newGeneration: generation }));
+    if (shape === "dangling") event(JSON.stringify({ nodeId: node.id, sessionId: must(made[0]).id, newGeneration: generation }));
     if (shape === "damaged") event("{not json");
     if (shape === "contradict") for (const row of made) event(JSON.stringify({ nodeId: node.id, sessionId: row.id, newGeneration: generation }));
     return { rig, node, made };
@@ -120,19 +121,19 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
         data.activeOccupantsByNode[node.id] = { kind: "ambiguous", candidateIds };
         return repo.createSnapshot(rig.id, "manual", data).id;
       };
-      expect(repo.selectRestoreUsable(rig.id, withCandidates([made[0]!.id])).ok).toBe(true);
-      expect(repo.selectRestoreUsable(rig.id, withCandidates([made[0]!.id, made[0]!.id]))).toMatchObject({ ok: false, code: "snapshot_unusable" });
+      expect(repo.selectRestoreUsable(rig.id, withCandidates([must(made[0]).id])).ok).toBe(true);
+      expect(repo.selectRestoreUsable(rig.id, withCandidates([must(made[0]).id, must(made[0]).id]))).toMatchObject({ ok: false, code: "snapshot_unusable" });
       expect(repo.selectRestoreUsable(rig.id, withCandidates(["not-a-row-of-this-seat"]))).toMatchObject({ ok: false, code: "snapshot_unusable" });
     });
 
     it("a snapshot that records the seat ambiguous matches a present that is ambiguous too; one that names an occupant does not", () => {
       const { rig, node } = seed("match", ["detached", "detached"], "none");
-      const rigFull = () => setup.rigRepo.getRig(rig.id)!;
+      const rigFull = () => must(setup.rigRepo.getRig(rig.id));
       const ambiguousSnapshot = setup.snapshotCapture.captureSnapshot(rig.id, "auto-rehydrate");
       expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigFull(), ambiguousSnapshot, new SqliteSessionRecords(db))).toBe(true);
       const naming = structuredClone(ambiguousSnapshot.data);
       naming.activeOccupantsByNode = naming.activeOccupantsByNode ?? {};
-      naming.activeOccupantsByNode[node.id] = { kind: "resolved", sessionId: ambiguousSnapshot.data.sessions.find((s) => s.nodeId === node.id)!.id };
+      naming.activeOccupantsByNode[node.id] = { kind: "resolved", sessionId: must(ambiguousSnapshot.data.sessions.find((s) => s.nodeId === node.id)).id };
       expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigFull(), { ...ambiguousSnapshot, data: naming }, new SqliteSessionRecords(db))).toBe(false);
       const absent = structuredClone(ambiguousSnapshot.data);
       absent.activeOccupantsByNode = absent.activeOccupantsByNode ?? {};
@@ -142,18 +143,18 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
 
     it("the eligibility gate lets an ambiguous seat go (restore fails it alone) but still refuses the rig for another seat that cannot start", () => {
       const { rig } = seed("elig", ["superseded", "exited"], "dangling");
-      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
+      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(setup.rigRepo.getRig(rig.id)), new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
       // arch loses every token: it would start fresh with neither startup context nor token, which restore cannot do.
-      const arch = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.logicalId === "arch")!;
+      const arch = must(must(setup.rigRepo.getRig(rig.id)).nodes.find((n) => n.logicalId === "arch"));
       db.prepare("UPDATE sessions SET resume_token = NULL, resume_type = NULL WHERE node_id = ?").run(arch.id);
-      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db)).blockers).toEqual(["node arch has runtime claude-code but no startup context or resume token"]);
+      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(setup.rigRepo.getRig(rig.id)), new SqliteSessionRecords(db)).blockers).toEqual(["node arch has runtime claude-code but no startup context or resume token"]);
     });
 
     it("the plan forecasts the same failure for the seat, in restore's own words", () => {
       const { rig } = seed("plan", ["superseded", "exited"], "dangling");
-      const rigFull = setup.rigRepo.getRig(rig.id)!;
+      const rigFull = must(setup.rigRepo.getRig(rig.id));
       const plan = buildRestorePlanPreview(rigFull, null, previewSessionRows(new SqliteSessionRecords(db), rigFull, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
-      const seat = plan.nodes.find((n) => n.logicalId === "seat")!;
+      const seat = must(plan.nodes.find((n) => n.logicalId === "seat"));
       expect(seat.intendedAction).toBe("awaiting-decision");
       expect(seat.reason ?? "").toContain("Active-occupant ambiguity: 0 candidate session rows");
     });

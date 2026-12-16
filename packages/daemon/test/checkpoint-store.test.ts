@@ -5,6 +5,7 @@ import type { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { must } from "./helpers/must.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -66,8 +67,8 @@ describe("CheckpointStore", () => {
 
     const latest = store.getLatestCheckpoint(mintNodeId("node-1"));
     expect(latest).not.toBeNull();
-    expect(latest!.id).toBe("cp-new");
-    expect(latest!.summary).toBe("third");
+    expect(must(latest).id).toBe("cp-new");
+    expect(must(latest).summary).toBe("third");
   });
 
   it("getLatestCheckpoint no checkpoints -> null", () => {
@@ -84,8 +85,8 @@ describe("CheckpointStore", () => {
 
     const latest = store.getLatestCheckpoint(mintNodeId("node-1"));
     expect(latest).not.toBeNull();
-    expect(latest!.id).toBe("cp-a-second");
-    expect(latest!.summary).toBe("second inserted");
+    expect(must(latest).id).toBe("cp-a-second");
+    expect(must(latest).summary).toBe("second inserted");
   });
 
   it("same-second checkpoints resolve in insertion order (rowid ASC) for getCheckpointsForNode", () => {
@@ -109,8 +110,8 @@ describe("CheckpointStore", () => {
 
     const map = store.getCheckpointsForRig(mintRigId("rig-1"));
     expect(map["node-1"]).not.toBeNull();
-    expect(map["node-1"]!.id).toBe("cp-1-updated");
-    expect(map["node-1"]!.summary).toBe("updated");
+    expect(must(map["node-1"]).id).toBe("cp-1-updated");
+    expect(must(map["node-1"]).summary).toBe("updated");
   });
 
   it("createCheckpoint in rapid succession selects the most recently created checkpoint", () => {
@@ -119,8 +120,8 @@ describe("CheckpointStore", () => {
 
     const latest = store.getLatestCheckpoint(mintNodeId("node-1"));
     expect(latest).not.toBeNull();
-    expect(latest!.id).toBe(cp2.id);
-    expect(latest!.summary).toBe("rapid 2");
+    expect(must(latest).id).toBe(cp2.id);
+    expect(must(latest).summary).toBe("rapid 2");
   });
 
   it("getCheckpointsForNode: all returned in created_at ASC order", () => {
@@ -151,8 +152,8 @@ describe("CheckpointStore", () => {
 
     const map = store.getCheckpointsForRig(mintRigId("rig-1"));
     expect(Object.keys(map).sort()).toEqual(["node-1", "node-2"]);
-    expect(map["node-1"]!.id).toBe("cp-1b"); // latest
-    expect(map["node-2"]!.id).toBe("cp-2a");
+    expect(must(map["node-1"]).id).toBe("cp-1b"); // latest
+    expect(must(map["node-2"]).id).toBe("cp-2a");
   });
 
   it("getCheckpointsForRig: node with no checkpoint -> null in map", () => {
@@ -181,8 +182,8 @@ describe("CheckpointStore", () => {
     ).run("cp-2new", "node-2", "n2 new", "[]", "2026-03-23 02:00:00");
 
     const map = store.getCheckpointsForRig(mintRigId("rig-1"));
-    expect(map["node-1"]!.summary).toBe("n1 new");
-    expect(map["node-2"]!.summary).toBe("n2 new");
+    expect(must(map["node-1"]).summary).toBe("n1 new");
+    expect(must(map["node-2"]).summary).toBe("n2 new");
   });
 
   it("getCheckpointsForRig: cross-rig isolation — only rig-1 nodes returned", () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ExternalInstallPlanner } from "../src/domain/external-install-planner.js";
 import type { ProbeResult } from "../src/domain/requirements-probe.js";
+import { must } from "./helpers/must.js";
 
 function makeProbe(overrides: Partial<ProbeResult> & { name: string; status: ProbeResult["status"] }): ProbeResult {
   return {
@@ -26,7 +27,7 @@ describe("ExternalInstallPlanner", () => {
 
     expect(plan.actions).toHaveLength(1);
     expect(plan.autoApprovable).toHaveLength(1);
-    const action = plan.actions[0]!;
+    const action = must(plan.actions[0]);
     expect(action.requirementName).toBe("ripgrep");
     expect(action.classification).toBe("auto_approvable");
     expect(action.provider).toBe("homebrew");
@@ -43,7 +44,7 @@ describe("ExternalInstallPlanner", () => {
 
     expect(plan.actions).toHaveLength(1);
     expect(plan.manualOnly).toHaveLength(1);
-    const action = plan.actions[0]!;
+    const action = must(plan.actions[0]);
     expect(action.classification).toBe("manual_only");
     expect(action.provider).toBeNull();
     expect(action.commandPreview).toBeNull();
@@ -70,7 +71,7 @@ describe("ExternalInstallPlanner", () => {
       makeProbe({ name: "ripgrep", status: "missing", installHints: hints }),
     ]);
 
-    const action = plan.actions[0]!;
+    const action = must(plan.actions[0]);
     expect(action.installHints).toEqual(hints);
     // commandPreview is the trusted provider command, not from hints
     expect(action.commandPreview).toBe("brew install 'ripgrep'");
@@ -88,8 +89,8 @@ describe("ExternalInstallPlanner", () => {
     ]);
 
     expect(plan.actions).toHaveLength(2);
-    expect(plan.actions[0]!.requirementName).toBe("ripgrep");
-    expect(plan.actions[1]!.requirementName).toBe("fd");
+    expect(must(plan.actions[0]).requirementName).toBe("ripgrep");
+    expect(must(plan.actions[1]).requirementName).toBe("fd");
     expect(plan.alreadyInstalled).toEqual(["jq"]);
   });
 
@@ -101,7 +102,7 @@ describe("ExternalInstallPlanner", () => {
       makeProbe({ name: "my-pkg", status: "missing" }),
     ]);
 
-    expect(plan.actions[0]!.commandPreview).toBe("brew install 'my-pkg'");
+    expect(must(plan.actions[0]).commandPreview).toBe("brew install 'my-pkg'");
   });
 
   // T7: status='unsupported' -> manual_only
@@ -114,8 +115,8 @@ describe("ExternalInstallPlanner", () => {
 
     expect(plan.actions).toHaveLength(1);
     expect(plan.manualOnly).toHaveLength(1);
-    expect(plan.actions[0]!.classification).toBe("manual_only");
-    expect(plan.actions[0]!.reason).toContain("no trusted provider");
+    expect(must(plan.actions[0]).classification).toBe("manual_only");
+    expect(must(plan.actions[0]).reason).toContain("no trusted provider");
   });
 
   // T8: Split arrays correct
@@ -129,10 +130,10 @@ describe("ExternalInstallPlanner", () => {
     ]);
 
     expect(plan.autoApprovable).toHaveLength(1);
-    expect(plan.autoApprovable[0]!.requirementName).toBe("ripgrep");
+    expect(must(plan.autoApprovable[0]).requirementName).toBe("ripgrep");
     expect(plan.reviewRequired).toHaveLength(0);
     expect(plan.manualOnly).toHaveLength(1);
-    expect(plan.manualOnly[0]!.requirementName).toBe("libssl");
+    expect(must(plan.manualOnly[0]).requirementName).toBe("libssl");
     expect(plan.alreadyInstalled).toEqual(["git"]);
   });
 
@@ -146,7 +147,7 @@ describe("ExternalInstallPlanner", () => {
 
     expect(plan.actions).toHaveLength(1);
     expect(plan.manualOnly).toHaveLength(1);
-    const action = plan.actions[0]!;
+    const action = must(plan.actions[0]);
     expect(action.classification).toBe("manual_only");
     expect(action.reason).toContain("probe failed");
     expect(action.commandPreview).toBeNull();
@@ -162,7 +163,7 @@ describe("ExternalInstallPlanner", () => {
 
     expect(plan.actions).toHaveLength(1);
     expect(plan.autoApprovable).toHaveLength(1);
-    const action = plan.actions[0]!;
+    const action = must(plan.actions[0]);
     expect(action.requirementName).toBe("openssl");
     expect(action.kind).toBe("system_package");
     expect(action.classification).toBe("auto_approvable");

@@ -57,6 +57,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const MIN = 60_000;
 const T0 = Date.parse("2026-12-07T03:34:00.000Z");
 const SEAT = "build-impl@eztrack";
@@ -209,7 +210,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
 
   it("fake Pi runner holding messages behind a hung tool call produces zero escalations under 15 min, exactly one CoS escalation at 15 min naming seat, age and all held message ids, one re-notification at 60 min, and delivers all held messages in FIFO order once the tool call completes", async () => {
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const ezRig = rigs.listRigs().find((r) => r.name === "eztrack")!;
+    const ezRig = must(rigs.listRigs().find((r) => r.name === "eztrack"));
     const topology = new SqliteRigTopologyFacts(db);
     const escalations = new RunnerHeldEscalations({
       store,
@@ -261,11 +262,11 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       destination_session: COS,
       source_session: "daemon@kernel",
     });
-    expect(afterFirst[0]!.body).toContain(SEAT);
-    expect(afterFirst[0]!.body).toContain("15 min");
-    expect(afterFirst[0]!.body).toContain("m-cos-warn");
-    expect(afterFirst[0]!.body).toContain("m-followup");
-    expect(afterFirst[0]!.body).toContain(`rig seat stop ${SEAT}`);
+    expect(must(afterFirst[0]).body).toContain(SEAT);
+    expect(must(afterFirst[0]).body).toContain("15 min");
+    expect(must(afterFirst[0]).body).toContain("m-cos-warn");
+    expect(must(afterFirst[0]).body).toContain("m-followup");
+    expect(must(afterFirst[0]).body).toContain(`rig seat stop ${SEAT}`);
     expect(woken).toEqual([COS]);
     // No bypass, drop, or reorder occurred.
     expect(typed).toHaveLength(1);
@@ -284,20 +285,20 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       destination_session: COS,
       source_session: "daemon@kernel",
     });
-    expect(afterSecond[1]!.body).toContain(SEAT);
-    expect(afterSecond[1]!.body).toContain("60 min");
-    expect(afterSecond[1]!.body).toContain("m-cos-warn");
-    expect(afterSecond[1]!.body).toContain("m-followup");
+    expect(must(afterSecond[1]).body).toContain(SEAT);
+    expect(must(afterSecond[1]).body).toContain("60 min");
+    expect(must(afterSecond[1]).body).toContain("m-cos-warn");
+    expect(must(afterSecond[1]).body).toContain("m-followup");
     expect(woken).toEqual([COS, COS]);
 
     // 5. Hung tool call finally ends: gate records m-cos-warn seen, then pump delivers m-followup in FIFO order.
-    gate.seen(openIntents[0]!, "message_start");
+    gate.seen(must(openIntents[0]), "message_start");
     now += 20_000;
     await pump.tick();
     expect(store.outcomeOf(messageId("m-cos-warn"))).toBe("received");
     expect(typed).toHaveLength(2);
     expect(typed[1]).toContain("Follow-up review note");
-    gate.seen(openIntents[1]!, "message_start");
+    gate.seen(must(openIntents[1]), "message_start");
     now += 20_000;
     await pump.tick();
     expect(store.outcomeOf(messageId("m-followup"))).toBe("received");
@@ -453,7 +454,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
     };
     const teller = new QueueRunnerHeldEscalationTeller(spyingQueue);
     woken.length = 0;
-    const humanNote = told[0]!;
+    const humanNote = must(told[0]);
     await teller.tell(humanNote);
     await teller.tell(humanNote);
     expect(createInputs[0]?.nudge).toBe(false);

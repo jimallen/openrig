@@ -25,6 +25,7 @@ import {
 } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const RELAY = "/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
 const CONFIG = "/home/test/.codex/config.toml";
@@ -56,7 +57,7 @@ const PROVISIONAL_FIXTURE: Record<(typeof EVENTS)[number], { key: string; hash: 
 function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -216,7 +217,7 @@ describe("OF-42 N10 B1 — a multiline string closed by 4 or 5 quote characters 
     const fs = mockCodexFs({ [RELAY]: "// relay", [CONFIG]: "x = ['''a'''']\n" });
     const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs, activityRelayPath: RELAY });
     adapter.ensureCodexActivityHooks();
-    const first = fs._store[CONFIG]!;
+    const first = must(fs._store[CONFIG]);
     adapter.ensureCodexActivityHooks();
     expect(fs._store[CONFIG]).toBe(first);
     expect(first.match(/^\[hooks\.state\./gm)?.length).toBe(4);
@@ -290,10 +291,10 @@ describe("OF-42 N10 — table extent and nesting inside the record being edited"
     const decoy = `[ hooks.state.${JSON.stringify(sessionKey)} ]\ntrusted_hash = "sha256:stale"\n`;
     const fs = mockCodexFs({ [RELAY]: "// relay", [CONFIG]: decoy });
     new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs, activityRelayPath: RELAY }).ensureCodexActivityHooks();
-    const state = (parseToml(fs._store[CONFIG]!) as { hooks: { state: Record<string, { trusted_hash: string }> } }).hooks.state;
-    expect(state[sessionKey]!.trusted_hash).toBe("sha256:stale");
+    const state = (parseToml(must(fs._store[CONFIG])) as { hooks: { state: Record<string, { trusted_hash: string }> } }).hooks.state;
+    expect(must(state[sessionKey]).trusted_hash).toBe("sha256:stale");
     for (const ev of EVENTS.filter((e) => e !== "SessionStart")) {
-      expect(state[PROVISIONAL_FIXTURE[ev].key]!.trusted_hash).toBe(PROVISIONAL_FIXTURE[ev].hash);
+      expect(must(state[PROVISIONAL_FIXTURE[ev].key]).trusted_hash).toBe(PROVISIONAL_FIXTURE[ev].hash);
     }
   });
 });
@@ -306,7 +307,7 @@ describe("OPR.0.4.3.33 — provisioning-seam coupling (ensureCodexActivityHooks 
   it("emits BOTH the managed hook block AND exactly the 4 [hooks.state] trust records", () => {
     const fs = mockCodexFs({ [RELAY]: "// relay" });
     makeAdapter(fs).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(cfg).toBeDefined();
     // the managed hook block is present
     expect(cfg).toContain("# BEGIN OPENRIG MANAGED ACTIVITY HOOKS");
@@ -329,8 +330,8 @@ describe("OPR.0.4.3.33 — provisioning-seam coupling (ensureCodexActivityHooks 
     try {
       const fakeFs = mockCodexFs({ [RELAY]: "// relay" });
       makeAdapter(fakeFs).ensureCodexActivityHooks();
-      const configPath = Object.keys(fakeFs._store).find((path) => path.endsWith("config.toml"))!;
-      const config = fakeFs._store[configPath]!;
+      const configPath = must(Object.keys(fakeFs._store).find((path) => path.endsWith("config.toml")));
+      const config = must(fakeFs._store[configPath]);
 
       expect(nativeRealpath).toHaveBeenCalledWith(configPath);
       expect(config).toContain(`[hooks.state.${JSON.stringify(`${canonicalConfigPath}:session_start:0:0`)}]`);
@@ -343,9 +344,9 @@ describe("OPR.0.4.3.33 — provisioning-seam coupling (ensureCodexActivityHooks 
     const fs = mockCodexFs({ [RELAY]: "// relay" });
     const adapter = makeAdapter(fs);
     adapter.ensureCodexActivityHooks();
-    const first = fs._store[CONFIG]!;
+    const first = must(fs._store[CONFIG]);
     adapter.ensureCodexActivityHooks();
-    const second = fs._store[CONFIG]!;
+    const second = must(fs._store[CONFIG]);
     expect(second).toBe(first);
     expect(second.match(/^\[hooks\.state\./gm)?.length).toBe(4);
   });
@@ -356,7 +357,7 @@ describe("OPR.0.4.3.33 — provisioning-seam coupling (ensureCodexActivityHooks 
       [CONFIG]: '[projects."/some/project"]\ntrust_level = "trusted"\n',
     });
     makeAdapter(fs).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(cfg).toContain('[projects."/some/project"]');
     expect(cfg).toContain('trust_level = "trusted"');
     expect(cfg).toContain("# BEGIN OPENRIG MANAGED ACTIVITY HOOKS");
@@ -372,7 +373,7 @@ describe("hook trust keys follow the managed block's real position", () => {
   it("a user's SessionStart hook ahead of ours puts ours at group 1; other events stay at 0", () => {
     const fs = mockCodexFs({ [RELAY]: "// relay", [CONFIG]: USER_SESSION_START });
     new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs, activityRelayPath: RELAY }).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(codexManagedHookGroupIndex(cfg, "SessionStart")).toBe(1);
     expect(codexManagedHookGroupIndex(cfg, "Stop")).toBe(0);
     const ours = computeCodexHookTrust("SessionStart", { keySource: CONFIG, command: COMMAND, timeoutSec: 5, groupIndex: 1 });
@@ -383,7 +384,7 @@ describe("hook trust keys follow the managed block's real position", () => {
   it("never overwrites the trust a user gave their own hook at the shifted position", () => {
     const fs = mockCodexFs({ [RELAY]: "// relay", [CONFIG]: `${USER_SESSION_START}\n${USER_TRUST}` });
     new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs, activityRelayPath: RELAY }).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(cfg).toContain(USER_TRUST.trimEnd());
     expect(cfg.match(/sha256:user-hook/g)?.length).toBe(1);
   });

@@ -71,6 +71,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const T0 = 7_000_000;
 const MIN = 60_000;
 const SEAT = "verify-ops@eztrack";
@@ -217,7 +218,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const retired = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue, () => now);
-    expect(retired.settle(store.headOf(SEAT)!, null, { kind: "removed", reason: "replaced" })).toBe("settled");
+    expect(retired.settle(must(store.headOf(SEAT)), null, { kind: "removed", reason: "replaced" })).toBe("settled");
     expect(store.recordUndeliverable(messageId("cohort-last"), "ended", null, parseInstant("2026-12-12T00:00:00.000Z"), "target_replaced")).toBe(true);
     await pumpWith(false, hop, retired).tick();
     expect(db.prepare("SELECT state FROM replacement_returns").get()).toEqual({ state: "sealed" });
@@ -721,7 +722,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const guard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
       const reachedNodes: string[] = [];
       const guardedHop: LastHop = { attempt: (message) => guarded(guard, message.seat, () => {
-        reachedNodes.push(message.expectedNodeId!);
+        reachedNodes.push(must(message.expectedNodeId));
         return Promise.resolve({ kind: "sent" as const });
       }, message.expectedNodeId, message.nodeAddressed) };
       const pump = pumpWith(true, guardedHop);
@@ -880,20 +881,20 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("returns a bound message once a replacement appears after shrink removes its node, without typing it into the replacement", async () => {
       const pod = shrinkFixture();
       const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
-      registry.registerSession(mintNodeId(member.id), mintSessionName(POD_SEATS[0]!));
+      registry.registerSession(mintNodeId(member.id), mintSessionName(must(POD_SEATS[0])));
       const generation = registry.mintOccupantTenure(mintNodeId(member.id), "initial", "native-shrink").generationUuid;
-      accept({ messageClass: "content", id: messageId("shrink-bound"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
+      accept({ messageClass: "content", id: messageId("shrink-bound"), seat: must(POD_SEATS[0]), sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
       expect(row(db, "shrink-bound")["occupant_generation"]).toBe(generation);
       expect((await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id)).ok).toBe(true);
       const replacement = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.a"), { runtime: "codex" });
-      registry.registerSession(replacement.id, mintSessionName(POD_SEATS[0]!));
+      registry.registerSession(replacement.id, mintSessionName(must(POD_SEATS[0])));
       await pumpWith(true).tick();
       expect(hop.calls).toEqual([]);
       expect(returned.map((item) => item.id)).toContain("shrink-bound");
     });
     it("reports the messages still open for every member it removed, and the next pump pass returns them at once (workspaces-k5id)", async () => {
       const pod = shrinkFixture();
-      for (const [id, seat] of [["a1", POD_SEATS[0]!], ["b1", POD_SEATS[1]!], ["a2", POD_SEATS[0]!]] as const) accept({ messageClass: "content", id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
+      for (const [id, seat] of [["a1", must(POD_SEATS[0])], ["b1", must(POD_SEATS[1])], ["a2", must(POD_SEATS[0])]] as const) accept({ messageClass: "content", id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
       db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'a2'").run();  // delivered: not waiting
       send("keep");  // verify.ops is not in the pod
       const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
@@ -914,16 +915,16 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("reports the messages the typing guard holds for a removed member separately", async () => {
       const pod = shrinkFixture();
       const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
-      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: POD_SEATS[0]!, body: "held" }, { nodeId: mintNodeId(member.id), session: POD_SEATS[0]!, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: must(POD_SEATS[0]), body: "held" }, { nodeId: mintNodeId(member.id), session: must(POD_SEATS[0]), occupant: first, pane: null });
       const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, pendingMessageIds: [], heldMessageIds: ["h1"] });
     });
     it("a partial shrink still reports what waits for the members it did remove", async () => {
       const pod = shrinkFixture();
       const b = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.b'").get() as { id: string };
-      registry.registerSession(mintNodeId(b.id), mintSessionName(POD_SEATS[1]!));  // dev.b has a session its host will not kill; dev.a (removed first) has none
-      accept({ messageClass: "content", id: messageId("a1"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "a1" });
-      accept({ messageClass: "content", id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
+      registry.registerSession(mintNodeId(b.id), mintSessionName(must(POD_SEATS[1])));  // dev.b has a session its host will not kill; dev.a (removed first) has none
+      accept({ messageClass: "content", id: messageId("a1"), seat: must(POD_SEATS[0]), sender: "exec-cos@eztrack", body: "a1" });
+      accept({ messageClass: "content", id: messageId("b1"), seat: must(POD_SEATS[1]), sender: "exec-cos@eztrack", body: "b1" });
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const partial = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,

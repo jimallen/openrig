@@ -46,6 +46,7 @@ import {
   PiUsageLedger,
   type PiUsageEntryRow,
 } from "./helpers/eval-ledger-pi.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.resolve(HERE, "../../test-system/evals/fixtures/usage");
@@ -149,7 +150,7 @@ describe("workspaces-q0ygw.1.7.2 (U7b): domain unit tests on in-memory TaskToken
     expect(pi.source).toBe("fake_pi");
     expect(pi.costTotalUsd).toBe(0.01);
     expect(calls).toHaveLength(3);
-    expect(calls[2]!.seat).toEqual({ runtime: "pi", sessionName: "s-pi@rig", occupantGeneration: "gen-1" });
+    expect(must(calls[2]).seat).toEqual({ runtime: "pi", sessionName: "s-pi@rig", occupantGeneration: "gen-1" });
 
     await expect(ledger.measure({ runtime: "agy", sessionName: "s-agy@rig" }, win)).rejects.toThrow(/unsupported runtime "agy"/);
     await expect(
@@ -666,7 +667,7 @@ describe("workspaces-q0ygw.1.7.2 (U7b): CodexRolloutLedger on U7a fixture + coun
     const lines = codexFixture.trimEnd().split("\n");
     // Swap two pre-window token_count lines (indices 8 and 10 -> 1-based lines 9 and 11).
     const swappedPre = [...lines];
-    [swappedPre[8], swappedPre[10]] = [swappedPre[10]!, swappedPre[8]!];
+    [swappedPre[8], swappedPre[10]] = [must(swappedPre[10]), must(swappedPre[8])];
     const preOut = measureCodexRollout(`${swappedPre.join("\n")}\n`, {
       startIso: "2026-12-14T12:41:42.000Z",
       endIso: "2026-12-14T12:42:00.000Z",
@@ -685,7 +686,7 @@ describe("workspaces-q0ygw.1.7.2 (U7b): CodexRolloutLedger on U7a fixture + coun
 
     // Swap two in-window token_count lines (indices 4 and 6 -> 1-based lines 5 and 7).
     const swappedIn = [...lines];
-    [swappedIn[4], swappedIn[6]] = [swappedIn[6]!, swappedIn[4]!];
+    [swappedIn[4], swappedIn[6]] = [must(swappedIn[6]), must(swappedIn[4])];
     const inOut = measureCodexRollout(`${swappedIn.join("\n")}\n`, {
       startIso: "2026-12-14T12:40:00.000Z",
       endIso: "2026-12-14T12:42:00.000Z",
@@ -823,7 +824,7 @@ describe("workspaces-q0ygw.1.7.2 (U7b): PiUsageLedger on U7a fixtures, SQLite DB
 
   it("counterexample — Pi null cost_total stays null (never zero-filled), while priced rows sum accurately", () => {
     const nullCostRow = measurePiUsageEntries(
-      [{ ...piEntriesFixture[2]!, cost_total: null }],
+      [{ ...must(piEntriesFixture[2]), cost_total: null }],
       { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
     );
     expect(nullCostRow.turns).toBe(1);
@@ -833,8 +834,8 @@ describe("workspaces-q0ygw.1.7.2 (U7b): PiUsageLedger on U7a fixtures, SQLite DB
     // Mixed priced + null cost rows must NOT zero-fill the null row into a partial sum.
     const mixedCostRows = measurePiUsageEntries(
       [
-        { ...piEntriesFixture[0]!, entry_timestamp: "2026-12-14T12:45:01.000Z", cost_total: 0.02 },
-        { ...piEntriesFixture[1]!, entry_timestamp: "2026-12-14T12:45:02.000Z", cost_total: null },
+        { ...must(piEntriesFixture[0]), entry_timestamp: "2026-12-14T12:45:01.000Z", cost_total: 0.02 },
+        { ...must(piEntriesFixture[1]), entry_timestamp: "2026-12-14T12:45:02.000Z", cost_total: null },
       ],
       { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
     );
@@ -843,8 +844,8 @@ describe("workspaces-q0ygw.1.7.2 (U7b): PiUsageLedger on U7a fixtures, SQLite DB
 
     const pricedRows = measurePiUsageEntries(
       [
-        { ...piEntriesFixture[0]!, entry_timestamp: "2026-12-14T12:45:01.000Z", cost_total: 0.02 },
-        { ...piEntriesFixture[1]!, entry_timestamp: "2026-12-14T12:45:02.000Z", cost_total: 0.03 },
+        { ...must(piEntriesFixture[0]), entry_timestamp: "2026-12-14T12:45:01.000Z", cost_total: 0.02 },
+        { ...must(piEntriesFixture[1]), entry_timestamp: "2026-12-14T12:45:02.000Z", cost_total: 0.03 },
       ],
       { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
     );
@@ -918,8 +919,8 @@ describe("workspaces-q0ygw.1.7.2 (U7b): PiUsageLedger on U7a fixtures, SQLite DB
 
   it("counterexample — missing field -> unmeasured, duplicate entry_id deduplicated, and unknown origin fails closed", () => {
     const rows: PiUsageEntryRow[] = [
-      { ...piEntriesFixture[2]!, cache_write_tokens: null },
-      { ...piEntriesFixture[2]!, cache_write_tokens: null }, // exact duplicate replay
+      { ...must(piEntriesFixture[2]), cache_write_tokens: null },
+      { ...must(piEntriesFixture[2]), cache_write_tokens: null }, // exact duplicate replay
     ];
     const missingField = measurePiUsageEntries(rows, {
       startIso: "2026-12-14T12:45:00.000Z",
@@ -933,7 +934,7 @@ describe("workspaces-q0ygw.1.7.2 (U7b): PiUsageLedger on U7a fixtures, SQLite DB
     expect(missingField.warnings).toContain("pi_missing_field:cache_write_tokens:entry_11");
 
     const unknownOrigin = measurePiUsageEntries(
-      [{ ...piEntriesFixture[2]!, origin: "unknown" }],
+      [{ ...must(piEntriesFixture[2]), origin: "unknown" }],
       { startIso: "2026-12-14T12:45:00.000Z", endIso: "2026-12-14T12:46:00.000Z" },
     );
     expect(unknownOrigin).toEqual(unmeasuredResult(PI_SQLITE_LEDGER_SOURCE, ["pi_unproven_origin:unknown:row_1"]));

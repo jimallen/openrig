@@ -41,6 +41,7 @@ import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -145,7 +146,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     ];
 
     // Step 1: relayed waiting transition on active frontier packet -> latest_transition carries relay:v1.
-    const firstPacket = w.runtime.inspect(run.instance.instanceId).frontier[0]!;
+    const firstPacket = must(w.runtime.inspect(run.instance.instanceId).frontier[0]);
     const blocker = await w.queue.create({
       sourceSession: "orch@example",
       destinationSession: "review@example",
@@ -174,7 +175,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     const waitingView = await w.readExecution();
     const waitingInstance = asRecord(asArray(waitingView["lifecycle_instances"])[0]);
     expect(waitingInstance).not.toBeNull();
-    const waitingPacket = asRecord(asArray(waitingInstance!["frontier_packets"])[0]);
+    const waitingPacket = asRecord(asArray(must(waitingInstance)["frontier_packets"])[0]);
     expect(waitingPacket?.["latest_transition"]).toMatchObject({
       actor_session: "peer-op@peer-rig@sparky",
       identity_provenance: "relay:v1",
@@ -182,7 +183,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
 
     // Complete steps 1..9 locally via transport:v1, then close release-boundary via relay:v1.
     for (const step of steps) {
-      const current = w.runtime.inspect(run.instance.instanceId).frontier[0]!;
+      const current = must(w.runtime.inspect(run.instance.instanceId).frontier[0]);
       expect(current.stepId).toBe(step);
       const isRelayed = step === "release-boundary";
       const headers: Record<string, string> = isRelayed
@@ -213,7 +214,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     const finalView = await w.readExecution();
     const instance = asRecord(asArray(finalView["lifecycle_instances"])[0]);
     expect(instance).not.toBeNull();
-    const obligations = asArray(instance!["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
+    const obligations = asArray(must(instance)["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
     const boundary = obligations.find((o) => o["stepId"] === "release-boundary");
     expect(boundary?.["receipt"]).toMatchObject({
       evidenceRef: "proof/release-boundary.md",
@@ -236,7 +237,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
       rootObjective: "Verify relay actor refusal and body provenance rejection",
       createdBySession: "orch@example",
     });
-    const firstPacket = w.runtime.inspect(run.instance.instanceId).frontier[0]!;
+    const firstPacket = must(w.runtime.inspect(run.instance.instanceId).frontier[0]);
     const blocker = await w.queue.create({
       sourceSession: "orch@example",
       destinationSession: "review@example",
@@ -307,7 +308,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
 
     // F3a: actor relays 'waiting' (relay:v1), then closes 'handoff' via runtime.project with NO provenance (null).
     // Receipt MUST omit identityProvenance rather than inheriting relay:v1 from the earlier waiting transition.
-    const pkt1 = w.runtime.inspect(run.instance.instanceId).frontier[0]!;
+    const pkt1 = must(w.runtime.inspect(run.instance.instanceId).frontier[0]);
     const blocker = await w.queue.create({
       sourceSession: "orch@example",
       destinationSession: "review@example",
@@ -348,12 +349,12 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     const step1Receipt = asRecord(step1?.["receipt"]);
     expect(step1Receipt).not.toBeNull();
     expect(step1Receipt?.["actorSession"]).toBe("peer-op@peer-rig@sparky");
-    expect("identityProvenance" in step1Receipt!).toBe(false);
+    expect("identityProvenance" in must(step1Receipt)).toBe(false);
 
     // F3b + M6: on step 2, actor relays 'waiting' (relay:v1), then closes locally (transport:v1);
     // then a DIFFERENT actor writes a newer closing-state transition with relay:v1 on the same packet.
     // Receipt for local-op@example MUST carry transport:v1 (neither the earlier wait nor the other actor's relay:v1).
-    const pkt2 = w.runtime.inspect(run.instance.instanceId).frontier[0]!;
+    const pkt2 = must(w.runtime.inspect(run.instance.instanceId).frontier[0]);
     w.db.prepare(
       `INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, identity_provenance)
        VALUES (?, '2026-12-07T02:54:00.000Z', 'blocked', 'local-op@example', 'relay:v1')`,
@@ -422,15 +423,15 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
       [],
     );
     expect(obligations).toHaveLength(1);
-    expect(obligations[0]!.receipt).toEqual({
+    expect(must(obligations[0]).receipt).toEqual({
       evidenceRef: "proof/legacy.md",
       actorSession: "legacy@rig",
       closedAt: "2026-12-07T01:00:00.000Z",
     });
-    expect("identityProvenance" in obligations[0]!.receipt!).toBe(false);
+    expect("identityProvenance" in must(must(obligations[0]).receipt)).toBe(false);
 
     const last = sqliteQueuePorts(legacy).transitions.lastTransitionOf(mintQitemId("q-legacy"));
     expect(last?.actorSession).toBe("legacy@rig");
-    expect("identityProvenance" in last!).toBe(false);
+    expect("identityProvenance" in must(last)).toBe(false);
   });
 });

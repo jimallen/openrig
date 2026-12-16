@@ -21,6 +21,7 @@ import {
 import { activityTimeOf, instantOf, parseInstant, type Instant } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // Compile-time type pins: bare `string` must NOT be assignable to any of these fields.
 type SliceRecordLastActivityRejectsBareString =
@@ -121,12 +122,12 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
 
       const rec = indexer.get("alpha");
       expect(rec).not.toBeNull();
-      expect(rec!.lastActivityAt).toBe("2030-02-03T10:00:00.000Z");
-      expect(parseInstant(rec!.lastActivityAt!)).toBe("2030-02-03T10:00:00.000Z");
+      expect(must(rec).lastActivityAt).toBe("2030-02-03T10:00:00.000Z");
+      expect(parseInstant(must(must(rec).lastActivityAt))).toBe("2030-02-03T10:00:00.000Z");
 
       const list = indexer.list();
       expect(list).toHaveLength(1);
-      expect(list[0]!.lastActivityAt).toBe("2030-02-03T10:00:00.000Z");
+      expect(must(list[0]).lastActivityAt).toBe("2030-02-03T10:00:00.000Z");
     });
 
     it("returns null when slice mtime is absent and there are no qitems or proof packets", () => {
@@ -139,8 +140,8 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
 
       const rec = indexer.get("alpha");
       expect(rec).not.toBeNull();
-      expect(rec!.lastActivityAt).toBeNull();
-      expect(indexer.list()[0]!.lastActivityAt).toBeNull();
+      expect(must(rec).lastActivityAt).toBeNull();
+      expect(must(indexer.list()[0]).lastActivityAt).toBeNull();
     });
 
     it("does not throw or poison valid proof mtime when statMtimeMs returns a non-finite number", () => {
@@ -154,8 +155,8 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
 
       const rec = indexer.get("alpha");
       expect(rec).not.toBeNull();
-      expect(rec!.lastActivityAt).toBe("2030-02-02T10:00:00.000Z");
-      expect(parseInstant(rec!.lastActivityAt!)).toBe("2030-02-02T10:00:00.000Z");
+      expect(must(rec).lastActivityAt).toBe("2030-02-02T10:00:00.000Z");
+      expect(parseInstant(must(must(rec).lastActivityAt))).toBe("2030-02-02T10:00:00.000Z");
     });
   });
 
@@ -185,7 +186,7 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
       expect(eOffset).toEqual({ kind: "call_started", callId: "c-offset", tool: "shell", at: "2031-03-04T16:04:41.000Z" });
 
       // Both parse strictly as canonical Instant and sort oldest-first.
-      const calls = openCallsIn([eNoMs!, eOffset!]);
+      const calls = openCallsIn([must(eNoMs), must(eOffset)]);
       expect(calls).toEqual([
         { tool: "shell", callId: "c-offset", startedAt: "2031-03-04T16:04:41.000Z" },
         { tool: "exec", callId: "c-no-ms", startedAt: "2031-03-04T16:04:42.000Z" },
@@ -236,7 +237,7 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
       expect(calls).toEqual([
         { tool: "Read", callId: "c-valid", startedAt: "2031-03-04T16:04:42.000Z" },
       ]);
-      expect(parseInstant(calls[0]!.startedAt)).toBe("2031-03-04T16:04:42.000Z");
+      expect(parseInstant(must(calls[0]).startedAt)).toBe("2031-03-04T16:04:42.000Z");
     });
   });
 });

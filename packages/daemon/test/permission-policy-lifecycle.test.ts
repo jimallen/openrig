@@ -62,6 +62,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("seat");
 
@@ -150,7 +151,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     const session = setup1.sessionRegistry.registerSession(organic.id, mintSessionName("dev-organic@lifecycle-rig"));
     forceSessionStatus(setup1.sessionRegistry, session.id, "running");
     db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-123' WHERE id = ?").run(session.id);
-    const intendedNodeIds = setup1.rigRepo.getRig(mintRigId(rigId))!.nodes.map((node) => node.id);
+    const intendedNodeIds = must(setup1.rigRepo.getRig(mintRigId(rigId))).nodes.map((node) => node.id);
     const snap = setup1.snapshotCapture.captureSnapshot(mintRigId(rigId), "manual", { intendedNodeIds });
     setup1.rigRepo.setRigNonInterruptive(mintRigId(rigId), true);
     db1.close(); // ── restart boundary ──
@@ -184,8 +185,8 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     // PRODUCTION-ALTITUDE assertion: the resume adapter received the rig-inherited posture
     const call = (claudeResume.resume as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[2] === "tok-123");
     expect(call, "organic seat resume should have been attempted").toBeDefined();
-    expect(call![4]).toBe("full_bypass"); // 5th arg = resolvedPosture from RIG provenance
-    expect(call![9]).toBe(true); // saved launch choice survives the database reopen
+    expect(must(call)[4]).toBe("full_bypass"); // 5th arg = resolvedPosture from RIG provenance
+    expect(must(call)[9]).toBe(true); // saved launch choice survives the database reopen
     expect(new SqliteAppliedLaunchObservations(db2).readCurrent(organic.id)).toMatchObject({
       runtime: "claude-code",
       axis: "permission",
@@ -218,7 +219,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     expect(addOutcome.ok).toBe(true);
     const lateNode = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.late'").get() as { id: string } | undefined);
     expect(lateNode, "dev.late node should exist").toBeDefined();
-    const prov = setup.rigRepo.getNodePolicyProvenance(mintNodeId(lateNode!.id));
+    const prov = setup.rigRepo.getNodePolicyProvenance(mintNodeId(must(lateNode).id));
     // The inherited rig attachment must resolve against the ORIGINAL declaring root —
     // never the add-member operation's unrelated root.
     expect(prov).toMatchObject({
@@ -236,7 +237,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     expect(addOverride.ok).toBe(true);
     const lockedNode = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.locked1'").get() as { id: string } | undefined);
     expect(lockedNode, "dev.locked1 node should exist").toBeDefined();
-    expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(lockedNode!.id))).toMatchObject({ origin: "builtin", launchPosture: "floor" });
+    expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(must(lockedNode).id))).toMatchObject({ origin: "builtin", launchPosture: "floor" });
     db.close();
   });
 
@@ -330,7 +331,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
     expect(call, "impl seat resume should have been attempted").toBeDefined();
     // DECLARING_ROOT exists (OF-63: a launch folder must) but has no policies/operator-full.md → unreadable.
     // The persisted posture must carry — never a silent floor.
-    expect(call![4]).toBe("full_bypass");
+    expect(must(call)[4]).toBe("full_bypass");
     db2.close();
   });
 });
@@ -339,7 +340,7 @@ describe("F4 — REAL adapter command pins (floor + full_bypass on every launch 
   function claudeMockFs(): ClaudeAdapterFsOps {
     const store: Record<string, string> = {};
     return {
-      readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+      readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
       writeFile: (p: string, c: string) => { store[p] = c; },
       exists: (p: string) => p in store,
       mkdirp: () => {},
@@ -475,7 +476,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
     db2.close();
     const call = (claudeResume.resume as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[2] === "tok-gf1");
     expect(call, "seat resume should have been attempted").toBeDefined();
-    return call![4];
+    return must(call)[4];
   }
 
   it("RED: NODE provenance + readable MALFORMED frontmatter → persisted full_bypass (never silent floor)", async () => {
@@ -546,7 +547,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       tmux.getPanePid = vi.fn(() => Promise.resolve(1234));
       const realClaude = new ClaudeCodeAdapter({ sleep: async () => {}, tmux, fsOps: (function () {
         const store: Record<string, string> = {};
-        return { readFile: (p: string) => { if (p in store) return store[p]!; throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] };
+        return { readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] };
       })(), sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
       const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
         db: db2, composedRigRepo: composedRigRepo2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2,
@@ -568,7 +569,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const launchCmd = cmds.find((c) => c.includes("claude"));
       expect(launchCmd, `expected a claude harness launch among: ${cmds.join(" | ")}`).toBeDefined();
       // rig-level custom flag/full_bypass provenance → the harness command carries the bypass
-      expect(launchCmd!).toContain("--dangerously-skip-permissions");
+      expect(must(launchCmd)).toContain("--dangerously-skip-permissions");
       db2.close();
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
@@ -625,7 +626,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       for (const [posture, expected] of [["full_bypass", "--dangerously-skip-permissions"], ["floor", "--permission-mode acceptEdits"]] as const) {
         const tmux = mockTmux();
         const store: Record<string, string> = {};
-        const adapter = new ClaudeCodeAdapter({ sleep: async () => {}, tmux, fsOps: { readFile: (p: string) => { if (p in store) return store[p]!; throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] }, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
+        const adapter = new ClaudeCodeAdapter({ sleep: async () => {}, tmux, fsOps: { readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] }, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
         await adapter.launchHarness(binding2(posture), { name: mintSessionName("dev-impl@test-rig"), forkSource: { kind: "native_id", value: "parent-session-1" } });
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         expect(cmd).toContain("claude");
@@ -669,7 +670,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       const added = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", { id: "late", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: "." }, existingRigRoot("rig"), { admit: admitAnyTask });
       expect(added.ok).toBe(true);
       expect(bindings).toHaveLength(1);
-      expect(bindings[0]!.launchPosture).toBe("floor"); // explicit, not undefined
+      expect(must(bindings[0]).launchPosture).toBe("floor"); // explicit, not undefined
       // honesty preserved: NO fabricated provenance for the absent attachment
       const lateId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.late'").get() as { id: string }).id;
       expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(lateId))).toBeNull();
@@ -716,7 +717,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       await orch.restore(snap.id);
       const call = (claudeResume.resume as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[2] === "tok-abs");
       expect(call, "bare seat resume should have been attempted").toBeDefined();
-      expect(call![4]).toBe("floor"); // explicit floor — ambient YOLO must not widen
+      expect(must(call)[4]).toBe("floor"); // explicit floor — ambient YOLO must not widen
       db2.close();
     } finally { rmSync(dir, { recursive: true, force: true }); vi.unstubAllEnvs(); }
   });

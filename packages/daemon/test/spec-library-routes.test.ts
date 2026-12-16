@@ -9,6 +9,7 @@ import { SpecLibraryService } from "../src/domain/spec-library-service.js";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
 import { specLibraryRoutes } from "../src/routes/spec-library.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 const VALID_RIG_YAML = `
 version: "0.2"
@@ -60,8 +61,8 @@ describe("spec library routes", () => {
   it("keeps source provenance and serves canonical source identity for file-root mapping", async () => {
     const res = await createApp().request("/api/specs/library");
     const entries = await res.json() as { sourcePath: string; resolvedSourcePath: string }[];
-    expect(entries[0]!.sourcePath).toBe(join(tmpDir, "rig.yaml"));
-    expect(entries[0]!.resolvedSourcePath).toBe(realpathSync(join(tmpDir, "rig.yaml")));
+    expect(must(entries[0]).sourcePath).toBe(join(tmpDir, "rig.yaml"));
+    expect(must(entries[0]).resolvedSourcePath).toBe(realpathSync(join(tmpDir, "rig.yaml")));
   });
 
   it("GET /api/specs/library returns library entries", async () => {
@@ -70,14 +71,14 @@ describe("spec library routes", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as { kind: string; name: string }[];
     expect(body).toHaveLength(1);
-    expect(body[0]!.kind).toBe("rig");
-    expect(body[0]!.name).toBe("lib-rig");
+    expect(must(body[0]).kind).toBe("rig");
+    expect(must(body[0]).name).toBe("lib-rig");
   });
 
   it("GET /api/specs/library/:id returns entry + YAML content", async () => {
     const app = createApp();
     const entries = lib.list();
-    const id = entries[0]!.id;
+    const id = must(entries[0]).id;
     const res = await app.request(`/api/specs/library/${id}`);
     expect(res.status).toBe(200);
     const body = await res.json() as { entry: { name: string }; yaml: string };
@@ -88,7 +89,7 @@ describe("spec library routes", () => {
   it("GET /api/specs/library/:id/review returns review with library provenance", async () => {
     const app = createApp();
     const entries = lib.list();
-    const id = entries[0]!.id;
+    const id = must(entries[0]).id;
     const res = await app.request(`/api/specs/library/${id}/review`);
     expect(res.status).toBe(200);
     const body = await res.json() as { sourceState: string; libraryEntryId: string; sourcePath: string; name: string };
@@ -110,7 +111,7 @@ describe("spec library routes", () => {
 
   it("DELETE /api/specs/library/:id removes a user-file entry", async () => {
     const app = createApp();
-    const id = lib.list()[0]!.id;
+    const id = must(lib.list()[0]).id;
 
     const res = await app.request(`/api/specs/library/${id}`, { method: "DELETE" });
 
@@ -126,7 +127,7 @@ describe("spec library routes", () => {
 
   it("POST /api/specs/library/:id/rename renames a user-file entry and updates YAML name", async () => {
     const app = createApp();
-    const id = lib.list()[0]!.id;
+    const id = must(lib.list()[0]).id;
 
     const res = await app.request(`/api/specs/library/${id}/rename`, {
       method: "POST",
@@ -141,10 +142,10 @@ describe("spec library routes", () => {
 
     const listRes = await app.request("/api/specs/library");
     const entries = await listRes.json() as { name: string; sourcePath: string }[];
-    expect(entries[0]!.name).toBe("renamed-rig");
-    expect(entries[0]!.sourcePath).toContain("renamed-rig");
+    expect(must(entries[0]).name).toBe("renamed-rig");
+    expect(must(entries[0]).sourcePath).toContain("renamed-rig");
 
-    const yaml = readFileSync(entries[0]!.sourcePath, "utf-8");
+    const yaml = readFileSync(must(entries[0]).sourcePath, "utf-8");
     expect(yaml).toContain("name: renamed-rig");
   });
 
@@ -208,7 +209,7 @@ services:
     const svcEntry = entries.find((e) => e.name === "svc-rig");
     expect(svcEntry).toBeDefined();
 
-    const res = await app.request(`/api/specs/library/${svcEntry!.id}/review`);
+    const res = await app.request(`/api/specs/library/${must(svcEntry).id}/review`);
     expect(res.status).toBe(200);
     const body = await res.json() as Record<string, unknown>;
     expect(body["name"]).toBe("svc-rig");
@@ -224,6 +225,6 @@ services:
     expect(names).toContain("vault");
     expect(names).toContain("redis");
     const vaultSvc = preview.services.find((s) => s.name === "vault");
-    expect(vaultSvc!.image).toBe("hashicorp/vault:1.15");
+    expect(must(vaultSvc).image).toBe("hashicorp/vault:1.15");
   });
 });

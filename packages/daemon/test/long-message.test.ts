@@ -14,6 +14,7 @@ import { promptMarkers, spooledNote, trailingMarkers } from "../src/adapters/sea
 import { LONG_PART_BYTES, messageOfPart, partId, pastesWhole, splitLongMessage } from "../src/domain/seat-messaging/long-message.js";
 import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/message-ids.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RELAY = resolve(here, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
@@ -56,19 +57,19 @@ describe("splitting a long message", () => {
 describe("the prompt rule", () => {
   it("a note right above the one marker makes a spooled prompt, in either form and through a wrapper", () => {
     expect(promptMarkers(`${NOTE}\n${marker("m")}`)).toEqual([{ id: "m", nonce: NONCE, spooled: true }]);
-    expect(promptMarkers(`${spooledNote({ index: 2, total: 3 }, { id: "m", nonce: NONCE })}\n${marker("m")}`)[0]!.spooled).toBe(true);
-    expect(promptMarkers(`<pasted_content id="1">\n${NOTE}\n${marker("m")}\n</pasted_content>`)[0]!.spooled).toBe(true);
+    expect(must(promptMarkers(`${spooledNote({ index: 2, total: 3 }, { id: "m", nonce: NONCE })}\n${marker("m")}`)[0]).spooled).toBe(true);
+    expect(must(promptMarkers(`<pasted_content id="1">\n${NOTE}\n${marker("m")}\n</pasted_content>`)[0]).spooled).toBe(true);
   });
   it("a sender's bytes are never gate syntax: the words alone, or a note bound to another id or nonce, make an ordinary prompt", () => {
-    expect(promptMarkers(`text\n${BARE_NOTE}\n${marker("m")}`)[0]!.spooled).toBeUndefined();
-    expect(promptMarkers(`${spooledNote(null, { id: "other", nonce: NONCE })}\n${marker("m")}`)[0]!.spooled).toBeUndefined();
-    expect(promptMarkers(`${spooledNote(null, { id: "m", nonce: "b".repeat(32) })}\n${marker("m")}`)[0]!.spooled).toBeUndefined();
+    expect(must(promptMarkers(`text\n${BARE_NOTE}\n${marker("m")}`)[0]).spooled).toBeUndefined();
+    expect(must(promptMarkers(`${spooledNote(null, { id: "other", nonce: NONCE })}\n${marker("m")}`)[0]).spooled).toBeUndefined();
+    expect(must(promptMarkers(`${spooledNote(null, { id: "m", nonce: "b".repeat(32) })}\n${marker("m")}`)[0]).spooled).toBeUndefined();
   });
   it("anything else is an ordinary prompt", () => {
     expect(promptMarkers(`hello\n${marker("m")}`)).toEqual(trailingMarkers(`hello\n${marker("m")}`));
-    expect(promptMarkers(`${NOTE}\nmore\n${marker("m")}`)[0]!.spooled).toBeUndefined();
+    expect(must(promptMarkers(`${NOTE}\nmore\n${marker("m")}`)[0]).spooled).toBeUndefined();
     expect(promptMarkers(`${NOTE}\n${marker("a")}\n${marker("b")}`).every((m) => m.spooled === undefined)).toBe(true);
-    expect(promptMarkers(`xx${NOTE}\n${marker("m")}`)[0]!.spooled).toBeUndefined();
+    expect(must(promptMarkers(`xx${NOTE}\n${marker("m")}`)[0]).spooled).toBeUndefined();
   });
 });
 
@@ -153,10 +154,10 @@ describe("the gate hook adds the text", () => {
   });
   it("the relay's note rule and the daemon's are one line", () => {
     const relay = fs.readFileSync(RELAY, "utf8");
-    const pattern = /const SPOOLED_NOTE = (\/.*\/);/.exec(relay)![1]!;
+    const pattern = must(must(/const SPOOLED_NOTE = (\/.*\/);/.exec(relay))[1]);
     expect(new RegExp(pattern.slice(1, -1)).test(NOTE)).toBe(true);
     expect(new RegExp(pattern.slice(1, -1)).test(spooledNote({ index: 1, total: 2 }, { id: "m", nonce: NONCE }))).toBe(true);
-    expect(/const SEAT_GATE_VERSION = (\d+);/.exec(relay)![1]).toBe(String(HOOK_GATE_VERSION));
+    expect(must(/const SEAT_GATE_VERSION = (\d+);/.exec(relay))[1]).toBe(String(HOOK_GATE_VERSION));
     expect(HOOK_GATE_VERSION).toBeGreaterThanOrEqual(SPOOL_GATE_VERSION);
   });
 
@@ -195,7 +196,7 @@ describe("the gate hook adds the text", () => {
     it("Codex's rollout: the same", () => {
       const file = path.join(home, "r.jsonl");
       fs.writeFileSync(file, `${codexLine(prompt)}\n`);
-      expect([...codexRolloutMarkers(file)!.values()][0]!.spooled).toBe(true);
+      expect(must([...must(codexRolloutMarkers(file)).values()][0]).spooled).toBe(true);
       expect(reconcileCodexSeatGate(store(), SEAT, file).received).toEqual([]);
       expect(store().read(SEAT, { id: "m", nonce: NONCE }).kind).toBe("not_seen");
     });
@@ -204,7 +205,7 @@ describe("the gate hook adds the text", () => {
       fs.writeFileSync(file, `${claudeLine(prompt)}\n`);
       store().spool(SEAT, { id: "m", nonce: NONCE }, "text");
       run(prompt);
-      expect(transcriptMarkers(file)!.size).toBe(1);
+      expect(must(transcriptMarkers(file)).size).toBe(1);
       const done = reconcileSeen({ store: store(), seat: SEAT, transcripts: [file], processAlive: () => false, agentGone: true });
       expect(done).toEqual({ received: [], cleared: [], unsettled: [] });
       const read = store().read(SEAT, { id: "m", nonce: NONCE });
