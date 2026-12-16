@@ -49,8 +49,8 @@ type WakeResolution =
  *  final @-segment is treated as the generation. */
 function parseSeatGen(target: string): { seat: string; generation?: number } {
   const parts = target.split("@");
-  const last = parts[parts.length - 1]!;
-  if (parts.length >= 3 && /^\d+$/.test(last)) {
+  const last = parts[parts.length - 1];
+  if (parts.length >= 3 && last !== undefined && /^\d+$/.test(last)) {
     return { seat: parts.slice(0, -1).join("@"), generation: Number(last) };
   }
   return { seat: target };

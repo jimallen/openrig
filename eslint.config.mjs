@@ -1466,6 +1466,25 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/cli/test/destroy-target-refusal.test.ts",
   "packages/cli/test/doctor-executor.test.ts",
   "packages/cli/test/down-folder.test.ts",
+  // cli cohort 5/6 slice 4/4 (workspaces-oi4t.23.142)
+  "packages/cli/test/export-import.test.ts",
+  "packages/cli/test/home-token-chokepoint-census.test.ts",
+  "packages/cli/test/keeping-a-watch-doc.test.ts",
+  "packages/cli/test/ldf4-claim-adopt-cli.test.ts",
+  "packages/cli/test/provider-usage-windows.test.ts",
+  "packages/cli/test/ps-node-id.test.ts",
+  "packages/cli/test/ps-pda-held.test.ts",
+  "packages/cli/test/queue-forwarded-response-outcome.test.ts",
+  "packages/cli/test/queue-read-compact.test.ts",
+  "packages/cli/test/s4jl-destroy-ownership.test.ts",
+  "packages/cli/test/scope-reapprove-cli.test.ts",
+  "packages/cli/test/send-http-host-effect.test.ts",
+  "packages/cli/test/start-readiness.test.ts",
+  "packages/cli/test/status.test.ts",
+  "packages/cli/test/worktree-gc-self.test.ts",
+  "packages/cli/src/bundle-behaviour.ts",
+  "packages/cli/src/cli-error.ts",
+  "packages/cli/src/commands/ask.ts",
 ];
 
 export default defineConfig(

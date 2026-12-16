@@ -15,6 +15,7 @@ import { serve, type ServerType } from "@hono/node-server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
+import { must } from "./helpers/must.js";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
 import { sessionName } from "../../daemon/src/domain/session-name.js";
@@ -323,7 +324,10 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
       const sessB = daemon.deps.sessionRegistry.registerSession(nodeB.id, sessionName("build-b@re00-rig"), "initial", "gen-re00-b");
       forceSessionStatus(daemon.deps.sessionRegistry, sessA.id, "running");
       forceSessionStatus(daemon.deps.sessionRegistry, sessB.id, "running");
-      const credA = daemon.deps.seatCredentials!.mintForCurrent(nodeA.id)!.credential.reveal();
+      const credA = must(
+        must(daemon.deps.seatCredentials, "daemon.deps.seatCredentials").mintForCurrent(nodeA.id),
+        "minted credential for nodeA",
+      ).credential.reveal();
 
       const treeA = f.add("tree-a", { marker: `session=build-a@re00-rig\nnode=${nodeA.id}\n` });
       const treeB = f.add("tree-b", { marker: `session=build-b@re00-rig\nnode=${nodeB.id}\n` });

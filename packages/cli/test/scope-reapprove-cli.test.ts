@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
+import { must } from "./helpers/must.js";
 import { Command } from "commander";
 
 import { scopeCommand } from "../src/commands/scope.js";
@@ -155,9 +156,9 @@ describe("rig scope audit — amendment lineage surface (OPR.0.5.0.18 mini-req 4
   it("json output: the attestations field rides only re-stamped slices", async () => {
     const res = await run(["audit", "--mission", "release-x", "--json"], path.join(root, "internal-docs"));
     const parsed = JSON.parse(res.stdout) as { slices: { name: string; attestations?: Record<string, { by: string; priors: number }> }[] };
-    const amended = parsed.slices.find((s) => s.name === "01-amended")!;
+    const amended = must(parsed.slices.find((s) => s.name === "01-amended"), "01-amended slice");
     expect(amended.attestations?.["spec"]).toMatchObject({ by: "planner@rig", priors: 2 });
-    const plain = parsed.slices.find((s) => s.name === "02-plain")!;
+    const plain = must(parsed.slices.find((s) => s.name === "02-plain"), "02-plain slice");
     expect(plain.attestations).toBeUndefined();
   });
 });

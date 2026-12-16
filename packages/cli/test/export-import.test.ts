@@ -7,6 +7,7 @@ import { importCommand, type ImportDeps } from "../src/commands/import.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
@@ -82,11 +83,11 @@ let capturedImportPath = "";
 // Mock daemon for export/import
 function createMockDaemon() {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
 
     // GET /api/rigs/:rigId/spec -> YAML
     if (req.method === "GET" && (/^\/api\/rigs\/[^/]+\/spec$/.exec(url.pathname))) {
-      const rigId = url.pathname.split("/")[3]!;
+      const rigId = must(url.pathname.split("/")[3], "rigId in pathname");
       if (rigId === "missing") {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "rig not found" }));

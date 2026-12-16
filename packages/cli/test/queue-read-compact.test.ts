@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ID, LOG, makeDeps, row, transition, type Row } from "./helpers/queue-read-compact-fixtures.js";
+import { must } from "./helpers/must.js";
 import { createProgram } from "../src/index.js";
 import { compactShow, compactTransitions, TRANSITIONS_SHOWN } from "../src/queue-read-compact.js";
 
@@ -65,9 +66,9 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
       expect(out.waiting.blocker).toEqual({ ref: "external:ci", owner: null, state: null });
       expect(out, "the closure stays, null when there is none").toHaveProperty("closureReason", null);
       for (const key of ["tier", "evidenceRef", "handedOffTo", "humanQuestions", "targetRepo"]) expect(out, key).not.toHaveProperty(key);
-      const empties = out.readView.omittedFields.find((f) => f.path === "empty fields")!;
+      const empties = must(out.readView.omittedFields.find((f) => f.path === "empty fields"), "empty fields omitted entry");
       expect(empties.items).toBeGreaterThan(10);
-      expect(out.readView.omittedFields[0]!.path).toBe("body (after preview)");
+      expect(must(out.readView.omittedFields[0], "omittedFields[0]").path).toBe("body (after preview)");
       expect(out.readView.complete).toBe(false);
       expect(errors.join("\n")).toContain(`${String(empties.items)} empty fields not shown;`);
       expect(errors.join("\n"), "workspaces-13ru: the cut body is named beside the empty fields").toContain("bounded preview — complete body is");
