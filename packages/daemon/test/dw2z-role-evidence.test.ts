@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { classifyDeliveredRoleEvidence } from "../src/domain/startup-role-delivery.js";
 import { handoverStartupKind } from "../src/domain/seat-handover-service.js";
@@ -34,6 +35,12 @@ describe("handover role evidence", () => {
     expect(handoverTextId("reserved", handoverStartupKind("extra.md"))).not.toBe(first);
     expect(handoverTextId("different", handoverStartupKind("role.md"))).not.toBe(first);
     expect(handoverStartupKind("\ud800")).not.toBe(handoverStartupKind("\ufffd"));
+  });
+
+  // workspaces-39r49 L604: handoverStartupKind pins the exact 32-hex-char SHA-256 prefix over JSON.stringify(path).
+  it("formats handoverStartupKind with the exact 32-character sha256 hex digest prefix", () => {
+    const expected = `startup-${createHash("sha256").update(JSON.stringify("role.md")).digest("hex").slice(0, 32)}`;
+    expect(handoverStartupKind("role.md")).toBe(expected);
   });
 
 });
