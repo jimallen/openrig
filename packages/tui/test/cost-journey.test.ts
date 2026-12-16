@@ -70,9 +70,9 @@ function tui(mode: () => Mode = () => "serve") {
     click((a) => a.type === "jump" && a.section === "cost");
     await refresh();
   };
-  const live = (now: () => number) => createLiveRefresh({ now, scopeKey: () => pageReadKey(view.get()), onFrame: () => {},
+  const live = (now: () => number) => createLiveRefresh({ now, scopeKey: () => pageReadKey(view.get()), onFrame: () => { /* noop */ },
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()),
-    setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+    setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
   return { client, trace, view, refresh, draw, click, openView, live, text: () => draw().lines.join("\n"), snap: () => snap };
 }
 

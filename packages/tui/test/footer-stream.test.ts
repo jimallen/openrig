@@ -74,10 +74,10 @@ describe("the stream tail is the live loop's read, carried across pages", () => 
       scopeKey: () => scope,
       hydrate: () => { pages.push(scope); return Promise.resolve({ ...emptySnapshot(), stream: [] }); },
       streamTail: async () => { tails += 1; return tail(); },
-      onFrame: () => {},
+      onFrame: () => { /* noop */ },
       now: () => 0,
       setTimeout: (cb: () => void): QuietTimerHandle => { timers.push(cb); return {}; },
-      clearTimeout: () => {},
+      clearTimeout: () => { /* noop */ },
     });
     return { live, pages, tails: () => tails, go: (s: string) => { scope = s; } };
   }

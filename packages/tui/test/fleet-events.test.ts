@@ -221,7 +221,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
   it("a signal marks the view stale at once; a burst of them is one re-read after the coalescing window", async () => {
     vi.useFakeTimers();
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
     const before = hydrate.mock.calls.length;
@@ -240,7 +240,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
   it("busy ceiling: activity signals every 100 ms for 10 s re-read the view about once a second, never more", async () => {
     vi.useFakeTimers();
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
     const before = hydrate.mock.calls.length;
@@ -255,7 +255,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
   it("while activity is busy, a stop, a question or a queue change still re-reads within the short window", async () => {
     vi.useFakeTimers();
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
     for (const kind of ["seat-lifecycle", "attention", "queue", "membership"] as const) {
@@ -294,7 +294,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
 
   it("while the stream is down, even a successful read is stale", async () => {
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("dropped");
     await live.refresh();
     expect(hydrate).toHaveBeenCalled();
@@ -305,7 +305,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
   it("an unconfirmed read is stale after one quiet window plus margin, not after a minute", async () => {
     let now = 1_000_000;
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => now, setTimeout: () => ({}), clearTimeout: () => {} });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => now, setTimeout: () => ({}), clearTimeout: () => { /* noop */ } });
     await live.refresh();
     expect(STALE_AFTER_MS).toBe(QUIET_REFRESH_MS + 5_000);
     now += STALE_AFTER_MS;
@@ -352,7 +352,7 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
 
   // workspaces-di2 (verify-qa review 2): one row per cause, each in words true for it.
   function liveWith(hydrate: () => Promise<FleetSnapshot>, now: () => number = () => Date.now()) {
-    return createLiveRefresh({ hydrate, onFrame: () => {}, now, setTimeout: () => ({}), clearTimeout: () => {} });
+    return createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now, setTimeout: () => ({}), clearTimeout: () => { /* noop */ } });
   }
 
   it("read-failed: a read that fails says Could not refresh", async () => {
@@ -371,7 +371,7 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     const live = liveWith(() => Promise.resolve(emptySnapshot()));
     let opens = 0;
     const sub = subscribeEventStream({ open: () => { opens += 1; return Promise.resolve(null); }, translate: fleetSignalOf,
-      onEvent: () => {}, onStatus: (status) => { live.connectionStatus(status); }, reconnectDelayMs: 5 });
+      onEvent: () => { /* noop */ }, onStatus: (status) => { live.connectionStatus(status); }, reconnectDelayMs: 5 });
     await vi.waitFor(() => { expect(live.load().connection).toBe("unavailable"); });
     await live.refresh();
     await new Promise((r) => setTimeout(r, 50));
@@ -398,10 +398,10 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     vi.useFakeTimers();
     let release: ((s: FleetSnapshot) => void) | null = null;
     const live = createLiveRefresh({ hydrate: () => release === null ? Promise.resolve(emptySnapshot()) : new Promise((r) => { release = r; }),
-      onFrame: () => {}, now: () => Date.now() });
+      onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
-    release = () => {};                                   // from here a read waits until released
+    release = () => { /* noop */ };                                   // from here a read waits until released
     live.signal("queue");
     expect(screenLine(live)).toContain("Change reported · refreshing…");   // scheduled
     await vi.advanceTimersByTimeAsync(SIGNAL_COALESCE_MS);
@@ -417,7 +417,7 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
   it("resync (workspaces-zed): re-reads the view saying Refreshing, not Change reported, and leaves an outstanding change outstanding", async () => {
     vi.useFakeTimers();
     let reads = 0;
-    const live = createLiveRefresh({ hydrate: () => { reads += 1; return Promise.resolve(emptySnapshot()); }, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate: () => { reads += 1; return Promise.resolve(emptySnapshot()); }, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
     const before = reads;

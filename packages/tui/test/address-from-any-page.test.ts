@@ -153,7 +153,7 @@ describe("the live read decides when a pending address resolves", () => {
   it("resolves only after the Topology read it opened settles", async () => {
     const client = daemon();
     let view = createViewState({ instanceId: "kernel" });
-    const live = createLiveRefresh({ scopeKey: () => pageReadKey(view.get()), now: () => 0, onFrame: () => {},
+    const live = createLiveRefresh({ scopeKey: () => pageReadKey(view.get()), now: () => 0, onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()) });
     view = createViewState({ instanceId: "kernel", getSnapshot: () => live.snapshot() });
     view.dispatch({ type: "jump", section: "terminals" });

@@ -111,7 +111,7 @@ describe("driveRestoreLifecycle", () => {
       },
       cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve() });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => { /* noop */ }, isCancelRequested: () => false, sleep: () => Promise.resolve() });
     expect(final.phase).toBe("done"); // survived the blip and reached done — not detached, not thrown
     expect(final.done).toBe(true);
   });
@@ -131,7 +131,7 @@ describe("driveRestoreLifecycle", () => {
       },
       cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 2, maxPolls: 50 });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => { /* noop */ }, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 2, maxPolls: 50 });
     expect(final.phase).toBe("done"); // reset-on-success: no 2-in-a-row streak, so never detaches
   });
 
@@ -141,7 +141,7 @@ describe("driveRestoreLifecycle", () => {
       restoreFleetStatus: () => Promise.reject(new Error("daemon gone")),
       cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 3, maxPolls: 50 });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => { /* noop */ }, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 3, maxPolls: 50 });
     expect(final.phase).toBe("detached");
   });
 
@@ -175,7 +175,7 @@ describe("driveRestoreLifecycle", () => {
       },
       cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve() });
+    const final = await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: () => { /* noop */ }, isCancelRequested: () => false, sleep: () => Promise.resolve() });
     expect(kickSpy).not.toHaveBeenCalled(); // reattach never re-kicks
     expect(final.attemptId).toBe("fleet-existing");
     expect(polledId).toBe("polled");

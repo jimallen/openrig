@@ -137,7 +137,7 @@ describe("S19 AM-R18 — the subscription path", () => {
       const res = await fetch(`${url}/api/events`, { headers: { accept: "text/event-stream" } });
       return (res.headers.get("content-type") ?? "").includes("text/event-stream") ? res : null;
     };
-    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: (s) => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => { /* noop */ }, onStatus: (s) => statuses.push(s), reconnectDelayMs: 20 });
     try {
       await until(() => statuses.includes("unavailable"));
       await new Promise((r) => setTimeout(r, 200)); // plenty of reconnect windows
@@ -264,7 +264,7 @@ describe("bounded activity stream frames", () => {
     const stream = controlledStream(true);
     const statuses: string[] = [];
     const open = vi.fn(() => Promise.resolve(open.mock.calls.length === 1 ? stream.response : null));
-    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => { /* noop */ }, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
     try {
       stream.write("x".repeat(limit + 1));
       await until(() => statuses.includes("unavailable"), 500);
@@ -295,7 +295,7 @@ describe("bounded activity stream frames", () => {
     const response = new Response(new ReadableStream<Uint8Array>({ start(c) { controller = c; }, cancel }));
     const statuses: string[] = [];
     const open = vi.fn(() => Promise.resolve(open.mock.calls.length === 1 ? response : null));
-    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => { /* noop */ }, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
     try {
       controller.enqueue(new TextEncoder().encode("x".repeat(limit + 1)));
       await until(() => statuses.includes("unavailable"), 200);

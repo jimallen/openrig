@@ -10,7 +10,7 @@ it("a newly selected page completes before an old transport releases, and Back k
   let scope = "a";
   let release!: () => void;
   let slow = false;
-  const live = createLiveRefresh({ scopeKey: () => scope, now: () => 1000, onFrame: () => {}, hydrate: async () => {
+  const live = createLiveRefresh({ scopeKey: () => scope, now: () => 1000, onFrame: () => { /* noop */ }, hydrate: async () => {
     const started = scope;
     if (slow && started === "a") await new Promise<void>(resolve => { release = resolve; });
     return { ...emptySnapshot(), hydratedAt: started };
@@ -107,7 +107,7 @@ it("a denial invalidates older views of the same file, while other page reads su
       : Response.json(status === 200 ? { content: "private", root: "a", path: "x", absolutePath: "/a/x" } : { error: "denied" }, { status }));
   }) });
   const state = { ...createViewState({ instanceId: "denial" }).get(), file: { root: "a", path: "x" } };
-  const live = createLiveRefresh({ scopeKey: () => scope, now: () => 0, onFrame: () => {}, hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, state) });
+  const live = createLiveRefresh({ scopeKey: () => scope, now: () => 0, onFrame: () => { /* noop */ }, hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, state) });
   await live.refresh(); scope = "b"; await live.refresh(); status = 403; await live.refresh();
   expect(live.snapshot().fileRead?.result).toMatchObject({ error: "denied" });
   scope = "a"; expect(live.snapshot().fileRead).toBeUndefined();

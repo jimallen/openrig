@@ -57,7 +57,7 @@ function startupWith(seatsServed: [state: string, intendedAction: string][]) {
       : Response.json({ rigId: "r1", rigName: "fixture", seats }));
   };
   const client = new DaemonClient({ baseUrl: "http://127.0.0.1:1", fetchImpl });
-  return new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onNative: async () => {}, onChange: () => {},
+  return new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onNative: async () => { /* noop */ }, onChange: () => { /* noop */ },
     probe: () => Promise.resolve(JSON.stringify({ state: "up" })) });
 }
 

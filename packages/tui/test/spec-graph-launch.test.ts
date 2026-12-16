@@ -165,9 +165,9 @@ describe("unchanged rig up invocation and terminal handoff", () => {
   it("restores input after spawn error, names uncertainty, and never retries", async () => {
     let runs = 0; let resumed = false; let notice = "";
     await runSpecLaunch({ command: { executable: "missing", args: [], env: {} }, run: () => { runs++; return Promise.reject(new Error("ENOENT")); },
-      terminal: { write() {}, setRawMode() {}, waitForEnter: () => Promise.resolve("enter") },
-      pauseInput() {}, resumeInput: () => { resumed = true; }, setSuspended() {}, isShuttingDown: () => false,
-      notice: s => { notice = s; }, draw() {},
+      terminal: { write() { /* noop */ }, setRawMode() { /* noop */ }, waitForEnter: () => Promise.resolve("enter") },
+      pauseInput() { /* noop */ }, resumeInput: () => { resumed = true; }, setSuspended() { /* noop */ }, isShuttingDown: () => false,
+      notice: s => { notice = s; }, draw() { /* noop */ },
     });
     expect(runs).toBe(1); expect(resumed).toBe(true); expect(notice).toContain("ENOENT"); expect(notice).toContain("Inspect rig ps");
   });

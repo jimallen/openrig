@@ -32,8 +32,8 @@ function fixture() {
   });
   const startDaemon = vi.fn(() => { probeState = "up";  return Promise.resolve(); });
   const onWork = vi.fn();
-  const onNative = vi.fn(async () => {});
-  const controller = new StartupController({ client, home: "/private/instance", startDaemon, onWork, onNative, onChange: () => {},
+  const onNative = vi.fn(async () => { /* noop */ });
+  const controller = new StartupController({ client, home: "/private/instance", startDaemon, onWork, onNative, onChange: () => { /* noop */ },
     probe: () => Promise.resolve(JSON.stringify(probeState === "down" ? { state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } } : { state: probeState })),
   });
   return { controller, seat, posts, gets, startDaemon, onWork, onNative, response: (fn: typeof response) => { response = fn; }, down: () => { probeState = "down"; } };
@@ -47,8 +47,8 @@ describe("TUI startup choices", () => {
       JSON.stringify({ error: "outside_tailnet", what_to_do: hint }), { status },
     )) });
     const onWork = vi.fn();
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork,
-      onChange: () => {}, probe: () => Promise.resolve(JSON.stringify({ state: "up" })) });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork,
+      onChange: () => { /* noop */ }, probe: () => Promise.resolve(JSON.stringify({ state: "up" })) });
     await controller.open();
     expect(controller.state.notice).toContain(hint);
     expect(controller.state.notice).not.toContain("Daemon connected");
@@ -60,7 +60,7 @@ describe("TUI startup choices", () => {
         { error: "denied", ...(guided ? { what_to_do: "Connect first." } : {}) }, { status },
       )) });
       const probe = vi.fn(() => Promise.resolve(JSON.stringify({ state: "up" })));
-      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe });
+      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe });
       await controller.open();
       expect(probe).not.toHaveBeenCalled();
     },

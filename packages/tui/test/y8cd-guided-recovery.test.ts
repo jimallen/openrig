@@ -26,7 +26,7 @@ describe("guided crash-cart recovery", () => {
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl, refusalSink: { report: refusal => reports.push(refusal) } });
     const pending = client.ps().catch(() => undefined);
     const startDaemon = vi.fn(() => Promise.resolve());
-    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(guided), startDaemon, onChange: () => {}, onWork: () => {} });
+    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(guided), startDaemon, onChange: () => { /* noop */ }, onWork: () => { /* noop */ } });
     await controller.refresh();
     expect(reports).toEqual([{ method: "GET", route: "/healthz", status: 403, error: "outside_tailnet", whatToDo: hint, origin: "ambient", presentation: "session" }]);
     expect(outstanding?.aborted).toBe(true);
@@ -56,7 +56,7 @@ describe("guided crash-cart recovery", () => {
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl, refusalSink: { report: refusal => reports.push(refusal) } });
     const startDaemon = vi.fn(() => Promise.resolve());
     const onWork = vi.fn();
-    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(guided), startDaemon, onChange: () => {}, onWork });
+    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(guided), startDaemon, onChange: () => { /* noop */ }, onWork });
     await controller.key("r");
     expect(reports).toEqual([{ method: "GET", route: "/healthz", status: 403, error: "outside_tailnet", whatToDo: hint, origin: "action", presentation: "session" }]);
     expect(controller.state.open).toBe(true);
@@ -75,7 +75,7 @@ describe("guided crash-cart recovery", () => {
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: () => Promise.reject(new Error("connection failed")) });
     const startDaemon = vi.fn(() => Promise.reject(new Error("start failed")));
     const down = JSON.stringify({ state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } });
-    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(++probes === 1 ? down : guided), startDaemon, onChange: () => {}, onWork: () => {} });
+    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(++probes === 1 ? down : guided), startDaemon, onChange: () => { /* noop */ }, onWork: () => { /* noop */ } });
     await controller.key("r");
     expect(controller.state.page).toBe("down");
     await controller.key("s");
@@ -87,7 +87,7 @@ describe("guided crash-cart recovery", () => {
     const fetchImpl = vi.fn(() => Promise.reject(new Error("connection failed")));
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl });
     const unguided = JSON.stringify({ state: "unverified", evidence: { pidState: "alive", probeResult: "timeout", failedSignal: "unavailable" } });
-    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(unguided), startDaemon: async () => {}, onChange: () => {}, onWork: () => {} });
+    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(unguided), startDaemon: async () => { /* noop */ }, onChange: () => { /* noop */ }, onWork: () => { /* noop */ } });
     await controller.key("r");
     await controller.key("r");
     expect(fetchImpl).toHaveBeenCalledTimes(2);
@@ -99,7 +99,7 @@ describe("guided crash-cart recovery", () => {
     const fetchImpl = vi.fn(() => Promise.reject(new Error("connection failed")));
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl });
     const answer = JSON.stringify({ state: "unverified", evidence: { pidState: "alive", probeResult: "guided", failedSignal: "unavailable", guidance: { status, error: "denied", whatToDo: hint } } });
-    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(answer), startDaemon: async () => {}, onChange: () => {}, onWork: () => {} });
+    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(answer), startDaemon: async () => { /* noop */ }, onChange: () => { /* noop */ }, onWork: () => { /* noop */ } });
     await controller.key("r");
     await controller.key("r");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -119,7 +119,7 @@ describe("guided crash-cart recovery", () => {
     });
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl });
     const pending = client.ps().catch(() => undefined);
-    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(guided), startDaemon: async () => {}, onChange: () => {}, onWork: () => {} });
+    const controller = new StartupController({ client, home: "/private", probe: () => Promise.resolve(guided), startDaemon: async () => { /* noop */ }, onChange: () => { /* noop */ }, onWork: () => { /* noop */ } });
     await controller.key("r");
     expect(outstanding?.aborted).toBe(true);
     finish?.();

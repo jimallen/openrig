@@ -71,7 +71,7 @@ function harness() {
     target: TARGET,
     scopeKey: () => pageReadKey(view.get()),
     hydrate: (page, signal) => hydrateSnapshot(daemon.client.forPage(page, signal), new Map(), view.get().scopesMission, null, selectedRig(), view.get()),
-    onFrame: () => {}, now: () => clock,
+    onFrame: () => { /* noop */ }, now: () => clock,
   });
   snap = live.snapshot();
   const refresh = async () => { await live.refresh(); snap = live.snapshot(); };
