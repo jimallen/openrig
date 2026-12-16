@@ -277,8 +277,9 @@ export function buildPiChildEnv(
   env["PI_CODING_AGENT_SESSION_DIR"] = opts.sessionsDir;
   const provider = providerFromModel(opts.model);
   const providerVar = provider ? PI_PROVIDER_ENV_VARS[provider] : undefined;
-  if (providerVar && source[providerVar] !== undefined) {
-    env[providerVar] = source[providerVar]!;
+  if (providerVar) {
+    const providerValue = source[providerVar];
+    if (providerValue !== undefined) env[providerVar] = providerValue;
   }
   return env;
 }

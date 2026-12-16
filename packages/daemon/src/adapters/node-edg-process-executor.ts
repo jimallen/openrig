@@ -45,7 +45,11 @@ class RollingTailCapture {
   text(): string {
     let start = 0;
     if (this.bytes > this.limit) {
-      while (start < this.tail.length && (this.tail[start]! & 0xc0) === 0x80) start += 1;
+      while (start < this.tail.length) {
+        const byte = this.tail[start];
+        if (byte === undefined || (byte & 0xc0) !== 0x80) break;
+        start += 1;
+      }
     }
     return this.tail.subarray(start).toString("utf8");
   }

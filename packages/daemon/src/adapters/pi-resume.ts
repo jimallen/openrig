@@ -109,10 +109,10 @@ export class PiResumeAdapter implements PiSeatResume {
     resolvedPosture?: "floor" | "full_bypass" | "auto",
     codeMode?: boolean,
   ): Promise<ResumeResult> {
-    if (!this.canResume(resumeType, resumeToken)) {
+    if (!this.canResume(resumeType, resumeToken) || !resumeToken) {
       return { ok: false, code: "no_resume", message: `${this.label} resume not available` };
     }
-    const sessionFile = resumeToken!;
+    const sessionFile = resumeToken;
 
     if (!this.fs.exists(sessionFile)) {
       // The honest zero-session outcome: the caller's retry_fresh mapping

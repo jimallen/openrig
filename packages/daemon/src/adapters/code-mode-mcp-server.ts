@@ -51,7 +51,8 @@ export interface CodeModeMcpServerArgs {
 export function parseCodeModeMcpServerArgs(argv: readonly string[]): CodeModeMcpServerArgs {
   let workspaceRoot: string | undefined;
   for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i]!;
+    const flag = argv[i];
+    if (flag === undefined) throw new Error(`missing argument at index ${String(i)}`);
     if (flag === "--workspace") {
       const value = argv[++i];
       if (!value) throw new Error("--workspace requires a path value");

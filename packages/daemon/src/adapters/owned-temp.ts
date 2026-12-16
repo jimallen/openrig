@@ -73,7 +73,8 @@ const realRemoval: OwnedTempRemoval = { remove: (p) => { fs.rmSync(p, { recursiv
 export function removeOwnedTemp(dir: string, removal: OwnedTempRemoval = realRemoval): void {
   const root = ownerOf(dir);
   if (root === null) throw new Error(`owned temp: refusing to delete ${dir}: it is not a directory this process made with makeOwnedTemp, nor inside one`);
-  const recorded = made.get(root)!;
+  const recorded = made.get(root);
+  if (recorded === undefined) throw new Error(`owned temp: missing recorded identity for ${root}`);
   const now = identity(root);
   const isRoot = located(dir) === root;
   if (now === null) { // the directory it made is gone, so nothing inside it is either: nothing to delete

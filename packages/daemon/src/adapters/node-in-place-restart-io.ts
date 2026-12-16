@@ -110,7 +110,11 @@ export function defaultInPlaceRestartIo(
       for (const line of text.split("\n")) {
         if (/^\s*\[/.test(line)) break; // top-level keys only
         const match = /^\s*cli_auth_credentials_store\s*=\s*["']([^"']*)["']/.exec(line);
-        if (match) return match[1]!;
+        if (match) {
+          const store = match[1];
+          if (store === undefined) throw new Error("cli_auth_credentials_store match missing capture group");
+          return store;
+        }
       }
       return null;
     },

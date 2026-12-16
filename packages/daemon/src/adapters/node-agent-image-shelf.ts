@@ -115,7 +115,8 @@ export class NodeSpecLibrarySource implements SpecLibrarySource {
     if (!existsSync(root)) return out;
     const stack = [root];
     while (stack.length > 0) {
-      const current = stack.pop()!;
+      const current = stack.pop();
+      if (current === undefined) break;
       let entries: import("node:fs").Dirent[];
       try {
         entries = readdirSync(current, { withFileTypes: true });
