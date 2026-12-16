@@ -77,9 +77,9 @@ describe("InstallPlanner", () => {
     const plan = planner.plan(resolved, "/repo", "codex");
 
     expect(plan.conflicts).toHaveLength(1);
-    expect(plan.conflicts[0]!.exportName).toBe("foo/SKILL.md");
-    expect(plan.conflicts[0]!.conflict).toBeDefined();
-    expect(plan.conflicts[0]!.conflict!.reason).toContain("already exists");
+    expect(must(plan.conflicts[0]).exportName).toBe("foo/SKILL.md");
+    expect(must(plan.conflicts[0]).conflict).toBeDefined();
+    expect(must(must(plan.conflicts[0]).conflict).reason).toContain("already exists");
   });
 
   // Test 3: Existing AGENTS.md -> managed_merge
@@ -94,7 +94,7 @@ describe("InstallPlanner", () => {
 
     const guidanceEntry = plan.entries.find((e) => e.exportType === "guidance" && !e.deferred);
     expect(guidanceEntry).toBeDefined();
-    expect(guidanceEntry!.classification).toBe("managed_merge");
+    expect(must(guidanceEntry).classification).toBe("managed_merge");
   });
 
   // Test 4: No existing AGENTS.md -> safe_projection
@@ -106,7 +106,7 @@ describe("InstallPlanner", () => {
 
     const guidanceEntry = plan.entries.find((e) => e.exportType === "guidance" && !e.deferred);
     expect(guidanceEntry).toBeDefined();
-    expect(guidanceEntry!.classification).toBe("safe_projection");
+    expect(must(guidanceEntry).classification).toBe("safe_projection");
   });
 
   // Test 5: Hook -> deferred
@@ -134,8 +134,8 @@ exports:
 
     const hookEntry = plan.deferred.find((e) => e.exportType === "hook");
     expect(hookEntry).toBeDefined();
-    expect(hookEntry!.deferred).toBe(true);
-    expect(hookEntry!.deferReason).toContain("Phase 5");
+    expect(must(hookEntry).deferred).toBe(true);
+    expect(must(hookEntry).deferReason).toContain("Phase 5");
   });
 
   // Test 6: MCP -> deferred
@@ -163,7 +163,7 @@ exports:
 
     const mcpEntry = plan.deferred.find((e) => e.exportType === "mcp");
     expect(mcpEntry).toBeDefined();
-    expect(mcpEntry!.deferred).toBe(true);
+    expect(must(mcpEntry).deferred).toBe(true);
   });
 
   // Test 7: Target paths correct per runtime
@@ -175,12 +175,12 @@ exports:
     // Claude Code — guidance is agents_md which defers on claude-code, so only check skill
     const ccPlan = planner.plan(resolved, "/repo", "claude-code");
     const ccSkill = ccPlan.entries.find((e) => e.exportType === "skill");
-    expect(ccSkill!.targetPath).toContain(".claude/skills/foo");
+    expect(must(ccSkill).targetPath).toContain(".claude/skills/foo");
 
     // Codex
     const cxPlan = planner.plan(resolved, "/repo", "codex");
     const cxSkill = cxPlan.entries.find((e) => e.exportType === "skill");
-    expect(cxSkill!.targetPath).toContain(".agents/skills/foo");
+    expect(must(cxSkill).targetPath).toContain(".agents/skills/foo");
   });
 
   // Test 8: Plan separates actionable vs deferred vs conflicts
@@ -258,7 +258,7 @@ roles:
 
     const skillEntries = plan.entries.filter((e) => e.exportType === "skill");
     expect(skillEntries).toHaveLength(1);
-    expect(skillEntries[0]!.exportName).toBe("foo/SKILL.md");
+    expect(must(skillEntries[0]).exportName).toBe("foo/SKILL.md");
   });
 
   // Test 11: Agent name derived from source basename
@@ -270,9 +270,9 @@ roles:
 
     const agentEntry = plan.entries.find((e) => e.exportType === "agent");
     expect(agentEntry).toBeDefined();
-    expect(agentEntry!.exportName).toBe("reviewer");
-    expect(agentEntry!.targetPath).toContain("reviewer");
-    expect(agentEntry!.sourcePath).toBeDefined();
+    expect(must(agentEntry).exportName).toBe("reviewer");
+    expect(must(agentEntry).targetPath).toContain("reviewer");
+    expect(must(agentEntry).sourcePath).toBeDefined();
   });
 
   // Test 18: Agent targets are .yaml files (not directories)
@@ -283,11 +283,11 @@ roles:
 
     const ccPlan = planner.plan(resolved, "/repo", "claude-code");
     const ccAgent = ccPlan.entries.find((e) => e.exportType === "agent");
-    expect(ccAgent!.targetPath).toMatch(/\.claude\/agents\/reviewer\.yaml$/);
+    expect(must(ccAgent).targetPath).toMatch(/\.claude\/agents\/reviewer\.yaml$/);
 
     const cxPlan = planner.plan(resolved, "/repo", "codex");
     const cxAgent = cxPlan.entries.find((e) => e.exportType === "agent");
-    expect(cxAgent!.targetPath).toMatch(/\.agents\/reviewer\.yaml$/);
+    expect(must(cxAgent).targetPath).toMatch(/\.agents\/reviewer\.yaml$/);
   });
 
   // Test 19: sourcePath set on file-backed entries, undefined on requirements
@@ -323,17 +323,17 @@ requirements:
     const plan = planner.plan(resolved, "/repo", "codex");
 
     const skill = plan.entries.find((e) => e.exportType === "skill");
-    expect(skill!.sourcePath).toBeDefined();
-    expect(skill!.sourcePath).toContain("skills/foo");
+    expect(must(skill).sourcePath).toBeDefined();
+    expect(must(skill).sourcePath).toContain("skills/foo");
 
     const guidance = plan.entries.find((e) => e.exportType === "guidance" && !e.deferred);
-    expect(guidance!.sourcePath).toBeDefined();
+    expect(must(guidance).sourcePath).toBeDefined();
 
     const agent = plan.entries.find((e) => e.exportType === "agent");
-    expect(agent!.sourcePath).toBeDefined();
+    expect(must(agent).sourcePath).toBeDefined();
 
     const req = plan.entries.find((e) => e.exportType === "requirement");
-    expect(req!.sourcePath).toBeUndefined();
+    expect(must(req).sourcePath).toBeUndefined();
   });
 
   // Test 12: generic_rules_overlay -> deferred
@@ -357,7 +357,7 @@ exports:
 
     const entry = plan.deferred.find((e) => e.exportName === "rules.md");
     expect(entry).toBeDefined();
-    expect(entry!.deferReason).toContain("generic_rules_overlay");
+    expect(must(entry).deferReason).toContain("generic_rules_overlay");
   });
 
   // Test 13: replace merge strategy -> deferred
@@ -381,7 +381,7 @@ exports:
 
     const entry = plan.deferred.find((e) => e.exportName === "AGENTS.md");
     expect(entry).toBeDefined();
-    expect(entry!.deferReason).toContain("replace");
+    expect(must(entry).deferReason).toContain("replace");
   });
 
   // Test 14: agents_md on claude-code -> deferred
@@ -393,7 +393,7 @@ exports:
 
     const entry = plan.deferred.find((e) => e.exportType === "guidance" && e.exportName === "review-guide");
     expect(entry).toBeDefined();
-    expect(entry!.deferReason).toContain("agents_md guidance not applicable to claude-code");
+    expect(must(entry).deferReason).toContain("agents_md guidance not applicable to claude-code");
   });
 
   // Test 15: claude_md on codex -> deferred
@@ -417,7 +417,7 @@ exports:
 
     const entry = plan.deferred.find((e) => e.exportType === "guidance");
     expect(entry).toBeDefined();
-    expect(entry!.deferReason).toContain("claude_md guidance not applicable to codex");
+    expect(must(entry).deferReason).toContain("claude_md guidance not applicable to codex");
   });
 
   // Test 16: Requirements planned as deferred external_install
@@ -450,7 +450,7 @@ requirements:
     expect(reqEntries).toHaveLength(2);
     expect(reqEntries.some((e) => e.exportName === "agent-browser" && e.classification === "external_install")).toBe(true);
     expect(reqEntries.some((e) => e.exportName === "ripgrep" && e.classification === "external_install")).toBe(true);
-    expect(reqEntries[0]!.deferReason).toContain("Phase 5");
+    expect(must(reqEntries[0]).deferReason).toContain("Phase 5");
   });
 
   // Test 17: packageId is undefined (set by caller on persistence)
@@ -497,8 +497,8 @@ exports:
     expect(skillEntries.some((e) => e.exportName === "review/SKILL.md")).toBe(true);
     expect(skillEntries.some((e) => e.exportName === "review/helper.md")).toBe(true);
     // Check target paths
-    expect(skillEntries.find((e) => e.exportName === "review/SKILL.md")!.targetPath).toContain(".claude/skills/review/SKILL.md");
-    expect(skillEntries.find((e) => e.exportName === "review/helper.md")!.targetPath).toContain(".claude/skills/review/helper.md");
+    expect(must(skillEntries.find((e) => e.exportName === "review/SKILL.md")).targetPath).toContain(".claude/skills/review/SKILL.md");
+    expect(must(skillEntries.find((e) => e.exportName === "review/helper.md")).targetPath).toContain(".claude/skills/review/helper.md");
   });
 
   // Test 21: Incompatible runtime -> throws
@@ -544,9 +544,9 @@ exports:
 
     const entry = plan.deferred.find((e) => e.exportType === "skill");
     expect(entry).toBeDefined();
-    expect(entry!.deferred).toBe(true);
-    expect(entry!.deferReason).toContain("does not support project_shared scope");
-    expect(entry!.exportName).toBe("foo");
+    expect(must(entry).deferred).toBe(true);
+    expect(must(entry).deferReason).toContain("does not support project_shared scope");
+    expect(must(entry).exportName).toBe("foo");
   });
 
   // Test 23: Missing source file -> throws
@@ -638,8 +638,8 @@ exports:
 
     const entry = plan.deferred.find((e) => e.exportType === "guidance");
     expect(entry).toBeDefined();
-    expect(entry!.deferred).toBe(true);
-    expect(entry!.deferReason).toContain("does not support project_shared scope");
+    expect(must(entry).deferred).toBe(true);
+    expect(must(entry).deferReason).toContain("does not support project_shared scope");
   });
 
   // Test 27: Agent with unsupported scope -> deferred
@@ -662,8 +662,8 @@ exports:
 
     const entry = plan.deferred.find((e) => e.exportType === "agent");
     expect(entry).toBeDefined();
-    expect(entry!.deferred).toBe(true);
-    expect(entry!.deferReason).toContain("does not support project_shared scope");
+    expect(must(entry).deferred).toBe(true);
+    expect(must(entry).deferReason).toContain("does not support project_shared scope");
   });
 });
 
@@ -677,6 +677,7 @@ exports:
 
 import fs from "node:fs";
 import os from "node:os";
+import { must } from "./helpers/must.js";
 
 function realFs(): { fsOps: FsOps; pkgRoot: string } {
   const pkgRoot = fs.mkdtempSync(path.join(os.tmpdir(), "planner-name-"));

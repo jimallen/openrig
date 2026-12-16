@@ -544,8 +544,11 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/test/eval-paired-live-arm.test.ts",
   "packages/daemon/test/graph-projection.test.ts",
   "packages/daemon/test/health-detectors.test.ts",
+  "packages/daemon/test/install-planner.test.ts",
   "packages/daemon/test/node-launcher.test.ts",
+  "packages/daemon/test/pod-rigspec-instantiator.test.ts",
   "packages/daemon/test/provider-claude-usage.test.ts",
+  "packages/daemon/test/provider-usage-across-hosts.test.ts",
   "packages/daemon/test/queue-park-wake.test.ts",
   "packages/daemon/test/queue-stuck-sweep.test.ts",
   "packages/daemon/test/restore-check-service.test.ts",
@@ -557,11 +560,14 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/test/seat-hops.test.ts",
   "packages/daemon/test/session-records-wiring.test.ts",
   "packages/daemon/test/slack-socket-liveness.test.ts",
+  "packages/daemon/test/slack-structured-questions.test.ts",
   "packages/daemon/test/slice-detail-projector-v1.test.ts",
   "packages/daemon/test/slice-indexer.test.ts",
   "packages/daemon/test/successor-session-launcher.test.ts",
   "packages/daemon/test/tmux-adapter.test.ts",
   "packages/daemon/test/whoami-service.test.ts",
+  "packages/daemon/test/workflow-lifecycle-productization.test.ts",
+  "packages/daemon/test/z4-damaged-rows-4.test.ts",
 ];
 
 export default defineConfig(

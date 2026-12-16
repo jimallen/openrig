@@ -23,6 +23,7 @@ import { configuredSeatAccounts } from "../src/domain/provider/provider-seat-acc
 import { closedPortUrl, redirectingRelay, UsageHost, type UsageHostOptions } from "./helpers/usage-hosts-harness.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-10-13T23:30:00.000Z";
 
@@ -63,18 +64,18 @@ describe("the grouping rule", () => {
     const groups = groupUsageAcrossHosts([obs("a", a), obs("b", b)]);
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({ provider: "codex", key: "codex:account:acct-1:codex", linkage: "same", notes: [] });
-    expect(groups[0]!.observations.map((o) => o.row)).toEqual([a, b]);
-    expect(groups[0]!.observations[0]!.row).toBe(a);
-    expect(Object.keys(groups[0]!)).toEqual(["provider", "key", "linkage", "observations", "notes"]);
+    expect(must(groups[0]).observations.map((o) => o.row)).toEqual([a, b]);
+    expect(must(must(groups[0]).observations[0]).row).toBe(a);
+    expect(Object.keys(must(groups[0]))).toEqual(["provider", "key", "linkage", "observations", "notes"]);
   });
 
   it("the same allowance whose fresh resets are more than 60 s apart is a conflict, both kept, none chosen", () => {
     const a = codexRow("acct-1", "dev@example.com", [win("secondary", "2026-10-20T00:00:00.000Z")]);
     const b = codexRow("acct-1", "dev@example.com", [win("secondary", "2026-10-20T02:00:00.000Z")]);
     const [group] = groupUsageAcrossHosts([obs("a", a), obs("b", b)]);
-    expect(group!.linkage).toBe("conflict");
-    expect(group!.observations.map((o) => o.hostId)).toEqual(["a", "b"]);
-    expect(group!.notes).toEqual([
+    expect(must(group).linkage).toBe("conflict");
+    expect(must(group).observations.map((o) => o.hostId)).toEqual(["a", "b"]);
+    expect(must(group).notes).toEqual([
       "window secondary: the hosts report resets more than 60 s apart (a 2026-10-20T00:00:00.000Z; b 2026-10-20T02:00:00.000Z); every observation is kept and none is chosen",
     ]);
   });
@@ -83,16 +84,16 @@ describe("the grouping rule", () => {
     const fresh = codexRow("acct-1", "e", [win("secondary", "2026-10-20T00:00:00.000Z")]);
     const close = codexRow("acct-1", "e", [win("secondary", "2026-10-20T00:01:00.000Z")]);
     const stale = codexRow("acct-1", "e", [win("secondary", "2026-10-21T00:00:00.000Z", "stale")]);
-    expect(groupUsageAcrossHosts([obs("a", fresh), obs("b", close)])[0]!.linkage).toBe("same");
-    expect(groupUsageAcrossHosts([obs("a", fresh), obs("b", stale)])[0]!.linkage).toBe("same");
+    expect(must(groupUsageAcrossHosts([obs("a", fresh), obs("b", close)])[0]).linkage).toBe("same");
+    expect(must(groupUsageAcrossHosts([obs("a", fresh), obs("b", stale)])[0]).linkage).toBe("same");
   });
 
   it("the same Codex account id under different login emails stays apart as unknown linkage, naming the other host and the id", () => {
     const groups = groupUsageAcrossHosts([obs("a", codexRow("acct-1", "one@example.com")), obs("b", codexRow("acct-1", "two@example.com"))]);
     expect(groups.map((g) => [g.linkage, g.observations.map((o) => o.hostId)])).toEqual([["unknown", ["a"]], ["unknown", ["b"]]]);
-    expect(groups[0]!.notes[0]).toBe("the same Codex account acct-1, bucket codex is also observed on b under another login email; the source can't tell "
+    expect(must(groups[0]).notes[0]).toBe("the same Codex account acct-1, bucket codex is also observed on b under another login email; the source can't tell "
       + "one allowance from a workspace whose members have their own limits, so these observations are not merged");
-    expect(groups[1]!.notes[0]).toContain("is also observed on a under another login email");
+    expect(must(groups[1]).notes[0]).toContain("is also observed on a under another login email");
   });
 
   it("a missing Codex login email links to nothing: by account id, by workspace id, and beside a reported email", () => {
@@ -103,12 +104,12 @@ describe("the grouping rule", () => {
     for (const [a, b] of [[codexRow("acct-1", null), codexRow("acct-1", null)], [byWorkspace(null), byWorkspace(null)]] as const) {
       const groups = groupUsageAcrossHosts([obs("a", a), obs("b", b)]);
       expect(groups.map((g) => [g.linkage, g.observations.map((o) => o.hostId)])).toEqual([["unknown", ["a"]], ["unknown", ["b"]]]);
-      expect(groups[0]!.notes[0]).toMatch(/^the same Codex (account acct-1|workspace ws-1), bucket codex is also observed on b; no login email was reported here; /);
+      expect(must(groups[0]).notes[0]).toMatch(/^the same Codex (account acct-1|workspace ws-1), bucket codex is also observed on b; no login email was reported here; /);
     }
     const mixed = groupUsageAcrossHosts([obs("a", codexRow("acct-1", "dev@example.com")), obs("b", codexRow("acct-1", null))]);
     expect(mixed.map((g) => [g.linkage, g.observations.map((o) => o.hostId)])).toEqual([["unknown", ["a"]], ["unknown", ["b"]]]);
-    expect(mixed.find((g) => g.observations[0]!.hostId === "a")!.notes[0]).toContain("is also observed on b under another login email or with none reported;");
-    expect(mixed.find((g) => g.observations[0]!.hostId === "b")!.notes[0]).toContain("is also observed on a; no login email was reported here;");
+    expect(must(mixed.find((g) => must(g.observations[0]).hostId === "a")).notes[0]).toContain("is also observed on b under another login email or with none reported;");
+    expect(must(mixed.find((g) => must(g.observations[0]).hostId === "b")).notes[0]).toContain("is also observed on a; no login email was reported here;");
   });
 
   it("keeps grouping but does not invent an identity if an injected row changes while read", () => {
@@ -120,9 +121,9 @@ describe("the grouping rule", () => {
     Object.defineProperty(other.identity, "workspaceId", { value: "ws-1" });
     const groups = groupUsageAcrossHosts([obs("a", changing), obs("b", other)]);
     expect(groups.map(group => [group.linkage, group.observations.map(item => item.hostId)])).toEqual([["unknown", ["a"]], ["unknown", ["b"]]]);
-    expect(groups[0]!.notes[0]).toContain("The Codex allowance identity could not be read");
-    expect(groups[0]!.notes[0]).not.toContain("workspace null");
-    expect(groups[1]!.notes[0]).toContain("workspace ws-1, bucket codex");
+    expect(must(groups[0]).notes[0]).toContain("The Codex allowance identity could not be read");
+    expect(must(groups[0]).notes[0]).not.toContain("workspace null");
+    expect(must(groups[1]).notes[0]).toContain("workspace ws-1, bucket codex");
   });
 
   it("the same Claude email in two organisations is two allowances", () => {
@@ -237,12 +238,12 @@ describe("GET /api/provider/usage/hosts", () => {
     expect(status).toBe(200);
     const groups = groupFor(body, "codex:account:acct-1:codex");
     expect(groups).toHaveLength(1);
-    expect(groups[0]!.linkage).toBe("same");
-    expect(groups[0]!.observations.map((o) => o.hostId)).toEqual(["a", "b"]);
+    expect(must(groups[0]).linkage).toBe("same");
+    expect(must(groups[0]).observations.map((o) => o.hostId)).toEqual(["a", "b"]);
     const [rowA] = (await servedRows(a)).filter((r) => r.provider === "codex");
     const [rowB] = (await servedRows(b)).filter((r) => r.provider === "codex");
-    expect(groups[0]!.observations.map((o) => o.row)).toEqual([rowA, rowB]);
-    expect(groups[0]!.observations.every((o) => typeof o.readAt === "string")).toBe(true);
+    expect(must(groups[0]).observations.map((o) => o.row)).toEqual([rowA, rowB]);
+    expect(must(groups[0]).observations.every((o) => typeof o.readAt === "string")).toBe(true);
     expect(body.hosts.map((h) => [h.hostId, h.status, h.usage])).toEqual([["local", "ok", "served"], ["a", "ok", "served"], ["b", "ok", "served"]]);
   });
 
@@ -254,8 +255,8 @@ describe("GET /api/provider/usage/hosts", () => {
     for (const h of [a, b, c]) await refreshDirect(h);
     const groups = groupFor((await view(hub)).body, "codex:account:acct-1:codex");
     expect(groups.map((g) => [g.linkage, g.observations.map((o) => o.hostId)])).toEqual([["conflict", ["a", "b"]], ["unknown", ["c"]]]);
-    expect(groups[0]!.notes.join("\n")).toContain("is also observed on c under another login email");
-    expect(groups[0]!.notes.join("\n")).toContain("the hosts report resets more than 60 s apart");
+    expect(must(groups[0]).notes.join("\n")).toContain("is also observed on c under another login email");
+    expect(must(groups[0]).notes.join("\n")).toContain("the hosts report resets more than 60 s apart");
   });
 
   it("the same Codex login email under different account ids comes through the served path as two allowances", async () => {
@@ -426,7 +427,7 @@ describe("POST /api/provider/usage/hosts/refresh", () => {
     expect(status).toBe(200);
     expect(body.refresh.map((l) => [l["hostId"], l["provider"], l["outcome"]])).toEqual([["local", "codex", "ok"], ["a", "codex", "ok"]]);
     const [group] = groupFor(body.view, "codex:account:acct-1:codex");
-    const fromA = group!.observations.find((o) => o.hostId === "a")!.row;
+    const fromA = must(must(group).observations.find((o) => o.hostId === "a")).row;
     expect(fromA.windows.find((w) => w.window === "secondary")).toMatchObject({ usedPercent: 85, level: "nearing", freshness: "fresh" });
     expect(a.codexReads).toBe(1);
   }, 20_000);
@@ -447,15 +448,15 @@ describe("POST /api/provider/usage/hosts/refresh", () => {
     const a = await host("a", { now: () => NOW });
     const hub = await host("hub", { registry: [a.entry()], routes: { usageAcrossHosts: { refreshDeadlineMs: { codex: 300 } } } });
     await refreshDirect(a);
-    const before = (await servedRows(a)).find((r) => r.provider === "codex")!;
+    const before = must((await servedRows(a)).find((r) => r.provider === "codex"));
     a.codex = { hang: true };
     const { body } = await refreshVia(hub, { provider: "codex" });
-    const leg = body.refresh.find((l) => l["hostId"] === "a")!;
+    const leg = must(body.refresh.find((l) => l["hostId"] === "a"));
     expect(leg).toMatchObject({ outcome: "failed", reason: "timeout", detail: "no answer within 300 ms; the host may still finish its read, and its next served reading will show it" });
     expect(typeof leg["at"]).toBe("string");
     const later = (await view(hub)).body;
-    expect(later.hosts.find((h) => h.hostId === "a")!.lastRefresh!.codex).toEqual(leg);
-    const kept = groupFor(later, "codex:account:acct-1:codex")[0]!.observations.find((o) => o.hostId === "a")!.row;
+    expect(must(must(later.hosts.find((h) => h.hostId === "a")).lastRefresh).codex).toEqual(leg);
+    const kept = must(must(groupFor(later, "codex:account:acct-1:codex")[0]).observations.find((o) => o.hostId === "a")).row;
     expect(kept).toEqual(before);
   });
 
@@ -470,7 +471,7 @@ describe("POST /api/provider/usage/hosts/refresh", () => {
     ]);
     expect(a.codexReads).toBe(1);
     expect(a.seen("/api/provider/usage/refresh")).toHaveLength(2);
-    const legsToA = answers.map((r) => r.body.refresh.find((l) => l["hostId"] === "a")!);
+    const legsToA = answers.map((r) => must(r.body.refresh.find((l) => l["hostId"] === "a")));
     expect(legsToA.map((l) => l["outcome"])).toEqual(["ok", "ok", "ok"]);
     expect(legsToA.filter((l) => l["coalesced"] === true)).toHaveLength(2);
   });
@@ -515,7 +516,7 @@ describe("round 2: linkage evidence, a partial answer, and what a host can send 
     await refreshDirect(b);
     const groups = groupFor((await view(hub)).body, "codex:account:acct-1:codex");
     expect(groups.map((g) => [g.linkage, g.observations.map((o) => o.hostId)])).toEqual([["unknown", ["a"]], ["unknown", ["b"]]]);
-    expect(groups[0]!.notes[0]).toContain("is also observed on b; no login email was reported here;");
+    expect(must(groups[0]).notes[0]).toContain("is also observed on b; no login email was reported here;");
   });
 
   it("F2: past its deadline the view answers with what it has, naming each host it didn't hear from; the refresh answers with the same view and every provider's legs", async () => {
@@ -697,7 +698,7 @@ describe("round 3: every rendered field checked, failures kept to their host, a 
   it("an empty Codex login email is no evidence either: it links to nothing", () => {
     const groups = groupUsageAcrossHosts([obs("a", codexRow("acct-1", "")), obs("b", codexRow("acct-1", ""))]);
     expect(groups.map((g) => [g.linkage, g.observations.map((o) => o.hostId)])).toEqual([["unknown", ["a"]], ["unknown", ["b"]]]);
-    expect(groups[0]!.notes[0]).toContain("is also observed on b; no login email was reported here;");
+    expect(must(groups[0]).notes[0]).toContain("is also observed on b; no login email was reported here;");
   });
 });
 

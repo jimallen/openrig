@@ -42,6 +42,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 
 function memoryDb(): Database.Database {
@@ -282,7 +283,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     /** A second run of the same workflow whose first packet is overdue. */
     const addOverdueInstance = async (): Promise<string> => {
       const inst = await runtime.instantiate({ specPath, rootObjective: "stuck walk", createdBySession: "ops@rig" });
-      const id = inst.instance.currentFrontier[0]!;
+      const id = must(inst.instance.currentFrontier[0]);
       db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?")
         .run(new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 3600) * 1000).toISOString(), id);
       return id;
@@ -306,7 +307,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
   it("control: a READABLE historical item is the occurrence's item, so a second sweep opens nothing", async () => {
     const { sweep, exceptionRows } = await setup();
     expect((await sweep()).exceptionItemsCreated).toBe(1);
-    makeHistorical(exceptionRows()[0]!);
+    makeHistorical(must(exceptionRows()[0]));
     expect((await sweep()).exceptionItemsCreated).toBe(0);
     expect(exceptionRows()).toHaveLength(1);
   });
@@ -317,8 +318,8 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const { sweep, exceptionRows, queueRepo, packetId } = await setup();
     expect((await sweep()).exceptionItemsCreated).toBe(1);
     const [first] = exceptionRows();
-    queueRepo.update({ qitemId: mintQitemId(first!.qitem_id), actorSession: "ops@rig", state: "done", closureReason: "no-follow-on" });
-    truncate(db, first!.qitem_id);
+    queueRepo.update({ qitemId: mintQitemId(must(first).qitem_id), actorSession: "ops@rig", state: "done", closureReason: "no-follow-on" });
+    truncate(db, must(first).qitem_id);
     sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved after the item closed" });
 
     expect((await sweep()).exceptionItemsCreated, "the stale damaged disposition does not hold the new episode").toBe(1);
@@ -329,15 +330,15 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const { sweep, ensureLines, exceptionRows, addOverdueInstance } = await setup();
     expect((await sweep()).exceptionItemsCreated).toBe(1);
     const [first] = exceptionRows();
-    makeHistorical(first!);
-    truncate(db, first!.qitem_id);
+    makeHistorical(must(first));
+    truncate(db, must(first).qitem_id);
     await addOverdueInstance();
 
     const second = await sweep();
 
     expect(second.exceptionItemsCreated, "the other run's packet is not covered by the first run's damaged item").toBe(1);
     expect(exceptionRows()).toHaveLength(2);
-    expect(ensureLines.filter((line) => line.includes(first!.qitem_id) && line.includes("not readable JSON"))).toHaveLength(1);
+    expect(ensureLines.filter((line) => line.includes(must(first).qitem_id) && line.includes("not readable JSON"))).toHaveLength(1);
   });
 
   // z4 review D4: the "ITS occurrence only" row above uses a SECOND INSTANCE, whose instance tag already tells the two apart, so
@@ -347,9 +348,9 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const { sweep, ensureLines, exceptionRows, queueRepo, packetId, ensurer } = await setup();
     expect((await sweep()).exceptionItemsCreated).toBe(1);
     const [first] = exceptionRows();
-    const instanceId = (JSON.parse(first!.tags) as string[]).find((tag) => tag.startsWith("instance:"))!.slice("instance:".length);
-    makeHistorical(first!);
-    truncate(db, first!.qitem_id);
+    const instanceId = must((JSON.parse(must(first).tags) as string[]).find((tag) => tag.startsWith("instance:"))).slice("instance:".length);
+    makeHistorical(must(first));
+    truncate(db, must(first).qitem_id);
     const secondPacket = await queueRepo.create({ sourceSession: "ops@rig", destinationSession: "producer@rig", body: "second overdue packet of the same run", nudge: false });
     const overdue = (id: string) => ({
       workflowName: "z4-stuck-pipeline", workflowVersion: "1", createdBySession: "ops@rig",
@@ -358,13 +359,13 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     });
 
     const own = await ensurer(overdue(packetId));
-    expect(own, "control: the damaged item IS the first occurrence's item").toEqual({ outcome: "deduped", qitemId: first!.qitem_id });
+    expect(own, "control: the damaged item IS the first occurrence's item").toEqual({ outcome: "deduped", qitemId: must(first).qitem_id });
     const other = await ensurer(overdue(secondPacket.qitemId));
 
     expect(other.outcome, "the second packet's occurrence is not covered by the first packet's damaged item").toBe("created");
-    expect(other.qitemId).not.toBe(first!.qitem_id);
+    expect(other.qitemId).not.toBe(must(first).qitem_id);
     expect(exceptionRows()).toHaveLength(2);
-    expect(ensureLines.filter((line) => line.includes(first!.qitem_id) && line.includes("not readable JSON"))).toHaveLength(1);
+    expect(ensureLines.filter((line) => line.includes(must(first).qitem_id) && line.includes("not readable JSON"))).toHaveLength(1);
   });
 
   // The damaged lookup must name the same class and workflow as the readable one: a damaged item of ANOTHER exception class or
@@ -376,35 +377,35 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const { sweep, ensureLines, exceptionRows, packetId } = await setup();
     expect((await sweep()).exceptionItemsCreated).toBe(1);
     const [first] = exceptionRows();
-    makeHistorical(first!);
+    makeHistorical(must(first));
     // The new item's id is derived from the packet's last meaningful transition; move it so the new item cannot collide with the old row.
     sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved" });
-    const tags = (JSON.parse(rawTags(db, first!.qitem_id)) as string[]).map((tag) => (tag === from ? to : tag));
+    const tags = (JSON.parse(rawTags(db, must(first).qitem_id)) as string[]).map((tag) => (tag === from ? to : tag));
     expect(tags, "the fixture really carries the tag it swaps").toContain(to);
-    db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(tags), first!.qitem_id);
-    truncate(db, first!.qitem_id);
+    db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(tags), must(first).qitem_id);
+    truncate(db, must(first).qitem_id);
 
     const second = await sweep();
 
     expect(second.exceptionItemsCreated, "the other item is not this occurrence's stuck_overdue item").toBe(1);
-    expect(ensureLines.filter((line) => line.includes(first!.qitem_id) && line.includes("not readable JSON")), "the other item is not named as this occurrence's").toEqual([]);
-    expect(db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE tags LIKE '%exception:stuck_overdue%' AND qitem_id != ?").get(first!.qitem_id), "a new stuck_overdue item was opened").toEqual({ n: 1 });
+    expect(ensureLines.filter((line) => line.includes(must(first).qitem_id) && line.includes("not readable JSON")), "the other item is not named as this occurrence's").toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE tags LIKE '%exception:stuck_overdue%' AND qitem_id != ?").get(must(first).qitem_id), "a new stuck_overdue item was opened").toEqual({ n: 1 });
   });
 
   it("a historical item whose tags are damaged is not 'no item': a second sweep creates nothing and names it", async () => {
     const { sweep, lines, ensureLines, exceptionRows } = await setup();
     expect((await sweep()).exceptionItemsCreated, "control: the first sweep opens the one item").toBe(1);
     const [item] = exceptionRows();
-    makeHistorical(item!);
-    truncate(db, item!.qitem_id);
+    makeHistorical(must(item));
+    truncate(db, must(item).qitem_id);
 
     lines.length = 0;
     const second = await sweep();
 
     expect(lines.filter((line) => line.includes("exception-item ensure failed")), lines.join("\n")).toEqual([]);
     expect(second.exceptionItemsCreated, "a damaged item is not an absent one").toBe(0);
-    expect(ensureLines.filter((line) => line.includes(item!.qitem_id) && line.includes("not readable JSON")), "the damaged item is named").toHaveLength(1);
-    expect(exceptionRows().map((row) => row.qitem_id)).toEqual([item!.qitem_id]);
+    expect(ensureLines.filter((line) => line.includes(must(item).qitem_id) && line.includes("not readable JSON")), "the damaged item is named").toHaveLength(1);
+    expect(exceptionRows().map((row) => row.qitem_id)).toEqual([must(item).qitem_id]);
   });
 });
 
@@ -451,7 +452,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await tick("blocked");
     const [alert] = alerts(OPEN);
     expect(alert, "the first tick opens the alert").toBeDefined();
-    repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    repo.update({ qitemId: mintQitemId(must(alert).qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
     await tick("blocked");
     expect(alerts(OPEN)).toEqual([]);
   });
@@ -460,8 +461,8 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await refusedBaton();
     await tick("blocked");
     const [alert] = alerts(OPEN);
-    repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
-    truncate(db, alert!.qitem_id);
+    repo.update({ qitemId: mintQitemId(must(alert).qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    truncate(db, must(alert).qitem_id);
 
     lines.length = 0;
     await tick("blocked");
@@ -469,8 +470,8 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     expect(alerts(OPEN), "a damaged disposition is not an absent one").toEqual([]);
     // The ladder's other readers may name the row in their own words; these two lines are this change's: the episode check names it
     // as a closed disposition, and the open-aggregate pass (which is for OPEN alerts) does not.
-    expect(lines.filter((line) => line.includes(alert!.qitem_id) && line.includes("closed prompt disposition")), lines.join("\n")).toHaveLength(1);
-    expect(lines.filter((line) => line.includes(alert!.qitem_id) && line.includes("tags are not readable JSON (repair")), lines.join("\n")).toEqual([]);
+    expect(lines.filter((line) => line.includes(must(alert).qitem_id) && line.includes("closed prompt disposition")), lines.join("\n")).toHaveLength(1);
+    expect(lines.filter((line) => line.includes(must(alert).qitem_id) && line.includes("tags are not readable JSON (repair")), lines.join("\n")).toEqual([]);
     expect(wakes).toEqual([]);
   });
 
@@ -478,14 +479,14 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await refusedBaton();
     await tick("blocked");
     const [alert] = alerts(OPEN);
-    truncate(db, alert!.qitem_id);
+    truncate(db, must(alert).qitem_id);
 
     lines.length = 0;
     await tick("blocked");
 
     expect(lines.filter((line) => line.includes("closed prompt disposition")), lines.join("\n")).toEqual([]);
-    expect(alerts(OPEN).map((row) => row.qitem_id)).toEqual([alert!.qitem_id]);
-    expect(stateOf(db, alert!.qitem_id)).toBe("pending");
+    expect(alerts(OPEN).map((row) => row.qitem_id)).toEqual([must(alert).qitem_id]);
+    expect(stateOf(db, must(alert).qitem_id)).toBe("pending");
     expect(wakes).toEqual([]);
   });
 
@@ -493,8 +494,8 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     const original = await refusedBaton();
     await tick("blocked");
     const [alert] = alerts(OPEN);
-    repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
-    truncate(db, alert!.qitem_id);
+    repo.update({ qitemId: mintQitemId(must(alert).qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    truncate(db, must(alert).qitem_id);
     const key2 = `${seat}|fixture#2`;
     for (const transitionNote of [`parked-owner wake reserved: ${key2}; obligations ${original}`, `${REFUSED_PREFIX} ${key2}; Refused: interactive prompt`]) {
       sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(original), state: "pending", actorSession: "watchdog@system", transitionNote });
@@ -504,7 +505,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
 
     const open = alerts(OPEN);
     expect(open, "the new episode is not held by the old episode's damaged disposition").toHaveLength(1);
-    expect(rawTags(db, open[0]!.qitem_id)).toContain(`prompt-episode:${key2}`);
+    expect(rawTags(db, must(open[0]).qitem_id)).toContain(`prompt-episode:${key2}`);
   });
 
   // The retire pass reads aggregates through a json_valid scan, and the per-original pass only visits OPEN originals. An alert
@@ -513,15 +514,15 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     const original = await refusedBaton();
     await tick("blocked");
     const [alert] = alerts(OPEN);
-    truncate(db, alert!.qitem_id);
+    truncate(db, must(alert).qitem_id);
     repo.update({ qitemId: mintQitemId(original), actorSession: seat, state: "done", closureReason: "no-follow-on" });
 
     lines.length = 0;
     await tick("blocked");
 
-    expect(lines.filter((line) => line.includes(alert!.qitem_id) && line.includes("tags are not readable JSON (repair")), lines.join("\n")).toHaveLength(1);
-    expect(stateOf(db, alert!.qitem_id), "named and left alone, not retired on a guess").toBe("pending");
-    expect(alerts(OPEN).map((row) => row.qitem_id), "no second alert").toEqual([alert!.qitem_id]);
+    expect(lines.filter((line) => line.includes(must(alert).qitem_id) && line.includes("tags are not readable JSON (repair")), lines.join("\n")).toHaveLength(1);
+    expect(stateOf(db, must(alert).qitem_id), "named and left alone, not retired on a guess").toBe("pending");
+    expect(alerts(OPEN).map((row) => row.qitem_id), "no second alert").toEqual([must(alert).qitem_id]);
     expect(wakes).toEqual([]);
   });
 });

@@ -34,6 +34,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { must } from "./helpers/must.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -150,15 +151,15 @@ describe("structured human questions (#193)", () => {
 
     it.each([
       ["no questions", []],
-      ["five questions", Array.from({ length: 5 }, (_, i) => ({ ...questions[0]!, id: `q${String(i)}` }))],
-      ["one option", [{ ...questions[0]!, options: [questions[0]!.options[0]!] }]],
-      ["five options", [{ ...questions[0]!, options: Array.from({ length: 5 }, (_, i) => ({ id: `o${String(i)}`, label: `O${String(i)}` })) }]],
-      ["duplicate question ids", [questions[0]!, { ...questions[1]!, id: "db" }]],
-      ["duplicate option ids", [{ ...questions[0]!, options: [{ id: "pg", label: "A" }, { id: "pg", label: "B" }] }]],
-      ["two recommended options", [{ ...questions[0]!, options: [{ id: "a", label: "A", recommended: true }, { id: "b", label: "B", recommended: true }] }]],
-      ["an id with spaces", [{ ...questions[0]!, id: "which db" }]],
-      ["an empty question", [{ ...questions[0]!, question: "  " }]],
-      ["a label over Slack's 75-character button limit", [{ ...questions[0]!, options: [{ id: "a", label: "x".repeat(76) }, { id: "b", label: "B" }] }]],
+      ["five questions", Array.from({ length: 5 }, (_, i) => ({ ...must(questions[0]), id: `q${String(i)}` }))],
+      ["one option", [{ ...must(questions[0]), options: [must(must(questions[0]).options[0])] }]],
+      ["five options", [{ ...must(questions[0]), options: Array.from({ length: 5 }, (_, i) => ({ id: `o${String(i)}`, label: `O${String(i)}` })) }]],
+      ["duplicate question ids", [must(questions[0]), { ...must(questions[1]), id: "db" }]],
+      ["duplicate option ids", [{ ...must(questions[0]), options: [{ id: "pg", label: "A" }, { id: "pg", label: "B" }] }]],
+      ["two recommended options", [{ ...must(questions[0]), options: [{ id: "a", label: "A", recommended: true }, { id: "b", label: "B", recommended: true }] }]],
+      ["an id with spaces", [{ ...must(questions[0]), id: "which db" }]],
+      ["an empty question", [{ ...must(questions[0]), question: "  " }]],
+      ["a label over Slack's 75-character button limit", [{ ...must(questions[0]), options: [{ id: "a", label: "x".repeat(76) }, { id: "b", label: "B" }] }]],
       ["not an array", { id: "db" }],
     ])("refuses %s with a named error", async (_name, bad) => {
       const badQuestions = JSON.parse(JSON.stringify(bad)) as Parameters<typeof repo.create>[0]["humanQuestions"];
@@ -204,7 +205,7 @@ describe("structured human questions (#193)", () => {
     });
 
     it("does not count a question named like a built-in object property as answered", async () => {
-      const builtinNamed = [{ ...questions[0]!, id: "constructor" }, questions[1]!];
+      const builtinNamed = [{ ...must(questions[0]), id: "constructor" }, must(questions[1])];
       const { qitemId } = await repo.create({ ...request, humanIntent: "decision", humanQuestions: builtinNamed });
       expect(answer(qitemId, "ship", "yes")).toMatchObject({ status: "recorded", answers: { ship: "yes" }, complete: false });
       expect(answer(qitemId, "constructor", "pg")).toMatchObject({ status: "recorded", answers: { ship: "yes", constructor: "pg" }, complete: true });
@@ -237,7 +238,7 @@ describe("structured human questions (#193)", () => {
       const blocks = render().blocks as Block[];
       const rows = blocks.filter((b) => b.type === "actions");
       expect(rows.map((r) => r.block_id)).toEqual(["or-q:db", "or-q:ship"]);
-      expect(rows[0]!.elements).toEqual([
+      expect(must(rows[0]).elements).toEqual([
         { type: "button", action_id: "or-opt:pg", value: "pg", style: "primary", text: { type: "plain_text", text: "Postgres" } },
         { type: "button", action_id: "or-opt:sqlite", value: "sqlite", text: { type: "plain_text", text: "SQLite" } },
       ]);
@@ -314,7 +315,7 @@ describe("structured human questions (#193)", () => {
       });
       stops.push(() => { wire.stop(); }); wire.startServices?.();
       await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
-      socket = sockets[0]!;
+      socket = must(sockets[0]);
       socket.onopen?.();
       // Post the decision the way the outbound driver does, and wait for its receipt.
       const alert = async () => (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({}))[0];
@@ -360,7 +361,7 @@ describe("structured human questions (#193)", () => {
         },
       }) });
       await vi.waitFor(() => { expect(finals(`e-${actionTs}`).length).toBe(before + 1); });
-      return finals(`e-${actionTs}`).at(-1)!;
+      return must(finals(`e-${actionTs}`).at(-1));
     }
     const repliesToSeat = () => repo.list({ limit: 100 }).filter((q) => q.destinationSession === "author@rig");
 
@@ -423,11 +424,11 @@ describe("structured human questions (#193)", () => {
     });
 
     it("with supplemental detail, the buttons ride the root post only, and a click there answers the decision", async () => {
-      const withDetail = await repo.create({ ...request, humanIntent: "decision", humanQuestions: [questions[0]!], humanDetail: "Benchmarks: Postgres 2x faster on our load." });
+      const withDetail = await repo.create({ ...request, humanIntent: "decision", humanQuestions: [must(questions[0])], humanDetail: "Benchmarks: Postgres 2x faster on our load." });
       const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === withDetail.qitemId);
       wire.dispatcher.dispatch("post_message", human, alert);
       await vi.waitFor(() => { expect(posts).toHaveLength(3); });
-      const [root, detail] = [posts[1]!, posts[2]!];
+      const [root, detail] = [must(posts[1]), must(posts[2])];
       expect(root["thread_ts"]).toBeUndefined();
       expect(JSON.stringify(root["blocks"])).toContain("or-opt:pg");
       expect(detail["thread_ts"]).toBe("2.1");
@@ -549,8 +550,8 @@ describe("structured human questions (#193)", () => {
       const restarted = buildSlackGatewayWire(wireOpts);
       stops.push(() => { restarted.stop(); }); restarted.startServices?.();
       await vi.waitFor(() => { expect(sockets).toHaveLength(2); });
-      sockets[1]!.onopen?.();
-      sockets[1]!.onmessage?.({ data: strangerClick("2300.1") });
+      must(sockets[1]).onopen?.();
+      must(sockets[1]).onmessage?.({ data: strangerClick("2300.1") });
       await vi.waitFor(() => { expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]); });
       await new Promise((resolve) => setTimeout(resolve, 1_300)); // the stopped run's old retry window
       expect(threadAcks(), "the stopped run never posts its retry").toEqual([CLICK_REPLIES.unregistered]);
@@ -573,17 +574,17 @@ describe("structured human questions (#193)", () => {
     });
 
     it("does not render a malformed stored count in a typed-answer placement", async () => {
-      const { id } = await postDecision([questions[1]!]);
+      const { id } = await postDecision([must(questions[1])]);
       db.prepare("UPDATE queue_items SET human_answers = ? WHERE qitem_id = ?")
         .run(JSON.stringify({ ship: { kind: "typed-reply", text: "yes", placement: "first-unanswered", unansweredCount: { secret: "not a count" } } }), id);
-      const item = repo.getById(mintQitemId(id))!;
-      expect(formatHumanAnswers(item.humanQuestions!, item.humanAnswers!)).toEqual([
+      const item = must(repo.getById(mintQitemId(id)));
+      expect(formatHumanAnswers(must(item.humanQuestions), must(item.humanAnswers))).toEqual([
         'Whole typed reply, automatically placed under first unanswered question "Ship this week?"; remaining question count unavailable: yes',
       ]);
     });
 
     it("keeps a single-question typed correction on the decision before notifying its subscribers (#1037)", async () => {
-      const { id, root } = await postDecision([questions[1]!]);
+      const { id, root } = await postDecision([must(questions[1])]);
       const text = "Not yet — change X first.\nThen ask again.";
       const observed: unknown[] = [];
       const unsubscribe = bus.subscribe((event) => {
@@ -593,9 +594,9 @@ describe("structured human questions (#193)", () => {
       });
       stops.push(unsubscribe);
       await typeReply(text, { root });
-      const item = repo.getById(mintQitemId(id))!;
+      const item = must(repo.getById(mintQitemId(id)));
       expect(item).toMatchObject({ state: "done", closureReason: "no-follow-on", humanAnswers: { ship: typedReply(text, 0) } });
-      expect(formatHumanAnswers(item.humanQuestions!, item.humanAnswers!)).toEqual([
+      expect(formatHumanAnswers(must(item.humanQuestions), must(item.humanAnswers))).toEqual([
         `Whole typed reply, automatically placed under first unanswered question "Ship this week?"; 0 questions left unanswered: ${text}`,
       ]);
       expect(observed).toEqual([{ ship: typedReply(text, 0) }]);
@@ -606,10 +607,10 @@ describe("structured human questions (#193)", () => {
       const text = "Neither — use DuckDB";
       await typeReply(text);
       await typeReply(text); // Socket Mode redelivery must not fill the next question.
-      const item = repo.getById(mintQitemId(decisionId))!;
+      const item = must(repo.getById(mintQitemId(decisionId)));
       expect(item).toMatchObject({ state: "done", humanAnswers: { db: typedReply(text, 1) } });
-      expect(unansweredQuestions(item.humanQuestions!, item.humanAnswers!)).toEqual([questions[1]]);
-      expect(formatHumanAnswers(item.humanQuestions!, item.humanAnswers!)).toEqual([
+      expect(unansweredQuestions(must(item.humanQuestions), must(item.humanAnswers))).toEqual([questions[1]]);
+      expect(formatHumanAnswers(must(item.humanQuestions), must(item.humanAnswers))).toEqual([
         `Whole typed reply, automatically placed under first unanswered question "Which database?"; 1 question left unanswered: ${text}`,
       ]);
       expect(repo.transitionLog.listForQitem(mintQitemId(decisionId)).at(-1)?.transitionNote).toBe(
@@ -652,9 +653,9 @@ describe("structured human questions (#193)", () => {
 
       const clicked = await postDecision(collision);
       await click("approval", "later", { root: clicked.root });
-      const clickedRow = repo.getById(mintQitemId(clicked.id))!;
+      const clickedRow = must(repo.getById(mintQitemId(clicked.id)));
       expect(clickedRow.humanAnswers).toEqual({ approval: "later" });
-      expect(formatHumanAnswers(clickedRow.humanQuestions!, clickedRow.humanAnswers!)).toEqual(["May we publish?: Approve publication now"]);
+      expect(formatHumanAnswers(must(clickedRow.humanQuestions), must(clickedRow.humanAnswers))).toEqual(["May we publish?: Approve publication now"]);
     });
 
     it("keeps plain-decision text replies on their existing path", async () => {

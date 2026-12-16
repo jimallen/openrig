@@ -30,6 +30,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const PARALLEL_SPEC = `workflow:
   id: lifecycle-parallel
@@ -283,8 +284,8 @@ describe("S06 lifecycle productization", () => {
     });
     expect(fanout.nextQitemIds).toHaveLength(2);
     const before = runtime.inspect(created.instance.instanceId);
-    const left = before.frontier.find((p) => p.stepId === "left")!;
-    const right = before.frontier.find((p) => p.stepId === "right")!;
+    const left = must(before.frontier.find((p) => p.stepId === "left"));
+    const right = must(before.frontier.find((p) => p.stepId === "right"));
     const rightRowBefore = db.prepare(`SELECT * FROM queue_items WHERE qitem_id = ?`).get(right.packetId);
 
     await expect(runtime.route({
@@ -314,8 +315,8 @@ describe("S06 lifecycle productization", () => {
     });
     await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: created.entryQitemId, exit: "done", actorSession: "root@rig" });
     let view = runtime.inspect(created.instance.instanceId);
-    const left = view.frontier.find((p) => p.stepId === "left")!;
-    const right = view.frontier.find((p) => p.stepId === "right")!;
+    const left = must(view.frontier.find((p) => p.stepId === "left"));
+    const right = must(view.frontier.find((p) => p.stepId === "right"));
 
     await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: left.packetId, exit: "failed", actorSession: "left@rig" });
     view = runtime.inspect(created.instance.instanceId);
@@ -342,7 +343,7 @@ describe("S06 lifecycle productization", () => {
     await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: resumed.newPacketId, exit: "done", actorSession: "left@rig" });
     view = runtime.inspect(created.instance.instanceId);
     expect(view.frontier).toHaveLength(1);
-    expect(view.frontier[0]!.stepId).toBe("join");
+    expect(must(view.frontier[0]).stepId).toBe("join");
     expect(view.frontier).toHaveLength(1);
     expect(db.prepare(`SELECT count(*) AS n FROM queue_items WHERE tags LIKE '%"step:join"%'`).get())
       .toEqual({ n: 1 });
@@ -356,8 +357,8 @@ describe("S06 lifecycle productization", () => {
     });
     await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: created.entryQitemId, exit: "done", actorSession: "root@rig" });
     const before = runtime.inspect(created.instance.instanceId);
-    const left = before.frontier.find((packet) => packet.stepId === "left")!;
-    const right = before.frontier.find((packet) => packet.stepId === "right")!;
+    const left = must(before.frontier.find((packet) => packet.stepId === "left"));
+    const right = must(before.frontier.find((packet) => packet.stepId === "right"));
     const rightRowBefore = db.prepare(`SELECT * FROM queue_items WHERE qitem_id = ?`).get(right.packetId);
 
     const result = await runtime.project({
@@ -388,8 +389,8 @@ describe("S06 lifecycle productization", () => {
       actorSession: "root@rig",
     });
     const before = runtime.inspect(created.instance.instanceId);
-    const left = before.frontier.find((packet) => packet.stepId === "left")!;
-    const right = before.frontier.find((packet) => packet.stepId === "right")!;
+    const left = must(before.frontier.find((packet) => packet.stepId === "left"));
+    const right = must(before.frontier.find((packet) => packet.stepId === "right"));
     const rightRowBefore = db.prepare(`SELECT * FROM queue_items WHERE qitem_id = ?`).get(right.packetId);
     const rightBindingBefore = runtime.instanceStore.getFrontierBinding(created.instance.instanceId, right.packetId);
 
@@ -413,11 +414,11 @@ describe("S06 lifecycle productization", () => {
       status: "unresolved",
       targetedAction: "resume",
     }]);
-    expect(failed.failures[0]!.failureReason).toContain("max_hops_exceeded: hop 2 would exceed loop_guards.max_hops=1");
+    expect(must(failed.failures[0]).failureReason).toContain("max_hops_exceeded: hop 2 would exceed loop_guards.max_hops=1");
     expect(db.prepare(`SELECT * FROM queue_items WHERE qitem_id = ?`).get(right.packetId)).toEqual(rightRowBefore);
     expect(runtime.instanceStore.getFrontierBinding(created.instance.instanceId, right.packetId)).toEqual(rightBindingBefore);
-    const guardTrail = runtime.trailLog.listForInstance(created.instance.instanceId)
-      .find((entry) => entry.priorQitemId === left.packetId)!;
+    const guardTrail = must(runtime.trailLog.listForInstance(created.instance.instanceId)
+      .find((entry) => entry.priorQitemId === left.packetId));
     expect(guardTrail.closureReason).toBe("failed");
     expect(guardTrail.closureEvidence).toMatchObject({
       max_hops_guard: { code: "max_hops_exceeded", maxHops: 1, hopCount: 1, attemptedHop: 2 },
@@ -443,7 +444,7 @@ describe("S06 lifecycle productization", () => {
     });
     expect(advanced.closureReason).toBe("done");
     expect(advanced.nextStepIds).toEqual(["root"]);
-    expect(runtime.instanceStore.getFrontierBinding(created.instance.instanceId, advanced.nextQitemId!)).toMatchObject({
+    expect(runtime.instanceStore.getFrontierBinding(created.instance.instanceId, must(advanced.nextQitemId))).toMatchObject({
       stepId: "root",
       hopCount: 2,
       hopsBaseline: 1,
@@ -459,11 +460,11 @@ describe("S06 lifecycle productization", () => {
     });
     await runtime.project({ instanceId: waiting.instance.instanceId, currentPacketId: waiting.entryQitemId, exit: "done", actorSession: "root@rig" });
     let packets = runtime.inspect(waiting.instance.instanceId).frontier;
-    await runtime.project({ instanceId: waiting.instance.instanceId, currentPacketId: packets[0]!.packetId, exit: "waiting", actorSession: packets[0]!.ownerSession! });
+    await runtime.project({ instanceId: waiting.instance.instanceId, currentPacketId: must(packets[0]).packetId, exit: "waiting", actorSession: must(must(packets[0]).ownerSession) });
     expect(runtime.inspect(waiting.instance.instanceId).instance.status).toBe("active");
     packets = runtime.inspect(waiting.instance.instanceId).frontier;
-    const actionable = packets.find((packet) => packet.queueState !== "blocked")!;
-    await runtime.project({ instanceId: waiting.instance.instanceId, currentPacketId: actionable.packetId, exit: "waiting", actorSession: actionable.ownerSession! });
+    const actionable = must(packets.find((packet) => packet.queueState !== "blocked"));
+    await runtime.project({ instanceId: waiting.instance.instanceId, currentPacketId: actionable.packetId, exit: "waiting", actorSession: must(actionable.ownerSession) });
     expect(runtime.inspect(waiting.instance.instanceId).instance.status).toBe("waiting");
 
     const failed = await runtime.instantiate({
@@ -473,7 +474,7 @@ describe("S06 lifecycle productization", () => {
     });
     await runtime.project({ instanceId: failed.instance.instanceId, currentPacketId: failed.entryQitemId, exit: "done", actorSession: "root@rig" });
     for (const packet of runtime.inspect(failed.instance.instanceId).frontier) {
-      await runtime.project({ instanceId: failed.instance.instanceId, currentPacketId: packet.packetId, exit: "failed", actorSession: packet.ownerSession! });
+      await runtime.project({ instanceId: failed.instance.instanceId, currentPacketId: packet.packetId, exit: "failed", actorSession: must(packet.ownerSession) });
     }
     expect(runtime.inspect(failed.instance.instanceId).instance.status).toBe("failed");
 
@@ -484,10 +485,10 @@ describe("S06 lifecycle productization", () => {
     });
     await runtime.project({ instanceId: completed.instance.instanceId, currentPacketId: completed.entryQitemId, exit: "done", actorSession: "root@rig" });
     for (const packet of runtime.inspect(completed.instance.instanceId).frontier) {
-      await runtime.project({ instanceId: completed.instance.instanceId, currentPacketId: packet.packetId, exit: "done", actorSession: packet.ownerSession! });
+      await runtime.project({ instanceId: completed.instance.instanceId, currentPacketId: packet.packetId, exit: "done", actorSession: must(packet.ownerSession) });
     }
-    const join = runtime.inspect(completed.instance.instanceId).frontier[0]!;
-    await runtime.project({ instanceId: completed.instance.instanceId, currentPacketId: join.packetId, exit: "done", actorSession: join.ownerSession! });
+    const join = must(runtime.inspect(completed.instance.instanceId).frontier[0]);
+    await runtime.project({ instanceId: completed.instance.instanceId, currentPacketId: join.packetId, exit: "done", actorSession: must(join.ownerSession) });
     expect(runtime.inspect(completed.instance.instanceId).instance.status).toBe("completed");
   });
 
@@ -500,7 +501,7 @@ describe("S06 lifecycle productization", () => {
     await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: created.entryQitemId, exit: "done", actorSession: "root@rig" });
     const packets = runtime.inspect(created.instance.instanceId).frontier;
     for (const packet of packets) {
-      await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: packet.packetId, exit: "failed", actorSession: packet.ownerSession! });
+      await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: packet.packetId, exit: "failed", actorSession: must(packet.ownerSession) });
     }
     const before = mutationCounts();
     let resumeErr: unknown;
@@ -531,8 +532,8 @@ describe("S06 lifecycle productization", () => {
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     }, { mission: "release-0.5.9" }) as { lifecycle_instances: { instance_id: string; frontier_packets: { wake: unknown }[] }[]; sources: Record<string, { wakes_unreadable?: string }> };
-    const mine = execution.lifecycle_instances.find((item) => item.instance_id === created.instance.instanceId)!;
-    expect(mine.frontier_packets[0]!.wake).toBeNull();
+    const mine = must(execution.lifecycle_instances.find((item) => item.instance_id === created.instance.instanceId));
+    expect(must(mine.frontier_packets[0]).wake).toBeNull();
     expect(execution.sources["queue_db"]?.wakes_unreadable).toBe("wake table unreadable");
   });
 
@@ -556,11 +557,11 @@ describe("S06 lifecycle productization", () => {
       instance_id: string;
       frontier_packets: { targeted_action: string }[];
     }[] };
-    const acceptanceAction = execution.lifecycle_instances.find((item) => item.instance_id === accepted.instance.instanceId)!.frontier_packets[0]!.targeted_action;
+    const acceptanceAction = must(must(execution.lifecycle_instances.find((item) => item.instance_id === accepted.instance.instanceId)).frontier_packets[0]).targeted_action;
     expect(acceptanceAction).toContain("--acceptance-candidate 'abc123'");
     expect(acceptanceAction).toContain("--acceptance-verdict 'CLEAR'");
     expect(acceptanceAction).toContain("--acceptance-evidence-ref 'proof/review.md'");
-    await expect(runtime.project({ instanceId: accepted.instance.instanceId, currentPacketId: next.nextQitemId!, exit: "done", actorSession: "gate@rig" }))
+    await expect(runtime.project({ instanceId: accepted.instance.instanceId, currentPacketId: must(next.nextQitemId), exit: "done", actorSession: "gate@rig" }))
       .rejects.toMatchObject({ code: "acceptance_payload_required" });
     const beforeMismatch = mutationCounts();
     for (const acceptance of [
@@ -570,7 +571,7 @@ describe("S06 lifecycle productization", () => {
     ]) {
       await expect(runtime.project({
         instanceId: accepted.instance.instanceId,
-        currentPacketId: next.nextQitemId!,
+        currentPacketId: must(next.nextQitemId),
         exit: "done",
         actorSession: "gate@rig",
         closureEvidence: { acceptance },
@@ -579,7 +580,7 @@ describe("S06 lifecycle productization", () => {
     }
     await runtime.project({
       instanceId: accepted.instance.instanceId,
-      currentPacketId: next.nextQitemId!,
+      currentPacketId: must(next.nextQitemId),
       exit: "done",
       actorSession: "gate@rig",
       closureEvidence: { acceptance: { candidate: "abc123", verdict: "CLEAR", evidence_ref: "proof/review.md" } },
@@ -612,7 +613,7 @@ describe("S06 lifecycle productization", () => {
       actorSession: "root@rig",
     });
     const before = runtime.inspect(created.instance.instanceId);
-    const left = before.frontier.find((packet) => packet.stepId === "left")!;
+    const left = must(before.frontier.find((packet) => packet.stepId === "left"));
     await runtime.project({
       instanceId: created.instance.instanceId,
       currentPacketId: left.packetId,
@@ -641,7 +642,7 @@ describe("S06 lifecycle productization", () => {
       instance_id: string;
       failure_occurrences: { occurrence_id: string; targeted_action: string | null }[];
     }[] };
-    const projected = execution.lifecycle_instances.find((item) => item.instance_id === created.instance.instanceId)!;
+    const projected = must(execution.lifecycle_instances.find((item) => item.instance_id === created.instance.instanceId));
     expect(projected.failure_occurrences).toMatchObject([{
       occurrence_id: left.packetId,
       targeted_action: null,
@@ -657,15 +658,15 @@ describe("S06 lifecycle productization", () => {
   it("arms and retires liveness independently for every frontier packet", async () => {
     const created = await runtime.instantiate({ specPath: spec(PARALLEL_SPEC), rootObjective: "liveness", createdBySession: "orch@rig" });
     expect(watchdogRepo.listActive()).toHaveLength(1);
-    expect(watchdogRepo.listActive()[0]!.specYaml).toContain(`workflow_packet_id: ${created.entryQitemId}`);
+    expect(must(watchdogRepo.listActive()[0]).specYaml).toContain(`workflow_packet_id: ${created.entryQitemId}`);
     await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: created.entryQitemId, exit: "done", actorSession: "root@rig" });
     const before = runtime.inspect(created.instance.instanceId);
     expect(watchdogRepo.listActive()).toHaveLength(2);
     for (const packet of before.frontier) {
       expect(watchdogRepo.listActive().some((job) => job.specYaml.includes(`workflow_packet_id: ${packet.packetId}`))).toBe(true);
     }
-    const left = before.frontier.find((packet) => packet.stepId === "left")!;
-    const right = before.frontier.find((packet) => packet.stepId === "right")!;
+    const left = must(before.frontier.find((packet) => packet.stepId === "left"));
+    const right = must(before.frontier.find((packet) => packet.stepId === "right"));
     const bindings = runtime.instanceStore.listFrontierBindings(created.instance.instanceId);
     expect(bindings.map((binding) => [binding.stepId, binding.hopCount]).sort()).toEqual([
       ["left", 1],
@@ -693,14 +694,14 @@ describe("S06 lifecycle productization", () => {
 
     await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: left.packetId, exit: "done", actorSession: "left@rig" });
     expect(watchdogRepo.listActive()).toHaveLength(1);
-    expect(watchdogRepo.listActive()[0]!.specYaml).toContain(right.packetId);
+    expect(must(watchdogRepo.listActive()[0]).specYaml).toContain(right.packetId);
     await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: right.packetId, exit: "done", actorSession: "right@rig" });
     expect(watchdogRepo.listActive()).toHaveLength(1);
     const join = runtime.inspect(created.instance.instanceId).frontier;
     expect(join).toHaveLength(1);
-    expect(join[0]!.stepId).toBe("join");
-    expect(watchdogRepo.listActive().filter((job) => job.specYaml.includes(join[0]!.packetId))).toHaveLength(1);
-    await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: join[0]!.packetId, exit: "done", actorSession: "join@rig" });
+    expect(must(join[0]).stepId).toBe("join");
+    expect(watchdogRepo.listActive().filter((job) => job.specYaml.includes(must(join[0]).packetId))).toHaveLength(1);
+    await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: must(join[0]).packetId, exit: "done", actorSession: "join@rig" });
     expect(watchdogRepo.listActive()).toHaveLength(0);
   });
 
@@ -713,18 +714,18 @@ describe("S06 lifecycle productization", () => {
       instanceId: created.instance.instanceId,
       currentPacketId: packet.packetId,
       exit: "done",
-      actorSession: packet.ownerSession!,
+      actorSession: must(packet.ownerSession),
     })));
 
     const view = runtime.inspect(created.instance.instanceId);
     expect(view.frontier).toHaveLength(1);
-    expect(view.frontier[0]!.stepId).toBe("join");
+    expect(must(view.frontier[0]).stepId).toBe("join");
     const liveRows = db.prepare(
       `SELECT qitem_id FROM queue_items
        WHERE tags LIKE ? AND state IN ('pending', 'in-progress', 'blocked')
        ORDER BY qitem_id`,
     ).all(`%"instance:${created.instance.instanceId}"%`) as { qitem_id: string }[];
-    expect(liveRows.map((row) => row.qitem_id)).toEqual([view.frontier[0]!.packetId]);
+    expect(liveRows.map((row) => row.qitem_id)).toEqual([must(view.frontier[0]).packetId]);
     expect(db.prepare(`SELECT count(*) AS n FROM workflow_frontier_bindings WHERE instance_id = ?`).get(created.instance.instanceId)).toEqual({ n: 1 });
   });
 });

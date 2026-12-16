@@ -70,6 +70,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
@@ -108,7 +109,7 @@ function mockAdapter(runtime = "claude-code") {
 
 function mockFs(files: Record<string, string>): GuardedRigSpecFsOps {
   return lexicalAgentFs({
-    readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in files) return must(files[p]); throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
   });
 }
@@ -235,7 +236,7 @@ profiles:
     expect(result.ok).toBe(true);
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
-      const node = rig!.nodes[0]!;
+      const node = must(must(rig).nodes[0]);
       expect(node.resolvedSpecName).toBe("impl");
       expect(node.resolvedSpecVersion).toBe("1.0.0");
       expect(node.resolvedSpecHash).toBeTruthy();
@@ -326,10 +327,10 @@ profiles:
     const result = await inst.instantiate(yaml, RIG_ROOT, { cwdOverride: OVERRIDE_CWD });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      const rig = rigRepo.getRig(result.result.rigId)!;
-      expect(rig.nodes[0]!.cwd).toBe(OVERRIDE_CWD);
+      const rig = must(rigRepo.getRig(result.result.rigId));
+      expect(must(rig.nodes[0]).cwd).toBe(OVERRIDE_CWD);
       const sessions = sessionRegistry.getSessionsForRig(result.result.rigId);
-      expect(sessions[0]!.startupStatus).toBe("ready");
+      expect(must(sessions[0]).startupStatus).toBe("ready");
       const planArg = adapter.project.mock.calls[0]?.[0];
       expect(planArg?.cwd).toBe(OVERRIDE_CWD);
     }
@@ -421,7 +422,7 @@ profiles:
 
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(skillReconciler).toHaveBeenCalledOnce();
-      expect(skillReconciler.mock.calls[0]?.[0]!.loadout.entries.map((entry: { id: string }) => entry.id)).toContain("topology-skill");
+      expect(must(skillReconciler.mock.calls[0]?.[0]).loadout.entries.map((entry: { id: string }) => entry.id)).toContain("topology-skill");
     } finally {
       db?.close();
       fs.rmSync(root, { recursive: true, force: true });
@@ -458,15 +459,15 @@ profiles:
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(reconciler).toHaveBeenCalledOnce();
       expect((reconciler.mock.results[0]?.value as { ok?: boolean } | undefined)?.ok).toBe(true);
-      const owner = reconciler.mock.calls[0]![0].topologyOwner;
+      const owner = must(reconciler.mock.calls[0])[0].topologyOwner;
       if (owner === undefined) throw new Error("reconciliation owner missing");
       expect(JSON.stringify(result)).toContain(`${owner}: skill_bundle_precedence`);
       expect(JSON.stringify(result)).toContain("the managed catalog was not changed");
-      const selected = reconciler.mock.calls[0]![0].loadout.entries.find(e => e.id === "shared")!;
+      const selected = must(must(reconciler.mock.calls[0])[0].loadout.entries.find(e => e.id === "shared"));
       expect(selected.sourceDir).toBe(nodePath.join(installed, "agents/impl/skills/shared"));
       expect(fs.readFileSync(nodePath.join(project, runtime === "codex" ? ".agents" : ".claude", "skills/shared/SKILL.md"), "utf8")).toBe(skill("Bundle"));
       const adapter = runtime === "codex" ? fixture.codexAdapter : fixture.adapter;
-      const plan = adapter.project.mock.calls[0]![0];
+      const plan = must(adapter.project.mock.calls[0])[0];
       expect(plan.entries.find(e => e.effectiveId === "shared")?.absolutePath).toContain("installed/agents/impl/skills/shared");
     } finally { db?.close(); fs.rmSync(root, { recursive: true, force: true }); }
   });
@@ -507,7 +508,7 @@ profiles:
         expect(fs.readFileSync(nodePath.join(skills, id, "SKILL.md"), "utf8")).toBe(skill(id, "Plugin"));
       }
       expect(fs.readFileSync(nodePath.join(skills, "delegating-work/SKILL.md"), "utf8")).toBe(skill("delegating-work", "The project's own"));
-      const owner = reconciler.mock.calls[0]![0].topologyOwner;
+      const owner = must(reconciler.mock.calls[0])[0].topologyOwner;
       if (owner === undefined) throw new Error("reconciliation owner missing");
       expect(JSON.stringify(result)).toContain(`${owner}: plugin_skill_kept: delegating-work`);
     } finally { db?.close(); fs.rmSync(root, { recursive: true, force: true }); }
@@ -696,7 +697,7 @@ profiles:
     // The node's database id, by the rig and logical id the result carries (its node entries have no id field: this read
     // `.id` and got undefined, so both reads below matched no row and the comparison held vacuously, o9o.128).
     const existingNode = db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?")
-      .get(existing.result.rigId, existing.result.nodes[0]!.logicalId) as { id: string } | undefined;
+      .get(existing.result.rigId, must(existing.result.nodes[0]).logicalId) as { id: string } | undefined;
     if (!existingNode) throw new Error("the instantiated node is not in the nodes table");
     const existingNodeId = existingNode.id;
     const readStartup = (nodeId: string) => db.prepare(`
@@ -908,7 +909,7 @@ profiles:
     expect(result.ok).toBe(true);
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
-      expect(rig!.nodes[0]!.podId).toBeTruthy();
+      expect(must(must(rig).nodes[0]).podId).toBeTruthy();
     }
     db.close();
   });
@@ -930,8 +931,8 @@ profiles:
     expect(result.ok).toBe(true);
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
-      expect(rig!.nodes).toHaveLength(2);
-      const logicalIds = rig!.nodes.map((n) => n.logicalId).sort();
+      expect(must(rig).nodes).toHaveLength(2);
+      const logicalIds = must(rig).nodes.map((n) => n.logicalId).sort();
       expect(logicalIds).toEqual(["arch.impl", "dev.impl"]);
     }
     db.close();
@@ -952,10 +953,10 @@ profiles:
     expect(result.ok).toBe(true);
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
-      expect(rig!.nodes[0]!.restorePolicy).toBe("relaunch_fresh");
+      expect(must(must(rig).nodes[0]).restorePolicy).toBe("relaunch_fresh");
       // Check session too
       const sessions = sessionRegistry.getSessionsForRig(result.result.rigId);
-      expect(sessions[0]!.restorePolicy).toBe("relaunch_fresh");
+      expect(must(sessions[0]).restorePolicy).toBe("relaunch_fresh");
     }
     db.close();
   });
@@ -1006,7 +1007,7 @@ edges: []
 
     expect(result.ok).toBe(true);
     expect(register).toHaveBeenCalledTimes(2);
-    const cutover = parseWatchdogSpec(register.mock.calls[1]![0].specYaml);
+    const cutover = parseWatchdogSpec(must(register.mock.calls[1])[0].specYaml);
     expect(cutover.context).toMatchObject({
       continuity_action: { destination: "member-mechanic@member-rig" },
     });
@@ -1082,7 +1083,7 @@ profiles:
     // tmux createSession was called with canonical name
     const createSession = tmuxMocks.createSession;
     expect(createSession).toHaveBeenCalledOnce();
-    expect(createSession.mock.calls[0]![0]).toBe("dev-impl@test-rig");
+    expect(must(createSession.mock.calls[0])[0]).toBe("dev-impl@test-rig");
     db.close();
   });
 
@@ -1184,7 +1185,7 @@ profiles:
       // Check session has checkpoint_only
       const sessions = db.prepare("SELECT restore_policy FROM sessions").all() as { restore_policy: string }[];
       expect(sessions.length).toBeGreaterThan(0);
-      expect(sessions[0]!.restore_policy).toBe("checkpoint_only");
+      expect(must(sessions[0]).restore_policy).toBe("checkpoint_only");
     }
     db.close();
   });
@@ -1209,8 +1210,8 @@ profiles:
       // Verify via node-inventory projection
       const inventory = inventoryOver(db).ofRig(result.result.rigId);
       expect(inventory).toHaveLength(1);
-      expect(inventory[0]!.nodeKind).toBe("infrastructure");
-      expect(inventory[0]!.runtime).toBe("terminal");
+      expect(must(inventory[0]).nodeKind).toBe("infrastructure");
+      expect(must(inventory[0]).runtime).toBe("terminal");
     }
     db.close();
   });
@@ -1328,7 +1329,7 @@ profiles:
       expect(result).toMatchObject({ ok: false, code });
       const created = createdRigs();
       expect(created).toHaveLength(1);
-      expect(rigRepo.getRig(mintRigId(created[0]!))).toBeNull();
+      expect(rigRepo.getRig(mintRigId(must(created[0])))).toBeNull();
       expect(storedDeletes(db)).toEqual(created);
       expect(told).toEqual(created);
     } finally { db.close(); }
@@ -1346,7 +1347,7 @@ profiles:
       expect(result.ok).toBe(false);
       const created = createdRigs();
       expect(created).toHaveLength(1);
-      expect(rigRepo.getRig(mintRigId(created[0]!))).toBeNull();
+      expect(rigRepo.getRig(mintRigId(must(created[0])))).toBeNull();
       expect(storedDeletes(db)).toEqual(created);
       expect(told).toEqual(created);
     } finally { db.close(); }
@@ -1364,7 +1365,7 @@ profiles:
       const composeAdapter = new ComposeServicesAdapter(cmd => {
         commands.push(cmd);
         if (cmd.includes("down")) {
-          expect(rigRepo.getServicesRecord(mintRigId(currentId!))).not.toBeNull();
+          expect(rigRepo.getServicesRecord(mintRigId(must(currentId)))).not.toBeNull();
           if (scenario.includes("cleanup-failure")) return Promise.reject(new Error("Docker unavailable during cleanup"));
         }
         if (cmd.includes("ps --format json") && (scenario.startsWith("boot-") || scenario === "inherited-boot-failure")) return Promise.reject(new Error("status failed after Compose up succeeded"));
@@ -1390,17 +1391,17 @@ profiles:
       expect(hook).toBeDefined();
       const result = await inst.instantiate(yaml, RIG_ROOT, { force: true, prelaunchHook: async (id, replaced) => {
         currentId = id;
-        return hook!(id, replaced);
+        return must(hook)(id, replaced);
       } });
       expect(result.ok).toBe(false);
       const down = commands.filter(cmd => cmd.includes("down"));
       expect(down).toHaveLength(predecessor ? 0 : 1);
       expect(down.every(cmd => !cmd.includes("--volumes"))).toBe(true);
       if (scenario.includes("cleanup-failure")) {
-        expect(rigRepo.getServicesRecord(mintRigId(currentId!))).not.toBeNull();
+        expect(rigRepo.getServicesRecord(mintRigId(must(currentId)))).not.toBeNull();
         expect(result).toMatchObject({ ok: false, message: expect.stringContaining("retained for recovery") as string });
       } else {
-        expect(rigRepo.getRig(mintRigId(currentId!))).toBeNull();
+        expect(rigRepo.getRig(mintRigId(must(currentId)))).toBeNull();
       }
       if (predecessor) {
         expect(rigRepo.findUnarchivedRigsByName("test-rig").map(rig => rig.id)).toContain(predecessor.id);
@@ -1613,7 +1614,7 @@ state: 2-named
       if (result.ok) {
         const rig = rigRepo.getRig(result.result.rigId);
         expect(rig).not.toBeNull();
-        expect(rig!.nodes).toHaveLength(1);
+        expect(must(rig).nodes).toHaveLength(1);
       }
       db.close();
     } finally {
@@ -1703,7 +1704,7 @@ state: 2-named
     if (!result.ok && result.code === "attention_required") {
       const fullRig = rigRepo.getRig(result.rigId);
       expect(fullRig).not.toBeNull();
-      expect(fullRig!.nodes.length).toBe(2);
+      expect(must(fullRig).nodes.length).toBe(2);
     }
     // Tmux sessions NOT killed (no cleanup pass on attention_required).
     expect(Reflect.get(tmux, "killSession")).not.toHaveBeenCalled();
@@ -1727,7 +1728,7 @@ state: 2-named
       const nodeLauncher = composeNodeLauncher(composeRigRepository(ctx.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux, db: ctx.db });
       const startupOrch = composeStartupOrchestrator(composeRigRepository(ctx.db), { db: ctx.db, launchObservations: new SqliteAppliedLaunchObservations(ctx.db), seatHistory: testSeatHistory(ctx.db), seatInventoryFacts: testSeatInventoryFacts(ctx.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(ctx.db), sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
       startupOrch.startNode = (input) => {
-        const logicalId = ctx.rigRepo.getRig(input.rigId)!.nodes.find((n) => n.id === input.nodeId)!.logicalId;
+        const logicalId = must(must(ctx.rigRepo.getRig(input.rigId)).nodes.find((n) => n.id === input.nodeId)).logicalId;
         if (!fail(logicalId)) { forceStartupStatus(ctx.sessionRegistry, input.sessionId, "ready"); return Promise.resolve({ ok: true, startupStatus: "ready", continuityOutcome: "fresh" }); }
         const status = statusOf(logicalId);
         forceStartupStatus(ctx.sessionRegistry, input.sessionId, status);
@@ -1896,8 +1897,8 @@ state: 2-named
       expect(result.rigId).toBeDefined();
       expect(result.attentionNodes).toBeInstanceOf(Array);
       expect(result.attentionNodes.length).toBe(1);
-      expect(result.attentionNodes[0]!.logicalId).toBe("dev.impl");
-      expect(result.attentionNodes[0]!.sessionName).toContain("@test-rig");
+      expect(must(result.attentionNodes[0]).logicalId).toBe("dev.impl");
+      expect(must(result.attentionNodes[0]).sessionName).toContain("@test-rig");
     }
     db.close();
   });
@@ -1953,7 +1954,7 @@ state: 2-named
       const launched = result.result.nodes.filter((n) => n.status === "launched");
       expect(launched.length).toBe(1);
       expect(attention.length).toBe(1);
-      expect(attention[0]!.logicalId).toBe("dev.qa");
+      expect(must(attention[0]).logicalId).toBe("dev.qa");
     }
     // Rig preserved; sessions intact.
     expect(rigRepo.listRigs()).toHaveLength(1);
@@ -2234,7 +2235,7 @@ state: 2-named
       const rig = rigRepo.getRig(result.result.rigId);
       const node = rig?.nodes.find((n) => n.logicalId === "build.impl");
       expect(node).toBeDefined();
-      expect(rigRepo.getNodePiSkills(node!.id)).toEqual(["!skills/**", "+skills/lessons"]);
+      expect(rigRepo.getNodePiSkills(must(node).id)).toEqual(["!skills/**", "+skills/lessons"]);
 
       // 2. materialize() path (materializedMemberOptions / createMemberNode)
       const matSpec = makeRigSpec({ ...spec, name: "pi-skills-mat-rig" });
@@ -2244,7 +2245,7 @@ state: 2-named
       const matRig = rigRepo.getRig(matRes.result.rigId);
       const matNode = matRig?.nodes.find((n) => n.logicalId === "build.impl");
       expect(matNode).toBeDefined();
-      expect(rigRepo.getNodePiSkills(matNode!.id)).toEqual(["!skills/**", "+skills/lessons"]);
+      expect(rigRepo.getNodePiSkills(must(matNode).id)).toEqual(["!skills/**", "+skills/lessons"]);
     } finally {
       db.close();
     }
