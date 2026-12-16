@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
@@ -182,10 +183,10 @@ describe("rig ps --nodes — nodeId", () => {
     servedNodes = NODES;
     const compact = (await run()).join("\n");
     expect(compact).not.toContain(NODE_ID_EM);
-    expect(compact.split("\n")[0]!.trim().split(/\s+/)).toEqual(["RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "CREDENTIAL", "REASON"]);
+    expect(must(compact.split("\n")[0], "compact header line").trim().split(/\s+/)).toEqual(["RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "CREDENTIAL", "REASON"]);
     const full = (await run("--full")).join("\n");
     expect(full).not.toContain(NODE_ID_EM);
-    expect(full.split("\n")[0]!.trim().split(/\s+/)).toEqual(
+    expect(must(full.split("\n")[0], "full header line").trim().split(/\s+/)).toEqual(
       ["RIG", "POD", "MEMBER", "SESSION", "RUNTIME", "MODEL(DECLARED)", "STATUS", "STARTUP", "ORIENTED", "LIFECYCLE", "TERMINAL", "WORK", "ACTIVITY", "CTX", "RESTORE", "CREDENTIAL", "ERROR"]);
   });
 

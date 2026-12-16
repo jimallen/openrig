@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
@@ -105,7 +106,7 @@ describe("OF-89: rig ps shows a seat that needs input", () => {
   it("--json: the held seat's agentActivity carries state needs_input and the reason", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
     const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; agentActivity: { state: string; reason?: string } }[];
-    expect(nodes.find((n) => n.canonicalSessionName === "lab-held@runner-rig")!.agentActivity).toMatchObject({ state: "needs_input", reason: "permission_prompt" });
-    expect(nodes.find((n) => n.canonicalSessionName === "lab-fine@runner-rig")!.agentActivity.state).toBe("idle");
+    expect(must(nodes.find((n) => n.canonicalSessionName === "lab-held@runner-rig"), "lab-held@runner-rig node").agentActivity).toMatchObject({ state: "needs_input", reason: "permission_prompt" });
+    expect(must(nodes.find((n) => n.canonicalSessionName === "lab-fine@runner-rig"), "lab-fine@runner-rig node").agentActivity.state).toBe("idle");
   });
 });

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import type { Command } from "commander";
 import { createProgram } from "../src/index.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.7.0.3: docs/reference/keeping-a-watch.md teaches an operator to keep a person's watch with
 // today's commands. This guards the page against CLI drift: every `rig ...` command it names must
@@ -13,10 +14,10 @@ const PAGE = join(dirname(fileURLToPath(import.meta.url)), "../../../docs/refere
 function commandsInPage(markdown: string): string[] {
   const commands: string[] = [];
   for (const block of markdown.matchAll(/```bash\n([\s\S]*?)```/g)) {
-    const joined = block[1]!.replace(/\\\n\s*/g, " ");
+    const joined = must(block[1], "bash code block capture").replace(/\\\n\s*/g, " ");
     for (const line of joined.split("\n")) if (line.trim().startsWith("rig ")) commands.push(line.trim());
   }
-  for (const inline of markdown.matchAll(/`(rig [^`]+)`/g)) commands.push(inline[1]!);
+  for (const inline of markdown.matchAll(/`(rig [^`]+)`/g)) commands.push(must(inline[1], "inline rig command capture"));
   return commands;
 }
 

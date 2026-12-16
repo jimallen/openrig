@@ -43,7 +43,8 @@ export function enumArg(allowed: readonly string[]): (value: string) => string {
 /** True when the invocation requested machine output (`--json` or `-o/--output/--format json`). */
 export function wantsJsonOutput(argv: readonly string[]): boolean {
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
+    const a = argv[i];
+    if (a === undefined) continue;
     if (a === "--") break;
     if (a === "--json") return true;
     if ((a === "-o" || a === "--output" || a === "--format") && argv[i + 1] === "json") return true;
