@@ -58,6 +58,15 @@ describe("seatRestartEnv", () => {
   it("gives the shim the daemon's home (the host's OpenRig home) when the session env names none", () => {
     expect(seatRestartEnv({}, { sessionEnv: { PATH: "/bin" }, runtimeSessionEnv: {}, host: fixedHostEnvironment({ openrigHome: "/from/daemon" }), runtimeOf: () => undefined })["PATH"]).toBe("/from/daemon/rig-bin:/bin");
   });
+
+  // workspaces-39r49 (L440, oi4t.5): when runtime is unknown, OPENRIG_SESSION_NAME alone still applies non-interactive Git editor defaults.
+  it("applies non-interactive Git editor defaults from OPENRIG_SESSION_NAME even when the record runtime is unknown", () => {
+    const withSeat = seatRestartEnv({ OPENRIG_SESSION_NAME: "a@r" }, { sessionEnv: {}, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined });
+    expect(withSeat).toMatchObject({ GIT_EDITOR: "true", GIT_SEQUENCE_EDITOR: "true" });
+    const withoutSeat = seatRestartEnv({}, { sessionEnv: {}, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined });
+    expect(withoutSeat).not.toHaveProperty("GIT_EDITOR");
+    expect(withoutSeat).not.toHaveProperty("GIT_SEQUENCE_EDITOR");
+  });
 });
 
 describe("workspaces-pocg.3 / egy6.13: the default OpenRig home comes from the host port", () => {
