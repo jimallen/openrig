@@ -368,7 +368,8 @@ describe("createDaemon startup composition", () => {
 
   it("composes the Pi conversation size into inventory and health", async () => {
     const fixtureHome = process.env["OPENRIG_HOME"];
-    if (!fixtureHome || !fixtureHome.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixtureHome, ".openrig-fixture"))) throw new Error("private fixture home required");
+    const realTmp = fs.realpathSync(os.tmpdir());
+    if (!fixtureHome || !fs.realpathSync(fixtureHome).startsWith(path.join(realTmp, ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixtureHome, ".openrig-fixture"))) throw new Error("private fixture home required");
     const priorThreshold = process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"];
     process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"] = "4";
     const dir = fs.mkdtempSync(path.join(fixtureHome, "conversation-size-"));
@@ -457,7 +458,8 @@ describe("createDaemon startup composition", () => {
 
   it("the composed node route and health use the current release for a recorded persona", async () => {
     const fixtureHome = process.env["OPENRIG_HOME"];
-    if (!fixtureHome || !fixtureHome.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixtureHome, ".openrig-fixture")) || os.homedir() !== `${fixtureHome}-user-home`) throw new Error("private fixture home required");
+    const realTmp = fs.realpathSync(os.tmpdir());
+    if (!fixtureHome || !fs.realpathSync(fixtureHome).startsWith(path.join(realTmp, ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixtureHome, ".openrig-fixture")) || os.homedir() !== `${fixtureHome}-user-home`) throw new Error("private fixture home required");
     const releases = path.join(os.homedir(), ".agents-release");
     const a = path.join(releases, "release-a"), b = path.join(releases, "release-b"), current = path.join(releases, "current");
     fs.mkdirSync(a, { recursive: true }); fs.mkdirSync(b, { recursive: true });

@@ -12,7 +12,8 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 it("uses the current Codex seat home even when the shared home has a conflicting thread", async () => {
   const fixture = process.env["OPENRIG_HOME"];
   const privateHome = os.homedir();
-  if (!fixture || !fixture.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixture, ".openrig-fixture")) || !privateHome.startsWith(os.tmpdir())) throw new Error("private homes required");
+  const realTmp = fs.realpathSync(os.tmpdir());
+  if (!fixture || !fs.realpathSync(fixture).startsWith(path.join(realTmp, ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixture, ".openrig-fixture")) || !fs.realpathSync(privateHome).startsWith(realTmp)) throw new Error("private homes required");
   const prior = process.env["CODEX_HOME"];
   delete process.env["CODEX_HOME"];
   const name = sessionName("dev-codex@qa-conversation");
@@ -64,7 +65,8 @@ it("uses the current Codex seat home even when the shared home has a conflicting
 
 it("does not assign a predecessor Pi sidecar to a fresh session", async () => {
   const fixture = process.env["OPENRIG_HOME"];
-  if (!fixture || !fixture.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixture, ".openrig-fixture"))) throw new Error("private fixture required");
+  const realTmp = fs.realpathSync(os.tmpdir());
+  if (!fixture || !fs.realpathSync(fixture).startsWith(path.join(realTmp, ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixture, ".openrig-fixture"))) throw new Error("private fixture required");
   const dir = fs.mkdtempSync(path.join(fixture, "qa-pi-size-"));
   const name = sessionName("dev-pi@qa-conversation");
   const sidecar = path.join(fixture, "state", "pi", name, "runner-state.json");
