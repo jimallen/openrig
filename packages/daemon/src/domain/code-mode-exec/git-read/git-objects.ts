@@ -1,6 +1,6 @@
 // workspaces-q0ygw.9a: the git object model for Code Mode's confined repository reader. Pure: bytes in, values out.
-// The reader never runs git, so nothing here can run a program; the files it parses come through the RepositoryFiles port.
-import { constants as zlibConstants, inflateSync } from "node:zlib";
+// The reader never runs git, so nothing here can run a program; the files it parses come through the RepositoryFiles port, and the
+// zlib inflation git's object storage needs comes through the ZlibInflater port (adapter: src/adapters/node-zlib-inflater.ts).
 
 export type ObjectFormat = "sha1" | "sha256";
 export type GitObjectType = "commit" | "tree" | "blob" | "tag";
@@ -74,17 +74,37 @@ export function firstMatch(text: string, pattern: RegExp): RegExpMatchArray | nu
   return null;
 }
 
+/** What one capped inflation produced: the bytes, a refusal because the output would pass the cap, or corrupt input. */
+export type InflateOutcome =
+  | { readonly kind: "inflated"; readonly bytes: Buffer }
+  | { readonly kind: "over_cap" }
+  | { readonly kind: "corrupt" };
+
+/**
+ * Outbound port (workspaces-q0ygw.9a, G130): the zlib inflation git's object storage needs. The domain declares it; the node:zlib
+ * adapter implements it, and the git read's composition (runConfinedGitRead) wires it in. An implementation enforces `maxBytes`
+ * while inflating, so a crafted stream is refused before its output is allocated; the domain re-checks the length it gets back.
+ */
+export interface ZlibInflater {
+  /** A whole zlib stream, at most `maxBytes` of output. Truncated or corrupt input is `corrupt`. */
+  inflate(compressed: Uint8Array, maxBytes: number): InflateOutcome;
+  /** As much of a stream's PREFIX as decodes (a sync flush: a missing end is not an error), at most `maxBytes` of output. */
+  inflatePrefix(compressedPrefix: Uint8Array, maxBytes: number): InflateOutcome;
+}
+
+/** The inflated bytes, or null when the output would pass `cap` (an implementation that returned more is treated as over the cap). */
+function withinCap(outcome: InflateOutcome, cap: number): Buffer | null {
+  if (outcome.kind === "corrupt") throw new GitReadError("git_read_failed", "an object's compressed data is corrupt or truncated");
+  if (outcome.kind === "over_cap" || outcome.bytes.length > cap) return null;
+  return outcome.bytes;
+}
+
 /** Inflate a zlib stream whose output must not exceed `maxBytes` (a zip bomb is a bounded refusal, not an allocation). */
-export function inflateBounded(compressed: Uint8Array, maxBytes: number): Buffer {
-  try {
-    return inflateSync(compressed, { maxOutputLength: Math.max(1, maxBytes) });
-  } catch (error) {
-    // Node 24: output past maxOutputLength throws a RangeError; corrupt or truncated input throws a plain Error (measured).
-    if (error instanceof RangeError) {
-      throw new GitReadError("git_budget_exceeded", `an object inflates past ${String(maxBytes)} bytes`);
-    }
-    throw new GitReadError("git_read_failed", "an object's compressed data is corrupt or truncated");
-  }
+export function inflateBounded(inflater: ZlibInflater, compressed: Uint8Array, maxBytes: number): Buffer {
+  const cap = Math.max(1, maxBytes);
+  const bytes = withinCap(inflater.inflate(compressed, cap), cap);
+  if (bytes === null) throw new GitReadError("git_budget_exceeded", `an object inflates past ${String(maxBytes)} bytes`);
+  return bytes;
 }
 
 const OBJECT_TYPES: ReadonlySet<string> = new Set(["commit", "tree", "blob", "tag"]);
@@ -100,14 +120,9 @@ const LOOSE_HEADER_OUTPUT = 64 * 1024;
  * workspaces-q0ygw.9a (verify-sec N4): the type of a loose object from a PREFIX of its compressed bytes, without inflating
  * the body. Null when the prefix does not reach the end of the header, or would inflate past LOOSE_HEADER_OUTPUT first.
  */
-export function looseObjectType(compressedPrefix: Uint8Array): GitObjectType | null {
-  let raw: Buffer;
-  try {
-    raw = inflateSync(compressedPrefix, { finishFlush: zlibConstants.Z_SYNC_FLUSH, maxOutputLength: LOOSE_HEADER_OUTPUT });
-  } catch (error) {
-    if (error instanceof RangeError) return null;
-    throw new GitReadError("git_read_failed", "an object's compressed data is corrupt or truncated");
-  }
+export function looseObjectType(inflater: ZlibInflater, compressedPrefix: Uint8Array): GitObjectType | null {
+  const raw = withinCap(inflater.inflatePrefix(compressedPrefix, LOOSE_HEADER_OUTPUT), LOOSE_HEADER_OUTPUT);
+  if (raw === null) return null;
   const nul = raw.indexOf(0);
   if (nul < 0) {
     if (raw.length > 32) throw new GitReadError("git_read_failed", "a loose object has a malformed header");
@@ -119,8 +134,8 @@ export function looseObjectType(compressedPrefix: Uint8Array): GitObjectType | n
 }
 
 /** A loose object: zlib of `<type> <size>\0<body>`. */
-export function parseLooseObject(compressed: Uint8Array, caps: InflateCaps): GitObject {
-  const raw = inflateBounded(compressed, caps.maxObjectBytes + 32);
+export function parseLooseObject(inflater: ZlibInflater, compressed: Uint8Array, caps: InflateCaps): GitObject {
+  const raw = inflateBounded(inflater, compressed, caps.maxObjectBytes + 32);
   const nul = raw.indexOf(0);
   const header = nul > 0 && nul <= 32 ? raw.subarray(0, nul).toString("latin1") : "";
   const match = firstMatch(header, /^([a-z]+) (\d+)$/);

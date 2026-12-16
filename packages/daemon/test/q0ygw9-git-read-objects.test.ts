@@ -11,6 +11,7 @@ import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js"
 import { resolveRev, resolveRevPath } from "../src/domain/code-mode-exec/git-read/revs.js";
 import type { RepositoryFiles } from "../src/domain/code-mode-exec/git-read/repository-files.js";
 import { dirRepositoryFiles, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
+import { nodeZlibInflater } from "../src/adapters/node-zlib-inflater.js";
 
 /** History with branches, an annotated and a lightweight tag, a merge, a binary file and a nested tree. */
 function buildHistory(repo: FixtureRepo): void {
@@ -47,7 +48,7 @@ function allObjects(repo: FixtureRepo): { id: string; type: string }[] {
 }
 
 function expectReaderMatchesGit(repo: FixtureRepo, format: "sha1" | "sha256"): void {
-  const reader = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+  const reader = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget(), nodeZlibInflater);
   const objects = allObjects(repo);
   expect(objects.length).toBeGreaterThan(20);
   for (const { id, type } of objects) {
@@ -58,7 +59,7 @@ function expectReaderMatchesGit(repo: FixtureRepo, format: "sha1" | "sha256"): v
     expect(object.body.equals(repo.gitBytes(["cat-file", type, id])), `${type} ${id} differs from git cat-file`).toBe(true);
   }
   // verify-sec N4: the header-only type agrees with git for every object, on a reader with nothing cached.
-  const typed = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+  const typed = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget(), nodeZlibInflater);
   for (const { id, type } of objects) {
     const parsed = ObjectId.parse(id, format);
     if (!parsed) throw new Error(`git printed a malformed id ${id}`);
@@ -125,7 +126,7 @@ describe("q0ygw.9a revisions the reader refuses", () => {
   afterAll(() => repo.cleanup());
 
   it.each(["HEAD@{1}", ":/commit", "-n", "HEAD..main", ":big.txt", "nosuchref", "HEAD~99", "HEAD^3", "abc"])("refuses %s with a named error", (rev) => {
-    const reader = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+    const reader = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget(), nodeZlibInflater);
     const call = (): unknown => (rev.includes(":") && !rev.startsWith(":/") ? resolveRevPath(reader, rev) : resolveRev(reader, rev));
     expect(call).toThrow(GitReadError);
     try {
@@ -196,14 +197,14 @@ describe("q0ygw.9a N4: refusing a blob named by id reads only its header", () =>
 
   function refuse(rev: string): { bytes: Map<string, number>; wholeReads: Map<string, number> } {
     const counted = countingFiles(dirRepositoryFiles(repo.gitDir));
-    const reader = Repository.open(counted.files, testBudget());
+    const reader = Repository.open(counted.files, testBudget(), nodeZlibInflater);
     expect(() => resolveRev(reader, rev)).toThrow(GitReadError);
     return counted;
   }
 
   function control(): Map<string, number> {
     const counted = countingFiles(dirRepositoryFiles(repo.gitDir));
-    expect(Repository.open(counted.files, testBudget()).read(blob).body.length).toBe(BIG);
+    expect(Repository.open(counted.files, testBudget(), nodeZlibInflater).read(blob).body.length).toBe(BIG);
     return counted.bytes;
   }
 

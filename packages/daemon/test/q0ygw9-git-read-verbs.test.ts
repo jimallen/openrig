@@ -9,6 +9,7 @@ import { GitReadError } from "../src/domain/code-mode-exec/git-read/git-objects.
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
 import { runGitRead } from "../src/domain/code-mode-exec/git-read/verbs.js";
 import { dirRepositoryFiles, fixtureEnv, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
+import { nodeZlibInflater } from "../src/adapters/node-zlib-inflater.js";
 
 function buildHistory(repo: FixtureRepo): void {
   let when = 1_700_000_000;
@@ -203,7 +204,7 @@ function lineDiff(expected: string, actual: string): string {
 }
 
 function reader(repo: FixtureRepo): (argv: readonly string[]) => { stdout: string; exitCode: number } {
-  const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+  const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget(), nodeZlibInflater);
   return (argv) => runGitRead({ repo: repository, workTree: repo.root, workTreeFiles: null }, argv);
 }
 

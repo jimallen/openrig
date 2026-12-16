@@ -6,10 +6,11 @@ import path from "node:path";
 import { deflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runConfinedGitRead } from "../src/adapters/confined-repository-files.js";
-import { GitReadError, ObjectId, inflateBounded, parseLooseObject } from "../src/domain/code-mode-exec/git-read/git-objects.js";
+import { GitReadError, ObjectId, inflateBounded, parseLooseObject, type ZlibInflater } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { applyDelta } from "../src/domain/code-mode-exec/git-read/packs.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
 import { dirRepositoryFiles, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
+import { nodeZlibInflater } from "../src/adapters/node-zlib-inflater.js";
 
 // ws.gitRead reads only on Linux: it reads directories through /proc/self/fd and refuses everywhere else (Jim, 2026-12-16; the
 // macOS route is workspaces-xhgb1). Describes that drive the real reader run only on Linux, NOT RUN elsewhere (never-skip allow-list);
@@ -113,7 +114,7 @@ describe.runIf(ON_LINUX)("q0ygw.9a git reader caps", () => {
     it("refuses a delta chain deeper than maxDeltaDepth and reads it at the limit", () => {
       const read = (maxDeltaDepth: number): string =>
         outcome(() => {
-          const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget({ maxDeltaDepth }));
+          const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget({ maxDeltaDepth }), nodeZlibInflater);
           const id = ObjectId.parse(deepest.id, repository.format);
           if (id === null) throw new Error(`not an id: ${deepest.id}`);
           return repository.read(id);
@@ -169,15 +170,42 @@ describe.runIf(ON_LINUX)("q0ygw.9a git reader caps", () => {
   it("A10: inflateBounded enforces maxOutputLength on zlib inflation before returning oversized output (L716)", () => {
     const maxBytes = 64;
     const oversizedStream = deflateSync(Buffer.alloc(4096, 0x41));
-    expect(outcome(() => inflateBounded(oversizedStream, maxBytes))).toBe("git_budget_exceeded");
+    expect(outcome(() => inflateBounded(nodeZlibInflater, oversizedStream, maxBytes))).toBe("git_budget_exceeded");
 
     // Lying loose-object header (claims 10 bytes, inflates to 4096+ bytes): must be stopped by inflateBounded's
     // maxOutputLength with git_budget_exceeded, not inflated fully into a later size-mismatch git_read_failed.
     const lyingLoose = deflateSync(Buffer.concat([Buffer.from("blob 10\0"), Buffer.alloc(4096, 0x41)]));
-    expect(outcome(() => parseLooseObject(lyingLoose, { maxObjectBytes: maxBytes }))).toBe("git_budget_exceeded");
+    expect(outcome(() => parseLooseObject(nodeZlibInflater, lyingLoose, { maxObjectBytes: maxBytes }))).toBe("git_budget_exceeded");
 
     // Positive control: a stream at the exact cap inflates cleanly.
-    const atCap = inflateBounded(deflateSync(Buffer.alloc(maxBytes, 0x42)), maxBytes);
+    const atCap = inflateBounded(nodeZlibInflater, deflateSync(Buffer.alloc(maxBytes, 0x42)), maxBytes);
     expect(atCap.length).toBe(maxBytes);
+  });
+
+  it("G130: the node:zlib adapter refuses past the cap while inflating (over_cap, no bytes), and returns a stream at the cap", () => {
+    const maxBytes = 64;
+    expect(nodeZlibInflater.inflate(deflateSync(Buffer.alloc(4096, 0x41)), maxBytes)).toEqual({ kind: "over_cap" });
+    expect(nodeZlibInflater.inflatePrefix(deflateSync(Buffer.alloc(4096, 0x41)), maxBytes)).toEqual({ kind: "over_cap" });
+    expect(nodeZlibInflater.inflate(Buffer.from("not zlib"), maxBytes)).toEqual({ kind: "corrupt" });
+    // inflatePrefix decodes a truncated stream (a sync flush), where inflate calls it corrupt.
+    const truncated = deflateSync(Buffer.from("blob 3\0abc")).subarray(0, 12);
+    expect(nodeZlibInflater.inflate(truncated, maxBytes).kind).toBe("corrupt");
+    expect(nodeZlibInflater.inflatePrefix(truncated, maxBytes).kind).toBe("inflated");
+    const atCap = nodeZlibInflater.inflate(deflateSync(Buffer.alloc(maxBytes, 0x42)), maxBytes);
+    expect(atCap.kind === "inflated" ? atCap.bytes.length : -1).toBe(maxBytes);
+  });
+
+  it("G130: the cap is the domain's: an inflater that returns more than it was allowed is refused, not trusted", () => {
+    const maxBytes = 64;
+    const overReturning: ZlibInflater = {
+      inflate: () => ({ kind: "inflated", bytes: Buffer.alloc(maxBytes + 1, 0x41) }),
+      inflatePrefix: () => ({ kind: "inflated", bytes: Buffer.alloc(maxBytes + 1, 0x41) }),
+    };
+    expect(outcome(() => inflateBounded(overReturning, new Uint8Array(1), maxBytes))).toBe("git_budget_exceeded");
+    const corrupt: ZlibInflater = { inflate: () => ({ kind: "corrupt" }), inflatePrefix: () => ({ kind: "corrupt" }) };
+    expect(outcome(() => inflateBounded(corrupt, new Uint8Array(1), maxBytes))).toBe("git_read_failed");
+    // Positive control: exactly the cap is returned as given.
+    const exact: ZlibInflater = { inflate: () => ({ kind: "inflated", bytes: Buffer.alloc(maxBytes, 0x42) }), inflatePrefix: () => ({ kind: "over_cap" }) };
+    expect(inflateBounded(exact, new Uint8Array(1), maxBytes).length).toBe(maxBytes);
   });
 });

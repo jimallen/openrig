@@ -1,7 +1,7 @@
 // workspaces-q0ygw.9a: the Repository aggregate. It owns the invariant "a git read runs no program and reads no byte outside the
 // workspace root": every file reaches it through RepositoryFiles (whose adapter is confined), and opening refuses, by name, every
 // layout that would make git read elsewhere (commondir, alternates) or read differently (grafts, replace refs, includes).
-import { GitReadError, ObjectId, parseCommit, parseTag, parseTree, type Commit, type GitObject, type ObjectFormat, type TreeEntry } from "./git-objects.js";
+import { GitReadError, ObjectId, parseCommit, parseTag, parseTree, type Commit, type GitObject, type ObjectFormat, type TreeEntry, type ZlibInflater } from "./git-objects.js";
 import { parseIndex, type ParsedIndex } from "./git-index.js";
 import { ObjectStore } from "./object-store.js";
 import { readRepoConfig, type RepoConfig } from "./repo-config.js";
@@ -21,10 +21,10 @@ export class Repository {
   private readonly commits: Map<string, Commit> = new Map();
   private readonly budget: GitReadBudget;
 
-  private constructor(files: RepositoryFiles, config: RepoConfig, budget: GitReadBudget, shallow: ReadonlySet<string>) {
+  private constructor(files: RepositoryFiles, config: RepoConfig, budget: GitReadBudget, shallow: ReadonlySet<string>, inflater: ZlibInflater) {
     this.files = files;
     this.config = config;
-    this.objects = new ObjectStore(files, config.format, budget);
+    this.objects = new ObjectStore(files, config.format, budget, inflater);
     this.refs = new RefStore(files, config.format);
     this.shallow = shallow;
     this.budget = budget;
@@ -39,7 +39,7 @@ export class Repository {
     return this.config.format;
   }
 
-  static open(files: RepositoryFiles, budget: GitReadBudget): Repository {
+  static open(files: RepositoryFiles, budget: GitReadBudget, inflater: ZlibInflater): Repository {
     // R8/R17: a repository that borrows objects or its whole store from elsewhere is refused, never followed.
     if (files.gitFileSize("commondir") !== null) throw new GitReadError("git_repo_denied", "the repository is a linked worktree (commondir); the reader reads only a repository inside the workspace");
     if (files.gitFileSize("objects/info/alternates") !== null) throw new GitReadError("git_repo_denied", "the repository borrows objects through alternates; the reader does not follow them");
@@ -55,7 +55,7 @@ export class Repository {
       const id = ObjectId.parse(line.trim(), config.format);
       if (id) shallow.add(id.hex);
     }
-    const repository = new Repository(files, config, budget, shallow);
+    const repository = new Repository(files, config, budget, shallow, inflater);
     // Replace refs change what every object read returns; the reader would silently disagree with git, so it refuses them.
     if (repository.refs.list("refs/replace/").length > 0) throw new GitReadError("git_repo_unsupported", "the repository uses replace refs");
     return repository;

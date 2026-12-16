@@ -11,6 +11,7 @@ import { runGitRead, type GitReadResult } from "../domain/code-mode-exec/git-rea
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
 import { ConfinedWorkTreeFiles } from "./confined-work-tree-files.js";
 import { readsHeldDirectories, withHeldDirectory } from "./held-directory.js";
+import { nodeZlibInflater } from "./node-zlib-inflater.js";
 
 export interface ConfinedRepositoryFilesOptions {
   readonly platform?: NodeJS.Platform | undefined;
@@ -177,6 +178,6 @@ export function runConfinedGitRead(
     maxBytesRead: limits.maxBytesRead,
     deadlineMs: now() + limits.timeoutMs,
     now,
-  });
+  }, nodeZlibInflater);
   return runGitRead({ repo, workTree: workspaceRootReal, workTreeFiles: new ConfinedWorkTreeFiles(workspaceRootReal, opts) }, argv);
 }

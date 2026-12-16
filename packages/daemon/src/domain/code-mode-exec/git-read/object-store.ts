@@ -12,6 +12,7 @@ import {
   type GitObject,
   type GitObjectType,
   type ObjectFormat,
+  type ZlibInflater,
 } from "./git-objects.js";
 import { PackIndex, applyDelta, parsePackEntryHeader } from "./packs.js";
 import type { GitReadBudget, RepositoryFiles } from "./repository-files.js";
@@ -33,15 +34,17 @@ export class ObjectStore {
   private readonly files: RepositoryFiles;
   readonly format: ObjectFormat;
   private readonly budget: GitReadBudget;
+  private readonly inflater: ZlibInflater;
   private bytesRead = 0;
   private packs: LoadedPack[] | null = null;
   private readonly cache: Map<string, GitObject> = new Map();
   private readonly checkedPacks: Set<string> = new Set();
 
-  constructor(files: RepositoryFiles, format: ObjectFormat, budget: GitReadBudget) {
+  constructor(files: RepositoryFiles, format: ObjectFormat, budget: GitReadBudget, inflater: ZlibInflater) {
     this.files = files;
     this.format = format;
     this.budget = budget;
+    this.inflater = inflater;
   }
 
   /** Charge `bytes` to the call's budget and check its deadline. */
@@ -110,7 +113,7 @@ export class ObjectStore {
       for (const window of LOOSE_HEADER_WINDOWS) {
         const prefix = this.files.readGitRange(rel, 0, Math.min(window, size));
         this.charge(prefix.length);
-        const type = looseObjectType(prefix);
+        const type = looseObjectType(this.inflater, prefix);
         if (type !== null) return type;
         if (prefix.length === size) break;
       }
@@ -145,7 +148,7 @@ export class ObjectStore {
     let object: GitObject | null = null;
     if (loose) {
       this.charge(loose.length);
-      object = parseLooseObject(loose, { maxObjectBytes: this.budget.maxObjectBytes });
+      object = parseLooseObject(this.inflater, loose, { maxObjectBytes: this.budget.maxObjectBytes });
     } else {
       for (const pack of this.loadPacks()) {
         const offset = pack.index.find(id);
@@ -186,7 +189,7 @@ export class ObjectStore {
     if (header.size > this.budget.maxObjectBytes) {
       throw new GitReadError("git_budget_exceeded", `a packed object is ${String(header.size)} bytes, over ${String(this.budget.maxObjectBytes)}`);
     }
-    const data = inflateBounded(entry.subarray(header.dataAt), header.size);
+    const data = inflateBounded(this.inflater, entry.subarray(header.dataAt), header.size);
     if (data.length !== header.size) throw new GitReadError("git_read_failed", "a packed object's size does not match its header");
     if (header.kind === "whole") return { type: header.type, body: data };
     const base = header.kind === "ofs-delta" ? this.readPacked(pack, header.baseOffset, depth + 1) : this.readAt(header.base, depth + 1);

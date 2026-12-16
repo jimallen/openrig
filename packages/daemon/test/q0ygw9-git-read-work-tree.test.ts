@@ -14,6 +14,7 @@ import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js"
 import { runGitRead, type GitReadResult } from "../src/domain/code-mode-exec/git-read/verbs.js";
 import type { WorkTreeFiles } from "../src/domain/code-mode-exec/git-read/work-tree-files.js";
 import { dirRepositoryFiles, fixtureEnv, makeFixtureRepo, testBudget, type FixtureRepo } from "./helpers/git-read-fixture.js";
+import { nodeZlibInflater } from "../src/adapters/node-zlib-inflater.js";
 
 // ws.gitRead reads only on Linux: it reads directories through /proc/self/fd and refuses everywhere else (Jim, 2026-12-16; the
 // macOS route is workspaces-xhgb1). Describes that drive the real reader run only on Linux, NOT RUN elsewhere (never-skip allow-list);
@@ -86,7 +87,7 @@ function workTreeOf(repo: FixtureRepo, opened: string[] = []): WorkTreeFiles {
 
 function reader(repo: FixtureRepo, opened: string[] = []): (argv: readonly string[]) => GitReadResult {
   return (argv) => {
-    const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+    const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget(), nodeZlibInflater);
     return runGitRead({ repo: repository, workTree: repo.root, workTreeFiles: workTreeOf(repo, opened) }, argv);
   };
 }
@@ -444,7 +445,7 @@ describe.runIf(ON_LINUX)("q0ygw.9b refusals, each by name", () => {
   });
 
   it("refuses the work-tree verbs when there is no work tree", () => {
-    const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+    const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget(), nodeZlibInflater);
     for (const argv of [["status", "--porcelain"], ["diff"], ["ls-files", "-m"]]) {
       expect(() => runGitRead({ repo: repository, workTree: repo.root, workTreeFiles: null }, argv)).toThrow(/no work tree/);
     }
