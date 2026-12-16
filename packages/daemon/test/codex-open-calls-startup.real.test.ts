@@ -11,7 +11,7 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 // measured on this host's codex-cli 0.137-0.166 rollouts).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -34,6 +34,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { parseSeatPostureAnswers, waitForAnswersJson, type SeatPostureAnswers } from "./helpers/seat-posture-answers-io.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
 const SEAT = "cx1@o31-rig";
@@ -42,8 +43,6 @@ const FRESH_SEAT = "cx2@o31-rig";
 const THREAD = "019a0000-0000-7000-8000-00000000o931";
 /** workspaces-dnec: FRESH_SEAT's earlier thread, its own (two live seats never share a token), whose rollout is the same open exec. */
 const FRESH_THREAD = "019a0000-0000-7000-8000-00000000o932";
-
-interface Answers { viaTransport: { kind: string; tool: string | null; line: string } | null; viaRoute: { kind: string; tool: string | null } | null }
 
 describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon", () => {
   const core = new PrivateCore("o31");
@@ -105,7 +104,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
   afterAll(() => { core.stop(); });
 
   /** What the real daemon (transport and node list) answers about `seat`. */
-  async function ask(seat: string, evaluationTime = fixtureNow): Promise<Answers> {
+  async function ask(seat: string, evaluationTime = fixtureNow): Promise<SeatPostureAnswers> {
     const out = join(dir, `answers-${seat}-${String(evaluationTime)}.json`);
     const env: NodeJS.ProcessEnv = {
       ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: join(core.root, "h", "openrig"), OPENRIG_NO_KERNEL: "1",
@@ -114,13 +113,8 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
     child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
-    try {
-      await until(() => Promise.resolve(existsSync(out) || child.exitCode !== null), (done) => done, "the daemon's answers", 90_000);
-      if (!existsSync(out)) throw new Error(`daemon died: ${stderr.join("").slice(0, 1500)}`);
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    }
-    return JSON.parse(readFileSync(out, "utf8")) as Answers;
+    const raw = await waitForAnswersJson(out, child, () => stderr.join(""), until, "the daemon's answers", 90_000);
+    return parseSeatPostureAnswers(raw);
   }
 
   it("the daemon's own transport and node list name the open exec", async () => {

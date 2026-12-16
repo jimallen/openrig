@@ -12,7 +12,7 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 // Not proven: a real Pi (the terminal is a shell that writes the status record the Pi runner writes), macOS.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
@@ -34,11 +34,10 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { parseSeatPostureAnswers, waitForAnswersJson } from "./helpers/seat-posture-answers-io.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
 const SEAT = "build-arch@sps-rig";
-
-interface Answers { hasReaderInDeps: boolean; viaTransport: { kind: string; source: string; line: string } | null; viaRoute: { kind: string; source: string } | null }
 
 describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon and a private core", () => {
   const core = new PrivateCore("sps");
@@ -84,13 +83,9 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
     child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
-    try {
-      await until(() => Promise.resolve(existsSync(out) || child.exitCode !== null), (done) => done, "the daemon's answers", 90_000);
-      if (!existsSync(out)) throw new Error(`daemon died: ${stderr.join("").slice(0, 1500)}`);
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    }
-    const answers = JSON.parse(readFileSync(out, "utf8")) as Answers;
+    const answers = parseSeatPostureAnswers(
+      await waitForAnswersJson(out, child, () => stderr.join(""), until, "the daemon's answers", 90_000),
+    );
     expect(answers.hasReaderInDeps, "startup hands the reader to the server's deps").toBe(true);
     expect(answers.viaTransport, "startup hands the reader to the SessionTransport").toMatchObject({ kind: "busy", source: "hc_status" });
     expect(answers.viaTransport!.line).toMatch(/^busy: working since .*Z \(hc status\); bash started .*Z, 66 min ago, no end recorded$/); // workspaces-o9o.4: run-level hc, the call unended
@@ -133,13 +128,9 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
     child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
-    try {
-      await until(() => Promise.resolve(existsSync(out) || child.exitCode !== null), (done) => done, "codex daemon's answers", 90_000);
-      if (!existsSync(out)) throw new Error(`daemon died: ${stderr.join("").slice(0, 1500)}`);
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    }
-    const answers = JSON.parse(readFileSync(out, "utf8")) as Answers;
+    const answers = parseSeatPostureAnswers(
+      await waitForAnswersJson(out, child, () => stderr.join(""), until, "codex daemon's answers", 90_000),
+    );
     expect(answers.viaTransport, "rig send posture clears needs_input once hc reports working").toMatchObject({ kind: "busy", source: "hc_status" });
     expect(answers.viaTransport!.line).toMatch(/^busy: working since .*Z \(hc status\)$/);
     expect(answers.viaRoute, "node list posture clears needs_input once hc reports working").toMatchObject({ kind: "busy", source: "hc_status" });
