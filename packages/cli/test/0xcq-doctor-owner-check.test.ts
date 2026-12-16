@@ -23,7 +23,7 @@ function portOf(server: http.Server): number {
 }
 
 const servers: http.Server[] = [];
-const closeAll = async (): Promise<void> => { await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(() => r(undefined))))); };
+const closeAll = async (): Promise<void> => { await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(() => { r(undefined); })))); };
 afterEach(async () => { resetFetchAllowlist(); await closeAll(); });
 
 /** A stand-in daemon on loopback that answers the doctor's host request with one passing row, and records each request. */
@@ -35,7 +35,7 @@ async function startDaemon(): Promise<{ base: string; requests: string[] }> {
     res.end(JSON.stringify({ rows: [{ name: "seat_shell", status: "pass", message: "login shell starts" }] }));
   });
   servers.push(server);
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
   const base = `http://127.0.0.1:${String(portOf(server))}`;
   allowFetchTarget(base);  // the suite's fetch guard (P37) refuses unregistered origins
   return { base, requests };
@@ -159,7 +159,7 @@ describe("workspaces-0xcq review: doctor checks exactly where rig send checks", 
     });
     server.on("connection", () => { connections++; });
     servers.push(server);
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const base = `http://127.0.0.1:${String(portOf(server))}`;
     const requests: string[] = []; server.on("request", (req) => { requests.push(String(req.url)); });
     expect(await doctorOwnerVerdict(base, { addresses: NO_RECORDED_DAEMON })).toBeNull();
@@ -288,7 +288,7 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
     const connections: object[] = [];
     server.on("connection", (socket) => { connections.push(socket); order.push(`connect ${String(connections.length)}`); });
     servers.push(server);
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const base = `http://127.0.0.1:${String(portOf(server))}`;
     allowFetchTarget(base);
     const saved = process.env["OPENRIG_URL"];

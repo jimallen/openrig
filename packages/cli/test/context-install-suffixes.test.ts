@@ -24,13 +24,13 @@ describe("install and serving agree on context-pack text assets", () => {
   it.each([".md", ".markdown", ".yaml", ".yml", ".txt", ".sh", ".ts", ".mjs", ".py"])("accepts %s as inert text", (suffix) => {
     const { path, raw } = manifest(suffix);
     expect(() => parseManifest(raw, path)).not.toThrow();
-    expect(() => validateContextPackManifestForInstall(path)).not.toThrow();
+    expect(() => { validateContextPackManifestForInstall(path); }).not.toThrow();
   });
 
   it.each([".exe", ".png", ".mjs.exe", ""])("still refuses unsupported suffix %s", (suffix) => {
     const { path, raw } = manifest(suffix);
     expect(() => parseManifest(raw, path)).toThrow(/unsupported suffix/);
-    expect(() => validateContextPackManifestForInstall(path)).toThrow(/unsupported suffix/);
+    expect(() => { validateContextPackManifestForInstall(path); }).toThrow(/unsupported suffix/);
   });
 });
 
@@ -47,7 +47,7 @@ describe("context file dots are names unless a whole segment traverses", () => {
       const raw = `name: dot-files\nversion: 1.0.0\ntaxonomy: world\nfiles:\n  - path: ${relativePath}\n    role: reference\n`;
       const manifestPath = join(packDir, "manifest.yaml");
       writeFileSync(manifestPath, raw);
-      expect(() => validateContextPackManifestForInstall(manifestPath)).not.toThrow();
+      expect(() => { validateContextPackManifestForInstall(manifestPath); }).not.toThrow();
       expect(must(parseManifest(raw, manifestPath).files[0], "manifest file").path).toBe(relativePath);
       const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: libraryRoot, sourceType: "user_file" }] });
       expect(service.scan()).toEqual({ count: 1, errors: [] });
@@ -63,7 +63,7 @@ describe("context file dots are names unless a whole segment traverses", () => {
       const manifestPath = join(root, "manifest.yaml");
       const raw = `name: traversal\nversion: 1.0.0\ntaxonomy: world\nfiles:\n  - path: '${relativePath}'\n    role: reference\n`;
       writeFileSync(manifestPath, raw);
-      expect(() => validateContextPackManifestForInstall(manifestPath)).toThrow(/relative path inside the pack/);
+      expect(() => { validateContextPackManifestForInstall(manifestPath); }).toThrow(/relative path inside the pack/);
       expect(() => parseManifest(raw, manifestPath)).toThrow(/relative path inside the pack/);
       const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [] });
       expect(() => service.resolveFileWithinPack(stubOf<Parameters<ContextPackLibraryService["resolveFileWithinPack"]>[0]>({ id: "context-pack:owned", sourcePath: root }), relativePath)).toThrow(/inside the pack/);

@@ -13,7 +13,7 @@ export function observeDaemonChild(
       signals.off("SIGINT", onInt);
     };
     const finish = (code: number) => { cleanup(); resolve(code); };
-    const onExit = (code: number | null) => finish(code ?? 1);
+    const onExit = (code: number | null) => { finish(code ?? 1); };
     const onError = (error: Error) => {
       if (child.pid === undefined) finish(1);
       else console.error(`[openrig] supervised daemon process error; waiting for exit: ${error.message}`);
@@ -25,8 +25,8 @@ export function observeDaemonChild(
         console.error(`[openrig] could not forward ${signal} to the supervised daemon: ${String(error)}`);
       }
     };
-    const onTerm = () => forward("SIGTERM");
-    const onInt = () => forward("SIGINT");
+    const onTerm = () => { forward("SIGTERM"); };
+    const onInt = () => { forward("SIGINT"); };
     child.once("exit", onExit);
     child.on("error", onError);
     signals.on("SIGTERM", onTerm);

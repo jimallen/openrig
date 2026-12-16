@@ -129,7 +129,7 @@ export function defaultDeps(): SetupDeps {
       }),
     readFile: (p: string) => { try { return readFileSync(p, "utf-8"); } catch { return null; } },
     readCodexConfig: (p: string) => readCredentialFile(p, CODEX_CONFIG_POLICY), // o9o.160: Codex config under the credential rule
-    writeFile: (p: string, c: string) => writeFileSync(p, c, "utf-8"),
+    writeFile: (p: string, c: string) => { writeFileSync(p, c, "utf-8"); },
     exists: (p: string) => existsSync(p),
     mkdirp: (p: string) => mkdirSync(p, { recursive: true }),
     readSeatProcesses: () => readSeatProcesses(),
@@ -556,14 +556,14 @@ export function buildDefaultDoctorDeps(setupDeps: SetupDeps): DoctorDeps {
       return new Promise<boolean>((resolve) => {
         const socket = new net.default.Socket();
         socket.once("connect", () => { socket.destroy(); resolve(false); });
-        socket.once("error", () => resolve(true));
+        socket.once("error", () => { resolve(true); });
         socket.connect(port, host);
       });
     },
     configStore: new ConfigStore(),
     platform,
     mkdirp: (p: string) => mkdirSync(p, { recursive: true }),
-    checkWritable: (p: string) => accessSync(p, constants.W_OK),
+    checkWritable: (p: string) => { accessSync(p, constants.W_OK); },
     fetch: redirectPolicyFetch(globalThis.fetch, guidedRedirectPolicy),
     readSeatProcesses: setupDeps.readSeatProcesses,
   };

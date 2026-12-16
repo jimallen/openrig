@@ -839,6 +839,20 @@ export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
   "packages/cli/test/package-working-directory.test.ts",
   "packages/cli/src/commands/daemon.ts",
   "packages/cli/src/commands/host.ts",
+  // cli cohort 1/2 slice 2/2 (workspaces-oi4t.23.175)
+  "packages/cli/test/0xcq-doctor-owner-check.test.ts",
+  "packages/cli/test/98yn-loopback-client.test.ts",
+  "packages/cli/test/clkz-refusal-output.test.ts",
+  "packages/cli/test/context-install-suffixes.test.ts",
+  "packages/cli/test/daemon-lifecycle-event-loop.test.ts",
+  "packages/cli/test/gateway-human-lifecycle-verb.test.ts",
+  "packages/cli/test/graph-command.test.ts",
+  "packages/cli/test/host-add-by-url.test.ts",
+  "packages/cli/test/ob79-8-json-redirect-refusal.test.ts",
+  "packages/cli/test/proof.test.ts",
+  "packages/cli/src/commands/setup.ts",
+  "packages/cli/src/daemon-child-supervisor.ts",
+  "packages/cli/src/commands/crash-cart.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-non-null-assertion (workspaces-oi4t.23.4+):

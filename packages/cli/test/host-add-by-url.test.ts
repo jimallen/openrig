@@ -49,10 +49,10 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
   function run(argv: string[]) {
     const prog = new Command();
     prog.exitOverride();
-    prog.configureOutput({ writeErr: (s) => console.error(s), writeOut: (s) => console.log(s) });
+    prog.configureOutput({ writeErr: (s) => { console.error(s); }, writeOut: (s) => { console.log(s); } });
     prog.addCommand(hostCommand(deps));
     // exitOverride is not inherited by a command added with addCommand: set it on every command, so a refusal throws here.
-    const override = (c: Command): void => { c.exitOverride(); c.configureOutput({ writeErr: (t) => console.error(t), writeOut: (t) => console.log(t) }); c.commands.forEach(override); };
+    const override = (c: Command): void => { c.exitOverride(); c.configureOutput({ writeErr: (t) => { console.error(t); }, writeOut: (t) => { console.log(t); } }); c.commands.forEach(override); };
     override(prog);
     return prog.parseAsync(["node", "rig", "host", ...argv]);
   }
