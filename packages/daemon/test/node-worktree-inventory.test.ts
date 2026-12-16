@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { countStatusEntries, mapBounded, nodeWorktreeInventory, parseWorktreePorcelain, resolveGitDirFromPointer, resolveWorktreeGitDir } from "../src/adapters/node-worktree-inventory.js";
+import { git as runWorktreeRemovalGit } from "../src/adapters/node-worktree-removal-facts.js";
 import { sweepRepo } from "../src/domain/worktree-sweep.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -352,5 +353,24 @@ describe("node worktree inventory: the parsers", () => {
     expect(countStatusEntries("")).toBe(0);
     expect(countStatusEntries(" M a\0?? b\0")).toBe(2);
     expect(countStatusEntries("R  new\0old\0 M c\0")).toBe(2);
+  });
+
+  // workspaces-39r49 (L481, oi4t.9): adapters/node-worktree-removal-facts.ts git() strips GIT_DIR so an ambient GIT_DIR cannot redirect probes into another repo.
+  it("worktree removal git() strips ambient GIT_DIR from the child environment", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "l481-gitdir-")));
+    try {
+      const repoA = path.join(root, "repo-a");
+      const repoB = path.join(root, "repo-b");
+      mkdirSync(repoA);
+      mkdirSync(repoB);
+      git(repoA, "init", "-q", "-b", "main");
+      git(repoB, "init", "-q", "-b", "main");
+      vi.stubEnv("GIT_DIR", path.join(repoA, ".git"));
+      const res = await runWorktreeRemovalGit(["rev-parse", "--path-format=absolute", "--git-dir"], repoB);
+      expect(res.code).toBe(0);
+      expect(realpathSync(res.stdout.trim())).toBe(realpathSync(path.join(repoB, ".git")));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
