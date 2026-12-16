@@ -160,6 +160,25 @@ describe("the paired run refuses before any pi arm when the pinned pi model does
     })).rejects.toThrow(/RigPairedArmDriver: pi arms refused: pi_model_unresolvable: ollamacloud\/glm-5\.2 is not listed/);
     expect(launched).toEqual([]);
   });
+
+  it("checks with the operator folder and models.json link the arms get, and passes when the model is listed", async () => {
+    mkdirSync(path.join(tmp, "repo"), { recursive: true });
+    const dir = operatorDir({ models: '{"providers":{}}' });
+    const seen: { auth: string | null; models: string | null }[] = [];
+    const linkOf = (file: string): string | null => (existsSync(file) && lstatSync(file).isSymbolicLink() ? readlinkSync(file) : null);
+    const driver = new RigPairedArmDriver({
+      fixtureReposRoot: tmp,
+      parentEnv: { PATH: "/usr/bin:/bin", HOME: tmp },
+      liveArmDeps: { piOperatorLoginDir: dir },
+      runPiListModels: (_args, env) => {
+        const agentDir = env["PI_CODING_AGENT_DIR"] ?? "";
+        seen.push({ auth: linkOf(path.join(agentDir, "auth.json")), models: linkOf(path.join(agentDir, "models.json")) });
+        return Promise.resolve({ exitCode: 0, output: LISTED });
+      },
+    });
+    await driver.preflight(["pi"], { pi: "ollamacloud/glm-5.2" });
+    expect(seen).toEqual([{ auth: path.join(dir, "auth.json"), models: path.join(dir, "models.json") }]);
+  });
 });
 
 function piOnPath(): boolean {
