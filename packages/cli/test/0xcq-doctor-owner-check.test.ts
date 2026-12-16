@@ -154,12 +154,26 @@ describe("workspaces-0xcq review: doctor checks exactly where rig send checks", 
   it("wiring: doctor's default probe is the real one (it opens a connection to the daemon and sends nothing on it)", async () => {
     let connections = 0;
     const server = http.createServer((_req, res) => { res.end("{}"); });
+    const firstConnection: Promise<void> = new Promise((resolve) => {
+      server.once("connection", () => { resolve(); });
+    });
     server.on("connection", () => { connections++; });
     servers.push(server);
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
     const base = `http://127.0.0.1:${String(portOf(server))}`;
     const requests: string[] = []; server.on("request", (req) => { requests.push(String(req.url)); });
     expect(await doctorOwnerVerdict(base, { addresses: NO_RECORDED_DAEMON })).toBeNull();
+    // workspaces-jwan5: on Darwin kqueue, the client's `connect` (and synchronous loopback resolve) can fire in an
+    // earlier poll turn than the same-process server's `accept` (`connection` event); wait boundedly for accept.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        firstConnection,
+        new Promise<void>((resolve) => { timer = setTimeout(() => { resolve(); }, 500); }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
     expect(connections).toBe(1);
     expect(requests).toEqual([]);
   });
