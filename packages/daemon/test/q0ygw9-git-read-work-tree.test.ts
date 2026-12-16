@@ -15,6 +15,11 @@ import { runGitRead, type GitReadResult } from "../src/domain/code-mode-exec/git
 import type { WorkTreeFiles } from "../src/domain/code-mode-exec/git-read/work-tree-files.js";
 import { dirRepositoryFiles, fixtureEnv, makeFixtureRepo, testBudget, type FixtureRepo } from "./helpers/git-read-fixture.js";
 
+// ws.gitRead reads only on Linux: it reads directories through /proc/self/fd and refuses everywhere else (Jim, 2026-12-16; the
+// macOS route is workspaces-xhgb1). Describes that drive the real reader run only on Linux, NOT RUN elsewhere (never-skip allow-list);
+// the off-Linux refusal is pinned in an ungated describe.
+const ON_LINUX = process.platform === "linux";
+
 const KEPT: readonly (readonly string[])[] = [
   ["status", "--porcelain"],
   ["status", "--porcelain", "-b"],
@@ -178,7 +183,7 @@ function buildDirtyTree(repo: FixtureRepo): void {
   repo.write("nested/n.txt", "nested\n");
 }
 
-describe("q0ygw.9b work-tree verbs match git", () => {
+describe.runIf(ON_LINUX)("q0ygw.9b work-tree verbs match git", () => {
   for (const format of ["sha1", "sha256"] as const) {
     for (const indexVersion of ["2", "4"] as const) {
       it(`gives git's output for every kept form (${format}, index v${indexVersion})`, () => {
@@ -270,7 +275,7 @@ describe("q0ygw.9b work-tree verbs match git", () => {
   });
 });
 
-describe("q0ygw.9b refusals, each by name", () => {
+describe.runIf(ON_LINUX)("q0ygw.9b refusals, each by name", () => {
   let repo: FixtureRepo;
   beforeAll(() => {
     repo = makeFixtureRepo();
@@ -446,7 +451,7 @@ describe("q0ygw.9b refusals, each by name", () => {
   });
 });
 
-describe("q0ygw.9b confinement and secrets", () => {
+describe.runIf(ON_LINUX)("q0ygw.9b confinement and secrets", () => {
   it("never follows a symlink out of the root: a linked directory is one untracked entry, a tracked link diffs as its target text", () => {
     const outside = mkdtempSync(path.join(tmpdir(), "q0ygw9b-outside-"));
     const repo = makeFixtureRepo();
@@ -545,7 +550,7 @@ describe("q0ygw.9b confinement and secrets", () => {
   });
 });
 
-describe("q0ygw.9b F1: a work-tree directory is read through a held descriptor, so a swap inside the read window is never followed", () => {
+describe.runIf(ON_LINUX)("q0ygw.9b F1: a work-tree directory is read through a held descriptor, so a swap inside the read window is never followed", () => {
   interface Swap { readonly repo: FixtureRepo; readonly rootReal: string; readonly dir: string; readonly parked: string; readonly outside: string; cleanup(): void }
 
   /** d/ holds f.txt (3 bytes), a link lnk -> inside-target and an untracked new.txt; the outside directory has other names and bytes. */
@@ -717,9 +722,20 @@ describe("q0ygw.9b F1: a work-tree directory is read through a held descriptor, 
       sw.cleanup();
     }
   });
+});
+
+describe("q0ygw.9b off Linux: every work-tree directory read is refused", () => {
+  /** A plain directory d/ with a file and a link; built with fs only, so it runs on any platform. */
+  function makeSwapOffLinux(): { readonly rootReal: string; cleanup(): void } {
+    const rootReal = realpathSync(mkdtempSync(path.join(tmpdir(), "q0ygw9b-offlinux-")));
+    mkdirSync(path.join(rootReal, "d"));
+    writeFileSync(path.join(rootReal, "d", "f.txt"), "in\n");
+    symlinkSync("inside-target", path.join(rootReal, "d", "lnk"));
+    return { rootReal, cleanup: () => rmSync(rootReal, { recursive: true, force: true }) };
+  }
 
   it("without /proc/self/fd every directory read is refused, never done by path", () => {
-    const sw = makeSwap();
+    const sw = makeSwapOffLinux();
     try {
       const files = new ConfinedWorkTreeFiles(sw.rootReal, { platform: "darwin" });
       for (const read of [() => files.listDir("", 100), () => files.stat("d/f.txt"), () => files.readLink("d/lnk")]) {

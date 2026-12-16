@@ -11,6 +11,11 @@ import { makeOwnedTemp, removeOwnedTemp } from "../src/adapters/owned-temp.js";
 import { GitReadError } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { makeFixtureRepo, type FixtureRepo } from "./helpers/git-read-fixture.js";
 
+// ws.gitRead reads only on Linux: it reads directories through /proc/self/fd and refuses everywhere else (Jim, 2026-12-16; the
+// macOS route is workspaces-xhgb1). Describes that drive the real reader run only on Linux, NOT RUN elsewhere (never-skip allow-list);
+// the off-Linux refusal is pinned in an ungated describe.
+const ON_LINUX = process.platform === "linux";
+
 const OUTSIDE = "OUTSIDE-REPO-CONTENT-q0ygw9";
 const INSIDE = "inside workspace notes";
 
@@ -46,7 +51,7 @@ function expectRefusedWithoutOutside(result: ReturnType<typeof read>, code: stri
   expect(JSON.stringify(result)).not.toContain(OUTSIDE);
 }
 
-describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, F3)", () => {
+describe.runIf(ON_LINUX)("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, F3)", () => {
   let layout: Layout;
   afterEach(() => {
     layout.workspace.cleanup();
@@ -277,7 +282,7 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
   });
 });
 
-describe("q0ygw.9a confinement: no repository-configured program runs (F1, F2, T6, T7)", () => {
+describe.runIf(ON_LINUX)("q0ygw.9a confinement: no repository-configured program runs (F1, F2, T6, T7)", () => {
   let layout: Layout;
   afterEach(() => {
     layout.workspace.cleanup();
@@ -337,7 +342,7 @@ describe("q0ygw.9a confinement: no repository-configured program runs (F1, F2, T
   });
 });
 
-describe("q0ygw.9a confinement: C2, a secret path is invisible (no name, no content)", () => {
+describe.runIf(ON_LINUX)("q0ygw.9a confinement: C2, a secret path is invisible (no name, no content)", () => {
   // Secret paths in the fixture: a secret file name (.env), a secret name in a plain directory (config/secrets.yaml), and a plain
   // name inside a secret directory (secrets/prod.yaml). The oracle is git itself with those paths excluded by pathspec.
   const SECRET_PATHS = [".env", "config/secrets.yaml", "secrets/prod.yaml"];
@@ -550,7 +555,7 @@ function startToggler(body: string): ChildProcess {
   return spawn(process.execPath, ["-e", body], { stdio: "ignore" });
 }
 
-describe("q0ygw.9a confinement: racing togglers (T1 alternates, T2 commondir, T3 objects swapped for a symlink)", () => {
+describe.runIf(ON_LINUX)("q0ygw.9a confinement: racing togglers (T1 alternates, T2 commondir, T3 objects swapped for a symlink)", () => {
   let layout: Layout;
   let toggler: ChildProcess | null = null;
   afterEach(() => {
@@ -658,7 +663,7 @@ function lstatOrNull(target: string): Stats | null {
   }
 }
 
-describe("q0ygw.9a confinement: under Node's permission model (no child process; fs-read only the code and the workspace)", () => {
+describe.runIf(ON_LINUX)("q0ygw.9a confinement: under Node's permission model (no child process; fs-read only the code and the workspace)", () => {
   let layout: Layout;
   beforeAll(() => {
     layout = makeLayout();
@@ -712,5 +717,26 @@ describe("q0ygw.9a confinement: under Node's permission model (no child process;
       expect(parsed, line).toMatchObject({ exitCode: 0 });
     }
     expect(lines.join("\n")).toContain(INSIDE);
+  });
+});
+
+describe("q0ygw.9b off Linux: ws.gitRead refuses every verb up front, by name", () => {
+  it("rev-parse HEAD, which needs no directory read, is refused on darwin, win32 and freebsd before the repository is opened", () => {
+    const layout = makeLayout();
+    try {
+      for (const platform of ["darwin", "win32", "freebsd"] as const) {
+        let caught: unknown;
+        try {
+          runConfinedGitRead(realpathSync(layout.workspace.root), ["rev-parse", "HEAD"], { platform });
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught instanceof GitReadError ? caught.code : String(caught)).toBe("git_repo_unsupported");
+        expect(caught instanceof Error ? caught.message : "").toBe(`git reads run only on Linux: the reader reads directories through /proc/self/fd, which ${platform} does not provide`);
+      }
+    } finally {
+      layout.workspace.cleanup();
+      layout.outside.cleanup();
+    }
   });
 });

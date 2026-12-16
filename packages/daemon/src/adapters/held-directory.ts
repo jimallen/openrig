@@ -16,6 +16,11 @@ export interface HeldDirectoryOptions {
 const O_DIRECTORY = typeof fs.constants.O_DIRECTORY === "number" ? fs.constants.O_DIRECTORY : 0;
 const O_NOFOLLOW = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
 
+/** True where directories can be read through a held descriptor (Linux, /proc/self/fd). Everywhere else the git reader refuses. */
+export function readsHeldDirectories(platform: NodeJS.Platform): boolean {
+  return platform === "linux" && O_DIRECTORY !== 0 && O_NOFOLLOW !== 0;
+}
+
 function errorCode(error: unknown): string {
   return typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
 }
@@ -27,7 +32,7 @@ function errorCode(error: unknown): string {
  */
 export function withHeldDirectory<T>(dirAbs: string, opts: HeldDirectoryOptions, use: (via: string) => T): T | null {
   const platform = opts.platform ?? process.platform;
-  if (platform !== "linux" || O_DIRECTORY === 0 || O_NOFOLLOW === 0) {
+  if (!readsHeldDirectories(platform)) {
     throw new Error(`held_directory_unsupported: reading a directory needs /proc/self/fd, which ${platform} does not provide`);
   }
   let fd: number;

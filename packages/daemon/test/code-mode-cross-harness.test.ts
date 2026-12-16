@@ -38,6 +38,11 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
+// ws.gitRead reads only on Linux: it reads directories through /proc/self/fd and refuses everywhere else (Jim, 2026-12-16; the
+// macOS route is workspaces-xhgb1). Describes that drive the real reader run only on Linux, NOT RUN elsewhere (never-skip allow-list);
+// the off-Linux refusal is pinned in an ungated describe.
+const ON_LINUX = process.platform === "linux";
+
 const requireCjs = createRequire(import.meta.url);
 
 interface RigBodyGuardCjs {
@@ -158,7 +163,7 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
     });
   });
 
-  describe("q0ygw.9b: ws.gitRead is the in-process confined reader and never runs a git process", () => {
+  describe.runIf(ON_LINUX)("q0ygw.9b: ws.gitRead is the in-process confined reader and never runs a git process", () => {
     function gitFixture(args: readonly string[]): void {
       const home = path.join(tmp, "git-home");
       fs.mkdirSync(home, { recursive: true });
@@ -282,6 +287,18 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       if (res.ok) expect(res.value).toMatch(/^git_repo_denied: /);
     });
     // Positional no-git & child_process source census lives in test/code-mode-no-git-census.test.ts (ar431 census set).
+  });
+
+  describe("q0ygw.9b off Linux: ws.gitRead refuses with a clear message", () => {
+    it("a darwin executor answers ws.gitRead with git_repo_unsupported naming Linux, and runs nothing", async () => {
+      const executor = new NodeCodeModeExecutor({ platform: "darwin" });
+      const res = await executor.execute({
+        workspaceRoot: workspaceDir,
+        code: `try { await ws.gitRead(["status", "--porcelain"]); return "answered"; } catch (e) { return String(e && e.message ? e.message : e); }`,
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) expect(res.value).toBe("git_repo_unsupported: git reads run only on Linux: the reader reads directories through /proc/self/fd, which darwin does not provide");
+    });
   });
 
   describe("C3: Node --permission model, stripped env, fail-closed without --permission, timeout & output cap", () => {
