@@ -8,6 +8,8 @@ import http from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
+import { PeerProofKey, PeerProofNonce, plainPeerAddress } from "../src/domain/seat-identity/peer-proof.js";
+import { SeatCredential } from "../src/domain/seat-identity/seat-credential.js";
 
 const CREDENTIAL = `orseat1_${"A".repeat(20)}synthetic${"b".repeat(14)}`; // a well-formed, synthetic seat credential (43-character body)
 const OTHER_CREDENTIAL = `orseat1_${"Z".repeat(43)}`;
@@ -140,6 +142,23 @@ describe("9rjou: the peer proves it is the daemon that minted the credential, on
         expect(refused.json).not.toContain(secret);
       }
     }
+  });
+
+  it("normalizes ::ffff: IPv4-mapped addresses in the proof message so dual-stack listeners agree with IPv4 clients (workspaces-ky8mv L701 / 9rjou D8)", () => {
+    expect(plainPeerAddress("::ffff:127.0.0.1")).toBe("127.0.0.1");
+    expect(plainPeerAddress("::FFFF:10.0.0.1")).toBe("10.0.0.1");
+    expect(plainPeerAddress("127.0.0.1")).toBe("127.0.0.1");
+    expect(plainPeerAddress("::1")).toBe("::1");
+    const cred = SeatCredential.parse(CREDENTIAL);
+    expect(cred).not.toBeNull();
+    if (!cred) return;
+    const key = PeerProofKey.fromCredential(cred);
+    const nonce = PeerProofNonce.fromBytes(Buffer.alloc(32, 0xab));
+    const ipv4Ends = { client: { address: "127.0.0.1", port: 54321 }, server: { address: "127.0.0.1", port: 7433 } };
+    const mappedEnds = { client: { address: "::ffff:127.0.0.1", port: 54321 }, server: { address: "::ffff:127.0.0.1", port: 7433 } };
+    const wrongEnds = { client: { address: "::ffff:127.0.0.2", port: 54321 }, server: { address: "::ffff:127.0.0.1", port: 7433 } };
+    expect(key.accepts(nonce, ipv4Ends, key.answer(nonce, mappedEnds))).toBe(true);
+    expect(key.accepts(nonce, ipv4Ends, key.answer(nonce, wrongEnds))).toBe(false);
   });
 });
 
