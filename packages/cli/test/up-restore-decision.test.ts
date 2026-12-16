@@ -126,7 +126,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "myrig", "--existing", "--fresh", "dev.impl", "dev.qa"]);
     });
     expect(upBodies).toHaveLength(1);
-    expect(upBodies[0]!["freshLogicalIds"]).toEqual(["dev.impl", "dev.qa"]);
+    expect(must(upBodies[0], "first /api/up body")["freshLogicalIds"]).toEqual(["dev.impl", "dev.qa"]);
   });
 
   // OF-32 stage 3: the restore's escape from re-reading the spec.
@@ -139,8 +139,9 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       await makeCmd().parseAsync(["node", "rig", "up", "myrig", "--existing", ...flag]);
     });
     expect(upBodies).toHaveLength(1);
-    expect(upBodies[0]!["startupFrom"]).toBe(expected);
-    expect("startupFrom" in upBodies[0]!).toBe(expected !== undefined);
+    const body = must(upBodies[0], "first /api/up body");
+    expect(body["startupFrom"]).toBe(expected);
+    expect("startupFrom" in body).toBe(expected !== undefined);
   });
 
   it("rig up --startup-from refuses a value other than spec or stored, before any request", async () => {
@@ -197,7 +198,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     });
     const advised = printedSeatLaunchCommands(logs.join("\n"));
     expect(advised).toEqual([`rig seat launch 'dev.impl@myrig' --fresh --startup-from stored --reason "<why>"`]);
-    const posted = await runPrintedSeatCommand(advised[0]!);
+    const posted = await runPrintedSeatCommand(must(advised[0], "advised seat launch command"));
     expect(posted.body).toMatchObject({ fresh: true, startupFrom: "stored" });
   });
 
@@ -274,7 +275,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     expect(output).not.toMatch(/rig up .*--fresh/);
     const advised = printedSeatLaunchCommands(output);
     expect(advised, output).toEqual([`rig seat launch 'dev.impl@myrig' --fresh --reason "<why>"`]);
-    const posted = await runPrintedSeatCommand(advised[0]!);
+    const posted = await runPrintedSeatCommand(must(advised[0], "advised seat launch command"));
     expect(posted.path).toBe("/api/seat/launch/dev.impl%40myrig");
     expect(posted.body).toMatchObject({ fresh: true, reason: "advice executed by test" });
     expect(exitCode).toBe(1);
@@ -323,7 +324,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     });
     const advised = printedSeatLaunchCommands(logs.join("\n"));
     expect(advised).toEqual([`rig seat launch 'operator.human@kernel' --fresh --reason "<why>"`]);
-    expect((await runPrintedSeatCommand(advised[0]!)).path).toBe("/api/seat/launch/operator.human%40kernel");
+    expect((await runPrintedSeatCommand(must(advised[0], "advised seat launch command"))).path).toBe("/api/seat/launch/operator.human%40kernel");
   });
 
   it("TTY ASK accepted: [y/N] offer names seat + reason, then starts that seat fresh on its own while a sibling is live", async () => {
@@ -501,7 +502,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     // Declining still leaves the operator a command that works: the per-seat launch, not a bare `--fresh <seat...>`.
     const declinedAdvice = printedSeatLaunchCommands(logs.join("\n"));
     expect(declinedAdvice).toEqual([`rig seat launch 'dev.impl@myrig' --fresh --reason "<why>"`]);
-    expect((await runPrintedSeatCommand(declinedAdvice[0]!)).path).toBe("/api/seat/launch/dev.impl%40myrig");
+    expect((await runPrintedSeatCommand(must(declinedAdvice[0], "declined seat launch command"))).path).toBe("/api/seat/launch/dev.impl%40myrig");
     expect(logs.join("\n")).not.toMatch(/Re-run with --fresh/);
     expect(exitCode).toBe(1);
   });
@@ -570,7 +571,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     expect(exitCode).toBeUndefined();
     // The plan flag reached the daemon body.
     expect(upBodies).toHaveLength(1);
-    expect(upBodies[0]!["plan"]).toBe(true);
+    expect(must(upBodies[0], "first /api/up body")["plan"]).toBe(true);
   });
 
   it("--plan --fresh posts BOTH plan:true and freshLogicalIds, and renders the fresh-primed preview", async () => {
@@ -592,8 +593,9 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     });
 
     expect(upBodies).toHaveLength(1);
-    expect(upBodies[0]!["plan"]).toBe(true);
-    expect(upBodies[0]!["freshLogicalIds"]).toEqual(["dev.impl"]);
+    const body = must(upBodies[0], "first /api/up body");
+    expect(body["plan"]).toBe(true);
+    expect(body["freshLogicalIds"]).toEqual(["dev.impl"]);
     const output = logs.join("\n");
     expect(output).toContain("dev.impl: fresh-primed");
     expect(output).toContain("No changes made.");
@@ -735,10 +737,14 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "up", "myrig", "--existing", "--json"]);
     });
-    const jsonLine = logs.find((l) => l.startsWith("{"));
-    expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!) as { nodes: { status: string }[] };
-    const statuses = parsed.nodes.map((n) => n.status);
+    const jsonLine = must(logs.find((l) => l.startsWith("{")), "JSON log line");
+    const rawParsed: unknown = JSON.parse(jsonLine);
+    if (typeof rawParsed !== "object" || rawParsed === null || !("nodes" in rawParsed) || !Array.isArray(rawParsed.nodes)) {
+      throw new Error("Expected JSON payload with nodes array");
+    }
+    const statuses = rawParsed.nodes.map((n: unknown) =>
+      typeof n === "object" && n !== null && "status" in n ? n.status : undefined,
+    );
     expect(statuses).toContain("resumed");
     expect(statuses).toContain("fresh-primed");
     expect(statuses).toContain("awaiting-decision");

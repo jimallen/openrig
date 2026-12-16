@@ -51,16 +51,18 @@ function baseDeps(over: Partial<DoctorDeps> = {}): DoctorDeps {
 async function conformanceCheck(deps: DoctorDeps) {
   const { checks, asyncChecks } = runDoctorChecks(deps);
   const all = [...checks, ...(await Promise.all(asyncChecks))];
-  return all.find((c) => c.name === "spec_live_conformance");
+  const check = all.find((c) => c.name === "spec_live_conformance");
+  if (!check) throw new Error("Expected spec_live_conformance check");
+  return check;
 }
 
 describe("rig doctor — spec vs live conformance", () => {
   it("SKIPS with the reason when no --spec is given — it must not read as a pass", async () => {
     const check = await conformanceCheck(baseDeps());
     expect(check).toBeDefined();
-    expect(check!.status).toBe("skipped");
+    expect(check.status).toBe("skipped");
     // The reason has to name WHY it cannot self-discover, or the next reader files a bug.
-    expect(`${check!.message} ${check!.reason ?? ""}`).toMatch(/not persisted|--spec/i);
+    expect(`${check.message} ${check.reason ?? ""}`).toMatch(/not persisted|--spec/i);
   });
 
   it("PASSES silently when the spec matches the live rig — the negative control", async () => {
@@ -69,8 +71,8 @@ describe("rig doctor — spec vs live conformance", () => {
       readFile: () => SPEC_3_8,
       fetchLiveLogicalIds: () => Promise.resolve(["orch.lead", "orch.advisor", "dev.driver", "dev.guard"]),
     }));
-    expect(check!.status).toBe("pass");
-    expect(check!.message).not.toMatch(/absent|WARNING/i);
+    expect(check.status).toBe("pass");
+    expect(check.message).not.toMatch(/absent|WARNING/i);
   });
 
   it("WARNS and names the real delta when the live rig has undeclared pods", async () => {
@@ -82,11 +84,11 @@ describe("rig doctor — spec vs live conformance", () => {
         "dev50.driver", "dev50.guard", "review50.r1",
       ]),
     }));
-    expect(check!.status).toBe("warn");
-    expect(check!.message).toContain("dev50");
-    expect(check!.message).toContain("review50");
-    expect(check!.message).toContain("2 pods");
-    expect(check!.message).toContain("4 seats");
+    expect(check.status).toBe("warn");
+    expect(check.message).toContain("dev50");
+    expect(check.message).toContain("review50");
+    expect(check.message).toContain("2 pods");
+    expect(check.message).toContain("4 seats");
   });
 
   it("SKIPS when the live topology cannot be read — absence of data is not conformance", async () => {
@@ -95,7 +97,7 @@ describe("rig doctor — spec vs live conformance", () => {
       readFile: () => SPEC_3_8,
       fetchLiveLogicalIds: () => Promise.resolve(null),
     }));
-    expect(check!.status).toBe("skipped");
+    expect(check.status).toBe("skipped");
   });
 
   it("FAILS loudly when an explicitly-given spec path cannot be read", async () => {
@@ -104,7 +106,7 @@ describe("rig doctor — spec vs live conformance", () => {
       readFile: () => null,
       fetchLiveLogicalIds: () => Promise.resolve(["orch.lead"]),
     }));
-    expect(check!.status).toBe("fail");
+    expect(check.status).toBe("fail");
   });
 
   it.each([false, true])("3ncu F1: rig doctor --spec surfaces a 401 withheld_reason-only topology refusal and skips host checks (json=%s)", async (json) => {

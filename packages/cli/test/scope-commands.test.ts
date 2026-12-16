@@ -1184,9 +1184,8 @@ describe("rig scope audit ordinal naming", () => {
     expect(audited.exitCode).toBe(1);
     const audit = parseScopeJson(audited.stdout);
     expect(audit.ok).toBe(false);
-    const slice = audit.slices.find((s) => s.name === name);
-    expect(slice).toBeDefined();
-    expect(slice!.findings.some((f) =>
+    const slice = must(audit.slices.find((s) => s.name === name), `slice ${name}`);
+    expect(slice.findings.some((f) =>
       f.kind === "id_convention_violation" && f.message.startsWith("Directory "))).toBe(true);
     expect(fs.readFileSync(path.join(mission, "README.md"), "utf8")).toBe(missionReadme);
   });
@@ -1240,10 +1239,9 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     fs.mkdirSync(sliceDir, { recursive: true });
     const result = await run(["audit", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     const parsed = parseScopeJson(result.stdout);
-    const sliceEntry = parsed.slices.find((s) => s.name === "02-bare");
-    expect(sliceEntry).toBeDefined();
-    expect(sliceEntry!.findings.some((f) => f.kind === "missing_id")).toBe(true);
-    expect(sliceEntry!.findings.some((f) => f.kind === "missing_progress")).toBe(true);
+    const sliceEntry = must(parsed.slices.find((s) => s.name === "02-bare"), "02-bare slice");
+    expect(sliceEntry.findings.some((f) => f.kind === "missing_id")).toBe(true);
+    expect(sliceEntry.findings.some((f) => f.kind === "missing_progress")).toBe(true);
   });
 
   it("non-slice-shaped dir in slices/ with README + PROGRESS emits finding", async () => {
@@ -1253,9 +1251,8 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     fs.writeFileSync(path.join(sliceDir, "PROGRESS.md"), "# Progress\n", "utf8");
     const result = await run(["audit", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     const parsed = parseScopeJson(result.stdout);
-    const sliceEntry = parsed.slices.find((s) => s.name === "random-notes");
-    expect(sliceEntry).toBeDefined();
-    expect(sliceEntry!.findings.some((f) => f.kind === "id_convention_violation" || f.kind === "slice_naming_convention")).toBe(true);
+    const sliceEntry = must(parsed.slices.find((s) => s.name === "random-notes"), "random-notes slice");
+    expect(sliceEntry.findings.some((f) => f.kind === "id_convention_violation" || f.kind === "slice_naming_convention")).toBe(true);
   });
 
   it("done slice without proof emits advisory missing_proof with exact fix guidance", async () => {
@@ -1285,9 +1282,9 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     const result = await run(["audit", "--mission", "release-0.4.1", "--json"], substrate.missionsRoot);
     const parsed = parseScopeJson(result.stdout);
     expect(parsed.ok).toBe(true);
-    const doneEntry = parsed.slices.find((s) => s.name === "01-done")!;
-    const wipEntry = parsed.slices.find((s) => s.name === "02-wip")!;
-    const proofFinding = doneEntry.findings.find((f) => f.kind === "missing_proof")!;
+    const doneEntry = must(parsed.slices.find((s) => s.name === "01-done"), "01-done slice");
+    const wipEntry = must(parsed.slices.find((s) => s.name === "02-wip"), "02-wip slice");
+    const proofFinding = must(doneEntry.findings.find((f) => f.kind === "missing_proof"), "missing_proof finding");
     expect(proofFinding).toMatchObject({
       severity: "medium",
       path: path.join(doneSlice, "PROOF.md"),
@@ -1321,7 +1318,7 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     const result = await run(["audit", "--mission", "release-0.4.1", "--json"], substrate.missionsRoot);
     const parsed = parseScopeJson(result.stdout);
     expect(parsed.ok).toBe(true);
-    const entry = parsed.slices.find((s) => s.name === "03-proof-backed")!;
+    const entry = must(parsed.slices.find((s) => s.name === "03-proof-backed"), "03-proof-backed slice");
     const proofFinding = entry.findings.find((f) => f.kind === "missing_proof");
     expect(proofFinding).toMatchObject({
       severity: "medium",
@@ -1352,7 +1349,7 @@ describe("rig scope audit — no per-commit PROGRESS enforcement", () => {
 
     const result = await run(["audit", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     const parsed = parseScopeJson(result.stdout);
-    const entry = parsed.slices.find((s) => s.name === "01-existing")!;
+    const entry = must(parsed.slices.find((s) => s.name === "01-existing"), "01-existing slice");
     expect(entry.findings.map((f) => f.kind)).not.toContain("progress_not_updated_on_commit");
   });
 });
@@ -1805,7 +1802,7 @@ describe("OPR.0.4.1.6 FR-6 — help", () => {
   it("stage + verified verbs are registered on both tiers with descriptions", () => {
     const cmd = scopeCommand();
     for (const tierName of ["slice", "mission"]) {
-      const tier = cmd.commands.find((c) => c.name() === tierName)!;
+      const tier = must(cmd.commands.find((c) => c.name() === tierName), `tier ${tierName}`);
       const verbs = tier.commands.map((c) => c.name());
       expect(verbs).toContain("stage");
       expect(verbs).toContain("verified");
@@ -1814,7 +1811,8 @@ describe("OPR.0.4.1.6 FR-6 — help", () => {
   });
 
   it("stage help teaches the superseded-needs-successor rule + the valid enum", () => {
-    const stage = scopeCommand().commands.find((c) => c.name() === "slice")!.commands.find((c) => c.name() === "stage")!;
+    const sliceCmd = must(scopeCommand().commands.find((c) => c.name() === "slice"), "slice subcommand");
+    const stage = must(sliceCmd.commands.find((c) => c.name() === "stage"), "stage subcommand");
     const help = renderHelp(stage);
     expect(help).toMatch(/superseded/i);
     expect(help).toMatch(/successor/i);
@@ -1822,7 +1820,8 @@ describe("OPR.0.4.1.6 FR-6 — help", () => {
   });
 
   it("verified help teaches provenance-mandatory", () => {
-    const verified = scopeCommand().commands.find((c) => c.name() === "slice")!.commands.find((c) => c.name() === "verified")!;
+    const sliceCmd = must(scopeCommand().commands.find((c) => c.name() === "slice"), "slice subcommand");
+    const verified = must(sliceCmd.commands.find((c) => c.name() === "verified"), "verified subcommand");
     const help = renderHelp(verified);
     expect(help).toMatch(/against|provenance|mandatory|source/i);
   });

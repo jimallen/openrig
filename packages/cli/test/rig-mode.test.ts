@@ -90,6 +90,12 @@ beforeEach(() => {
   process.exitCode = undefined;
 });
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 describe("disambiguateModeInvocation (Component 4 bare-word rule)", () => {
   const { disambiguateModeInvocation } = __test__;
   it("accepts bare reserved modes", () => {
@@ -179,8 +185,9 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
     expect(process.exitCode).toBeUndefined();
     const puts = calls.filter((c) => c.method === "PUT");
     expect(puts).toHaveLength(1);
-    expect(puts[0]!.path).toBe("/api/rig-mode/bindings/qitem/q-1");
-    const putBody = puts[0]!.body as { mode: string; record: Record<string, string> };
+    const firstPut = requireDefined(puts[0], "PUT binding call");
+    expect(firstPut.path).toBe("/api/rig-mode/bindings/qitem/q-1");
+    const putBody = firstPut.body as { mode: string; record: Record<string, string> };
     expect(putBody.mode).toBe("debug");
     // BLOCKING-1: record must NOT carry `mode` inside.
     expect(putBody.record["mode"]).toBeUndefined();
@@ -194,10 +201,11 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
       const { client, calls } = fakeClient({});
       const cmd = rigModeCommand(deps(client));
       await cmd.parseAsync(["node", "rig", "set", "debug", "--qualifier", "q-1", "--confirm"]);
-      const put = calls.find((c) => c.method === "PUT")!;
+      const put = requireDefined(calls.find((c) => c.method === "PUT"), "PUT binding call");
       expect(put.path).toBe("/api/rig-mode/bindings/qitem/q-1");
       expect(put.options?.headers?.["Authorization"]).toBeUndefined();
-      expect(cmd.commands.find((c) => c.name() === "set")!.options.map((o) => o.long)).not.toContain("--bearer");
+      const setCmd = requireDefined(cmd.commands.find((c) => c.name() === "set"), "set subcommand");
+      expect(setCmd.options.map((o) => o.long)).not.toContain("--bearer");
     } finally { vi.unstubAllEnvs(); }
   });
 
@@ -205,7 +213,7 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
     const { client, calls } = fakeClient({});
     const cmd = rigModeCommand(deps(client));
     await cmd.parseAsync(["node", "rig", "set", "mode:focus", "--qualifier", "ws-1", "--confirm"]);
-    const put = calls.find((c) => c.method === "PUT")!;
+    const put = requireDefined(calls.find((c) => c.method === "PUT"), "PUT binding call");
     const body = put.body as { mode: string; record: Record<string, string> };
     expect(body.mode).toBe("focus");
     expect(body.record["scope"]).toBe("workstream");
@@ -363,7 +371,7 @@ describe("BLOCKING re-verify-2 (qitem-20260518045300): explicit --scope global_h
     const cmd = rigModeCommand(deps(client));
     await cmd.parseAsync(["node", "rig", "set", "sleep", "--scope", "global_host", "--confirm"]);
     expect(process.exitCode).toBeUndefined();
-    const put = calls.find((c) => c.method === "PUT")!;
+    const put = requireDefined(calls.find((c) => c.method === "PUT"), "PUT binding call");
     expect(put.path).toBe("/api/rig-mode/bindings/global_host");
   });
 
@@ -376,7 +384,7 @@ describe("BLOCKING re-verify-2 (qitem-20260518045300): explicit --scope global_h
     const puts = calls.filter((c) => c.method === "PUT");
     expect(gets.length).toBe(1);
     expect(puts.length).toBe(1);
-    expect(puts[0]!.path).toBe("/api/rig-mode/bindings/qitem/q-1");
+    expect(requireDefined(puts[0], "PUT binding call").path).toBe("/api/rig-mode/bindings/qitem/q-1");
   });
 
   it("Implicit-default-scope path still rejects missing qualifier when default scope needs one (no PUT)", async () => {
@@ -395,10 +403,11 @@ describe("rig policy unset — operator-only DELETE", () => {
     const { client, calls } = fakeClient({});
     const cmd = rigModeCommand(deps(client));
     await cmd.parseAsync(["node", "rig", "unset", "qitem", "q-1"]);
-    const del = calls.find((c) => c.method === "DELETE")!;
+    const del = requireDefined(calls.find((c) => c.method === "DELETE"), "DELETE binding call");
     expect(del.path).toBe("/api/rig-mode/bindings/qitem/q-1");
     expect(del.options?.headers?.["Authorization"]).toBeUndefined();
-    expect(cmd.commands.find((c) => c.name() === "unset")!.options.map((o) => o.long)).not.toContain("--bearer");
+    const unsetCmd = requireDefined(cmd.commands.find((c) => c.name() === "unset"), "unset subcommand");
+    expect(unsetCmd.options.map((o) => o.long)).not.toContain("--bearer");
   });
 
   it("rejects unknown scope with exit=1; daemon NOT called", async () => {
@@ -426,7 +435,7 @@ describe("rig policy unset — operator-only DELETE", () => {
     const cmd = rigModeCommand(deps(client));
     await cmd.parseAsync(["node", "rig", "unset", "global_host"]);
     expect(process.exitCode).toBeUndefined();
-    const del = calls.find((c) => c.method === "DELETE")!;
+    const del = requireDefined(calls.find((c) => c.method === "DELETE"), "DELETE binding call");
     expect(del.path).toBe("/api/rig-mode/bindings/global_host");
   });
 });

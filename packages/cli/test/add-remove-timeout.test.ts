@@ -31,6 +31,12 @@ const RECHECK = "rig ps --nodes -A";
 
 type RequestOptions = { timeoutMs?: number; headers?: Record<string, string> } | undefined;
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 function runningLifecycleDeps(): LifecycleDeps {
   const state: DaemonState = { pid: 123, port: 7433, db: "test.sqlite", startedAt: "2026-12-06T00:00:00Z" };
   return asLifecycleDeps({
@@ -103,7 +109,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
     const { post, deps } = capturingClient();
     await addMemberCommand(deps).parseAsync(["node", "rig", "probe", "build", fragmentPath, "--task", "workspaces-1ze8"]);
     expect(post).toHaveBeenCalledTimes(1);
-    const [url, , options] = post.mock.calls[0]!;
+    const [url, , options] = requireDefined(post.mock.calls[0], "POST /members call");
     expect(url).toBe("/api/rigs/rig-1/pods/build/members");
     expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(ADD_LAUNCH_MIN_MS);
   });
@@ -111,9 +117,8 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
   it("control: rig add handle resolution GET /api/rigs keeps the default read deadline", async () => {
     const { get, deps } = capturingClient();
     await addMemberCommand(deps).parseAsync(["node", "rig", "probe", "build", fragmentPath, "--task", "workspaces-1ze8"]);
-    const rigsGet = get.mock.calls.find(([url]) => url.startsWith("/api/rigs"));
-    expect(rigsGet, "handle resolution GET /api/rigs was called").toBeDefined();
-    expect(rigsGet![1]?.timeoutMs).toBeUndefined();
+    const rigsGet = requireDefined(get.mock.calls.find(([url]) => url.startsWith("/api/rigs")), "handle resolution GET /api/rigs was called");
+    expect(rigsGet[1]?.timeoutMs).toBeUndefined();
   });
 
   it("rig add names the re-read when the daemon still times out", async () => {
@@ -137,7 +142,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
     const { del, deps } = capturingClient();
     await removeCommand(deps).parseAsync(["node", "rig", "rig-1", "build.impl2"]);
     expect(del).toHaveBeenCalledTimes(1);
-    const [url, options] = del.mock.calls[0]!;
+    const [url, options] = requireDefined(del.mock.calls[0], "DELETE /nodes call");
     expect(url).toBe("/api/rigs/rig-1/nodes/build.impl2");
     expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(REMOVE_KILL_MIN_MS);
   });
@@ -154,7 +159,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
     const { del, deps } = capturingClient();
     await shrinkCommand(deps).parseAsync(["node", "rig", "rig-1", "build"]);
     expect(del).toHaveBeenCalledTimes(1);
-    const [url, options] = del.mock.calls[0]!;
+    const [url, options] = requireDefined(del.mock.calls[0], "DELETE /pods call");
     expect(url).toBe("/api/rigs/rig-1/pods/build");
     expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(SHRINK_POD_MIN_MS);
   });
@@ -194,7 +199,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
         },
       });
       expect(post).toHaveBeenCalledTimes(1);
-      const [url, , options] = post.mock.calls[0]!;
+      const [url, , options] = requireDefined(post.mock.calls[0], "MCP rig_add POST call");
       expect(url).toBe("/api/rigs/rig-1/pods/build/members");
       expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(ADD_LAUNCH_MIN_MS);
     } finally {
@@ -208,7 +213,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
     const { post, deps } = capturingClient();
     await forkCommand(deps).parseAsync(["node", "rig", "dev-impl@probe", "--rig", "rig-1", "--pod", "build", "--member", "impl2", "--task", "workspaces-1ze8"]);
     expect(post).toHaveBeenCalledTimes(1);
-    const [url, , options] = post.mock.calls[0]!;
+    const [url, , options] = requireDefined(post.mock.calls[0], "rig fork POST call");
     expect(url).toBe("/api/agent-images/fork");
     expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(ADD_LAUNCH_MIN_MS);
   });
@@ -240,7 +245,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
     post.mockResolvedValueOnce({ status: 200, data: { ok: true, seat: { logicalId: "build.impl2", rigName: "probe" }, sessionName: "build-impl2@probe", alreadyStopped: false } });
     await seatCommand(deps).parseAsync(["node", "rig", verb, "build-impl2@probe", "--reason", "workspaces-1ze8"]);
     expect(post).toHaveBeenCalledTimes(1);
-    const [url, , options] = post.mock.calls[0]!;
+    const [url, , options] = requireDefined(post.mock.calls[0], "rig seat POST call");
     expect(url).toBe(`/api/seat/${verb}/build-impl2%40probe`);
     expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(REMOVE_KILL_MIN_MS);
   });
@@ -286,7 +291,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
     try {
       await mcp.callTool({ name: "rig_down", arguments: { rigId: "rig-1" } });
       expect(post).toHaveBeenCalledTimes(1);
-      const [url, , options] = post.mock.calls[0]!;
+      const [url, , options] = requireDefined(post.mock.calls[0], "MCP rig_down POST call");
       expect(url).toBe("/api/down");
       expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(REMOVE_KILL_MIN_MS);
     } finally {
@@ -312,7 +317,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
     };
     await downCommand(deps).parseAsync(["node", "rig", "probe", "--host", "sparky-test", "--json"]);
     expect(post).toHaveBeenCalledTimes(1);
-    const [url, , options] = post.mock.calls[0]!;
+    const [url, , options] = requireDefined(post.mock.calls[0], "remote rig down POST call");
     expect(url).toBe("/api/down");
     expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(REMOVE_KILL_MIN_MS);
   });

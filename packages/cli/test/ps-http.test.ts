@@ -145,8 +145,10 @@ describe("rig ps --host HTTP", () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--json"]);
     });
     expect(client._calls.length).toBeGreaterThanOrEqual(1);
-    expect(client._calls[0]!.path).toContain("/api/ps");
-    expect(client._calls[0]!.headers?.["Authorization"]).toBeUndefined();
+    const [firstCall] = client._calls;
+    if (!firstCall) throw new Error("Expected /api/ps call");
+    expect(firstCall.path).toContain("/api/ps");
+    expect(firstCall.headers?.["Authorization"]).toBeUndefined();
   });
 
   it("--nodes calls /api/rigs/:rigId/nodes with no Authorization header", async () => {
@@ -169,7 +171,9 @@ describe("rig ps --host HTTP", () => {
     });
     const nodesCalls = client._calls.filter((c) => c.path.includes("/nodes"));
     expect(nodesCalls.length).toBe(1);
-    expect(nodesCalls[0]!.headers?.["Authorization"]).toBeUndefined();
+    const [nodesCall] = nodesCalls;
+    if (!nodesCall) throw new Error("Expected /nodes call");
+    expect(nodesCall.headers?.["Authorization"]).toBeUndefined();
   });
 
   it("no token anywhere => the request still goes out, with no Authorization (workspaces-06u5)", async () => {
@@ -281,7 +285,9 @@ describe("rig ps --host HTTP", () => {
     const parsed = JSON.parse(stdout.join("")) as { rigName?: string }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed.length).toBe(2);
-    expect(parsed[0]!.rigName).toBeDefined();
+    const [firstNode] = parsed;
+    if (!firstNode) throw new Error("Expected first node");
+    expect(firstNode.rigName).toBeDefined();
   });
 
   it("--nodes --limit 1 --fields logicalId,rigName returns envelope with totalNodes", async () => {
@@ -395,7 +401,8 @@ describe("rig ps --all-hosts fan-out", () => {
     expect(Array.isArray(parsed.items)).toBe(true);
     const sshEntry = parsed.hosts.find((h) => h.hostId === "ssh-host");
     expect(sshEntry).toBeDefined();
-    expect(sshEntry!.status).toBe("unsupported-transport");
+    if (!sshEntry) throw new Error("Expected ssh-host entry");
+    expect(sshEntry.status).toBe("unsupported-transport");
   });
 
   // OPR.0.4.4.21 FR-5 — the intra-P4 shared payload contract
@@ -422,8 +429,10 @@ describe("rig ps --all-hosts fan-out", () => {
     const parsed = JSON.parse(stdout.join("")) as { items: { hostId: string; name: string }[]; hosts: { hostId: string; status: string }[] };
     // items: only reachable hosts contribute rows; every row carries its origin
     expect(parsed.items).toHaveLength(1);
-    expect(parsed.items[0]!.hostId).toBe("host-b");
-    expect(parsed.items[0]!.name).toBe("remote-rig");
+    const [item] = parsed.items;
+    if (!item) throw new Error("Expected first fan-out item");
+    expect(item.hostId).toBe("host-b");
+    expect(item.name).toBe("remote-rig");
     // hosts[]: every targeted host appears with a closed-enum status
     const byId = Object.fromEntries(parsed.hosts.map((h) => [h.hostId, h.status]));
     expect(byId["host-b"]).toBe("ok");
@@ -479,12 +488,14 @@ describe("rig ps --all-hosts fan-out", () => {
       hosts: { hostId: string; status: string }[];
     };
     expect(parsed.items).toHaveLength(1);
-    expect(parsed.items[0]!.hostId).toBe("host-b");
-    expect(parsed.items[0]!.logicalId).toBe("dev.impl");
+    const [item] = parsed.items;
+    if (!item) throw new Error("Expected first projected node item");
+    expect(item.hostId).toBe("host-b");
+    expect(item.logicalId).toBe("dev.impl");
     // the fan-out map rebuilds rows from the projection; nodeId must survive it
-    expect(parsed.items[0]!.nodeId).toBe("01NODEIDX");
+    expect(item.nodeId).toBe("01NODEIDX");
     // projected rows: resumeTokenPresent boolean, never the token value
-    expect(parsed.items[0]!.resumeTokenPresent).toBe(true);
+    expect(item.resumeTokenPresent).toBe(true);
     expect(JSON.stringify(parsed)).not.toContain("SECRET");
     const byId = Object.fromEntries(parsed.hosts.map((h) => [h.hostId, h.status]));
     expect(byId["host-b"]).toBe("ok");
@@ -516,8 +527,10 @@ describe("rig ps --all-hosts fan-out", () => {
     const raw = stdout.join("");
     const parsed = JSON.parse(raw) as { items: Record<string, unknown>[] };
     expect(parsed.items).toHaveLength(1);
-    expect(Object.keys(parsed.items[0]!).sort()).toEqual(["hostId", "logicalId"]);
-    expect(parsed.items[0]).toEqual({ logicalId: "dev.impl", hostId: "host-b" });
+    const [item] = parsed.items;
+    if (!item) throw new Error("Expected first projected item");
+    expect(Object.keys(item).sort()).toEqual(["hostId", "logicalId"]);
+    expect(item).toEqual({ logicalId: "dev.impl", hostId: "host-b" });
     expect(raw).not.toContain("SECRET-TOKEN");
     expect(raw).not.toContain("resumeToken");
     expect(raw).not.toContain("resumeCommand");

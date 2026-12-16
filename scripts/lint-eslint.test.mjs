@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 465, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 492, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -570,6 +570,38 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_49_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.49 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_50_files = [
+    "packages/cli/test/doctor-seat-path-head.test.ts",
+    "packages/cli/test/up.test.ts",
+    "packages/cli/test/usage.test.ts",
+    "packages/cli/test/095g-healthz-redirect.test.ts",
+    "packages/cli/test/scope-commands.test.ts",
+    "packages/cli/test/bundle-formats.test.ts",
+    "packages/cli/test/chatroom.test.ts",
+    "packages/cli/test/scope-slice-claims.test.ts",
+    "packages/cli/test/doctor-spec-conformance.test.ts",
+    "packages/cli/test/project-jev.test.ts",
+    "packages/cli/test/ps-http.test.ts",
+    "packages/cli/test/file-transfer.test.ts",
+    "packages/cli/test/up-restore-decision.test.ts",
+    "packages/cli/src/commands/heartbeat.ts",
+    "packages/cli/test/context-address-fork.test.ts",
+    "packages/cli/test/gateway-human-registry-verb.test.ts",
+    "packages/cli/test/read-defaults.test.ts",
+    "packages/cli/test/rig-mode.test.ts",
+    "packages/cli/test/setup.test.ts",
+    "packages/cli/test/slice15-cli-contract.test.ts",
+    "packages/cli/test/add-remove-timeout.test.ts",
+    "packages/cli/test/bundle-link-commands.test.ts",
+    "packages/cli/test/cross-host-commands.test.ts",
+    "packages/cli/test/g2ss-health-probes.test.ts",
+    "packages/cli/test/host-bindings.test.ts",
+    "packages/cli/test/roster.test.ts",
+    "packages/cli/src/commands/add.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_50_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.50 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

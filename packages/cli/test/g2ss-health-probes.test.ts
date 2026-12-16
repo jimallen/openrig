@@ -74,10 +74,16 @@ function makePrivateHome(port: number): string {
   return home;
 }
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 async function expectGuidedPolicy(policy: RedirectPolicy | undefined): Promise<void> {
-  expect(policy).toBeDefined();
-  expect(await policy!.stopAt(new Response('{"error":"refused","what_to_do":"Reconnect."}', { status: 302 }))).toBe(true);
-  expect(await policy!.stopAt(new Response('{"error":"redirect"}', { status: 302 }))).toBe(false);
+  const resolvedPolicy = requireDefined(policy, "guided redirect policy");
+  expect(await resolvedPolicy.stopAt(new Response('{"error":"refused","what_to_do":"Reconnect."}', { status: 302 }))).toBe(true);
+  expect(await resolvedPolicy.stopAt(new Response('{"error":"redirect"}', { status: 302 }))).toBe(false);
 }
 
 describe("daemon.ts realDeps().fetch health probe (verified home path, guidedRedirectPolicy — workspaces-ob79.12)", () => {
@@ -151,7 +157,7 @@ describe("daemon.ts realDeps().fetch health probe (verified home path, guidedRed
       expect(homeHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(foreignHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(verifiedCalls.length).toBeGreaterThanOrEqual(1);
-      const call = verifiedCalls.at(-1)!;
+      const call = requireDefined(verifiedCalls.at(-1), "recorded verifiedHomeFetch call");
       await expectGuidedPolicy(call.policy);
       // Proves the probe's actual verifiedHomeFetch strips seat credentials on cross-origin redirect to a foreign daemon.
       homeHeaders.length = 0;
@@ -182,7 +188,8 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
     });
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
-      const result = await realDeps().fetchOwnedStartup!(`${srv.url}/healthz`);
+      const fetchOwnedStartup = requireDefined(realDeps().fetchOwnedStartup, "realDeps().fetchOwnedStartup");
+      const result = await fetchOwnedStartup(`${srv.url}/healthz`);
       expect(result.ok).toBe(false);
       expect(await result.json?.()).toEqual({ error: "refused", what_to_do: "Reconnect." });
       expect(seen).toEqual(["/healthz"]);
@@ -206,7 +213,8 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
     });
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
-      const result = await realDeps().fetchOwnedStartup!(`${srv.url}/healthz`);
+      const fetchOwnedStartup = requireDefined(realDeps().fetchOwnedStartup, "realDeps().fetchOwnedStartup");
+      const result = await fetchOwnedStartup(`${srv.url}/healthz`);
       expect(result.ok).toBe(true);
       expect(await result.json?.()).toEqual({ pid: 42 });
       expect(seen).toEqual(["/healthz", "/healthz-target"]);
@@ -232,12 +240,13 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
     });
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
-      const result = await realDeps().fetchOwnedStartup!(`${home.url}/healthz`);
+      const fetchOwnedStartup = requireDefined(realDeps().fetchOwnedStartup, "realDeps().fetchOwnedStartup");
+      const result = await fetchOwnedStartup(`${home.url}/healthz`);
       expect(result.ok).toBe(true);
       expect(homeHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(foreignHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(verifiedCalls.length).toBeGreaterThanOrEqual(1);
-      const call = verifiedCalls.at(-1)!;
+      const call = requireDefined(verifiedCalls.at(-1), "recorded verifiedHomeFetch call");
       await expectGuidedPolicy(call.policy);
       homeHeaders.length = 0;
       foreignHeaders.length = 0;
@@ -363,7 +372,7 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, guidedRedire
       ]);
       expect(foreignHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(verifiedCalls.length).toBeGreaterThanOrEqual(2);
-      const hostCall = verifiedCalls.at(-1)!;
+      const hostCall = requireDefined(verifiedCalls.at(-1), "recorded verifiedHomeFetch call");
       await expectGuidedPolicy(hostCall.policy);
       homeHeaders.length = 0;
       foreignHeaders.length = 0;
@@ -483,7 +492,7 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
       expect(homeHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(foreignHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(verifiedCalls.length).toBeGreaterThanOrEqual(1);
-      const call = verifiedCalls.at(-1)!;
+      const call = requireDefined(verifiedCalls.at(-1), "recorded verifiedHomeFetch call");
       await expectGuidedPolicy(call.policy);
       homeHeaders.length = 0;
       foreignHeaders.length = 0;
