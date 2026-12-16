@@ -175,6 +175,7 @@ ${extraHostsYaml}`,
 
     // readDeclaredMcpServer reads MCP servers declared inside hosts.stu-mcp, and sees undeclared on an unmatched host.
     const mcpSpecPath = join(specDir, "mcp-rig.yaml");
+    const trueBin = existsSync("/bin/true") ? "/bin/true" : "/usr/bin/true";
     writeFileSync(
       mcpSpecPath,
       `${readFileSync(specPath, "utf-8")}  stu-mcp:
@@ -183,7 +184,7 @@ ${extraHostsYaml}`,
         runtime: claude-code
         mcp_servers:
           docs:
-            command: /bin/true
+            command: ${trueBin}
             enabled_tools:
               - search
 `,

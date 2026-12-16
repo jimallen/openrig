@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { findHc } from "./helpers/hc-scratch.js";
 import { ulid } from "ulid";
 import { prepareHermeticEnv } from "./helpers/hermetic-env.js";
 import { spawnScenarioDaemon } from "./helpers/scenario-daemon.js";
@@ -14,7 +16,10 @@ import { logicalId } from "../src/domain/logical-id.js";
 
 describe("private duplicate-image fork probe", () => {
   it("refuses an ambiguous image without leaving a partial fork", async () => {
-    const scaffold = prepareHermeticEnv({ baseEnv: { HOME: "/nonexistent", PATH: "/home/jima/.local/bin:/usr/bin:/bin", TERM: "xterm" } });
+    const hcBin = findHc();
+    const hcDir = hcBin ? dirname(hcBin) : join(homedir(), ".local", "bin");
+    const basePath = process.env["PATH"] ? `${hcDir}:${process.env["PATH"]}` : `${hcDir}:/usr/bin:/bin`;
+    const scaffold = prepareHermeticEnv({ baseEnv: { HOME: "/nonexistent", PATH: basePath, TERM: "xterm" } });
     let daemon: Awaited<ReturnType<typeof spawnScenarioDaemon>> | undefined;
     try {
       const workspaceRoot = join(scaffold.openrigHome, "workspace");

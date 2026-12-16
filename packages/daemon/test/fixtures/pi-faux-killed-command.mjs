@@ -18,7 +18,7 @@ const pi = await import(pathToFileURL(agentEntry).href);
 
 const command = [
   "echo did-step1 > step1; echo did-step1",
-  "setsid sh -c 'sleep 2; echo done > handed-off' </dev/null >/dev/null 2>&1 &",
+  `${JSON.stringify(process.execPath)} -e "require('node:child_process').spawn('/bin/sh', ['-c', 'sleep 2; echo done > handed-off'], { detached: true, stdio: 'ignore' }).unref()"`,
   "sleep 30",
 ].join("\n");
 
