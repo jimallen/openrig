@@ -72,7 +72,8 @@ const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
 const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
 
 function extOf(ref: string): string {
-  const clean = ref.split(/[?#]/)[0]!;
+  const sep = ref.search(/[?#]/);
+  const clean = sep === -1 ? ref : ref.slice(0, sep);
   const i = clean.lastIndexOf(".");
   return i === -1 ? "" : clean.slice(i).toLowerCase();
 }
@@ -149,10 +150,11 @@ export function parseC1Header(content: string, relPath: string, droppedAtIso: st
   };
   const m = /^---\n([\s\S]*?)\n---/.exec(content);
   out.mediaRefs = extractMediaRefs(m ? content.slice(m[0].length) : content);
-  if (!m) return out;
+  const fmRaw = m?.[1];
+  if (fmRaw === undefined) return out;
   let fm: Record<string, unknown>;
   try {
-    fm = (YAML.parse(m[1]!) ?? {}) as Record<string, unknown>;
+    fm = (YAML.parse(fmRaw) ?? {}) as Record<string, unknown>;
   } catch {
     return out;
   }
@@ -414,8 +416,9 @@ export function extractProofContract(prd: string | null): PromisedItem[] {
     let text = rawText;
     let plannedRef: string | null = null;
     const img = /!\[[^\]]*\]\(([^)]+)\)/.exec(text);
-    if (img) {
-      plannedRef = img[1]!.trim();
+    const imgRef = img?.[1];
+    if (img && imgRef !== undefined) {
+      plannedRef = imgRef.trim();
       text = text.replace(img[0], "").replace(/\s{2,}/g, " ").trim();
     }
     items.push({ text, rawText, plannedRef });
@@ -516,9 +519,9 @@ export function derivePhase(s: PhaseSignals): ReviewPhase {
 // ---------------------------------------------------------------------------
 
 /** An `evidences:` ref matches a promised item by exact text or 1-based index. */
-function refMatches(ref: string, promised: PromisedItem[], index: number): boolean {
+function refMatches(ref: string, item: PromisedItem, index: number): boolean {
   const trimmed = ref.trim();
-  return trimmed === promised[index]!.text || trimmed === String(index + 1);
+  return trimmed === item.text || trimmed === String(index + 1);
 }
 
 export interface ComposedDelivered {
@@ -559,7 +562,7 @@ export function composeDelivered(promised: PromisedItem[], artifacts: ProofArtif
 
   const covered: Set<string> = new Set();
   const items: DeliveredItem[] = promised.map((p, i) => {
-    const covering = artifacts.filter((a) => a.evidences.some((ref) => refMatches(ref, promised, i))).sort(byLatest);
+    const covering = artifacts.filter((a) => a.evidences.some((ref) => refMatches(ref, p, i))).sort(byLatest);
     covering.forEach((a) => covered.add(a.relPath));
     const qaCovering = covering.filter((a) => a.artifactType === "qa" || a.artifactType === "adjudication");
     const winners = selectWinning(covering, deriveCandidateSha(covering));

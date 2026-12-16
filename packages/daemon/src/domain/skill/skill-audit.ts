@@ -89,11 +89,16 @@ function extractVerified(frontmatter: Record<string, unknown>, skillPath: string
   const topVerified = frontmatter["verified"];
   if (typeof topVerified === "string") {
     const match = /^(\d{4}-\d{2}-\d{2})\s+against\s+(.+)$/i.exec(topVerified.trim());
-    if (match && isValidDate(match[1]!) && !isSelfReferential(match[2]!, skillPath)) {
-      return checkStaleness(match[1]!, match[2]!.trim());
-    }
     if (match) {
-      return { status: "bare_verified", date: match[1]! };
+      const dateStr = match[1];
+      const source = match[2];
+      if (dateStr === undefined || source === undefined) {
+        throw new Error("Expected date and source capture groups in verified frontmatter");
+      }
+      if (isValidDate(dateStr) && !isSelfReferential(source, skillPath)) {
+        return checkStaleness(dateStr, source.trim());
+      }
+      return { status: "bare_verified", date: dateStr };
     }
   }
 

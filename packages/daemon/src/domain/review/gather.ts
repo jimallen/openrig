@@ -403,9 +403,10 @@ export class ReviewGatherer {
   private parseFrontmatter(content: string | null): Record<string, unknown> {
     if (!content) return {};
     const m = /^---\n([\s\S]*?)\n---/.exec(content);
-    if (!m) return {};
+    const body = m?.[1];
+    if (body === undefined) return {};
     try {
-      return (YAML.parse(m[1]!) ?? {}) as Record<string, unknown>;
+      return (YAML.parse(body) ?? {}) as Record<string, unknown>;
     } catch {
       return {};
     }
@@ -517,21 +518,16 @@ export class ReviewGatherer {
     // substring/suffix over-matches). attentionForTag's real defect was the
     // comma-legacy UNDER-match — the old JSON-quoted `%"slice:X"%` never
     // appears inside a comma-joined element.
-    const tagIsSlice = tag.startsWith("slice:");
-    const tagIsMission = tag.startsWith("mission:");
-    const tagName = tagIsSlice
-      ? tag.slice("slice:".length)
-      : tagIsMission
-        ? tag.slice("mission:".length)
-        : null;
+    const sliceTagName = tag.startsWith("slice:") ? tag.slice("slice:".length) : null;
+    const missionTagName = tag.startsWith("mission:") ? tag.slice("mission:".length) : null;
     const rows = this.queueItems.reviewAttentionCandidates(tag).map(reviewAttentionCandidate).filter(isHumanAttentionCandidate);
     return rows
       .filter((r) => {
         // Row-level canonical confirm (authoritative over the prefilter).
         const scopes = parseScopeTags(r.tags);
         if (missionId != null && !inMissionView(scopes, missionId)) return false;
-        if (tagIsSlice && !scopes.slices.has(tagName!)) return false;
-        if (tagIsMission && !scopes.missions.has(tagName!)) return false;
+        if (sliceTagName !== null && !scopes.slices.has(sliceTagName)) return false;
+        if (missionTagName !== null && !scopes.missions.has(missionTagName)) return false;
         // d2: excludeTagPrefix aligned to the canonical set (its documented
         // intent — "rows that carry a slice tag") so comma-legacy rows are
         // excluded like clean ones; unknown prefixes keep raw semantics.
@@ -603,7 +599,9 @@ export class ReviewGatherer {
     return [...bySession.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([session, e]) => {
-        const latest = e.rows.reduce((acc, r) => (storedLater(r.updatedAt, acc.updatedAt) ? r : acc), e.rows[0]!);
+        const first = e.rows[0];
+        if (!first) throw new Error(`agentsForSlices: expected at least one row for session ${session}`);
+        const latest = e.rows.reduce((acc, r) => (storedLater(r.updatedAt, acc.updatedAt) ? r : acc), first);
         const parked = e.rows
           .filter((r) => !!r.blockedOn)
           .reduce<ReviewQueueCandidate | null>((acc, r) => (!acc || storedLater(r.updatedAt, acc.updatedAt) ? r : acc), null);

@@ -184,14 +184,15 @@ function resolveInstalledPluginPath(
       valid.push({ installPath, projectPath: r["projectPath"], scope: r["scope"] });
     }
   }
-  if (valid.length === 0) return null;
+  const first = valid[0];
+  if (!first) return null;
   const exactCwd = valid.find((r) => r.projectPath === cwd);
   if (exactCwd) return exactCwd.installPath;
   const exactRunDir = valid.find((r) => r.projectPath === runDir);
   if (exactRunDir) return exactRunDir.installPath;
   const userScoped = valid.find((r) => r.scope === "user");
   if (userScoped) return userScoped.installPath;
-  return valid[0]!.installPath;
+  return first.installPath;
 }
 
 function assertSafeTargetKind(

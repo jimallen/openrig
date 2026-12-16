@@ -125,8 +125,11 @@ export function createProofPolicyRead(): ProofPolicyRead {
   return (dir, io, root) => policyOf(dir, io, (provider, file) => {
     let files = inputs.get(provider);
     if (!files) { files = new Map(); inputs.set(provider, files); }
-    if (!files.has(file)) files.set(file, manifest(provider, file));
-    return files.get(file)!;
+    const cached = files.get(file);
+    if (cached !== undefined) return cached;
+    const parsed = manifest(provider, file);
+    files.set(file, parsed);
+    return parsed;
   }, root);
 }
 export function readProofContract(dir: string, io: ScopeFsDeps): ProofContractEntry[] {
@@ -134,7 +137,10 @@ export function readProofContract(dir: string, io: ScopeFsDeps): ProofContractEn
   const contents = Object.fromEntries(Object.entries(files).map(([key, file]) => [key, io.readFile(path.join(dir, file))]));
   const selected = extractProofContractSelected(contents["prd"] ?? null, contents["readme"] ?? null, contents["spec"] ?? null);
   if (!selected.source || !selected.items.length) return [];
-  const file = files[selected.source], section = resolveAddress(contents[selected.source]!, ["proof-contract"]);
+  const file = files[selected.source];
+  const sourceContent = contents[selected.source];
+  if (sourceContent == null) throw new Error(`Selected proof contract source ${file} has no content`);
+  const section = resolveAddress(sourceContent, ["proof-contract"]);
   const logical = parseLogicalCheckboxes(section.text);
   return selected.items.map((item, index) => {
     const line = section.headerLine + (logical.find(row => row.rawText === item.rawText)?.sourceLine ?? 1);
@@ -151,9 +157,9 @@ function ledger(dir: string, io: ScopeFsDeps): Judgment[] {
     const expected = `${String(receipts.length + 1).padStart(8, "0")}.md`;
     if (name !== expected) throw new JudgmentError("journal_conflict", `${home}: expected ${expected}, found ${name}; inspect retained receipts`);
     const raw = io.readFile(path.join(home, name));
-    const fm = raw && /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(raw);
-    if (!fm) throw new JudgmentError("journal_invalid", `${home}/${name}: incomplete judgment`);
-    const obj = mapping(YAML.parse(fm[1]!), name), { id, ...payload } = obj;
+    const frontmatter = raw ? /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(raw)?.[1] : undefined;
+    if (frontmatter === undefined) throw new JudgmentError("journal_invalid", `${home}/${name}: incomplete judgment`);
+    const obj = mapping(YAML.parse(frontmatter), name), { id, ...payload } = obj;
     if (id !== hash(payload) || obj["version"] !== 1 || obj["sequence"] !== receipts.length + 1 || typeof obj["itemId"] !== "string" || typeof obj["itemRevision"] !== "string" || typeof obj["policyRevision"] !== "string" || typeof obj["actor"] !== "string" || typeof obj["operationId"] !== "string" || typeof obj["intent"] !== "string" || !["accept", "reject", "withdraw"].includes(String(obj["verdict"])) || !Array.isArray(obj["evidence"])) throw new JudgmentError("journal_invalid", `${home}/${name}: malformed or changed judgment; inspect history`);
     const subject = mapping(obj["subject"], name);
     const isValidEvidence = (e: unknown): e is Evidence => {
@@ -380,7 +386,8 @@ export function readMissionReadiness(missionDir: string, io: ProofReadFs, readPo
     const memo: Map<string, boolean | null> = new Map();
     const visit = (s: MissionReadiness["slices"][number], visiting = new Set<string>()): boolean | null => {
       if (visiting.has(s.id)) throw new JudgmentError("dependency_cycle", `Cycle involving ${s.scope}`);
-      if (memo.has(s.id)) return memo.get(s.id)!;
+      const cached = memo.get(s.id);
+      if (cached !== undefined) return cached;
       const next = new Set(visiting).add(s.id);
       const dependencies = s.dependsOn.map(name => {
         const dep = slices.find(x => x.id === name);

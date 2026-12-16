@@ -232,7 +232,8 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   const secretsRefusal = envFile ? checkEnvFilePermissions(envFile, opts.credentialFiles) : null;
   if (secretsRefusal) log(`slack secrets file refused, so its tokens are not used: ${secretsRefusal}`);
 
-  const outboundReady = cfg.enabled && bot !== null && cfg.channel !== null;
+  const defaultChannel = cfg.channel;
+  const outboundReady = cfg.enabled && bot !== null && defaultChannel !== null;
   const inboundReady = cfg.enabled && app !== null;
 
   if (!outboundReady && !inboundReady) {
@@ -288,7 +289,11 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   // default. The seat is the row's agent side (queue-access projects it into sourceSession for
   // requests, blocked items and resolved decisions alike); an aggregate digest has none and
   // posts to the default. Only called when outbound is ready, so the default is set.
-  const channelFor = (p: OutboundPostPayload): string => resolveOutboundChannel(cfg, p.sourceSession) ?? cfg.channel!;
+  const channelFor = (p: OutboundPostPayload): string => {
+    const channel = resolveOutboundChannel(cfg, p.sourceSession) ?? defaultChannel;
+    if (channel === null) throw new Error("Slack outbound channel is not configured");
+    return channel;
+  };
 
   // OPR.0.5.6.14 — a failed post writes the transport-failed ledger transition so the
   // undelivered surface (and --verify) can name the gateway's error instead of guessing
@@ -404,14 +409,14 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   const deliver = outboundReady
     ? subsystemSlackDeliver({
         botToken: bot,
-        channel: cfg.channel!,
+        channel: defaultChannel,
         // #192: a reply-to update whose choice is already recorded posts in that choice's channel:
         // the one it names, or, for a choice recorded without one (before any map existed), the
         // default channel it was made for. Otherwise the map. (The delivery layer first reuses the
         // channel of this post's first attempt.) With no map every branch is the default channel.
         resolveChannel: (p) => {
           const recorded = threadReplyTo(p) ? opts.queueRepo.replyToChoiceFor(p.qitemId) : null;
-          return recorded ? recorded.channel ?? cfg.channel! : channelFor(p);
+          return recorded ? recorded.channel ?? defaultChannel : channelFor(p);
         },
         pinChannel: Boolean(cfg.channelMap?.length),
         sourceLabel: cfg.sourceLabel,
@@ -767,9 +772,10 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       } : {}),
       log,
     });
-    recovery = new ChannelRecovery({ channel: cfg.channel, token: bot, stateDir: stateDir(opts.home), router, transport: opts.transport, store: new ChannelCoverageStore(path.join(stateDir(opts.home), "slack-channel-coverage.json"), opts.stateFiles) });
+    const channelRecovery = new ChannelRecovery({ channel: cfg.channel, token: bot, stateDir: stateDir(opts.home), router, transport: opts.transport, store: new ChannelCoverageStore(path.join(stateDir(opts.home), "slack-channel-coverage.json"), opts.stateFiles) });
+    recovery = channelRecovery;
     starts.push(() => {
-      recovery!.initialize(); // persist the once-only floor before any live events
+      channelRecovery.initialize(); // persist the once-only floor before any live events
       inboundHandle = startSocketInbound(app, router, {
         transport: opts.transport,
         socket: opts.socket,
@@ -777,7 +783,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         retryIntervalMs: opts.inboundRetryIntervalMs,
         inboundMaxConnects: opts.inboundMaxConnects,
         receipts,
-        recovery,
+        recovery: channelRecovery,
         log,
       });
       log("slack socket-mode inbound started (subsystem path)");
