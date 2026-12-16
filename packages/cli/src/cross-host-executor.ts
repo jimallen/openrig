@@ -138,7 +138,7 @@ export async function runCrossHostCommand(
   }
 
   const exitCode: number = await new Promise((resolve) => {
-    child.on("close", (code: number | null) => resolve(code ?? -1));
+    child.on("close", (code: number | null) => { resolve(code ?? -1); });
     child.on("error", (err: Error) => {
       stderr += `\n[spawn error] ${err.message}`;
       resolve(-1);

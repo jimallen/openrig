@@ -391,9 +391,9 @@ function buildProgramEvaluator(
           reached.add(containing);
         }
       }
-      ts.forEachChild(node, (child) => visit(child, containing));
+      ts.forEachChild(node, (child) => { visit(child, containing); });
     };
-    ts.forEachChild(file, (child) => visit(child, file));
+    ts.forEachChild(file, (child) => { visit(child, file); });
   }
   let changed = true;
   while (changed) {

@@ -16,7 +16,7 @@ describe("live-daemon hermeticity guard", () => {
   it("KNOWN-NEGATIVE: THROWS on a live (non-fixture) home — the guard fires", () => {
     const liveHome = fs.mkdtempSync(path.join(os.tmpdir(), "live-home-")); // no fixture marker
     try {
-      expect(() => assertFixtureScopedHome(liveHome)).toThrow(/HERMETICITY GUARD|live/i);
+      expect(() => { assertFixtureScopedHome(liveHome); }).toThrow(/HERMETICITY GUARD|live/i);
     } finally {
       fs.rmSync(liveHome, { recursive: true, force: true });
     }
@@ -26,7 +26,7 @@ describe("live-daemon hermeticity guard", () => {
     const fixtureHome = fs.mkdtempSync(path.join(os.tmpdir(), "fixture-home-"));
     fs.writeFileSync(path.join(fixtureHome, FIXTURE_HOME_MARKER), "");
     try {
-      expect(() => assertFixtureScopedHome(fixtureHome)).not.toThrow();
+      expect(() => { assertFixtureScopedHome(fixtureHome); }).not.toThrow();
     } finally {
       fs.rmSync(fixtureHome, { recursive: true, force: true });
     }

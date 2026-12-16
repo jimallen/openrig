@@ -84,7 +84,7 @@ export async function readRosterInventory(opts: { stopOnRefusal?: boolean } = {}
       ...(remote ? ["--all-hosts"] : [])];
     const result = await new Promise<{ stdout: string; stderr: string; error: Error | null }>(done => {
       execFile(process.execPath, argv, { env: { ...process.env, OPENRIG_HOST_SELECTED: "local" },
-        timeout: 45_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => done({ error, stdout, stderr }));
+        timeout: 45_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => { done({ error, stdout, stderr }); });
     });
     const scope = remote ? "registered-hosts" : "configured-daemon";
     if (opts.stopOnRefusal) {

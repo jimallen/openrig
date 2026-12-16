@@ -16,7 +16,7 @@ import type { DaemonClient } from "../src/client.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { must } from "./helpers/must.js";
 const homes: string[] = [];
-afterEach(() => homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true })));
+afterEach(() => { homes.splice(0).forEach((home) => { rmSync(home, { recursive: true, force: true }); }); });
 
 function run(cmd: ReturnType<typeof slackCommand>, argv: string[]): Promise<void> {
   return cmd.parseAsync(["node", "slack", ...argv]).then(() => {});

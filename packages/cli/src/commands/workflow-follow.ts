@@ -85,7 +85,7 @@ export interface FollowIo {
 
 export function realFollowIo(): FollowIo {
   return {
-    out: (line) => console.log(line),
+    out: (line) => { console.log(line); },
     err: (line) => process.stderr.write(`${line}\n`),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     fetchImpl: fetch,

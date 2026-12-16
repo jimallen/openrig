@@ -33,7 +33,7 @@ describe("mission composition planning snapshots", () => {
     applyMissionCompositionEdits([concurrent]);
     const newer = read(dir);
 
-    expect(() => applyMissionCompositionEdits([stale])).toThrow("changed since this edit was planned");
+    expect(() => { applyMissionCompositionEdits([stale]); }).toThrow("changed since this edit was planned");
     expect(read(dir)).toBe(newer);
     expect(fs.readdirSync(dir).some((name) => name.endsWith(".tmp"))).toBe(false);
 
@@ -50,7 +50,7 @@ describe("mission composition planning snapshots", () => {
     const firstBefore = read(first);
     const secondBefore = read(second);
 
-    expect(() => applyMissionCompositionEdits(edits)).toThrow("changed since this edit was planned");
+    expect(() => { applyMissionCompositionEdits(edits); }).toThrow("changed since this edit was planned");
     expect(read(first)).toBe(firstBefore);
     expect(read(second)).toBe(secondBefore);
     for (const dir of [first, second]) expect(fs.readdirSync(dir).some((name) => name.endsWith(".tmp"))).toBe(false);

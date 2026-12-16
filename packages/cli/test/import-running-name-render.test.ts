@@ -74,7 +74,7 @@ describe("rig import rendering — rig_name_running teaching refusal (S5b r2)", 
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 

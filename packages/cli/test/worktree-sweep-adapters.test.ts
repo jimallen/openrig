@@ -68,9 +68,9 @@ describe.skipIf(!LINUX)("z3 worktree sweep: the real /proc in-use adapter (Linux
     };
 
     const child = spawn("sleep", ["60"], { cwd: path.join(tree, "src"), stdio: "ignore" });
-    const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => resolve()));
+    const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => { resolve(); }));
     try {
-      await new Promise<void>((resolve, reject) => { child.once("spawn", () => resolve()); child.once("error", reject); });
+      await new Promise<void>((resolve, reject) => { child.once("spawn", () => { resolve(); }); child.once("error", reject); });
       const held = await sweep();
       expect(held.outcome).toBe("kept");
       expect(held.reasons).toEqual([{ code: "in-use", detail: "a running process has its working directory inside this worktree" }]);

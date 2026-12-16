@@ -1043,7 +1043,7 @@ Examples:
         if (opts.git) {
           const gitClient = await getClient(true);
           assertLocalGitClient(gitClient);
-          const added = addGitContext(source, { ...opts, onWarning: (message) => console.error(`Warning: ${message}`) }, targetRoot);
+          const added = addGitContext(source, { ...opts, onWarning: (message) => { console.error(`Warning: ${message}`); } }, targetRoot);
           ({ installedAt: targetDir, selected: gitSelection } = added);
         } else if (isHttpUrl(source)) {
           // R4 — URL install: fetch → validate → atomic stage+rename (no partial pack).

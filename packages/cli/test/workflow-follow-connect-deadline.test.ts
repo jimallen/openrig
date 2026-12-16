@@ -60,7 +60,7 @@ it.each(["initial-stall", "retry-stall", "healthy-idle"] as const)(
     } finally {
       for (const timer of timers) clearTimeout(timer);
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
     }
   },
 );

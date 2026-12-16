@@ -685,7 +685,7 @@ export function productionDoctorDeps(
     recordedDaemonUrl: localDaemonUrl,
     configStore: new ConfigStore(),
     mkdirp: (dirPath: string) => mkdirSync(dirPath, { recursive: true }),
-    checkWritable: (dirPath: string) => accessSync(dirPath, constants.W_OK),
+    checkWritable: (dirPath: string) => { accessSync(dirPath, constants.W_OK); },
     specPath: opts.spec ? path.resolve(opts.spec) : undefined,
     slackSecretsEnvFile: () => configuredSlackSecretsEnvFile(getOpenRigHome()),
     readSeatProcesses: () => readSeatProcesses(),
