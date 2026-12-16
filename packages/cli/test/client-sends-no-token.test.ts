@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
+import { must } from "./helpers/must.js";
 
 const LEFTOVER = "synthetic-06u5-leftover-terminal-token";
 const HOME = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7444 };
@@ -71,7 +72,7 @@ describe("workspaces-06u5: DaemonClient sends no terminal token", () => {
   it("a write is sent whatever the token file holds (a refused or empty file no longer stops it)", async () => {
     for (const state of ["file-0644", "file-link", "file-empty"] as const) {
       homeIn(state);
-      const { seen, client } = recordingClient(SERVED[0]!);
+      const { seen, client } = recordingClient(must(SERVED[0], "first served URL"));
       await expect(client.post("/api/write", {})).resolves.toMatchObject({ status: 200 });
       expect(seen).toEqual([{ method: "POST", authorization: null }]);
     }
@@ -79,7 +80,7 @@ describe("workspaces-06u5: DaemonClient sends no terminal token", () => {
 
   it("CONTROL: a caller's own Authorization is passed through unchanged (the client adds none, and removes none)", async () => {
     homeIn("file-missing");
-    const { seen, client } = recordingClient(FOREIGN[0]!);
+    const { seen, client } = recordingClient(must(FOREIGN[0], "first foreign URL"));
     await client.get("/api/rigs", { headers: { Authorization: "Bearer caller-own" } });
     expect(seen).toEqual([{ method: "GET", authorization: "Bearer caller-own" }]);
   });

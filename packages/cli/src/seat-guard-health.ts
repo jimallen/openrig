@@ -33,10 +33,12 @@ export function guardPathsFromArgv(argv: readonly string[]): SeatGuardPaths | nu
       const command = (hook as { command?: unknown } | null)?.command;
       if (typeof command !== "string" || !command.startsWith("/bin/sh -c ")) continue;
       const m = GUARD_TAIL.exec(command);
-      if (!m) continue;
-      const script = unquote(m[2]!);
+      const rawNode = m?.[1];
+      const rawScript = m?.[2];
+      if (rawNode === undefined || rawScript === undefined) continue;
+      const script = unquote(rawScript);
       if (path.basename(script) !== "rig-body-guard.cjs") continue;
-      return { node: unquote(m[1]!), script };
+      return { node: unquote(rawNode), script };
     }
   }
   return null;

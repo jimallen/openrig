@@ -15,6 +15,7 @@ import { redact } from "../src/restore-packet/redaction.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 afterEach(() => { vi.unstubAllEnvs(); });
 import { setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
@@ -121,7 +122,7 @@ describe("hwzc: walk preserves 403 refusal guidance during preparation and verif
     const through = site === "profile" ? ["--through-profile", "packs/p", "--situation", "fresh"] : ["--through", "packs/p"];
     const result = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "walk", "dev@rig", ...through, "--pace", "0ms", "--consume-timeout", "0ms", ...(json ? ["--json"] : [])]));
     expect(result.errLogs.join("\n")).toContain(`what to do: ${hint}`);
-    if (json) expect(JSON.parse(result.logs.at(-1)!) as Record<string, unknown>).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: hint });
+    if (json) expect(JSON.parse(must(result.logs.at(-1), "last stdout log")) as Record<string, unknown>).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: hint });
     expect(result.exitCode).toBe(1);
     expect(sends).toBeLessThanOrEqual(1);
   });
@@ -183,9 +184,10 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
       await makeCmd(deps).parseAsync(["node", "rig", "walk", "dev@rig", "--through", a, "--pace", "0s"]);
     });
     expect(exitCode).toBe(1);
-    const line = errLogs.find((l) => l.includes("retained, not delivered"))!;
-    expect(setOffCommands(line).map(rigWords)).toEqual([["seat", "held-messages", "dev@rig"]]);
-    expect(closesCleanly(line, setOffCommands(line)[0]!)).toBe(true);
+    const line = must(errLogs.find((l) => l.includes("retained, not delivered")), "retained line");
+    const commands = setOffCommands(line);
+    expect(commands.map(rigWords)).toEqual([["seat", "held-messages", "dev@rig"]]);
+    expect(closesCleanly(line, must(commands[0], "first set-off command"))).toBe(true);
   });
 
   it("aborts the walk when a piece fails to send (does not keep pacing into a broken pane)", async () => {

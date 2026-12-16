@@ -489,7 +489,8 @@ left out. --all-peers lists every one (today's compact output).`)
       const client = deps.clientFactory(getDaemonUrl(status));
       const params = new URLSearchParams();
       if (source.nodeId) params.set("nodeId", source.nodeId);
-      else params.set("sessionName", source.sessionName!);
+      else if (source.sessionName) params.set("sessionName", source.sessionName);
+      else throw new Error("Resolved identity source had neither nodeId nor sessionName.");
       const targetRepo = readOpenRigEnv("OPENRIG_TARGET_REPO", "RIGGED_TARGET_REPO");
       if (targetRepo) params.set("targetRepo", targetRepo);
       // Compact by default (the every-boot recovery call); --full opts out so
@@ -911,8 +912,8 @@ export function withOriginPeersCommand(stdout: string, hostId: string, opts: Who
   const origin = `all: ${allPeersCommand(opts, { hostId, resolvedNodeId: typeof resolved === "string" && resolved ? resolved : undefined })};`;
   const serialized = JSON.stringify(note);
   const hits = [...stdout.matchAll(new RegExp(`"peersNote"\\s*:\\s*${serialized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "g"))];
-  if (hits.length !== 1) return stdout;
-  const hit = hits[0]!;
+  const [hit] = hits;
+  if (hits.length !== 1 || hit === undefined) return stdout;
   const rewrittenNote = note.replace(remote, () => origin);
   const out = stdout.slice(0, hit.index) + hit[0].replace(serialized, () => JSON.stringify(rewrittenNote)) + stdout.slice(hit.index + hit[0].length);
   try {

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import type { WorkflowDeps } from "../src/commands/workflow.js";
 import { createProgram } from "../src/index.js";
 import { renderInstanceShow, renderTraceTree } from "../src/commands/workflow-render.js";
@@ -90,8 +91,8 @@ describe("FAC-1 C2: --rig on both instantiate verbs + bound-rig rendering", () =
       "--rig", "factory-b",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/workflow/instantiate");
-    expect((call!.body as Record<string, string>)["targetRig"]).toBe("factory-b");
+    const call = must(calls.find((c) => c.path === "/api/workflow/instantiate"), "instantiate call");
+    expect((call.body as Record<string, string>)["targetRig"]).toBe("factory-b");
   });
 
   it("instantiate WITHOUT --rig omits targetRig (unbound default preserved)", async () => {
@@ -106,8 +107,8 @@ describe("FAC-1 C2: --rig on both instantiate verbs + bound-rig rendering", () =
       "--created-by", "ops@rig",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/workflow/instantiate");
-    expect((call!.body as Record<string, unknown>)["targetRig"]).toBeUndefined();
+    const call = must(calls.find((c) => c.path === "/api/workflow/instantiate"), "instantiate call");
+    expect((call.body as Record<string, unknown>)["targetRig"]).toBeUndefined();
   });
 
   // OPR.0.4.6.FAC1 arch ruling 2026-07-07 (loudness = guard invariant #1):
@@ -163,8 +164,8 @@ describe("FAC-1 C2: --rig on both instantiate verbs + bound-rig rendering", () =
       "--rig", "factory-a",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/workflow/instantiate");
-    expect((call!.body as Record<string, string>)["targetRig"]).toBe("factory-a");
+    const call = must(calls.find((c) => c.path === "/api/workflow/instantiate"), "instantiate call");
+    expect((call.body as Record<string, string>)["targetRig"]).toBe("factory-a");
   });
 
   it("renderInstanceShow: bound instance renders a rig line; unbound renders none (byte-stable)", () => {

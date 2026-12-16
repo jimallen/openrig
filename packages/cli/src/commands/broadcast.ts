@@ -71,7 +71,12 @@ selection, not the agent@rig@host sugar.`)
         process.exitCode = 1;
         return;
       }
-      if (!opts.context && refuseEmptyMessage(text!, "broadcast", Boolean(opts.json))) return;
+      if (!opts.context) {
+        if (text === undefined) {
+          throw new Error("Expected broadcast message text when --context is omitted.");
+        }
+        if (refuseEmptyMessage(text, "broadcast", Boolean(opts.json))) return;
+      }
 
       // P18 DELIVER-AND-LABEL — the seat boundary no longer refuses. Resolve the broadcasting seat from the
       // seat env; when it is unresolvable the broadcast STILL proceeds carrying the honest `<unknown sender>`
@@ -86,7 +91,10 @@ selection, not the agent@rig@host sugar.`)
       if (opts.host) {
         // text is validated-defined here: --context is rejected with --host, and
         // the (no text && no context) guard above requires it on the host path.
-        await runCrossHostBroadcast(opts.host, text!, opts, deps, seatSender);
+        if (text === undefined) {
+          throw new Error("Expected broadcast message text for cross-host broadcast.");
+        }
+        await runCrossHostBroadcast(opts.host, text, opts, deps, seatSender);
         return;
       }
 

@@ -253,16 +253,21 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
   const nodeSupport = classifyNodeVersion(process.version);
   if (nodeSupport.kind === "supported") {
     checks.push({ name: "node_version", status: "pass", message: `Node ${process.version}` });
-  } else if (nodeSupport.kind === "untested") {
-    checks.push({ name: "node_version", status: "warn", message: nodeSupport.message! });
   } else {
-    checks.push({
-      name: "node_version",
-      status: "fail",
-      message: nodeSupport.message!,
-      reason: nodeSupport.reason,
-      fix: nodeSupport.fix,
-    });
+    if (nodeSupport.message === undefined) {
+      throw new Error(`Expected nodeSupport.message for node version kind '${nodeSupport.kind}'.`);
+    }
+    if (nodeSupport.kind === "untested") {
+      checks.push({ name: "node_version", status: "warn", message: nodeSupport.message });
+    } else {
+      checks.push({
+        name: "node_version",
+        status: "fail",
+        message: nodeSupport.message,
+        reason: nodeSupport.reason,
+        fix: nodeSupport.fix,
+      });
+    }
   }
   // 3b. workspaces-o9o.180: the binding opens a database here (what the postinstall checked when npm ran it; npm 11 skips it on a
   // global install). Only on a Node the range admits: on any other the row above already fails. In a child, so a crash is reported.

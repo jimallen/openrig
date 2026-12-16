@@ -89,14 +89,14 @@ export function updateFrontmatter(
 ): void {
   const original = fs.existsSync(absPath) ? fs.readFileSync(absPath, "utf8") : "";
   const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?=\r?\n|$)/.exec(original);
-  if (!match) {
+  const originalBlock = match?.[1];
+  if (!match || originalBlock === undefined) {
     const yaml = YAML.stringify(updates, { lineWidth: 0 }).trimEnd();
     const separator = original.startsWith("\n") ? "" : "\n";
     fs.writeFileSync(absPath, `---\n${yaml}\n---\n${separator}${original}`, "utf8");
     return;
   }
 
-  const originalBlock = match[1]!;
   const blockStart = original.indexOf("\n") + 1;
   const blockEnd = blockStart + originalBlock.length;
   const newline = original.slice(blockEnd, blockEnd + 2) === "\r\n" ? "\r\n" : "\n";
@@ -457,7 +457,7 @@ export function buildMissionDependencyGraph(mission: MissionInfo): MissionDepend
 function buildSliceInfo(mission: MissionInfo, sliceRoot: string, dirName: string): SliceInfo {
   const m = SLICE_DIRNAME_RE.exec(dirName);
   const nn = m ? Number(m[1]) : null;
-  const slug = m ? m[2]! : null;
+  const slug = m?.[2] ?? null;
   const absPath = path.join(sliceRoot, dirName);
   const readmePath = resolveNodeFile(absPath);
   const frontmatter = readmePath ? readFrontmatter(readmePath) : {};

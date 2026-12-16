@@ -39,7 +39,8 @@ export interface AdviceRig { id: string; name: string; archived: boolean }
 export function rigAdviceHandle(rigId: string, rigName: string, rigs: readonly AdviceRig[] | null): string {
   if (rigs === null || rigs.some((r) => r.id === rigName)) return rigId;
   const named = rigs.filter((r) => !r.archived && r.name === rigName);
-  return named.length === 1 && named[0]!.id === rigId ? rigName : rigId;
+  const [onlyNamed] = named;
+  return named.length === 1 && onlyNamed?.id === rigId ? rigName : rigId;
 }
 
 /** Every rig, archived included, for rigAdviceHandle (the summary resolveRigHandle reads). `null` when it cannot be read. */
@@ -101,8 +102,9 @@ export async function resolveRigHandle(client: DaemonClient, handle: string): Pr
 
   // 2. name-filter over ACTIVE (non-archived) rigs only, symmetric with `up`.
   const activeNameMatches = summaries.filter((r) => r.name === handle && r.archivedAt == null);
-  if (activeNameMatches.length === 1) {
-    return { kind: "resolved", id: activeNameMatches[0]!.id, byName: true };
+  const [onlyActive] = activeNameMatches;
+  if (activeNameMatches.length === 1 && onlyActive !== undefined) {
+    return { kind: "resolved", id: onlyActive.id, byName: true };
   }
   if (activeNameMatches.length > 1) {
     return { kind: "ambiguous", name: handle, ids: activeNameMatches.map((r) => r.id) };

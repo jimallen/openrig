@@ -40,8 +40,9 @@ interface CaptureOpts {
  * A non-numeric or non-positive --lines keeps today's output.
  */
 function exactLineCount(opts: CaptureOpts, linesFromCli: boolean): number | undefined {
-  if (!linesFromCli || opts.historyPlusPane || !/^\d+$/.test(opts.lines ?? "")) return undefined;
-  const n = parseInt(opts.lines!, 10);
+  const rawLines = opts.lines;
+  if (!linesFromCli || opts.historyPlusPane || rawLines === undefined || !/^\d+$/.test(rawLines)) return undefined;
+  const n = parseInt(rawLines, 10);
   return n > 0 ? n : undefined;
 }
 
@@ -52,7 +53,7 @@ function exactLineCount(opts: CaptureOpts, linesFromCli: boolean): number | unde
 export function lastLines(content: string, n: number): { content: string; lines: number; omittedLines: number } {
   const rows = content.split("\n");
   if (rows[rows.length - 1] === "") rows.pop(); // the final newline, not a line
-  while (rows.length > 0 && rows[rows.length - 1]!.trim() === "") rows.pop();
+  while (rows.at(-1)?.trim() === "") rows.pop();
   const kept = rows.slice(Math.max(0, rows.length - n));
   return { content: kept.length > 0 ? kept.join("\n") + "\n" : "", lines: kept.length, omittedLines: rows.length - kept.length };
 }

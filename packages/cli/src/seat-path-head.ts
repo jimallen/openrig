@@ -19,9 +19,11 @@ export interface SeatProcess {
 
 /** Whether a PATH starts with the seat PATH head: a folder directly inside a `seat-bin` folder, then a `rig-bin` folder. */
 export function hasSeatPathHead(entries: string[]): boolean {
-  return entries.length >= 2
-    && path.basename(path.dirname(entries[0]!)) === "seat-bin"
-    && path.basename(entries[1]!) === "rig-bin";
+  const [first, second] = entries;
+  return first !== undefined
+    && second !== undefined
+    && path.basename(path.dirname(first)) === "seat-bin"
+    && path.basename(second) === "rig-bin";
 }
 
 /** The doctor row. A seat has the head when ANY of its processes does: the pane's own login shell never has it (the head
