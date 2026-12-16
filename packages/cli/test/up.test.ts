@@ -190,7 +190,7 @@ describe("Up CLI", () => {
     const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${String(port)}` }] } }) };
     prog.addCommand(upCommand(deps));
     try {
-      const { logs, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
+      const { logs, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", ...(remote ? ["--host", "h1"] : [])]).then(() => { /* noop */ }));
       expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
       expect(exitCode).toBe(remote ? 1 : 2);
     } finally { refuseUp = false; }
@@ -203,7 +203,7 @@ describe("Up CLI", () => {
     const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${String(port)}` }] } }) };
     prog.addCommand(upCommand(deps));
     try {
-      const { stdout, stderr, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
+      const { stdout, stderr, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => { /* noop */ }));
       expect(JSON.parse(stdout.join("\n"))).toMatchObject(remote ? { ok: false, what_to_do: "Connect to the trusted tailnet first", data: { what_to_do: "Connect to the trusted tailnet first" } } : { ok: false, what_to_do: "Connect to the trusted tailnet first" });
       expect(stderr.join("\n")).toContain("what to do: Connect to the trusted tailnet first");
       expect(exitCode).toBe(1);
@@ -214,7 +214,7 @@ describe("Up CLI", () => {
     refusedSummaryPath = path;
     upRequests = 0;
     try {
-      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig"]).then(() => {}));
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig"]).then(() => { /* noop */ }));
       expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
       expect(exitCode).toBe(1);
       expect(upRequests).toBe(0);
@@ -225,7 +225,7 @@ describe("Up CLI", () => {
     refusedSummaryPath = path;
     upRequests = 0;
     try {
-      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig", "--json"]).then(() => {}));
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig", "--json"]).then(() => { /* noop */ }));
       expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON refusal line"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
       expect(exitCode).toBe(1);
       expect(upRequests).toBe(0);
@@ -233,7 +233,7 @@ describe("Up CLI", () => {
   });
 
   it("local bundle reinstall renders errors[] and file disposition instead of unknown error", async () => {
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", "reinstall-cause.rigbundle"]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", "reinstall-cause.rigbundle"]).then(() => { /* noop */ }));
     expect(exitCode).toBe(2);
     expect(logs.join("\n")).toContain("different content at README.md");
     expect(logs.join("\n")).toContain("Original files are kept at /fixture/backup");
@@ -241,7 +241,7 @@ describe("Up CLI", () => {
   });
 
   it.each(["validation_failed", "preflight_failed", "cycle_error", "generation_unconfirmed", "target_conflict"])("round 2: %s prints file disposition once", async code => {
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", `reinstall-cause-${code}.rigbundle`]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", `reinstall-cause-${code}.rigbundle`]).then(() => { /* noop */ }));
     expect(exitCode).toBe(2);
     expect(logs.join("\n").match(/Original files are kept at \/fixture\/backup/g)).toHaveLength(1);
   });
@@ -1313,7 +1313,7 @@ describe("Up CLI", () => {
       }
     });
     try {
-      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "first-project", "--json"]).then(() => {}));
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "first-project", "--json"]).then(() => { /* noop */ }));
       expect(archivedReads).toBe(2);
       expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON refusal line"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
       expect(posts).toBe(0);

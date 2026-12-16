@@ -152,7 +152,7 @@ describe("workspaces-ob79.15: daemon stop and start refuse on guided /healthz re
       fetch: () => Promise.resolve({ ok: false, status, text: () => Promise.resolve(JSON.stringify(body)) }),
     });
     const prog = new Command().addCommand(daemonCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "daemon", "stop"]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "daemon", "stop"]).then(() => { /* noop */ }));
     expect(kill).not.toHaveBeenCalled();
     expect(out.exitCode).toBe(1);
     expect(out.stderr).toContain(expectedError);
@@ -182,7 +182,7 @@ describe("workspaces-ob79.15: daemon stop and start refuse on guided /healthz re
       readFile: (p: string) =>
         p === STATE_FILE ? JSON.stringify({ pid: 999999, port: 7433, host: "127.0.0.1", db: "fixture.sqlite", startedAt: "2026-12-08T00:00:00Z" }) : null,
       isProcessAlive: () => true,
-      acquireStartLock: () => ({ release: () => {}, recordChild: () => {} }),
+      acquireStartLock: () => ({ release: () => { /* noop */ }, recordChild: () => { /* noop */ } }),
       ownDaemonEndpoint: () => ({ kind: "test", host: "127.0.0.1", port: 7433, url: "http://127.0.0.1:7433" }),
       spawn,
       fetch: () => Promise.resolve({ ok: false, status: 403, text: () => Promise.resolve(JSON.stringify(GUIDED_403)) }),
@@ -194,7 +194,7 @@ describe("workspaces-ob79.15: daemon stop and start refuse on guided /healthz re
       exists: () => false,
       readFile: () => null,
       isProcessAlive: () => false,
-      acquireStartLock: () => ({ release: () => {}, recordChild: () => {} }),
+      acquireStartLock: () => ({ release: () => { /* noop */ }, recordChild: () => { /* noop */ } }),
       ownDaemonEndpoint: () => ({ kind: "test", host: "127.0.0.1", port: 7433, url: "http://127.0.0.1:7433" }),
       spawn,
       fetch: () => Promise.resolve({ ok: false, status: 401, text: () => Promise.resolve(JSON.stringify(WITHHELD_401)) }),
@@ -215,7 +215,7 @@ describe("workspaces-ob79.15: daemon stop and start refuse on guided /healthz re
       fetch: () => Promise.resolve({ ok: false, status: 401, text: () => Promise.resolve(JSON.stringify(WITHHELD_401)) }),
     });
     const prog = new Command().addCommand(daemonCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "daemon", "start", "--port", "7433"]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "daemon", "start", "--port", "7433"]).then(() => { /* noop */ }));
     expect(spawn).not.toHaveBeenCalled();
     expect(out.exitCode).toBe(1);
     expect(out.stderr).toContain("seat_credential_required");
@@ -236,7 +236,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
       }),
     };
     const prog = new Command().addCommand(upCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "up", specFile]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "up", specFile]).then(() => { /* noop */ }));
     expect(out.exitCode).toBe(1);
     expect(out.stdout).not.toContain("Status:");
     expect(out.stderr).toContain("outside_tailnet");
@@ -266,7 +266,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
         }),
       };
       const prog = new Command().addCommand(upCommand(deps));
-      const out = await captureCli(() => prog.parseAsync(["node", "rig", "up", bundleDir, ...(json ? ["--json"] : [])]).then(() => {}));
+      const out = await captureCli(() => prog.parseAsync(["node", "rig", "up", bundleDir, ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
       expect(posts).toEqual(["/api/bundles/inspect"]);
       expect(out.exitCode).toBe(1);
       expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
@@ -299,7 +299,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
       }),
     };
     const prog = new Command().addCommand(downCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "down", "my-rig"]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "down", "my-rig"]).then(() => { /* noop */ }));
     expect(posts).toEqual([]);
     expect(out.exitCode).toBe(1);
     expect(out.stderr).toContain(expectedError);
@@ -322,7 +322,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
       lifecycleDeps: runningLifecycleDeps(),
       clientFactory: () => { throw new Error("must reuse prepared client"); },
     }));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "up", "https://github.com/example/team/tree/main/rig"]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "up", "https://github.com/example/team/tree/main/rig"]).then(() => { /* noop */ }));
     expect(posts).toEqual(["/api/bundles/inspect", "/api/bundles/install"]);
     expect(out.exitCode).toBe(1);
     expect(out.stdout).not.toContain("Status:");
@@ -355,7 +355,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
         clientFactory: () => { throw new Error("must reuse prepared client"); },
       }));
       const out = await captureCli(() =>
-        prog.parseAsync(["node", "rig", "up", "https://github.com/example/team/tree/main/rig", ...(json ? ["--json"] : [])]).then(() => {}),
+        prog.parseAsync(["node", "rig", "up", "https://github.com/example/team/tree/main/rig", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }),
       );
       expect(posts).toEqual(["/api/bundles/inspect"]);
       expect(out.exitCode).toBe(1);
@@ -394,7 +394,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
       };
       const prog = new Command().addCommand(upCommand(deps));
       const out = await captureCli(() =>
-        prog.parseAsync(["node", "rig", "up", "/remote/demo.rigbundle", "--host", "remote-h", ...(json ? ["--json"] : [])]).then(() => {}),
+        prog.parseAsync(["node", "rig", "up", "/remote/demo.rigbundle", "--host", "remote-h", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }),
       );
       expect(posts).toEqual(["/api/bundles/inspect"]);
       expect(out.exitCode).toBe(1);
@@ -435,7 +435,7 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
       }),
     };
     const prog = new Command().addCommand(downCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "down", "my-rig", "--host", "remote-h"]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "down", "my-rig", "--host", "remote-h"]).then(() => { /* noop */ }));
     expect(posts).toEqual([]);
     expect(out.exitCode).toBe(1);
     expect(out.stderr).toContain(`HTTP ${String(status)}`);
@@ -480,7 +480,7 @@ describe("workspaces-ob79.14: whoami --all-hosts and ps --all-hosts emit refusal
         }),
       };
       const prog = new Command().addCommand(whoamiCommand(deps));
-      const out = await captureCli(() => prog.parseAsync(["node", "rig", "whoami", "--all-hosts", ...(json ? ["--json"] : [])]).then(() => {}));
+      const out = await captureCli(() => prog.parseAsync(["node", "rig", "whoami", "--all-hosts", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
       expect(out.exitCode).toBe(3);
       expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
       expect(`${out.stdout}\n${out.stderr}`).toContain(expectedError);
@@ -527,7 +527,7 @@ describe("workspaces-ob79.14: whoami --all-hosts and ps --all-hosts emit refusal
         }),
       };
       const prog = new Command().addCommand(psCommand(deps));
-      const out = await captureCli(() => prog.parseAsync(["node", "rig", "ps", "--all-hosts", ...(json ? ["--json"] : [])]).then(() => {}));
+      const out = await captureCli(() => prog.parseAsync(["node", "rig", "ps", "--all-hosts", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
       expect(out.exitCode).toBe(3);
       expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
       expect(`${out.stdout}\n${out.stderr}`).toContain(expectedError);
@@ -552,7 +552,7 @@ describe("workspaces-ob79.16: withheld_reason-only guidance is never truncated b
         httpGet: () => Promise.resolve({ status: 401, body: JSON.stringify(WITHHELD_401) }),
         tcpProbe: () => Promise.resolve("open"),
       },
-      () => {},
+      () => { /* noop */ },
     );
     expect(refusedHealthRows[0]?.fix).toBe(WITHHELD_CROSS_ORIGIN_SENTENCE);
 
@@ -574,7 +574,7 @@ describe("workspaces-ob79.16: withheld_reason-only guidance is never truncated b
         ),
         tcpProbe: () => Promise.resolve("open"),
       },
-      () => {},
+      () => { /* noop */ },
     );
     expect(refusedPsRows.find((r) => r.step === "remote-identity")?.fix).toBe(WITHHELD_CROSS_ORIGIN_SENTENCE);
   });
@@ -599,7 +599,7 @@ describe("workspaces-ob79.16: withheld_reason-only guidance is never truncated b
       }),
     };
     const prog = new Command().addCommand(startCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "start", "--all", "--json"]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "start", "--all", "--json"]).then(() => { /* noop */ }));
     expect(out.exitCode).toBe(1);
     const parsed = JSON.parse(out.stdout) as { ok?: boolean; error?: string; previewErrors?: { what_to_do?: string }[] };
     expect(parsed).toMatchObject({ ok: false, error: "seat_credential_required" });

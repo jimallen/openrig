@@ -37,8 +37,8 @@ it("does not retain a partial local pack or sync it and allows a clean retry", a
     readFile: () => JSON.stringify({ pid: process.pid, port: 7433, db: "fixture", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) }),
     clientFactory: () => asDaemonClient({ post }) };
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const discovery = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: library, sourceType: "user_file" }] });
   const visibleDuringCopy: string[] = [];
   const errorsDuringCopy: { source: string; error: string }[] = [];
@@ -82,8 +82,8 @@ it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("installs in
     readFile: () => JSON.stringify({ pid: process.pid, port: 7433, db: "fixture", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) }),
     clientFactory: () => asDaemonClient({ post }) };
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const errors = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   chmodSync(root, 0o500);
   try {
     await contextCommand(deps).parseAsync(["add", source, "--json"], { from: "user" });

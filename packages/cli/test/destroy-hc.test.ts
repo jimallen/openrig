@@ -123,7 +123,7 @@ function deps(overrides: Partial<DestroyDeps> = {}) {
     stopDaemon: () => Promise.resolve(),
     inspectListener: () => Promise.resolve({ kind: "unreachable" }),
     findListeningPid: () => null,
-    killProcess: () => {},
+    killProcess: () => { /* noop */ },
     exists: () => true,
     renamePath: vi.fn(),
     removePath: vi.fn(),
@@ -134,7 +134,7 @@ function deps(overrides: Partial<DestroyDeps> = {}) {
     killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
     sleep: () => Promise.resolve(),
     now: () => new Date("2026-04-10T08:10:11Z"),
-    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
     findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     ...overrides,
   };
@@ -336,7 +336,7 @@ describe("hcCallOverSocket", () => {
           handler(line, (value) => socket.write(`${JSON.stringify(value)}\n`));
         }
       });
-      socket.on("error", () => {});
+      socket.on("error", () => { /* noop */ });
     });
     server.listen(path);
     return path;
@@ -371,7 +371,7 @@ describe("hcCallOverSocket", () => {
     await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(wrong)("terminal.kill", { terminal: "t1" })).rejects.toBeInstanceOf(HcDestroyUnavailableError);
     await new Promise<void>((resolve) => must(server, "hc socket server").close(() => { resolve(); }));
-    const silent = serve(() => {});
+    const silent = serve(() => { /* noop */ });
     await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(silent, 150)("terminal.get", {})).rejects.toBeInstanceOf(HcDestroyUnavailableError);
   });

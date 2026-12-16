@@ -99,7 +99,7 @@ describe("o9o.181: doctor asks the resolver before any probe", () => {
     exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
     checkPort: () => { return Promise.reject(new Error(PROBED)); },
     configStore: stubConfigStore(doctorConfig(7433)),
-    platform: "darwin", mkdirp: () => {}, checkWritable: () => {}, readSeatProcesses: () => [],
+    platform: "darwin", mkdirp: () => { /* noop */ }, checkWritable: () => { /* noop */ }, readSeatProcesses: () => [],
     ...over,
   });
 
@@ -203,18 +203,18 @@ describe("o9o.181: destroy never probes or signals a listener for a home that na
   it("no listener is inspected, looked up or killed, and the port reads clear", async () => {
     const inspectListener = vi.fn(() => Promise.resolve(({ kind: "openrig" as const })));
     const findListeningPid = vi.fn(() => 4242);
-    const killProcess = vi.fn(() => {});
+    const killProcess = vi.fn(() => { /* noop */ });
     const plan: DestroyPlan = {
       scope: "all", backup: false, stateRoot: scratch, dbPath: path.join(scratch, "openrig.sqlite"), daemonHost: "127.0.0.1", daemonPort: 7433,
       noDaemon: "Daemon not running for OPENRIG_HOME: it names no daemon of its own.",
       managedTmuxSessions: [], managedHcSeats: [], seatEnumerationFailures: [], targets: [], warnings: [],
     };
     const deps: DestroyDeps = {
-      stopDaemon: async () => {}, inspectListener, findListeningPid, killProcess,
-      exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
+      stopDaemon: async () => { /* noop */ }, inspectListener, findListeningPid, killProcess,
+      exists: () => false, renamePath: () => { /* noop */ }, removePath: () => { /* noop */ }, mkdirp: () => { /* noop */ },
       listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("missing"),
-      sleep: async () => {}, now: () => new Date("2026-11-18T00:00:00Z"),
-      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      sleep: async () => { /* noop */ }, now: () => new Date("2026-11-18T00:00:00Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     const result = await executeDestroy(plan, deps);
@@ -253,13 +253,13 @@ describe("o9o.181: rig destroy plans no daemon for a home that names none (the o
   it("the plan names no daemon, and no listener is inspected, looked up or killed", async () => {
     const inspectListener = vi.fn(() => Promise.resolve(({ kind: "openrig" as const })));
     const findListeningPid = vi.fn(() => 4242);
-    const killProcess = vi.fn(() => {});
+    const killProcess = vi.fn(() => { /* noop */ });
     const destroyDeps: DestroyDeps = {
-      stopDaemon: async () => {}, inspectListener, findListeningPid, killProcess,
-      exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
+      stopDaemon: async () => { /* noop */ }, inspectListener, findListeningPid, killProcess,
+      exists: () => false, renamePath: () => { /* noop */ }, removePath: () => { /* noop */ }, mkdirp: () => { /* noop */ },
       listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("missing"),
-      sleep: async () => {}, now: () => new Date("2026-11-18T00:00:00Z"),
-      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      sleep: async () => { /* noop */ }, now: () => new Date("2026-11-18T00:00:00Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     const printed: string[] = [];
@@ -284,13 +284,13 @@ describe("o9o.181 (verify-sec re-review): no config error can ever lead rig dest
   const destroySpies = () => {
     const inspectListener = vi.fn<(host: string, port: number) => Promise<{ kind: "openrig" }>>(() => Promise.resolve(({ kind: "openrig" as const })));
     const findListeningPid = vi.fn<(port: number) => number>(() => 4242);
-    const killProcess = vi.fn(() => {});
+    const killProcess = vi.fn(() => { /* noop */ });
     const deps: DestroyDeps = {
-      stopDaemon: async () => {}, inspectListener, findListeningPid, killProcess,
-      exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
+      stopDaemon: async () => { /* noop */ }, inspectListener, findListeningPid, killProcess,
+      exists: () => false, renamePath: () => { /* noop */ }, removePath: () => { /* noop */ }, mkdirp: () => { /* noop */ },
       listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("missing"),
-      sleep: async () => {}, now: () => new Date("2026-11-19T00:00:00Z"),
-      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      sleep: async () => { /* noop */ }, now: () => new Date("2026-11-19T00:00:00Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     return { deps, inspectListener, findListeningPid, killProcess };
@@ -372,7 +372,7 @@ describe("o9o.181 with o9o.169: a request refused for a home that names no daemo
       clientFactory: () => new DaemonClient(), // no address given: this home's own, which is none
     }));
     await runProgram(program, ["node", "rig", "queue", "create", "--destination", "next@rig", "--body", "work"], {
-      out: (l) => printed.push(l), err: (l) => printed.push(l), exit: () => {},
+      out: (l) => printed.push(l), err: (l) => printed.push(l), exit: () => { /* noop */ },
     });
     const output = printed.join("\n");
     // The status guard (the same resolver) stops it first, and says so; nothing reads as an unknown outcome.
@@ -402,14 +402,14 @@ describe("o9o.181 (verify-sec, third review): destroy's stop step never reaches 
   const destroyWith = async (stop: DestroyDeps["stopDaemon"]) => {
     const deps: DestroyDeps = {
       stopDaemon: stop, inspectListener: vi.fn(() => Promise.resolve(({ kind: "unreachable" as const }))), findListeningPid: vi.fn(() => null),
-      killProcess: vi.fn(), exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
+      killProcess: vi.fn(), exists: () => false, renamePath: () => { /* noop */ }, removePath: () => { /* noop */ }, mkdirp: () => { /* noop */ },
       listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("missing"),
-      sleep: async () => {}, now: () => new Date("2026-11-19T00:00:00Z"),
-      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      sleep: async () => { /* noop */ }, now: () => new Date("2026-11-19T00:00:00Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const program = new Command();
     program.exitOverride();
     program.addCommand(destroyCommand({ configStore: stubConfigStore({

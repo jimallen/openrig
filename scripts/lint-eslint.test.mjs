@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -927,6 +927,63 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   assert.ok(
     result.messages.some((m) => m.ruleId === ruleName),
     `${ruleName} control must fire on always-truthy object condition`,
+  );
+});
+
+test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on JS, and detects an empty function", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/no-empty-function";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 30);
+  const emptyCliC1S1Files = [
+    "packages/cli/test/home-daemon-paths.test.ts",
+    "packages/cli/test/ob79-refusal-document.test.ts",
+    "packages/cli/test/ob79-closeout-gaps-13-16.test.ts",
+    "packages/cli/test/ui.test.ts",
+    "packages/cli/test/hwzc-withheld-credential-refusal.test.ts",
+    "packages/cli/test/check-abi.test.ts",
+    "packages/cli/test/cmdh-daemon-start-pending.test.ts",
+    "packages/cli/test/seat-lifecycle-verbs.test.ts",
+    "packages/cli/test/t90u-destroy-other-live-db.test.ts",
+    "packages/cli/test/ob79-health-refusal-callers.test.ts",
+    "packages/cli/test/ps-resources.test.ts",
+    "packages/cli/test/routing-registry-reads.test.ts",
+    "packages/cli/test/send.test.ts",
+    "packages/cli/test/start.test.ts",
+    "packages/cli/test/up.test.ts",
+    "packages/cli/test/0xcq-doctor-owner-check.test.ts",
+    "packages/cli/test/bundle-behaviour-command.test.ts",
+    "packages/cli/test/compact-plan-inventory-http.test.ts",
+    "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
+    "packages/cli/test/bootstrap.test.ts",
+    "packages/cli/test/down-remote-outcome.test.ts",
+    "packages/cli/test/down.test.ts",
+    "packages/cli/test/ob79-7-human-refusal.test.ts",
+    "packages/cli/test/compact.test.ts",
+    "packages/cli/test/context-local-install-failure.test.ts",
+    "packages/cli/test/crash-cart-command.test.ts",
+    "packages/cli/test/destroy-enumeration-failure.real.test.ts",
+    "packages/cli/test/destroy-hc.real.test.ts",
+    "packages/cli/test/destroy-hc.test.ts",
+    "packages/cli/test/launch.test.ts",
+  ];
+  for (const relPath of emptyCliC1S1Files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.79 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  for (const rel of NO_EMPTY_FUNCTION_FILES) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+  }
+  const probeFile = join(ROOT, NO_EMPTY_FUNCTION_FILES[0]);
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nexport function oi4tEmptyFnProbe(): void {}\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === ruleName),
+    `${ruleName} control must fire on an empty function body`,
   );
 });
 

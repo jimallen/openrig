@@ -80,7 +80,7 @@ describe("#729 startup warnings", () => {
   it.each([[200, false], [200, true], [409, false], [409, true]] as const)("seat launch retains warnings and HTTP %s (json=%s)", async (status, json) => {
     const warning = "Startup submission unverified: capture unavailable";
     const calls: { path: string; body: unknown }[] = [];
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     const deps = makeDeps({ status, data: { ok: status === 200, message: "Identity needs attention", warnings: [warning] } }, calls);
     const { logs, exitCode } = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--reason", "requested", ...(json ? ["--json"] : []),
@@ -159,7 +159,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
         carried: [{ id: "m1" }], reissued: [], notHandedOver: [] } };
     const { logs, errors, exitCode } = await captureLogs(() => makeCommand(makeDeps({ status: 500, data }, calls)).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--stop", "--hand-over-since", "2026-11-17T13:30:00Z", "--reason", "relaunch",
-    ]).then(() => {}));
+    ]).then(() => { /* noop */ }));
     expect(exitCode).toBe(2);
     const out = [...logs, ...errors].join("\n");
     expect(out).toContain("tmux could not start the session");
@@ -175,7 +175,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
         staleHandoverFile: { path: "/seat/HANDOVER.md", writtenAt: "2026-11-17T21:45:38.000Z", wouldCarry: 75, command } } };
     const { logs, errors } = await captureLogs(() => makeCommand(makeDeps({ status: 500, data }, [])).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--stop", "--reason", "relaunch",
-    ]).then(() => {}));
+    ]).then(() => { /* noop */ }));
     const out = [...logs, ...errors].join("\n");
     expect(out).toContain("taken since 2026-11-21T20:00:00.000Z, when this launch began; pass --hand-over-since <your check's time> to reach further back): 0 re-delivered, 0 sent again.");
     expect(out).toContain(`Not used: /seat/HANDOVER.md was last written at 2026-11-17T21:45:38.000Z, more than a day before this launch. 75 messages the old occupant took since then were not re-delivered; to re-deliver them (this relaunches the seat again): ${command}`);
@@ -185,7 +185,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
     const data = { ok: false, code: "relaunch_check_held", message: "Fresh launch refused before anything was stopped." };
     const { logs, errors } = await captureLogs(() => makeCommand(makeDeps({ status: 409, data }, calls)).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--stop", "--reason", "relaunch",
-    ]).then(() => {}));
+    ]).then(() => { /* noop */ }));
     expect([...logs, ...errors].join("\n")).not.toContain("handed to the fresh occupant");
   });
   it("a refused launch exits 1 and prints what holds the seat and how to launch anyway", async () => {
@@ -194,7 +194,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
       guidance: "Let the work finish, or launch anyway with --despite lease (the --reason is recorded)." };
     const { logs, errors, exitCode } = await captureLogs(() => makeCommand(makeDeps({ status: 409, data }, calls)).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--stop", "--reason", "relaunch",
-    ]).then(() => {}));
+    ]).then(() => { /* noop */ }));
     expect(exitCode).toBe(1);
     const out = [...logs, ...errors].join("\n");
     expect(out).toContain("ui-test-host (pid 9001)");
@@ -214,7 +214,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
     const calls: { path: string; body: unknown }[] = [];
     const { exitCode } = await captureLogs(() => makeCommand(makeDeps({ status: 200, data: {} }, calls)).parseAsync([
       "node", "rig", "seat", "lease", "dev@fixture", "--holder", "ui-test-host", "--pid", "soon",
-    ]).then(() => {}));
+    ]).then(() => { /* noop */ }));
     expect(exitCode).toBe(1);
     expect(calls).toEqual([]);
   });
@@ -227,7 +227,7 @@ describe("default-path rig seat continue", () => {
     const calls: { path: string; body: unknown }[] = [];
     const { logs, errors, exitCode } = await captureLogs(() => makeCommand(makeDeps({ status: 409, data }, calls)).parseAsync([
       "node", "rig", "seat", "continue", "dev@fixture", ...(json ? ["--json"] : []),
-    ]).then(() => {}));
+    ]).then(() => { /* noop */ }));
     expect(exitCode).toBe(1);
     expect(calls).toEqual([{ path: "/api/seat/continue/dev%40fixture", body: {} }]);
     expect(data).toEqual(original);
@@ -245,10 +245,10 @@ describe("default-path rig seat continue", () => {
   it.each([[200, false], [200, true], [409, false], [409, true]] as const)("preserves response and warnings (HTTP %s, json=%s)", async (status, json) => {
     const data = { ok: status === 200, message: "Configured context delivered to the existing fresh conversation.", warnings: ["Submission unverified"] };
     const calls: { path: string; body: unknown }[] = [];
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     const { logs, exitCode } = await captureLogs(() => makeCommand(makeDeps({ status, data }, calls)).parseAsync([
       "node", "rig", "seat", "continue", "dev@fixture", ...(json ? ["--json"] : []),
-    ]).then(() => {}));
+    ]).then(() => { /* noop */ }));
     expect(calls).toEqual([{ path: "/api/seat/continue/dev%40fixture", body: {} }]);
     expect(exitCode).toBe(status === 200 ? undefined : 1);
     if (json) {

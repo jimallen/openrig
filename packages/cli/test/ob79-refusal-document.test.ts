@@ -40,8 +40,8 @@ describe("guided daemon refusal JSON contract", () => {
     } finally { await daemon.close(); }
   });
   it("prints one refusal document and the guidance, then fails", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     expect(render({ error: "unauthorized", what_to_do: "Use the tailnet" })).toBe(true);
     expect(stdout).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({ ok: false, error: "unauthorized", what_to_do: "Use the tailnet" });
@@ -51,8 +51,8 @@ describe("guided daemon refusal JSON contract", () => {
   });
 
   it("preserves partial-result fields while keeping refusal fields authoritative", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const body = { error: "blocked", what_to_do: "Retry later" };
     const partial = { ok: true, error: "old", what_to_do: "old", nodes: ["one"] };
     expect(render(body, partial)).toBe(true);
@@ -62,8 +62,8 @@ describe("guided daemon refusal JSON contract", () => {
   });
 
   it("writes the refusal document through a custom writer when supplied without calling console.log", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const write = vi.fn<(line: string) => void>();
     expect(refusal.printJsonRefusal({ error: "outside_tailnet", what_to_do: "Join tailnet." }, { state: "unverified" }, write)).toBe(true);
     expect(stdout).not.toHaveBeenCalled();
@@ -79,15 +79,15 @@ describe("guided daemon refusal JSON contract", () => {
   });
 
   it("keeps daemon details and uses a refusal code when none was supplied", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     expect(render({ what_to_do: "Retry", why_it_matters: "not connected" })).toBe(true);
     expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({ ok: false, error: "daemon_refusal", what_to_do: "Retry", why_it_matters: "not connected" });
   });
 
   it.each([null, {}, { error: "ordinary" }, { what_to_do: "  " }, { withheld_reason: "other" }])("leaves unguided responses alone: %j", (body) => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = 0;
     expect(render(body)).toBe(false);
     expect(stdout).not.toHaveBeenCalled();
@@ -96,8 +96,8 @@ describe("guided daemon refusal JSON contract", () => {
   });
 
   it("treats withheld_reason cross-origin-redirect without what_to_do as guided refusal (printed once with token)", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const body = { error: "seat_credential_required", withheld_reason: "cross-origin-redirect" };
     const sentence = "The credential was not sent after a redirect to a different origin.";
     expect(refusal.refusalHintLine(body)).toBe(sentence);
@@ -116,8 +116,8 @@ describe("guided daemon refusal JSON contract", () => {
   });
 
   it("prints what_to_do and withheld_reason each once when both are present", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const body = { error: "seat_credential_required", what_to_do: "Use the canonical daemon URL.", withheld_reason: "cross-origin-redirect" };
     const sentence = "The credential was not sent after a redirect to a different origin.";
     expect(refusal.refusalHintLine(body)).toBe("what to do: Use the canonical daemon URL.");
@@ -164,8 +164,8 @@ describe("guided daemon refusal JSON contract", () => {
       expected: "Daemon refused the request (HTTP 302).",
     },
   ])("formats human guided redirect stderr with $label", ({ body, expected }) => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = 0;
     expect(refusal.reportGuidedRedirect({ status: 302, data: body }, false)).toBe(true);
     expect(stdout).not.toHaveBeenCalled();
@@ -175,8 +175,8 @@ describe("guided daemon refusal JSON contract", () => {
   });
 
   it.each([200, 201, 403, 500])("reportGuidedRedirect ignores non-3xx status %s", (status) => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = 0;
     expect(refusal.reportGuidedRedirect({ status, data: { error: "outside_tailnet", what_failed: "blocked", what_to_do: "Join." } }, false)).toBe(false);
     expect(stdout).not.toHaveBeenCalled();
@@ -263,7 +263,7 @@ describe("workspaces-g2ss.1 shared daemon response classifier", () => {
   });
 
   it("reports guided redirect refusals from JSON-string bodies returned by getText", () => {
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = 0;
     expect(refusal.reportGuidedRedirect({ status: 302, data: JSON.stringify(guided) }, false)).toBe(true);
     expect(process.exitCode).toBe(1);

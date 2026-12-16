@@ -166,7 +166,7 @@ describe("Bootstrap CLI", () => {
   it.each([false, true])("archive plan=%s uses bundle install and the caller's stable target", async (plan) => {
     const args = ["node", "rig", "bootstrap", "relative/team.rigbundle", "--json", "--yes"];
     if (plan) args.push("--plan");
-    const { exitCode } = await captureLogs(() => makeCmd().parseAsync(args).then(() => {}));
+    const { exitCode } = await captureLogs(() => makeCmd().parseAsync(args).then(() => { /* noop */ }));
     expect(exitCode).toBeUndefined();
     expect(lastReq.url).toBe("/api/bundles/install");
     const body = JSON.parse(lastReq.body) as { cliVersion: string; [key: string]: unknown };
@@ -175,7 +175,7 @@ describe("Bootstrap CLI", () => {
   });
 
   it("keeps the archive install target separate from its work cwd", async () => {
-    await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bootstrap", "team.rigbundle", "--target", "installed", "--cwd", "project", "--yes"]).then(() => {}));
+    await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bootstrap", "team.rigbundle", "--target", "installed", "--cwd", "project", "--yes"]).then(() => { /* noop */ }));
     expect(lastReq.url).toBe("/api/bundles/install");
     expect(JSON.parse(lastReq.body)).toMatchObject({ targetRoot: nodePath.resolve("installed"), cwdOverride: nodePath.resolve("project") });
   });
@@ -183,14 +183,14 @@ describe("Bootstrap CLI", () => {
   it.each([false, true])("forwards explicit archive overrides for plan=%s", async (plan) => {
     const args = ["node", "rig", "bootstrap", "team.rigbundle", "--skip-version-check", "--force", "--json"];
     if (plan) args.push("--plan");
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try { await makeCmd().parseAsync(args); }
     finally { log.mockRestore(); }
     expect(JSON.parse(lastReq.body)).toMatchObject({ plan, skipVersionCheck: true, force: true });
   });
 
   it("archive plan handles a response beyond the default five-second budget", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       await makeCmd().parseAsync(["node", "rig", "bootstrap", "slow.rigbundle", "--plan", "--json"]);
       expect(lastReq.url).toBe("/api/bundles/install");
@@ -204,7 +204,7 @@ describe("Bootstrap CLI", () => {
     const client = deps.clientFactory(`http://127.0.0.1:${String(port)}`);
     const post = vi.spyOn(client, "post");
     const prog = new Command().addCommand(bootstrapCommand({ ...deps, clientFactory: () => client }));
-    await captureLogs(() => prog.parseAsync(["node", "rig", "bootstrap", "rig.yaml", "--plan", "--json"]).then(() => {}));
+    await captureLogs(() => prog.parseAsync(["node", "rig", "bootstrap", "rig.yaml", "--plan", "--json"]).then(() => { /* noop */ }));
     const firstCall = must(post.mock.calls[0], "post call");
     expect(firstCall[0]).toBe("/api/bootstrap/plan");
     expect(firstCall[2]).toBeUndefined();

@@ -58,7 +58,7 @@ it("serves running-seat/load measurements without changing the ordinary bare-arr
 
 it("renders both native HTTP JSON and explicit human resource semantics", async () => {
   const { command } = await fixture();
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   await command.parseAsync(["node", "rig", "ps", "--resources", "--json"]);
   expect(JSON.parse(String(must(log.mock.calls[0], "json log call")[0]))).toMatchObject({ runningSeats: 2 });
   log.mockClear();
@@ -94,7 +94,7 @@ async function remoteFixture(status: 200 | 401 | 403 | 404 | 429 | 500) {
 
 it("names the registered remote host in successful human resource output", async () => {
   const { command } = await remoteFixture(200);
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   await command.parseAsync(["node", "rig", "ps", "--host", "fixture-host", "--resources"]);
   expect(must(log.mock.calls[0], "human log call")[0]).toBe("Host: fixture-host · 4 available CPUs · 2 running seats");
   expect(log.mock.calls.flat().join("\n")).toContain("6000 ms idle ceiling");
@@ -102,8 +102,8 @@ it("names the registered remote host in successful human resource output", async
 
 it.each([401, 403, 429, 500] as const)("preserves remote resource HTTP %s JSON classification and exit status through the actual transport, which sends no bearer (workspaces-06u5)", async (status) => {
   const { command, authorization } = await remoteFixture(status);
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const previousExitCode = process.exitCode;
   process.exitCode = undefined;
   try {
@@ -122,8 +122,8 @@ it.each([401, 403, 429, 500] as const)("preserves remote resource HTTP %s JSON c
 
 it("names the remote host for a human permission failure", async () => {
   const { command } = await remoteFixture(403);
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const previousExitCode = process.exitCode;
   process.exitCode = undefined;
   try {
@@ -136,8 +136,8 @@ it("names the remote host for a human permission failure", async () => {
 
 it.each([false, true])("retains the older-daemon HTTP404 diagnostic and exit2 with json=%s", async (json) => {
   const { command } = await remoteFixture(404);
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const previousExitCode = process.exitCode;
   process.exitCode = undefined;
   try {

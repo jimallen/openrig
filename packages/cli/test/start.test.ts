@@ -185,7 +185,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
         ? JSON.stringify({ pid: 123, host: rawHost, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" }) : null);
       d.clientFactory = () => new DaemonClient(`http://127.0.0.1:${String(port)}`);
       const program = new Command().exitOverride().addCommand(startCommand(d));
-      const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => {}));
+      const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
       const output = logs.join("\n");
       if (json) expect(output).toContain(`"uiUrl":"http://127.0.0.1:${String(port)}"`);
       else expect(output).toContain(`UI: http://127.0.0.1:${String(port)}`);
@@ -209,7 +209,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       lifecycleDeps, clientFactory: (url) => new DaemonClient(url), checkPort,
       preflightExec: (cmd) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""),
     }));
-    const output = await captureLogs(() => prog.parseAsync(["node", "rig", "start", "--last"]).then(() => {}));
+    const output = await captureLogs(() => prog.parseAsync(["node", "rig", "start", "--last"]).then(() => { /* noop */ }));
     expect(checkPort).toHaveBeenCalledWith("127.0.0.1", 42762);
     expect(route).toHaveBeenCalledOnce();
     expect(output.logs.join("\n")).toContain("SUPERVISOR-REACHED");
@@ -615,7 +615,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       return original(path, body, opts);
     };
     const program = new Command().exitOverride().addCommand(startCommand({ ...deps(), clientFactory: () => client }));
-    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     const output = logs.join("\n");
     expect(output).toMatch(/not sent/i);
     expect(output).toContain("ECONNREFUSED");
@@ -637,7 +637,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       return original(path, body, opts);
     };
     const program = new Command().exitOverride().addCommand(startCommand({ ...deps(), clientFactory: () => client }));
-    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last"]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last"]).then(() => { /* noop */ }));
     const output = logs.join("\n");
     expect(output).toContain("ECONNRESET");
     expect(output).toContain("may still be processing");
@@ -765,7 +765,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
 
   it.each([false, true])("start lists refusal guidance when the summary is refused (json=%s)", async (json) => {
     summaryRefusal = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
     if (json) expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON log line"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
     expect(exitCode).toBe(1);
@@ -774,7 +774,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   it.each([false, true])("start preserves refusal guidance from preview (json=%s)", async (json) => {
     setupCandidateRig("test-rig");
     routes["/api/rigs/:id/up"] = () => ({ _httpStatus: 403, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" });
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
     if (json) expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON log line"))).toMatchObject({ previewErrors: [{ what_to_do: "Connect to the trusted tailnet first" }] });
     expect(exitCode).toBe(1);
@@ -784,7 +784,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     setupCandidateRig("test-rig");
     const preview = must(routes["/api/rigs/:id/up"], "/api/rigs/:id/up route");
     routes["/api/rigs/:id/up"] = (req, body) => body["plan"] ? preview(req, body) : ({ _httpStatus: 403, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" });
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
     if (json) expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON log line"))).toMatchObject({ restoredRigs: [{ what_to_do: "Connect to the trusted tailnet first" }] });
     expect(exitCode).toBe(1);

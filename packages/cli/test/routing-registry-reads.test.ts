@@ -76,10 +76,10 @@ describe("the lifecycle reads daemon.json through its rule seam (o9o.160)", () =
     kill: () => true,
     readFile: () => STATE,
     readStateFile,
-    writeFile: () => {},
-    removeFile: () => {},
+    writeFile: () => { /* noop */ },
+    removeFile: () => { /* noop */ },
     exists: () => true,
-    mkdirp: () => {},
+    mkdirp: () => { /* noop */ },
     openForAppend: () => 3,
     isProcessAlive: () => true,
   });
@@ -133,7 +133,7 @@ describe("the local origin's launch record is a daemon.json that passes the rule
     expect(readLocalOrigin()).toBeUndefined();
     vi.stubEnv("OPENRIG_URL", "http://forwarded-endpoint:7433");
     vi.stubEnv("OPENRIG_SESSION_NAME", "rig-admin@ops");
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const sent: Record<string, string>[] = [];
     const client = new DaemonClient("http://127.0.0.1:12345", { fetchImpl: ((url, init) => {
       sent.push(Object.fromEntries(new Headers(init?.headers).entries()));
@@ -216,13 +216,13 @@ describe("the sibling-home hint reads daemon.json through the rule seam (o9o.160
     kill: () => true,
     readFile: (p) => (p === sibling ? STATE : null),
     readStateFile,
-    writeFile: () => {},
-    removeFile: () => {},
+    writeFile: () => { /* noop */ },
+    removeFile: () => { /* noop */ },
     exists: (p) => p === sibling,
-    mkdirp: () => {},
+    mkdirp: () => { /* noop */ },
     openForAppend: () => 3,
     isProcessAlive: (pid) => pid === 4242,
-    sleep: async () => {},
+    sleep: async () => { /* noop */ },
     homeDir: "/fake/home/.openrig",
     listDir: (p) => (p === "/fake/home" ? [".openrig", ".openrig-build-vm-x"] : []),
   });
