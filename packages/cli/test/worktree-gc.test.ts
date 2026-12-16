@@ -8,6 +8,7 @@
 // each tree is aged by setting its git-dir timestamps back ten days.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
+import { must } from "./helpers/must.js";
 import { serve, type ServerType } from "@hono/node-server";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
@@ -530,11 +531,12 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       f.age(tree);
       const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port)); });
       fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
-      const sweep = await daemon.deps.worktreeSweep!.report({ rigId: rig.id, rigName: "khm-private", seatCwds: [f.repo] });
+      const worktreeSweep = must(daemon.deps.worktreeSweep, "daemon.deps.worktreeSweep");
+      const sweep = await worktreeSweep.report({ rigId: rig.id, rigName: "khm-private", seatCwds: [f.repo] });
       const sweepRow = sweep.repos.flatMap((repo) => repo.rows).find((row) => row.path === tree);
       const result = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--dry-run", "--json"], null);
       const row = verdictOf(result.report, tree);
-      const seats = daemon.deps.worktreeSweep!.existingSeatInventory();
+      const seats = worktreeSweep.existingSeatInventory();
       fs.writeFileSync(path.join(dir, "openrig-owner"), "session=a-b.c@another-rig\n");
       const otherRig = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--dry-run", "--json"], null);
       console.log("khm1 private result", JSON.stringify({ sweep: sweepRow, gc: row, otherRig: verdictOf(otherRig.report, tree) }));
@@ -580,8 +582,9 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       expect(codes(verdictOf(kept.report, archivedTree))).toContain("owner-present");
       expect(fs.existsSync(activeTree)).toBe(true);
       expect(fs.existsSync(archivedTree)).toBe(true);
-      expect((await daemon.deps.rigLifecycleService!.removeNode(activeRig.id, active.id)).ok).toBe(true);
-      expect((await daemon.deps.rigLifecycleService!.removeNode(archivedRig.id, archived.id)).ok).toBe(true);
+      const lifecycle = must(daemon.deps.rigLifecycleService, "daemon.deps.rigLifecycleService");
+      expect((await lifecycle.removeNode(activeRig.id, active.id)).ok).toBe(true);
+      expect((await lifecycle.removeNode(archivedRig.id, archived.id)).ok).toBe(true);
       const removed = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"], null);
       expect(verdictOf(removed.report, activeTree)?.outcome).toBe("removed");
       expect(verdictOf(removed.report, archivedTree)?.outcome).toBe("removed");

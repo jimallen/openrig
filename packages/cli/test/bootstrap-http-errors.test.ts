@@ -13,9 +13,10 @@ let priorExitCode = process.exitCode;
 afterEach(async () => {
   vi.restoreAllMocks();
   process.exitCode = priorExitCode;
-  if (server) {
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server!.close(() => resolve()));
+  const activeServer = server;
+  if (activeServer) {
+    activeServer.closeAllConnections();
+    await new Promise<void>((resolve) => activeServer.close(() => resolve()));
     server = undefined;
   }
 });
@@ -23,13 +24,14 @@ afterEach(async () => {
 describe("bootstrap error statuses cannot certify readiness", () => {
   it.each([false, true])("bootstrap plan=%s prints daemon refusal guidance", async plan => {
     const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
-    server = http.createServer((req, res) => {
+    const srv = http.createServer((req, res) => {
       req.resume();
       res.writeHead(403, { "Content-Type": "application/json" });
       res.end(JSON.stringify(body));
     });
-    await new Promise<void>(resolve => server!.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as AddressInfo).port;
+    server = srv;
+    await new Promise<void>(resolve => srv.listen(0, "127.0.0.1", resolve));
+    const port = (srv.address() as AddressInfo).port;
     const deps: StatusDeps = {
       lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),
@@ -49,13 +51,14 @@ describe("bootstrap error statuses cannot certify readiness", () => {
   });
   it.each([false, true])("bootstrap plan=%s preserves refusal body in JSON", async plan => {
     const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
-    server = http.createServer((req, res) => {
+    const srv = http.createServer((req, res) => {
       req.resume();
       res.writeHead(403, { "Content-Type": "application/json" });
       res.end(JSON.stringify(body));
     });
-    await new Promise<void>(resolve => server!.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as AddressInfo).port;
+    server = srv;
+    await new Promise<void>(resolve => srv.listen(0, "127.0.0.1", resolve));
+    const port = (srv.address() as AddressInfo).port;
     const deps: StatusDeps = {
       lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),
@@ -74,13 +77,14 @@ describe("bootstrap error statuses cannot certify readiness", () => {
   });
   it.each([400, 409, 500].flatMap((status) => [false, true].flatMap((json) => ["requirements", "bootstrap"].map((command) => ({ status, json, command })))))("$command HTTP$status json=$json exits with the failure", async ({ status, json, command }) => {
       const body = { status: "failed", stages: [{ stage: "resolve_spec", status: "failed", detail: { code: "file_not_found" } }], errors: ["Spec file not found"] };
-      server = http.createServer((req, res) => { void (async () => {
+      const srv = http.createServer((req, res) => { void (async () => {
         for await (const chunk of req) { void chunk; /* actual wire request */ }
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       })(); });
-      await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
-      const port = (server.address() as AddressInfo).port;
+      server = srv;
+      await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+      const port = (srv.address() as AddressInfo).port;
       const deps: StatusDeps = {
         lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
           spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),

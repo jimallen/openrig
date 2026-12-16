@@ -11,6 +11,7 @@ import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function lifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -120,14 +121,16 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
   it("--json (compact) carries heldMessages whole where there is a wait and leaves the key off every other row (token budget)", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
     const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; heldMessages?: unknown; personaRelease?: unknown }[];
-    expect(nodes.find((n) => n.canonicalSessionName === "lab-asked@q-rig")!.heldMessages).toEqual(HELD);
-    expect("heldMessages" in nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!).toBe(false);
-    expect(nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!.personaRelease).toEqual({ state: "unknown", reason: "no launch record" });
+    const asked = must(nodes.find((n) => n.canonicalSessionName === "lab-asked@q-rig"), "lab-asked node");
+    const plain = must(nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig"), "lab-plain node");
+    expect(asked.heldMessages).toEqual(HELD);
+    expect("heldMessages" in plain).toBe(false);
+    expect(plain.personaRelease).toEqual({ state: "unknown", reason: "no launch record" });
   });
 
   it("--fields heldMessages selects it", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,heldMessages"]); });
     const envelope = JSON.parse(lines.join("")) as { entries: { canonicalSessionName: string; heldMessages?: unknown }[] };
-    expect(envelope.entries.find((n) => n.canonicalSessionName === "lab-asked@q-rig")!.heldMessages).toEqual(HELD);
+    expect(must(envelope.entries.find((n) => n.canonicalSessionName === "lab-asked@q-rig"), "lab-asked entry").heldMessages).toEqual(HELD);
   });
 });

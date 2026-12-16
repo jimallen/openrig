@@ -12,6 +12,7 @@ import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 import { reconcileSessionCommand } from "../src/commands/reconcile-session.js";
 import { seatCommand } from "../src/commands/seat.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -49,8 +50,9 @@ describe("session-admin CLI callers send no token (OPR.0.4.3.02, workspaces-06u5
     await reconcileSessionCommand(deps).parseAsync(["node", "rig", "dev-impl@my-rig", "--no-launch", "--json"]);
 
     expect(postCalls.length).toBe(1);
-    expect(postCalls[0]!.path).toBe("/api/sessions/dev-impl%40my-rig/reconcile");
-    expect(postCalls[0]!.authorization).toBeNull();
+    const call = must(postCalls[0], "post call");
+    expect(call.path).toBe("/api/sessions/dev-impl%40my-rig/reconcile");
+    expect(call.authorization).toBeNull();
   });
 
   it("rig seat clear-attention posts to its route with no Authorization", async () => {
@@ -59,7 +61,8 @@ describe("session-admin CLI callers send no token (OPR.0.4.3.02, workspaces-06u5
     await seatCommand(deps).parseAsync(["node", "rig", "clear-attention", "dev-impl@my-rig", "--json"]);
 
     expect(postCalls.length).toBe(1);
-    expect(postCalls[0]!.path).toBe("/api/sessions/dev-impl%40my-rig/clear-attention");
-    expect(postCalls[0]!.authorization).toBeNull();
+    const call = must(postCalls[0], "post call");
+    expect(call.path).toBe("/api/sessions/dev-impl%40my-rig/clear-attention");
+    expect(call.authorization).toBeNull();
   });
 });

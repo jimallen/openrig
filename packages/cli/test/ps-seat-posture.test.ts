@@ -11,6 +11,7 @@ import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function lifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -130,7 +131,7 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
   it("--json (compact) carries seatPosture whole for a busy or open-turn seat and leaves the key off every other row (token budget)", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
     const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; seatPosture?: unknown }[];
-    const of = (s: string) => nodes.find((n) => n.canonicalSessionName === s)!;
+    const of = (s: string) => must(nodes.find((n) => n.canonicalSessionName === s), `node ${s}`);
     expect(of("lab-open@pi-rig").seatPosture).toEqual(POSTURE.open);
     expect(of("lab-busy@pi-rig").seatPosture).toEqual(POSTURE.busy);
     expect(of("lab-hc@pi-rig").seatPosture).toEqual(POSTURE.hc);
@@ -141,14 +142,14 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
   it("--full --json carries seatPosture on every row the daemon served it for", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--full", "--json"]); });
     const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; seatPosture?: unknown }[];
-    expect(nodes.find((n) => n.canonicalSessionName === "lab-idle@pi-rig")!.seatPosture).toEqual(POSTURE.idle);
-    expect(nodes.find((n) => n.canonicalSessionName === "lab-open@pi-rig")!.seatPosture).toEqual(POSTURE.open);
+    expect(must(nodes.find((n) => n.canonicalSessionName === "lab-idle@pi-rig"), "lab-idle node").seatPosture).toEqual(POSTURE.idle);
+    expect(must(nodes.find((n) => n.canonicalSessionName === "lab-open@pi-rig"), "lab-open node").seatPosture).toEqual(POSTURE.open);
   });
 
   it("--fields seatPosture selects it", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,seatPosture"]); });
     const envelope = JSON.parse(lines.join("")) as { entries: { canonicalSessionName: string; seatPosture?: unknown }[] };
-    expect(envelope.entries.find((n) => n.canonicalSessionName === "lab-open@pi-rig")!.seatPosture).toEqual(POSTURE.open);
+    expect(must(envelope.entries.find((n) => n.canonicalSessionName === "lab-open@pi-rig"), "lab-open entry").seatPosture).toEqual(POSTURE.open);
   });
   it("shows a retired runtime as unsupported in compact and full node views", async () => {
     NODES.push(Object.assign(piNode("lab.legacy", "unknown"), { runtime: "pda", runtimeSupport: "unsupported" }));

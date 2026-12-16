@@ -226,15 +226,17 @@ function printRecoveryGuidance(
     cwd?: string | null;
   }[],
 ): void {
-  const actionable = nodes.filter((node) =>
+  const actionable = nodes.flatMap((node) =>
     (node.status === "fresh" || node.status === "failed") && node.recoveryGuidance
+      ? [{ node, guidance: node.recoveryGuidance }]
+      : []
   );
 
   if (actionable.length === 0) return;
 
   console.log("\nRecovery guidance:");
-  for (const node of actionable) {
-    console.log(`  ${node.logicalId}: ${node.recoveryGuidance!.summary}`);
+  for (const { node, guidance } of actionable) {
+    console.log(`  ${node.logicalId}: ${guidance.summary}`);
     if (node.tmuxAttachCommand) {
       console.log(`    attach: ${node.tmuxAttachCommand}`);
     }
@@ -244,10 +246,10 @@ function printRecoveryGuidance(
     if (node.cwd) {
       console.log(`    cwd: ${node.cwd}`);
     }
-    for (const command of node.recoveryGuidance!.commands) {
+    for (const command of guidance.commands) {
       console.log(`    $ ${command}`);
     }
-    for (const note of node.recoveryGuidance!.notes) {
+    for (const note of guidance.notes) {
       console.log(`    note: ${note}`);
     }
   }

@@ -6,6 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
+import { must } from "./helpers/must.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
 import { escapeSweepField } from "../../daemon/src/domain/worktree-sweep.js";
 import { createDaemon } from "../../daemon/src/startup.js";
@@ -83,7 +84,7 @@ describe("workspaces-weaq: gc dry-run parity with daemon branch exclusion globs"
           cwd: path.join(repo, ".workspaces", "exec-cos"),
           role: "chief-of-staff",
         });
-        return await daemon.deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+        return await must(daemon.deps.worktreeSweep, "daemon.deps.worktreeSweep").sweepAndFile(rig.id, "seat launch");
       } finally {
         daemon.eventLoopMonitor.stop();
         daemon.contextMonitor.stop();
@@ -108,7 +109,8 @@ describe("workspaces-weaq: gc dry-run parity with daemon branch exclusion globs"
     expect(sweepWithout.rendered?.body).toContain(escapeSweepField(releaseTree));
     expect(sweepWithout.rendered?.body).toContain(escapeSweepField(featureTree));
     expect(gcWithout.repos).toHaveLength(1);
-    expect(gcWithout.repos[0]!.worktrees).toHaveLength(2);
+    const repoWithout = must(gcWithout.repos[0], "gcWithout repo");
+    expect(repoWithout.worktrees).toHaveLength(2);
 
     // With config: sweep excludes `release-7` and reports 1 excluded; gc dry-run verdicts are identical.
     git(repo, "config", "--local", "--add", "openrig.sweepExcludeBranch", "release-*");
@@ -121,6 +123,6 @@ describe("workspaces-weaq: gc dry-run parity with daemon branch exclusion globs"
     expect(sweepWith.rendered?.body).toContain(escapeSweepField(featureTree));
     expect(sweepWith.rendered?.summary).toContain("1 excluded by branch glob (release-*: 1)");
     expect(sweepWith.rendered?.body).toContain("1 excluded by branch glob (release-*: 1)");
-    expect(gcWith.repos[0]!.worktrees).toEqual(gcWithout.repos[0]!.worktrees);
+    expect(must(gcWith.repos[0], "gcWith repo").worktrees).toEqual(repoWithout.worktrees);
   });
 });

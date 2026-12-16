@@ -97,10 +97,11 @@ function listCommandTree(repoRoot: string, ref: string): TreeEntry[] {
   for (const line of out.split("\n")) {
     // "<mode> blob <sha>\t<path>"
     const m = /^\S+\s+blob\s+(\S+)\t(.+)$/.exec(line);
-    if (!m) continue;
-    const path = m[2]!;
+    const sha = m?.[1];
+    const path = m?.[2];
+    if (sha === undefined || path === undefined) continue;
     if (path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.endsWith("/index.ts")) {
-      entries.push({ sha: m[1]!, path });
+      entries.push({ sha, path });
     }
   }
   if (entries.length === 0) {
@@ -184,16 +185,24 @@ export function computeDiff(
     const { command, flag } = splitFlagEntry(entry);
     if (newTopCommands.has(firstToken(command))) continue; // new command -> flags implied by added_commands
     if (addedCmdSet.has(command)) continue; // brand-new subcommand -> flags implied by its listing
-    if (!flagsByCommand.has(command)) flagsByCommand.set(command, new Set());
-    flagsByCommand.get(command)!.add(flag);
+    let commandFlags = flagsByCommand.get(command);
+    if (!commandFlags) {
+      commandFlags = new Set();
+      flagsByCommand.set(command, commandFlags);
+    }
+    commandFlags.add(flag);
   }
   const subsByTop: Map<string, Set<string>> = new Map();
   for (const p of addedCmdPaths) {
     if (!p.includes(" ")) continue; // brand-new top-level command (added_commands)
     const top = firstToken(p);
     if (newTopCommands.has(top)) continue; // subtree of a brand-new top-level command
-    if (!subsByTop.has(top)) subsByTop.set(top, new Set());
-    subsByTop.get(top)!.add(p.split(" ").slice(1).join(" "));
+    let topSubs = subsByTop.get(top);
+    if (!topSubs) {
+      topSubs = new Set();
+      subsByTop.set(top, topSubs);
+    }
+    topSubs.add(p.split(" ").slice(1).join(" "));
   }
   const changedCommands: Set<string> = new Set([...flagsByCommand.keys(), ...subsByTop.keys()]);
   const added_flags: AddedFlagsEntry[] = [...changedCommands].sort().map((command) => {

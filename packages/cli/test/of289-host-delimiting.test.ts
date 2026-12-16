@@ -6,6 +6,7 @@ import { validatePsLadder } from "../src/commands/ps.js";
 import { notAPlanMessage } from "../src/launch-plan-guard.js";
 import { composeAttentionRollup, type RenderInstance } from "../src/commands/workflow-render.js";
 import { setOffCommands, rigWords, closesCleanly, shellArgv } from "../../daemon/test/helpers/shell-argv.js";
+import { must } from "./helpers/must.js";
 
 const HOSTS = ["vm-1", "my host", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x", "a`b", "a`b'c", "x``y'z"];
 
@@ -19,9 +20,9 @@ function commandsIn(line: string): string[][] {
 
 describe("rig ps --host <id> --nodes with no target: the commands name the host as one word (OF-289)", () => {
   it.each(HOSTS)("--host %j: each command pastes as its words", (host) => {
-    const lines = validatePsLadder({ host, nodes: true }, "dev@rig")!.split("\n");
-    expect(commandsIn(lines[0]!)).toEqual([["ps", "--host", host, "--nodes"]]);
-    expect(commandsIn(lines[2]!)).toEqual([["ps", "--host", host, "--nodes", "--rig", "<name>"], ["ps", "--host", host, "--nodes", "-A"]]);
+    const lines = must(validatePsLadder({ host, nodes: true }, "dev@rig"), "ps ladder message").split("\n");
+    expect(commandsIn(must(lines[0], "line 0"))).toEqual([["ps", "--host", host, "--nodes"]]);
+    expect(commandsIn(must(lines[2], "line 2"))).toEqual([["ps", "--host", host, "--nodes", "--rig", "<name>"], ["ps", "--host", host, "--nodes", "-A"]]);
   });
 
   it("a plain host: the exact text", () => {
@@ -45,7 +46,7 @@ describe("rig launch --plan, an answer that is not a plan: the rig ps check name
 
 describe("rig workflow status: every attention affordance names the instance as one word (OF-289 review S2, N1)", () => {
   const IDS = ["WF01ABC", "my wf", "a;b", "$(id)", "it's", "a`b'c"];
-  const affordance = (inst: RenderInstance) => composeAttentionRollup([inst]).attention[0]!.affordance;
+  const affordance = (inst: RenderInstance) => must(composeAttentionRollup([inst]).attention[0], "attention item").affordance;
 
   it.each(IDS)("waiting %j: the set-off trace command pastes as its words", (instanceId) => {
     expect(commandsIn(affordance({ instanceId, status: "waiting" }))).toEqual([["workflow", "trace", instanceId]]);

@@ -563,7 +563,12 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         process.exitCode = 1;
         return;
       }
-      if (!opts.context && !(opts.dangerouslyInteract && text === "\r") && refuseEmptyMessage(text!, "send", Boolean(opts.json))) return;
+      if (!opts.context) {
+        if (text === undefined) {
+          throw new Error("Expected message text when --context is not provided");
+        }
+        if (!(opts.dangerouslyInteract && text === "\r") && refuseEmptyMessage(text, "send", Boolean(opts.json))) return;
+      }
 
       // The endpoint selects delivery; the local durable store identifies the origin.
       const localTarget = await resolveLocalDaemonTarget(deps);
@@ -611,8 +616,11 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         // text is validated-defined here: --context is rejected with --host (above,
         // for both explicit and sugar forms), and the single-seat (no text && no
         // context) guard requires it on this path.
+        if (text === undefined) {
+          throw new Error("Expected message text for cross-host send");
+        }
         const originId = await resolveOriginSelfHostId(deps.lifecycleDeps);
-        await runCrossHostSend(opts.host, session, text!, opts, deps, waitForIdleMs, crossHostHint, originId, seatSender);
+        await runCrossHostSend(opts.host, session, text, opts, deps, waitForIdleMs, crossHostHint, originId, seatSender);
         return;
       }
 
@@ -1097,7 +1105,8 @@ async function detectStagedAtPrompt(
   const lines = pane.split("\n");
   let lastPrompt = -1;
   for (let i = lines.length - 1; i >= 0; i--) {
-    if (PROMPT_LINE_PATTERN.test(lines[i]!)) { lastPrompt = i; break; }
+    const line = lines[i];
+    if (line !== undefined && PROMPT_LINE_PATTERN.test(line)) { lastPrompt = i; break; }
   }
   if (lastPrompt === -1) return { state: "not-staged" };
   const inputRegionRaw = lines.slice(lastPrompt).join("\n").replace(PROMPT_LINE_PATTERN, "");

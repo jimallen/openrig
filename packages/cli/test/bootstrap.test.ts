@@ -8,6 +8,7 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -139,7 +140,7 @@ describe("Bootstrap CLI", () => {
     expect(human.exitCode).toBeUndefined();
     const json = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bootstrap", "/tmp/rig.yaml", "--yes", "--json"]));
     expect(json.logs).toHaveLength(1);
-    expect((JSON.parse(json.logs[0]!) as { warnings: string[] }).warnings).toEqual(["Startup submission unverified in worker@fixture"]);
+    expect((JSON.parse(must(json.logs[0], "json log")) as { warnings: string[] }).warnings).toEqual(["Startup submission unverified in worker@fixture"]);
     expect(json.exitCode).toBeUndefined();
   });
 
@@ -194,7 +195,7 @@ describe("Bootstrap CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "bootstrap", "slow.rigbundle", "--plan", "--json"]);
       expect(lastReq.url).toBe("/api/bundles/install");
       expect((JSON.parse(lastReq.body) as { plan: boolean }).plan).toBe(true);
-      expect((JSON.parse(log.mock.calls[0]![0] as string) as { status: string }).status).toBe("planned");
+      expect((JSON.parse(String(must(log.mock.calls[0], "log call")[0])) as { status: string }).status).toBe("planned");
     } finally { log.mockRestore(); }
   }, 15_000);
 
@@ -204,8 +205,9 @@ describe("Bootstrap CLI", () => {
     const post = vi.spyOn(client, "post");
     const prog = new Command().addCommand(bootstrapCommand({ ...deps, clientFactory: () => client }));
     await captureLogs(() => prog.parseAsync(["node", "rig", "bootstrap", "rig.yaml", "--plan", "--json"]).then(() => {}));
-    expect(post.mock.calls[0]![0]).toBe("/api/bootstrap/plan");
-    expect(post.mock.calls[0]![2]).toBeUndefined();
+    const firstCall = must(post.mock.calls[0], "post call");
+    expect(firstCall[0]).toBe("/api/bootstrap/plan");
+    expect(firstCall[2]).toBeUndefined();
   });
 
   it("bootstrap blocked returns exit code 1", async () => {
