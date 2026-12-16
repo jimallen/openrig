@@ -10,13 +10,15 @@ import path from "node:path";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import {
   CODE_MODE_LIMITS,
-  buildWorkerPermissionArgs,
-  buildWorkerStrippedEnv,
+  buildWorkerEnvironmentGrant,
+  buildWorkerSandboxGrant,
   capCodeModeExecOutput,
   validateReadOnlyRigArgs,
 } from "../src/domain/code-mode-exec/ports.js";
 import {
   NodeCodeModeExecutor,
+  buildWorkerPermissionArgs,
+  buildWorkerStrippedEnv,
   readWorkspaceFileC4,
   resolveCodeModeMcpServerPath,
   resolveCodeModeWorkerScriptPath,
@@ -323,6 +325,72 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
 
       const env = buildWorkerStrippedEnv();
       expect(Object.keys(env).sort()).toEqual(["LC_ALL", "NODE_ENV", "TZ"]);
+    });
+
+    it("workspaces-43k2.73 (HEX-002): domain states grant in pure domain terms and adapter produces byte-identical Node argv and env", () => {
+      const workerReal = fs.realpathSync(resolveCodeModeWorkerScriptPath());
+
+      // Domain states the grant in pure domain terms.
+      expect(buildWorkerSandboxGrant(workerReal)).toEqual({
+        heapLimitMb: 128,
+        permissionModel: "enforced",
+        codeGenerationFromStrings: "disallow",
+        fsReadPaths: [workerReal],
+        fsWrite: "deny",
+        childProcess: "deny",
+        workerThreads: "deny",
+        nativeAddons: "deny",
+        workerEntrypoint: workerReal,
+      });
+      expect(buildWorkerEnvironmentGrant()).toEqual({
+        environment: "production",
+        locale: "C",
+        timezone: "UTC",
+      });
+
+      // Adapter produces byte-identical Node CLI argv and stripped env compared to pre-split contract.
+      const expectedArgv = [
+        "--max-old-space-size=128",
+        "--disallow-code-generation-from-strings",
+        "--permission",
+        `--allow-fs-read=${workerReal}`,
+        workerReal,
+      ];
+      const actualArgv = buildWorkerPermissionArgs(workerReal);
+      expect(actualArgv).toEqual(expectedArgv);
+      expect(JSON.stringify(actualArgv)).toBe(JSON.stringify(expectedArgv));
+
+      const expectedEnv = {
+        NODE_ENV: "production",
+        LC_ALL: "C",
+        TZ: "UTC",
+      };
+      const actualEnv = buildWorkerStrippedEnv();
+      expect(actualEnv).toEqual(expectedEnv);
+      expect(JSON.stringify(actualEnv)).toBe('{"NODE_ENV":"production","LC_ALL":"C","TZ":"UTC"}');
+
+      // Domain files contain ZERO Node CLI flag strings or worker env var names.
+      const domainDir = path.resolve(import.meta.dirname, "../src/domain/code-mode-exec");
+      for (const fileName of ["policy.ts", "ports.ts"]) {
+        const source = fs.readFileSync(path.join(domainDir, fileName), "utf8");
+        for (const forbidden of [
+          "--permission",
+          "--max-old-space-size",
+          "--disallow-code-generation-from-strings",
+          "--allow-fs-read",
+          "--allow-fs-write",
+          "--allow-child-process",
+          "--allow-worker",
+          "--allow-addons",
+          "NODE_ENV",
+          "LC_ALL",
+          "buildWorkerPermissionArgs",
+          "buildWorkerStrippedEnv",
+        ]) {
+          expect(source, `${fileName} must not contain ${forbidden}`).not.toContain(forbidden);
+        }
+        expect(source, `${fileName} must not contain TZ env key`).not.toMatch(/\bTZ\b/);
+      }
     });
 
     it("C3 fail-closed: worker refuses to run (exit 78) without --permission OR if granted workspace fs.read", () => {

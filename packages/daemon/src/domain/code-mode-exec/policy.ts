@@ -1,5 +1,5 @@
 // workspaces-q0ygw.5: Pure domain policy for read-only V1 cross-harness `openrig_code_exec`.
-// Enforces CoS ruling conditions C3 (Node --permission argv & stripped env),
+// Enforces CoS ruling conditions C3 (isolated worker sandbox grant & stripped environment policy),
 // C4 (workspace containment & secret-file denylist), and C5 (closed read-only rigRead verb/flag allowlist,
 // token redaction, 64 KiB cap). Read-only git reading is deferred to a dedicated follow-on unit.
 //
@@ -376,34 +376,55 @@ export function truncateUtf8Output(
 }
 
 // ---------------------------------------------------------------------------
-// C3: Worker Node --permission args & stripped environment builders
+// C3: Worker sandbox & environment grant policy (pure domain — runtime flags live in the adapter)
 // ---------------------------------------------------------------------------
 
-/**
- * C3: Build the exact argv for launching the isolated worker under Node's `--permission` model.
- * - `--disallow-code-generation-from-strings`: blocks host-realm `Function`/`eval` escapes while `vm.Script` remains functional.
- * - `--allow-fs-read=${workerScriptReal}` ONLY (zero workspace fs-read — all `ws.*` reads execute on the parent host over IPC).
- * - Never grants `--allow-fs-write`, `--allow-child-process`, `--allow-worker`, or `--allow-addons`.
- * - Documented C3 residual: Node's `--permission` model does not gate network sockets or `process.kill`
- *   (same-UID OS signaling / broad kill, threat-line class 1); a process-level escape past Layer 1
- *   (`vm.Context` + `--disallow-code-generation-from-strings`) would retain those two primitives until
- *   hard timeout / process-group teardown fires.
- */
-export function buildWorkerPermissionArgs(workerScriptReal: string): readonly string[] {
-  return [
-    "--max-old-space-size=128",
-    "--disallow-code-generation-from-strings",
-    "--permission",
-    `--allow-fs-read=${workerScriptReal}`,
-    workerScriptReal,
-  ];
+export interface WorkerSandboxGrant {
+  readonly heapLimitMb: 128;
+  readonly permissionModel: "enforced";
+  readonly codeGenerationFromStrings: "disallow";
+  readonly fsReadPaths: readonly [string];
+  readonly fsWrite: "deny";
+  readonly childProcess: "deny";
+  readonly workerThreads: "deny";
+  readonly nativeAddons: "deny";
+  readonly workerEntrypoint: string;
 }
 
-export function buildWorkerStrippedEnv(): Readonly<Record<string, string>> {
+export interface WorkerEnvironmentGrant {
+  readonly environment: "production";
+  readonly locale: "C";
+  readonly timezone: "UTC";
+}
+
+/**
+ * C3: State the isolated worker's capability grant in pure domain terms.
+ * - `codeGenerationFromStrings: "disallow"` blocks host-realm dynamic code-from-string escapes.
+ * - `fsReadPaths` contains ONLY `workerScriptPath` (zero workspace fs-read — all `ws.*` reads execute on the parent host over IPC).
+ * - Write access, child processes, worker threads, and native addons are all explicitly denied.
+ * - Documented C3 residual: the runtime permission model does not gate network sockets or same-UID OS process
+ *   signaling (threat-line class 1); a process-level escape past Layer 1 would retain those two primitives until
+ *   hard timeout / process-group teardown fires.
+ */
+export function buildWorkerSandboxGrant(workerScriptPath: string): WorkerSandboxGrant {
   return {
-    NODE_ENV: "production",
-    LC_ALL: "C",
-    TZ: "UTC",
+    heapLimitMb: 128,
+    permissionModel: "enforced",
+    codeGenerationFromStrings: "disallow",
+    fsReadPaths: [workerScriptPath],
+    fsWrite: "deny",
+    childProcess: "deny",
+    workerThreads: "deny",
+    nativeAddons: "deny",
+    workerEntrypoint: workerScriptPath,
+  };
+}
+
+export function buildWorkerEnvironmentGrant(): WorkerEnvironmentGrant {
+  return {
+    environment: "production",
+    locale: "C",
+    timezone: "UTC",
   };
 }
 
