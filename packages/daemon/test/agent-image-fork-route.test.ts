@@ -694,4 +694,35 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     expect(res.status).toBe(400);
     expect((await res.json() as { error: string }).error).toBe("missing_required_fields");
   });
+
+  it("returns ok: false when launch throws and post-fork seat lookup also throws (workspaces-39r49 L262)", async () => {
+    seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const capturer = {
+      capture: vi.fn((o: CaptureSnapshotOpts): PendingCaptureSnapshotResult => {
+        const manifest: AgentImageManifest = { name: o.name, version: o.version ?? "1", runtime: "claude-code", sourceSeat: "dev-impl@src-rig", sourceSessionId: NATIVE_SECRET, sourceResumeToken: NATIVE_SECRET, createdAt: "2026-12-01T00:00:00.000Z", files: [] };
+        const installReceipt = lib.installPending(libRoot, manifest, new Map());
+        lib.scan();
+        return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: installReceipt.imagePath, manifest, installReceipt };
+      }),
+    };
+    let rigLookups = 0;
+    const app = buildApp({
+      addMember: vi.fn(() => Promise.reject(new Error("launch threw"))),
+      lib,
+      capturer,
+      seatAdmission: { tracker: () => null },
+      targetRig: (rigId) => {
+        rigLookups += 1;
+        if (rigLookups >= 2) throw new Error("post-fork seat lookup failed");
+        return rigId === "dst-rig" ? { name: "dst", seats: dstSeats } : null;
+      },
+    });
+    const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, imageName: "unknown-state" });
+    expect(res.status).toBe(500);
+    const body = await res.json() as { ok?: boolean; error?: string; message?: string };
+    expect(body.ok).toBe(false);
+    expect(body.error).toBe("fork_failed");
+    expect(body.message).toContain("post-fork seat lookup failed");
+  });
 });
