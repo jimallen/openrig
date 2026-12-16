@@ -8,6 +8,7 @@ import { NO_HOME_DAEMON_URL } from "../src/home-daemon-address.js";
 import { proofCommand } from "../src/commands/proof.js";
 import { parkedCommand } from "../src/commands/parked.js";
 import { allowFetchTarget, resetFetchAllowlist } from "./fetch-guard.js";
+import { must } from "./helpers/must.js";
 
 
 
@@ -164,7 +165,7 @@ describe("default client endpoint selection", () => {
     const client = remoteDaemonClient(url => new DaemonClient(url, { fetchImpl }), "http://remote.invalid:28006", "origin-fixture");
     await client.post("/api/proof/judge", { fixture: true });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [calledUrl, calledInit] = fetchImpl.mock.calls[0]!;
+    const [calledUrl, calledInit] = must(fetchImpl.mock.calls[0], "fetch call");
     expect(calledUrl).toBe("http://remote.invalid:28006/api/proof/judge");
     expect(new Headers(calledInit?.headers).get("X-OpenRig-Session")).toBe("author@fixture@origin-fixture");
   });
@@ -179,7 +180,7 @@ describe("default client endpoint selection", () => {
           else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
         }
         const text = Buffer.concat(chunks).toString("utf8");
-        received.push({ server: name, method: req.method!, url: req.url!, body: text ? JSON.parse(text) : null, sender: req.headers["x-openrig-session"] as string | undefined });
+        received.push({ server: name, method: must(req.method, "req.method"), url: must(req.url, "req.url"), body: text ? JSON.parse(text) : null, sender: req.headers["x-openrig-session"] as string | undefined });
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(req.url?.startsWith("/api/proof?")
           ? { items: [{ id: "fixture-item", index: 1, text: "fixture", revision: "r1", judgment: null }] }
@@ -223,7 +224,7 @@ describe("default client endpoint selection", () => {
     expect(received.every(r => r.sender === "author@fixture")).toBe(true);
 
     // S1: the recorded daemon stops while the configured other daemon remains up.
-    const stopped = servers.shift()!;
+    const stopped = must(servers.shift(), "first server");
     stopped.closeAllConnections();
     await new Promise<void>((resolve, reject) => stopped.close(e => e ? reject(e) : resolve()));
     vi.stubEnv("OPENRIG_HOME", home);

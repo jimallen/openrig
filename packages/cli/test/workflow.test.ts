@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { WorkflowDeps } from "../src/commands/workflow.js";
 import { createProgram } from "../src/index.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -83,9 +84,8 @@ describe("rig workflow CLI (PL-004 Phase D)", () => {
   it("workflow command registers the lifecycle inspection and control verbs", () => {
     const { deps } = makeDeps();
     const program = createProgram({ workflowDeps: deps });
-    const cmd = program.commands.find((c) => c.name() === "workflow");
-    expect(cmd).toBeDefined();
-    const subs = cmd!.commands.map((c) => c.name()).sort();
+    const cmd = must(program.commands.find((c) => c.name() === "workflow"), "workflow command");
+    const subs = cmd.commands.map((c) => c.name()).sort();
     expect(subs).toContain("validate");
     expect(subs).toContain("instantiate");
     expect(subs).toContain("project");
@@ -105,8 +105,8 @@ describe("rig workflow CLI (PL-004 Phase D)", () => {
     const program = createProgram({ workflowDeps: deps });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "workflow", "validate", "/abs/path.yaml", "--json"]);
-    const call = calls.find((c) => c.path === "/api/workflow/validate");
-    expect((call!.body as { specPath: string }).specPath).toBe("/abs/path.yaml");
+    const call = must(calls.find((c) => c.path === "/api/workflow/validate"), "validate call");
+    expect((call.body as { specPath: string }).specPath).toBe("/abs/path.yaml");
   });
 
   it("compile POSTs the mission path and optional opaque operation key", async () => {
@@ -212,8 +212,8 @@ describe("rig workflow CLI (PL-004 Phase D)", () => {
       "--entry-owner", "alice@rig",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/workflow/instantiate");
-    const body = call!.body as Record<string, string>;
+    const call = must(calls.find((c) => c.path === "/api/workflow/instantiate"), "instantiate call");
+    const body = call.body as Record<string, string>;
     expect(body["specPath"]).toBe("/abs/spec.yaml");
     expect(body["rootObjective"]).toBe("test obj");
     expect(body["createdBySession"]).toBe("ops@rig");
@@ -235,8 +235,8 @@ describe("rig workflow CLI (PL-004 Phase D)", () => {
       "--result-note", "produced",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/workflow/project");
-    const body = call!.body as Record<string, string>;
+    const call = must(calls.find((c) => c.path === "/api/workflow/project"), "project call");
+    const body = call.body as Record<string, string>;
     expect(body["instanceId"]).toBe("inst-1");
     expect(body["currentPacketId"]).toBe("q-1");
     expect(body["exit"]).toBe("handoff");

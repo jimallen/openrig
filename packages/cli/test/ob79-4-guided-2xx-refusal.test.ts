@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+import { must } from "./helpers/must.js";
 import { DaemonClient } from "../src/client.js";
 import { ContextRefusal, reportContextResolutionError, resolveContextRef } from "../src/context-resolve.js";
 import { launchAcceptedFreshSeats } from "../src/fresh-seat-accept.js";
@@ -313,7 +314,7 @@ describe("workspaces-ob79.4: guided 2xx (200 and 201) refusals in shared resolve
       try {
         reportContextResolutionError(new ContextRefusal("HTTP 200", GUIDED_OK, 200), true);
         expect(stdout).toHaveLength(1);
-        expect(JSON.parse(stdout[0]!)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+        expect(JSON.parse(must(stdout[0], "stdout line"))).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
         expect(stderr).toEqual([HINT_LINE]);
         expect(process.exitCode).toBe(1);
       } finally {
@@ -355,9 +356,10 @@ describe("workspaces-ob79.4: guided 2xx (200 and 201) refusals in shared resolve
       };
       const outcomes = await launchAcceptedFreshSeats(client, ["dev.impl"], "rig", "reason", 5_000);
       expect(outcomes).toHaveLength(1);
-      expect(outcomes[0]!.ok).toBe(false);
-      expect(outcomes[0]!.httpStatus).toBe(status);
-      expect(outcomes[0]!.refusalBody).toEqual(GUIDED_OK);
+      const outcome = must(outcomes[0], "launch outcome");
+      expect(outcome.ok).toBe(false);
+      expect(outcome.httpStatus).toBe(status);
+      expect(outcome.refusalBody).toEqual(GUIDED_OK);
     });
   });
 

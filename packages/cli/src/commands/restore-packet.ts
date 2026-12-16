@@ -99,7 +99,10 @@ function deriveProvenance(
     sourceSessionId = parsedSessionId;
   } else {
     // hasSession path: operator-named session is authoritative.
-    sourceSessionId = opts.sourceSession!;
+    if (!opts.sourceSession) {
+      throw new Error("missing required --source-session when --source-jsonl is not supplied");
+    }
+    sourceSessionId = opts.sourceSession;
   }
 
   // Step 2: source_rig — override > <seat>@<rig> split.
@@ -295,8 +298,10 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
       "Operator override for source_rig (R2; required when canonical session id is bare with no <seat>@<rig> shape)",
     )
     .action(async (opts: WriteOptions) => {
-      const hasSession = typeof opts.sourceSession === "string" && opts.sourceSession.length > 0;
-      const hasJsonl = typeof opts.sourceJsonl === "string" && opts.sourceJsonl.length > 0;
+      const sourceSession = typeof opts.sourceSession === "string" && opts.sourceSession.length > 0 ? opts.sourceSession : null;
+      const sourceJsonl = typeof opts.sourceJsonl === "string" && opts.sourceJsonl.length > 0 ? opts.sourceJsonl : null;
+      const hasSession = sourceSession !== null;
+      const hasJsonl = sourceJsonl !== null;
       if (hasSession && hasJsonl) {
         reportFailure(
           "--source-session and --source-jsonl are mutually exclusive; supply exactly one.",
@@ -313,15 +318,16 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
       try {
         let content: string;
         let sourceCwdFallback: string;
-        if (hasJsonl) {
-          const jsonlPath = resolvePath(opts.sourceJsonl!);
+        if (sourceJsonl !== null) {
+          const jsonlPath = resolvePath(sourceJsonl);
           content = readFileSync(jsonlPath, "utf-8");
           sourceCwdFallback = "/";
-        } else {
-          const session = opts.sourceSession!;
-          const fetched = await fetchSourceTranscriptViaDaemon(session, depsOverride);
+        } else if (sourceSession !== null) {
+          const fetched = await fetchSourceTranscriptViaDaemon(sourceSession, depsOverride);
           content = fetched.content;
           sourceCwdFallback = fetched.sourceCwd ?? "/";
+        } else {
+          throw new Error("exactly one of --source-session or --source-jsonl is required.");
         }
 
         let runtime: SourceRuntime | null = null;

@@ -16,6 +16,7 @@ import * as os from "node:os";
 import { Command } from "commander";
 import { hostCommand } from "../src/commands/host.js";
 import { addHostEntry, loadHostRegistry, resolveHost } from "../src/host-registry.js";
+import { must } from "./helpers/must.js";
 
 describe("rig host ls — the hostId join key is visible, bound or not", () => {
   let dir: string;
@@ -53,7 +54,7 @@ describe("rig host ls — the hostId join key is visible, bound or not", () => {
     const loaded = loadHostRegistry();
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
-    expect(loaded.registry.hosts[0]!.hostId).toBe("host-84c37990");
+    expect(must(loaded.registry.hosts[0], "first host").hostId).toBe("host-84c37990");
 
     // Both directions resolve to the same entry — that IS alias -> id -> transport.
     expect(resolveHost(loaded.registry, "mm2-host").ok).toBe(true);
@@ -67,9 +68,9 @@ describe("rig host ls — the hostId join key is visible, bound or not", () => {
     expect(addHostEntry({ id: "legacy-host", transport: "http", url: "http://b:7433" }).ok).toBe(true);
 
     const out = await capture(() => run(["ls", "--json"]));
-    const rows = JSON.parse(out.find((l) => l.trim().startsWith("["))!) as Record<string, unknown>[];
-    const bound = rows.find((r) => r["id"] === "bound-host")!;
-    const legacy = rows.find((r) => r["id"] === "legacy-host")!;
+    const rows = JSON.parse(must(out.find((l) => l.trim().startsWith("[")), "json array line")) as Record<string, unknown>[];
+    const bound = must(rows.find((r) => r["id"] === "bound-host"), "bound-host row");
+    const legacy = must(rows.find((r) => r["id"] === "legacy-host"), "legacy-host row");
 
     expect(bound["hostId"]).toBe("host-84c37990");
     // Explicitly null rather than absent: "never learned" must be a value a consumer can read, not

@@ -11,6 +11,7 @@ import {
   HC_GENERATION, HC_OLDEST_ACCEPTED_VERSION, HC_TESTED_VERSION, HC_TESTED_VERSIONS, buildHcHostFailure, classifyHcCore, parseHcVersion, probeHcHostAsync, probeHcInstall,
   readHcHello, type HcHelloOutcome,
 } from "../src/tmux-health.js";
+import { must } from "./helpers/must.js";
 
 // The pin is restated, not imported: a change to it must fail here and be a deliberate, reviewed edit.
 describe("the pins", () => {
@@ -165,7 +166,7 @@ describe("readHcHello over a socket", () => {
   });
 
   async function core(onLine: (line: string, socket: Socket) => void): Promise<void> {
-    server = createServer((socket) => {
+    const srv = createServer((socket) => {
       sockets.push(socket);
       let buffer = "";
       socket.on("data", (chunk) => {
@@ -178,7 +179,8 @@ describe("readHcHello over a socket", () => {
         }
       });
     });
-    await new Promise<void>((done) => server!.listen(sockPath, done));
+    server = srv;
+    await new Promise<void>((done) => srv.listen(sockPath, done));
   }
 
   it("sends hello pinned to our generation, and reads the generation, the version and the core id (workspaces-o9o.165)", async () => {
@@ -188,7 +190,7 @@ describe("readHcHello over a socket", () => {
     });
     expect(await readHcHello(sockPath)).toEqual({ kind: "hello", generation: 1, version: "0.1.16", coreId: "c" });
     expect(received).toHaveLength(1);
-    expect(JSON.parse(received[0]!)).toMatchObject({ jsonrpc: "2.0", method: "hello", params: { generation: HC_GENERATION, framed: false } });
+    expect(JSON.parse(must(received[0], "received line"))).toMatchObject({ jsonrpc: "2.0", method: "hello", params: { generation: HC_GENERATION, framed: false } });
   });
 
   it("reads a refusal by its kind", async () => {
@@ -215,7 +217,8 @@ describe("readHcHello over a socket", () => {
       ["hangs up", (_l: string, s: Socket) => { s.end(); }, 3000],
       ["silent", () => {}, 150],
     ] as const) {
-      if (server) { for (const s of sockets) s.destroy(); await new Promise<void>((done) => server!.close(() => done())); }
+      const activeServer = server;
+      if (activeServer) { for (const s of sockets) s.destroy(); await new Promise<void>((done) => activeServer.close(() => done())); }
       rmSync(sockPath, { force: true });
       await core(behave);
       const started = Date.now();
@@ -230,7 +233,8 @@ describe("readHcHello over a socket", () => {
     expect(await readHcHello(join(dir, "none.sock"))).toMatchObject({ kind: "no_core" });
     await core(() => {});
     for (const s of sockets) s.destroy();
-    await new Promise<void>((done) => server!.close(() => done()));
+    const activeServer = must(server, "core server");
+    await new Promise<void>((done) => activeServer.close(() => done()));
     server = null;
     // The listener is gone, so there is nothing to connect to.
     expect(await readHcHello(sockPath)).toMatchObject({ kind: "no_core" });

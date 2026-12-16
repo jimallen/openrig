@@ -8,6 +8,7 @@ import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
@@ -213,7 +214,7 @@ describe("Broadcast CLI", () => {
     expect(exitCode).toBeUndefined();
     expect(gets.some((g) => g.includes("/api/context-packs/library/by-ref/pieces?ref=") && g.includes(encodeURIComponent("packs/fleet")))).toBe(true);
     expect(posts).toHaveLength(1);
-    expect(posts[0]!.body["text"]).toBe("FLEET-UPDATE");
+    expect(must(posts[0], "broadcast post").body["text"]).toBe("FLEET-UPDATE");
   });
 
   it("broadcast --context ABORTS (no fan-out) when the pack has a missing member", async () => {
@@ -258,10 +259,9 @@ describe("Broadcast CLI", () => {
     await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "broadcast", "--host", "vm-a", "--rig", "my-rig", "hi team"]);
     });
-    const bcast = posts.find((p) => p.path.includes("/api/transport/broadcast"));
-    expect(bcast).toBeDefined();
-    expect(bcast!.body["envelopeSender"]).toBe("orch@rig-a"); // marker PRESENT (the fix) — value ignored daemon-side
-    expect(bcast!.body["text"]).toBe("hi team");
+    const bcast = must(posts.find((p) => p.path.includes("/api/transport/broadcast")), "broadcast post");
+    expect(bcast.body["envelopeSender"]).toBe("orch@rig-a"); // marker PRESENT (the fix) — value ignored daemon-side
+    expect(bcast.body["text"]).toBe("hi team");
   });
 
   // P18 DELIVER-AND-LABEL (deletion atom; REVERSES A1, supersedes the P21 session-less pin): an env-less
@@ -280,9 +280,8 @@ describe("Broadcast CLI", () => {
       await prog.parseAsync(["node", "rig", "broadcast", "--host", "vm-a", "--rig", "my-rig", "hi team"]);
     });
     expect(exitCode).toBeFalsy(); // DELIVERED, not refused
-    const bcast = posts.find((p) => p.path.includes("/api/transport/broadcast"));
-    expect(bcast).toBeDefined(); // dispatch reached the wire
-    expect(bcast!.body["envelopeSender"]).toBe("<unknown sender>"); // honest marker present (anti-storm), never forged
+    const bcast = must(posts.find((p) => p.path.includes("/api/transport/broadcast")), "broadcast post");
+    expect(bcast.body["envelopeSender"]).toBe("<unknown sender>"); // honest marker present (anti-storm), never forged
   });
 
   it("broadcast --json prints raw JSON", async () => {

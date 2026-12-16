@@ -71,7 +71,8 @@ function requireRegularFile(path: string, label: string): void {
 function assertTreeHasNoSymlinks(root: string): void {
   const stack = [root];
   while (stack.length > 0) {
-    const current = stack.pop()!;
+    const current = stack.pop();
+    if (current === undefined) break;
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const absPath = join(current, entry.name);
       if (entry.isSymbolicLink()) {
@@ -219,7 +220,8 @@ export async function resolveLibrarySpec(
 
   // Try name match
   const byName = entries.filter((e) => e.name === nameOrId);
-  if (byName.length === 1) return byName[0]!;
+  const [singleByName] = byName;
+  if (byName.length === 1 && singleByName !== undefined) return singleByName;
 
   if (byName.length > 1) {
     const candidates = byName.map((e) => `  ${e.id} (${e.kind}) — ${e.sourcePath}`).join("\n");
@@ -234,9 +236,10 @@ export async function resolveLibrarySpec(
   if (nameOrId === "first-project" && (!opts?.kind || opts.kind === "rig")) {
     const starters = entries.filter((entry) =>
       entry.kind === "rig" && entry.name === "starter" && entry.sourceType === "builtin");
-    if (starters.length === 1) {
+    const [starter] = starters;
+    if (starters.length === 1 && starter !== undefined) {
       console.error("first-project is now starter (a Claude builder and a Codex reviewer); on a Codex-only machine, ask your OpenRig operator to adapt it");
-      return starters[0]!;
+      return starter;
     }
     if (starters.length > 1) {
       throw new Error("Spec alias 'first-project' is ambiguous — multiple built-in starter entries match. Use the ID instead.");

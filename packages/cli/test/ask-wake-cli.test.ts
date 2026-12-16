@@ -7,6 +7,7 @@ import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { isolateHostFixtureEnv } from "./helpers/host-fixture-env.js";
+import { must } from "./helpers/must.js";
 
 
 // workspaces-o9o.181: these rows exercise the configured-daemon fallback. The hermetic fixture home is not the default
@@ -90,7 +91,7 @@ describe("rig ask --wake (L3 CLI)", () => {
     });
     expect(result.exitCode).not.toBe(0);
     expect(runner).not.toHaveBeenCalled();
-    if (json) expect(JSON.parse(result.logs[0]!) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
+    if (json) expect(JSON.parse(must(result.logs[0], "json log")) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
     expect(result.logs.join("\n")).toContain(body.error);
     expect(result.logs.join("\n")).toContain(body.what_to_do);
   });
@@ -187,7 +188,7 @@ describe("rig ask --wake (L3 CLI)", () => {
     await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "tok", "--wake-timeout", "2147483"]);
     });
-    const call = runner.mock.calls[0]!;
+    const call = must(runner.mock.calls[0], "wake runner call");
     expect(call[2].timeoutMs).toBe(2_147_483_000);
   });
 
@@ -197,7 +198,7 @@ describe("rig ask --wake (L3 CLI)", () => {
     await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "tok", "--wake-timeout", "1.0005"]);
     });
-    const call = runner.mock.calls[0]!;
+    const call = must(runner.mock.calls[0], "wake runner call");
     expect(Number.isInteger(call[2].timeoutMs)).toBe(true);
   });
 
@@ -221,7 +222,7 @@ describe("rig ask --wake (L3 CLI)", () => {
     const out = logs.join("\n");
     // resolved runtime (codex) and token used; answer rendered
     expect(runner).toHaveBeenCalled();
-    const call = runner.mock.calls[0]!;
+    const call = must(runner.mock.calls[0], "wake runner call");
     expect(call[0]).toBe("codex");
     expect(call[1]).toContain("resolved-tok");
     expect(out).toContain("resolved-and-woke");

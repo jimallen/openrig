@@ -8,6 +8,7 @@ import { Hono, type ContextVariableMap } from "hono";
 import type {} from "../../daemon/src/routes/app-context.js";
 import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import { DaemonClient } from "../src/client.js";
 import { seatCommand } from "../src/commands/seat.js";
 import { askCommand } from "../src/commands/ask.js";
@@ -58,9 +59,10 @@ describe("workspaces-ulss, 06u5: seat verbs and rig ask reach the daemon's real 
     const d = daemon();
     await seatCommand(d.deps).parseAsync(["node", ...argv]);
     expect(d.seen).toHaveLength(1);
-    expect(d.seen[0]).toMatchObject({ path });
-    expect(d.seen[0]!.status).not.toBe(401);
-    expect(d.seen[0]!.status).not.toBe(403);
+    const first = must(d.seen[0], "seen request");
+    expect(first).toMatchObject({ path });
+    expect(first.status).not.toBe(401);
+    expect(first.status).not.toBe(403);
   });
 
   it("rig seat held-messages, a read, reaches its route", async () => {
@@ -87,9 +89,10 @@ describe("workspaces-ulss, 06u5: seat verbs and rig ask reach the daemon's real 
     const d = daemon();
     await askCommand(d.deps).parseAsync(["node", "ask", "my-rig", "what happened?"]);
     expect(d.seen).toHaveLength(1);
-    expect(d.seen[0]).toMatchObject({ path: "/api/ask" });
-    expect(d.seen[0]!.status).not.toBe(401);
-    expect(d.seen[0]!.status).not.toBe(403);
+    const first = must(d.seen[0], "seen request");
+    expect(first).toMatchObject({ path: "/api/ask" });
+    expect(first.status).not.toBe(401);
+    expect(first.status).not.toBe(403);
   });
 
   it("the routers answer a request that carries no Authorization header at all", async () => {

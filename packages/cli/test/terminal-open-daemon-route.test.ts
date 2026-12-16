@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProgram } from "../src/index.js";
 import type { TerminalDeps } from "../src/commands/terminal.js";
 import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js"),
@@ -46,7 +47,7 @@ describe("rig terminal open without --provider goes through the daemon", () => {
     const f = fixture(140);
     await f.run([...flags, "--json", "--", "saved:kernel"]);
     expect(f.calls).toEqual([{ method: "POST", path: "/api/terminal/open", body: { view: "saved:kernel", viewportColumns: 140 } }]);
-    expect(JSON.parse(logs[0]!)).toMatchObject({ ok: true, opened: ["a@r"] });
+    expect(JSON.parse(must(logs[0], "json log"))).toMatchObject({ ok: true, opened: ["a@r"] });
     expect(process.exitCode).toBeUndefined();
   });
 
@@ -60,12 +61,12 @@ describe("rig terminal open without --provider goes through the daemon", () => {
       const withToken = fixture(100);
       await withToken.run(["--json", "--", "acme"]);
       expect(withToken.calls).toHaveLength(1);
-      expect(withToken.calls[0]!.headers).toBeUndefined();
+      expect(must(withToken.calls[0], "withToken call").headers).toBeUndefined();
       process.env["OPENRIG_TERMINAL_BEARER_TOKEN"] = "";
       process.env["OPENRIG_HOME"] = "/nonexistent-w41-home";
       const without = fixture(100);
       await without.run(["--json", "--", "acme"]);
-      expect(without.calls[0]!.headers).toBeUndefined();
+      expect(must(without.calls[0], "without call").headers).toBeUndefined();
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_TERMINAL_BEARER_TOKEN"]; else process.env["OPENRIG_TERMINAL_BEARER_TOKEN"] = saved;
       if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
@@ -81,7 +82,7 @@ describe("rig terminal open without --provider goes through the daemon", () => {
   it("sends no width when none could be measured (the daemon's narrow default), never an invented one", async () => {
     const f = fixture(undefined);
     await f.run(["--json", "--", "acme"]);
-    expect(f.calls[0]!.body).toEqual({ view: "acme" });
+    expect(must(f.calls[0], "open call").body).toEqual({ view: "acme" });
   });
 
   it("a daemon refusal is the command's exit and its words, not a swallowed window failure", async () => {
