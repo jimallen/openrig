@@ -2925,6 +2925,12 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/test/waiting-backstop.test.ts",
   "packages/daemon/test/workflow-u9c1-reads.test.ts",
   "packages/daemon/test/worktree-gc.test.ts",
+  // workspaces-oi4t.23.119
+  "packages/daemon/test/fucx-pump-custody.test.ts",
+  "packages/daemon/test/gateway-process.test.ts",
+  "packages/daemon/test/hc-held-sends.real.test.ts",
+  "packages/daemon/test/hc-unconfirmed-send.real.test.ts",
+  "packages/daemon/test/health-files-startup.test.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-unnecessary-condition (workspaces-oi4t.23). */

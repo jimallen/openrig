@@ -17,6 +17,7 @@ import { HC_HELD_SEND_MEASURED_VERSIONS, HeldSends } from "../src/adapters/hc-he
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { PRIVATE_CORE_CONFIG } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OWNER = join(here, "fixtures", "hc-held-send-owner.mts");
@@ -142,12 +143,12 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
     expect(first).toMatchObject({ state: "waiting", cause: "held_by_core" });
     expect(first.state === "waiting" && first.message).toMatch(/holding the connection/);
     expect(first.state === "waiting" && first.message).not.toMatch(/will arrive/);
-    expect(held.state(pending(first).heldId!).kind).toBe("open");
+    expect(held.state(must(pending(first).heldId)).kind).toBe("open");
     expect(stub.stdin()).not.toContain("hold me");                     // still waiting for the person
     await typing.stop();
     const settled = await until(() => d.verify(pending(first)), (o) => o.state !== "waiting", "the core's answer", 25_000);
     expect(settled).toMatchObject({ state: "delivered", evidence: "reply" });
-    expect(held.state(pending(first).heldId!).kind).toBe("ended");
+    expect(held.state(must(pending(first).heldId)).kind).toBe("ended");
     expect(texts(stub.stdin(), "hold me <tok-h>")).toBe(1);            // typed once
     expect(texts(stub.stdin(), "\r")).toBe(1);                         // submitted once
   }, 60_000 * MAX_LOAD_SCALE);
@@ -164,7 +165,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
     expect(lost.state === "waiting" && lost.message).not.toMatch(/will arrive|It will/);
     expect(lost.state === "waiting" && lost.message).toMatch(/0\.1\.22/);
     expect(isBlindRetrySafe(lost)).toBe(false);                        // at-most-once: a person looks, nobody resends blind
-    expect(held.state(pending(first).heldId!)).toMatchObject({ kind: "ended", end: { kind: "cap" } });
+    expect(held.state(must(pending(first).heldId))).toMatchObject({ kind: "ended", end: { kind: "cap" } });
     await typing.stop();
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     expect(stub.stdin()).not.toContain("cap me");                      // the core dropped it with the connection
@@ -200,7 +201,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
       const line = await new Promise<string>((resolve, reject) => {
         let out = "";
         const timer = setTimeout(() => { reject(new Error(`the stand-in daemon said nothing: ${out}`)); }, 30_000);
-        owner.stdout.on("data", (chunk: Buffer) => { out += chunk.toString(); const m = /PENDING (.*)\n/.exec(out); if (m) { clearTimeout(timer); resolve(m[1]!); } });
+        owner.stdout.on("data", (chunk: Buffer) => { out += chunk.toString(); const m = /PENDING (.*)\n/.exec(out); if (m) { clearTimeout(timer); resolve(must(m[1])); } });
         owner.on("exit", () => { clearTimeout(timer); reject(new Error(`the stand-in daemon exited early: ${out}`)); });
       });
       const said = JSON.parse(line) as { state: string; pending: HcPendingSend };

@@ -61,6 +61,7 @@ while True:
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev@ucf-rig";
 
@@ -135,18 +136,18 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     // never arrived (table row 6 in hc-delivery.ts): the row is NOT marked gone. It stays listed, waiting, for a person.
     const tally = await sweepHcUnsettled({ outbox, verify: (pending) => delivery.verify(pending), recordNudgeAttempt: () => undefined });
     expect(tally).toMatchObject({ gone: 0, delivered: 0, open: 1 });
-    expect(outbox.getById(row[0]!.outboxId)).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "waiting_on_person" });
+    expect(outbox.getById(must(row[0]).outboxId)).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "waiting_on_person" });
 
     // `rig health`: past the 15-minute bound the lost prompt is named, with how to deal with it. Nothing silently lost.
     const notice = new HcUnsettledHealthSource(outboxHcUnsettledRows(outbox), () => new Date(Date.now() + 20 * 60_000)).coverage()[0];
     if (notice?.status !== "notice") throw new Error("expected a notice row");
-    expect(notice.reason).toContain(`oldest ${row[0]!.outboxId} to ${SEAT}`);
+    expect(notice.reason).toContain(`oldest ${must(row[0]).outboxId} to ${SEAT}`);
     expect(notice.reason).toContain("They are not resent");
-    expect(notice.reason).toContain(`rig seat retire-unsettled-send ${SEAT} ${row[0]!.outboxId}`);
+    expect(notice.reason).toContain(`rig seat retire-unsettled-send ${SEAT} ${must(row[0]).outboxId}`);
     expect(stdin()).not.toContain("restore prompt");  // nothing re-sent it
 
     // The person looks, finds the prompt is not there, sends it again by hand, and closes the row: the notice clears.
-    outbox.retireHcUnsettled(row[0]!.outboxId, SEAT, "operator@rig", "prompt was not there; sent again by hand", Date.now() + 20 * 60_000);
+    outbox.retireHcUnsettled(must(row[0]).outboxId, SEAT, "operator@rig", "prompt was not there; sent again by hand", Date.now() + 20 * 60_000);
     expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(outbox), () => new Date(Date.now() + 20 * 60_000)).coverage()).toEqual([]);
   }, 60_000);
 });
