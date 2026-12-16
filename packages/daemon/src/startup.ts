@@ -990,7 +990,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // at a respawn, and the request middleware resolves (server.ts).
   // workspaces-8en0 §8.3: the acting routes that enforce the credential. Read once at start (a change needs a daemon restart, like any other setting);
   // an id that names no acting route enforces nothing and is said loudly, never guessed into a route.
-  const seatCredentialEnforce = parseSeatCredentialEnforce(String(daemonSettings.resolveOne("identity.seat_credential.enforce").value ?? ""));
+  const seatCredentialEnforce = parseSeatCredentialEnforce(String(daemonSettings.resolveOne("identity.seat_credential.enforce").value));
   const seatCredentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: sessionRecords, enforcementEnabled: seatCredentialEnforce.routes.size > 0 });
   try { seatCredentials.pruneExpiredRevocations(); } catch { console.warn("[seat-credentials] expired credential records could not be pruned."); }
   tmuxAdapter.issueSeatCredentialsWith(seatCredentials.respawnIssuer());
@@ -2105,7 +2105,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           const liveSession = liveByNode.get(String(node.id)) ?? null;
           const seatName = liveSession ?? node.binding?.tmuxSession ?? String(composeSeatName(String(node.logicalId), detail.rig.name));
           let panePid: number | null = null;
-          if (liveSession && tmuxAdapter.getPanePid) {
+          if (liveSession) {
             try {
               panePid = await tmuxAdapter.getPanePid(liveSession);
             } catch {
@@ -2725,7 +2725,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       builtinSpecsDir,
       workspaceSpecsRoot: () => {
         try {
-          return openSettingsStore().resolveConfig().workspaceSpecsRoot ?? null;
+          return openSettingsStore().resolveConfig().workspaceSpecsRoot;
         } catch {
           return null;
         }
@@ -3359,7 +3359,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       void hcSweep();
       setInterval(() => { void hcSweep(); }, 15_000).unref();
     }
-    nativeSweepTimer.unref?.();
+    nativeSweepTimer.unref();
     // Started at boot and driven by the database. It serves seats with a gate; SessionTransport hands it their messages.
     if (messagePump) {
       messagePump.start();
@@ -3623,7 +3623,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const divergenceCensus = new ProcessCensus({ list: censusListerOf(processTable) });
       const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore });
       const currentGenDeps = {
-        getPanePid: async (sessionTarget: string) => tmuxAdapter.getPanePid ? tmuxAdapter.getPanePid(sessionTarget) : null,
+        getPanePid: async (sessionTarget: string) => tmuxAdapter.getPanePid(sessionTarget),
         listProcesses: () => divergenceCensus.list(),
         // S10 follow-on: identity REQUIRED on resolve(); the identity-less case routes EXPLICITLY
         // through the named ungated escape hatch — never a silent fallback (r1 owed item 3).
@@ -3733,7 +3733,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           log: (line) => { console.log(line); },
           // OPR.0.4.6.WF5 FR-2 class (b): the sweep leg of detection.
           ensureStuckExceptionItem: workflowExceptionEnsurer,
-          reconcileStuckExceptions: () => workflowRuntime?.reconcileStuckExceptions() ?? 0,
+          reconcileStuckExceptions: () => workflowRuntime.reconcileStuckExceptions(),
           // workspaces-q0ygw.3.5 (EDG P3c BR-2): recover orphaned daemon:edg packets fail-closed via project() without re-execution.
           specCache: workflowRuntime.specCache,
           projectStep: (input) => workflowRuntime.project(input),
@@ -3939,7 +3939,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // /api browser boundary: this machine's exact Tailscale MagicDNS name, looked up on demand.
   deps.selfNameDiscovery = () => discoverTailscaleSelfNames({ timeoutMs: 1500 });
   deps.farDaemons = farDaemons;
-  if (hcAdapter) deps.hcTerminal = { client: hcAdapter.client, ...(deliveryGuard ? { guard: deliveryGuard } : {}) };
+  if (hcAdapter) deps.hcTerminal = { client: hcAdapter.client, guard: deliveryGuard };
   logStartupPhase("app creation begin");
   const { app, listenerOptions } = createAppWithWebSocket({ ...deps, composedRigRepo });
   logStartupPhase("create complete");

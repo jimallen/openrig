@@ -204,7 +204,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
       try {
         opts.attempted.mark(`${decision.decisionId}${CHANNEL_DECIDED_PREFIX}${channel}`, "channel-decided");
       } catch (e) {
-        log(`channel record FAILED for ${q.qitemId ?? decision.decisionId}: ${(e as Error).message} — retained, nothing posted`);
+        log(`channel record FAILED for ${q.qitemId}: ${(e as Error).message} — retained, nothing posted`);
         return { ok: false, class: "channel-unrecorded", detail: (e as Error).message };
       }
     }
@@ -228,7 +228,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
           "transport-failure-receipt-repaired",
         );
       } catch (e) {
-        log(`transport-failed receipt repair FAILED for ${q.qitemId ?? decision.decisionId}: ${(e as Error).message} — retained, no resend`);
+        log(`transport-failed receipt repair FAILED for ${q.qitemId}: ${(e as Error).message} — retained, no resend`);
         return { ok: false, class: "receipt-failed", detail: (e as Error).message };
       }
     }
@@ -269,13 +269,13 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
             else opts.onPostedPart?.(q, matched.ts, threadTs, channel);
             opts.onPosted?.(q, matched.ts, threadTs);
           } catch (e) {
-            log(`receipt write FAILED on reconcile for ${q.qitemId ?? decision.decisionId}: ${(e as Error).message} — retained for the next replay`);
+            log(`receipt write FAILED on reconcile for ${q.qitemId}: ${(e as Error).message} — retained for the next replay`);
             return { ok: false, class: "receipt-failed", detail: (e as Error).message };
           }
         } else {
           // Degraded, stated: a matched message without ts cannot anchor a thread;
           // keep the ack (never repost) but say loudly that routing stays generic.
-          log(`reconcile: matched message carries NO ts — receipt degraded to synthetic; thread routing unavailable for ${q.qitemId ?? decision.decisionId}`);
+          log(`reconcile: matched message carries NO ts — receipt degraded to synthetic; thread routing unavailable for ${q.qitemId}`);
           opts.onPosted?.(q, "reconciled", threadTs);
         }
         opts.delivered.mark(decision.decisionId, "reconciled-delivered");
@@ -302,7 +302,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
     const { mediaRefs, evidenceLink } = evidenceAttachment(q.media, q.evidenceRef, q.summary);
     const payload = buildOutboundMessage(
       {
-        qitemId: q.qitemId ?? decision.decisionId,
+        qitemId: q.qitemId,
         summary: q.summary,
         body: q.body,
         humanQuestions: q.humanQuestions,
@@ -350,7 +350,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
           receiptRetained = true;
         } catch (e) {
           retentionError = (e as Error).message;
-          log(`transport-failed receipt backup FAILED for ${q.qitemId ?? decision.decisionId}${typeof retentionError === "string" ? `: ${retentionError}` : "; details unavailable"} — authoritative row write still attempted`);
+          log(`transport-failed receipt backup FAILED for ${q.qitemId}${typeof retentionError === "string" ? `: ${retentionError}` : "; details unavailable"} — authoritative row write still attempted`);
         }
         try {
           opts.onTransportFailed(q, failureClass, res.error ?? "");
@@ -358,7 +358,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
           const disposition = receiptRetained
             ? "retained for repair before resend"
             : `NOT retained; backup failed first${typeof retentionError === "string" ? `: ${retentionError}` : "; details unavailable"}`;
-          log(`transport-failed receipt write FAILED for ${q.qitemId ?? decision.decisionId}: ${(e as Error).message} — ${disposition}`);
+          log(`transport-failed receipt write FAILED for ${q.qitemId}: ${(e as Error).message} — ${disposition}`);
           return { ok: false, class: "receipt-failed", detail: (e as Error).message };
         }
         if (receiptRetained) {
@@ -368,7 +368,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
               "transport-failure-receipt-repaired",
             );
           } catch (e) {
-            log(`transport-failed receipt repair marker FAILED for ${q.qitemId ?? decision.decisionId}: ${(e as Error).message} — authoritative receipt landed; pending marker retained for idempotent repair`);
+            log(`transport-failed receipt repair marker FAILED for ${q.qitemId}: ${(e as Error).message} — authoritative receipt landed; pending marker retained for idempotent repair`);
             return { ok: false, class: "receipt-failed", detail: (e as Error).message };
           }
         }
@@ -384,7 +384,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
       else opts.onPostedPart?.(q, res.ts, threadTs, channel);
       opts.onPosted?.(q, res.ts, threadTs);
     } catch (e) {
-      log(`receipt write FAILED after successful post for ${q.qitemId ?? decision.decisionId}: ${(e as Error).message} — retained; replay reconciles by marker and retries the idempotent receipt`);
+      log(`receipt write FAILED after successful post for ${q.qitemId}: ${(e as Error).message} — retained; replay reconciles by marker and retries the idempotent receipt`);
       return { ok: false, class: "receipt-failed", detail: (e as Error).message };
     }
     // Delivered is complete only after the authoritative row receipt succeeds. A receipt
@@ -406,7 +406,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
       ? opts.readLocalImage(String(q.evidenceRef))
       : null;
     if (local && "skipped" in local) {
-      log(`ATTACHMENT skipped for ${q.qitemId ?? decision.decisionId}: ${path.basename(String(q.evidenceRef))} ${local.skipped} (text delivered; attachment missing)`);
+      log(`ATTACHMENT skipped for ${q.qitemId}: ${path.basename(String(q.evidenceRef))} ${local.skipped} (text delivered; attachment missing)`);
     } else if (local) {
       const intoThread = threadTs ?? res.ts;
       const up = await getUploadURLExternal(opts.botToken, local.filename, local.bytes.length, opts.transport);
@@ -419,13 +419,13 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
             { files: [{ id: up.fileId, title: redactSecrets(q.summary ?? local.filename) }], channelId: channel, threadTs: intoThread },
             opts.transport,
           );
-          if (done.ok) log(`uploaded ${local.filename} into thread ${intoThread ?? "(root)"} for ${q.qitemId ?? decision.decisionId}`);
-          else log(`ATTACHMENT upload complete FAILED for ${q.qitemId ?? decision.decisionId}${typeof done.error === "string" ? `: ${done.error}` : "; details unavailable"} (text delivered; attachment missing)`);
+          if (done.ok) log(`uploaded ${local.filename} into thread ${intoThread} for ${q.qitemId}`);
+          else log(`ATTACHMENT upload complete FAILED for ${q.qitemId}${typeof done.error === "string" ? `: ${done.error}` : "; details unavailable"} (text delivered; attachment missing)`);
         } else {
-          log(`ATTACHMENT byte upload FAILED for ${q.qitemId ?? decision.decisionId}: ${put.error} (text delivered; attachment missing)`);
+          log(`ATTACHMENT byte upload FAILED for ${q.qitemId}: ${put.error} (text delivered; attachment missing)`);
         }
       } else {
-        log(`ATTACHMENT upload-url FAILED for ${q.qitemId ?? decision.decisionId}${typeof up.error === "string" ? `: ${up.error}` : "; details unavailable"} (text delivered; attachment missing)`);
+        log(`ATTACHMENT upload-url FAILED for ${q.qitemId}${typeof up.error === "string" ? `: ${up.error}` : "; details unavailable"} (text delivered; attachment missing)`);
       }
     }
 
@@ -471,7 +471,7 @@ async function firstMessageMayHaveLanded(
   // channel's thread. With no map this is the default channel, as before.
   const channel = firstAttemptChannel(opts, attempted, firstId) ?? opts.resolveChannel?.(q) ?? opts.channel;
   const scan = await fetchRecentMessageTexts(opts.botToken, channel, opts.resolveThreadTs?.(q, channel), opts.transport, undefined, undefined, marker);
-  if (!scan.ok) return { unreadable: scan.error ?? "reconcile scan failed" };
+  if (!scan.ok) return { unreadable: scan.error };
   if (scan.messages.some((m) => m.text.includes(marker))) return "found";
   return scan.incomplete ? "maybe" : "absent";
 }

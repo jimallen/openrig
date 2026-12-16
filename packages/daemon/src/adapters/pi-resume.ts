@@ -124,7 +124,7 @@ export class PiResumeAdapter implements PiSeatResume {
     this.fs.mkdirp(seat.agentDir);
     this.fs.mkdirp(seat.sessionsDir);
 
-    if (this.runtime === "pi" && this.options.readSeatMcpServersFor) {
+    if (this.options.readSeatMcpServersFor) {
       const rendered = renderPiSeatMcpConfig(this.options.readSeatMcpServersFor(tmuxSessionName), cwd, this.options.mcpTrustIo);
       if (!rendered.ok) return { ok: false, code: "resume_failed", message: rendered.error };
       const mcpJsonPath = nodePath.join(seat.agentDir, "mcp.json");
@@ -135,7 +135,7 @@ export class PiResumeAdapter implements PiSeatResume {
       }
     }
 
-    const piSkills = this.runtime === "pi" ? this.options.piSkillsFor?.(tmuxSessionName) : undefined;
+    const piSkills = this.options.piSkillsFor?.(tmuxSessionName);
     if (piSkills !== undefined) {
       const applied = applyPiSkillsSettings({
         stateRoot: this.paths.stateRoot,
@@ -158,7 +158,7 @@ export class PiResumeAdapter implements PiSeatResume {
     // prior runner instance BEFORE typing the command; verifyResume trusts
     // only states stamped with THIS attempt's launchId. The prior record is
     // read FIRST so the durable catch-up cursor (lastEntryId, FR-5) survives.
-    const useTui = this.runtime === "pi" && this.options.launchMode === "tui";
+    const useTui = this.options.launchMode === "tui";
     const launchId = (this.options.newLaunchId ?? (() => randomUUID()))();
     const prior = this.fs.exists(seat.runnerStatePath) ? parsePiRunnerState(this.readSafe(seat.runnerStatePath)) : null;
     this.fs.writeFile(
@@ -183,20 +183,20 @@ export class PiResumeAdapter implements PiSeatResume {
       trust,
       sessionFile,
       launchId,
-      usageFacts: this.runtime === "pi" && (this.options.usageFactsEnabled?.() ?? false),
-      openRouterCharge: this.runtime === "pi" && (this.options.openRouterChargeEnabled?.() ?? false),
+      usageFacts: this.options.usageFactsEnabled?.() ?? false,
+      openRouterCharge: this.options.openRouterChargeEnabled?.() ?? false,
       envPassthrough: this.options.envPassthroughFor?.(tmuxSessionName) ?? [],
-      modelOverrides: this.runtime === "pi" ? this.options.modelOverridesFor?.(tmuxSessionName) : undefined,
-      operatorLoginDir: this.runtime === "pi" ? this.options.operatorLoginDirFor?.() : undefined,
-      linkOperatorModels: this.runtime === "pi" ? (this.options.linkOperatorModelsFor?.(tmuxSessionName) ?? false) : false,
+      modelOverrides: this.options.modelOverridesFor?.(tmuxSessionName),
+      operatorLoginDir: this.options.operatorLoginDirFor?.(),
+      linkOperatorModels: this.options.linkOperatorModelsFor?.(tmuxSessionName) ?? false,
       piSkills,
-      codeMode: this.runtime === "pi" ? codeMode === true : undefined,
+      codeMode: codeMode === true,
     });
     if (useTui && this.options.tuiAssetsDir) {
       cmd = `${cmd} --assets-dir ${shellQuote(this.options.tuiAssetsDir)}`;
     }
 
-    const command = this.runtime === "pi" && this.options.seatLaunchEnvironment
+    const command = this.options.seatLaunchEnvironment
       ? await this.options.seatLaunchEnvironment.command(tmuxSessionName, cmd, { runtime: this.runtime })
       : cmd;
     // Short commands retain the direct path; long commands exec from a private script.

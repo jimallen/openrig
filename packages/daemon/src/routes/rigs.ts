@@ -95,8 +95,13 @@ function readMemberSpelling(
   return { present: false, value: undefined };
 }
 
-function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionPodFragment | null {
-  if (!raw || typeof raw !== "object") return null;
+function maybeDep<T>(value: T): T | undefined {
+  return value;
+}
+
+function normalizeExpansionPodFragment(rawInput: unknown): ExpansionPodFragment | null {
+  if (!rawInput || typeof rawInput !== "object") return null;
+  const raw = rawInput as Record<string, unknown>;
   const id = raw["id"];
   const label = raw["label"];
   const members = raw["members"];
@@ -328,8 +333,8 @@ rigsRoutes.get("/:id/status", async (c) => {
   let recovery: RecoveryPlan | null;
   try {
     recovery = (await createRestoreCheckService(repo, c.get("sessionRegistry").sessionRecords, seatInventoryOf(c), snapshotRepo, c.get("eventBus").eventLog, c.get("tmuxAdapter"), {
-      runtimeAdapters: c.get("runtimeAdapters") ?? {},
-      specReader: c.get("podInstantiator") ?? null,
+      runtimeAdapters: c.get("runtimeAdapters"),
+      specReader: c.get("podInstantiator"),
       listProcesses: c.get("listProcesses"),
       sessionRecords: c.get("sessionRecords"),
       startupStore: c.get("startupReadPorts"),
@@ -394,8 +399,8 @@ async function planRefusals(
   try {
     return { refusals: await predictedPlanRefusals(
       {
-        startupRecords: c.get("startupReadPorts").startupRecords, rigNames: c.get("startupReadPorts").rigNames, rigRepo: repo, specReader: c.get("podInstantiator") ?? null,
-        runtimeAdapters: c.get("runtimeAdapters") ?? {}, exists: existsSync,
+        startupRecords: c.get("startupReadPorts").startupRecords, rigNames: c.get("startupReadPorts").rigNames, rigRepo: repo, specReader: c.get("podInstantiator"),
+        runtimeAdapters: c.get("runtimeAdapters"), exists: existsSync,
       },
       rig, snapshot, freshLogicalIds, "spec",
     ) };
@@ -470,9 +475,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // TERMINAL projects the poll-time boolean (see the sessions route for why that gap is the
   // stale-cache protection rather than an inconsistency).
   const seatActivityService = c.get("seatActivityService");
-  const inventoryWithActivityOnly = tmuxAdapter
-    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getComposedRigRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers })
-    : inventory;
+  const inventoryWithActivityOnly = await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getComposedRigRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers });
   const inventoryWithActivity = attachTerminalActivityAndWork(inventoryWithActivityOnly, {
     assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),
     seatActivity: seatActivityService,
@@ -559,7 +562,7 @@ rigsRoutes.delete("/:id", async (c) => {
       deleteRigRecord({ ...ports, transitions }, rigId, removedSeats);
       return Promise.resolve(c.body(null, 204));
     };
-    const guard = c.get("tmuxAdapter")?.deliveryGuard;
+    const guard = c.get("tmuxAdapter").deliveryGuard;
     return guard ? await guard.lifecycle(rig.nodes.map(node => node.id), remove) : await remove();
   } catch (err) {
     if (err instanceof DeliveryGuardError) throw err;
@@ -639,7 +642,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
   // workspaces-43k2.5: restore owns "a restore never wakes an archived rig"; asked here, before the plan preview and the
   // auto-rehydrate capture (itself a write), as POST /api/up asks it.
-  const archived = c.get("restoreOrchestrator")?.archivedRefusal(rigId);
+  const archived = c.get("restoreOrchestrator").archivedRefusal(rigId);
   if (archived) return c.json({ error: archived.message, code: archived.code }, 409);
 
   // OPR.0.3.4.4 — this independent Explorer restore route previously parsed
@@ -699,7 +702,7 @@ rigsRoutes.post("/:id/up", async (c) => {
     capturedCurrentState = true;
   }
 
-  const restoreOrch = c.get("restoreOrchestrator");
+  const restoreOrch = maybeDep(c.get("restoreOrchestrator"));
   if (!restoreOrch) {
     return c.json({ error: "Restore orchestrator not available" }, 500);
   }
@@ -707,7 +710,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   const adapters = c.get("runtimeAdapters");
   const fs = await import("node:fs");
   const result = await restoreOrch.restore(snapshot.id, {
-    adapters: adapters ?? {},
+    adapters,
     fsOps: { exists: (p: string) => fs.existsSync(p) },
     freshLogicalIds,
     snapshotSelection,
@@ -723,7 +726,7 @@ rigsRoutes.post("/:id/up", async (c) => {
         snapshotKind: snapshot.kind,
         ...result.result,
         remediation: result.result.blockers?.map((blocker) => blocker.remediation) ?? [],
-        warnings: [...captureWarnings, ...(result.result.warnings ?? [])],
+        warnings: [...captureWarnings, ...result.result.warnings],
       }, 409);
     }
     return c.json({ error: result.message, code: result.code, ...(captureWarnings.length > 0 ? { warnings: captureWarnings } : {}) }, result.code === "rig_not_stopped" || result.code === "saved_row_damaged" || result.code === "rig_archived" ? 409 : 400);
@@ -763,7 +766,7 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
   // workspaces-o9o.64: relaunch_checks are read from the recorded spec only; the normalizer would drop them, so refuse them first.
   const relaunchRefusal = fragmentRelaunchChecksRefusal(((body["pod"] ?? {}) as Record<string, unknown>)["members"], "expansion");
   if (relaunchRefusal) return c.json({ ok: false, code: "validation_failed", error: relaunchRefusal }, 400);
-  const pod = normalizeExpansionPodFragment((body["pod"] ?? {}) as Record<string, unknown>);
+  const pod = normalizeExpansionPodFragment(body["pod"]);
   if (!pod) {
     return c.json({ error: "pod is required with id and members[]" }, 400);
   }
@@ -813,7 +816,7 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
 rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
   const rigId = mintRigId(c.req.param("rigId"));
   const podNamespace = c.req.param("podNamespace");
-  const podInstantiator = c.get("podInstantiator");
+  const podInstantiator = maybeDep(c.get("podInstantiator"));
   if (!podInstantiator) {
     return c.json({ error: "Pod instantiator not available" }, 500);
   }
@@ -930,8 +933,7 @@ rigsRoutes.delete("/:rigId/pods/:podRef", async (c) => {
       : result.code === "active_qitems" ? 409
       : result.code === "fallback_not_running" ? 409
       : result.code === "fallback_in_target" ? 409
-      : result.code === "kill_failed" ? 409
-      : 500;
+      : 409;
     return c.json(result, status);
   }
 

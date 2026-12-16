@@ -143,17 +143,17 @@ export class SpecReviewService {
     const version = obj["version"] as string;
     const summary = obj["summary"] as string | undefined;
     const cultureFile = obj["culture_file"] as string | undefined;
-    const rawPods = (obj["pods"] as Record<string, unknown>[]) ?? [];
-    const rawCrossPodEdges = (obj["edges"] as Record<string, unknown>[]) ?? [];
+    const rawPods = (obj["pods"] as Record<string, unknown>[] | undefined) ?? [];
+    const rawCrossPodEdges = (obj["edges"] as Record<string, unknown>[] | undefined) ?? [];
 
     const pods = rawPods.map((pod) => {
-      const members = ((pod["members"] as Record<string, unknown>[]) ?? []).map((m) => ({
+      const members = ((pod["members"] as Record<string, unknown>[] | undefined) ?? []).map((m) => ({
         id: m["id"] as string,
         agentRef: m["agent_ref"] as string,
         runtime: m["runtime"] as string,
         profile: m["profile"] as string | undefined,
       }));
-      const podEdges = ((pod["edges"] as Record<string, unknown>[]) ?? []).map((e) => ({
+      const podEdges = ((pod["edges"] as Record<string, unknown>[] | undefined) ?? []).map((e) => ({
         from: e["from"] as string,
         to: e["to"] as string,
         kind: e["kind"] as string,
@@ -204,7 +204,7 @@ export class SpecReviewService {
     let services: RigSpecServicesReview | undefined;
     const rawServices = obj["services"] as Record<string, unknown> | undefined;
     if (rawServices && typeof rawServices === "object" && rawServices["kind"] === "compose") {
-      const rawWaitFor = (rawServices["wait_for"] as Record<string, unknown>[]) ?? [];
+      const rawWaitFor = (rawServices["wait_for"] as Record<string, unknown>[] | undefined) ?? [];
       const rawSurfaces = rawServices["surfaces"] as Record<string, unknown> | undefined;
 
       services = {
@@ -220,8 +220,8 @@ export class SpecReviewService {
         })),
         ...(rawSurfaces ? {
           surfaces: {
-            urls: (rawSurfaces["urls"] as { name: string; url: string }[]) ?? undefined,
-            commands: (rawSurfaces["commands"] as { name: string; command: string }[]) ?? undefined,
+            urls: rawSurfaces["urls"] as { name: string; url: string }[] | undefined,
+            commands: rawSurfaces["commands"] as { name: string; command: string }[] | undefined,
           },
         } : {}),
       };
@@ -255,8 +255,8 @@ export class SpecReviewService {
 
     const name = obj["name"] as string;
     const version = obj["version"] as string;
-    const rawNodes = (obj["nodes"] as Record<string, unknown>[]) ?? [];
-    const rawEdges = (obj["edges"] as Record<string, unknown>[]) ?? [];
+    const rawNodes = (obj["nodes"] as Record<string, unknown>[] | undefined) ?? [];
+    const rawEdges = (obj["edges"] as Record<string, unknown>[] | undefined) ?? [];
 
     const nodes = rawNodes.map((n) => ({
       id: n["id"] as string,
@@ -327,7 +327,7 @@ export class SpecReviewService {
       if (!Array.isArray(arr)) return [];
       return arr.map((item) => {
         if (typeof item === "string") return item;
-        if (typeof item === "object" && item !== null) return (item as Record<string, unknown>)["path"] as string ?? "";
+        if (typeof item === "object" && item !== null) return (item as Record<string, unknown>)["path"] as string | undefined ?? "";
         return "";
       }).filter(Boolean);
     };
@@ -339,7 +339,7 @@ export class SpecReviewService {
       if (!Array.isArray(raw)) return [];
       return raw.map((item) => {
         if (typeof item === "object" && item !== null) {
-          return (item as Record<string, unknown>)["id"] as string ?? "";
+          return (item as Record<string, unknown>)["id"] as string | undefined ?? "";
         }
         return "";
       }).filter(Boolean);
@@ -354,11 +354,11 @@ export class SpecReviewService {
 
     // Startup
     const rawStartup = (obj["startup"] ?? {}) as Record<string, unknown>;
-    const startupFiles = ((rawStartup["files"] as Record<string, unknown>[]) ?? []).map((f) => ({
+    const startupFiles = ((rawStartup["files"] as Record<string, unknown>[] | undefined) ?? []).map((f) => ({
       path: f["path"] as string,
-      required: (f["required"] as boolean) ?? false,
+      required: (f["required"] as boolean | undefined) ?? false,
     }));
-    const startupActions = ((rawStartup["actions"] as Record<string, unknown>[]) ?? []).map((a) => ({
+    const startupActions = ((rawStartup["actions"] as Record<string, unknown>[] | undefined) ?? []).map((a) => ({
       type: a["type"] as string,
       value: a["value"] as string,
     }));

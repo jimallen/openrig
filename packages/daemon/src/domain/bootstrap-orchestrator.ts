@@ -278,14 +278,15 @@ export class BootstrapOrchestrator {
         const manifestPath = nodePath.join(peekDir, "bundle.yaml");
         if (this.deps.bundleIo.reader.exists(manifestPath)) {
           const manifestYaml = this.deps.bundleIo.reader.readText(manifestPath);
-          const raw = parsePodBundleManifest(manifestYaml) as Record<string, unknown>;
-          if (raw && raw["schema_version"] === 2) {
+          const raw: unknown = parsePodBundleManifest(manifestYaml);
+          const rawObj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+          if (rawObj && rawObj["schema_version"] === 2) {
             bundleSchemaVersion = 2;
           }
           // The minimum-version verdict (workspaces-egy6.10): decided here, once, for every path that applies a bundle.
           if (!opts.skipVersionCheck) {
             versionFailures = checkBundleCompatibility(
-              normalizeCompatibilityBlock(raw ? raw["compatibility"] : undefined),
+              normalizeCompatibilityBlock(rawObj ? rawObj["compatibility"] : undefined),
               this.deps.daemonVersion(),
               opts.cliVersion,
             );
@@ -311,8 +312,10 @@ export class BootstrapOrchestrator {
           stages.push({ stage: "resolve_spec", status: "ok", detail: { specName: podSource.manifest.name, source: "pod_bundle" } });
 
           try {
-            const parsedSpec = parsePodBundleManifest(rawYaml) as Record<string, unknown>;
-            const context = this.bundleInstallFacts.contextOf(typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "", {
+            const parsedSpecRaw: unknown = parsePodBundleManifest(rawYaml);
+            const parsedSpec = typeof parsedSpecRaw === "object" && parsedSpecRaw !== null ? (parsedSpecRaw as Record<string, unknown>) : null;
+            const parsedSpecName = typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "";
+            const context = this.bundleInstallFacts.contextOf(parsedSpecName, {
               name: podSource.manifest.name, version: podSource.manifest.version, source: sourceRef,
             }, lifecycleHeldOf(this.deps.podInstantiator?.["deps"]?.tmuxAdapter));
             // The refusal's own ways forward replace the context's "retry to replace the stopped team" for a crashed team (plan and apply).
@@ -332,8 +335,8 @@ export class BootstrapOrchestrator {
               const requestedTargetRoot = opts.targetRoot?.trim() || undefined;
               if (opts.onExisting !== "fresh") {
                 const repo = this.deps.rigRepo;
-                const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "",
-                  repo.findUnarchivedRigsByName(typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "").map((rig) => rig.id),
+                const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, parsedSpecName,
+                  repo.findUnarchivedRigsByName(parsedSpecName).map((rig) => rig.id),
                   { targetRoot: requestedTargetRoot ? nodePath.resolve(requestedTargetRoot) : undefined, canonicalTargetRoot: requestedTargetRoot ? realOfNearestExisting(this.deps.bundleIo.reader, requestedTargetRoot) : undefined,
                     installRootOf: (rigId) => repo.getRigInstallRoot(rigId) });
                 if (refusal && mode === "plan") {
@@ -350,8 +353,8 @@ export class BootstrapOrchestrator {
             }
             // Reject service-backed bundles — services require a stable source directory
             try {
-              const parsed = parsePodBundleManifest(rawYaml) as Record<string, unknown>;
-              if (parsed && typeof parsed === "object" && parsed["services"] && typeof parsed["services"] === "object") {
+              const parsed: unknown = parsePodBundleManifest(rawYaml);
+              if (typeof parsed === "object" && parsed !== null && "services" in parsed && parsed.services && typeof parsed.services === "object") {
                 const msg = "Service-backed rigs cannot be launched from .rigbundle archives. The services block requires a stable source directory. Use the source directory path instead: rig up <path/to/rig.yaml>";
                 stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "services_unsupported", error: msg } });
                 errors.push(msg);
@@ -842,7 +845,7 @@ export class BootstrapOrchestrator {
     if (!instantiateOutcome.ok) {
       errors.push(`Rig import failed: ${instantiateOutcome.code}`);
       stages.push({ stage: "import_rig", status: "failed", detail: instantiateOutcome });
-      const finalStatus: BootstrapStatus = hasExecFailures || packageInstallFailed ? "partial" : "failed";
+      const finalStatus: BootstrapStatus = hasExecFailures ? "partial" : "failed";
       return { runId: run.id, status: finalStatus, stages, errors, warnings };
     }
 
@@ -852,7 +855,7 @@ export class BootstrapOrchestrator {
     }
 
     // --- DONE ---
-    const finalStatus: BootstrapStatus = hasExecFailures || packageInstallFailed ? "partial" : "completed";
+    const finalStatus: BootstrapStatus = hasExecFailures ? "partial" : "completed";
 
     return {
       runId: run.id,
@@ -908,7 +911,7 @@ export class BootstrapOrchestrator {
       opts = { ...opts, cwdOverride: undefined };
       // Only stopped rigs: a running one meets the instantiator's running-name refusal.
       const repo = this.deps.rigRepo;
-      const countRunning = makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(podInstantiator["deps"]?.tmuxAdapter));
+      const countRunning = makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(podInstantiator["deps"].tmuxAdapter));
       const existing = repo.findUnarchivedRigsByName(projectRig.rigName);
       if (existing.length > 0 && existing.every((rig) => countRunning(rig.id) === 0)) {
         // A same-named rig whose seats work elsewhere belongs to another project: neither
@@ -969,7 +972,7 @@ export class BootstrapOrchestrator {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "validation_failed", errors: validation.errors } });
           return { runId: run.id, status: "failed", stages, errors: validation.errors, warnings };
         }
-        const hostSelector = podInstantiator.resolveSpecHostSelector?.() ?? {};
+        const hostSelector = podInstantiator.resolveSpecHostSelector();
         const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, hostSelector);
         if (!resolved.ok) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: resolved.error, errors: [resolved.message] } });
@@ -995,8 +998,8 @@ export class BootstrapOrchestrator {
           // The apply path creates a project rig's workspace folders before its own preflight; a plan has not.
           ...(projectRig.kind === "project_rig" ? { cwdsCreatedByLaunch: projectRig.workspaceDirs } : {}),
           fsOps: podInstantiator["deps"].fsOps,
-          skillsRoot: podInstantiator.resolveSkillsRoot?.(),
-          ...podInstantiator.catalogJudge?.(),
+          skillsRoot: podInstantiator.resolveSkillsRoot(),
+          ...podInstantiator.catalogJudge(),
           hostSelector,
           probeExec: this.deps.preflightExec,
           probeSeatRuntime: podInstantiator["deps"].probeSeatRuntime,
@@ -1184,14 +1187,14 @@ export class BootstrapOrchestrator {
         const rawProjectName = (rawServices as Record<string, unknown>)["project_name"];
         if (typeof rawProjectName === "string") configuredProjectName = rawProjectName;
       }
-      const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.deps.podInstantiator?.resolveSpecHostSelector?.() ?? {});
+      const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.deps.podInstantiator?.resolveSpecHostSelector() ?? {});
       if (!resolved.ok) return undefined;
       normalizedSpec = resolved.spec;
     } catch {
       return undefined;
     }
 
-    if (!normalizedSpec.services || normalizedSpec.services.kind !== "compose") return undefined;
+    if (!normalizedSpec.services) return undefined;
 
     const serviceOrch = this.deps.serviceOrchestrator;
     const rigRepo = this.deps.rigRepo;

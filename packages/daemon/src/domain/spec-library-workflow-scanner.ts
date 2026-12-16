@@ -206,7 +206,7 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
       updatedAt: row.cachedAtText,
       summary: row.purpose ?? undefined,
       isBuiltIn,
-      rolesCount: Object.keys(roles ?? {}).length,
+      rolesCount: Object.keys(roles).length,
       stepsCount: Array.isArray(steps) ? steps.length : 0,
       terminalTurnRule: row.coordinationTerminalTurnRule || "hot_potato",
       targetRig: row.targetRig,
@@ -221,11 +221,11 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
   const row: StoredWorkflowSpec | undefined = opts.specs.findForLibrary(opts.name, opts.version);
   if (!row || isRetainedWorkflowSpec(row.status)) return null;
 
-  let roles: WorkflowSpec["roles"];
-  let steps: WorkflowSpec["steps"];
+  let roles: WorkflowSpec["roles"] | null | undefined;
+  let steps: WorkflowSpec["steps"] | null | undefined;
   try {
-    roles = JSON.parse(row.rolesJson) as WorkflowSpec["roles"];
-    steps = JSON.parse(row.stepsJson) as WorkflowSpec["steps"];
+    roles = JSON.parse(row.rolesJson) as WorkflowSpec["roles"] | null | undefined;
+    steps = JSON.parse(row.stepsJson) as WorkflowSpec["steps"] | null | undefined;
   } catch {
     return null;
   }
@@ -235,16 +235,17 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
     : false;
 
   // Project the topology — same shape as Slice Story View v1 uses.
-  const stepByRole: Map<string, typeof steps[0]> = new Map();
-  for (const step of steps ?? []) {
+  const stepList = steps ?? [];
+  const stepByRole: Map<string, WorkflowSpec["steps"][number]> = new Map();
+  for (const step of stepList) {
     if (step.actor_role && !stepByRole.has(step.actor_role)) stepByRole.set(step.actor_role, step);
   }
   // The stored row carries no entry-role column; the entry is the first step's role.
-  const entryRole = steps?.[0]?.actor_role;
+  const entryRole = stepList[0]?.actor_role;
   const entryStepId = entryRole ? stepByRole.get(entryRole)?.id : undefined;
 
-  const stepIds = new Set((steps ?? []).map((s) => s.id));
-  const topologyNodes = (steps ?? []).map((step) => {
+  const stepIds = new Set(stepList.map((s) => s.id));
+  const topologyNodes = stepList.map((step) => {
     const stepRole = step.actor_role ?? (step.executor === "guarded_exec" ? "guarded_exec" : "");
     const roleSpec = (step.actor_role ? (roles as Record<string, { preferred_targets?: string[] }>)[step.actor_role] : undefined) ?? {};
     // OPR.0.4.6.WF4 Q1-P3: a step with next_hop.on targets is NOT terminal
@@ -266,7 +267,7 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
   });
 
   const topologyEdges: SpecLibraryWorkflowReview["topology"]["edges"] = [];
-  for (const step of steps ?? []) {
+  for (const step of stepList) {
     for (const role of step.next_hop?.suggested_roles ?? []) {
       const target = stepByRole.get(role);
       if (!target) continue;
@@ -286,7 +287,7 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
     }
   }
 
-  const stepDetails: SpecLibraryWorkflowReview["steps"] = (steps ?? []).map((step) => ({
+  const stepDetails: SpecLibraryWorkflowReview["steps"] = stepList.map((step) => ({
     stepId: step.id,
     role: step.actor_role ?? (step.executor === "guarded_exec" ? "guarded_exec" : ""),
     objective: step.objective ?? null,
@@ -307,7 +308,7 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
     targetRig: row.targetRig,
     terminalTurnRule: row.coordinationTerminalTurnRule || "hot_potato",
     rolesCount: Object.keys(roles ?? {}).length,
-    stepsCount: (steps ?? []).length,
+    stepsCount: stepList.length,
     isBuiltIn,
     sourcePath: row.sourcePath,
     cachedAt: row.cachedAtText,
@@ -562,7 +563,7 @@ export function scanWorkflowSpecFolder(
           opts.eventBus.emit({
             type: "workflow_spec.removed",
             sourcePath: row.sourcePath,
-            specId: row.specId ?? null,
+            specId: row.specId,
             specName: row.name ?? null,
             specVersion: row.version ?? null,
             reason: "file_disappeared",

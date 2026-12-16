@@ -233,7 +233,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     // workspaces-sgwi: reconcile declared `pi.skills` into `<stateRoot>/<seat>/agent/settings.json`
     // and `<cwd>/.pi/settings.json` (projectOverrides.skills for cwd/ancestor `.agents/skills/`)
     // at Pi seat provisioning; when absent, neither settings.json is touched.
-    if (this.runtime === "pi" && binding.tmuxSession) {
+    if (binding.tmuxSession) {
       const skills = this.piSkillsFor?.(binding.tmuxSession);
       if (skills !== undefined) {
         const { agentDir } = piSeatPaths(this.stateRoot, binding.tmuxSession);
@@ -321,11 +321,11 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     target: FreshLaunchPreflightTarget,
     opts: { name: SessionName },
   ): FreshLaunchPreflightResult {
-    if (this.runtime === "pi" && this.readSeatMcpServers) {
+    if (this.readSeatMcpServers) {
       const rendered = renderPiSeatMcpConfig(this.readSeatMcpServers(target.nodeId), target.cwd, this.mcpTrustIo);
       if (!rendered.ok) return { ok: false, error: rendered.error };
     }
-    const piSkills = this.runtime === "pi" ? this.piSkillsFor?.(opts.name) : undefined;
+    const piSkills = this.piSkillsFor?.(opts.name);
     if (piSkills !== undefined) {
       const paths = piSeatPaths(this.stateRoot, opts.name);
       const agentCheck = preflightPiSkillsSettings({
@@ -394,7 +394,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     // PI_CODING_AGENT_DIR/mcp.json with non-allowlisted tools hidden + project collision check.
     // When no server is active (`set-mcp off`), remove any stale seat-owned regular `mcp.json`
     // so disabled servers never keep running across relaunches.
-    if (this.runtime === "pi" && this.readSeatMcpServers) {
+    if (this.readSeatMcpServers) {
       const rendered = renderPiSeatMcpConfig(this.readSeatMcpServers(binding.nodeId), binding.cwd, this.mcpTrustIo);
       if (!rendered.ok) return { ok: false, error: rendered.error };
       const mcpJsonPath = nodePath.join(paths.agentDir, "mcp.json");
@@ -408,7 +408,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
     // workspaces-sgwi: reconcile `pi.skills` into `<stateRoot>/<seat>/agent/settings.json`
     // and `<cwd>/.pi/settings.json` at launch as well as provisioning; when absent, neither is touched.
-    const piSkills = this.runtime === "pi" ? this.piSkillsFor?.(sessionName) : undefined;
+    const piSkills = this.piSkillsFor?.(sessionName);
     if (piSkills !== undefined) {
       const applied = applyPiSkillsSettings({
         stateRoot: this.stateRoot,
@@ -456,20 +456,20 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       sessionFile: opts.resumeToken,
       forkRef,
       launchId,
-      usageFacts: this.runtime === "pi" && this.usageFactsEnabled(),
-      openRouterCharge: this.runtime === "pi" && this.openRouterChargeEnabled(),
+      usageFacts: this.usageFactsEnabled(),
+      openRouterCharge: this.openRouterChargeEnabled(),
       envPassthrough: this.envPassthroughFor(sessionName),
-      modelOverrides: this.runtime === "pi" ? this.modelOverridesFor(sessionName) : undefined,
-      operatorLoginDir: this.runtime === "pi" ? this.operatorLoginDirFor() : undefined,
-      linkOperatorModels: this.runtime === "pi" ? this.linkOperatorModelsFor(sessionName) : false,
+      modelOverrides: this.modelOverridesFor(sessionName),
+      operatorLoginDir: this.operatorLoginDirFor(),
+      linkOperatorModels: this.linkOperatorModelsFor(sessionName),
       piSkills,
-      codeMode: this.runtime === "pi" ? binding.codeMode === true : undefined,
+      codeMode: binding.codeMode === true,
     });
     if (useTui && this.tuiAssetsDir) {
       cmd = `${cmd} --assets-dir ${shellQuote(this.tuiAssetsDir)}`;
     }
 
-    const command = this.runtime === "pi" && this.seatLaunchEnvironment
+    const command = this.seatLaunchEnvironment
       ? await this.seatLaunchEnvironment.command(sessionName, cmd, { nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime })
       : cmd;
     // Stage long commands without leaving a shell above the live runner.

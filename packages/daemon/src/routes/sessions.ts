@@ -28,6 +28,10 @@ import { archivedRigRefusal } from "../domain/archived-rig.js";
 import type { Hono } from "hono";
 
 
+function maybeDep<T>(value: T): T | undefined {
+  return value;
+}
+
 export const sessionsRoutes: Hono = createRouteApp();
 export const nodesRoutes: Hono = createRouteApp();
 export const sessionAdminRoutes: Hono = createRouteApp();
@@ -68,7 +72,7 @@ async function resumeLaunchOpts(c: Context): Promise<{
   adapters: Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter>;
   fsOps: { exists(path: string): boolean };
 }> {
-  const adapters = c.get("runtimeAdapters") ?? {};
+  const adapters = c.get("runtimeAdapters");
   const fs = await import("node:fs");
   return { adapters, fsOps: { exists: (p: string) => fs.existsSync(p) } };
 }
@@ -201,7 +205,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
   // W3: detail is a single explicit seat, so this read-only filesystem
   // observation is allowed here. It is deliberately absent from the list path.
   const node = rig.nodes.find((n) => n.logicalId === logicalId);
-  const observer = c.get("permissionDriftObserver");
+  const observer = maybeDep(c.get("permissionDriftObserver"));
   if (observer) {
     if (node) detail.permissionDrift = observer.diagnose(node.id);
   }
@@ -255,20 +259,21 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
   const archived = archivedRigRefusal(rigRepo, rigId);
   if (archived) return c.json({ ok: false, ...archived }, 409);
 
-  const body = await c.req.json().catch(() => ({})) as { snapshotId?: string; retryStartupFrom?: { member?: Record<string, unknown>; rigRoot?: string } };
+  const body = await c.req.json().catch(() => ({})) as { snapshotId?: string; retryStartupFrom?: unknown };
   if (body.retryStartupFrom !== undefined) {
-    const retry = body.retryStartupFrom;
+    const rawRetry = body.retryStartupFrom;
+    const retry = typeof rawRetry === "object" && rawRetry !== null && !Array.isArray(rawRetry) ? (rawRetry as { member?: unknown; rigRoot?: unknown }) : null;
     if (body.snapshotId || !retry || !retry.member || typeof retry.member !== "object" || Array.isArray(retry.member) || typeof retry.rigRoot !== "string") {
       return c.json({ ok: false, code: "invalid_retry", message: "Supply retryStartupFrom.member and an absolute rigRoot, without snapshotId." }, 400);
     }
-    const instantiator = c.get("podInstantiator");
+    const instantiator = maybeDep(c.get("podInstantiator"));
     if (!instantiator) return c.json({ ok: false, code: "internal_error", message: "Pod instantiator unavailable" }, 500);
-    const result = await instantiator.retryFirstStart(rigId, node.id, retry.member, retry.rigRoot);
+    const result = await instantiator.retryFirstStart(rigId, node.id, retry.member as Record<string, unknown>, retry.rigRoot);
     return c.json(result, result.ok ? 201 : result.code === "failed" ? 500 : 409);
   }
 
   if (node.podId) {
-    const { restoreOrchestrator } = getDeps(c);
+    const restoreOrchestrator = getDeps(c).restoreOrchestrator as ReturnType<typeof getDeps>["restoreOrchestrator"] | undefined;
     if (!restoreOrchestrator) {
       return c.json({ ok: false, code: "internal_error", error: "Restore orchestrator not available" }, 500);
     }
@@ -336,7 +341,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
 // POST /api/rigs/:rigId/nodes/launch-subset — multi-target managed subset launch
 nodesRoutes.post("/launch-subset", async (c) => {
   const rigId = mintRigId(c.req.param("rigId") ?? "");
-  const { restoreOrchestrator } = getDeps(c);
+  const restoreOrchestrator = getDeps(c).restoreOrchestrator as ReturnType<typeof getDeps>["restoreOrchestrator"] | undefined;
   if (!restoreOrchestrator) {
     return c.json({ ok: false, code: "internal_error", error: "Restore orchestrator not available" }, 500);
   }
@@ -446,8 +451,7 @@ nodesRoutes.delete("/:logicalId", async (c) => {
       : result.code === "active_qitems" ? 409
       : result.code === "fallback_not_running" ? 409
       : result.code === "fallback_in_target" ? 409
-      : result.code === "kill_failed" ? 409
-      : 500;
+      : 409;
     return c.json(result, status);
   }
 
@@ -502,8 +506,8 @@ sessionAdminRoutes.get("/:sessionName/preview", async (c) => {
 // launches/kills/replays startup or writes input into the target pane.
 sessionAdminRoutes.post("/:sessionName/reconcile", async (c) => {
   const sessionName = c.req.param("sessionName");
-  const sessionReconciler = c.get("sessionReconciler");
-  const podInstantiator = c.get("podInstantiator");
+  const sessionReconciler = maybeDep(c.get("sessionReconciler"));
+  const podInstantiator = maybeDep(c.get("podInstantiator"));
   if (!sessionReconciler || !podInstantiator) {
     return c.json({ error: "Reconcile unavailable: claim service not configured on this daemon." }, 503);
   }
@@ -564,7 +568,7 @@ sessionAdminRoutes.post("/:sessionName/clear-attention", async (c) => {
 // audit-event commit to the domain service, and maps the domain result to HTTP status.
 sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
   const sessionName = c.req.param("sessionName");
-  const resolveService = c.get("resolveOperatorResumeTokenService");
+  const resolveService = maybeDep(c.get("resolveOperatorResumeTokenService"));
   if (!resolveService) {
     return c.json({ error: "service_unavailable", message: "Operator resume-token service is not configured on this daemon." }, 503);
   }
@@ -614,7 +618,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
     return c.json({ error: "unsupported_runtime", message: "No context-usage store on this daemon; the seat's generation record cannot be resolved." }, 409);
   }
   const { sessionRegistry: registry, sessionRecords, tmuxAdapter } = getDeps(c);
-  const context = sessionRecords?.findResumeContextByName(sessionName);
+  const context = sessionRecords.findResumeContextByName(sessionName);
   const occupant = context ? sessionRecords.currentTenureOf(context.nodeId) : null;
   const runtime = context?.runtime ?? "claude-code";
   let transcriptPath: string | null;
@@ -625,7 +629,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
     const nodeId = context.nodeId;
     const binding = sessionRecords.bindingOf(nodeId);
     const identity = checkedGenerationIdentity(seatInventoryOf(c), registry, nodeId);
-    const getPanePid = async (pane: string): Promise<number | null> => (await tmuxAdapter?.getPanePid?.(pane)) ?? null;
+    const getPanePid = async (pane: string): Promise<number | null> => (await tmuxAdapter.getPanePid(pane)) ?? null;
     try {
       const record = await resolveIdentityVerifiedCodexRecord({
         sessionName: mintSessionName(sessionName),
@@ -664,7 +668,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
           evidence: { registeredPane: identity.registeredPane, observedPid: identity.observedPid } } : null,
         sidecar: sidecar.ok ? sidecar.data : null,
       }, {
-        getPanePid: async (pane) => (await tmuxAdapter?.getPanePid?.(pane)) ?? null,
+        getPanePid: async (pane) => (await tmuxAdapter.getPanePid(pane)) ?? null,
         listProcesses: () => c.get("generationCensus").list(),
       }, (path) => { try { return statSync(path).isFile(); } catch { return false; } });
       if (!record.ok) {

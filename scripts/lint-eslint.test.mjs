@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 223);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 248);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -916,6 +916,36 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_220_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.220 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_83_files = [
+    "packages/daemon/src/adapters/codex-runtime-adapter.ts",
+    "packages/daemon/src/adapters/pi-resume.ts",
+    "packages/daemon/src/adapters/pi-runner.ts",
+    "packages/daemon/src/adapters/pi-runtime-adapter.ts",
+    "packages/daemon/src/adapters/restore-check-composition.ts",
+    "packages/daemon/src/adapters/verified-credential-fetch.ts",
+    "packages/daemon/src/domain/bootstrap-orchestrator.ts",
+    "packages/daemon/src/domain/gateway/slack/slack-delivery.ts",
+    "packages/daemon/src/domain/node-inventory.ts",
+    "packages/daemon/src/domain/queue-repository.ts",
+    "packages/daemon/src/domain/restore-orchestrator.ts",
+    "packages/daemon/src/domain/rigspec-instantiator.ts",
+    "packages/daemon/src/domain/rigspec-schema.ts",
+    "packages/daemon/src/domain/seat-lifecycle-service.ts",
+    "packages/daemon/src/domain/session-transport.ts",
+    "packages/daemon/src/domain/snapshot-repository.ts",
+    "packages/daemon/src/domain/spec-library-workflow-scanner.ts",
+    "packages/daemon/src/domain/spec-review-service.ts",
+    "packages/daemon/src/domain/user-settings/settings-store.ts",
+    "packages/daemon/src/domain/workflow/workflow-projector.ts",
+    "packages/daemon/src/routes/bundles.ts",
+    "packages/daemon/src/routes/rigs.ts",
+    "packages/daemon/src/routes/sessions.ts",
+    "packages/daemon/src/server.ts",
+    "packages/daemon/src/startup.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_83_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.83 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

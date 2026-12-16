@@ -162,12 +162,16 @@ export function handOverSinceInstant(text: string): string | null {
   const parts = ISO_INSTANT.exec(text);
   if (!parts) return null;
   const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, offsetHour = 0, offsetMinute = 0] =
-    parts.slice(1).map((part) => (part === undefined ? 0 : Number(part)));
+    (parts.slice(1) as (string | undefined)[]).map((part) => (part === undefined ? 0 : Number(part)));
   const calendar = new Date(Date.UTC(year, month - 1, day));
   if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return null;
   if (hour > 23 || minute > 59 || second > 59 || offsetHour > 23 || offsetMinute > 59) return null;
   const at = Date.parse(text);
   return Number.isFinite(at) ? new Date(at).toISOString() : null;
+}
+
+function trimmedOrEmpty(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function rawMemberOf(raw: Record<string, unknown>, podId: string, memberId: string): Record<string, unknown> | undefined {
@@ -551,7 +555,7 @@ export class SeatLifecycleService {
   private setModelSync(input: { seatRef: string; model: string; reason: string; operator?: string | null }): SetModelResult {
     const required = this.requireReason(input.reason);
     if (required) return required;
-    if (!input.model?.trim()) {
+    if (!trimmedOrEmpty(input.model)) {
       return { ok: false, code: "missing_model", message: "A target model id is required (--model)." };
     }
     const model = input.model.trim();
@@ -837,9 +841,11 @@ export class SeatLifecycleService {
     | SeatRefusal {
     const required = this.requireReason(input.reason);
     if (required) return required;
-    if (!input.actor?.trim()) return { ok: false, code: "missing_actor", message: "Sender identity is required for the MCP server audit; pass --operator <address> outside a managed seat." };
-    if (!isValidMcpServerName(input.server ?? "")) return { ok: false, code: "invalid_mcp_server", message: `"${input.server}" isn't an MCP server name: use the name declared under the member's mcp_servers.` };
-    if (input.state !== "on" && input.state !== "off") return { ok: false, code: "invalid_mcp_state", message: "State must be on or off." };
+    if (!trimmedOrEmpty(input.actor)) return { ok: false, code: "missing_actor", message: "Sender identity is required for the MCP server audit; pass --operator <address> outside a managed seat." };
+    const rawServer: unknown = input.server;
+    if (!isValidMcpServerName(typeof rawServer === "string" ? rawServer : "")) return { ok: false, code: "invalid_mcp_server", message: `"${input.server}" isn't an MCP server name: use the name declared under the member's mcp_servers.` };
+    const rawState: unknown = input.state;
+    if (rawState !== "on" && rawState !== "off") return { ok: false, code: "invalid_mcp_state", message: "State must be on or off." };
     if (input.specFile !== undefined && (input.state !== "on" || !nodePath.isAbsolute(input.specFile))) {
       return { ok: false, code: "invalid_mcp_spec_file", message: "--spec takes an absolute path and applies only to on." };
     }
@@ -861,10 +867,10 @@ export class SeatLifecycleService {
       const read = readDeclaredMcpServer({
         specSource: this.rigRepo.getRigSpecSource(seat.rigId), server: input.server, rigName: seat.rigName,
         ...(input.specFile !== undefined ? { operatorSpecFile: input.specFile } : {}),
-        trustedSpecRoots: this.mcpTrust?.specRoots?.() ?? [],
+        trustedSpecRoots: mcpTrust.specRoots?.() ?? [],
         io: mcpTrust.io,
         recordedExactDepthRoot: mcpTrust.exactDepthRoot,
-        ...(this.mcpTrust?.runningInstall ? { runningInstall: this.mcpTrust.runningInstall } : {}),
+        ...(mcpTrust.runningInstall ? { runningInstall: mcpTrust.runningInstall } : {}),
         ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
         node: { logicalId: seat.logicalId, runtime: node.runtime, agentRef: node.agentRef, profile: node.profile, cwd: node.cwd },
         now: () => instantOf(new Date()),
@@ -965,10 +971,10 @@ export class SeatLifecycleService {
       specSource: this.rigRepo.getRigSpecSource(seat.rigId), rigName: seat.rigName, node: { logicalId: seat.logicalId, cwd: node.cwd }, purpose: "applying seat fields",
       surgeMembers: true,
       ...(input.specFile !== undefined ? { operatorSpecFile: input.specFile } : {}),
-      trustedSpecRoots: this.mcpTrust?.specRoots?.() ?? [],
+      trustedSpecRoots: mcpTrust.specRoots?.() ?? [],
       io: mcpTrust.io,
       recordedExactDepthRoot: mcpTrust.exactDepthRoot,
-      ...(this.mcpTrust?.runningInstall ? { runningInstall: this.mcpTrust.runningInstall } : {}),
+      ...(mcpTrust.runningInstall ? { runningInstall: mcpTrust.runningInstall } : {}),
       ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
     });
     if (!read.ok) return { ok: false, code: APPLY_SPEC_REFUSAL_CODE[read.kind], message: read.message };
@@ -1038,7 +1044,7 @@ export class SeatLifecycleService {
     try {
       const outcome = this.seatWriter.applyDeclaredFields(seatId(seat.rigId, seat.logicalId),
         fieldsChanged ? retainedWrite : null,
-        identityChanged ? { agentRef: member.agentRef ?? null, profile: member.profile ?? null } : null, {
+        identityChanged ? { agentRef: member.agentRef, profile: member.profile } : null, {
           type: "node.spec_fields_applied", rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId,
           fields: fields.filter((f) => f.changed).map((f) => f.field), envAdded, envRemoved,
           actor: input.actor.trim(), reason: input.reason?.trim() || null, declaredIn: specPath, specSource: base.specSource, specSha256,
@@ -1052,7 +1058,7 @@ export class SeatLifecycleService {
       return { ok: false, code: err instanceof ApplySpecNotSaved ? "apply_spec_not_saved" : "apply_spec_fields_refused",
         message: err instanceof ApplySpecNotSaved ? `The retained fields for seat "${input.seatRef}" were not saved (no node row matched); nothing changed.` : `The retained fields for seat "${input.seatRef}" were not saved; nothing changed: ${(err as Error).message}` };
     }
-    if (persisted) this.eventBus.notifySubscribers(persisted);
+    this.eventBus.notifySubscribers(persisted);
     return { ok: true, ...base, dryRun: false, written: true, effect: `Saved. These take effect at this seat's next launch (stop and launch, restore, rig up --existing, a handover successor); the running process is unchanged and nothing was relaunched.${identityChanged ? " A fresh launch from the spec now finds this seat's agent_ref and profile as its member declares them." : ""}${kernelNote}` };
   }
 
@@ -1076,7 +1082,7 @@ export class SeatLifecycleService {
     | SeatRefusal {
     const required = this.requireReason(input.reason);
     if (required) return required;
-    if (!input.actor?.trim()) {
+    if (!trimmedOrEmpty(input.actor)) {
       return { ok: false, code: "missing_actor", message: "Sender identity is required for the env_passthrough audit; pass --operator <address> when running outside a managed seat." };
     }
     if (input.specFile !== undefined && !nodePath.isAbsolute(input.specFile)) {
@@ -1430,9 +1436,9 @@ export class SeatLifecycleService {
     for (const { row, kill } of plan) {
       if (!kill) continue;
       const result = await this.tmuxAdapter.killSession(row.sessionName);
-      results.set(row.id, result && !result.ok && result.code !== "session_not_found"
-        ? { ok: false, message: result.message ?? result.code }
-        : { ok: true, gone: result?.ok === false });
+      results.set(row.id, !result.ok && result.code !== "session_not_found"
+        ? { ok: false, message: result.message }
+        : { ok: true, gone: !result.ok });
     }
     return results;
   }
@@ -1780,14 +1786,13 @@ export class SeatLifecycleService {
     const seatSettings = this.relaunchCheckPort ? this.seatRelaunchSettings(seat, node) : { settings: DEFAULT_RELAUNCH_CHECK_SETTINGS };
     const blockers: { code: string; message: string; guidance?: string | undefined }[] = [];
     const warnings = ["Snapshot only; execution resolves and validates again. Native readiness is not checked.", ...startup.sourceWarnings];
-    let complete = true;
-    let tmuxUnknown = false;
+    const previewState = { complete: true, tmuxUnknown: false };
     const guard = this.tmuxAdapter.deliveryGuard?.preference(node.id);
     if (guard?.effective || guard?.desired) blockers.push({ code: "typing_guard_enabled", message: "Typing protection blocks lifecycle operations for this seat." });
     const record = (error: SeatRefusal) => {
       if (error.code === "terminal_probe_failed") {
-        complete = false;
-        tmuxUnknown = true;
+        previewState.complete = false;
+        previewState.tmuxUnknown = true;
         warnings.push("tmux state is unknown; no server was started and no occupant was changed.");
       } else if (error.code === "claimed_session" || error.code === "session_live") {
         blockers.push({ code: error.code, message: error.message, guidance: error.guidance });
@@ -1834,14 +1839,14 @@ export class SeatLifecycleService {
       warnings.push(...checkWarnings(relaunchChecks));
     }
     if (seatSettings.warning) warnings.push(seatSettings.warning);
-    const launchable = blockers.length > 0 ? false : complete ? true : null;
+    const launchable = blockers.length > 0 ? false : previewState.complete ? true : null;
     const siblings = rig.nodes.filter(n => n.id !== node.id).map(n => ({
       logicalId: n.logicalId, sessionName: n.binding?.tmuxSession ?? null, effect: "unchanged" as const,
     }));
     return {
-      ok: true as const, planOnly: true as const, complete, launchable, seat,
+      ok: true as const, planOnly: true as const, complete: previewState.complete, launchable, seat,
       sessionName: canonicalSessionName, currentOccupant,
-      stopRequired, wouldStop: blockers.length > 0 ? false : tmuxUnknown ? null : owned && input.stop === true,
+      stopRequired, wouldStop: blockers.length > 0 ? false : previewState.tmuxUnknown ? null : owned && input.stop === true,
       blockers, warnings, siblings,
       ...(relaunchChecks ? { relaunchChecks } : {}),
       startup: { source: startup.source, projectionCount: startup.plan.entries.length,
@@ -2341,7 +2346,7 @@ export class SeatLifecycleService {
     const read = readTrustedSeatSpec({
       specSource: this.rigRepo.getRigSpecSource(seat.rigId), rigName: seat.rigName, node: { logicalId: seat.logicalId, cwd: node.cwd },
       purpose: "relaunch checks", surgeMembers: true,
-      trustedSpecRoots: this.mcpTrust?.specRoots?.() ?? [],
+      trustedSpecRoots: mcpTrust.specRoots?.() ?? [],
       io: mcpTrust.io,
       recordedExactDepthRoot: mcpTrust.exactDepthRoot,
       ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
@@ -2441,7 +2446,7 @@ export class SeatLifecycleService {
     const handOff = this.tmuxAdapter.messageHandOff;
     if (!handOff) return { ...base, carried: [], reissued: [], notHandedOver: [], skipped: "the message pump is off (transport.message_pump), so nothing here tracks what the old occupant took" };
     // Counted before the hand-over, which carries only from `since`: the file's window as the old occupant left it.
-    const staleHandoverFile = fileBeyondReach && handoverFile
+    const staleHandoverFile = fileBeyondReach
       ? { staleHandoverFile: { path: handoverFile.path, writtenAt: handoverFile.modifiedAt, wouldCarry: handOff.countHandOverSince(seat, handoverFile.modifiedAt), command: relaunchCommand(handoverFile.modifiedAt) } }
       : {};
     const handed = handOff.handOverFromRetiringOccupant(seat, since, (retiringGeneration ?? "unknown").slice(0, 8));
@@ -2573,15 +2578,15 @@ export class SeatLifecycleService {
   ): Promise<StopSeatResult> {
     const seat = this.describe(resolved);
     const kill = await this.tmuxAdapter.killSession(session.sessionName);
-    if (kill && !kill.ok && kill.code !== "session_not_found") {
+    if (!kill.ok && kill.code !== "session_not_found") {
       return {
         ok: false,
         code: "terminal_probe_failed",
-        message: `tmux kill-session for "${session.sessionName}" failed: ${kill.message ?? kill.code}`,
+        message: `tmux kill-session for "${session.sessionName}" failed: ${kill.message}`,
       };
     }
     // Stopped on purpose only when the stop was asked for and the kill confirmed; an internal replacement stop or an unconfirmed kill still exits.
-    const persisted: PersistedEvent = this.seatWriter.recordManagedStop(seatId(seat.rigId, seat.logicalId), session.id, Boolean(recordStopIntent && kill?.ok), {
+    const persisted: PersistedEvent = this.seatWriter.recordManagedStop(seatId(seat.rigId, seat.logicalId), session.id, Boolean(recordStopIntent && kill.ok), {
       type: "session.stopped",
       rigId: seat.rigId,
       nodeId: seat.nodeId,
@@ -2620,10 +2625,10 @@ export class SeatLifecycleService {
     errors: string[];
   }): Promise<"zero" | "attention"> {
     const kill = await this.tmuxAdapter.killSession(input.launch.sessionName);
-    const stopped = !kill || kill.ok || kill.code === "session_not_found";
+    const stopped = kill.ok || kill.code === "session_not_found";
     const errors = stopped
       ? input.errors
-      : [...input.errors, `tmux kill-session failed: ${kill.message ?? kill.code}`];
+      : [...input.errors, `tmux kill-session failed: ${kill.message}`];
     const persisted: PersistedEvent = this.seatWriter.recordFailedFreshLaunch(seatId(input.seat.rigId, input.seat.logicalId), input.launch.session.id, stopped ? "stopped" : "attention", {
         type: "seat.fresh_launch_failed",
         rigId: input.seat.rigId,
@@ -2681,7 +2686,7 @@ export class SeatLifecycleService {
   }
 
   private requireReason(reason: string): SeatRefusal | null {
-    if (!reason?.trim()) {
+    if (!trimmedOrEmpty(reason)) {
       return { ok: false, code: "missing_reason", message: "An audit reason is required (--reason)." };
     }
     return null;
@@ -2714,12 +2719,13 @@ export class SeatLifecycleService {
   private resolveStartableSeat(seatRef: string): ResolvedSeat | SeatRefusal {
     const resolved = this.resolveSeat(seatRef);
     if ("code" in resolved && resolved.code !== "seat_not_found") return resolved;
-    const archived = startableSeatRefusal(this.rigRepo, seatRef ?? "", "code" in resolved ? null : resolved.entry.rigId);
+    const rawSeatRef: unknown = seatRef;
+    const archived = startableSeatRefusal(this.rigRepo, typeof rawSeatRef === "string" ? rawSeatRef : "", "code" in resolved ? null : resolved.entry.rigId);
     return archived ? { ok: false, code: archived.code, message: archived.message, previewMessage: archived.message } : resolved;
   }
 
   private resolveSeat(seatRef: string): ResolvedSeat | SeatRefusal {
-    const ref = seatRef?.trim() ?? "";
+    const ref = trimmedOrEmpty(seatRef);
     if (!ref) {
       return { ok: false, code: "seat_ref_required", message: "seat reference is required", guidance: SEAT_LOOKUP_GUIDANCE };
     }
@@ -2796,7 +2802,7 @@ function effortSummary(saved: EffortResolution, emitted: EffortReport["emitted"]
     : observed.value;
   const verdict = observed.outcome === "accepted" ? "accepted by the service for that turn"
     : observed.outcome === "rejected" ? `REJECTED (${observed.detail})`
-    : observed.outcome === "failed" || observed.outcome === "interrupted" ? (observed.detail ?? "not judged").replace(/\.$/, "")
+    : observed.outcome === "failed" || observed.outcome === "interrupted" ? observed.detail.replace(/\.$/, "")
     : observed.outcome === "pending" ? "its turn hasn't finished, so not yet known whether it was taken"
     : "applied level NOT VERIFIED (whether this is after any model fallback isn't shown)";
   return `Saved: ${savedText}. Launch sent: ${launch}.${launchNote} The session sent ${sent} with its latest turn (${observed.source}, ${observed.at}): ${verdict}.`;

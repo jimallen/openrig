@@ -29,7 +29,7 @@ export function snapshotListingEntryView(entry: Snapshot | UnreadableSnapshot): 
 }
 
 export function isUnreadableSnapshot(snapshot: Snapshot | UnreadableSnapshot): snapshot is UnreadableSnapshot {
-  return (snapshot as UnreadableSnapshot).unreadable !== undefined;
+  return "unreadable" in snapshot;
 }
 
 /** OF-51: a saved snapshot whose `data` column is not JSON. Listing and "latest" lookups skip such a row; naming one
@@ -114,54 +114,70 @@ export function summarizeSnapshot(snapshot: Snapshot, nowMs: number = Date.now()
 // session.runtime because that field doesn't exist on Session (orch amendment).
 export function isRestoreUsableSnapshotData(data: unknown): data is SnapshotData {
   if (!data || typeof data !== "object") return false;
-  const d = data as SnapshotData;
-  if (!d.rig || typeof d.rig.id !== "string" || d.rig.id.length === 0) return false;
-  if (!Array.isArray(d.nodes)) return false;
-  if (!Array.isArray(d.edges)) return false;
-  if (!Array.isArray(d.sessions)) return false;
-  if (!d.checkpoints || typeof d.checkpoints !== "object") return false;
+  const d = data as Record<string, unknown>;
+  const rawRig = d["rig"];
+  if (!rawRig || typeof rawRig !== "object") return false;
+  const rigId = (rawRig as Record<string, unknown>)["id"];
+  if (typeof rigId !== "string" || rigId.length === 0) return false;
+  const nodes = d["nodes"];
+  if (!Array.isArray(nodes)) return false;
+  if (!Array.isArray(d["edges"])) return false;
+  const sessions = d["sessions"];
+  if (!Array.isArray(sessions)) return false;
+  const checkpoints = d["checkpoints"];
+  if (!checkpoints || typeof checkpoints !== "object") return false;
   const nodeIds: Set<string> = new Set();
-  for (const node of d.nodes) {
+  for (const node of nodes as unknown[]) {
     if (!node || typeof node !== "object") return false;
-    if (typeof node.id !== "string" || node.id.length === 0) return false;
-    if (typeof node.logicalId !== "string" || node.logicalId.length === 0) return false;
-    if (nodeIds.has(node.id)) return false;
-    nodeIds.add(node.id);
+    const n = node as Record<string, unknown>;
+    if (typeof n["id"] !== "string" || n["id"].length === 0) return false;
+    if (typeof n["logicalId"] !== "string" || n["logicalId"].length === 0) return false;
+    if (nodeIds.has(n["id"])) return false;
+    nodeIds.add(n["id"]);
   }
-  for (const s of d.sessions) {
+  const sessionsById: Map<string, Record<string, unknown>> = new Map();
+  for (const s of sessions as unknown[]) {
     if (!s || typeof s !== "object") return false;
-    if (typeof s.sessionName !== "string" || s.sessionName.length === 0) return false;
-    if (typeof s.nodeId !== "string" || s.nodeId.length === 0) return false;
+    const sess = s as Record<string, unknown>;
+    if (typeof sess["sessionName"] !== "string" || sess["sessionName"].length === 0) return false;
+    if (typeof sess["nodeId"] !== "string" || sess["nodeId"].length === 0) return false;
+    if (typeof sess["id"] === "string") sessionsById.set(sess["id"], sess);
   }
-  if (d.topologyRoster !== undefined) {
-    const roster = d.topologyRoster;
+  let rosterNodeIds: string[] | undefined;
+  if (d["topologyRoster"] !== undefined) {
+    const roster = d["topologyRoster"];
     if (!roster || typeof roster !== "object" || Array.isArray(roster)) return false;
+    const r = roster as Record<string, unknown>;
     const allowedSources = new Set(["materialized_topology", "operator_explicit", "legacy_current_nodes"]);
-    if (roster.version !== 1 || !allowedSources.has(roster.source) || !Array.isArray(roster.intendedNodeIds)) return false;
-    if (!roster.intendedNodeIds.every((nodeId) => typeof nodeId === "string" && nodeId.length > 0)) return false;
-    if (new Set(roster.intendedNodeIds).size !== roster.intendedNodeIds.length) return false;
-    if (roster.intendedNodeIds.some((nodeId) => !nodeIds.has(nodeId))) return false;
+    if (r["version"] !== 1 || typeof r["source"] !== "string" || !allowedSources.has(r["source"]) || !Array.isArray(r["intendedNodeIds"])) return false;
+    const rawIntended = r["intendedNodeIds"] as unknown[];
+    if (!rawIntended.every((nodeId): nodeId is string => typeof nodeId === "string" && nodeId.length > 0)) return false;
+    if (new Set(rawIntended).size !== rawIntended.length) return false;
+    if (rawIntended.some((nodeId) => !nodeIds.has(nodeId))) return false;
+    rosterNodeIds = rawIntended;
   }
-  if (d.activeOccupantsByNode !== undefined) {
-    const activeOccupantsByNode = d.activeOccupantsByNode;
+  if (d["activeOccupantsByNode"] !== undefined) {
+    const activeOccupantsByNode = d["activeOccupantsByNode"];
     if (!activeOccupantsByNode || typeof activeOccupantsByNode !== "object" || Array.isArray(activeOccupantsByNode)) return false;
-    const intendedNodeIds = d.topologyRoster?.intendedNodeIds ?? [...nodeIds];
-    if (intendedNodeIds.some((nodeId) => !(nodeId in activeOccupantsByNode))) return false;
-    if (Object.keys(activeOccupantsByNode).some((nodeId) => !nodeIds.has(nodeId))) return false;
-    const sessionsById = new Map(d.sessions.map((session) => [session.id, session]));
-    for (const [nodeId, state] of Object.entries(activeOccupantsByNode)) {
-      if (!state || typeof state !== "object") return false;
-      if (state.kind === "absent") continue;
-      if (state.kind === "resolved" && typeof state.sessionId === "string" && state.sessionId.length > 0) {
-        if (sessionsById.get(state.sessionId)?.nodeId !== nodeId) return false;
+    const occupants = activeOccupantsByNode as Record<string, unknown>;
+    const intendedNodeIds = rosterNodeIds ?? [...nodeIds];
+    if (intendedNodeIds.some((nodeId) => !(nodeId in occupants))) return false;
+    if (Object.keys(occupants).some((nodeId) => !nodeIds.has(nodeId))) return false;
+    for (const [nodeId, rawState] of Object.entries(occupants)) {
+      if (!rawState || typeof rawState !== "object") return false;
+      const state = rawState as Record<string, unknown>;
+      if (state["kind"] === "absent") continue;
+      if (state["kind"] === "resolved" && typeof state["sessionId"] === "string" && state["sessionId"].length > 0) {
+        if (sessionsById.get(state["sessionId"])?.["nodeId"] !== nodeId) return false;
         continue;
       }
-      if (state.kind === "ambiguous" && Array.isArray(state.candidateIds)) {
+      if (state["kind"] === "ambiguous" && Array.isArray(state["candidateIds"])) {
         // OF-263: any number of candidates. A seat whose fresh-launch records name no single resumable row (dangling, damaged
         // or contradictory) is recorded as ambiguous over zero or one row; requiring two made that one seat's state turn the
         // WHOLE snapshot unusable, so no seat of the rig could be restored. Restore fails the ambiguous seat on its own and goes on.
-        if (new Set(state.candidateIds).size !== state.candidateIds.length) return false;
-        if (state.candidateIds.some((id) => typeof id !== "string" || id.length === 0 || sessionsById.get(id)?.nodeId !== nodeId)) return false;
+        const candidateIds = state["candidateIds"] as unknown[];
+        if (new Set(candidateIds).size !== candidateIds.length) return false;
+        if (candidateIds.some((id) => typeof id !== "string" || id.length === 0 || sessionsById.get(id)?.["nodeId"] !== nodeId)) return false;
         continue;
       }
       return false;
