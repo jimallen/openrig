@@ -30,6 +30,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -57,7 +58,7 @@ function seat() {
   const hook = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code" }, () => new Date(T0 + ms));
     expect(body).not.toBeNull();
-    return store.recordHookEvent(stubOf<Parameters<AgentActivityStore["recordHookEvent"]>[0]>(body!));
+    return store.recordHookEvent(stubOf<Parameters<AgentActivityStore["recordHookEvent"]>[0]>(must(body)));
   };
   const prompt = (ms: number) => hook({ hook_event_name: "UserPromptSubmit" }, ms);
   /** Claude's tool_input for question `q` ("A", "B", ...); null is a relay copy from before workspaces-o9o.4 that names no questions. */
@@ -69,10 +70,10 @@ function seat() {
     hook({ hook_event_name: event, tool_name: "AskUserQuestion", ...(id ? { tool_use_id: id } : {}), ...input(q) }, ms);
   /** The PermissionRequest the question-wait hold records when the relay's has not arrived yet (seat-question-policy serve). */
   const holdRecords = (ms: number, q: string | null) => { ports.recordAsking({ nodeId: node.id, sessionName: mintSessionName(SEAT), runtime: "claude-code" }, null, new Date(T0 + ms).toISOString(), q ? questionKeyOf({ questions: questionsOf(q) }) : null); };
-  const posture = async (ms: number) => (await attachAgentActivity(
+  const posture = async (ms: number) => must(must((await attachAgentActivity(
     [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime: "claude-code", attachmentType: "hc", logicalId: mintLogicalId("impl"), sessionStatus: "running" })],
     { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms) },
-  ))[0]!.seatPosture!;
+  ))[0]).seatPosture);
   const stillAsking = () => ports.stillAsking(node.id, null);
   return { store, nodeId: node.id, hook, prompt, start, ask, end, holdRecords, posture, stillAsking };
 }
@@ -272,7 +273,7 @@ describe("workspaces-o9o.59: only the daemon's own hold marks an ask as its reco
       body: JSON.stringify({ ...body, recordedBy: "question_hold" }),
     });
     expect(res.status).toBe(200);
-    const latest = s.store.getLatestRecorded(s.nodeId)!;
+    const latest = must(s.store.getLatestRecorded(s.nodeId));
     expect(latest).toMatchObject({ rawEvent: "PermissionRequest", dialog: "question" });
     expect(latest.recordedBy).toBeUndefined();
   });
@@ -280,8 +281,8 @@ describe("workspaces-o9o.59: only the daemon's own hold marks an ask as its reco
   it("the hold's mark is kept on its question PermissionRequest and nowhere else", () => {
     const s = seat();
     s.holdRecords(1_000, "A");
-    expect(s.store.getLatestRecorded(s.nodeId)!.recordedBy).toBe("question_hold");
+    expect(must(s.store.getLatestRecorded(s.nodeId)).recordedBy).toBe("question_hold");
     s.store.recordHookEvent({ runtime: "claude-code", sessionName: SEAT, hookEvent: "Stop", occurredAt: new Date(T0 + 2_000).toISOString(), recordedBy: "question_hold" });
-    expect(s.store.getLatestRecorded(s.nodeId)!.recordedBy).toBeUndefined();
+    expect(must(s.store.getLatestRecorded(s.nodeId)).recordedBy).toBeUndefined();
   });
 });

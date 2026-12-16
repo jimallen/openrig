@@ -23,6 +23,7 @@ import { QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("SWEEP-a — closure/blocked coherence guard", () => {
   let db: Database.Database;
@@ -43,8 +44,8 @@ describe("SWEEP-a — closure/blocked coherence guard", () => {
     catch (e) { err = e; }
     expect(err).toBeInstanceOf(QueueRepositoryError);
     expect((err as QueueRepositoryError).code).toBe("closure_fields_not_admitted");
-    expect(repo.getById(mintQitemId(id))!.closureReason).toBeNull(); // NO write
-    expect(repo.getById(mintQitemId(id))!.state).toBe("pending");
+    expect(must(repo.getById(mintQitemId(id))).closureReason).toBeNull(); // NO write
+    expect(must(repo.getById(mintQitemId(id))).state).toBe("pending");
   });
 
   it("blocked_on on state=done REJECTS loud", () => {
@@ -53,14 +54,14 @@ describe("SWEEP-a — closure/blocked coherence guard", () => {
     catch (e) { err = e; }
     expect(err).toBeInstanceOf(QueueRepositoryError);
     expect((err as QueueRepositoryError).code).toBe("blocked_on_not_admitted");
-    expect(repo.getById(mintQitemId(id))!.state).toBe("pending"); // the whole update rejected
+    expect(must(repo.getById(mintQitemId(id))).state).toBe("pending"); // the whole update rejected
   });
 
   it("CONTROL: done+closure stays green; the blocked park-record form stays green (workflow writers)", () => {
     repo.update({ qitemId: mintQitemId(id), actorSession: "a@rig", state: "blocked", closureReason: "blocked_on", closureTarget: "gate@rig", blockedOn: "gate@rig" });
-    expect(repo.getById(mintQitemId(id))!.state).toBe("blocked");
-    expect(repo.getById(mintQitemId(id))!.blockedOn).toBe("gate@rig");
+    expect(must(repo.getById(mintQitemId(id))).state).toBe("blocked");
+    expect(must(repo.getById(mintQitemId(id))).blockedOn).toBe("gate@rig");
     repo.update({ qitemId: mintQitemId(id), actorSession: "a@rig", state: "done", closureReason: "no-follow-on" });
-    expect(repo.getById(mintQitemId(id))!.state).toBe("done");
+    expect(must(repo.getById(mintQitemId(id))).state).toBe("done");
   });
 });

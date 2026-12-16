@@ -12,6 +12,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.5.5.19 A8 — consumers render FROM the taxonomy: the enrichment serves the
 // arbitrated state with display pre-derived through the ONE bridge; ps/TUI consume the
@@ -59,7 +60,7 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
       seq: 2, observedAt: new Date(clock.now).toISOString(), needsInput: { count: 1, reason: "permission prompt" },
     });
     const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { assignedWork: () => inventoryOver(fakeDb()).assignedWorkBySession(), seatActivity: svc });
-    const tax = enriched!.activityState!;
+    const tax = must(must(enriched).activityState);
     expect(tax.activity).toBe("working");
     expect(tax.display).toBe("needs-input"); // the ONE bridge: count>0 renders needs-input
     expect(tax.needsInput).toEqual({ count: 1, reason: "permission prompt" });
@@ -72,13 +73,13 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
       defaultWindowSeconds: 3,
     });
     const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { assignedWork: () => inventoryOver(fakeDb()).assignedWorkBySession(), seatActivity: svc });
-    expect(enriched!.activityState).toBeNull();
+    expect(must(enriched).activityState).toBeNull();
   });
 
   it("no service at all → activityState stays undefined (the pre-taxonomy enrichment shape survives — no flag day)", () => {
     const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { assignedWork: () => inventoryOver(fakeDb()).assignedWorkBySession() });
-    expect(enriched!.activityState).toBeUndefined();
-    expect(enriched!.terminalActive).toBeUndefined(); // the legacy fields behave exactly as before
+    expect(must(enriched).activityState).toBeUndefined();
+    expect(must(enriched).terminalActive).toBeUndefined(); // the legacy fields behave exactly as before
   });
 });
 

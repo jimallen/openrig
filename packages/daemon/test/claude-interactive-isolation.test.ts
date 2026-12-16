@@ -10,6 +10,7 @@ import {HcInput} from '../src/adapters/hc-input.js';
 import type {TmuxFileOps} from '../src/adapters/tmux.js';
 import {findHc,startHcScratch,type HcScratch} from './helpers/hc-scratch.js';
 import { waitBound, waitTimedOut } from './helpers/wait-timeout.js';
+import { must } from "./helpers/must.js";
 const q=(v:string)=>"'"+v.replaceAll("'","'\"'\"'")+"'";
 // A marker file counts as written only once it has content. PROMPT_COMMAND's `echo "$?" > status` and the rc's
 // `printf ... > before` truncate before they write, so waiting on existsSync alone can read "" (Number("") === 0).
@@ -38,7 +39,7 @@ it.each(['return','exit','errexit'])('keeps pane environment, lifetime and histo
   // transition here. The post-launch comparison below is exact, including flags.
   expect(await transport.sendText(seat,`${snapshot} > ${q(before)}`)).toEqual({ok:true});expect(await transport.sendKeys(seat,['Enter'])).toEqual({ok:true});await until(()=>filled(before)&&filled(status));
   const initial=fs.readFileSync(before,'utf8');const rcFields=rcInitial.split('|');const steadyFields=initial.split('|');
-  expect(steadyFields.filter((_,i)=>i!==4)).toEqual(rcFields.filter((_,i)=>i!==4));expect(steadyFields[4]!).toContain('i');expect(new Set(steadyFields[4]!.replace('s',''))).toEqual(new Set(rcFields[4]!.replace('s','')));
+  expect(steadyFields.filter((_,i)=>i!==4)).toEqual(rcFields.filter((_,i)=>i!==4));expect(must(steadyFields[4])).toContain('i');expect(new Set(must(steadyFields[4]).replace('s',''))).toEqual(new Set(must(rcFields[4]).replace('s','')));
   console.log('CLAUDE_STARTUP_CONTROL='+JSON.stringify({kind,rcOptions:rcFields[4],steadyOptions:steadyFields[4],onlyPossibleStdinFlagDifferenceBeforeStagedLaunch:true}));
   // Older Bash versions flush interactive history even when only a subshell
   // exits. Measure the ordinary command before attributing a flush to staging.
@@ -57,7 +58,7 @@ it.each(['return','exit','errexit'])('keeps pane environment, lifetime and histo
   expect(await transport.sendShellCommand(seat,body,undefined,{sourceInPane:true})).toEqual({ok:true});await until(()=>filled(status));
   const exit=Number(fs.readFileSync(status,'utf8').trim());expect(exit).toBe(kind==='exit'?7:kind==='errexit'?1:0);expect(fs.existsSync(unreachable)).toBe(false);
   // hc stages the command and the script (tmux also staged the typed sourcing line as a third file) and types the line itself.
-  expect(writes).toHaveLength(2);const [cmdFile,script]=writes as [typeof writes[number],typeof writes[number]];expect(cmdFile.path).toBe(script.path+'.cmd');expect(Buffer.byteLength(cmdFile.content)).toBeGreaterThan(4096);expect(cmdFile.mode).toBe(0o600);expect(fs.existsSync(cmdFile.path)).toBe(false);expect(script.mode).toBe(0o600);expect(script.uid).toBe(process.getuid!());expect(cmdFile.uid).toBe(process.getuid!());
+  expect(writes).toHaveLength(2);const [cmdFile,script]=writes as [typeof writes[number],typeof writes[number]];expect(cmdFile.path).toBe(script.path+'.cmd');expect(Buffer.byteLength(cmdFile.content)).toBeGreaterThan(4096);expect(cmdFile.mode).toBe(0o600);expect(fs.existsSync(cmdFile.path)).toBe(false);expect(script.mode).toBe(0o600);expect(script.uid).toBe(must(process.getuid?.()));expect(cmdFile.uid).toBe(must(process.getuid?.()));
   const typed=`. ${script.path}`;expect(Buffer.byteLength(typed)).toBeLessThan(512);expect(fs.existsSync(script.path)).toBe(false);
   const stagedHistory=fs.readFileSync(history,'utf8');
   if(ordinaryFlush){expect(stagedHistory.startsWith(ordinaryHistory)).toBe(true);expect(stagedHistory).toContain(typed);}

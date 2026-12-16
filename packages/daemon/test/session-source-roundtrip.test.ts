@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { must } from "./helpers/must.js";
 
 const RIG_ROOT = existingRigRoot("session-source-roundtrip");
 
@@ -63,12 +64,12 @@ describe("RigSpec session_source persistence", () => {
     expect(materialized.ok, JSON.stringify(materialized)).toBe(true);
     if (!materialized.ok) return;
 
-    expect(app.rigRepo.getRig(materialized.result.rigId)!.nodes[0]!.sessionSource)
+    expect(must(must(app.rigRepo.getRig(materialized.result.rigId)).nodes[0]).sessionSource)
       .toEqual(sessionSource);
     const exported = app.rigSpecExporter.exportRig(materialized.result.rigId);
     expect("pods" in exported).toBe(true);
     if (!("pods" in exported)) return;
-    expect(exported.pods[0]!.members[0]!.sessionSource).toEqual(sessionSource);
+    expect(must(must(exported.pods[0]).members[0]).sessionSource).toEqual(sessionSource);
   });
 
   it("round-trips session_source through the bootstrap instantiate path", async () => {
@@ -101,6 +102,6 @@ describe("RigSpec session_source persistence", () => {
     const exported = app.rigSpecExporter.exportRig(outcome.result.rigId);
     expect("pods" in exported).toBe(true);
     if (!("pods" in exported)) return;
-    expect(exported.pods[0]!.members[0]!.sessionSource).toEqual(sessionSource);
+    expect(must(must(exported.pods[0]).members[0]).sessionSource).toEqual(sessionSource);
   });
 });

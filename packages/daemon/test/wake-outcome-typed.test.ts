@@ -26,6 +26,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { classifyWakeResult } from "../src/domain/queue-wake-ladder.js";
 import { nativeFallbackOutcome } from "../src/domain/native-inbox-settlement.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
+import { must } from "./helpers/must.js";
 
 const open: { close(): void }[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); vi.restoreAllMocks(); });
@@ -79,14 +80,14 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste" | "throw-before-pas
     // The transport answers a throw before any write with a typed refusal (guard_unavailable); the drain releases the row,
     // unsettled, exactly as at base. No nudge result is recorded, so nothing marks it delivered or unconfirmed.
     await vi.waitFor(() => { expect(injected).toBe(true); });
-    await vi.waitFor(() => { expect(outbox.getById(`wake-intent-${item.qitemId}`)!.deliveryState).toBe("pending"); });
+    await vi.waitFor(() => { expect(must(outbox.getById(`wake-intent-${item.qitemId}`)).deliveryState).toBe("pending"); });
     const pastesAfterWake = pastes.length;
-    const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
+    const firstResult = must(repo.getById(item.qitemId)).lastNudgeResult;
     return { wakeRow: outbox.getById(`wake-intent-${item.qitemId}`), firstResult, ladderMode: null, pastesAfterWake, pastes: pastes.length, tick: null };
   }
-  await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/); });
+  await vi.waitFor(() => { expect(must(repo.getById(item.qitemId)).lastNudgeResult).toMatch(/^(failed|indeterminate):/); });
   const wakeRow = outbox.getById(`wake-intent-${item.qitemId}`);
-  const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
+  const firstResult = must(repo.getById(item.qitemId)).lastNudgeResult;
   const pastesAfterWake = pastes.length;
 
   // The retry's tmux works: any second paste it is allowed to make is counted.
@@ -149,7 +150,7 @@ describe("43k2.54 (F422): a wake that failed outright is retried, whatever the s
     const r = await wakeThenLadderRetry("throw-before-paste", "worker@test");
     expect(r.pastesAfterWake).toBe(0);
     expect(r.firstResult).toBeNull();
-    expect(r.wakeRow!.deliveryState).toBe("pending");
-    expect(r.wakeRow!.ackEvidence).toBeNull();
+    expect(must(r.wakeRow).deliveryState).toBe("pending");
+    expect(must(r.wakeRow).ackEvidence).toBeNull();
   });
 });

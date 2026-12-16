@@ -10,11 +10,12 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { shellArgv } from "./helpers/shell-argv.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const OFFERED = { name: "x", version: null, source: "/b.rigbundle" };
 /** The commands of a line as it delimits them: every '...' or `...` span that begins with "rig ". Empty when it sets none off. */
 const commandsOf = (line: string): string[] =>
-  [...line.matchAll(/'([^']*(?:'"'"'[^']*)*)'|`([^`]*)`/g)].map((x) => x[1] ?? x[2]!).filter((c) => c.startsWith("rig "));
+  [...line.matchAll(/'([^']*(?:'"'"'[^']*)*)'|`([^`]*)`/g)].map((x) => x[1] ?? must(x[2])).filter((c) => c.startsWith("rig "));
 const wordsOf = (command: string) => shellArgv(command.slice("rig ".length));
 
 describe("bundle install context resolutions: commands are delimited (OF-287 nits)", () => {
@@ -63,13 +64,13 @@ describe("bundle install context resolutions: commands are delimited (OF-287 nit
   it.each(["my rig", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x"])("a team named %j: every printed command, pasted, is its own words and no second command", (name) => {
     rigRepo.createRig(name);
     const [use] = resolutionsOf(name);
-    const commands = commandsOf(use!);
+    const commands = commandsOf(must(use));
     expect(commands.map(wordsOf)).toEqual([["ps", "--rig", name, "--nodes"], ["up", "--existing", name]]);
   });
 
   it.each(["my rig", "a;b"])("a running team named %j: 'rig down' pasted is its own words", (name) => {
     runningTeam(name);
-    const commands = commandsOf(resolutionsOf(name)[1]!);
+    const commands = commandsOf(must(resolutionsOf(name)[1]));
     expect(commands.map(wordsOf)).toEqual([["down", name]]);
   });
 
@@ -90,8 +91,8 @@ describe("bundle install context resolutions: commands are delimited (OF-287 nit
     rigRepo.createRig("twin");
     rigRepo.createRig("twin");
     const [use, replace] = resolutionsOf("twin");
-    expect(commandsOf(use!).map(wordsOf)[0]).toEqual(["ps", "--rig", "twin", "--nodes"]);
-    expect(commandsOf(use!)).toHaveLength(2);
+    expect(commandsOf(must(use)).map(wordsOf)[0]).toEqual(["ps", "--rig", "twin", "--nodes"]);
+    expect(commandsOf(must(use))).toHaveLength(2);
     expect(replace).not.toMatch(/rig down/); // stopped: retry only
   });
 });

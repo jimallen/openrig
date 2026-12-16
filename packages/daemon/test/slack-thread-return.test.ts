@@ -15,12 +15,13 @@ import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-rout
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
+    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return must(files.get(p)); },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
@@ -75,10 +76,10 @@ describe("L2 return path — bare map seats route straight to the queue-accepted
     expect(r.correlationQitemId).toBe("q-root");
     expect(r.replyResolution).toBe("resolved");
     expect(port.creates).toHaveLength(1);
-    expect(port.creates[0]!.qitemId).toMatch(/^qitem-slack-inbound-/);
-    expect(port.creates[0]!.destination).toBe("orch-lead@v-openrig-build");
-    expect(port.creates[0]!.tags).toContain("thread");
-    expect(port.creates[0]!.tags).toContain("reply-to:q-root");
+    expect(must(port.creates[0]).qitemId).toMatch(/^qitem-slack-inbound-/);
+    expect(must(port.creates[0]).destination).toBe("orch-lead@v-openrig-build");
+    expect(must(port.creates[0]).tags).toContain("thread");
+    expect(must(port.creates[0]).tags).toContain("reply-to:q-root");
     expect(resolutions).toEqual([{ qitemId: "q-root", actorSession: "human-founder@external", decision: "reply received on mobile" }]);
     expect(dead.readAll()).toHaveLength(0);
   });
@@ -96,7 +97,7 @@ describe("L2 return path — bare map seats route straight to the queue-accepted
       queue: {
         createQitem: (input) => {
           creates++;
-          const id = input.qitemId!;
+          const id = must(input.qitemId);
           created.add(id); // mirrors QueueRepository's idempotent same-id re-delivery
           return Promise.resolve(id);
         },

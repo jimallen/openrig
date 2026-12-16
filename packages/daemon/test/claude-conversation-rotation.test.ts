@@ -37,6 +37,7 @@ import { processStart } from "./helpers/process-start-stamp.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
 const third = "00000000-0000-4000-8000-000000000598";
@@ -103,7 +104,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       await next();
     });
     app.route("/api/activity", activityRoutes);
-    const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
     const hook = async (token: string, occurredAt?: string, evidence: { source?: string | undefined; generation?: string; resumeLaunch?: string | undefined; hookPid?: number; resumeLaunchFirst?: boolean } = {}, persisted = true) => {
       const response = await app.request("/api/activity/hooks", {
         method: "POST",
@@ -163,11 +164,11 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       { pid: 102, ppid: 101, pgid: 101, tpgid: 101, executableName: foreign ? "codex" : "claude",
         command: foreign ? "codex resume other" : `/opt/claude --session-id ${original}`, startedAt },
     ];
-    if (mode === "shim") rows.push({ ...rows[2]!, pid: 103, ppid: 102,
+    if (mode === "shim") rows.push({ ...must(rows[2]), pid: 103, ppid: 102,
       command: `/child/claude --session-id ${original} --settings /fixture/settings.json` });
     if (tokenOnly) {
-      rows[2]!.command = `/opt/claude ${mode === "N1-settings-before" ? "--settings /fixture/settings.json " : ""}--session-id ${rotated}${mode === "settings-after" ? " --settings /fixture/settings.json" : ""}`;
-      if (mode === "lone-wrong-shim") rows.push({ ...rows[2]!, pid: 103, ppid: 102,
+      must(rows[2]).command = `/opt/claude ${mode === "N1-settings-before" ? "--settings /fixture/settings.json " : ""}--session-id ${rotated}${mode === "settings-after" ? " --settings /fixture/settings.json" : ""}`;
+      if (mode === "lone-wrong-shim") rows.push({ ...must(rows[2]), pid: 103, ppid: 102,
         command: "/child/claude --settings /fixture/settings.json" });
     }
     let reads = 0;
@@ -217,7 +218,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       }
     }
     expect(send).toHaveBeenCalledTimes(1);
-    const result = (await send.mock.results[0]!.value) as Awaited<ReturnType<SessionTransport["send"]>>;
+    const result = (await must(send.mock.results[0]).value) as Awaited<ReturnType<SessionTransport["send"]>>;
     const stored = db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(session.id) as { resume_token: string };
     const rotation = db.prepare(`SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE id = ?`)
       .get(session.id) as Parameters<typeof claudeResumeRotation>[0];

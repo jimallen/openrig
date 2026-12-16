@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
 import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
@@ -32,7 +33,7 @@ describe.skipIf(!findHc())("bootstrap a portable archive", () => {
   }, 60_000);
 
   it("previews a library copy without launching, then installs one team from its archive", async () => {
-    const root = scaffold!.root;
+    const root = must(scaffold).root;
     const source = join(root, "author");
     const agent = "name: worker\nversion: \"1.0\"\nprofiles:\n  default:\n    uses:\n      skills: []\n";
     mkdirSync(join(source, "agents/worker"), { recursive: true });
@@ -53,7 +54,7 @@ edges: []
     mkdirSync(cwd);
     writeFileSync(join(cwd, "owned.txt"), "Keep my project\n");
     const cli = async <T = unknown>(args: string[]): Promise<T> => {
-      const r = await runRig(args, daemon!.readEnv, rigBin, 120_000);
+      const r = await runRig(args, must(daemon).readEnv, rigBin, 120_000);
       expect(r.code, JSON.stringify({ args, ...r })).toBe(0);
       return JSON.parse(r.stdout) as T;
     };
@@ -83,8 +84,8 @@ edges: []
     expect(readFileSync(join(cwd, "owned.txt"), "utf8")).toBe("Keep my project\n");
     const nodes = await cli<{ canonicalSessionName: string; sessionStatus: string; cwd: string }[]>(["ps", "--nodes", "--rig", rigName, "--full", "--json"]);
     expect(nodes.map((n) => n.canonicalSessionName)).toEqual([`work-worker@${rigName}`]);
-    expect(nodes[0]!.sessionStatus).toBe("running");
-    expect(nodes[0]!.cwd).toBe(cwd);
+    expect(must(nodes[0]).sessionStatus).toBe("running");
+    expect(must(nodes[0]).cwd).toBe(cwd);
     expect(await cli(["ps", "--nodes", "--all-rigs", "--json"])).toHaveLength(1);
     expect(readFileSync(previewPath, "utf8")).toBe(previewBytes);
     const library = await cli<{ name: string }[]>(["specs", "ls", "--kind", "rig", "--json"]);
@@ -94,7 +95,7 @@ edges: []
     await cli(["down", rigName, "--json", "--force"]);
     writeFileSync(join(cwd, "bundle.yaml"), readFileSync(join(target, "bundle.yaml")));
     writeFileSync(join(cwd, "rig.yaml"), "my unrelated project file\n");
-    const refused = await runRig(["bootstrap", archive, "--target", cwd, "--cwd", cwd, "--yes", "--json"], daemon!.readEnv, rigBin, 120_000);
+    const refused = await runRig(["bootstrap", archive, "--target", cwd, "--cwd", cwd, "--yes", "--json"], must(daemon).readEnv, rigBin, 120_000);
     expect((JSON.parse(refused.stdout) as { status: string }).status).toBe("failed");
     expect(readFileSync(join(cwd, "rig.yaml"), "utf8")).toBe("my unrelated project file\n");
 

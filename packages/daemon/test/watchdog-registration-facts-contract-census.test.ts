@@ -10,6 +10,7 @@ import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const SRC_ROOT = resolve(import.meta.dirname, "../src");
 
@@ -79,7 +80,7 @@ describe.each(["sqlite", "fake"] as const)("watchdog registration facts: %s", ki
     expect(facts.rigNameOfSeat(first)).toBe("rig");
     expect(facts.rigNameOfSeat(orphan)).toBeNull();
     expect(facts.rigNameOfSeat(nodeId("missing"))).toBeNull();
-    expect(facts.coverageCandidates()).toEqual([seeds[3]!.candidate, seeds[2]!.candidate, seeds[1]!.candidate, seeds[0]!.candidate]);
+    expect(facts.coverageCandidates()).toEqual([must(seeds[3]).candidate, must(seeds[2]).candidate, must(seeds[1]).candidate, must(seeds[0]).candidate]);
     expect(facts.aliasCandidates(first)).toEqual([sessionName("dev-old@rig"), sessionName("dev-new@rig"), sessionName("dev-tied@rig")]);
     expect(facts.aliasCandidates(nodeId("missing"))).toEqual([]);
   });
@@ -122,7 +123,7 @@ describe("registration consumes injected facts", () => {
   });
   it("uses fake aliases and coverage candidates to maintain an existing job without sharesConnectionWith", () => {
     const db = createFullTestDb();
-    const facts = new FakeFacts(); facts.rigs.set(first, "rig"); facts.rows.push(seeds[0]!, seeds[1]!);
+    const facts = new FakeFacts(); facts.rigs.set(first, "rig"); facts.rows.push(must(seeds[0]), must(seeds[1]));
     const aliases = vi.spyOn(facts, "aliasCandidates");
     const candidates = vi.spyOn(facts, "coverageCandidates");
     const warn = vi.fn();

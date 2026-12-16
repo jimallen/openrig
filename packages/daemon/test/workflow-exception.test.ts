@@ -16,6 +16,7 @@ import {
 } from "../src/domain/workflow/workflow-exception.js";
 import type { WorkflowDeadlineVerdict } from "../src/domain/workflow/workflow-deadline.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 const failedView = (over: Partial<FailedInstanceView["instance"]> = {}): FailedInstanceView => ({
   instance: {
@@ -113,19 +114,19 @@ describe("WF-5 FR-1 taxonomy", () => {
   it("occurrence semantics: same episode = same key; a fresh packet after resume = a NEW occurrence", () => {
     const first = classifyFailedInstance(failedView());
     const reDetected = classifyFailedInstance(failedView());
-    expect(occurrenceDedupKey(first!.identity)).toBe(occurrenceDedupKey(reDetected!.identity));
+    expect(occurrenceDedupKey(must(first).identity)).toBe(occurrenceDedupKey(must(reDetected).identity));
     const afterResume = classifyFailedInstance({
       ...failedView(),
       failedPacketId: mintQitemId("qitem-001-secondfail"),
     });
-    expect(occurrenceDedupKey(afterResume!.identity)).not.toBe(
-      occurrenceDedupKey(first!.identity),
+    expect(occurrenceDedupKey(must(afterResume).identity)).not.toBe(
+      occurrenceDedupKey(must(first).identity),
     );
   });
 
   it("identity tags extend the shipped stamp and carry every join dimension", () => {
     const r = classifyFailedInstance(failedView());
-    expect(workflowExceptionTags(r!.identity)).toEqual([
+    expect(workflowExceptionTags(must(r).identity)).toEqual([
       "workflow-exception",
       "workflow:wf5-pipeline",
       "instance:01WFI",
@@ -137,7 +138,7 @@ describe("WF-5 FR-1 taxonomy", () => {
 
   it("identity tags omit step: cleanly when the step binding is null (pre-R2 rows)", () => {
     const r = classifyFailedInstance({ ...failedView(), failedStepId: null });
-    const tags = workflowExceptionTags(r!.identity);
+    const tags = workflowExceptionTags(must(r).identity);
     expect(tags).not.toContainEqual(expect.stringMatching(/^step:/));
     expect(tags).toContain("exception:unmapped_failed");
   });
