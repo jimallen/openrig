@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -118,16 +119,17 @@ describe("scope approve sends the resolved missions root (#995)", () => {
 
     expect(r.exitCode).toBe(0);
     expect(posted).toHaveLength(1);
-    expect(posted[0]!.path).toBe("/api/scope/approve");
-    expect(posted[0]!.body["missionsRoot"]).toBe(otherWs.missionsRoot);
-    expect(posted[0]!.body["scopePath"]).toBe("release-0.5.0");
+    const req = must(posted[0], "first posted approval");
+    expect(req.path).toBe("/api/scope/approve");
+    expect(req.body["missionsRoot"]).toBe(otherWs.missionsRoot);
+    expect(req.body["scopePath"]).toBe("release-0.5.0");
   });
 
   it("sends the configured root when no workspace is named", async () => {
     const r = await run(["mission", "approve", "release-0.5.0", "--scope", "delivery"]);
 
     expect(r.exitCode).toBe(0);
-    expect(posted[0]!.body["missionsRoot"]).toBe(daemonWs.missionsRoot);
+    expect(must(posted[0], "first posted approval").body["missionsRoot"]).toBe(daemonWs.missionsRoot);
   });
 
   it("sends an OPENRIG_WORK_ROOT override's root", async () => {
@@ -135,7 +137,7 @@ describe("scope approve sends the resolved missions root (#995)", () => {
 
     await run(["mission", "approve", "release-0.5.0", "--scope", "delivery"]);
 
-    expect(posted[0]!.body["missionsRoot"]).toBe(otherWs.missionsRoot);
+    expect(must(posted[0], "first posted approval").body["missionsRoot"]).toBe(otherWs.missionsRoot);
   });
 
   it("refuses a named workspace with no missions tree instead of stamping the configured one", async () => {

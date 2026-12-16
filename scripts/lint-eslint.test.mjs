@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 403, "cohort positive scope must list at least the 403 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 424, "cohort positive scope must list at least the 424 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -631,6 +631,32 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cliCohort4Slice1Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.51 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cliCohort4Slice2Files = [
+    "packages/cli/test/graph-command.test.ts",
+    "packages/cli/test/hc-health.real.test.ts",
+    "packages/cli/test/host-select.test.ts",
+    "packages/cli/test/launch.test.ts",
+    "packages/cli/test/mission-composition.test.ts",
+    "packages/cli/test/ps-model-error-loop.test.ts",
+    "packages/cli/test/queue-cross-host-cli.test.ts",
+    "packages/cli/test/queue-destination-advisory.test.ts",
+    "packages/cli/test/scope-approve-workspace.test.ts",
+    "packages/cli/test/scope-fs-spec-md.test.ts",
+    "packages/cli/test/send-file-process.test.ts",
+    "packages/cli/test/slack-channel-map-cli.test.ts",
+    "packages/cli/test/snapshot-restore.test.ts",
+    "packages/cli/test/terminal.test.ts",
+    "packages/cli/test/whoami-host-hint.test.ts",
+    "packages/cli/src/commands/proof.ts",
+    "packages/cli/src/commands/scope.ts",
+    "packages/cli/src/commands/setup.ts",
+    "packages/cli/src/commands/up.ts",
+    "packages/cli/src/commands/walk.ts",
+    "packages/cli/src/commands/queue.ts",
+  ];
+  for (const relPath of cliCohort4Slice2Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.139 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

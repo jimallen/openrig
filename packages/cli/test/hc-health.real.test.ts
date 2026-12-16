@@ -9,6 +9,7 @@ import { HC_GENERATION, HC_TESTED_VERSIONS, classifyHcCore, parseHcVersion, prob
 import { resolveHcSocket } from "@openrig/daemon/hc";
 import { mkHcTestRoot, hcServerUntilUp } from "../../daemon/test/helpers/hc-scratch.js";
 import { PrivateCoreGuard } from "../../daemon/test/helpers/private-core-guard.js";
+import { must } from "./helpers/must.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
@@ -49,8 +50,9 @@ describe.skipIf(!HC)("hc health against a private hc core", () => {
     expect(probe.installed).toBe(true);
     expect(probe.version).toBe(parseHcVersion(execFileSync(HC, ["--version"], { env, encoding: "utf8" })));
     // The same rule on the real binary's own version: the tested minor line from 0.1.15 up is accepted, and only a tested version is silent (any of HC_TESTED_VERSIONS, not just the newest: OF-262).
-    expect(probe.code).toBe(accepts(probe.version) ? "pinned" : "version_mismatch");
-    expect(probe.warning === undefined).toBe((HC_TESTED_VERSIONS as readonly string[]).includes(probe.version!) || !accepts(probe.version));
+    const probeVersion = must(probe.version, "probe.version");
+    expect(probe.code).toBe(accepts(probeVersion) ? "pinned" : "version_mismatch");
+    expect(probe.warning === undefined).toBe((HC_TESTED_VERSIONS as readonly string[]).includes(probeVersion) || !accepts(probeVersion));
   });
 
   it("reads hello from a running core: this generation, and the version hc --version names", async () => {
@@ -75,7 +77,9 @@ describe.skipIf(!HC)("hc health against a private hc core", () => {
         if (buffer.includes("\n")) { conn.destroy(); resolve(JSON.parse(buffer.slice(0, buffer.indexOf("\n"))) as { error?: { message: string; data?: { kind?: string } } }); }
       });
     });
-    expect(reply.error?.data?.kind).toBe("unsupported_generation");
-    expect(classifyHcCore({ kind: "refused", refusal: reply.error!.data!.kind!, detail: reply.error!.message }).code).toBe("unsupported_generation");
+    const replyError = must(reply.error, "reply.error");
+    const refusal = must(replyError.data?.kind, "reply.error.data.kind");
+    expect(refusal).toBe("unsupported_generation");
+    expect(classifyHcCore({ kind: "refused", refusal, detail: replyError.message }).code).toBe("unsupported_generation");
   });
 });

@@ -18,6 +18,7 @@ import { resolveQueueHostDestination } from "../src/commands/queue.js";
 import { createProgram } from "../src/index.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -110,7 +111,7 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "--source", "orch@rig-a", "--destination", "dev@rig-b",
       "--host", "vps-b", "--body", "do thing", "--json",
     ]);
-    const body = calls.find((c) => c.path === "/api/queue/create")!.body as Record<string, unknown>;
+    const body = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call").body as Record<string, unknown>;
     expect(body["destinationSession"]).toBe("dev@rig-b");
     expect(body["hostId"]).toBe("vps-b");
   });
@@ -124,7 +125,7 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "--source", "orch@rig-a", "--destination", "dev@rig-b@vps-b",
       "--body", "do thing", "--json",
     ]);
-    const body = calls.find((c) => c.path === "/api/queue/create")!.body as Record<string, unknown>;
+    const body = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call").body as Record<string, unknown>;
     expect(body["destinationSession"]).toBe("dev@rig-b");
     expect(body["hostId"]).toBe("vps-b");
     expect(JSON.stringify(body)).not.toContain("dev@rig-b@vps-b");
@@ -139,7 +140,7 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "--source", "orch@rig-a", "--destination", "dev@rig-a",
       "--body", "do thing", "--json",
     ]);
-    const body = calls.find((c) => c.path === "/api/queue/create")!.body as Record<string, unknown>;
+    const body = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call").body as Record<string, unknown>;
     expect("hostId" in body).toBe(false);
   });
 
@@ -151,7 +152,7 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "node", "rig", "queue", "handoff", "qitem-src-1",
       "--from", "worker@rig-a", "--to", "dev@rig-b@vps-b", "--json",
     ]);
-    const body = calls.find((c) => c.path === "/api/queue/qitem-src-1/handoff")!.body as Record<string, unknown>;
+    const body = must(calls.find((c) => c.path === "/api/queue/qitem-src-1/handoff"), "POST handoff call").body as Record<string, unknown>;
     expect(body["toSession"]).toBe("dev@rig-b");
     expect(body["hostId"]).toBe("vps-b");
   });
@@ -164,7 +165,7 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
       "node", "rig", "queue", "handoff-and-complete", "qitem-src-1",
       "--from", "worker@rig-a", "--to", "dev@rig-b", "--host", "vps-b", "--json",
     ]);
-    const body = calls.find((c) => c.path === "/api/queue/qitem-src-1/handoff-and-complete")!.body as Record<string, unknown>;
+    const body = must(calls.find((c) => c.path === "/api/queue/qitem-src-1/handoff-and-complete"), "POST handoff-and-complete call").body as Record<string, unknown>;
     expect(body["toSession"]).toBe("dev@rig-b");
     expect(body["hostId"]).toBe("vps-b");
   });

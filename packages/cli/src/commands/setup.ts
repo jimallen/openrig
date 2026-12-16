@@ -331,13 +331,17 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
   const stepIds = opts.full ? [...CORE_STEP_IDS, ...FULL_EXTRA_STEP_IDS] : [...CORE_STEP_IDS];
   const steps: SetupStep[] = [];
   // No --providers: both are checked, as before. With it, only the chosen ones.
-  const selected = (provider: SetupProvider) => !opts.providers || opts.providers.includes(provider);
+  const chosenProviders = opts.providers;
 
   if (opts.dryRun) {
     for (const id of stepIds) {
       const provider = VENDORS.find((p) => id === `${p}_install` || id === `${p}_auth`);
-      if (provider && !selected(provider)) {
-        steps.push(notSelectedSteps(provider, opts.providers!).find((step) => step.id === id)!);
+      if (provider && chosenProviders && !chosenProviders.includes(provider)) {
+        const skippedStep = notSelectedSteps(provider, chosenProviders).find((step) => step.id === id);
+        if (!skippedStep) {
+          throw new Error(`Missing not-selected dry-run step '${id}' for provider '${provider}'`);
+        }
+        steps.push(skippedStep);
         continue;
       }
       const platformSkip = id === "herdr_install" && opts.herdr === false ? "Skipped: herdr installation declined (--no-herdr)."
@@ -414,7 +418,7 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
   steps.push(installGhostty(deps, platform, opts.ghostty));
 
   // 4. Claude Code runtime
-  if (!selected("claude")) steps.push(...notSelectedSteps("claude", opts.providers!));
+  if (chosenProviders && !chosenProviders.includes("claude")) steps.push(...notSelectedSteps("claude", chosenProviders));
   else {
     let claudeInstalled = false;
     try {
@@ -443,7 +447,7 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
   }
 
   // 5. Codex runtime
-  if (!selected("codex")) steps.push(...notSelectedSteps("codex", opts.providers!));
+  if (chosenProviders && !chosenProviders.includes("codex")) steps.push(...notSelectedSteps("codex", chosenProviders));
   else {
     let codexInstalled = false;
     try {

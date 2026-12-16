@@ -50,10 +50,14 @@ describe("queue destination advisory through CLI and route", () => {
             qitemId?: typeof original.qitemId;
             destinationSession?: string;
           };
-          expect(result.advisories[0]!.code).toBe("unmatched_destination_seat");
-          expect(result.advisories[0]!.availableDestinations).toEqual(["product-ba@advisory-target"]);
-          expect(result.advisories[0]!.message).toContain("does not guarantee pickup or delivery");
-          const row = result.created ?? { qitemId: result.qitemId!, destinationSession: result.destinationSession! };
+          const advisory = must(result.advisories[0], "first advisory");
+          expect(advisory.code).toBe("unmatched_destination_seat");
+          expect(advisory.availableDestinations).toEqual(["product-ba@advisory-target"]);
+          expect(advisory.message).toContain("does not guarantee pickup or delivery");
+          const row = result.created ?? {
+            qitemId: must(result.qitemId, "result.qitemId"),
+            destinationSession: must(result.destinationSession, "result.destinationSession"),
+          };
           expect(row.destinationSession).toBe("prodcut-ba@advisory-target");
           expect(must(daemon.deps.queueRepo, "the queue repository").getById(row.qitemId)?.destinationSession).toBe(row.destinationSession);
         }

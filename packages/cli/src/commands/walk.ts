@@ -179,7 +179,11 @@ initial record is explicitly reported as unverified delivery.`)
             process.exitCode = 1;
             return;
           }
-          const resolved = await resolveProfilePieces(deps, opts);
+          const resolved = await resolveProfilePieces(deps, {
+            ...opts,
+            throughProfile: opts.throughProfile,
+            situation: opts.situation,
+          });
           pieces = resolved.pieces;
           profileIdentity = resolved.identity;
         } else if (!opts.through) {
@@ -190,10 +194,11 @@ initial record is explicitly reported as unverified delivery.`)
         // --through is EITHER a raw file list (every item is an existing file) OR a
         // single context ref (a pack → its ordered member pieces). A mix is rejected.
         const items = opts.through;
+        const singleItem = items.length === 1 ? items[0] : undefined;
         if (items.length > 0 && items.every((it) => fileExists(it))) {
           pieces = items.map((it) => ({ label: it, content: readFile(it) }));
-        } else if (items.length === 1) {
-          pieces = await resolveRefPieces(deps, items[0]!);
+        } else if (singleItem !== undefined) {
+          pieces = await resolveRefPieces(deps, singleItem);
         } else {
           console.error("--through takes either a single context ref OR a list of existing files (not a mix).");
           process.exitCode = 1;
@@ -283,8 +288,7 @@ initial record is explicitly reported as unverified delivery.`)
             : { seat, deliveredPieces: i, totalPieces: pieces.length }
         );
 
-        for (let i = 0; i < pieces.length; i++) {
-          const piece = pieces[i]!;
+        for (const [i, piece] of pieces.entries()) {
           const head = normalize(piece.content).slice(0, 64); // staging hint only, never receipt evidence
 
           let preLen = 0;
@@ -481,10 +485,10 @@ initial record is explicitly reported as unverified delivery.`)
 
   async function resolveProfilePieces(
     deps: WalkDeps,
-    opts: { throughProfile?: string; situation?: string; runtime?: string; profile?: string; rig?: string; seatGrant?: string; mission?: string; slice?: string; budget?: string },
+    opts: { throughProfile: string; situation: string; runtime?: string; profile?: string; rig?: string; seatGrant?: string; mission?: string; slice?: string; budget?: string },
   ): Promise<{ pieces: WalkPiece[]; identity: { atomId: string; address: string }[] }> {
     const client = await getClient(deps);
-    const params = new URLSearchParams({ ref: opts.throughProfile!, situation: opts.situation!, runtime: opts.runtime ?? "claude" });
+    const params = new URLSearchParams({ ref: opts.throughProfile, situation: opts.situation, runtime: opts.runtime ?? "claude" });
     if (opts.profile !== undefined) params.set("profile", opts.profile);
     if (opts.rig !== undefined) params.set("rig", opts.rig);
     if (opts.seatGrant !== undefined) params.set("seat", opts.seatGrant);
