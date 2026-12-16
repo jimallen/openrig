@@ -70,6 +70,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -257,7 +258,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const outcome = await inst.instantiate(fs.readFileSync(realSpec, "utf-8"), path.dirname(realSpec), { cwdOverride: workdir, specSourcePath: linkSpec });
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("launch failed");
-    const node = rigRepo.getRig(outcome.result.rigId)!.nodes[0]!;
+    const node = must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]);
     // First launch projected release A's plugin skills; every row starts from here.
     expect(onDisk()).toEqual(["alpha:alpha A", "gamma:gamma A"]);
     expect(reconciler).toHaveBeenCalledTimes(1);
@@ -266,7 +267,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
   const down = async (rigId: string) => {
     const result = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(mintRigId(rigId));
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
-    return result.snapshotId!;
+    return must(result.snapshotId);
   };
   const restoreFrom = (snapshotId: string, fresh: boolean) => restore.restore(snapshotId, {
     adapters: { "claude-code": adapter },
@@ -299,7 +300,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const callsBefore = reconciler.mock.calls.length;
 
     const result = await checkOf(["dev.impl"]);
-    const pre = result.checks.find((c) => c.check.endsWith("restore-preconditions"))!;
+    const pre = must(result.checks.find((c) => c.check.endsWith("restore-preconditions")));
 
     // Read-only: whatever the check asked the reconciler, it asked to apply nothing, and the seat's skills are as they were.
     expect(reconciler.mock.calls.slice(callsBefore).map(([input]) => input.apply)).not.toContain(true);
@@ -310,14 +311,14 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const refusal = refusalOf(node?.error);
     expect(refusal, `restore's error: ${fixtureOptionalText(node?.error)}`).toContain("work-skill");
     expect(pre.status, pre.evidence).toBe("red");
-    expect(pre.evidence).toContain(refusal!);
+    expect(pre.evidence).toContain(must(refusal));
     expect(onDisk()).toEqual(before);
   });
 
   it("the plan names the same skill-conflict refusal on the listed seat", async () => {
     const { seat, snapshotId } = await conflicted();
-    const rig = rigRepo.getRig(seat.rigId)!;
-    const snapshot = new SqliteSnapshotRepository(db).getSnapshot(snapshotId)!;
+    const rig = must(rigRepo.getRig(seat.rigId));
+    const snapshot = must(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
     const before = onDisk();
 
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");
@@ -327,15 +328,15 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const outcome = await restoreFrom(snapshotId, true);
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
     expect(node?.status).toBe("failed");
-    expect(plan.nodes.find((n) => n.logicalId === "dev.impl")!.wouldRefuse).toBe(refusalOf(node?.error));
+    expect(must(plan.nodes.find((n) => n.logicalId === "dev.impl")).wouldRefuse).toBe(refusalOf(node?.error));
   });
 
   it("without --fresh the same rig is not red and the plan names no refusal: restore would not re-read", async () => {
     const { seat, snapshotId } = await conflicted();
-    const rig = rigRepo.getRig(seat.rigId)!;
-    const snapshot = new SqliteSnapshotRepository(db).getSnapshot(snapshotId)!;
+    const rig = must(rigRepo.getRig(seat.rigId));
+    const snapshot = must(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
 
-    const pre = (await checkOf([])).checks.find((c) => c.check.endsWith("restore-preconditions"))!;
+    const pre = must((await checkOf([])).checks.find((c) => c.check.endsWith("restore-preconditions")));
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [], "spec");
     const outcome = await restoreFrom(snapshotId, false);
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
@@ -352,10 +353,10 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const seat = await launchRig();
     const snapshotId = await down(seat.rigId);
     trustedRoots = [];
-    const rig = rigRepo.getRig(seat.rigId)!;
-    const snapshot = new SqliteSnapshotRepository(db).getSnapshot(snapshotId)!;
+    const rig = must(rigRepo.getRig(seat.rigId));
+    const snapshot = must(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
 
-    const pre = (await checkOf(["dev.impl"])).checks.find((c) => c.check.endsWith("restore-preconditions"))!;
+    const pre = must((await checkOf(["dev.impl"])).checks.find((c) => c.check.endsWith("restore-preconditions")));
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");
     const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(db), rig, snapshot), [mintLogicalId("dev.impl")], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.rig.id), refusals);
     const outcome = await restoreFrom(snapshotId, true);
@@ -365,14 +366,14 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const refusal = refusalOf(node?.error);
     expect(refusal, `restore's error: ${fixtureOptionalText(node?.error)}`).toContain("not trusted for a fresh launch");
     expect(pre.status, pre.evidence).toBe("red");
-    expect(pre.evidence).toContain(refusal!);
-    expect(plan.nodes.find((n) => n.logicalId === "dev.impl")!.wouldRefuse).toBe(refusal);
+    expect(pre.evidence).toContain(must(refusal));
+    expect(must(plan.nodes.find((n) => n.logicalId === "dev.impl")).wouldRefuse).toBe(refusal);
   });
 
   it("control: no operator edit, so --fresh is neither refused by restore nor red in the check", async () => {
     const { snapshotId } = await conflicted(false);
 
-    const pre = (await checkOf(["dev.impl"])).checks.find((c) => c.check.endsWith("restore-preconditions"))!;
+    const pre = must((await checkOf(["dev.impl"])).checks.find((c) => c.check.endsWith("restore-preconditions")));
     const outcome = await restoreFrom(snapshotId, true);
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
 

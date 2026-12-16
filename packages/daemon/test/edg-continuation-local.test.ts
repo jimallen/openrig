@@ -33,6 +33,7 @@ import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -283,7 +284,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(body.closed.state).toBe("done");
     expect(body.continuation?.rootQitemId).toBe(body.created.qitemId);
     expect(body.continuation?.status).toBe("active");
-    const graphId = body.continuation!.graphId;
+    const graphId = must(body.continuation).graphId;
 
     // Builder finishes watched successor -> triggers send_to_qa automatically!
     h.queueRepo.update({
@@ -310,7 +311,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
 
     const qaItems = h.queueRepo.list({ destinationSession: "verify-qa@openrig" });
     expect(qaItems).toHaveLength(1);
-    const qaQitem = qaItems[0]!;
+    const qaQitem = must(qaItems[0]);
     expect(qaQitem.handedOffFrom).toBe(body.created.qitemId);
     expect(qaQitem.chainOfRecord).toEqual([src.qitemId, body.created.qitemId]);
     // Author (cos@openrig) was NOT woken by fallback qitem or seat.send
@@ -675,11 +676,11 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
 
     const qaItems = h.queueRepo.list({ destinationSession: "verify-qa@openrig" });
     expect(qaItems).toHaveLength(1);
-    expect(qaItems[0]!.body).toBe("authored successor body");
-    expect(qaItems[0]!.tier).toBe("P1");
-    expect(qaItems[0]!.summary).toBe("authored successor summary");
-    expect(qaItems[0]!.evidenceRef).toBe("pr/42");
-    expect(qaItems[0]!.tags).toContain("edg:forwarded");
+    expect(must(qaItems[0]).body).toBe("authored successor body");
+    expect(must(qaItems[0]).tier).toBe("P1");
+    expect(must(qaItems[0]).summary).toBe("authored successor summary");
+    expect(must(qaItems[0]).evidenceRef).toBe("pr/42");
+    expect(must(qaItems[0]).tags).toContain("edg:forwarded");
 
     // 2. Omitted summary/note must NOT inherit source.summary (matches queue-handoff-successor.ts:33)
     const srcNoSummary = await h.queueRepo.create({
@@ -710,7 +711,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     await h.service.onQueueItemClosed(bodyNoSum.created.qitemId);
     const secItems = h.queueRepo.list({ destinationSession: "verify-sec@openrig" });
     expect(secItems).toHaveLength(1);
-    expect(secItems[0]!.summary).toBeNull();
+    expect(must(secItems[0]).summary).toBeNull();
 
     // 3. Failing sync queue.handoff (unknown destination rig -> QueueRepositoryError) MUST trap inside SAVEPOINT
     //    into failed execution + aborted_fallback + durable author wake, and NEVER abort sibling reconciliation.
@@ -772,11 +773,11 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(h.edgGraphStore.getGraph(bodyBad.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
     const badExecs = h.edgGraphStore.listExecutions(bodyBad.continuation.graphId);
     expect(badExecs).toHaveLength(1);
-    expect(badExecs[0]!.status).toEqual({ kind: "failed" });
+    expect(must(badExecs[0]).status).toEqual({ kind: "failed" });
     const badFallbacks = h.queueRepo.list({ destinationSession: "cos@openrig", tag: `edg:graph:${bodyBad.continuation.graphId}` });
     expect(badFallbacks).toHaveLength(1);
-    expect(badFallbacks[0]!.tags).toContain("edg:continuation-fallback");
-    expect(badFallbacks[0]!.tags).toContain("edg:reason:action_failed");
+    expect(must(badFallbacks[0]).tags).toContain("edg:continuation-fallback");
+    expect(must(badFallbacks[0]).tags).toContain("edg:reason:action_failed");
 
     expect(h.edgGraphStore.getGraph(bodySibling.continuation.graphId)?.status).toEqual({ kind: "completed" });
     expect(h.sentMessages.filter((m) => m.text === "sibling survived")).toHaveLength(1);
@@ -901,11 +902,11 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(h.edgGraphStore.getGraph(bodyCrash.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
     const recoveredExecs = h.edgGraphStore.listExecutions(bodyCrash.continuation.graphId);
     expect(recoveredExecs).toHaveLength(1);
-    expect(recoveredExecs[0]!.status).toEqual({ kind: "failed" });
-    expect(recoveredExecs[0]!.stderrTail).toContain("interrupted_async_step");
+    expect(must(recoveredExecs[0]).status).toEqual({ kind: "failed" });
+    expect(must(recoveredExecs[0]).stderrTail).toContain("interrupted_async_step");
     const crashFallbacks = h.queueRepo.list({ destinationSession: "cos@openrig", tag: `edg:graph:${bodyCrash.continuation.graphId}` });
     expect(crashFallbacks).toHaveLength(1);
-    expect(crashFallbacks[0]!.tags).toContain("edg:reason:interrupted_async_step");
+    expect(must(crashFallbacks[0]).tags).toContain("edg:reason:interrupted_async_step");
     // Must NOT blindly re-send the potentially-already-sent async message
     expect(h.sentMessages.filter((m) => m.text === "may have crashed mid-flight")).toHaveLength(0);
   });
@@ -1013,8 +1014,8 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     expect(h.edgGraphStore.getGraph(bodyHuman.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
     const humanWakes = h.queueRepo.list({ destinationSession: "human@kernel", tag: `edg:graph:${bodyHuman.continuation.graphId}` });
     expect(humanWakes).toHaveLength(1);
-    expect(humanWakes[0]!.evidenceRef).toBe(`edg:graph:${bodyHuman.continuation.graphId}`);
-    expect(humanWakes[0]!.summary).toContain(bodyHuman.continuation.graphId);
+    expect(must(humanWakes[0]).evidenceRef).toBe(`edg:graph:${bodyHuman.continuation.graphId}`);
+    expect(must(humanWakes[0]).summary).toContain(bodyHuman.continuation.graphId);
     expect(errors).toHaveLength(0);
 
     // 2. Even if fallback wake creation fails unexpectedly (e.g., author rig deleted), NEVER silently stay active:

@@ -19,6 +19,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-after-claim recoveries", () => {
   let db: Database.Database;
@@ -192,7 +193,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
     repo.claim({ qitemId: row.qitemId, destinationSession: "verify-sec@eztrack" });
     // Even if the claim transition row's timestamp is 2ms later than queue_items.claimed_at,
     // it is still the claim itself, NOT post-claim progress.
-    const claimedAt = repo.getById(row.qitemId)!.claimedAt!;
+    const claimedAt = must(must(repo.getById(row.qitemId)).claimedAt);
     const plus2ms = new Date(Date.parse(claimedAt) + 2).toISOString();
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note = 'claimed'").run(plus2ms, row.qitemId);
 
@@ -204,7 +205,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
 
     // At 4 min (> 3 min initial pickup threshold): stalled-after-claim, naming claim anchor.
     advanceMinutes(2);
-    const stalled = repo.getById(row.qitemId)!;
+    const stalled = must(repo.getById(row.qitemId));
     expect(stalled.pickup?.state).toBe("stalled-after-claim");
     expect(stalled.pickup?.evidence).toContain(`since claim at ${claimedAt}`);
 
@@ -243,7 +244,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
 
     // At +49 min (29 min since note): still inside post-progress grace, and waiting.nextBackstop.dueAt agrees (noteAt + 30 min).
     advanceMinutes(29);
-    const insideGrace = repo.getById(row.qitemId)!;
+    const insideGrace = must(repo.getById(row.qitemId));
     expect(insideGrace.pickup?.state).toBe("working");
     expect(insideGrace.waiting?.nextBackstop.dueAt).toBe(new Date(Date.parse(noteAt) + 30 * 60_000).toISOString());
     await sweep();
@@ -259,7 +260,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
 
     // At +52 min (32 min since note, 52 min since claim): stalled-after-claim.
     advanceMinutes(2);
-    const stalled = repo.getById(row.qitemId)!;
+    const stalled = must(repo.getById(row.qitemId));
     expect(stalled.pickup?.state).toBe("stalled-after-claim");
     expect(stalled.pickup?.evidence).toContain(`since last meaningful transition at ${noteAt}`);
     expect(stalled.pickup?.evidence).toContain("32 min");
@@ -278,10 +279,10 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
     await sweep();
     const recs = recoveriesFor(row.qitemId);
     expect(recs).toHaveLength(1);
-    expect(recs[0]!.summary).toContain("(32 min)");
-    expect(recs[0]!.body).toContain("age: 32 min");
-    expect(recs[0]!.body).toContain(`since last meaningful transition at ${noteAt}`);
-    expect(recs[0]!.body).not.toContain("age: 52 min");
+    expect(must(recs[0]).summary).toContain("(32 min)");
+    expect(must(recs[0]).body).toContain("age: 32 min");
+    expect(must(recs[0]).body).toContain(`since last meaningful transition at ${noteAt}`);
+    expect(must(recs[0]).body).not.toContain("age: 52 min");
   });
 
   it("after CoS closes a stall recovery and the owner resumes posting 5-min notes, no repeated recovery storm fires with new ids", async () => {
@@ -301,7 +302,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
 
     // CoS closes the recovery by hand, then owner resumes with notes every 5 minutes.
     repo.update({
-      qitemId: initial[0]!.qitemId,
+      qitemId: must(initial[0]).qitemId,
       actorSession: "exec-cos@eztrack",
       state: "done",
       closureReason: "no-follow-on",
@@ -339,14 +340,14 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
 
     // 31 min after heartbeat: stalled, naming the heartbeat anchor and age from heartbeat.
     advanceMinutes(21);
-    const stalled = repo.getById(row.qitemId)!;
+    const stalled = must(repo.getById(row.qitemId));
     expect(stalled.pickup?.state).toBe("stalled-after-claim");
     expect(stalled.pickup?.evidence).toContain(`since last heartbeat at ${hbAt}`);
     await sweep();
     const recs = recoveriesFor(row.qitemId);
     expect(recs).toHaveLength(1);
-    expect(recs[0]!.body).toContain("age: 31 min");
-    expect(recs[0]!.body).toContain(`since last heartbeat at ${hbAt}`);
+    expect(must(recs[0]).body).toContain("age: 31 min");
+    expect(must(recs[0]).body).toContain(`since last heartbeat at ${hbAt}`);
   });
 
   it("one-anchor parity: when queue_items.claimed_at and the claim transition ts differ by 2ms, waiting.nextBackstop.dueAt matches the exact moment runStuckSweep first acts", async () => {
@@ -359,7 +360,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
     repo.claim({ qitemId: row.qitemId, destinationSession: "verify-sec@eztrack" });
 
     // Simulate plain repo.claim() wall-clock tick: claim transition ts is 2ms after queue_items.claimed_at.
-    const claimedAt = repo.getById(row.qitemId)!.claimedAt!;
+    const claimedAt = must(must(repo.getById(row.qitemId)).claimedAt);
     const claimedMs = Date.parse(claimedAt);
     const transitionPlus2ms = new Date(claimedMs + 2).toISOString();
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note = 'claimed'")
@@ -367,7 +368,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
 
     const expectedDueMs = claimedMs + 3 * 60_000;
     const expectedDueAt = new Date(expectedDueMs).toISOString();
-    const viewDueAt = repo.waitingView(row.qitemId)!.nextBackstop.dueAt;
+    const viewDueAt = must(repo.waitingView(row.qitemId)).nextBackstop.dueAt;
     expect(viewDueAt).toBe(expectedDueAt);
     expect(viewDueAt).not.toBe(new Date(claimedMs + 2 + 3 * 60_000).toISOString());
 

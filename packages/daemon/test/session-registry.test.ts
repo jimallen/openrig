@@ -10,6 +10,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -90,8 +91,8 @@ describe("SessionRegistry", () => {
 
     const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     const updated = sessions.find((s) => s.id === session.id);
-    expect(updated!.resumeType).toBe("claude_id");
-    expect(updated!.resumeToken).toBe("abc-123-def");
+    expect(must(updated).resumeType).toBe("claude_id");
+    expect(must(updated).resumeToken).toBe("abc-123-def");
   });
 
   it("recordResumeAttempt preserves unverified lineage without certifying it", () => {
@@ -99,7 +100,7 @@ describe("SessionRegistry", () => {
 
     expect(registry.recordResumeAttempt(session.id, " claude_id ", " attempted-token ")).toBe(true);
 
-    const updated = registry.getSessionsForRig(mintRigId("rig-1")).find((s) => s.id === session.id)!;
+    const updated = must(registry.getSessionsForRig(mintRigId("rig-1")).find((s) => s.id === session.id));
     expect(updated.resumeType).toBe("claude_id");
     expect(updated.resumeToken).toBe("attempted-token");
     expect(updated.resumeProvenance).toBeNull();
@@ -113,7 +114,7 @@ describe("SessionRegistry", () => {
 
     expect(registry.recordResumeAttempt(session.id, "codex_id", "attempted-token")).toBe(false);
 
-    const updated = registry.getSessionsForRig(mintRigId("rig-1")).find((s) => s.id === session.id)!;
+    const updated = must(registry.getSessionsForRig(mintRigId("rig-1")).find((s) => s.id === session.id));
     expect(updated.resumeToken).toBe("hook-token");
     expect(updated.resumeProvenance).toBe("hook");
     expect(updated.resumeLastVerified).not.toBeNull();
@@ -320,8 +321,8 @@ describe("SessionRegistry", () => {
 
     const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     const updated = sessions.find((s) => s.id === session.id);
-    expect(updated!.resumeType).toBeNull();
-    expect(updated!.resumeToken).toBeNull();
+    expect(must(updated).resumeType).toBeNull();
+    expect(must(updated).resumeToken).toBeNull();
   });
 
   it("registerSession accepts canonical session name with @", () => {
@@ -436,9 +437,9 @@ describe("SessionRegistry", () => {
 
     const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     expect(sessions).toHaveLength(1);
-    expect(sessions[0]!.resumeType).toBe("claude_name");
-    expect(sessions[0]!.resumeToken).toBe("my-session");
-    expect(sessions[0]!.restorePolicy).toBe("checkpoint_only");
+    expect(must(sessions[0]).resumeType).toBe("claude_name");
+    expect(must(sessions[0]).resumeToken).toBe("my-session");
+    expect(must(sessions[0]).restorePolicy).toBe("checkpoint_only");
   });
 
   // -- P2-T07: Stale-state repair methods --
@@ -458,7 +459,7 @@ describe("SessionRegistry", () => {
     registry.markSuperseded(session.id);
 
     const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
-    expect(sessions[0]!.status).toBe("superseded");
+    expect(must(sessions[0]).status).toBe("superseded");
   });
 });
 
@@ -479,17 +480,17 @@ describe("SessionRegistry — atom-B occupant tenures", () => {
     registry.registerSession(mintNodeId("node-1"), mintSessionName("r01-dev1-impl"));
     const t = registry.currentOccupantTenure(mintNodeId("node-1"));
     expect(t).not.toBeNull();
-    expect(t!.generationOrdinal).toBe(1);
-    expect(t!.kind).toBe("initial");
-    expect(t!.generationUuid).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(must(t).generationOrdinal).toBe(1);
+    expect(must(t).kind).toBe("initial");
+    expect(must(t).generationUuid).toMatch(/^[0-9a-f-]{36}$/i);
   });
 
   it("registerClaimedSession declares kind; successive registers on a node increment the generation ordinal", () => {
     registry.registerSession(mintNodeId("node-1"), mintSessionName("r01-dev1-impl")); // gen 1, initial
     registry.registerClaimedSession(mintNodeId("node-1"), "r01-dev1-impl", "handover"); // gen 2, handover
     const t = registry.currentOccupantTenure(mintNodeId("node-1"));
-    expect(t!.generationOrdinal).toBe(2);
-    expect(t!.kind).toBe("handover");
+    expect(must(t).generationOrdinal).toBe(2);
+    expect(must(t).kind).toBe("handover");
     const rows = db.prepare("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ?").all("node-1") as { generation_uuid: string }[];
     expect(new Set(rows.map((r) => r.generation_uuid)).size).toBe(2); // unique per generation
   });
@@ -513,8 +514,8 @@ describe("SessionRegistry — atom-B occupant tenures", () => {
     registry.mintOccupantTenure(mintNodeId("node-1"), "initial");
     registry.mintOccupantTenure(mintNodeId("node-1"), "handover");
     registry.mintOccupantTenure(mintNodeId("node-2"), "initial");
-    expect(registry.currentOccupantTenure(mintNodeId("node-1"))!.generationOrdinal).toBe(2);
-    expect(registry.currentOccupantTenure(mintNodeId("node-2"))!.generationOrdinal).toBe(1);
+    expect(must(registry.currentOccupantTenure(mintNodeId("node-1"))).generationOrdinal).toBe(2);
+    expect(must(registry.currentOccupantTenure(mintNodeId("node-2"))).generationOrdinal).toBe(1);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES ('node-3','rig-1','dev1-x','worker','claude-code')").run();
     expect(registry.currentOccupantTenure(mintNodeId("node-3"))).toBeNull();
   });

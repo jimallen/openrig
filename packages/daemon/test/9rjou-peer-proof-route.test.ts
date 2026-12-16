@@ -18,6 +18,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const PROOF_PATH = "/api/peer-proof";
 const keyOf = (credential: string): Buffer => createHash("sha256").update(credential).digest();
@@ -32,8 +33,8 @@ const expected = (credential: string, nonce: string, ends: Ends, clientPortShift
 const open: Database.Database[] = [];
 const closers: (() => Promise<void>)[] = [];
 afterEach(async () => {
-  while (closers.length) await closers.pop()!();
-  while (open.length) open.pop()!.close();
+  while (closers.length) await must(closers.pop())();
+  while (open.length) must(open.pop()).close();
 });
 
 async function daemon(): Promise<{ url: string; live: string; revoked: string; creds: SeatCredentials; app: ReturnType<typeof createTestApp>["app"] }> {
@@ -45,7 +46,7 @@ async function daemon(): Promise<{ url: string; live: string; revoked: string; c
   const records = new SqliteSessionRecords(db);
   const creds = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records });
   const launch = (seat: typeof me, name: string, generation: string): string => {
-    const minted = creds.mint(seat, generation, "launch")!;
+    const minted = must(creds.mint(seat, generation, "launch"));
     records.registerSession(seat, mintSessionName(name), { reservedGeneration: generation });
     return minted.credential.reveal();
   };
@@ -69,7 +70,7 @@ async function ask(url: string, body: unknown): Promise<{ status: number; json: 
       ends = { client: plain(socket.localAddress), clientPort: socket.localPort ?? 0, server: plain(socket.remoteAddress), serverPort: socket.remotePort ?? 0 };
       let raw = "";
       response.on("data", (chunk: Buffer) => { raw += chunk.toString(); });
-      response.on("end", () => { resolve({ status: response.statusCode ?? 0, json: JSON.parse(raw) as unknown, ends: ends! }); });
+      response.on("end", () => { resolve({ status: response.statusCode ?? 0, json: JSON.parse(raw) as unknown, ends: must(ends) }); });
     });
     request.once("error", reject);
     request.end(JSON.stringify(body));

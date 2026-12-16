@@ -13,6 +13,7 @@ import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { InstallPlanEntry } from "../src/domain/install-planner.js";
 import type { RefinedInstallPlan } from "../src/domain/conflict-detector.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 
 function realFs(): EngineFsOps {
@@ -118,9 +119,9 @@ describe("InstallVerifier", () => {
     const result = verifier.verify(installId);
 
     expect(result.passed).toBe(false);
-    const failedCheck = result.entries[0]!.checks.find((c) => c.name === "target_exists");
+    const failedCheck = must(result.entries[0]).checks.find((c) => c.name === "target_exists");
     expect(failedCheck).toBeDefined();
-    expect(failedCheck!.passed).toBe(false);
+    expect(must(failedCheck).passed).toBe(false);
   });
 
   // Test 3: Modified target (hash mismatch) -> verification failure
@@ -133,9 +134,9 @@ describe("InstallVerifier", () => {
     const result = verifier.verify(installId);
 
     expect(result.passed).toBe(false);
-    const hashCheck = result.entries[0]!.checks.find((c) => c.name === "content_hash");
+    const hashCheck = must(result.entries[0]).checks.find((c) => c.name === "content_hash");
     expect(hashCheck).toBeDefined();
-    expect(hashCheck!.passed).toBe(false);
+    expect(must(hashCheck).passed).toBe(false);
   });
 
   // Test 4: Missing managed block markers -> verification failure
@@ -149,9 +150,9 @@ describe("InstallVerifier", () => {
     const result = verifier.verify(installId);
 
     expect(result.passed).toBe(false);
-    const markerCheck = result.entries[0]!.checks.find((c) => c.name === "managed_block_markers");
+    const markerCheck = must(result.entries[0]).checks.find((c) => c.name === "managed_block_markers");
     expect(markerCheck).toBeDefined();
-    expect(markerCheck!.passed).toBe(false);
+    expect(must(markerCheck).passed).toBe(false);
   });
 
   // Test 5: Backup integrity passes
@@ -173,9 +174,9 @@ describe("InstallVerifier", () => {
     const verifyResult = verifier.verify(result.installId);
 
     expect(verifyResult.passed).toBe(true);
-    const backupCheck = verifyResult.entries[0]!.checks.find((c) => c.name === "backup_hash");
+    const backupCheck = must(verifyResult.entries[0]).checks.find((c) => c.name === "backup_hash");
     expect(backupCheck).toBeDefined();
-    expect(backupCheck!.passed).toBe(true);
+    expect(must(backupCheck).passed).toBe(true);
   });
 
   // Test 6: Per-entry status with check details
@@ -185,10 +186,10 @@ describe("InstallVerifier", () => {
     const result = verifier.verify(installId);
 
     expect(result.entries).toHaveLength(1);
-    expect(result.entries[0]!.journalId).toBeDefined();
-    expect(result.entries[0]!.targetPath).toContain("SKILL.md");
-    expect(result.entries[0]!.checks.length).toBeGreaterThanOrEqual(2); // target_exists + content_hash
-    for (const check of result.entries[0]!.checks) {
+    expect(must(result.entries[0]).journalId).toBeDefined();
+    expect(must(result.entries[0]).targetPath).toContain("SKILL.md");
+    expect(must(result.entries[0]).checks.length).toBeGreaterThanOrEqual(2); // target_exists + content_hash
+    for (const check of must(result.entries[0]).checks) {
       expect(check.name).toBeDefined();
       expect(typeof check.passed).toBe("boolean");
     }
@@ -245,9 +246,9 @@ describe("InstallVerifier", () => {
     const result = verifier.verify(install.id);
 
     expect(result.passed).toBe(false);
-    const hashCheck = result.entries[0]!.checks.find((c) => c.name === "content_hash" && !c.passed);
+    const hashCheck = must(result.entries[0]).checks.find((c) => c.name === "content_hash" && !c.passed);
     expect(hashCheck).toBeDefined();
-    expect(hashCheck!.actual).toContain("missing");
+    expect(must(hashCheck).actual).toContain("missing");
   });
 
   // Test 10: Backup exists but before_hash missing -> verification failure
@@ -282,8 +283,8 @@ describe("InstallVerifier", () => {
     const result = verifier.verify(install.id);
 
     expect(result.passed).toBe(false);
-    const backupCheck = result.entries[0]!.checks.find((c) => c.name === "backup_hash" && !c.passed);
+    const backupCheck = must(result.entries[0]).checks.find((c) => c.name === "backup_hash" && !c.passed);
     expect(backupCheck).toBeDefined();
-    expect(backupCheck!.actual).toContain("missing");
+    expect(must(backupCheck).actual).toContain("missing");
   });
 });

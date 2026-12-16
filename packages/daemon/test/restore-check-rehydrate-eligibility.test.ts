@@ -17,6 +17,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 
 interface RestoreCheckResponse {
@@ -66,7 +67,7 @@ describe("restore-check current-state eligibility correction", () => {
   }
 
   function snapshot(rigId: string, stale = false) {
-    const rig = setup.rigRepo.getRig(mintRigId(rigId))!;
+    const rig = must(setup.rigRepo.getRig(mintRigId(rigId)));
     const sessions = setup.sessionRegistry.getSessionsForRig(mintRigId(rigId)).map((s) => stale ? { ...s, id: `older-${s.id}` } : s);
     return setup.snapshotRepo.createSnapshot(mintRigId(rigId), "auto-pre-down", {
       rig: rig.rig, nodes: rig.nodes, edges: rig.edges, sessions, checkpoints: {},
@@ -82,7 +83,7 @@ describe("restore-check current-state eligibility correction", () => {
   it.each([false, true])("transitional facts preserve whole eligibility and snapshot matching (stale=%s)", (stale) => {
     const rig = seed("parity", true);
     const saved = snapshot(rig.id, stale);
-    const current = setup.rigRepo.getRig(rig.id)!;
+    const current = must(setup.rigRepo.getRig(rig.id));
     const events = setup.eventBus.eventLog;
     const occupants = setup.sessionRegistry.sessionRecords;
     const facts = setup.restoreOrchestrator.startupStore.rehydrateSnapshotFacts;
@@ -92,8 +93,8 @@ describe("restore-check current-state eligibility correction", () => {
 
   it("seat capture command preserves the legacy snapshot contents and warnings", () => {
     const rig = seed("capture-parity");
-    const current = setup.rigRepo.getRig(rig.id)!;
-    const node = current.nodes[0]!;
+    const current = must(setup.rigRepo.getRig(rig.id));
+    const node = must(current.nodes[0]);
     const events = setup.eventBus.eventLog;
     const history = setup.sessionRecords;
     const occupants = setup.sessionRegistry.sessionRecords;
@@ -108,8 +109,8 @@ describe("restore-check current-state eligibility correction", () => {
 
   it("single-seat capture names the logical seat when its saved startup context is unreadable", () => {
     const rig = seed("capture-damaged");
-    const current = setup.rigRepo.getRig(rig.id)!;
-    const node = current.nodes[0]!;
+    const current = must(setup.rigRepo.getRig(rig.id));
+    const node = must(current.nodes[0]);
     setup.db.prepare("UPDATE node_startup_context SET projection_entries_json = ? WHERE node_id = ?").run("not-json", node.id);
     const result = setup.snapshotCapture.captureCurrentStateForSeat(setup.eventBus.eventLog, setup.sessionRecords, current, node, setup.sessionRegistry.sessionRecords);
     expect(result.ok).toBe(true);
@@ -128,7 +129,7 @@ describe("restore-check current-state eligibility correction", () => {
     const validate = vi.spyOn(preconditions, "validatePreRestore");
     const before = changes();
     const result = await check(rig.name, compact);
-    const input = result.checks.find((c) => c.check.endsWith(".restore-preconditions"))!;
+    const input = must(result.checks.find((c) => c.check.endsWith(".restore-preconditions")));
     expect(input.status).toBe("yellow");
     expect(input.evidence).toContain("older occupant");
     expect(input.evidence).toContain("restore inputs not inspected");
@@ -136,7 +137,7 @@ describe("restore-check current-state eligibility correction", () => {
     expect(result.recovery.actions[0]).toMatchObject({ command: "rig up --existing stale-occupant", safe: false });
     const status = await rigStatus(rig.id);
     expect(status).toMatchObject({ status: "down", recoverable: true });
-    expect(status.perSeat[0]!.intendedAction).toBe("resume-original");
+    expect(must(status.perSeat[0]).intendedAction).toBe("resume-original");
     const planResponse = await app.request(`/api/rigs/${rig.id}/up`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: true }) });
     expect(planResponse.status).toBe(200);
     expect(await planResponse.json()).toMatchObject({ mutated: false, wouldCaptureCurrentState: true });
@@ -156,8 +157,8 @@ describe("restore-check current-state eligibility correction", () => {
     expect(validate).not.toHaveBeenCalled();
     expect(prepare.mock.calls.filter(([sql]) => sql.includes('SELECT node_id AS nodeId, resume_token AS resumeToken'))).toHaveLength(1);
     expect(prepare.mock.calls.filter(([sql]) => sql.includes('SELECT 1 FROM node_startup_context'))).toHaveLength(partial ? 2 : 1);
-    expect(result.recovery.actions[0]!.command).toBe("rig up --existing no-snapshot");
-    expect(result.checks.find((c) => c.check.endsWith(".restore-preconditions"))!.status).toBe("yellow");
+    expect(must(result.recovery.actions[0]).command).toBe("rig up --existing no-snapshot");
+    expect(must(result.checks.find((c) => c.check.endsWith(".restore-preconditions"))).status).toBe("yellow");
     const status = await rigStatus(rig.id);
     expect(status).toMatchObject({ status: partial ? "partial" : "down", recoverable: true });
     expect(changes()).toEqual(before);
@@ -172,7 +173,7 @@ describe("restore-check current-state eligibility correction", () => {
     }
     const before = changes();
     const result = await check(rig.name);
-    const input = result.checks.find((c) => c.check.endsWith(".restore-preconditions"))!;
+    const input = must(result.checks.find((c) => c.check.endsWith(".restore-preconditions")));
     expect(input.status).toBe("red");
     expect(input.evidence).toContain("not eligible");
     expect(result.recovery).toMatchObject({ status: "blocked", actions: [] });
@@ -188,10 +189,10 @@ describe("restore-check current-state eligibility correction", () => {
     if (failure === "snapshot-read") vi.spyOn(setup.snapshotRepo, "selectRestoreUsable").mockImplementation(() => { throw new Error("fixture snapshot read failed"); });
     const before = changes();
     const result = createRestoreCheckService(setup.rigRepo, new SqliteSessionRecords(setup.db), inventoryOver(setup.db), setup.snapshotRepo, new SqliteRigEventLog(setup.db), undefined, testSeatStartupPorts(setup.db)).check({ noQueue: true, noHooks: true });
-    expect(result.rigs[0]!.status).toBe("unknown");
+    expect(must(result.rigs[0]).status).toBe("unknown");
     expect(result.recovery.status).toBe("unknown");
     expect(result.recovery.actions).toEqual([]);
-    expect(result.recovery.unknown[0]!.reason).toContain(failure === "missing-rig" ? "no longer exists" : "read failed");
+    expect(must(result.recovery.unknown[0]).reason).toContain(failure === "missing-rig" ? "no longer exists" : "read failed");
     expect(changes()).toEqual(before);
   });
 
@@ -202,11 +203,11 @@ describe("restore-check current-state eligibility correction", () => {
     } else setup.db.prepare("UPDATE sessions SET resume_token=NULL").run();
     const before = changes();
     const result = await check(rig.name);
-    expect(result.checks.find((c) => c.check.endsWith(".restore-preconditions"))!.status).toBe("yellow");
+    expect(must(result.checks.find((c) => c.check.endsWith(".restore-preconditions"))).status).toBe("yellow");
     if (kind === "required-file") expect(result.recovery).toMatchObject({ status: "blocked", actions: [] });
     const status = await rigStatus(rig.id);
     expect(status).toMatchObject({ status: "blocked", recoverable: false });
-    if (kind === "awaiting-decision") expect(status.perSeat[0]!.intendedAction).toBe("awaiting-decision");
+    if (kind === "awaiting-decision") expect(must(status.perSeat[0]).intendedAction).toBe("awaiting-decision");
     expect(changes()).toEqual(before);
   });
 
@@ -225,8 +226,8 @@ describe("restore-check current-state eligibility correction", () => {
     expect(result.readiness).toMatchObject({ status: "not_ready", unknownRigCount: 1 });
     expect(result.counts.red).toBeGreaterThan(0);
     expect(result.counts.yellow).toBeGreaterThan(0);
-    expect(result.rigs.find((r) => r.rigId === unknown.id)!.status).toBe("unknown");
-    expect(result.rigs.find((r) => r.rigId === good.id)!.status).not.toBe("unknown");
+    expect(must(result.rigs.find((r) => r.rigId === unknown.id)).status).toBe("unknown");
+    expect(must(result.rigs.find((r) => r.rigId === good.id)).status).not.toBe("unknown");
     expect(result.checks.some((c) => c.evidence.includes("fixture unrelated unavailable"))).toBe(true);
     expect(validate).toHaveBeenCalledTimes(2);
     expect((await rigStatus(bad.id)).status).toBe("blocked");

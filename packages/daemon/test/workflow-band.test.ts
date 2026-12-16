@@ -14,6 +14,7 @@ import {
   type WorkflowExceptionInput,
 } from "../src/domain/review/compose.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-07-07T06:00:00.000Z";
 
@@ -47,7 +48,7 @@ describe("WF-5 FR-3: deriveWorkflowExceptions", () => {
   it("ORCHESTRATOR-routed exception → exactly ONE awareness row: holder + age + evidence, distinct-from-to-do", () => {
     const rows = deriveWorkflowExceptions([wf({ openItem: orchItem })], "rig", NOW);
     expect(rows).toHaveLength(1);
-    const r = rows[0]!;
+    const r = must(rows[0]);
     expect(r.derived?.kind).toBe("awareness");
     expect(r.summary).toContain("held by orch-lead@rig");
     expect(r.derived?.evidence).toContain("qitem-exc-1");
@@ -68,8 +69,8 @@ describe("WF-5 FR-3: deriveWorkflowExceptions", () => {
   it("failed with NO item → the ▲ backstop naming the exception AND the missing-item anomaly", () => {
     const rows = deriveWorkflowExceptions([wf()], "rig", NOW);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.derived?.kind).toBe("workflow-failed");
-    expect(rows[0]!.derived?.evidence).toContain("MISSING-ITEM ANOMALY");
+    expect(must(rows[0]).derived?.kind).toBe("workflow-failed");
+    expect(must(rows[0]).derived?.evidence).toContain("MISSING-ITEM ANOMALY");
   });
 
   it("stuck (in-flight past threshold) with no item → ▲ row carrying the evaluator's evidence + threshold", () => {
@@ -85,8 +86,8 @@ describe("WF-5 FR-3: deriveWorkflowExceptions", () => {
       NOW,
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.derived?.kind).toBe("stuck");
-    expect(rows[0]!.derived?.evidence).toContain("3600s past the created_at anchor");
+    expect(must(rows[0]).derived?.kind).toBe("stuck");
+    expect(must(rows[0]).derived?.evidence).toContain("3600s past the created_at anchor");
   });
 
   it("frontier-references-non-open-packet → the ANOMALY row (detection behind the WF-3 FR-6 prevention guard)", () => {
@@ -96,8 +97,8 @@ describe("WF-5 FR-3: deriveWorkflowExceptions", () => {
       NOW,
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.derived?.kind).toBe("anomaly");
-    expect(rows[0]!.derived?.evidence).toContain("close-path guard");
+    expect(must(rows[0]).derived?.kind).toBe("anomaly");
+    expect(must(rows[0]).derived?.evidence).toContain("close-path guard");
   });
 
   it("recomposition clears: the same instance recomposed after resolution renders nothing (state-exit, never hand-clearing)", () => {
@@ -140,8 +141,8 @@ describe("WF-4 Q6: row.workflow identity stamp", () => {
   it("P2 pointer-only — a derived row's workflow is EXACTLY the identity keys (no status/deadline/class)", () => {
     const rows = deriveWorkflowExceptions([wf({ openItem: orchItem })], "rig", NOW);
     // currentStepId null → stepId OMITTED (never null-stamped)
-    expect(rows[0]!.workflow).toEqual({ instanceId: "01WFX", workflowName: "wf5-pipeline" });
-    expect(Object.keys(rows[0]!.workflow!).sort()).toEqual(["instanceId", "workflowName"]);
+    expect(must(rows[0]).workflow).toEqual({ instanceId: "01WFX", workflowName: "wf5-pipeline" });
+    expect(Object.keys(must(must(rows[0]).workflow)).sort()).toEqual(["instanceId", "workflowName"]);
   });
 
   it("P2 — stepId rides the pointer when the instance carries a current step", () => {
@@ -150,31 +151,31 @@ describe("WF-4 Q6: row.workflow identity stamp", () => {
       "rig",
       NOW,
     );
-    expect(rows[0]!.workflow).toEqual({ instanceId: "01WFX", workflowName: "wf5-pipeline", stepId: "verify" });
+    expect(must(rows[0]).workflow).toEqual({ instanceId: "01WFX", workflowName: "wf5-pipeline", stepId: "verify" });
   });
 
   it("uniform stamp — all THREE derived kinds (anomaly / awareness / backstop) carry the pointer", () => {
     const anomaly = deriveWorkflowExceptions([wf({ status: "active", frontierRefsNonOpenPacket: true })], "rig", NOW);
     const awareness = deriveWorkflowExceptions([wf({ openItem: orchItem })], "rig", NOW);
     const backstop = deriveWorkflowExceptions([wf()], "rig", NOW);
-    expect(anomaly[0]!.derived?.kind).toBe("anomaly");
-    expect(awareness[0]!.derived?.kind).toBe("awareness");
-    expect(backstop[0]!.derived?.kind).toBe("workflow-failed");
+    expect(must(anomaly[0]).derived?.kind).toBe("anomaly");
+    expect(must(awareness[0]).derived?.kind).toBe("awareness");
+    expect(must(backstop[0]).derived?.kind).toBe("workflow-failed");
     for (const rows of [anomaly, awareness, backstop]) {
-      expect(rows[0]!.workflow?.instanceId).toBe("01WFX");
+      expect(must(rows[0]).workflow?.instanceId).toBe("01WFX");
     }
   });
 
   it("the ● agent leg carries the gatherer's pointer verbatim through composeNeedsYou", () => {
     const workflow = { instanceId: "01WFX", workflowName: "wf5-pipeline", stepId: "verify" };
     const band = composeNeedsYou([att({ workflow })], [], [], "test", NOW);
-    const row = band.items.find((i) => i.source === "agent")!;
+    const row = must(band.items.find((i) => i.source === "agent"));
     expect(row.workflow).toEqual(workflow);
   });
 
   it("P1 omit-when-absent — a NON-workflow ● row has NO workflow key (byte-identity)", () => {
     const band = composeNeedsYou([att()], [], [], "test", NOW);
-    const row = band.items.find((i) => i.source === "agent")!;
+    const row = must(band.items.find((i) => i.source === "agent"));
     expect("workflow" in row).toBe(false);
   });
 

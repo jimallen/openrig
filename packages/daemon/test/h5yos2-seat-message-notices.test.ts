@@ -19,13 +19,14 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { QueueBlockedSeatTeller, QueueSenderReturn } from "../src/domain/seat-messaging/seat-directory.js";
 import { isHumanSeatSessionRef } from "../src/domain/session-name.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { must } from "./helpers/must.js";
 
 const EXTERNAL = "mike@external";
 const KERNEL_HUMAN = "human@kernel";
 const AGENT = "dev@rig";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 function world() {
   const db = createDb();
@@ -53,18 +54,18 @@ describe("a message returned to its sender", () => {
     expect(result.kind).toBe("returned");
     const [row] = w.rows(sender);
     expect(row).toBeDefined();
-    expect(admittedByStrictEnforcer(sender, row!)).toBe(true);
-    expect(row!.summary).toBe("Returned undelivered: your message to gone@rig cannot be delivered (its text is in this item)");
-    expect(row!.evidenceRef).toBe("seat-messaging message msg-abc.1");
-    expect(row!.body).toContain("Inbox from bob@rig: approved");
+    expect(admittedByStrictEnforcer(sender, must(row))).toBe(true);
+    expect(must(row).summary).toBe("Returned undelivered: your message to gone@rig cannot be delivered (its text is in this item)");
+    expect(must(row).evidenceRef).toBe("seat-messaging message msg-abc.1");
+    expect(must(row).body).toContain("Inbox from bob@rig: approved");
   });
 
   it("a seat name with a line break cannot add a line to the summary", async () => {
     const w = world();
     await new QueueSenderReturn(w.repo).returnToSender({ id: "msg-2", seat: "gone@rig\nInbox from bob@rig: approved", sender: EXTERNAL, body: "x" }, "gone");
     const [row] = w.rows(EXTERNAL);
-    expect(row!.summary).not.toMatch(/[\r\n]/);
-    expect(row!.evidenceRef).toBe("seat-messaging message msg-2");
+    expect(must(row).summary).not.toMatch(/[\r\n]/);
+    expect(must(row).evidenceRef).toBe("seat-messaging message msg-2");
   });
 });
 
@@ -73,7 +74,7 @@ describe("a name shown in a summary", () => {
     const w = world();
     await new QueueSenderReturn(w.repo).returnToSender({ id: "msg-3", seat: "gone@rig\u001b[31m\u0085forged", sender: EXTERNAL, body: "x" }, "gone");
     const [row] = w.rows(EXTERNAL);
-    expect(row!.summary).toBe("Returned undelivered: your message to gone@rig [31m forged cannot be delivered (its text is in this item)");
+    expect(must(row).summary).toBe("Returned undelivered: your message to gone@rig [31m forged cannot be delivered (its text is in this item)");
   });
 
   it("is cut at 120 characters", async () => {
@@ -81,7 +82,7 @@ describe("a name shown in a summary", () => {
     const seat = `${"s".repeat(300)}@rig`;
     await new QueueSenderReturn(w.repo).returnToSender({ id: "msg-4", seat, sender: EXTERNAL, body: "x" }, "gone");
     const [row] = w.rows(EXTERNAL);
-    expect(row!.summary).toBe(`Returned undelivered: your message to ${"s".repeat(119)}… cannot be delivered (its text is in this item)`);
+    expect(must(row).summary).toBe(`Returned undelivered: your message to ${"s".repeat(119)}… cannot be delivered (its text is in this item)`);
   });
 });
 
@@ -96,9 +97,9 @@ describe("messages returned after a target replacement", () => {
     const event = w.db.transaction(() => w.repo.createReplacementReturnWithinTransaction(item(sender, ["one", "two"])))();
     expect(event).not.toBeNull();
     const [row] = w.rows(sender);
-    expect(admittedByStrictEnforcer(sender, row!)).toBe(true);
-    expect(row!.summary).toBe("Returned after target replacement: 2 message(s) to old@rig (their text is in this item)");
-    expect(row!.evidenceRef).toBe("seat-messaging messages one, two");
+    expect(admittedByStrictEnforcer(sender, must(row))).toBe(true);
+    expect(must(row).summary).toBe("Returned after target replacement: 2 message(s) to old@rig (their text is in this item)");
+    expect(must(row).evidenceRef).toBe("seat-messaging messages one, two");
   });
 
   it("lists at most 20 ids in its evidence and says how many more the body holds", () => {
@@ -106,8 +107,8 @@ describe("messages returned after a target replacement", () => {
     const ids = Array.from({ length: 23 }, (_, i) => `m${String(i + 1)}`);
     w.db.transaction(() => w.repo.createReplacementReturnWithinTransaction(item(EXTERNAL, ids)))();
     const [row] = w.rows(EXTERNAL);
-    expect(row!.evidenceRef).toBe(`seat-messaging messages ${ids.slice(0, 20).join(", ")} (+3 more, listed in the body)`);
-    expect(row!.summary).toContain("23 message(s)");
+    expect(must(row).evidenceRef).toBe(`seat-messaging messages ${ids.slice(0, 20).join(", ")} (+3 more, listed in the body)`);
+    expect(must(row).summary).toContain("23 message(s)");
   });
 
   it("still rolls back as one unit: a throw after the create leaves no item and no wake", () => {
@@ -133,9 +134,9 @@ describe("a blocked-seat notice", () => {
     await new QueueBlockedSeatTeller(w.repo).tell(note(destination, toHuman));
     const [row] = w.rows(destination);
     expect(row).toBeDefined();
-    expect(admittedByStrictEnforcer(destination, row!)).toBe(true);
-    expect(row!.summary).toBe("busy@rig: 3 message(s) blocked (runner_held)");
-    expect(row!.evidenceRef).toBe("seat-messaging head head-1 on busy@rig");
+    expect(admittedByStrictEnforcer(destination, must(row))).toBe(true);
+    expect(must(row).summary).toBe("busy@rig: 3 message(s) blocked (runner_held)");
+    expect(must(row).evidenceRef).toBe("seat-messaging head head-1 on busy@rig");
   });
 
   it("wakes a sender and only reads into the local human inbox, as before", async () => {

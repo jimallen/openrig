@@ -23,6 +23,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { must } from "./helpers/must.js";
 
 type Seat = "cos" | "arch" | "screen";
 
@@ -63,7 +64,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       forceSessionStatus(sessionRegistry, live.id, "running");
       updateResumeToken(sessionRegistry, live.id, "claude_name", `${name}-fresh-native`, "hook");
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rigId, JSON.stringify({
-        nodeId: node.id, sessionId: live.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
+        nodeId: node.id, sessionId: live.id, newGeneration: must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid,
       }));
     }
     return { node, live };
@@ -203,19 +204,19 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
 
     it("names a detached occupant when the rig is being stopped", () => {
       const { rig, node, rows } = seatWith("detached-only", ["detached"]);
-      expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: rows[0]!.id });
+      expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: must(rows[0]).id });
     });
 
     it("names the running row, not an older detached one", () => {
       const { rig, node, rows } = seatWith("running-over-detached", ["detached", "running"]);
-      expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: rows[1]!.id });
+      expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: must(rows[1]).id });
     });
 
     it("records that occupant in both relation maps a snapshot carries, so a reader of either agrees", () => {
       const { rig, node, rows } = seatWith("both-maps", ["detached"]);
       const data = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down").data;
-      expect(data.activeSessionIdByNode?.[node.id]).toBe(rows[0]!.id);
-      expect(data.activeOccupantsByNode?.[node.id]).toEqual({ kind: "resolved", sessionId: rows[0]!.id });
+      expect(data.activeSessionIdByNode?.[node.id]).toBe(must(rows[0]).id);
+      expect(data.activeOccupantsByNode?.[node.id]).toEqual({ kind: "resolved", sessionId: must(rows[0]).id });
     });
 
     it("names a seat with only ended rows as having no occupant: a stopped seat is not brought back", () => {
@@ -228,9 +229,9 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const successor = sessionRegistry.registerSession(node.id, mintSessionName("seat@fresh-detached"), "fresh");
       sessionRegistry.markDetached(successor.id);
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
-        nodeId: node.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
+        nodeId: node.id, sessionId: successor.id, newGeneration: must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid,
       }));
-      expect(rows[0]!.id).not.toBe(successor.id);
+      expect(must(rows[0]).id).not.toBe(successor.id);
       expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: successor.id });
     });
 
@@ -239,17 +240,17 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     // seat that is up; the new rule names it. Confirmed right, and pinned.
     it.each(["idle", "unknown"])("names a %s row as the occupant: it is a live seat, not a missing one", (status) => {
       const { rig, node, rows } = seatWith(`live-${status}`, ["running"]);
-      forceSessionStatus(sessionRegistry, rows[0]!.id, status);
-      expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: rows[0]!.id });
+      forceSessionStatus(sessionRegistry, must(rows[0]).id, status);
+      expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: must(rows[0]).id });
     });
 
     // F1: the fresh successor of record was stopped. Known state "no live occupant", never an ambiguity with no candidates.
     function freshSuccessorThen(rigName: string, end: (id: string) => void) {
       const { rig, node, rows } = seatWith(rigName, ["detached"]);
-      sessionRegistry.markSuperseded(rows[0]!.id);
+      sessionRegistry.markSuperseded(must(rows[0]).id);
       const successor = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${rigName}`), "fresh");
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
-        nodeId: node.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
+        nodeId: node.id, sessionId: successor.id, newGeneration: must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid,
       }));
       end(successor.id);
       return { rig, node, successor };
@@ -293,12 +294,12 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
 
     it("keeps a detached row that only a plain observed exit (no stop mark) came after", () => {
       const { rig, node, rows } = seatWith("exit-after-detached", ["detached", "exited"]);
-      expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: rows[0]!.id });
+      expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: must(rows[0]).id });
     });
 
     it("keeps a detached row that an OLDER deliberate stop precedes", () => {
       const { rig, node } = seatWith("stop-before-detached", ["exited"]);
-      const stopped = sessionRegistry.getSessionsForRig(rig.id)[0]!;
+      const stopped = must(sessionRegistry.getSessionsForRig(rig.id)[0]);
       sessionRegistry.markIntentionallyStopped(stopped.id);
       const detached = sessionRegistry.registerSession(node.id, mintSessionName("seat@stop-before-detached"));
       sessionRegistry.markDetached(detached.id);
@@ -309,13 +310,13 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const { rig, node } = seatWith("three-readers", ["detached"]);
       const later = sessionRegistry.registerSession(node.id, mintSessionName("seat@three-readers"));
       sessionRegistry.markIntentionallyStopped(later.id);
-      const current = rigRepo.getRig(rig.id)!;
+      const current = must(rigRepo.getRig(rig.id));
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       // match: current state (the stop wins over the older detached row) holds no occupant either, so the snapshot matches.
       expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
       // preview of the no-snapshot restore: the would-capture derivation, over the live rows.
       const preview = buildRestorePlanPreview(current, null, previewSessionRows(new SqliteSessionRecords(db), current, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
-      expect(preview.nodes[0]!.intendedAction).not.toBe("resume-original");
+      expect(must(preview.nodes[0]).intendedAction).not.toBe("resume-original");
     });
 
     // Scope pin: only the snapshot taken as a rig is stopped reads lost occupants. The routine snapshots keep the
@@ -330,7 +331,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   // accepted. `S` is the seat's fresh successor, stopped; the snapshot below was captured while it was stopped.
   describe("matchesSnapshotOccupants refuses every stale snapshot the new rules could admit", () => {
     const match = (rigId: string, snapshot: Parameters<typeof matchesSnapshotOccupants>[3]) =>
-      matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(mintRigId(rigId))!, snapshot, new SqliteSessionRecords(db));
+      matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(rigRepo.getRig(mintRigId(rigId))), snapshot, new SqliteSessionRecords(db));
     const withSessions = (snapshot: ReturnType<SnapshotCapture["captureSnapshot"]>, edit: (rows: { id: string; status: string }[]) => unknown[]) =>
       ({ ...snapshot, data: { ...snapshot.data, sessions: edit(snapshot.data.sessions) } }) as typeof snapshot;
 
@@ -343,7 +344,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const successor = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`), "fresh");
       updateResumeToken(sessionRegistry, successor.id, "claude_name", "fresh-native", "hook");
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
-        nodeId: node.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
+        nodeId: node.id, sessionId: successor.id, newGeneration: must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid,
       }));
       sessionRegistry.markIntentionallyStopped(successor.id);
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");

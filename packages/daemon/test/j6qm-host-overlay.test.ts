@@ -8,6 +8,7 @@ import {
   RigSpecSchema,
   resolveRigSpecForHost,
 } from "../src/domain/rigspec-schema.js";
+import { must } from "./helpers/must.js";
 
 function kernelSpecWithStuHost(extraHosts: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -420,9 +421,9 @@ describe("workspaces-j6qm U1: resolveRigSpecForHost selector rules and codec rou
     expect(byName.ok).toBe(true);
     if (byName.ok) {
       expect(byName.matchedHost).toBe("stu");
-      expect(byName.spec.pods[0]!.members[0]!.runtime).toBe("pi");
-      expect(byName.spec.pods[0]!.members[0]!.model).toBe("gemini-app/gemini-neon");
-      expect(byName.spec.pods[1]!.members[0]!.runtime).toBe("pi");
+      expect(must(must(byName.spec.pods[0]).members[0]).runtime).toBe("pi");
+      expect(must(must(byName.spec.pods[0]).members[0]).model).toBe("gemini-app/gemini-neon");
+      expect(must(must(byName.spec.pods[1]).members[0]).runtime).toBe("pi");
     }
 
     // hostName = "localhost" (reserved default, ignored!), selfHostId = "stu" -> matches "stu"
@@ -430,7 +431,7 @@ describe("workspaces-j6qm U1: resolveRigSpecForHost selector rules and codec rou
     expect(bySelfId.ok).toBe(true);
     if (bySelfId.ok) {
       expect(bySelfId.matchedHost).toBe("stu");
-      expect(bySelfId.spec.pods[0]!.members[0]!.runtime).toBe("pi");
+      expect(must(must(bySelfId.spec.pods[0]).members[0]).runtime).toBe("pi");
     }
 
     // Both equal "stu" -> not ambiguous
@@ -443,8 +444,8 @@ describe("workspaces-j6qm U1: resolveRigSpecForHost selector rules and codec rou
     expect(unmatched.ok).toBe(true);
     if (unmatched.ok) {
       expect(unmatched.matchedHost).toBeNull();
-      expect(unmatched.spec.pods[0]!.members[0]!.runtime).toBe("agy");
-      expect(unmatched.spec.pods[0]!.members[0]!.model).toBe("gemini-pro");
+      expect(must(must(unmatched.spec.pods[0]).members[0]).runtime).toBe("agy");
+      expect(must(must(unmatched.spec.pods[0]).members[0]).model).toBe("gemini-pro");
     }
 
     // Prototype property names never match
@@ -497,8 +498,8 @@ describe("workspaces-j6qm U1: resolveRigSpecForHost selector rules and codec rou
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.matchedHost).toBeNull();
-      expect(res.spec.pods[0]!.members[0]!.runtime).toBe("agy");
-      expect(res.spec.pods[0]!.members[0]!.model).toBe("gemini-pro");
+      expect(must(must(res.spec.pods[0]).members[0]).runtime).toBe("agy");
+      expect(must(must(res.spec.pods[0]).members[0]).model).toBe("gemini-pro");
     }
   });
 

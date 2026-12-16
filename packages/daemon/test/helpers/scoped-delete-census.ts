@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import nodePath from "node:path";
 import ts from "typescript";
+import { must } from "./must.js";
 
 export interface RecursiveDelete {
   /** `<file>|<enclosing function>|<target text>`: the allowlist key. */
@@ -321,7 +322,10 @@ function arraySource(e: ts.Expression): ts.Identifier | null {
   const x = bare(e);
   if (ts.isIdentifier(x)) return x;
   if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && ["splice", "slice", "reverse", "filter"].includes(x.expression.name.text)) return arraySource(x.expression.expression);
-  if (ts.isArrayLiteralExpression(x) && x.elements.length === 1 && ts.isSpreadElement(x.elements[0]!)) return arraySource(x.elements[0].expression);
+  if (ts.isArrayLiteralExpression(x) && x.elements.length === 1) {
+    const first = must(x.elements[0]);
+    if (ts.isSpreadElement(first)) return arraySource(first.expression);
+  }
   return null;
 }
 
@@ -410,7 +414,7 @@ function resolveFunction(callee: ts.Identifier, ctx: Ctx): { fn: ts.FunctionLike
     const source = ctx.load(cand);
     if (!source) continue;
     const top = bindingsOf(source).declarations(imported).filter((x) => x.scope === source);
-    const fn = top.length === 1 ? functionOfDeclaration(top[0]!.id) : null;
+    const fn = top.length === 1 ? functionOfDeclaration(must(top[0]).id) : null;
     return fn ? { fn, ctx: { source, abs: cand, load: ctx.load } } : null;
   }
   return null;
@@ -570,9 +574,11 @@ function isModuleRequire(callee: ts.Expression, resolve?: FileBindings["resolve"
 /** The module a `require("m")` (require not redeclared), `process.getBuiltinModule("m")`, `module.require("m")`, or `import("m")` call loads, awaited or not; null for anything else. */
 function requiredModule(e: ts.Expression, resolve: FileBindings["resolve"]): string | null {
   const x = bare(e);
-  if (!ts.isCallExpression(x) || x.arguments.length !== 1 || !ts.isStringLiteral(x.arguments[0]!)) return null;
+  if (!ts.isCallExpression(x) || x.arguments.length !== 1) return null;
+  const arg0 = must(x.arguments[0]);
+  if (!ts.isStringLiteral(arg0)) return null;
   const viaRequire = ts.isIdentifier(x.expression) && x.expression.text === "require" && resolve(x.expression) === "global";
-  return viaRequire || isGetBuiltinModule(x.expression, resolve) || isModuleRequire(x.expression, resolve) || x.expression.kind === ts.SyntaxKind.ImportKeyword ? x.arguments[0].text : null;
+  return viaRequire || isGetBuiltinModule(x.expression, resolve) || isModuleRequire(x.expression, resolve) || x.expression.kind === ts.SyntaxKind.ImportKeyword ? arg0.text : null;
 }
 
 /** The module `e` evaluates to, when it is a binding of one (or `<fs>.promises`, `<path>.posix`, `require("m")`); null otherwise. */
@@ -701,7 +707,7 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
       const here = scopes.get(s);
       if (!here) continue;
       if (here.length > 1) return null; // declared twice in one scope (or in two blocks of it): fail closed
-      const { id, block } = here[0]!;
+      const { id, block } = must(here[0]);
       if (block && !(ref.pos >= block.pos && ref.end <= block.end)) return null; // confined to a block the reference is not in
       return id;
     }
@@ -733,7 +739,7 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
   };
   consts(source);
   for (let pass = 0; pass < 2; pass++) for (const d of constDecls) { // two passes: a binding made from one declared later
-    const mod = moduleValue(d.initializer!, fb);
+    const mod = moduleValue(must(d.initializer), fb);
     if (mod === null) continue;
     if (ts.isIdentifier(d.name)) fb.bindings.set(d.name, { kind: "module", mod }); // an alias: const v = vi, const fs = require("fs")
     else if (ts.isObjectBindingPattern(d.name)) for (const el of d.name.elements) {
@@ -930,7 +936,7 @@ function parentIsMade(p: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   const oneName = (x: ts.Expression): boolean => staysInside(x) && !/[\\/]/.test((x as ts.StringLiteral).text);
   const isChildJoin = (x: ts.Expression): boolean => {
     const j = bare(x);
-    return ts.isCallExpression(j) && JOINS.has(nodeFunction(j, ctx) ?? "") && j.arguments.length === 2 && oneName(j.arguments[1]!) && madeValue(j.arguments[0]!, ctx, seen);
+    return ts.isCallExpression(j) && JOINS.has(nodeFunction(j, ctx) ?? "") && j.arguments.length === 2 && oneName(must(j.arguments[1])) && madeValue(must(j.arguments[0]), ctx, seen);
   };
   const x = bare(p);
   if (isChildJoin(x)) return true;
@@ -946,7 +952,7 @@ function rootValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   if (ts.isCallExpression(e)) {
     const fn = nodeFunction(e, ctx);
     if (fn !== null && MKDTEMP.has(fn)) return true;
-    if (fn !== null && REALPATH.has(fn)) return e.arguments.length === 1 && rootValue(e.arguments[0]!, ctx, seen);
+    if (fn !== null && REALPATH.has(fn)) return e.arguments.length === 1 && rootValue(must(e.arguments[0]), ctx, seen);
     if (!ts.isIdentifier(e.expression)) return false;
     // a helper (this file, or a relative import) whose every return is the root itself
     const r = resolveFunction(e.expression, ctx);
@@ -973,7 +979,7 @@ function madeValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   if (ts.isIdentifier(e)) return identifierMade(e, e.text, ctx, seen);
   if (ts.isCallExpression(e) && JOINS.has(nodeFunction(e, ctx) ?? "") && e.arguments.length >= 2) {
     const [base, ...rest] = e.arguments;
-    return madeValue(base!, ctx, seen) && rest.every(staysInside); // a literal path inside a made directory
+    return madeValue(must(base), ctx, seen) && rest.every(staysInside); // a literal path inside a made directory
   }
   if (ts.isConditionalExpression(e)) return madeValue(e.whenTrue, ctx, seen) && madeValue(e.whenFalse, ctx, seen);
   if (ts.isBinaryExpression(e) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(e.operatorToken.kind)) {
@@ -984,13 +990,13 @@ function madeValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
     const fn = nodeFunction(e, ctx);
     if (fn !== null && MKDTEMP.has(fn)) return true;
     if (fn === "vitest.hoisted" && e.arguments.length === 1) { // vi.hoisted(() => ...) returns what its callback returns
-      const fn = bare(e.arguments[0]!);
+      const fn = bare(must(e.arguments[0]));
       if (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) { const rets = returnsOf(fn); return !!rets && rets.every((r) => madeValue(r, ctx, seen)); }
       return false;
     }
-    if (fn === DIRNAME && e.arguments.length === 1) return parentIsMade(e.arguments[0]!, ctx, seen);
+    if (fn === DIRNAME && e.arguments.length === 1) return parentIsMade(must(e.arguments[0]), ctx, seen);
     // the made directory itself, resolved; a path joined under it may be a link out of it (verify-sec, part 2 #1)
-    if (fn !== null && REALPATH.has(fn) && e.arguments.length === 1) return rootValue(e.arguments[0]!, ctx, seen);
+    if (fn !== null && REALPATH.has(fn) && e.arguments.length === 1) return rootValue(must(e.arguments[0]), ctx, seen);
     if (ts.isPropertyAccessExpression(e.expression) && ["pop", "shift"].includes(name) && e.arguments.length === 0) {
       const src = arraySource(e.expression.expression);
       return src !== null && arrayElementsMade(src, src.text, ctx, seen);
@@ -1014,7 +1020,7 @@ function provableTarget(target: ts.Expression, ctx: Ctx): boolean {
   if (e.kind === ts.SyntaxKind.NullKeyword) return false;
   if (ts.isCallExpression(e) && JOINS.has(nodeFunction(e, ctx) ?? "") && e.arguments.length >= 2) {
     const [base, ...rest] = e.arguments;
-    return madeValue(base!, ctx, new Map()) && rest.every(staysInside);
+    return madeValue(must(base), ctx, new Map()) && rest.every(staysInside);
   }
   return madeValue(e, ctx, new Map());
 }
@@ -1122,7 +1128,7 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
     if (x && ts.isCallExpression(x) && (ts.isIdentifier(x.expression) && x.expression.text === "require" || isGetBuiltinModule(x.expression) || isModuleRequire(x.expression) || x.expression.kind === ts.SyntaxKind.ImportKeyword)
       && x.arguments[0] && ts.isStringLiteral(x.arguments[0])) return x.arguments[0].text;
     if (x && ts.isIdentifier(x)) return fsNs.has(x.text) ? "fs" : cpNs.has(x.text) ? "child_process" : null;
-    if (x && ts.isPropertyAccessExpression(x) && x.name.text === "promises" && moduleOf(x.expression) !== null && FS_MODULES.test(moduleOf(x.expression)!)) return "fs/promises";
+    if (x && ts.isPropertyAccessExpression(x) && x.name.text === "promises" && moduleOf(x.expression) !== null && FS_MODULES.test(must(moduleOf(x.expression)))) return "fs/promises";
     return null;
   };
   const bindModule = (local: string, mod: string, imported: string | null): void => {
@@ -1181,7 +1187,7 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
     if (ts.isIdentifier(x)) {
       const scope = declaringScope(x, x.text);
       const values = scope ? valuesOf(scope, x.text) : null;
-      const first = values && values.length === 1 ? values[0]! : undefined;
+      const first = values && values.length === 1 ? must(values[0]) : undefined;
       const only = first && "expr" in first ? bare(first.expr) : undefined;
       if (only && (ts.isStringLiteral(only) || ts.isNoSubstitutionTemplateLiteral(only))) return only.text;
     }
@@ -1222,7 +1228,7 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
     }
     if (ts.isPropertyAccessExpression(n)) {
       const name = n.name.text; const call = directCallee(n);
-      const onCp = ts.isIdentifier(n.expression) && cpNs.has(n.expression.text) || moduleOf(n.expression) !== null && CHILD_PROCESS.test(moduleOf(n.expression)!);
+      const onCp = ts.isIdentifier(n.expression) && cpNs.has(n.expression.text) || moduleOf(n.expression) !== null && CHILD_PROCESS.test(must(moduleOf(n.expression)));
       if (FS_DELETES.has(name) && !(/^(db|database|client|map|set)$/i.test(n.expression.getText(source)))) {
         if (call) { if (call.arguments.length >= 1) classify(call, name); }
         else add(n, undefined, false, `${name} not called directly`); // .call / .apply / .bind, or handed on

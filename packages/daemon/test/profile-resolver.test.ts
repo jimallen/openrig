@@ -20,6 +20,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-n31: skill discovery, passed through unchanged and counted, so a row can show the catalog root is judged before discovery
 // reads anything in it (the root is also discovery's shared library).
@@ -106,10 +107,10 @@ describe("Profile resolver + precedence engine", () => {
       expect(result.config.selectedResources.skills).toHaveLength(2);
       const base = result.config.selectedResources.skills.find((r) => r.effectiveId === "skill-a");
       expect(base).toBeDefined();
-      expect(base!.sourcePath).toBe("/agents/test");
+      expect(must(base).sourcePath).toBe("/agents/test");
       const imported = result.config.selectedResources.skills.find((r) => r.effectiveId === "lib:lib-skill");
       expect(imported).toBeDefined();
-      expect(imported!.sourcePath).toBe("/agents/lib");
+      expect(must(imported).sourcePath).toBe("/agents/lib");
     }
   });
 
@@ -156,8 +157,8 @@ describe("Profile resolver + precedence engine", () => {
     if (result.ok) {
       // Base spec's skill-a is selected (not ambiguous)
       expect(result.config.selectedResources.skills).toHaveLength(1);
-      expect(result.config.selectedResources.skills[0]!.effectiveId).toBe("skill-a");
-      expect(result.config.selectedResources.skills[0]!.sourceSpec).toBe("test-agent");
+      expect(must(result.config.selectedResources.skills[0]).effectiveId).toBe("skill-a");
+      expect(must(result.config.selectedResources.skills[0]).sourceSpec).toBe("test-agent");
     }
   });
 
@@ -181,8 +182,8 @@ describe("Profile resolver + precedence engine", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.config.selectedResources.skills).toHaveLength(1);
-      expect(result.config.selectedResources.skills[0]!.effectiveId).toBe("lib:skill-a");
-      expect(result.config.selectedResources.skills[0]!.sourcePath).toBe("/agents/lib");
+      expect(must(result.config.selectedResources.skills[0]).effectiveId).toBe("lib:skill-a");
+      expect(must(result.config.selectedResources.skills[0]).sourcePath).toBe("/agents/lib");
     }
   });
 
@@ -206,9 +207,9 @@ describe("Profile resolver + precedence engine", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.config.selectedResources.skills).toHaveLength(1);
-      expect(result.config.selectedResources.skills[0]!.effectiveId).toBe("openrig-user");
-      expect(result.config.selectedResources.skills[0]!.sourcePath).toBe("/agents/shared");
-      expect(result.config.selectedResources.skills[0]!.sourceSpec).toBe("shared");
+      expect(must(result.config.selectedResources.skills[0]).effectiveId).toBe("openrig-user");
+      expect(must(result.config.selectedResources.skills[0]).sourcePath).toBe("/agents/shared");
+      expect(must(result.config.selectedResources.skills[0]).sourceSpec).toBe("shared");
     }
   });
 
@@ -372,7 +373,7 @@ describe("Profile resolver + precedence engine", () => {
     if (result.ok) {
       // Only skill-a from the base spec should be selected
       expect(result.config.selectedResources.skills).toHaveLength(1);
-      expect(result.config.selectedResources.skills[0]!.effectiveId).toBe("skill-a");
+      expect(must(result.config.selectedResources.skills[0]).effectiveId).toBe("skill-a");
     }
   });
 
@@ -440,7 +441,7 @@ describe("V0.3.0 daemon-skill-discovery — filesystem-discovered skills join th
       if (result.ok) {
         const found = result.config.selectedResources.skills.find((s) => s.effectiveId === "openrig-architect");
         expect(found).toBeDefined();
-        expect(found!.sourcePath).toBe(path.join(homedir, ".claude/skills/openrig-architect"));
+        expect(must(found).sourcePath).toBe(path.join(homedir, ".claude/skills/openrig-architect"));
       }
     });
   });
@@ -481,7 +482,7 @@ describe("V0.3.0 daemon-skill-discovery — filesystem-discovered skills join th
         expect(skillA).toBeDefined();
         // rig-local sourcePath (the agent spec's sourcePath), NOT the
         // homedir-discovered SKILL.md directory.
-        expect(skillA!.sourcePath).toBe("/agents/test");
+        expect(must(skillA).sourcePath).toBe("/agents/test");
       }
     });
   });
@@ -641,7 +642,7 @@ describe("compactionStrategy resolution — most-specific-wins (OPR.0.5.6.20)", 
 
   it("member overrides profile overrides spec default (two-level fixture; RED: field absent from config)", () => {
     const spec = specLifecycle("default-compaction");
-    spec.profiles["default"]!.lifecycle = stubOf<NonNullable<AgentSpec["profiles"][string]["lifecycle"]>>({ compactionStrategy: "managed-compaction" });
+    must(spec.profiles["default"]).lifecycle = stubOf<NonNullable<AgentSpec["profiles"][string]["lifecycle"]>>({ compactionStrategy: "managed-compaction" });
     const bare = resolveNodeConfig(makeCtx({ baseSpec: makeResolved(spec) }));
     expect(bare.ok).toBe(true);
     if (bare.ok) expect(bare.config.compactionStrategy).toBe("managed-compaction");
@@ -1014,7 +1015,7 @@ describe("managed catalog selection composition", () => {
       } else {
         const selected = result.config.skillLoadout?.entries.find((entry) => entry.id === "shared");
         expect(selected).toBeDefined();
-        expect(selected!.sourceDir).toBe(realpathSync.native(selected!.sourceDir));
+        expect(must(selected).sourceDir).toBe(realpathSync.native(must(selected).sourceDir));
       }
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
@@ -1085,7 +1086,7 @@ describe("selected bundle identity boundaries", () => {
       if (kind === "outside") {
         const outside = join(root, "outside"); mkdirSync(outside);
         writeFileSync(join(outside, "SKILL.md"), text("shared", "Outside"));
-        resources.skills[0]!.path = outside;
+        must(resources.skills[0]).path = outside;
       }
       if (kind === "ambient") {
         mkdirSync(join(home, ".claude/skills/shared"), { recursive: true });

@@ -18,6 +18,7 @@ import {
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // kernel FIRST, then the rest — the founder's order the conductor must honor.
 // workspaces-vvpq: each rig's name differs from its id, as a real rig's does (its id is a ULID), so a row that carries the id where
@@ -57,8 +58,8 @@ describe("RestoreConductor — Atom B core", () => {
     const results = await c.restoreFleet();
     // beta is STILL attempted after alpha threw
     expect(attempted).toEqual(["kernel", "alpha", "beta"]);
-    expect(results.find((r) => r.rigId === "alpha")!.outcome).toBe("failed");
-    expect(results.find((r) => r.rigId === "beta")!.outcome).toBe("fully_restored");
+    expect(must(results.find((r) => r.rigId === "alpha")).outcome).toBe("failed");
+    expect(must(results.find((r) => r.rigId === "beta")).outcome).toBe("fully_restored");
   });
 
   it("R8: stop-before-next-rig cancel — the in-flight rig completes; later rigs are `not_attempted`", async () => {
@@ -76,13 +77,13 @@ describe("RestoreConductor — Atom B core", () => {
     const results = await c.restoreFleet();
     // kernel (in-flight) completed; alpha/beta never started
     expect(attempted).toEqual(["kernel"]);
-    expect(results.find((r) => r.rigId === "kernel")!.outcome).toBe("fully_restored");
-    const alpha = results.find((r) => r.rigId === "alpha")!;
+    expect(must(results.find((r) => r.rigId === "kernel")).outcome).toBe("fully_restored");
+    const alpha = must(results.find((r) => r.rigId === "alpha"));
     expect(alpha.outcome).toBe("not_attempted");
     // R3: the cancel-skipped rig carries WHY + the fix (never a blank not_attempted)
     expect(alpha.reason).toMatch(/cancel/i);
     expect(alpha.remediation).toMatch(/re-run/i);
-    expect(results.find((r) => r.rigId === "beta")!.outcome).toBe("not_attempted");
+    expect(must(results.find((r) => r.rigId === "beta")).outcome).toBe("not_attempted");
   });
 
   it("carries the receiptRef (ledger lineage) through per rig", async () => {
@@ -91,7 +92,7 @@ describe("RestoreConductor — Atom B core", () => {
       restoreRig: () => Promise.resolve({ outcome: "fully_restored", receiptRef: 4242 }),
     });
     const results = await c.restoreFleet();
-    expect(results[0]!.receiptRef).toBe(4242);
+    expect(must(results[0]).receiptRef).toBe(4242);
   });
 
   it("r1-root: emits onRigDone per rig AS IT COMPLETES (the progress stream), in order", async () => {
@@ -420,7 +421,7 @@ describe("listRigsInKernelFirstOrder (R2 — kernel supervisor first)", () => {
     expect(ordered.map((r) => r.rigId)).toEqual(["r-kernel", "r-alpha", "r-beta"]);
     // workspaces-vvpq: each rig's name rides beside its id
     expect(ordered.map((r) => r.rigName)).toEqual(["kernel", "alpha", "beta"]);
-    expect(ordered[0]!.isKernel).toBe(true);
+    expect(must(ordered[0]).isKernel).toBe(true);
     expect(ordered.slice(1).every((r) => !r.isKernel)).toBe(true);
   });
 
@@ -446,7 +447,7 @@ describe("aggregateFleetRollup + deriveFleetVerdict (R6 / ARCH-RULING Q2 — pur
   it("sequence is a view carrying receiptRef; NO verdict field is stored on the rollup", () => {
     const rollup = aggregateFleetRollup(seq);
     expect(rollup.sequence).toBe(seq);
-    expect(rollup.sequence.find((r) => r.rigId === "kernel")!.receiptRef).toBe(1);
+    expect(must(rollup.sequence.find((r) => r.rigId === "kernel")).receiptRef).toBe(1);
     expect(Reflect.get(rollup, "verdict")).toBeUndefined(); // verdict is derived, not stored
   });
 
@@ -480,9 +481,9 @@ describe("attentionRowsFromNodes (R5 — triage: seat + exact need)", () => {
       { logicalId: mintLogicalId("orch.lead"), status: "failed", error: "spawn ENOENT" },
     ]);
     expect(rows.map((r) => r.seat)).toEqual(["dev.guard", "dev.qa", "orch.lead"]);
-    expect(rows.find((r) => r.seat === "dev.guard")!.need).toContain("select a conversation");
-    expect(rows.find((r) => r.seat === "dev.qa")!.need).toContain("choose");
-    expect(rows.find((r) => r.seat === "orch.lead")!.need).toContain("spawn ENOENT");
+    expect(must(rows.find((r) => r.seat === "dev.guard")).need).toContain("select a conversation");
+    expect(must(rows.find((r) => r.seat === "dev.qa")).need).toContain("choose");
+    expect(must(rows.find((r) => r.seat === "orch.lead")).need).toContain("spawn ENOENT");
     expect(rows.every((r) => r.rigId === "kernel")).toBe(true);
   });
 
@@ -490,20 +491,20 @@ describe("attentionRowsFromNodes (R5 — triage: seat + exact need)", () => {
     const exact = "session for dev.qa not resumable (resume_token expired); run: rig restore snap-7 --fresh dev.qa — or skip this seat";
     const rows = attentionRowsFromNodes(mintRigId("myrig"), [{ logicalId: mintLogicalId("dev.qa"), status: "awaiting-decision", error: exact }]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.need).toBe(exact); // the EXACT evidence reaches the operator (the door's acceptance sentence)
-    expect(rows[0]!.need).toContain("--fresh dev.qa");
+    expect(must(rows[0]).need).toBe(exact); // the EXACT evidence reaches the operator (the door's acceptance sentence)
+    expect(must(rows[0]).need).toContain("--fresh dev.qa");
   });
 
   it("attention_required with no evidence carries the node's own error, such as an exited agent, not a live-prompt label", () => {
     const exited = "Session alive, agent not running for 'dev.driver': tmux session 'dev-driver@r' holds an idle shell";
     const rows = attentionRowsFromNodes(mintRigId("r"), [{ logicalId: mintLogicalId("dev.driver"), status: "attention_required", error: exited }]);
-    expect(rows[0]!.need).toBe(exited);
-    expect(attentionRowsFromNodes(mintRigId("r"), [{ logicalId: mintLogicalId("dev.y"), status: "attention_required" }])[0]!.need).toContain("live runtime prompt");
+    expect(must(rows[0]).need).toBe(exited);
+    expect(must(attentionRowsFromNodes(mintRigId("r"), [{ logicalId: mintLogicalId("dev.y"), status: "attention_required" }])[0]).need).toContain("live runtime prompt");
   });
 
   it("awaiting-decision with NO node error falls back to the generic sentence (never blank)", () => {
     const rows = attentionRowsFromNodes(mintRigId("r"), [{ logicalId: mintLogicalId("dev.x"), status: "awaiting-decision" }]);
-    expect(rows[0]!.need).toContain("choose fresh-prime or skip");
+    expect(must(rows[0]).need).toContain("choose fresh-prime or skip");
   });
 
   it("no attention-needing nodes → empty (never fabricated)", () => {

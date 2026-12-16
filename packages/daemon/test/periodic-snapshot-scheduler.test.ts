@@ -24,6 +24,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -74,7 +75,7 @@ describe("PeriodicSnapshotScheduler", () => {
     await scheduler.tick();
     const snaps = snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" });
     expect(snaps).toHaveLength(1);
-    expect(snaps[0]!.kind).toBe("auto-periodic");
+    expect(must(snaps[0]).kind).toBe("auto-periodic");
   });
 
   it("tick skips archived rigs", async () => {
@@ -185,11 +186,11 @@ describe("PeriodicSnapshotScheduler", () => {
     await fr4.tick();
     // refresh ran, and it received the rig's latest live sessions.
     expect(refresh).toHaveBeenCalledTimes(1);
-    const passed = refresh.mock.calls[0]![0];
+    const passed = must(refresh.mock.calls[0])[0];
     expect(passed.some((s) => s.sessionName === "worker@r-fr4")).toBe(true);
     // rev1 fix: the recurring snapshot path calls refresh in fill-null-only mode
     // (never clears a present token, never spawns a `claude --resume` probe).
-    const opts = refresh.mock.calls[0]![1];
+    const opts = must(refresh.mock.calls[0])[1];
     expect(opts?.fillNullOnly).toBe(true);
     // and the snapshot was still captured (refresh precedes serialize, not replaces it).
     expect(snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" })).toHaveLength(1);
@@ -265,9 +266,9 @@ describe("PsProjectionService periodic snapshot status", () => {
     const entries = svc.getEntries();
     const entry = entries.find((e) => e.rigId === rig.id);
     expect(entry).toBeDefined();
-    expect(entry!.periodicSnapshotActive).toBe(false);
-    expect(entry!.periodicSnapshotIntervalSeconds).toBe(0);
-    expect(entry!.autoPeriodicSnapshotCount).toBe(0);
+    expect(must(entry).periodicSnapshotActive).toBe(false);
+    expect(must(entry).periodicSnapshotIntervalSeconds).toBe(0);
+    expect(must(entry).autoPeriodicSnapshotCount).toBe(0);
   });
 
   it("periodicSnapshotActive=true and interval matches after setPeriodicSnapshotState", async () => {
@@ -277,8 +278,8 @@ describe("PsProjectionService periodic snapshot status", () => {
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("active-rig");
     const entries = svc.getEntries();
     const entry = entries.find((e) => e.rigId === rig.id);
-    expect(entry!.periodicSnapshotActive).toBe(true);
-    expect(entry!.periodicSnapshotIntervalSeconds).toBe(300);
+    expect(must(entry).periodicSnapshotActive).toBe(true);
+    expect(must(entry).periodicSnapshotIntervalSeconds).toBe(300);
   });
 
   it("autoPeriodicSnapshotCount reflects actual auto-periodic snapshots", async () => {
@@ -298,7 +299,7 @@ describe("PsProjectionService periodic snapshot status", () => {
 
     const entries = svc.getEntries();
     const entry = entries.find((e) => e.rigId === rig.id);
-    expect(entry!.autoPeriodicSnapshotCount).toBe(2);
+    expect(must(entry).autoPeriodicSnapshotCount).toBe(2);
   });
 });
 
@@ -369,29 +370,29 @@ describe("findLatestRestoreUsable Option Y", () => {
     insertRaw("snap-old-apd", "rig-1", "auto-pre-down", "2026-06-10T00:00:00Z");
     insertRaw("snap-new-periodic", "rig-1", "auto-periodic", "2026-06-14T12:00:00Z");
     const result = snapshotRepo.findLatestRestoreUsable(mintRigId("rig-1"));
-    expect(result!.id).toBe("snap-new-periodic");
-    expect(result!.kind).toBe("auto-periodic");
+    expect(must(result).id).toBe("snap-new-periodic");
+    expect(must(result).kind).toBe("auto-periodic");
   });
 
   it("fresher auto-pre-down + older auto-periodic -> auto-pre-down wins (graceful-cycle preserved)", () => {
     insertRaw("snap-new-apd", "rig-1", "auto-pre-down", "2026-06-14T18:00:00Z");
     insertRaw("snap-old-periodic", "rig-1", "auto-periodic", "2026-06-14T12:00:00Z");
     const result = snapshotRepo.findLatestRestoreUsable(mintRigId("rig-1"));
-    expect(result!.id).toBe("snap-new-apd");
-    expect(result!.kind).toBe("auto-pre-down");
+    expect(must(result).id).toBe("snap-new-apd");
+    expect(must(result).kind).toBe("auto-pre-down");
   });
 
   it("manual unchanged: Apr-27 auto-pre-down beats Apr-28 manual (manual below tier)", () => {
     insertRaw("snap-apd", "rig-1", "auto-pre-down", "2026-04-27T00:00:00Z");
     insertRaw("snap-manual", "rig-1", "manual", "2026-04-28T00:00:00Z");
     const result = snapshotRepo.findLatestRestoreUsable(mintRigId("rig-1"));
-    expect(result!.id).toBe("snap-apd");
-    expect(result!.kind).toBe("auto-pre-down");
+    expect(must(result).id).toBe("snap-apd");
+    expect(must(result).kind).toBe("auto-pre-down");
   });
 
   it("only auto-periodic present -> returned", () => {
     insertRaw("snap-periodic-only", "rig-1", "auto-periodic", "2026-06-14T12:00:00Z");
     const result = snapshotRepo.findLatestRestoreUsable(mintRigId("rig-1"));
-    expect(result!.id).toBe("snap-periodic-only");
+    expect(must(result).id).toBe("snap-periodic-only");
   });
 });
