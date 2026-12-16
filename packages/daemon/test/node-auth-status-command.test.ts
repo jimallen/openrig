@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
+import { makeNodeAuthProbe } from "../src/adapters/node-auth-probe.js";
 
 /**
  * workspaces-pocg.3 step 4a (verify-qa2 finding 4): the auth-status adapter runs a command line, reports what it printed even when it failed, and bounds it to five seconds.
@@ -55,5 +56,17 @@ describe("nodeRunClaudeAuthStatus answers when its cleanup throws", () => {
       rmdirSync(dir);
     }
     expect(unhandled).toEqual([]);
+  });
+});
+
+// workspaces-39r49 L612 (M5): codexExecutableAvailable must return false whenever `codex --version` exits non-zero or null.
+describe("makeNodeAuthProbe.codexExecutableAvailable", () => {
+  it("returns true only when codex --version exits 0 and false on non-zero or null exit", async () => {
+    const okProbe = makeNodeAuthProbe(() => Promise.resolve({ stdout: "codex 1.0.0\n", stderr: "", exitCode: 0 }));
+    const nonzeroProbe = makeNodeAuthProbe(() => Promise.resolve({ stdout: "", stderr: "not found", exitCode: 127 }));
+    const nullExitProbe = makeNodeAuthProbe(() => Promise.resolve({ stdout: "", stderr: "", exitCode: null }));
+    expect(await okProbe.codexExecutableAvailable()).toBe(true);
+    expect(await nonzeroProbe.codexExecutableAvailable()).toBe(false);
+    expect(await nullExitProbe.codexExecutableAvailable()).toBe(false);
   });
 });
