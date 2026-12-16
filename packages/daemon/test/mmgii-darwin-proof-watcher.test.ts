@@ -180,4 +180,54 @@ describe("workspaces-mmgii: darwin proof-source tree watcher", () => {
     await expect.poll(() => live.observation().state, { timeout: 2_000 }).toBe("unavailable");
     expect(live.observation().cause).toMatch(/^the file watcher failed:/);
   });
+
+  it("N1: an armFile fs.watch callback error tears down all watches and the poll timer and reports onError once", async () => {
+    const countOpenFds = (): number => {
+      let n = 0;
+      for (let fd = 0; fd < 512; fd += 1) {
+        try { fs.fstatSync(fd); n += 1; } catch { /* closed */ }
+      }
+      return n;
+    };
+
+    const root = makeDir("mmgii-n1-cb-err-");
+    const sub = path.join(root, "sub");
+    fs.mkdirSync(sub);
+    const fileA = path.join(sub, "a.yaml");
+    const fileB = path.join(root, "b.yaml");
+    fs.writeFileSync(fileA, "a: 1\n");
+    fs.writeFileSync(fileB, "b: 1\n");
+
+    const seen: (string | null)[] = [];
+    const errors: Error[] = [];
+    const fdsBefore = countOpenFds();
+    const fd = fs.openSync(fileA, "r+");
+    let fdClosed = false;
+    try {
+      const w = nodeSourceTreeWatcher("darwin").watch(root, { recursive: true }, (f) => seen.push(f), (e) => errors.push(e));
+      open.push(w);
+
+      // Lock sub so armFile's fs.watch callback hits real kernel EACCES on lstatSync(fileA)
+      fs.chmodSync(sub, 0o000);
+      fs.writeSync(fd, "a: 2\n");
+      fs.closeSync(fd);
+      fdClosed = true;
+
+      await expect.poll(() => errors.length, { timeout: 2_000 }).toBe(1);
+      expect(errors[0]?.message).toMatch(/EACCES|could not stat/);
+
+      // Sibling watcher (fileB) and pollTimer must both be torn down: editing fileB and waiting past the 200ms poll interval
+      // must produce zero onChange events and zero additional onError callbacks, with zero leaked watch FDs.
+      fs.writeFileSync(fileB, "b: 2\n");
+      await new Promise((r) => setTimeout(r, 350));
+      expect(errors).toHaveLength(1);
+      expect(seen).toEqual([]);
+      await expect.poll(() => countOpenFds(), { timeout: 2_000 }).toBeLessThanOrEqual(fdsBefore);
+    } finally {
+      if (!fdClosed) {
+        try { fs.closeSync(fd); } catch { /* ignore */ }
+      }
+      try { fs.chmodSync(sub, 0o700); } catch { /* ignore */ }
+    }
+  });
 });
