@@ -10,12 +10,21 @@ import { hasEdgeWhiteSpaceComponent, isDeniedRepositoryPath, isGitRelPath, type 
 import { runGitRead, type GitReadResult } from "../domain/code-mode-exec/git-read/verbs.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
 import { ConfinedWorkTreeFiles } from "./confined-work-tree-files.js";
-import { readsHeldDirectories, withHeldDirectory } from "./held-directory.js";
+import {
+  darwinListHeldDir,
+  darwinLstatHeldEntry,
+  heldDirectoryUnsupportedReason,
+  readsHeldDirectories,
+  withHeldDirectory,
+} from "./held-directory.js";
+import type { DarwinHeldDirAddon } from "./darwin-held-dir.js";
 import { nodeZlibInflater } from "./node-zlib-inflater.js";
 
 export interface ConfinedRepositoryFilesOptions {
   readonly platform?: NodeJS.Platform | undefined;
   readonly readlinkSync?: ((p: string) => string) | undefined;
+  readonly darwinAddon?: DarwinHeldDirAddon | null | undefined;
+  readonly onHeldHook?: (() => void) | undefined;
 }
 
 /** Translate the C4 opener's refusals into the reader's error codes (anti-corruption at the edge). */
@@ -23,6 +32,9 @@ function translate(error: unknown, rel: string): never {
   if (error instanceof GitReadError) throw error;
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
   const message = error instanceof Error ? error.message : String(error);
+  if (message.startsWith("budget_exceeded")) {
+    throw new GitReadError("git_budget_exceeded", `repository directory ${rel} exceeded entry budget`);
+  }
   if (message.startsWith("held_directory_unsupported")) {
     throw new GitReadError("git_repo_unsupported", `repository path ${rel} cannot be read here: ${message.slice(message.indexOf(":") + 2)}`);
   }
@@ -48,11 +60,27 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
 
   /** The workspace's own repository, or a refusal naming why it cannot be read. */
   static open(workspaceRootReal: string, opts: ConfinedRepositoryFilesOptions = {}): ConfinedRepositoryFiles {
-    // Off Linux every verb is refused here, up front, so no verb answers from the files it can reach without a directory read
-    // (Jim, 2026-12-16: Linux only; the macOS route is workspaces-xhgb1).
+    // Refuse every verb up front on platforms without a verified held-directory route (Linux /proc/self/fd
+    // or macOS verified N-API held-directory module), so no verb answers from partial reads.
     const platform = opts.platform ?? process.platform;
-    if (!readsHeldDirectories(platform)) {
-      throw new GitReadError("git_repo_unsupported", `git reads run only on Linux: the reader reads directories through /proc/self/fd, which ${platform} does not provide`);
+    if (!readsHeldDirectories(platform, opts)) {
+      throw new GitReadError("git_repo_unsupported", `git reads are unavailable on ${platform}: ${heldDirectoryUnsupportedReason(platform)}`);
+    }
+    if (platform === "darwin") {
+      let gitStat: ReturnType<typeof darwinLstatHeldEntry>;
+      try {
+        // Proves root descriptor (rel = "") via F_GETPATH and stats .git through the held root fd.
+        gitStat = darwinLstatHeldEntry(workspaceRootReal, "", ".git", opts);
+      } catch (error) {
+        return translate(error, ".git");
+      }
+      if (!gitStat) {
+        throw new GitReadError("git_repo_denied", "the workspace root has no .git directory (the reader does not look in parent directories)");
+      }
+      if (gitStat.kind === "symlink") throw new GitReadError("git_repo_denied", "the workspace's .git is a symbolic link");
+      if (gitStat.kind === "file") throw new GitReadError("git_repo_denied", "the workspace's .git is a file (a linked worktree or submodule); the reader does not follow gitdir:");
+      if (gitStat.kind !== "dir") throw new GitReadError("git_repo_denied", "the workspace's .git is not a directory");
+      return new ConfinedRepositoryFiles(workspaceRootReal, opts);
     }
     let stat: fs.Stats;
     try {
@@ -134,10 +162,16 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
    */
   listGitDir(rel: GitRelPath, maxEntries: number): readonly string[] | null {
     const workspaceRel = this.relOf(rel);
+    const platform = this.opts.platform ?? process.platform;
     let names: string[] | null;
     try {
       const dir = walkSafePathUnderRoot(this.root, workspaceRel, false, isDeniedRepositoryPath);
-      names = withHeldDirectory(dir, this.opts, (via) => fs.readdirSync(via));
+      if (platform === "darwin") {
+        const entries = darwinListHeldDir(this.root, workspaceRel, maxEntries, this.opts);
+        names = entries === null ? null : entries.map((e) => e.name);
+      } else {
+        names = withHeldDirectory(dir, this.opts, (via) => fs.readdirSync(via));
+      }
     } catch (error) {
       if (isMissing(error)) return null;
       return translate(error, rel);

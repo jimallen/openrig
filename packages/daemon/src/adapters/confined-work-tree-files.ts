@@ -9,11 +9,19 @@ import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
 import { hasEdgeWhiteSpaceComponent } from "../domain/code-mode-exec/git-read/repository-files.js";
 import { isWorkTreePath, type WorkTreeEntry, type WorkTreeFiles, type WorkTreeKind, type WorkTreePath, type WorkTreeStat } from "../domain/code-mode-exec/git-read/work-tree-files.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
-import { withHeldDirectory } from "./held-directory.js";
+import {
+  darwinListHeldDir,
+  darwinLstatHeldEntry,
+  darwinReadlinkHeldEntry,
+  withHeldDirectory,
+} from "./held-directory.js";
+import type { DarwinHeldDirAddon } from "./darwin-held-dir.js";
 
 export interface ConfinedWorkTreeFilesOptions {
   readonly platform?: NodeJS.Platform | undefined;
   readonly readlinkSync?: ((p: string) => string) | undefined;
+  readonly darwinAddon?: DarwinHeldDirAddon | null | undefined;
+  readonly onHeldHook?: (() => void) | undefined;
 }
 
 const UINT32 = 0xffffffffn;
@@ -35,6 +43,9 @@ function translate(error: unknown, rel: string): never {
   if (error instanceof GitReadError) throw error;
   const code = errorCode(error);
   const message = error instanceof Error ? error.message : String(error);
+  if (message.startsWith("budget_exceeded")) {
+    throw new GitReadError("git_budget_exceeded", `work-tree directory ${rel} exceeded entry budget`);
+  }
   if (message.startsWith("held_directory_unsupported")) {
     throw new GitReadError("git_repo_unsupported", `work-tree path ${rel} cannot be read here: ${message.slice(message.indexOf(":") + 2)}`);
   }
@@ -90,6 +101,16 @@ export class ConfinedWorkTreeFiles implements WorkTreeFiles {
 
   stat(rel: WorkTreePath): WorkTreeStat | null {
     const { parent, name } = ConfinedWorkTreeFiles.split(this.checked(rel));
+    const platform = this.opts.platform ?? process.platform;
+    if (platform === "darwin") {
+      try {
+        walkSafePathUnderRoot(this.root, parent, true);
+        return darwinLstatHeldEntry(this.root, parent, name, this.opts);
+      } catch (error) {
+        if (isAbsent(error)) return null;
+        return translate(error, rel);
+      }
+    }
     const st = this.viaDirectory(parent, rel, (via) => fs.lstatSync(path.join(via, name), { bigint: true }));
     if (st === null) return null;
     return {
@@ -133,6 +154,16 @@ export class ConfinedWorkTreeFiles implements WorkTreeFiles {
 
   readLink(rel: WorkTreePath): Buffer | null {
     const { parent, name } = ConfinedWorkTreeFiles.split(this.checked(rel));
+    const platform = this.opts.platform ?? process.platform;
+    if (platform === "darwin") {
+      try {
+        walkSafePathUnderRoot(this.root, parent, true);
+        return darwinReadlinkHeldEntry(this.root, parent, name, this.opts);
+      } catch (error) {
+        if (isAbsent(error) || errorCode(error) === "EINVAL") return null;
+        return translate(error, rel);
+      }
+    }
     return this.viaDirectory(parent, rel, (via) => {
       const entry = path.join(via, name);
       if (!fs.lstatSync(entry).isSymbolicLink()) return null;
@@ -148,6 +179,18 @@ export class ConfinedWorkTreeFiles implements WorkTreeFiles {
   /** A directory's entries, read through a held descriptor. Names only: every file is still opened through the C4 opener. */
   listDir(rel: WorkTreePath, maxEntries: number): readonly WorkTreeEntry[] | null {
     if (rel !== "") this.checked(rel);
+    const platform = this.opts.platform ?? process.platform;
+    if (platform === "darwin") {
+      try {
+        walkSafePathUnderRoot(this.root, rel, true);
+        const entries = darwinListHeldDir(this.root, rel, maxEntries, this.opts);
+        if (entries === null) return null;
+        return [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      } catch (error) {
+        if (isAbsent(error)) return null;
+        return translate(error, rel);
+      }
+    }
     const entries = this.viaDirectory(rel, rel, (via) => fs.readdirSync(via, { withFileTypes: true }));
     if (entries === null) return null;
     if (entries.length > maxEntries) throw new GitReadError("git_budget_exceeded", `work-tree directory ${rel} has more than ${String(maxEntries)} entries`);
