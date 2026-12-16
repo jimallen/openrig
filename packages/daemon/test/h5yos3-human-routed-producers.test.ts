@@ -340,6 +340,84 @@ describe("h5yos.3 workflow producers and human-class sessions", () => {
     await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "waiting", blockedOn: "external-gate", actorSession: "anyone@rig", resultNote: "waiting on the vendor" });
     expect(item(inst.entryQitemId)).toEqual({ state: "blocked", blocked_on: "external-gate", summary: null, evidence_ref: null });
   });
+
+  it("bound-rig instantiate recognizes an @external human gate as human rather than an uncovered role (L557 M14 :763)", async () => {
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES ('n-l557', 'r-1', 'dev.worker', 'worker', 'codex')").run();
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-l557', 'n-l557', 'dev-worker@rig', 'running')").run();
+    const spec = `workflow:
+  id: l557-bound-ext-gate
+  version: '1'
+  objective: external human sign-off on a bound rig
+  entry:
+    role: worker
+  roles:
+    worker:
+      preferred_targets:
+        - dev-worker@rig
+  steps:
+    - id: signoff
+      actor_role: worker
+      objective: get external approval
+      gate:
+        target: ${EXTERNAL}
+        summary: "Approve on bound rig?"
+        evidence_ref: proof/PROOF.md
+      allowed_exits:
+        - done
+  invariants:
+    allowed_exits:
+      - done
+`;
+    const inst = await runtime.instantiate({
+      specPath: specFile("l557-bound-ext.yaml", spec),
+      rootObjective: "l557-m14",
+      createdBySession: "ops@rig",
+      targetRig: "rig",
+    });
+    expect(item(inst.entryQitemId)).toMatchObject({ state: "blocked", blocked_on: EXTERNAL, summary: "Approve on bound rig?" });
+  });
+
+  it("bound-rig instantiate still checks harness pin on a non-entry @external human gate's actor_role targets (L557 M14 :737)", async () => {
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES ('n-l557h', 'r-1', 'dev.worker', 'worker', 'codex')").run();
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-l557h', 'n-l557h', 'dev-worker@rig', 'running')").run();
+    const spec = `workflow:
+  id: l557-bound-ext-harness
+  version: '1'
+  objective: external human gate with unsatisfied harness pin
+  entry:
+    role: worker
+  roles:
+    worker:
+      preferred_targets:
+        - dev-worker@rig
+  steps:
+    - id: act
+      actor_role: worker
+      objective: build first
+      allowed_exits:
+        - handoff
+    - id: signoff
+      actor_role: worker
+      harness: claude-code
+      objective: get external approval
+      gate:
+        target: ${EXTERNAL}
+        summary: "Approve on bound rig?"
+        evidence_ref: proof/PROOF.md
+      allowed_exits:
+        - done
+  invariants:
+    allowed_exits:
+      - handoff
+      - done
+`;
+    expect(await codeOf(() => runtime.instantiate({
+      specPath: specFile("l557-bound-ext-harness.yaml", spec),
+      rootObjective: "l557-m14-harness",
+      createdBySession: "ops@rig",
+      targetRig: "rig",
+    }))).toBe("harness_pin_unsatisfied");
+  });
 });
 
 describe("h5yos.3 Mission Control route/handoff/hold to a human-class session", () => {

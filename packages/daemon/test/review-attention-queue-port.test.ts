@@ -74,4 +74,26 @@ describe("review attention Queue reads", () => {
     expect(source).not.toContain("WHERE state = 'in-progress'\n             AND closure_required_at IS NOT NULL");
     expect(source).not.toContain("AND (tier = 'human-gate'\n                OR destination_session LIKE 'human%'");
   });
+  it("attentionForTag filters out malformed @external candidates returned by the prefilter (L557 M8)", () => {
+    const { db, items } = fixture();
+    const baseRow = {
+      createdAt: storedTimeOf("2026-01-01T10:00:00Z"),
+      updatedAt: storedTimeOf("2026-01-01T10:00:00Z"),
+      state: "pending",
+      priority: "normal",
+      tier: null,
+      tags: '["slice:alpha"]',
+      summary: "summary",
+      blockedOn: null,
+      closureRequiredAt: null,
+      evidenceRef: null,
+    };
+    const validExternal = { ...baseRow, qitemId: qitemId("valid-ext"), destinationSession: "mike@external" };
+    const bareExternal = { ...baseRow, qitemId: qitemId("malformed-bare"), destinationSession: "@external" };
+    const spacedExternal = { ...baseRow, qitemId: qitemId("malformed-space"), destinationSession: "bad space@external" };
+    vi.spyOn(items, "reviewAttentionCandidates").mockReturnValue([validExternal, bareExternal, spacedExternal]);
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const result = g["attentionForTag"]("slice:alpha");
+    expect(result.map((entry) => entry.qitemId)).toEqual(["valid-ext"]);
+  });
 });
