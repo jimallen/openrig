@@ -25,6 +25,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // The terminal structure and warning text are retained from Claude 2.1.220 captures.
 // Conversation/paths are omitted. The weekly-limit full screen was captured BEFORE
 // down, not inside the failed resumed send; that attempt retained only its footer.
@@ -70,7 +71,7 @@ const incompleteBlocks = [[], [update], [update, focus], [update, focus, weekly]
     ...Array.from({ length: 21 }, (_, i) => `  □ Pending task ${String(i + 1)}`)].join("\n")),
 ]);
 for (const hint of otherBars) incompleteBlocks.push([
-  `tall block / ${hint}`, incompleteBlocks[0]![1]!.replace(bar, hint),
+  `tall block / ${hint}`, must(must(incompleteBlocks[0])[1]).replace(bar, hint),
 ]);
 const alternateWorking = otherBars.map(hint => [hint, pane([], "❯\u00a0", timedThinking).replace(bar, hint)]);
 
@@ -151,7 +152,7 @@ describe("Claude composer below noninteractive status warnings", () => {
     expect(classifyPaneActivity(`${timedThinking}\n❯ \n${hint}`).state).toBe("agent_active");
   });
 
-  it.each([otherBars[0]!, otherBars[1]!, otherBars[2]!, bar])("keeps the unframed current block ahead of %s", (hint) => {
+  it.each([must(otherBars[0]), must(otherBars[1]), must(otherBars[2]), bar])("keeps the unframed current block ahead of %s", (hint) => {
     for (const tasks of [0, 7, 13, 17, 18, 21]) {
       const content = [timedThinking, ...Array.from({ length: tasks }, (_, i) => `  □ Pending task ${String(i)}`), "❯ ", hint].join("\n");
       expect(classifyPaneActivity(content).state).toBe(tasks <= 17 ? "agent_active" : "unknown");
@@ -284,7 +285,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     seedSeatBinding(registry, node.id, { tmuxSession: name });
-    const prior = registry.currentOccupantTenure(node.id)!.generationUuid;
+    const prior = must(registry.currentOccupantTenure(node.id)).generationUuid;
     const generation = priorGeneration
       ? registry.mintOccupantTenure(node.id, "handover").generationUuid
       : prior;
@@ -292,7 +293,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
     const store = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => now,
       resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
-      isRegisteredOccupantGeneration: (id, value) => Boolean(db!.prepare(
+      isRegisteredOccupantGeneration: (id, value) => Boolean(must(db).prepare(
         "SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ?"
       ).get(id, value)),
     });
@@ -413,7 +414,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   });
 
   it("ordinary send still advises and proceeds on an incomplete status block", async () => {
-    const f = setup(incompleteBlocks[0]![1]!);
+    const f = setup(must(must(incompleteBlocks[0])[1]));
     const result = await f.transport.send(f.name, "ordinary marker");
     expect(result.ok).toBe(true);
     expect(result.warning).toContain("activity could not be determined");

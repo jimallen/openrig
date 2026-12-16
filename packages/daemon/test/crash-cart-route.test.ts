@@ -14,6 +14,7 @@ import type { Session } from "../src/domain/types.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const kernelSession = (id: string, nodeId: string, name: string): Session => ({ id, nodeId: mintNodeId(nodeId), sessionName: mintSessionName(name), status: "running", resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: timeTextOf("2026-11-25T00:00:00Z"), origin: "launched", startupStatus: "ready", startupCompletedAt: null });
 
@@ -139,8 +140,8 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     });
     const id = await kickFleet(app);
     const body = await pollUntilDone(app, id);
-    expect(body.rollup.sequence.find((r) => r.rigId === "r-kernel")!.outcome).toBe("fully_restored");
-    expect(body.rollup.sequence.find((r) => r.rigId === "r-beta")!.outcome).toBe("not_attempted");
+    expect(must(body.rollup.sequence.find((r) => r.rigId === "r-kernel")).outcome).toBe("fully_restored");
+    expect(must(body.rollup.sequence.find((r) => r.rigId === "r-beta")).outcome).toBe("not_attempted");
     expect(body.rollup.counts).toEqual({ fully_restored: 1, partially_restored: 0, failed: 0, not_attempted: 1 });
   });
 
@@ -236,8 +237,8 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     const body = await pollUntilDone(app, id);
     expect(attempted).toEqual(["snap-r-kernel"]); // beta never restored
     expect(body.cancelled).toBe(true);
-    expect(body.rollup.sequence.find((r) => r.rigId === "r-kernel")!.outcome).toBe("fully_restored");
-    expect(body.rollup.sequence.find((r) => r.rigId === "r-beta")!.outcome).toBe("not_attempted");
+    expect(must(body.rollup.sequence.find((r) => r.rigId === "r-kernel")).outcome).toBe("fully_restored");
+    expect(must(body.rollup.sequence.find((r) => r.rigId === "r-beta")).outcome).toBe("not_attempted");
   });
 
   // R6 / ARCH-RULING Q2 — the fleet verdict is DERIVED at read from the current counts, never a
@@ -255,7 +256,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     const body = await pollUntilDone(app, id);
     // 1 fully_restored + 1 not_attempted = mixed, and it is exactly f(counts) of what GET returned
     const c = body.rollup.counts;
-    const total = c["fully_restored"]! + c["partially_restored"]! + c["failed"]! + c["not_attempted"]!;
+    const total = must(c["fully_restored"]) + must(c["partially_restored"]) + must(c["failed"]) + must(c["not_attempted"]);
     const expected =
       total === 0 || c["not_attempted"] === total
         ? "none_attempted"
@@ -322,7 +323,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     expect(restoreCalled).toBe(false); // the 409 path is never entered on a live-panes rig
     expect(reconciled).toEqual(["dev-planner@kernel"]); // the surviving session is ADOPTED
     expect(subsetTargets).toEqual([["dev.qa"]]); // only the dead seat is resume-verified
-    const kernel = body.rollup.sequence.find((r) => r.rigId === "r-kernel")!;
+    const kernel = must(body.rollup.sequence.find((r) => r.rigId === "r-kernel"));
     expect(kernel.outcome).toBe("partially_restored");
     expect(body.rollup.attention_required).toEqual([
       { rigId: "r-kernel", rigName: "kernel", seat: "dev.qa", need: "Original session not resumable. Use --fresh dev.qa to fresh-prime, or skip." },

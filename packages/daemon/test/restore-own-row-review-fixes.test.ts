@@ -16,6 +16,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev.impl";
 let h: RestoreHarness;
@@ -43,14 +44,14 @@ const breakCopies = () => {
 async function runCheck(listed: boolean, startupFrom?: StartupFrom) {
   const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
   const result = await service.checkWithLiveness(stubOf<Parameters<typeof service.checkWithLiveness>[0]>({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}), ...(startupFrom ? { startupFrom } : {}) }));
-  const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
+  const pre = must(result.checks.find((c) => c.check === "rig.team.restore-preconditions"));
   return { status: pre.status, evidence: pre.evidence, remediation: pre.remediation };
 }
 type RestoreFsOps = NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>;
 async function runRestore(snapshotId: string, listed: boolean) {
   const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }), ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
   if (!out.ok) return { outcome: "refused", text: ((out.code === "pre_restore_validation_failed" ? out.result.blockers : undefined) ?? []).map((b) => `${b.message} || ${b.remediation}`).join("; ") || (out.message ?? ""), warnings: [] as string[], source: null as unknown };
-  const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
+  const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
   return { outcome: node.status, text: node.error ?? "", warnings: out.result.warnings, source: node.startupSource ?? null };
 }
 
@@ -87,7 +88,7 @@ describe("F1: a listed seat restore would refuse is never told a route that is r
     expect(listed.remediation).toContain(`leave ${SEAT} out of --fresh`);
     expect([s0, s1]).toContain(snapshot);
     const out = await h.restore.restore(s1, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }), freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: `snapshot:${snapshot}` });
-    expect(out.ok && out.result.nodes.find((n) => n.logicalId === SEAT)!.status).toBe("fresh-primed");
+    expect(out.ok && must(out.result.nodes.find((n) => n.logicalId === SEAT)).status).toBe("fresh-primed");
   });
 });
 
@@ -229,7 +230,7 @@ describe("re-check G2 and R3", () => {
     const s0 = capture(seat.rigId, "manual");
     const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s0) as { data: string }).data) as EditableSnapshotData;
     for (const key of Object.keys(data.nodeStartupContext ?? {})) {
-      const entry = data.nodeStartupContext![key]!;
+      const entry = must(must(data.nodeStartupContext)[key]);
       const files = entry.resolvedStartupFiles as Record<string, unknown>[];
       entry.resolvedStartupFiles = files.map((f) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
     }
@@ -237,7 +238,7 @@ describe("re-check G2 and R3", () => {
     const s1 = await h.down(seat.rigId);
 
     const out = await h.restore.restore(s1, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }), freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: `snapshot:${s0}` });
-    const node = out.ok ? out.result.nodes.find((n) => n.logicalId === SEAT)! : null;
+    const node = out.ok ? must(out.result.nodes.find((n) => n.logicalId === SEAT)) : null;
 
     expect(node?.status).toBe("failed");
     expect(node?.error).toContain(`its startup files (copied in snapshot ${s0}) cannot be delivered`);
@@ -251,7 +252,7 @@ describe("re-check G2 and R3", () => {
     for (const row of h.db.prepare("SELECT id, data FROM snapshots").all() as { id: string; data: string }[]) {
       const data = JSON.parse(row.data) as EditableSnapshotData;
       for (const key of Object.keys(data.nodeStartupContext ?? {})) {
-        const entry = data.nodeStartupContext![key]!;
+        const entry = must(must(data.nodeStartupContext)[key]);
         const files = entry.resolvedStartupFiles as Record<string, unknown>[];
         entry.resolvedStartupFiles = files.map((f) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
       }
@@ -293,7 +294,7 @@ describe("tie-break pin (review probe A2): two usable copies with the same creat
     const s1 = await h.down(seat.rigId);
     // s2: a second valid context with one more optional file, so the two copies are told apart by what is delivered.
     const files = JSON.parse((h.db.prepare("SELECT resolved_files_json AS f FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { f: string }).f) as { absolutePath: string; [key: string]: unknown }[];
-    const extra = path.join(path.dirname(files[0]!.absolutePath), "extra-B.md");
+    const extra = path.join(path.dirname(must(files[0]).absolutePath), "extra-B.md");
     fs.writeFileSync(extra, "# extra B\n");
     setCol(seat.nodeId, "resolved_files_json", JSON.stringify([...files, { ...files[0], path: "guidance/extra-B.md", absolutePath: extra, required: false }]));
     const s2 = capture(seat.rigId);
@@ -305,6 +306,6 @@ describe("tie-break pin (review probe A2): two usable copies with the same creat
 
     expect(r.outcome).toBe("fresh-primed");
     expect(r.source).toMatchObject({ snapshotId: s2 });
-    expect(h.delivered.at(-1)!.map((f) => path.basename(f.absolutePath))).toContain("extra-B.md");
+    expect(must(h.delivered.at(-1)).map((f) => path.basename(f.absolutePath))).toContain("extra-B.md");
   });
 });

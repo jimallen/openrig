@@ -9,6 +9,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { describeHeld } from "../src/domain/seat-messaging/held-messages.js";
 import { nativeNoticeText } from "../src/domain/native-inbox-settlement.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-pocg.15.1: the six outbox and seat-message time fields are Instants minted at the adapter. A stored time that is
 // canonical ISO or SQLite's UTC datetime text becomes an Instant; any other text travels as null plus its raw text, and the row still lists.
@@ -29,7 +30,7 @@ const insert = (id: string, extra: Record<string, string | number | null> = {}, 
 describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with the stored text beside them", () => {
   it("SQLite UTC datetime text is read as UTC; canonical ISO is read as written", () => {
     insert("o1", { delivered_at: "2031-03-04 00:00:00", retired_at: "2031-03-04T00:00:30.000Z", native_written_at: "2031-03-04 00:01:00", native_nonce: "n" });
-    const entry = new OutboxHandler(db).getById("o1")!;
+    const entry = must(new OutboxHandler(db).getById("o1"));
     expect(entry.deliveredAt).toBe(parseInstant("2031-03-04T00:00:00.000Z"));
     expect(entry.deliveredAtText).toBe("2031-03-04 00:00:00");
     expect(entry.retiredAt).toBe(parseInstant("2031-03-04T00:00:30.000Z"));
@@ -40,7 +41,7 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
 
   it("damaged stored text still lists: null Instant, the raw text beside it, no throw", () => {
     insert("o2", { delivered_at: "last tuesday", retired_at: "", native_written_at: "2031-13-45T99:00:00Z", native_nonce: "n" });
-    const entry = new OutboxHandler(db).getById("o2")!;
+    const entry = must(new OutboxHandler(db).getById("o2"));
     expect(entry.deliveredAt).toBeNull();
     expect(entry.deliveredAtText).toBe("last tuesday");
     expect(entry.retiredAt).toBeNull();
@@ -52,7 +53,7 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
 
   it("ISO-Z seconds yields a canonical Instant while retaining stored text", () => {
     insert("seconds", { delivered_at: "2031-03-04T00:00:00Z" });
-    const entry = new OutboxHandler(db).getById("seconds")!;
+    const entry = must(new OutboxHandler(db).getById("seconds"));
     expect(entry.deliveredAt).toBe("2031-03-04T00:00:00.000Z");
     expect(entry.deliveredAtText).toBe("2031-03-04T00:00:00Z");
   });
@@ -61,7 +62,7 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
     const bad = ["2031-02-30T00:00:00.000Z", "2031-03-04T00:00:00+02:00", "2031-03-04T00:00:00.0Z", "2031-03-04T00:00:00.000", "2031-02-30 00:00:00", "2031-03-04 00:00:00.000"];
     bad.forEach((text, i) => {
       insert(`ob${String(i)}`, { delivered_at: text });
-      const entry = new OutboxHandler(db).getById(`ob${String(i)}`)!;
+      const entry = must(new OutboxHandler(db).getById(`ob${String(i)}`));
       expect(entry.deliveredAt, text).toBeNull();
       expect(entry.deliveredAtText, text).toBe(text);
     });
@@ -69,14 +70,14 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
 
   it("an unset time is null in both", () => {
     insert("o3");
-    const entry = new OutboxHandler(db).getById("o3")!;
+    const entry = must(new OutboxHandler(db).getById("o3"));
     expect(entry.deliveredAt).toBeNull();
     expect(entry.deliveredAtText).toBeNull();
   });
 
   it("the public entry prints the stored text under the old names and carries no Text twin", () => {
     insert("o4", { delivered_at: "2031-03-04 00:00:00", retired_at: "weird", native_written_at: "2031-03-04T00:01:00.000Z", native_nonce: "n" });
-    const shown = publicOutboxEntry(new OutboxHandler(db).getById("o4")!);
+    const shown = publicOutboxEntry(must(new OutboxHandler(db).getById("o4")));
     expect(shown["deliveredAt"]).toBe("2031-03-04 00:00:00");
     expect(shown["retiredAt"]).toBe("weird");
     expect(shown["nativeWrittenAt"]).toBe("2031-03-04T00:01:00.000Z");
@@ -85,7 +86,7 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
 
   it("an unset delivery time prints as null, and the nonce never leaves", () => {
     insert("o5");
-    const shown = publicOutboxEntry(new OutboxHandler(db).getById("o5")!);
+    const shown = publicOutboxEntry(must(new OutboxHandler(db).getById("o5")));
     expect(shown["deliveredAt"]).toBeNull();
     expect(Object.keys(shown)).not.toContain("nativeNonce");
   });
@@ -117,12 +118,12 @@ describe("StoredMessage.acceptedAt and OpenSeatSummary.oldestAcceptedAt are Inst
   it("headOf and openBySeat read SQLite UTC text as UTC", () => {
     message("m1", "2031-03-04 00:00:00");
     const store = new MessageStore(db);
-    const head = store.headOf("d@r")!;
+    const head = must(store.headOf("d@r"));
     expect(head.acceptedAt).toBe(parseInstant("2031-03-04T00:00:00.000Z"));
     expect(head.acceptedAtText).toBe("2031-03-04 00:00:00");
     const [summary] = store.openBySeat();
-    expect(summary!.oldestAcceptedAt).toBe(parseInstant("2031-03-04T00:00:00.000Z"));
-    expect(summary!.oldestAcceptedAtText).toBe("2031-03-04 00:00:00");
+    expect(must(summary).oldestAcceptedAt).toBe(parseInstant("2031-03-04T00:00:00.000Z"));
+    expect(must(summary).oldestAcceptedAtText).toBe("2031-03-04 00:00:00");
     expect(store.openFor("d@r")).toEqual({ open: 1, oldestAcceptedAt: parseInstant("2031-03-04T00:00:00.000Z"), oldestAcceptedAtText: "2031-03-04 00:00:00" });
   });
 

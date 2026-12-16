@@ -29,6 +29,7 @@ import { validateAgentSpec } from "../src/domain/agent-manifest.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const TOKEN = "3b18e402-9460-4128-8b78-2d68fbcb24ce";
 const PARENT_TOKEN = "11111111-1111-7111-8111-111111111111";
@@ -51,7 +52,7 @@ function shellCommandToPsClaudeLine(shellCmd: string): string {
   let inWord = false;
   let quote: "'" | '"' | null = null;
   for (let i = 0; i < shellCmd.length; i += 1) {
-    const ch = shellCmd[i]!;
+    const ch = must(shellCmd[i]);
     if (quote === "'") {
       if (ch === "'") quote = null;
       else current += ch;
@@ -313,7 +314,7 @@ describe("workspaces-v5o1: Claude launch/resume/fork argv -> native-process-line
       });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(sent).toHaveLength(1);
-      await assertFullIdentityChain(shellCommandToPsClaudeLine(sent[0]!), TOKEN);
+      await assertFullIdentityChain(shellCommandToPsClaudeLine(must(sent[0])), TOKEN);
     },
   );
 
@@ -380,7 +381,7 @@ describe("workspaces-v5o1: Claude launch/resume/fork argv -> native-process-line
       true,
     );
     expect(sent).toHaveLength(1);
-    await assertFullIdentityChain(shellCommandToPsClaudeLine(sent[0]!), TOKEN);
+    await assertFullIdentityChain(shellCommandToPsClaudeLine(must(sent[0])), TOKEN);
   });
 
   it("managed ClaudeResumeAdapter with LSP --plugin-dir + HarnessTax MCP flags verifies end-to-end", async () => {
@@ -567,13 +568,13 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
       name: sessionName,
     });
     expect(res.ok).toBe(true);
-    const psCmd = shellCommandToPsClaudeLine(sent[0]!);
+    const psCmd = shellCommandToPsClaudeLine(must(sent[0]));
     expect(psCmd).not.toContain("My Projects");
     await assertFullIdentityChain(psCmd, TOKEN);
 
     const { tmux: resumeTmux, sent: resumeSent } = makeTmuxRecorder();
     const resumeAdapter = new ClaudeResumeAdapter(resumeTmux, {
-      listProcesses: () => Promise.resolve(paneRows(shellCommandToPsClaudeLine(resumeSent[0]!))),
+      listProcesses: () => Promise.resolve(paneRows(shellCommandToPsClaudeLine(must(resumeSent[0])))),
       pollMs: 1,
       maxWaitMs: 50,
       settleMs: 0,
@@ -601,7 +602,7 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
       true,
     );
     expect(resumeRes.ok, JSON.stringify(resumeRes)).toBe(true);
-    await assertFullIdentityChain(shellCommandToPsClaudeLine(resumeSent[0]!), TOKEN);
+    await assertFullIdentityChain(shellCommandToPsClaudeLine(must(resumeSent[0])), TOKEN);
   });
 
   it("skips the optional --plugin-dir LSP wrapper fail-open (with warning and zero writes) when lspWrapperRoot contains whitespace", async () => {
@@ -643,7 +644,7 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error(res.error);
     expect(res.warnings?.some((w) => /whitespace/i.test(w))).toBe(true);
-    const psCmd = shellCommandToPsClaudeLine(sent[0]!);
+    const psCmd = shellCommandToPsClaudeLine(must(sent[0]));
     expect(psCmd).not.toContain("--plugin-dir");
     expect(psCmd).toContain("--mcp-config");
     expect(claudeCommandSessionToken(psCmd)).toBe(TOKEN);
@@ -654,7 +655,7 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
     // Resume path matches: skips --plugin-dir with warning, verifies identity cleanly.
     const { tmux: resumeTmux, sent: resumeSent } = makeTmuxRecorder();
     const resumeAdapter = new ClaudeResumeAdapter(resumeTmux, {
-      listProcesses: () => Promise.resolve(paneRows(shellCommandToPsClaudeLine(resumeSent[0]!))),
+      listProcesses: () => Promise.resolve(paneRows(shellCommandToPsClaudeLine(must(resumeSent[0])))),
       pollMs: 1,
       maxWaitMs: 50,
       settleMs: 0,
@@ -684,7 +685,7 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
     expect(resumeRes.ok, JSON.stringify(resumeRes)).toBe(true);
     if (!resumeRes.ok) throw new Error(resumeRes.message);
     expect(resumeRes.warnings?.some((w) => /whitespace/i.test(w))).toBe(true);
-    expect(shellCommandToPsClaudeLine(resumeSent[0]!)).not.toContain("--plugin-dir");
+    expect(shellCommandToPsClaudeLine(must(resumeSent[0]))).not.toContain("--plugin-dir");
     expect(fs.readdirSync(spacedLspRoot)).toEqual([]);
   });
 

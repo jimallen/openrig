@@ -35,6 +35,7 @@ import { timeTextOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 type RigTeardownOrchestratorDeps = ConstructorParameters<typeof RigTeardownOrchestrator>[0];
 
 
@@ -1229,8 +1230,8 @@ describe("RigTeardownOrchestrator", () => {
         const result = await td.teardown(rigId);
 
         expect(seen).toHaveLength(1);
-        expect(seen[0]!.rows).toEqual([{ name: OLD, status: "exited" }, { name: NEW, status: "running" }]);
-        expect(seen[0]!.killed, "the older session was killed before the snapshot, the newer one only after").toEqual([OLD]);
+        expect(must(seen[0]).rows).toEqual([{ name: OLD, status: "exited" }, { name: NEW, status: "running" }]);
+        expect(must(seen[0]).killed, "the older session was killed before the snapshot, the newer one only after").toEqual([OLD]);
         expect(spyOf(tmux, "killSession").mock.calls.map(c => c[0])).toEqual([OLD, NEW]);
         expect(result).toMatchObject({ sessionsKilled: 2, errors: [] });
         expect(runningRows(rigId)).toBe(0);
@@ -1243,8 +1244,8 @@ describe("RigTeardownOrchestrator", () => {
 
         await td.teardown(rigId);
 
-        expect(seen[0]!.rows).toEqual([{ name: OLD, status: "running" }, { name: NEW, status: "exited" }]);
-        expect(seen[0]!.killed).toEqual([]);
+        expect(must(seen[0]).rows).toEqual([{ name: OLD, status: "running" }, { name: NEW, status: "exited" }]);
+        expect(must(seen[0]).killed).toEqual([]);
       });
 
       it("an older ADOPTED duplicate is detached before the snapshot and its tmux session is left running", async () => {
@@ -1255,8 +1256,8 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await td.teardown(rigId);
 
-        expect(seen[0]!.rows).toEqual([{ name: OLD, status: "detached" }, { name: NEW, status: "running" }]);
-        expect(seen[0]!.killed).toEqual([]);
+        expect(must(seen[0]).rows).toEqual([{ name: OLD, status: "detached" }, { name: NEW, status: "running" }]);
+        expect(must(seen[0]).killed).toEqual([]);
         expect(spyOf(tmux, "killSession").mock.calls.map(c => c[0])).toEqual([NEW]);
         expect(result.warnings?.join(" ")).toContain(`Session '${OLD}'`);
       });
@@ -1269,8 +1270,8 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await td.teardown(rigId);
 
-        expect(seen[0]!.rows).toEqual([{ name: NEW, status: "exited" }, { name: NEW, status: "running" }]);
-        expect(seen[0]!.killed, "no tmux session was killed before the snapshot: it is the kept row's").toEqual([]);
+        expect(must(seen[0]).rows).toEqual([{ name: NEW, status: "exited" }, { name: NEW, status: "running" }]);
+        expect(must(seen[0]).killed, "no tmux session was killed before the snapshot: it is the kept row's").toEqual([]);
         expect(spyOf(tmux, "killSession")).toHaveBeenCalledTimes(1);
         expect(result).toMatchObject({ sessionsKilled: 1, errors: [] });
         expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
@@ -1284,7 +1285,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await td.teardown(rigId, { delete: true });
 
-        expect(seen[0]!.rows).toEqual([{ name: OLD, status: "running" }, { name: NEW, status: "running" }]);
+        expect(must(seen[0]).rows).toEqual([{ name: OLD, status: "running" }, { name: NEW, status: "running" }]);
         expect(result.errors.filter(e => e.includes(`Kill failed for session '${OLD}'`))).toHaveLength(1);
         expect(result.deleteBlocked).toBe(true);
         expect((tmux.killSession as ReturnType<typeof vi.fn>).mock.calls.filter(c => c[0] === OLD)).toHaveLength(1);
@@ -1345,7 +1346,7 @@ describe("RigTeardownOrchestrator", () => {
 
         await td.teardown(rigId);
 
-        const targets = refresh.mock.calls[0]![0];
+        const targets = must(refresh.mock.calls[0])[0];
         expect(targets.map(s => s.sessionName)).toEqual(refreshed);
       });
 
@@ -1357,7 +1358,7 @@ describe("RigTeardownOrchestrator", () => {
         resumeMetadataRefresher: stubOf<ResumeMetadataRefresher>({ refresh }),
       });
       await td.teardown(rigId);
-      const refreshed = refresh.mock.calls[0]![0];
+      const refreshed = must(refresh.mock.calls[0])[0];
       expect(refreshed.map(s => s.sessionName)).toEqual([NEW]);
     });
   });

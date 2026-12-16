@@ -8,6 +8,7 @@ import { assessSweepRemoval } from "../src/adapters/node-worktree-sweep-safety.j
 import { nodeWorktreeInventory } from "../src/adapters/node-worktree-inventory.js";
 import { seatWorktreeWarnings } from "../src/domain/seat-worktree-processes.js";
 import { nextCommand, sweepRepo } from "../src/domain/worktree-sweep.js";
+import { must } from "./helpers/must.js";
 
 const env = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 function git(cwd: string, ...args: string[]): string {
@@ -31,7 +32,7 @@ describe("configured repository integration branch", () => {
       const dir = git(wt, "rev-parse", "--path-format=absolute", "--git-dir").trim();
       writeFileSync(path.join(dir, "openrig-owner"), "session=build-impl@openrig\n");
       const inventory = nodeWorktreeInventory();
-      const repo = (await inventory.repoOf(wt))!;
+      const repo = must(await inventory.repoOf(wt));
       const listing = await inventory.list(repo);
       const processes = { ok: true as const, cwds: [], processes: [] };
       const text = surface === "sweep"
@@ -64,7 +65,7 @@ describe("configured repository integration branch", () => {
       git(root, "worktree", "add", "-q", "--detach", wt);
       const inventory = nodeWorktreeInventory();
       for (const cwd of [root, wt]) {
-        const repo = (await inventory.repoOf(cwd))!;
+        const repo = must(await inventory.repoOf(cwd));
         expect(repo.mergeTarget).toBe(expected);
         const command = nextCommand("OWNER_STOPPED", repo, wt);
         if (invalid) {
@@ -81,7 +82,7 @@ describe("configured repository integration branch", () => {
     try {
       git(root, "init", "-q", "-b", "main");
       git(root, "commit", "-q", "--allow-empty", "-m", "base");
-      const repo = (await nodeWorktreeInventory().repoOf(root))!;
+      const repo = must(await nodeWorktreeInventory().repoOf(root));
       expect(repo.mergeTarget).toBeNull();
       expect(nextCommand("OWNER_STOPPED", repo, root)).toContain("none runnable:");
     } finally { rmSync(root, { recursive: true, force: true }); }
@@ -100,9 +101,9 @@ describe("configured repository integration branch", () => {
       const wt = path.join(root, ".rig-worktrees", "seat");
       git(root, "worktree", "add", "-q", "--detach", wt);
       const inventory = nodeWorktreeInventory();
-      const repo = (await inventory.repoOf(wt))!;
+      const repo = must(await inventory.repoOf(wt));
       const listing = await inventory.list(repo);
-      const tree = listing.trees[0]!;
+      const tree = must(listing.trees[0]);
       const processes = { ok: true as const, cwds: [] };
       const configured = await assessSweepRemoval(repo, tree, listing, processes);
       const oldDefault = await assessSweepRemoval({ ...repo, mergeTarget: "origin/main" }, tree, listing, processes);
@@ -120,7 +121,7 @@ describe("configured repository integration branch", () => {
       git(root, "branch", "release-7");
       git(root, "tag", "release-7");
       git(root, "config", "--local", "openrig.integrationBranch", "release-7");
-      const repo = (await nodeWorktreeInventory().repoOf(root))!;
+      const repo = must(await nodeWorktreeInventory().repoOf(root));
       expect(repo.mergeTarget).toBeNull();
       expect(nextCommand("OWNER_STOPPED", repo, root)).toContain("openrig.integrationBranch");
     } finally { rmSync(root, { recursive: true, force: true }); }
@@ -139,7 +140,7 @@ describe("configured repository integration branch", () => {
       writeFileSync(wrapper, `#!${process.execPath}\nconst {spawnSync}=require("node:child_process"); const args=process.argv.slice(2); if(args[2]==="config") process.exit(19); const r=spawnSync("git",args,{stdio:"inherit",env:{...process.env,PATH:${JSON.stringify(originalPath)}}}); process.exit(r.status ?? 127);\n`);
       chmodSync(wrapper, 0o755);
       vi.stubEnv("PATH", `${bin}${path.delimiter}${originalPath}`);
-      const repo = (await nodeWorktreeInventory().repoOf(root))!;
+      const repo = must(await nodeWorktreeInventory().repoOf(root));
       expect(repo.mergeTarget).toBeNull();
       expect(nextCommand("OWNER_STOPPED", repo, root)).toContain("could not read openrig.integrationBranch");
       expect(nextCommand("OWNER_STOPPED", repo, root)).not.toContain("--into origin/main");
@@ -155,7 +156,7 @@ describe("configured repository integration branch", () => {
       const blob = git(root, "hash-object", "-w", "object").trim();
       writeFileSync(path.join(root, ".git", "refs", "heads", "broken"), `${blob}\n`);
       git(root, "config", "--local", "openrig.integrationBranch", "broken");
-      const repo = (await nodeWorktreeInventory().repoOf(root))!;
+      const repo = must(await nodeWorktreeInventory().repoOf(root));
       expect(repo.mergeTarget).toBeNull();
       expect(nextCommand("OWNER_STOPPED", repo, root)).toContain("openrig.integrationBranch");
     } finally { rmSync(root, { recursive: true, force: true }); }

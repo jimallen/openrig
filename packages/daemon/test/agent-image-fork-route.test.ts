@@ -31,6 +31,7 @@ import { taskRef, type TaskSeat } from "../src/domain/seat-tasks/seat-tasks.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 
 const NATIVE_SECRET = "NATIVE-RESUME-ID-MUST-STAY-DAEMON-LOCAL";
@@ -215,11 +216,11 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     // no image: not in the library, not on disk, not in the response. A failure after its seat exists keeps the image, which the seat's
     // first-start retry needs.
     describe("a kept image is discarded on every exit after capture that creates no seat (0zo6)", () => {
-      const OPEN = { kind: "known" as const, tasks: [taskRef("workspaces-gy8r")!] };
+      const OPEN = { kind: "known" as const, tasks: [must(taskRef("workspaces-gy8r"))] };
       const CLOSED = { kind: "known" as const, tasks: [] };
       const tracker = (...answers: (typeof OPEN | typeof CLOSED)[]) => {
         const calls = { n: 0 };
-        const admission: SeatAdmission = { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve(answers[Math.min(calls.n++, answers.length - 1)]!) }) };
+        const admission: SeatAdmission = { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve(must(answers[Math.min(calls.n++, answers.length - 1)])) }) };
         return { admission, calls };
       };
       const capturerInto = (lib: AgentImageLibraryService, imagePath?: (name: string) => string) => vi.fn((o: CaptureSnapshotOpts): PendingCaptureSnapshotResult => {
@@ -374,9 +375,9 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         const receipt = capture.mock.results[0]?.value as PendingCaptureSnapshotResult | undefined;
         expect(receipt).toBeDefined();
         expect(commitPending).toHaveBeenCalledTimes(1);
-        expect(commitPending).toHaveBeenCalledWith(receipt!.installReceipt);
+        expect(commitPending).toHaveBeenCalledWith(must(receipt).installReceipt);
         // Once committed, the pending receipt is revoked and cannot discard the retained image.
-        expect(() => { lib.discardPending(receipt!.installReceipt); }).toThrow();
+        expect(() => { lib.discardPending(must(receipt).installReceipt); }).toThrow();
         expect(existsSync(join(libRoot, "committed-retain", "manifest.yaml"))).toBe(true);
       });
 
@@ -554,7 +555,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
     it("a fork with an open task is admitted (201)", async () => {
       seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
-      const app = buildApp({ addMember: gatedAddMember(), seatAdmission: { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-gy8r")!] }) }) } });
+      const app = buildApp({ addMember: gatedAddMember(), seatAdmission: { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [must(taskRef("workspaces-gy8r"))] }) }) } });
       const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
       expect(res.status).toBe(201);
     });
@@ -585,7 +586,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
     // The composed member fragment carried mode:fork + the discovered native id.
     expect(addMember).toHaveBeenCalledTimes(1);
-    const [rigId, pod, member] = addMember.mock.calls[0]!;
+    const [rigId, pod, member] = must(addMember.mock.calls[0]);
     expect(rigId).toBe("dst-rig");
     expect(pod).toBe("dev");
     expect(member["runtime"]).toBe("claude-code");
@@ -675,15 +676,15 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     expect(body.image).toEqual({ id: "agent-image:kept:1", name: "kept", version: "1", pinned: true });
 
     // The image is pinned in the live library...
-    expect(lib.get("agent-image:kept:1")!.pinned).toBe(true);
+    expect(must(lib.get("agent-image:kept:1")).pinned).toBe(true);
     // ...and — asserted AFTER pinning — the evidence guard now protects it.
     const protections = evaluateProtection({ specLibrary: nodeSpecLibrary, images: lib.list(), specRoots: [specRoot] });
-    const kept = protections.find((p) => p.imageId === "agent-image:kept:1")!;
+    const kept = must(protections.find((p) => p.imageId === "agent-image:kept:1"));
     expect(kept.protected).toBe(true);
     expect(kept.reasons).toContain("pinned");
 
     // Launch went through mode:agent_image (not a raw native id).
-    const [, , member] = addMember.mock.calls[0]!;
+    const [, , member] = must(addMember.mock.calls[0]);
     expect(member["session_source"]).toEqual({
       mode: "agent_image", ref: { kind: "image_name", value: "kept", version: "1" },
     });

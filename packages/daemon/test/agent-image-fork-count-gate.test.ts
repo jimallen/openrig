@@ -51,6 +51,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function mockTmux(): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -94,7 +95,7 @@ function mockSucceedingAdapter(runtime = "claude-code"): RuntimeAdapter {
 
 function mockFs(files: Record<string, string>): GuardedRigSpecFsOps {
   return lexicalAgentFs({
-    readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in files) return must(files[p]); throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
   });
 }
@@ -185,8 +186,8 @@ describe("agent_image fork_count gating on launch outcome", () => {
     // Pre-launch optimistic call must have happened with incrementForkCount: false
     const calls = recordConsumption.mock.calls;
     expect(calls.length).toBe(1);
-    expect(calls[0]![0]).toBe("agent-image:test-image:1");
-    expect(calls[0]![1]).toEqual({ incrementForkCount: false, root: roots[0] });
+    expect(must(calls[0])[0]).toBe("agent-image:test-image:1");
+    expect(must(calls[0])[1]).toEqual({ incrementForkCount: false, root: roots[0] });
 
     db.close();
     cleanup();
@@ -222,8 +223,8 @@ describe("agent_image fork_count gating on launch outcome", () => {
     // Two calls: pre-launch false, post-launch success true.
     const calls = recordConsumption.mock.calls;
     expect(calls.length).toBe(2);
-    expect(calls[0]![1]).toEqual({ incrementForkCount: false, root: roots[0] });
-    expect(calls[1]![1]).toEqual({ incrementForkCount: true, root: roots[0] });
+    expect(must(calls[0])[1]).toEqual({ incrementForkCount: false, root: roots[0] });
+    expect(must(calls[1])[1]).toEqual({ incrementForkCount: true, root: roots[0] });
 
     db.close();
     cleanup();
@@ -259,9 +260,9 @@ describe("agent_image launch with an id two library roots hold (workspaces-p646)
 
   it("refuses the launch with image_ambiguous, launches neither image and writes no stats", async () => {
     const { library, roots, cleanup } = makeLibrary(["user", "workspace"]);
-    library.pin("agent-image:test-image:1", { root: roots[0]! });
-    expect(existsSync(join(roots[0]!, "test-image", ".pinned"))).toBe(true);
-    expect(existsSync(join(roots[1]!, "test-image", ".pinned"))).toBe(false);
+    library.pin("agent-image:test-image:1", { root: must(roots[0]) });
+    expect(existsSync(join(must(roots[0]), "test-image", ".pinned"))).toBe(true);
+    expect(existsSync(join(must(roots[1]), "test-image", ".pinned"))).toBe(false);
     const { outcome, launchHarness } = await launch(library);
     expect(JSON.stringify(outcome)).toContain("image_ambiguous");
     expect(launchHarness).not.toHaveBeenCalled();
@@ -271,7 +272,7 @@ describe("agent_image launch with an id two library roots hold (workspaces-p646)
 
   it("refuses a copy that appeared in a second root after the last scan", async () => {
     const { library, roots, cleanup } = makeLibrary(["user", "workspace"]);
-    const second = join(roots[1]!, "test-image", "manifest.yaml");
+    const second = join(must(roots[1]), "test-image", "manifest.yaml");
     renameSync(second, `${second}.off`);
     library.scan(); // the library has seen only the first root's image
     renameSync(`${second}.off`, second);

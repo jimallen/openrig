@@ -23,6 +23,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 describe("restore-check and --plan say restore refuses a damaged saved row", () => {
   let h: RestoreHarness;
@@ -45,12 +46,12 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   }
 
   function planWhole(rigId: string, snapshotId: string | null) {
-    const rig = h.rigRepo.getRig(mintRigId(rigId))!;
-    const snapshot = snapshotId ? h.snapshotRepo.getSnapshot(snapshotId)! : null;
+    const rig = must(h.rigRepo.getRig(mintRigId(rigId)));
+    const snapshot = snapshotId ? must(h.snapshotRepo.getSnapshot(snapshotId)) : null;
     return buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig));
   }
   function plan(rigId: string, snapshotId: string | null) {
-    return planWhole(rigId, snapshotId).nodes.find((n) => n.logicalId === SEAT)!;
+    return must(planWhole(rigId, snapshotId).nodes.find((n) => n.logicalId === SEAT));
   }
 
   async function restoreError(snapshotId: string): Promise<string> {
@@ -76,9 +77,9 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
     // The check: red, naming the seat and the reason, and the whole verdict says so.
     const { result, damage } = await check();
     expect(damage, "a saved-rows check is emitted").toBeDefined();
-    expect(damage!.status).toBe("red");
-    expect(damage!.evidence).toBe(`Restore would refuse team: its pre-restore snapshot cannot be taken because ${SEAT}'s saved row is damaged (${row.reason})`);
-    expect(damage!.remediation).toContain(SEAT);
+    expect(must(damage).status).toBe("red");
+    expect(must(damage).evidence).toBe(`Restore would refuse team: its pre-restore snapshot cannot be taken because ${SEAT}'s saved row is damaged (${row.reason})`);
+    expect(must(damage).remediation).toContain(SEAT);
     expect(result.verdict).toBe("not_restorable");
     // Review B1: the recovery block must not advise the restore that refuses. It is blocked, with the evidence and the remedy.
     expect(result.recovery.status).not.toBe("actionable");
@@ -88,7 +89,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
     expect(blockedWhy).toContain(`${SEAT}'s saved row is damaged (${row.reason})`);
     expect(blockedWhy).toContain(`Repair the damaged saved row (${SEAT})`);
     // ... and the rig's own rollup (what `rig ps` / status read) carries it as a blocking check.
-    expect(result.rigs.find((rig) => rig.rigName === "team")!.blockingChecks.map((c) => c.check)).toContain("rig.team.saved-rows");
+    expect(must(result.rigs.find((rig) => rig.rigName === "team")).blockingChecks.map((c) => c.check)).toContain("rig.team.saved-rows");
 
     // The plan, from the snapshot and from live rows (no snapshot): the seat is not forecast to start.
     for (const from of [snapshotId, null]) {
@@ -108,7 +109,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
     const both = "session_source_json is not JSON; package_refs is not JSON";
     // The whole refusal, by name (a bare toContain also matched the old restore_error text, which carries the same words).
     expect(await restoreError(snapshotId)).toBe(`Rig ${seat.rigId} was not restored: its pre-restore snapshot cannot be taken because ${SEAT}'s saved row is damaged (${both}). Nothing was changed. Repair the damaged saved row, then restore again.`);
-    expect((await check()).damage!.evidence).toContain(`${SEAT}'s saved row is damaged (${both})`);
+    expect(must((await check()).damage).evidence).toContain(`${SEAT}'s saved row is damaged (${both})`);
     expect(plan(seat.rigId, snapshotId).savedRowDamage).toEqual(["session_source_json is not JSON", "package_refs is not JSON"]);
   });
 
@@ -127,18 +128,18 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
         reason: `restore would refuse the whole rig and start no seat: its pre-restore snapshot cannot be taken because ${SEAT}'s saved row is damaged (package_refs is not JSON). Repair the row first.`,
         seats: [SEAT],
       });
-      expect(whole.nodes.find((n) => n.logicalId === "dev.second")!.savedRowDamage).toBeUndefined();
+      expect(must(whole.nodes.find((n) => n.logicalId === "dev.second")).savedRowDamage).toBeUndefined();
     }
     // Two damaged seats are both named, in rig order.
     h.db.prepare("UPDATE nodes SET session_source_json = ? WHERE id = ?").run("[1]", second.id);
-    expect(planWhole(seat.rigId, snapshotId).restoreRefusal!.seats.sort()).toEqual([SEAT, "dev.second"]);
+    expect(must(planWhole(seat.rigId, snapshotId).restoreRefusal).seats.sort()).toEqual([SEAT, "dev.second"]);
   });
 
   // OF-117 (review-u06 N5): with only damaged snapshots the snapshot check said "No snapshot found (first-boot or adopted
   // rig)", which tells the operator nothing is wrong and sends them to a first-boot path. It names the damage.
   describe("the snapshot check tells a rig with only damaged snapshots from a rig with none", () => {
     async function snapshotCheck() {
-      return (await check()).result.checks.find((c) => c.check === "rig.team.snapshot")!;
+      return must((await check()).result.checks.find((c) => c.check === "rig.team.snapshot"));
     }
 
     it("only damaged snapshots: yellow 'No readable snapshot', with the count and the way out", async () => {

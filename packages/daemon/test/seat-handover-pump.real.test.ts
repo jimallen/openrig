@@ -22,6 +22,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-handover-pump-daemon.ts");
 
@@ -111,15 +112,15 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const route = async () => {
       await until(() => lines("hop.log"), (l) => l.some((x) => x.startsWith("route ")) || existsSync(join(dir, "child-failed")), "the route's answer", 60_000);
       if (existsSync(join(dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(dir, "child-failed"), "utf8").slice(0, 1500)}`);
-      const line = lines("hop.log").find((x) => x.startsWith("route "))!;
-      const [, status, body] = /^route (\d+) (.*)$/.exec(line)!;
-      return { status: Number(status), body: JSON.parse(body!) as Record<string, unknown> };
+      const line = must(lines("hop.log").find((x) => x.startsWith("route ")));
+      const [, status, body] = must(/^route (\d+) (.*)$/.exec(line));
+      return { status: Number(status), body: JSON.parse(must(body)) as Record<string, unknown> };
     };
     const query = <T>(sql: string, ...args: unknown[]): T => { const h = createDb(db); try { return h.prepare(sql).all(...args) as T; } finally { h.close(); } };
     const noted = async (kind: string) => {
       await until(() => lines("hop.log"), (l) => l.some((x) => x.startsWith(`${kind} `)), `the ${kind} answer`, 60_000);
-      const [, status, body] = new RegExp(`^${kind} (\\d+) (.*)$`).exec(lines("hop.log").find((x) => x.startsWith(`${kind} `))!)!;
-      return { status: Number(status), body: JSON.parse(body!) as Record<string, unknown> };
+      const [, status, body] = must(new RegExp(`^${kind} (\\d+) (.*)$`).exec(must(lines("hop.log").find((x) => x.startsWith(`${kind} `)))));
+      return { status: Number(status), body: JSON.parse(must(body)) as Record<string, unknown> };
     };
     return { dir, seat, nodeId: node.id, tenure, route, noted, query, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log") };
   }
@@ -132,8 +133,8 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const answer = await f.route();
     expect(answer, JSON.stringify(answer)).toMatchObject({ status: 200 });
     const [generation] = f.query<{ g: string }[]>("SELECT generation_uuid AS g FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1", f.nodeId);
-    expect(generation!.g).not.toBe(f.tenure);
-    const id = `seat-msg-handover-${generation!.g}-restore`;
+    expect(must(generation).g).not.toBe(f.tenure);
+    const id = `seat-msg-handover-${must(generation).g}-restore`;
     expect(packets(f)).toMatchObject([{ outbox_id: id, message_state: "received", class: "lifecycle", lane: 0, attempts: 1, ack_evidence: "gate_seen" }]);
     expect(f.seatLog()).toHaveLength(1);
     expect(f.seatLog()[0]).toContain(`successor agent ${id} `);
@@ -167,8 +168,8 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
       bindingAddress: f.query<{ terminal_address: string | null }[]>("SELECT terminal_address FROM bindings WHERE node_id = ?", f.nodeId)[0]?.terminal_address,
     }).toEqual({
       handoverResult: "failed", sessionReason: null, planStatus: 200, planLaunchable: true, planCode: null, planBlockers: [],
-      failedEvents: [expect.objectContaining({ code: "context_delivery_failed", terminalAddress: live!.tmux_pane })],
-      bindingAddress: live!.tmux_pane,
+      failedEvents: [expect.objectContaining({ code: "context_delivery_failed", terminalAddress: must(live).tmux_pane })],
+      bindingAddress: must(live).tmux_pane,
     });
   }, 90_000 * MAX_LOAD_SCALE);
 

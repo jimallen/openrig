@@ -12,6 +12,7 @@ import {
 } from "./helpers/scenario-pipeline.js";
 import type { RigResult, ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, "fixtures", "scenarios");
@@ -79,7 +80,7 @@ describe("loadScenarioFile", () => {
     if (!res.ok) return;
     expect(res.loaded.scenario.scenario).toBe("baton-survives");
     expect(isAbsolute(res.loaded.topologyPath)).toBe(true);
-    expect(res.loaded.topologyPath).toBe(join(dir!, "topo.yaml"));
+    expect(res.loaded.topologyPath).toBe(join(must(dir), "topo.yaml"));
   });
 
   it("returns the validator's errors for an unknown surface (loud, not silent)", () => {
@@ -135,7 +136,7 @@ describe("authored evidence scenarios (expressibility)", () => {
 
     // 51-03: equals is now the declarative MAPPING (A-N1's scenario-facing form),
     // each surface declaring the field that carries the shared truth.
-    const equalsStep = expects.find((e) => e["equals"])!;
+    const equalsStep = must(expects.find((e) => e["equals"]));
     expect(equalsStep["equals"]).toEqual({
       ps: { pluck: "name" },
       queue: { pluck: "destinationSession", rig: true },
@@ -145,7 +146,7 @@ describe("authored evidence scenarios (expressibility)", () => {
     // folded into the equality: both of the shipped control socket's OBSERVE
     // verbs return UI/registry state, so it carries no daemon truth to compare
     // and including it could only pass by comparing something trivially equal.
-    const tuiStep = expects.find((e) => e["surface"] === "tui_socket")!;
+    const tuiStep = must(expects.find((e) => e["surface"] === "tui_socket"));
     expect(tuiStep).toBeDefined();
     expect(tuiStep["match"]).toEqual({ ok: true });
     expect(equalsStep["equals"]).not.toHaveProperty("tui_socket");
@@ -166,12 +167,12 @@ describe("queue-baton preconditions (post-P21 identity: env-carried, never a bod
     // P21 I3 (c4fad7b39) retired --source (deprecated + IGNORED): the sender rides
     // the transport header, derived from OPENRIG_SESSION_NAME. An ignored flag in
     // the argv would be a stale claim in the harness — assert its ABSENCE.
-    expect(calls[0]!.args.slice(0, 6)).toEqual(["queue", "create", "--id", "baton-1", "--destination", "dev-worker@r"]);
-    expect(calls[0]!.args).not.toContain("--source");
-    expect(calls[0]!.env["OPENRIG_SESSION_NAME"]).toBe("harness@r");
-    expect(calls[0]!.env["OPENRIG_URL"]).toBe("http://127.0.0.1:9"); // daemon target preserved
-    expect(calls[1]!.args).toEqual(["queue", "claim", "baton-1", "--destination", "dev-worker@r", "--json"]);
-    expect(calls[1]!.env["OPENRIG_SESSION_NAME"]).toBe("dev-worker@r");
+    expect(must(calls[0]).args.slice(0, 6)).toEqual(["queue", "create", "--id", "baton-1", "--destination", "dev-worker@r"]);
+    expect(must(calls[0]).args).not.toContain("--source");
+    expect(must(calls[0]).env["OPENRIG_SESSION_NAME"]).toBe("harness@r");
+    expect(must(calls[0]).env["OPENRIG_URL"]).toBe("http://127.0.0.1:9"); // daemon target preserved
+    expect(must(calls[1]).args).toEqual(["queue", "claim", "baton-1", "--destination", "dev-worker@r", "--json"]);
+    expect(must(calls[1]).env["OPENRIG_SESSION_NAME"]).toBe("dev-worker@r");
   });
 
   it("skips claim when claim is not set, and fails closed on a create error", async () => {

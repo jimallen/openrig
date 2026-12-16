@@ -15,6 +15,7 @@ import { readSurface } from "./helpers/scenario-surfaces.js";
 import { runValidatedScenario } from "./helpers/scenario-runner.js";
 import { buildRealDeps } from "./helpers/scenario-real-deps.js";
 import type { ScenarioDaemon } from "./helpers/scenario-daemon.js";
+import { must } from "./helpers/must.js";
 
 const servers: Server[] = [];
 
@@ -283,25 +284,25 @@ describe("EDG P3f Part 1 — 51-02 scenario runner workflow & graphs extension (
 
     const result = await runValidatedScenario(validated.scenario, deps);
     expect(result.verdict).toBe("PASS");
-    expect(calls[0]!.args).toEqual([
+    expect(must(calls[0]).args).toEqual([
       "workflow", "instantiate", "/tmp/scenarios/scripts/bounce.yaml",
       "--root-objective", "obj", "--created-by", "cos@openrig", "--rig", "openrig", "--json",
     ]);
-    expect(calls[0]!.session).toBe("cos@openrig");
-    expect(calls[1]!.args).toEqual([
+    expect(must(calls[0]).session).toBe("cos@openrig");
+    expect(must(calls[1]).args).toEqual([
       "workflow", "project", "--instance", "wf-inst-42", "--current-packet", "qitem-entry-1",
       "--exit", "handoff", "--actor-session", "impl@openrig", "--json",
     ]);
-    expect(calls[1]!.session).toBe("impl@openrig");
-    expect(calls[2]!.args).toEqual([
+    expect(must(calls[1]).session).toBe("impl@openrig");
+    expect(must(calls[2]).args).toEqual([
       "queue", "handoff", "qitem-next-2", "--to", "impl@openrig",
       "--host", "far-host", "--on-receipt", "/tmp/scenarios/scripts/cont.yaml", "--json",
     ]);
-    expect(calls[2]!.session).toBe("cos@openrig");
-    expect(calls[3]!.args).toEqual([
+    expect(must(calls[2]).session).toBe("cos@openrig");
+    expect(must(calls[3]).args).toEqual([
       "queue", "update", "qitem-child-7", "--state", "done", "--closure-reason", "no-follow-on", "--json",
     ]);
-    expect(calls[3]!.session).toBe("impl@openrig");
+    expect(must(calls[3]).session).toBe("impl@openrig");
   });
 
   it("maps workflow route and resume ops to exact shipped CLI flags (<instanceId>, --to, --actor-session, --packet, --occurrence)", async () => {
