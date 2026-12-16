@@ -113,7 +113,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   it("F1: an eligible urgent message is attempted before a pending routine retry", async () => {
     typedEarlier("r1", now); accept("u1", "urgent");
     let release!: () => void; let entered!: () => void;
-    const blocked: Promise<{ ok: true }> = new Promise((resolve) => { release = () => resolve({ ok: true }); });
+    const blocked: Promise<{ ok: true }> = new Promise((resolve) => { release = () => { resolve({ ok: true }); }; });
     const inSend: Promise<void> = new Promise((resolve) => { entered = resolve; });
     holdRoutine = () => { entered(); return blocked; };
     const run = pump().ask(SEAT);
@@ -126,7 +126,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   it("F1 control: a routine retry never overlaps a pending urgent input", async () => {
     typedEarlier("r1", now); accept("u1", "urgent");
     let release!: () => void; let entered!: () => void;
-    const blocked: Promise<{ ok: true }> = new Promise((resolve) => { release = () => resolve({ ok: true }); });
+    const blocked: Promise<{ ok: true }> = new Promise((resolve) => { release = () => { resolve({ ok: true }); }; });
     const inSend: Promise<void> = new Promise((resolve) => { entered = resolve; });
     holdUrgent = () => { entered(); return blocked; };
     const run = pump().ask(SEAT);

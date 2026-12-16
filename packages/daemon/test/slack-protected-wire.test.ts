@@ -66,9 +66,9 @@ describe("VSTAGR outbound attachment through a link to a protected file", () => 
     const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === item.qitemId);
     expect(alert).toBeDefined();
     expect(wire!.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
-    await vi.waitFor(() => expect(logs.some((message) => message.includes(`delivered `) && message.includes(item.qitemId))).toBe(true));
+    await vi.waitFor(() => { expect(logs.some((message) => message.includes(`delivered `) && message.includes(item.qitemId))).toBe(true); });
     expect(posts).toBe(1);
-    if (upload) await vi.waitFor(() => expect(completes).toBe(1));
+    if (upload) await vi.waitFor(() => { expect(completes).toBe(1); });
     return uploaded;
   }
   const canary = () => Buffer.from(`CANARY-${randomBytes(16).toString("hex")}\n`);

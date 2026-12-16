@@ -244,7 +244,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       const callbackEvidence = await new Promise<{ isMainThread: boolean; threadId: number }>((resolve, reject) => {
         let stdout = "";
         const bound = waitBound(COLD_START_BOUND_MS);
-        const timeout = setTimeout(() => reject(waitTimedOut(`child callback did not begin: ${stderr}`, bound)), bound.ms);
+        const timeout = setTimeout(() => { reject(waitTimedOut(`child callback did not begin: ${stderr}`, bound)); }, bound.ms);
         child.stdout.setEncoding("utf8");
         child.stdout.on("data", (chunk: string) => {
           stdout += chunk;
@@ -373,7 +373,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       const sink = new SlowOpWorkerSink({ logPath: path.join(dir, "syncpost.jsonl") });
       const recorder = new mod.SlowOpRecorder({ sink, clock: nodeMonotonicClock });
       (Reflect.get(sink, "worker") as { postMessage: (m: unknown) => void }).postMessage = () => { throw new Error("posting to terminated worker"); };
-      expect(() => recorder.recordMeasurement("test.syncpost", 300)).not.toThrow();
+      expect(() => { recorder.recordMeasurement("test.syncpost", 300); }).not.toThrow();
       await expect(recorder.flush()).rejects.toBeInstanceOf(mod.SlowOpRecorderTerminatedError);
       expect(recorder.snapshot()).toMatchObject({ healthy: false });
       await recorder.close().catch(() => {});

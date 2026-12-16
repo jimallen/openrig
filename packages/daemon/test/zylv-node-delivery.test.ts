@@ -108,7 +108,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
     try {
       await guard.operation("shared@rig", () => {
         unique = false;
-        expect(() => guard.checkInputNode(current.nodeId, "t1")).toThrow(/node address.*unavailable/i);
+        expect(() => { guard.checkInputNode(current.nodeId, "t1"); }).toThrow(/node address.*unavailable/i);
         return Promise.resolve();
       }, undefined, current.nodeId);
     } finally { db.close(); }
@@ -124,7 +124,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
       await guard.lifecycle([current.nodeId], () => {
         current = { ...current, occupant: "generation-b", pane: "t2" };
         guard.rebindLifecycle(current.nodeId);
-        expect(() => guard.checkInputNode(current.nodeId, "t1")).toThrow(/node address.*changed/i);
+        expect(() => { guard.checkInputNode(current.nodeId, "t1"); }).toThrow(/node address.*changed/i);
         return Promise.resolve();
       });
     } finally { db.close(); }

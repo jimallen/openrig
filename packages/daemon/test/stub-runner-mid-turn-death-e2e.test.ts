@@ -27,7 +27,7 @@ describe("stub-runner mid_turn_death (real-spawn death)", () => {
   afterEach(async () => {
     if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     child = undefined;
-    if (server) await new Promise<void>((r) => server!.close(() => r()));
+    if (server) await new Promise<void>((r) => server!.close(() => { r(); }));
     server = undefined;
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = undefined;
@@ -56,7 +56,7 @@ describe("stub-runner mid_turn_death (real-spawn death)", () => {
       child = execFile("node", ["--import", "tsx", RUNNER,
         "--session-name", SEAT, "--cwd", workDir, "--launch-id", "death-1", "--posture", "floor"],
         { env: { ...process.env, OPENRIG_HOME: home, OPENRIG_URL: `http://127.0.0.1:${String(port)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" } });
-      child.on("exit", (code) => resolvePromise(code));
+      child.on("exit", (code) => { resolvePromise(code); });
     });
 
     // The process really died with the death code.

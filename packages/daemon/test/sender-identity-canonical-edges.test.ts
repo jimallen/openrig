@@ -11,7 +11,7 @@ const SELF = "host-7fe0ae96";
 describe("canonicalSenderSession round-trips with the stampSelfHostSuffix producer", () => {
   let prior: string | null;
   beforeEach(() => { prior = getSelfHostId(); setSelfHostId(SELF); });
-  afterEach(() => setSelfHostId(prior));
+  afterEach(() => { setSelfHostId(prior); });
 
   it("undoes exactly what this host's stamp produces", () => {
     const bare = "orch@rig-a";
@@ -38,7 +38,7 @@ describe("canonicalSenderSession shape edges", () => {
 describe("sender identity helpers keep provenance rules after canonicalization", () => {
   let prior: string | null;
   beforeEach(() => { prior = getSelfHostId(); setSelfHostId(SELF); });
-  afterEach(() => setSelfHostId(prior));
+  afterEach(() => { setSelfHostId(prior); });
 
   async function derive(
     helper: typeof requireSenderIdentity | typeof resolveActorWithDeferral,

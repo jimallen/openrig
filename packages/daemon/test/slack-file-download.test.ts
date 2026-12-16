@@ -89,7 +89,12 @@ describe("Slack private-file download size bound", () => {
       expect(oversizedFinished).toBe(false);
     } finally {
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => { server.close((error) => error ? reject(error) : resolve()); });
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      });
     }
   });
 });

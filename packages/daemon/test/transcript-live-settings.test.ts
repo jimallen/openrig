@@ -26,6 +26,6 @@ it("observes actual CLI config writes/reset and retains settings through malform
 
 it.each(["0", "-1", "2junk", "1.5", "3601", "2147483648"])("rejects unsafe live intervals %s at both write surfaces", (value) => {
   const file = join(dir, "config.json");
-  expect(() => new ConfigStore(file).set("transcripts.poll_interval_seconds", value)).toThrow();
-  expect(() => openSettingsStore(file).set("transcripts.poll_interval_seconds", value)).toThrow();
+  expect(() => { new ConfigStore(file).set("transcripts.poll_interval_seconds", value); }).toThrow();
+  expect(() => { openSettingsStore(file).set("transcripts.poll_interval_seconds", value); }).toThrow();
 });

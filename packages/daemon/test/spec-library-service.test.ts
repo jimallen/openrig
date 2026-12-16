@@ -272,7 +272,7 @@ describe("SpecLibraryService", () => {
       writeFileSync(join(tmpDir, "big.yaml"), VALID_RIG_YAML + "# " + "x".repeat(300 * 1024) + "\n");
       writeFileSync(join(tmpDir, "ok.yaml"), VALID_RIG_YAML);
       const lib = createLibrary();
-      const msgs = warnings(() => lib.scan());
+      const msgs = warnings(() => { lib.scan(); });
       expect(lib.list().map((e) => e.sourcePath)).toEqual([join(tmpDir, "ok.yaml")]);
       expect(msgs.filter((m) => m.includes("big.yaml") && m.includes("limit"))).toHaveLength(1);
     });
@@ -281,7 +281,7 @@ describe("SpecLibraryService", () => {
       writeFileSync(join(tmpDir, "orig.yaml"), VALID_RIG_YAML);
       linkSync(join(tmpDir, "orig.yaml"), join(tmpDir, "alias.yaml"));
       const lib = createLibrary();
-      const msgs = warnings(() => lib.scan());
+      const msgs = warnings(() => { lib.scan(); });
       expect(lib.list()).toEqual([]);
       expect(msgs.filter((m) => m.includes("hard links"))).toHaveLength(2);
     });

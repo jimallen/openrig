@@ -32,7 +32,7 @@ it("finishes wake recovery before starting the pump or native sender", async () 
     events.push("recovered");
     return result;
   });
-  const pumpSpy = vi.spyOn(MessagePump.prototype, "start").mockImplementation(function (this: MessagePump) { events.push("pump"); return start.call(this); });
+  const pumpSpy = vi.spyOn(MessagePump.prototype, "start").mockImplementation(function (this: MessagePump) { events.push("pump"); start.call(this); });
   const nativeSpy = vi.spyOn(ClaudeNativeInbox.prototype, "sweep").mockImplementation(function (this: ClaudeNativeInbox) { events.push("native"); return sweep.call(this); });
   try {
     const daemon = await createDaemon({ dbPath: process.env["OPENRIG_DB"], tmuxExec: () => Promise.resolve("") });

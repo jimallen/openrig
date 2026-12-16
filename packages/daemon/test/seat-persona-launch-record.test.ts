@@ -4,7 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { nodeId } from "../src/domain/node-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE bindings (node_id TEXT PRIMARY KEY, launch_nonce TEXT, covered_started_seq INTEGER, persona_session_id TEXT);
@@ -67,7 +67,7 @@ describe("launched persona identity", () => {
     db.transaction(() => writer.beginOccupant(nodeId("seat"), "session-b"))();
     expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "unknown" });
     db.exec("CREATE TRIGGER reject_persona BEFORE INSERT ON persona_launch_provenance BEGIN SELECT RAISE(FAIL, 'unwritable'); END");
-    expect(() => writer.recordDelivered(nodeId("seat"), "nonce-b", { occupantGeneration: "generation-a", roleRealpath: "/release-b/role", releaseId: "release-b", relativePath: "role", digest: "b".repeat(64) })).not.toThrow();
+    expect(() => { writer.recordDelivered(nodeId("seat"), "nonce-b", { occupantGeneration: "generation-a", roleRealpath: "/release-b/role", releaseId: "release-b", relativePath: "role", digest: "b".repeat(64) }); }).not.toThrow();
     expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "unknown" });
   });
   it("ignores a late result for the previous nonce and recognizes the matching delivered bytes", async () => {

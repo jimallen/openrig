@@ -16,7 +16,10 @@ describe.skipIf(process.platform === "win32")("TCP service readiness", () => {
       expect(await new ComposeServicesAdapter(execCommand).probeTcp(target, 1000)).toBe(true);
       expect(connections).toBe(1);
     } finally {
-      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((error) => {
+        if (error) reject(error);
+        else resolve();
+      }));
     }
   });
 });

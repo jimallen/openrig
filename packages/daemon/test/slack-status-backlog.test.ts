@@ -44,8 +44,8 @@ describe("slack status: durable inbound dead-letter backlog", () => {
     mkdirSync(join(home, "state"), { recursive: true });
     for (let i = 0; i < entries; i++) appendFileSync(join(home, "state", file), record(i));
   };
-  const writeBacklog = (entries: number) => writeRecords("slack-inbound-deadletter.jsonl", entries);
-  const writeActionBacklog = (entries: number) => writeRecords("slack-inbound-action-deadletter.jsonl", entries);
+  const writeBacklog = (entries: number) => { writeRecords("slack-inbound-deadletter.jsonl", entries); };
+  const writeActionBacklog = (entries: number) => { writeRecords("slack-inbound-action-deadletter.jsonl", entries); };
   const build = () => {
     const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
     return buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, transport: noSlackHttp });

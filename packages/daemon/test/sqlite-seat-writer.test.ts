@@ -87,9 +87,9 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
 
   it("keepIdentityVerdictsOnly with an absent verdict table has nothing to drop; any other failure is not swallowed", () => {
     db.exec("DROP TABLE seat_identity_verdicts");
-    expect(() => writer.keepIdentityVerdictsOnly([DEV])).not.toThrow();
+    expect(() => { writer.keepIdentityVerdictsOnly([DEV]); }).not.toThrow();
     db.exec("CREATE VIEW seat_identity_verdicts AS SELECT * FROM a_table_that_is_not_there");
-    expect(() => writer.keepIdentityVerdictsOnly([DEV])).toThrow(/a_table_that_is_not_there/);
+    expect(() => { writer.keepIdentityVerdictsOnly([DEV]); }).toThrow(/a_table_that_is_not_there/);
   });
 
   it("a registry on another connection is refused at construction, before any write", () => {

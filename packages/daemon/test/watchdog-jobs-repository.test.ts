@@ -113,7 +113,7 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
 
   it("refuses an unsafe cadence on schedule update", () => {
     const job = repo.register(validInput());
-    expect(() => repo.updateSchedule(job.jobId, job.specYaml, Number.MAX_SAFE_INTEGER + 1, undefined)).toThrow(WatchdogJobsError);
+    expect(() => { repo.updateSchedule(job.jobId, job.specYaml, Number.MAX_SAFE_INTEGER + 1, undefined); }).toThrow(WatchdogJobsError);
     expect(repo.getById(job.jobId)?.intervalSeconds).toBe(60);
   });
 
@@ -122,7 +122,7 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
     try {
       const jobs = new WatchdogJobsRepository(full);
       const job = jobs.register(validInput());
-      expect(() => jobs.recordDeliveryRetry(job.jobId, null, "2026-01-01T00:00:00.000Z", Number.MAX_SAFE_INTEGER + 1)).toThrow(WatchdogJobsError);
+      expect(() => { jobs.recordDeliveryRetry(job.jobId, null, "2026-01-01T00:00:00.000Z", Number.MAX_SAFE_INTEGER + 1); }).toThrow(WatchdogJobsError);
       expect(jobs.getById(job.jobId)?.deliveryRetryCount).toBeNull();
     } finally { full.close(); }
   });

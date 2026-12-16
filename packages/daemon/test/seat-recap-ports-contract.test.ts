@@ -88,7 +88,7 @@ describe.each([["node adapter", nodeHarness], ["in-memory fake", fakeHarness]] a
     const before = h.leftovers();
     const current = h.readCurrent();
     h.breakArchive();
-    expect(() => h.shelf.publishCurrent(h.seatDir, "never published", layoutAt("000000000000004"))).toThrow();
+    expect(() => { h.shelf.publishCurrent(h.seatDir, "never published", layoutAt("000000000000004")); }).toThrow();
     expect(h.readCurrent()).toBe(current);
     expect(h.leftovers().filter((n) => !before.includes(n))).toEqual([]);
   });
@@ -116,7 +116,7 @@ describe("the store's functions driven through the in-memory shelf alone", () =>
 
   it("refuses an unaddressable recap before the shelf is asked, leaving the seat untouched", () => {
     const shelf = new FakeSeatRecapShelf();
-    expect(() => writeSeatRecap(shelf, { seatDir: "/s", content: "## Same\na\n## Same\nb" })).toThrow(/not addressable/);
+    expect(() => { writeSeatRecap(shelf, { seatDir: "/s", content: "## Same\na\n## Same\nb" }); }).toThrow(/not addressable/);
     expect(shelf.files.size).toBe(0);
   });
 

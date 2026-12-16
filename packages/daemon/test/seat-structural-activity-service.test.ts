@@ -154,7 +154,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
     expect(maxInFlight).toBe(2); // never 4 or 6 — no overlapping whole-fleet sweeps
 
     // Release the held captures → the first sweep settles; the skipped sweeps were already resolved.
-    releasers.splice(0).forEach((fn) => fn());
+    releasers.splice(0).forEach((fn) => { fn(); });
     await Promise.all([s1, s2, s3]);
 
     // A later tick now resumes (single-flight released after settle).
@@ -162,7 +162,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
     await new Promise((r) => setTimeout(r, 2));
     expect(started).toBe(4); // resumed: another 2 captures
     expect(maxInFlight).toBe(2); // still bounded to one sweep
-    releasers.splice(0).forEach((fn) => fn());
+    releasers.splice(0).forEach((fn) => { fn(); });
     await s4;
     db.close();
   });

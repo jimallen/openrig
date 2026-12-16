@@ -83,7 +83,7 @@ function otherProcess(body: string, opts: { keepAlive?: boolean } = {}): Promise
       if (opts.keepAlive && out.includes("\n")) done({ out: out.trim(), pid: child.pid!, code: null, exited, stop });
     });
     child.on("error", fail);
-    child.on("close", (exit) => done({ out: out.trim(), pid: child.pid!, code: exit, exited, stop }));
+    child.on("close", (exit) => { done({ out: out.trim(), pid: child.pid!, code: exit, exited, stop }); });
   });
 }
 
@@ -231,7 +231,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     const holder = await otherProcess(`return await h.claimTestPort();`, { keepAlive: true });   // the holder claims a port of its own
     try {
       const port = JSON.parse(holder.out) as number;
-      expect(() => makeOwnClaimStale(port)).toThrow(/not this process's claim/);
+      expect(() => { makeOwnClaimStale(port); }).toThrow(/not this process's claim/);
       expect(readFileSync(join(TEST_PORT_CLAIMS_DIR, String(port)), "utf8")).toBe(String(holder.pid));
     } finally { holder.stop(); }
   });

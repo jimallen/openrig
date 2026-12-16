@@ -38,9 +38,9 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
     registry:{loadHumanRegistry:()=>({ok:true as const,entities:[]}),resolveSlackHandle:()=>({kind:"registered" as const,address:"human-fixture@external",entityId:"fixture",handle:"U1"})},
     transport:slackTransportFromFetch(url=>{calls.push(url);return Promise.resolve(Response.json(url.includes("connections.open")?{ok:true,url:"wss://fixture"}:{ok:true,messages:[{type:"message",user:"U1",text:"retained",ts:"1001.000001",subtype,...(subtype?{thread_ts:"900.1"}:{})}],has_more:false}));}),
     wsFactory:()=>{opened();return ws;}})});
-  cleanup.unshift(()=>subsystem.stop());subsystem.start();expect(calls).toHaveLength(0);
+  cleanup.unshift(()=> { subsystem.stop(); });subsystem.start();expect(calls).toHaveLength(0);
   subsystem.startServices();await ready;ws.onopen?.();
-  await vi.waitFor(()=>expect(queueRepo.list({limit:100})).toHaveLength(1));
+  await vi.waitFor(()=> { expect(queueRepo.list({limit:100})).toHaveLength(1); });
   expect(queueRepo.list({limit:100})[0]).toMatchObject({destinationSession:subtype?"asker@test":"owner@test"});
   const before=calls.length;
   vi.spyOn(subsystem,"status").mockImplementation(()=>{throw new Error("must not scan outbound buffer");});

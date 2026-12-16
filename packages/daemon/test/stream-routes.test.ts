@@ -289,7 +289,7 @@ describe("stream routes", () => {
       duringReplay.mockRestore();
       await reader.cancel();
     }
-    await vi.waitFor(() => expect(bus.subscriberCount).toBe(0));
+    await vi.waitFor(() => { expect(bus.subscriberCount).toBe(0); });
   });
 
   it.each(["sse", "watch"])("GET /api/stream/%s releases its subscription when cancelled during backfill", async (route) => {
@@ -297,7 +297,7 @@ describe("stream routes", () => {
     const res = await app.request(`/api/stream/${route}`);
     expect(bus.subscriberCount).toBe(1);
     await res.body?.cancel();
-    await vi.waitFor(() => expect(bus.subscriberCount).toBe(0), { timeout: 1000 });
+    await vi.waitFor(() => { expect(bus.subscriberCount).toBe(0); }, { timeout: 1000 });
   });
 
   it("GET /api/stream/sse does NOT return stream-item-not-found (route-order regression guard)", async () => {

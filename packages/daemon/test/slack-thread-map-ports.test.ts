@@ -63,8 +63,8 @@ describe.each([
     const fixture = create();
     try {
       const map = new ThreadSeatMap(fixture.store, () => new Date(Number.NaN));
-      expect(() => map.open({ threadTs: "1", channel: "C", human: "h", seat: "s", conversationId: "q" })).toThrow(RangeError);
-      expect(() => map.close("1")).toThrow(RangeError);
+      expect(() => { map.open({ threadTs: "1", channel: "C", human: "h", seat: "s", conversationId: "q" }); }).toThrow(RangeError);
+      expect(() => { map.close("1"); }).toThrow(RangeError);
       expect(map.resolveByThread("1")).toBeNull();
     } finally { fixture.close(); }
   });

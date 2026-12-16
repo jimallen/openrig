@@ -178,7 +178,7 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
     child = execFile("node", ["--import", "tsx", RUNNER, "--session-name", "dev@rig", "--cwd", dir, "--launch-id", "launch-9", "--posture", "floor"], { env });
     child.stdout?.on("data", (d) => { out += String(d); });
     child.stderr?.on("data", (d) => { out += String(d); });
-    const exit: Promise<number | null> = new Promise((done) => child!.on("exit", (code) => done(code)));
+    const exit: Promise<number | null> = new Promise((done) => child!.on("exit", (code) => { done(code); }));
     return { out: () => out, exit };
   }
 
@@ -218,7 +218,7 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
 
   it("exit: prints its lines and its ERROR line, records the exit for this launch, and exits 1 without ever being ready", async () => {
     const run = spawnWith({ readiness: "exit", error: "o9o29 refused: no seat login", steps: [{ kind: "say", text: "o9o29 checking login" }] });
-    const code = await Promise.race([run.exit, new Promise<"alive">((r) => setTimeout(() => r("alive"), 15_000))]);
+    const code = await Promise.race([run.exit, new Promise<"alive">((r) => setTimeout(() => { r("alive"); }, 15_000))]);
     expect(code).toBe(1);
     expect(run.out()).toContain("o9o29 checking login");
     expect(run.out()).toContain("[stub-runner] ERROR o9o29 refused: no seat login");

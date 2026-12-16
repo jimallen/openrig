@@ -65,7 +65,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
   readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-  writeFile: (p: string, c: string) => fs.writeFileSync(p, c),
+  writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); },
   mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
 };
 
@@ -290,7 +290,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
     return outcome.result.nodes.find((n) => n.logicalId === "dev.impl")!;
   };
 
-  const expectRoleFrom = (version: string) => expect(roleTexts).toEqual([`# role ${version}`]);
+  const expectRoleFrom = (version: string) => { expect(roleTexts).toEqual([`# role ${version}`]); };
 
   it("the stored startup context names the persona's role.md under the path as typed (through the link), not a release dir", async () => {
     const seat = await launchRig();

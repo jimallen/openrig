@@ -53,7 +53,7 @@ async function listen(deps: CreateAppDeps): Promise<number> {
   const { app, listenerOptions } = createAppWithWebSocket(deps);
   let server: ServerType | undefined;
   const port = await new Promise<number>((resolve) => {
-    server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", ...(listenerOptions ? listenerOptions() : {}) }, (info) => resolve(info.port));
+    server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", ...(listenerOptions ? listenerOptions() : {}) }, (info) => { resolve(info.port); });
   });
   cleanups.push(() => server?.close());
   return port;
@@ -65,7 +65,7 @@ function request(port: number, path: string, headers: Record<string, string> = {
     req.on("response", (res) => {
       let body = "";
       res.on("data", (chunk: Buffer) => { body += chunk.toString(); });
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body, upgraded: false }));
+      res.on("end", () => { resolve({ status: res.statusCode ?? 0, body, upgraded: false }); });
     });
     req.on("upgrade", (_res, socket) => { socket.destroy(); resolve({ status: 101, body: "", upgraded: true }); });
     req.on("error", reject);

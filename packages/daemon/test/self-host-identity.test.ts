@@ -50,9 +50,9 @@ describe("51-09 incr1: durable self-host identity", () => {
 
   it("never-'local': minted id is never a reserved/default; the assert throws on them; a reserved seed is rejected → generated", () => {
     for (const reserved of ["local", "kernel", "host", "localhost", "LOCAL", "Localhost"]) {
-      expect(() => assertNeverReservedHostId(reserved), reserved).toThrow();
+      expect(() => { assertNeverReservedHostId(reserved); }, reserved).toThrow();
     }
-    expect(() => assertNeverReservedHostId("mars-01")).not.toThrow();
+    expect(() => { assertNeverReservedHostId("mars-01"); }).not.toThrow();
     for (const bad of ["local", "localhost", "kernel", "host"]) {
       const db = createFullTestDb();
       const r = reconcileSelfHostIdentity(new SqliteSelfHostIdentityRecords(db), { nowIso: parseInstant("2026-08-06T00:00:00.000Z"), hostNameCandidate: bad });

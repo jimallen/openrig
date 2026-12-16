@@ -273,7 +273,7 @@ describe("views routes (PL-004 Phase B)", () => {
         if (bound.expired()) throw waitTimedOut("no view.changed event reached the SSE consumer", bound, buffer);
         const readP = reader.read();
         const tickP: Promise<{ done: true; value: undefined }> = new Promise((resolve) =>
-          setTimeout(() => resolve({ done: true, value: undefined }), 200),
+          setTimeout(() => { resolve({ done: true, value: undefined }); }, 200),
         );
         const { done, value } = (await Promise.race([readP, tickP])) as { done: boolean; value?: Uint8Array };
         if (!done && value) buffer += decoder.decode(value, { stream: true });
@@ -342,7 +342,7 @@ describe("views routes (PL-004 Phase B)", () => {
         if (bound.expired()) throw waitTimedOut("no view.changed event reached the SSE consumer", bound, buffer);
         const readP = reader.read();
         const tickP: Promise<{ done: true; value: undefined }> = new Promise((resolve) =>
-          setTimeout(() => resolve({ done: true, value: undefined }), 200),
+          setTimeout(() => { resolve({ done: true, value: undefined }); }, 200),
         );
         const { done, value } = (await Promise.race([readP, tickP])) as { done: boolean; value?: Uint8Array };
         if (!done && value) buffer += decoder.decode(value, { stream: true });

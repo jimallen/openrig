@@ -114,7 +114,7 @@ describe("a database before migration 133 (no code_mode column) answers 'not Cod
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, resume_token, created_at) VALUES ('p1', ?, 'n-p1', 'exited', 'conv-old', '2020-01-01 00:00:01')").run(w.seat);
     expect(w.records.sessionCodeModeOf("p1")).toBe(false);
     expect(w.records.conversationCodeModeOf("conv-old")).toBe(false);
-    expect(() => w.records.recordCodeMode("p1", true)).not.toThrow();
+    expect(() => { w.records.recordCodeMode("p1", true); }).not.toThrow();
   });
 });
 
@@ -142,6 +142,6 @@ describe("the port's Code Mode answers on one fixture", () => {
     migrate(db, ALL_MIGRATIONS.filter((m) => m.name < "133"));
     const old = world(db);
     expect(old.records.conversationCodeModeOf("conv-x")).toBe(false);
-    expect(() => old.records.recordCodeMode("p1", true)).not.toThrow();
+    expect(() => { old.records.recordCodeMode("p1", true); }).not.toThrow();
   });
 });

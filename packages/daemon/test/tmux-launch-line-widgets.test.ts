@@ -34,7 +34,7 @@ async function until(f: () => boolean | Promise<boolean>, what: string) {
 describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriting zsh widget, on an hc seat", { timeout: 60_000 * MAX_LOAD_SCALE }, () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   async function pane() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "of64-widget-"));
@@ -66,7 +66,7 @@ describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriti
     await until(async () => !!(await scratch.client().call<{ foreground?: { name?: string } | null }>("terminal.get", { terminal: hcTerminalName("pane") })).foreground?.name, "hc to report the pane's foreground");
     return {
       root, marker, ready, input, screen: () => reader.capturePaneContent("pane", 50),
-      release: () => fs.writeFileSync(gate, ""),
+      release: () => { fs.writeFileSync(gate, ""); },
       close: async () => { await reader.killSession("pane"); fs.rmSync(root, { recursive: true, force: true }); },
     };
   }

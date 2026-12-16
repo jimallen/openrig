@@ -84,7 +84,7 @@ describe("long human asks (#897)", () => {
     // The options stay on the primary; each reply is numbered.
     expect(posts[0]!.blocks.some((b) => b.type === "actions")).toBe(true);
     expect(posts.slice(1).some((p) => p.blocks.some((b) => b.type === "actions"))).toBe(false);
-    posts.slice(1).forEach((p, i) => expect(p.text).toContain(`Continued (${String(i + 2)} of ${String(posts.length)})`));
+    posts.slice(1).forEach((p, i) => { expect(p.text).toContain(`Continued (${String(i + 2)} of ${String(posts.length)})`); });
     // Joined back, the parts are the whole brief.
     const bodies = posts.map((p) => unescape(p.blocks[1]!.text!.text));
     expect(bodies[0]!.endsWith(NOTE)).toBe(true);
@@ -516,7 +516,7 @@ describe("long human asks (#897)", () => {
       wire.startServices?.();
       const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
       wire.dispatcher.dispatch("post_message", request.destinationSession, alert);
-      await vi.waitFor(() => expect(repo.getById(mintQitemId(`${item.qitemId}-undeliverable`))).toBeTruthy());
+      await vi.waitFor(() => { expect(repo.getById(mintQitemId(`${item.qitemId}-undeliverable`))).toBeTruthy(); });
       wire.dispatcher.dispatch("post_message", request.destinationSession, alert);
       await new Promise((r) => setTimeout(r, 50));
       const notice = repo.getById(mintQitemId(`${item.qitemId}-undeliverable`))!;
