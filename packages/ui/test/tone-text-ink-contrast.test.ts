@@ -6,22 +6,29 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { contrast, tokens } from "./helpers/token-contrast.js";
+import { contrast, tokens, type Hsl } from "./helpers/token-contrast.js";
 
 const UI = path.resolve(__dirname, "..");
 const SURFACES = ["background", "surface-container-lowest", "surface-container-low", "surface-container",
   "surface-container-high", "surface-container-highest"];
 const THEMES = [[":root", "light"], [".dark", "dark"]] as const;
 
+function requireToken(map: Record<string, Hsl>, name: string, theme: string): Hsl {
+  const value = map[name];
+  expect(value, `--${name} is declared in ${theme}`).toBeDefined();
+  if (!value) throw new Error(`--${name} is not declared in ${theme}`);
+  return value;
+}
+
 describe("tone text clears 4.5:1 on every surface of both themes (o9o.120)", () => {
   for (const [theme, name] of THEMES) {
     for (const ink of ["success-ink", "tertiary", "secondary", "primary"]) {
       it(`${name}: --${ink} as text on each surface`, () => {
         const t = tokens(theme);
-        expect(t[ink], `--${ink} is declared in ${theme}`).toBeDefined();
+        const inkToken = requireToken(t, ink, theme);
         for (const surface of SURFACES) {
-          expect(t[surface], `--${surface} is declared in ${theme}`).toBeDefined();
-          const ratio = contrast(t[ink]!, t[surface]!);
+          const surfaceToken = requireToken(t, surface, theme);
+          const ratio = contrast(inkToken, surfaceToken);
           expect(ratio, `--${ink} on --${surface} (${name}) = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
         }
       });
@@ -30,8 +37,9 @@ describe("tone text clears 4.5:1 on every surface of both themes (o9o.120)", () 
 
   it("control: the brand green itself is below 4.5:1 as light text, which is why green text has its own ink", () => {
     const t = tokens(":root");
-    expect(contrast(t["success"]!, t["surface-container-highest"]!)).toBeLessThan(4.5);
-    expect(contrast(t["success"]!, t["background"]!)).toBeLessThan(4.5);
+    const success = requireToken(t, "success", ":root");
+    expect(contrast(success, requireToken(t, "surface-container-highest", ":root"))).toBeLessThan(4.5);
+    expect(contrast(success, requireToken(t, "background", ":root"))).toBeLessThan(4.5);
   });
 });
 

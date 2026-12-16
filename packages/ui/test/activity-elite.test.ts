@@ -15,6 +15,11 @@ import {
 
 afterEach(() => { vi.useRealTimers(); });
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 describe("getTimeInState (FR-2)", () => {
   it("prefers eventAt over sampledAt for hook activity", () => {
     vi.useFakeTimers({ now: new Date("2026-06-19T01:00:00Z") });
@@ -25,10 +30,11 @@ describe("getTimeInState (FR-2)", () => {
       sampledAt: "2026-06-19T01:00:00Z",
       eventAt: "2026-06-19T00:56:00Z",
     };
-    const result = getTimeInState(activity);
-    expect(result).not.toBeNull();
-    expect(result!.seconds).toBe(240);
-    expect(result!.label).toBe("4m");
+    const raw = getTimeInState(activity);
+    expect(raw).not.toBeNull();
+    const result = must(raw, "timeInState");
+    expect(result.seconds).toBe(240);
+    expect(result.label).toBe("4m");
   });
 
   it("eventAt 4m-old + sampledAt=now shows 4m (does NOT reset on refetch)", () => {
@@ -40,7 +46,7 @@ describe("getTimeInState (FR-2)", () => {
       sampledAt: "2026-06-19T01:00:00Z",
       eventAt: "2026-06-19T00:56:00Z",
     };
-    expect(getTimeInState(activity)!.seconds).toBe(240);
+    expect(must(getTimeInState(activity), "timeInState").seconds).toBe(240);
   });
 
   it("falls back to sampledAt when eventAt is absent (pane/session)", () => {
@@ -51,10 +57,11 @@ describe("getTimeInState (FR-2)", () => {
       evidenceSource: "pane_heuristic",
       sampledAt: "2026-06-19T00:58:00Z",
     };
-    const result = getTimeInState(activity);
-    expect(result).not.toBeNull();
-    expect(result!.seconds).toBe(120);
-    expect(result!.label).toBe("2m");
+    const raw = getTimeInState(activity);
+    expect(raw).not.toBeNull();
+    const result = must(raw, "timeInState");
+    expect(result.seconds).toBe(120);
+    expect(result.label).toBe("2m");
   });
 
   it("returns null for null activity", () => {
@@ -70,7 +77,7 @@ describe("getTimeInState (FR-2)", () => {
       sampledAt: "2026-06-19T03:00:00Z",
       eventAt: "2026-06-19T01:30:00Z",
     };
-    expect(getTimeInState(activity)!.label).toBe("1h 30m");
+    expect(must(getTimeInState(activity), "timeInState").label).toBe("1h 30m");
   });
 });
 

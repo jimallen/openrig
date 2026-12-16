@@ -317,7 +317,10 @@ export function useSliceDetail(name: string | null): UseQueryResult<SliceDetail,
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["slices", "detail", name, hostId],
-    queryFn: () => fetchSliceDetail(name!, hostId),
+    queryFn: () => {
+      if (!name) throw new Error("useSliceDetail requires name");
+      return fetchSliceDetail(name, hostId);
+    },
     enabled: !!name,
     staleTime: 30_000,
     refetchInterval: 30_000,
@@ -383,7 +386,10 @@ export function useSliceDoc(name: string | null, relPath: string | null): UseQue
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["slices", "doc", name, relPath, hostId],
-    queryFn: () => fetchSliceDoc(name!, relPath!, hostId),
+    queryFn: () => {
+      if (!name || !relPath) throw new Error("useSliceDoc requires name and relPath");
+      return fetchSliceDoc(name, relPath, hostId);
+    },
     enabled: !!name && !!relPath,
     staleTime: 60_000,
     placeholderData: keepPreviousData,

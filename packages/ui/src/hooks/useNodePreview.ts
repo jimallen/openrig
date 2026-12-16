@@ -71,7 +71,10 @@ export function useNodePreview(opts: UseNodePreviewOpts): UseQueryResult<NodePre
 
   return useQuery({
     queryKey: ["node-preview", opts.rigId, opts.logicalId, lines],
-    queryFn: () => fetchNodePreview(opts.rigId!, opts.logicalId!, lines),
+    queryFn: () => {
+      if (!opts.rigId || !opts.logicalId) throw new Error("useNodePreview requires rigId and logicalId");
+      return fetchNodePreview(opts.rigId, opts.logicalId, lines);
+    },
     enabled: !!opts.rigId && !!opts.logicalId && !opts.paused,
     refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === OUTSIDE_TAILNET_REASON ? false : refetchInterval,
     refetchIntervalInBackground: false,
@@ -121,7 +124,10 @@ export function useSessionPreview(opts: {
 
   return useQuery({
     queryKey: ["session-preview", opts.sessionName, lines],
-    queryFn: () => fetchSessionPreview(opts.sessionName!, lines),
+    queryFn: () => {
+      if (!opts.sessionName) throw new Error("useSessionPreview requires sessionName");
+      return fetchSessionPreview(opts.sessionName, lines);
+    },
     enabled: !!opts.sessionName && !opts.paused,
     refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === OUTSIDE_TAILNET_REASON ? false : refetchInterval,
     refetchIntervalInBackground: false,

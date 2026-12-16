@@ -95,7 +95,8 @@ export function mapXtermInput(data: string): WsMessage[] {
   };
 
   while (i < data.length) {
-    if (data[i] === "\x1b" && data[i + 1] === "[") {
+    const ch = data.charAt(i);
+    if (ch === "\x1b" && data[i + 1] === "[") {
       const rest = data.slice(i);
       let matched = false;
       for (const [seq, key] of Object.entries(ESCAPE_SEQ_MAP)) {
@@ -108,17 +109,17 @@ export function mapXtermInput(data: string): WsMessage[] {
         }
       }
       if (!matched) {
-        textBuf += data[i]!;
+        textBuf += ch;
         i++;
       }
     } else {
-      const key = SPECIAL_KEY_MAP[data[i]!];
+      const key = SPECIAL_KEY_MAP[ch];
       if (key) {
         flushText();
         messages.push({ type: "keys", keys: [key] });
         i++;
       } else {
-        textBuf += data[i]!;
+        textBuf += ch;
         i++;
       }
     }

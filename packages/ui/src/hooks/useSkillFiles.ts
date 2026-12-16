@@ -50,7 +50,10 @@ async function fetchRead(skillId: string, path: string): Promise<SkillFilesReadR
 export function useSkillFilesList(skillId: string | null, path: string | null): UseQueryResult<SkillFilesListResponse, Error> {
   return useQuery({
     queryKey: ["skill-files", "list", skillId, path],
-    queryFn: () => fetchList(skillId!, path ?? ""),
+    queryFn: () => {
+      if (!skillId) throw new Error("useSkillFilesList requires skillId");
+      return fetchList(skillId, path ?? "");
+    },
     enabled: !!skillId,
     staleTime: 15_000,
   });
@@ -59,7 +62,10 @@ export function useSkillFilesList(skillId: string | null, path: string | null): 
 export function useSkillFilesRead(skillId: string | null, path: string | null): UseQueryResult<SkillFilesReadResponse, Error> {
   return useQuery({
     queryKey: ["skill-files", "read", skillId, path],
-    queryFn: () => fetchRead(skillId!, path!),
+    queryFn: () => {
+      if (!skillId || !path) throw new Error("useSkillFilesRead requires skillId and path");
+      return fetchRead(skillId, path);
+    },
     enabled: !!skillId && !!path,
     staleTime: 15_000,
   });

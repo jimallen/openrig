@@ -62,8 +62,9 @@ const H_OUT_SIDE = "out-side";
 export function computeStepDepths(topology: Topology): Map<string, number> {
   const adj: Map<string, string[]> = new Map();
   for (const e of topology.edges) {
-    if (!adj.has(e.fromStepId)) adj.set(e.fromStepId, []);
-    adj.get(e.fromStepId)!.push(e.toStepId);
+    const list = adj.get(e.fromStepId);
+    if (list) list.push(e.toStepId);
+    else adj.set(e.fromStepId, [e.toStepId]);
   }
   const depth: Map<string, number> = new Map();
   const queue: { id: string; d: number }[] = [];
@@ -74,7 +75,9 @@ export function computeStepDepths(topology: Topology): Map<string, number> {
     }
   }
   while (queue.length > 0) {
-    const { id, d } = queue.shift()!;
+    const current = queue.shift();
+    if (!current) break;
+    const { id, d } = current;
     for (const child of adj.get(id) ?? []) {
       if (!depth.has(child)) {
         depth.set(child, d + 1);
@@ -205,8 +208,9 @@ export function WorkflowTopologyGraph({
     const byDepth: Map<number, string[]> = new Map();
     for (const n of topology.nodes) {
       const d = depth.get(n.stepId) ?? 0;
-      if (!byDepth.has(d)) byDepth.set(d, []);
-      byDepth.get(d)!.push(n.stepId);
+      const list = byDepth.get(d);
+      if (list) list.push(n.stepId);
+      else byDepth.set(d, [n.stepId]);
     }
     const positions: Map<string, { x: number; y: number }> = new Map();
     for (const [d, ids] of byDepth) {

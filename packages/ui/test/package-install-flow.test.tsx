@@ -5,6 +5,11 @@ import { PackageInstallFlow } from "../src/components/PackageInstallFlow.js";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
@@ -185,9 +190,9 @@ describe("PackageInstallFlow", () => {
 
     const entries = screen.getAllByTestId("plan-entry");
     expect(entries.length).toBe(3);
-    expect(entries[0]!.getAttribute("data-policy-status")).toBe("approved");
-    expect(entries[1]!.getAttribute("data-policy-status")).toBe("rejected");
-    expect(entries[2]!.getAttribute("data-policy-status")).toBe("deferred");
+    expect(must(entries[0], "plan entry 0").getAttribute("data-policy-status")).toBe("approved");
+    expect(must(entries[1], "plan entry 1").getAttribute("data-policy-status")).toBe("rejected");
+    expect(must(entries[2], "plan entry 2").getAttribute("data-policy-status")).toBe("deferred");
   });
 
   // Test 6: Plan step shows deferred items with reasons
@@ -195,7 +200,7 @@ describe("PackageInstallFlow", () => {
     await advanceToStep("planned");
 
     const entries = screen.getAllByTestId("plan-entry");
-    const deferredEntry = entries[2]!;
+    const deferredEntry = must(entries[2], "deferred plan entry");
     expect(deferredEntry.textContent).toContain("Hooks deferred to Phase 5");
   });
 
@@ -286,7 +291,8 @@ describe("PackageInstallFlow", () => {
       (c: unknown[]) => typeof c[0] === "string" && (c[0]).includes("/api/packages/plan")
     );
     expect(planCall).toBeTruthy();
-    const planBody = JSON.parse((planCall![1] as { body: string }).body) as { roleName?: string };
+    if (!planCall) throw new Error("expected plan fetch call");
+    const planBody = JSON.parse((planCall[1] as { body: string }).body) as { roleName?: string };
     expect(planBody.roleName).toBe("dev");
 
     // Verify filtered entries rendered (only 1 entry, not the full 3)
@@ -323,7 +329,7 @@ describe("PackageInstallFlow", () => {
     await waitFor(() => expect(screen.getByTestId("plan-preview")).toBeTruthy());
 
     const entries = screen.getAllByTestId("plan-entry");
-    expect(entries[1]!.getAttribute("data-policy-status")).toBe("approved");
+    expect(must(entries[1], "plan entry 1").getAttribute("data-policy-status")).toBe("approved");
   });
 
   // Test 12: Configure shows requirements
