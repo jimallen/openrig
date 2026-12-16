@@ -178,7 +178,6 @@ const OTHER_LANGUAGE_REST: Record<string, string> = {
   "packages/daemon/context-packs-src/world-public/verify-world.sh": "rm -rf only its own probe <context root>/world-public-verify-$$, installed by this run (the root must be non-empty and the probe absent before it)",
   "packages/daemon/native/darwin-held-dir/darwin_held_dir.c": "deletes nothing: read-only darwin N-API v8 held-directory and C4 file-open source (openat/fstatat/readlinkat/fdopendir/F_GETPATH only)",
   "packages/daemon/native/darwin-held-dir/prebuilt/darwin-arm64/darwin_held_dir.node": "deletes nothing: prebuilt arm64 N-API v8 bundle compiled from packages/daemon/native/darwin-held-dir/darwin_held_dir.c (SHA-256 verified against manifest.json)",
-  "packages/daemon/native/darwin-held-dir/prebuilt/darwin-x64/darwin_held_dir.node": "deletes nothing: prebuilt x64 N-API v8 bundle compiled from packages/daemon/native/darwin-held-dir/darwin_held_dir.c (SHA-256 verified against manifest.json)",
   "packages/daemon/specs/agents/shared/skills/process/systematic-debugging/find-polluter.sh": "deletes nothing",
   "packages/test-system/scenarios/scripts/edg-bounce-gate.sh": "deletes nothing: writes ./.edg-bounce-failed-once on attempt 1 and exits 0 on attempt 2",
   "packages/test-system/scenarios/scripts/edg-max-hops-gate.sh": "deletes nothing: prints one line to stderr and exits 1",
