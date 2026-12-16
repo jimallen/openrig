@@ -48,7 +48,7 @@ afterEach(() => { for (const f of open.splice(0)) f.stop(); });
 type Runtime = "claude-code" | "pi";
 interface SeatSpec { logicalId: string; runtime: Runtime; startup?: "ready" | "pending"; running?: boolean }
 
-function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } = {}) {
+function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; ownedWork?: (session: string, nodeId?: string) => number } = {}) {
   const db = createFullTestDb();
   open.push({ db, stop: () => db.close() });
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
@@ -133,7 +133,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
       activityStore: store, seatActivity,
     }, new Date(clock)); },
     recentActivity: (nodeId) => store.recentRecorded(nodeId),
-    ownedWork: (session) => queue.countOpenFor(session),
+    ownedWork: (session, nodeId) => (opts.ownedWork ? opts.ownedWork(session, nodeId) : queue.countOpenFor(session)),
     tmux: { getPanePid: (target) => Promise.resolve(panePid.get(target) ?? null) },
     listProcesses: async () => { slowTable.reads += 1; if (slowTable.gate) await slowTable.gate; return table(); },
     config: () => ({ minutes: config.minutes, seatPrefixes: parseIdleAlertSeats(config.prefixes) }),
@@ -409,6 +409,20 @@ describe("the idle-seat alert, end to end", () => {
     w.failCreate.times = 3;
     for (const minute of [30, 31, 32]) await w.tickAt(minute);
     expect(w.logs.filter((l) => l.includes("queue unavailable (fixture)"))).toHaveLength(1);
+  });
+
+  it("passes the inventory entry's nodeId to ownedWork (workspaces-39r49 L379)", async () => {
+    const seen: [string, string | undefined][] = [];
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }], {
+      ownedWork: (session, nodeId) => {
+        seen.push([session, nodeId]);
+        return nodeId !== undefined ? 1 : 0;
+      },
+    });
+    w.record("build.impl4", "Stop", null, 0);
+    await w.tickAt(30);
+    expect(seen).toEqual([["build-impl4@openrig", w.byLogical.get("build.impl4")!.nodeId]]);
+    expect(w.rows()).toEqual([]);
   });
 });
 
