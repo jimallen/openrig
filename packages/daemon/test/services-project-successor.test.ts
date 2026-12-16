@@ -275,4 +275,36 @@ describe("SqliteRigRepositoryRecords.readServicesProjectUsers (the adapter repor
       expect(read.kind === "unreadable" && read.reason).toContain("rig_services");
     } finally { db.close(); }
   });
+
+  it("reports the missing archived_at column explicitly from the schema probe (L574 A2)", () => {
+    const db = createDb(); migrate(db, ALL_MIGRATIONS);
+    try {
+      const records = new SqliteRigRepositoryRecords(db);
+      const rig = composeRigRepository(db).repository.createRig("demo");
+      db.exec("DROP INDEX idx_rigs_archived; ALTER TABLE rigs DROP COLUMN archived_at;");
+      expect(records.readServicesProjectUsers(rig.id, "p")).toEqual({
+        kind: "unreadable",
+        reason: "the rigs table has no archived_at column",
+      });
+    } finally { db.close(); }
+  });
+
+  it("reads the target rig by id even when the target has no rig_services row for the queried project (L574 A6)", () => {
+    const db = createDb(); migrate(db, ALL_MIGRATIONS);
+    try {
+      const records = new SqliteRigRepositoryRecords(db);
+      const rigRepo = composeRigRepository(db).repository;
+      const target = rigRepo.createRig("demo");
+      const other = rigRepo.createRig("demo");
+      db.prepare("UPDATE rigs SET created_at = ? WHERE id = ?").run("2026-01-01 00:00:00", target.id);
+      db.prepare("UPDATE rigs SET created_at = ? WHERE id = ?").run("2026-01-02 00:00:00", other.id);
+      rigRepo.setServicesRecord(other.id, { kind: "compose", specJson: "{}", rigRoot: "/fixture", composeFile: "compose.yaml", projectName: "queried-project" });
+
+      expect(records.readServicesProjectUsers(target.id, "queried-project")).toEqual({
+        kind: "read",
+        target: { id: target.id, name: "demo", archived: false, creationOrder: 1 },
+        others: [{ id: other.id, name: "demo", archived: false, creationOrder: 2 }],
+      });
+    } finally { db.close(); }
+  });
 });
