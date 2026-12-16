@@ -135,7 +135,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     core.start();
   });
   afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   interface Seat { dir: string; db: string; name: string; nodeId: string; acceptBody(id: string, body: string): void; seen: string; read(id: string): Record<string, unknown>; log(): string[]; hop(): string[]; accept(id: string): void; flag(name: string): void; launch(): Promise<void> }
 
@@ -172,7 +172,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
     return {
       dir, db, name, nodeId: node.id, seen, launch,
-      acceptBody: (key, body) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => writeFileSync(join(dir, f), ""),
+      acceptBody: (key, body) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => { writeFileSync(join(dir, f), ""); },
       read: (key) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>; } finally { h.close(); } },
       accept: (key) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body: `body of ${key}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } },
     };
@@ -207,11 +207,11 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
   const received = async (s: Seat, id: string) => { await until(() => { failed(s); return s.read(id); }, (r) => r["message_state"] === "received", `${id} received`, 40_000); };
   const settleLook = () => new Promise((r) => setTimeout(r, 700));
   const lines = (s: Seat, prefix: string) => s.log().filter((l) => l.startsWith(prefix));
-  const agentOnce = (s: Seat, id: string) => expect(lines(s, `agent ${id} `)).toHaveLength(1);
+  const agentOnce = (s: Seat, id: string) => { expect(lines(s, `agent ${id} `)).toHaveLength(1); };
   /** A restart of the core with the seat alive: the terminal survives in its holder. */
   // Through the harness (workspaces-o9o.80): hc's start-budget miss under load is recovered, and any other failure throws, where this
   // used to ignore the result and run on against a core that might not have come back.
-  const restartCore = () => core.restart();
+  const restartCore = () => { core.restart(); };
 
   describe("the daemon dies", () => {
     it("P0, after the claim and before a byte: the restart resends, once", async () => {

@@ -48,7 +48,7 @@ process.on("SIGUSR2", () => { throw new Error("private-daemon-fatal-probe"); });
       expect(migrations.length).toBeGreaterThan(0);
       expect(migrations.every((line) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[startup\] migration applied: \S+$/.test(line))).toBe(true);
       const death: Promise<{ code: number | null; signal: NodeJS.Signals | null }> = new Promise((done, fail) => {
-        const timer = setTimeout(() => fail(new Error("private daemon did not exit after fatal probe")), 10_000);
+        const timer = setTimeout(() => { fail(new Error("private daemon did not exit after fatal probe")); }, 10_000);
         child.once("close", (code, signal) => { clearTimeout(timer); done({ code, signal }); });
       });
       expect(child.kill("SIGUSR2")).toBe(true);
@@ -101,7 +101,7 @@ throw new Error("fatal-probe");`;
       child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
       return new Promise((done, fail) => {
         child.once("error", fail);
-        child.once("close", (code, signal) => done({ code, signal, stderr }));
+        child.once("close", (code, signal) => { done({ code, signal, stderr }); });
       });
     };
     try {
@@ -132,7 +132,7 @@ process.stderr.write("partial"); throw new Error("first\\nsecond\\rthird");`;
     try {
       const result = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done, fail) => {
         child.once("error", fail);
-        child.once("close", (code, signal) => done({ code, signal }));
+        child.once("close", (code, signal) => { done({ code, signal }); });
       });
       expect(result).toEqual({ code: 1, signal: null });
       expect(readFileSync(log, "utf8")).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z partial\n\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[uncaught\] Error: first second third\n/);
@@ -156,7 +156,7 @@ process.stderr.write("partial"); throw new Error("first\\nsecond\\rthird");`;
     try {
       const result = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done, fail) => {
         child.once("error", fail);
-        child.once("close", (code, signal) => done({ code, signal }));
+        child.once("close", (code, signal) => { done({ code, signal }); });
       });
       expect(result).toEqual({ code: 0, signal: null });
       expect(stdout).toBe("plain-out\n");

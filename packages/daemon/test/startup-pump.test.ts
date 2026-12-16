@@ -189,7 +189,7 @@ describe("startup text through the pump", () => {
     };
     const result = await orchestrator().startNode(input());
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    await vi.waitFor(() => expect(typed()).toContain("queued"));
+    await vi.waitFor(() => { expect(typed()).toContain("queued"); });
     expect(typed()).toEqual(["first file", "second file", "queued"]);
   });
 
@@ -199,7 +199,7 @@ describe("startup text through the pump", () => {
     store.accept({ messageClass: "content", id: messageId("old"), seat: SEAT, sender: "lead@seat-rig", body: "older" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
     let release: () => void = () => undefined;
     gateHold = new Promise<void>((resolve) => { release = resolve; });
-    await vi.waitFor(() => expect(holding).toBe(true));
+    await vi.waitFor(() => { expect(holding).toBe(true); });
     const accept = store.accept.bind(store);
     store.accept = (entry, target) => {
       const row = accept(entry, target);
@@ -254,7 +254,7 @@ describe("startup text through the pump", () => {
   it("a record that lands as the wait ends is arrival, not a failure", async () => {
     const spy = vi.spyOn(PumpHandOff.prototype, "awaitReceived").mockImplementationOnce(async (id) => {
       seen.add(id);
-      await vi.waitFor(() => expect(store.outcomeOf(id)).toBe("received"));
+      await vi.waitFor(() => { expect(store.outcomeOf(id)).toBe("received"); });
       return "open";
     });
     onAttempt = () => ({ kind: "sent" });
@@ -267,7 +267,7 @@ describe("startup text through the pump", () => {
     onAttempt = (message) => { if (message.lane === 2) seen.add(message.ids[0]); return { kind: "sent" }; };
     launching = () => { store.accept({ messageClass: "content", id: messageId("q2"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT)); };
     expect((await orchestrator(60).startNode(input())).ok).toBe(false);
-    await vi.waitFor(() => expect(store.outcomeOf(messageId("q2"))).toBe("received"));
+    await vi.waitFor(() => { expect(store.outcomeOf(messageId("q2"))).toBe("received"); });
   });
 
   it("the text stays with its occupant: a new occupant during startup ends the row, nothing is typed, and startup fails", async () => {
@@ -303,7 +303,7 @@ describe("startup text through the pump", () => {
       return orchestrator(400).startNode(input({ resolvedStartupFiles: [file("/one.txt")] }));
     });
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    await vi.waitFor(() => expect(typed()).toEqual(["first file", "queued"]));
+    await vi.waitFor(() => { expect(typed()).toEqual(["first file", "queued"]); });
   });
 
   describe("Claude's paste fallback", () => {

@@ -32,7 +32,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.unstubAllEnvs();
-  if (server) await new Promise<void>((resolve) => { server!.close(() => resolve()); });
+  if (server) await new Promise<void>((resolve) => { server!.close(() => { resolve(); }); });
   server = undefined;
   db?.close();
   fs.rmSync(scratch, { recursive: true, force: true });
@@ -71,7 +71,7 @@ function clientRun(url: string): Promise<ClientResult> {
     child.stdout.on("data", (d: Buffer) => { out += d.toString(); });
     child.stderr.on("data", (d: Buffer) => { err += d.toString(); });
     child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve(clientResultOf(out)) : reject(clientExitError(code, err))));
+    child.on("close", (code) => { if (code === 0) resolve(clientResultOf(out)); else reject(clientExitError(code, err)); });
   });
 }
 
@@ -89,7 +89,7 @@ describe("workspaces-ckoha: the lease probe's ps does not hold the daemon's even
     const rig = setup.rigRepo.createRig("seat-rig");
     setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", model: "fable" });
     const port = await new Promise<number>((resolve) => {
-      server = serve({ fetch: setup.app.fetch, port: 0, hostname: "127.0.0.1" }, (info: AddressInfo) => resolve(info.port));
+      server = serve({ fetch: setup.app.fetch, port: 0, hostname: "127.0.0.1" }, (info: AddressInfo) => { resolve(info.port); });
     });
 
     const result = await clientRun(`http://127.0.0.1:${String(port)}`);

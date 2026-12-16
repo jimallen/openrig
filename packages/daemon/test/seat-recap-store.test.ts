@@ -16,7 +16,7 @@ import { createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.
 import { writeSeatRecap as writeRecap, listRecapChain as listChain, validateRecapContract } from "../src/domain/context-packs/seat-recap-store.js";
 
 const shelf = createNodeSeatRecapShelf();
-const writeSeatRecap = (opts: Parameters<typeof writeRecap>[1]) => writeRecap(shelf, opts);
+const writeSeatRecap = (opts: Parameters<typeof writeRecap>[1]) => { writeRecap(shelf, opts); };
 const listRecapChain = (dir: string) => listChain(shelf, dir);
 
 const GOOD_RECAP = [
@@ -29,7 +29,7 @@ const GOOD_RECAP = [
 
 let seatDir: string;
 beforeEach(() => { seatDir = mkdtempSync(join(tmpdir(), "s05-recap-")); });
-afterEach(() => rmSync(seatDir, { recursive: true, force: true }));
+afterEach(() => { rmSync(seatDir, { recursive: true, force: true }); });
 
 describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", () => {
   it.each(["##", "##\n### Child\nchild prose", "###", "#", "#\n### Next\n## Next"])("retains a recap containing the blank heading boundary %j", (heading) => {
@@ -44,7 +44,7 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
 
   it("still refuses a named unaddressable heading after a blank boundary", () => {
     writeSeatRecap({ seatDir, content: GOOD_RECAP, now: () => 1 });
-    expect(() => writeSeatRecap({ seatDir, content: "##\n### ???\nunaddressable title", now: () => 2 })).toThrow(/unaddressable-header/);
+    expect(() => { writeSeatRecap({ seatDir, content: "##\n### ???\nunaddressable title", now: () => 2 }); }).toThrow(/unaddressable-header/);
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toBe(GOOD_RECAP);
     expect(listRecapChain(seatDir)).toHaveLength(0);
   });
@@ -97,7 +97,7 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
 
   it("r1 bonus property (pinned at their ask): a write that FAILS the gate leaves the current recap AND the chain untouched", () => {
     writeSeatRecap({ seatDir, content: "## Decisions\nstanding era", now: () => 1 });
-    expect(() => writeSeatRecap({ seatDir, content: "## Same\na\n## Same\nb", now: () => 2 })).toThrow();
+    expect(() => { writeSeatRecap({ seatDir, content: "## Same\na\n## Same\nb", now: () => 2 }); }).toThrow();
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toBe("## Decisions\nstanding era");
     expect(listRecapChain(seatDir)).toHaveLength(0);
   });
@@ -107,7 +107,7 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
     // cannot resolve would fail every handover profile downstream, silently
     // late. This is the one non-advisory gate, and it is structural, not
     // prose-shaped: duplicate header paths / unterminated fences.
-    expect(() => writeSeatRecap({ seatDir, content: "## Same\na\n## Same\nb", now: () => 1 }))
+    expect(() => { writeSeatRecap({ seatDir, content: "## Same\na\n## Same\nb", now: () => 1 }); })
       .toThrow(/duplicate|addressab/i);
   });
 });

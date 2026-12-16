@@ -18,7 +18,7 @@ async function completion(handle: SocketInboundHandle): Promise<string> {
   try {
     return await Promise.race([
       handle.done.then(() => "resolved"),
-      new Promise<string>((resolve) => { timer = setTimeout(() => resolve("pending"), 250); }),
+      new Promise<string>((resolve) => { timer = setTimeout(() => { resolve("pending"); }, 250); }),
     ]);
   } finally {
     if (timer) clearTimeout(timer);
@@ -64,7 +64,7 @@ it("settles stopped backoff and immediate-stop loops, and preserves finite-conne
   } finally {
     handle?.stop();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -109,7 +109,7 @@ it("settles an already connected native WebSocket loop on repeated stop", async 
     handle?.stop();
     for (const socket of sockets) socket.destroy();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -158,7 +158,7 @@ it("abandons a native WebSocket whose upgrade never answers and opens a new one"
     handle?.stop();
     for (const socket of held) socket.destroy();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -194,7 +194,7 @@ it("retries when a native WebSocket handshake is refused, though Node fires no c
   } finally {
     handle?.stop();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     rmSync(home, { recursive: true, force: true });
   }
 });

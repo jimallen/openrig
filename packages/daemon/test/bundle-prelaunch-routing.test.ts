@@ -109,7 +109,7 @@ async function buildBundleWithPack(workDir: string, packManifest = PACK_MANIFEST
   const integrity = computeIntegrity(staging, stubOf<Parameters<typeof computeIntegrity>[1]>({
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     readFileBuffer: (p: string) => fs.readFileSync(p),
-    writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+    writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
     exists: (p: string) => fs.existsSync(p),
     walkFiles: (d: string) => walk(d),
   }));
@@ -192,11 +192,11 @@ describe("bundle contents are routed before any seat launches", () => {
         installRepo: new InstallRepository(db),
         installEngine: new InstallEngine(new InstallRepository(db), {
           readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p: string) => fs.existsSync(p),
           mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-          copyFile: (s: string, d: string) => fs.copyFileSync(s, d),
-          deleteFile: (p: string) => fs.unlinkSync(p),
+          copyFile: (s: string, d: string) => { fs.copyFileSync(s, d); },
+          deleteFile: (p: string) => { fs.unlinkSync(p); },
         }),
         installVerifier: new InstallVerifier(new InstallRepository(db), new PackageRepository(db), {
           readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p),

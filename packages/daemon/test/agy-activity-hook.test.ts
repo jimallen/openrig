@@ -80,11 +80,11 @@ async function startServer(
   const server = http.createServer(handler);
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => { resolve(); });
   });
   cleanups.push(() => new Promise<void>((resolve) => {
     server.closeAllConnections();
-    server.close(() => resolve());
+    server.close(() => { resolve(); });
   }));
   const address = server.address();
   if (!address || typeof address === "string") {
@@ -247,7 +247,7 @@ describe("workspaces-lhmu: agy-status-hook.mjs end-to-end activity ingest agains
       port: 0,
     });
     await new Promise<void>((resolve) => server.once("listening", resolve));
-    cleanups.push(() => new Promise<void>((resolve) => { server.close(() => resolve()); }));
+    cleanups.push(() => new Promise<void>((resolve) => { server.close(() => { resolve(); }); }));
     const address = server.address();
     if (!address || typeof address === "string") {
       throw new Error("Expected TCP daemon address");
@@ -671,7 +671,7 @@ describe("workspaces-lhmu: threat line — own-host enforcement, redirect refusa
 
     // Refused port (close immediately so port is unbound)
     const closed = await startServer((_req, res) => { res.end(); });
-    await new Promise<void>((resolve) => closed.server.close(() => resolve()));
+    await new Promise<void>((resolve) => closed.server.close(() => { resolve(); }));
 
     const refusedRes = await runAgyHook({
       stateRoot,

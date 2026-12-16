@@ -30,11 +30,11 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const cleanups: (() => void)[] = [];
-afterEach(() => cleanups.splice(0).reverse().forEach((f) => f()));
+afterEach(() => { cleanups.splice(0).reverse().forEach((f) => { f(); }); });
 async function setup() {
   const home = mkdtempSync(join(tmpdir(), "health-ceremony-"));
   const workspace = join(home, "workspace"); mkdirSync(workspace);
-  cleanups.push(() => rmSync(home, { recursive: true, force: true }));
+  cleanups.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
@@ -139,7 +139,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
     t.db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE node_id = ?").run(new Date(base - 1000).toISOString(), node.id);
     return { node, session };
   });
-  const write = (percent: number, offset: number) => t.db.transaction(() => {
+  const write = (percent: number, offset: number) => { t.db.transaction(() => {
     const at = new Date(base + offset).toISOString();
     for (const { node, session } of seats) {
       t.db.prepare(`INSERT INTO context_usage(node_id,session_id,session_name,availability,source,used_percentage,sampled_at)
@@ -147,7 +147,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
         .run(node.id, session.id, session.sessionName, percent, at);
       samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl", sampledAt: timeTextOf(at), totalInputTokens: 200000, totalOutputTokens: 0, usedPercentage: percent }, parseInstant(at));
     }
-  })();
+  })(); };
   const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: sessions.sessionRecords, contextUsageStore: testContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
   const projection = new HealthProjectionService({ read: () => [...context.read(), ...t.source.read()] }, () => t.policy.read(), delegatedPostureFixture);
   write(94, 0); expect(projection.list({ limit: 200 }).total).toBe(0);

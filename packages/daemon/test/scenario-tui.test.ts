@@ -26,7 +26,7 @@ afterEach(async () => {
   // Destroy live connections FIRST: server.close() waits for them, and a probe
   // that deliberately never completes a clean handshake would hang the suite.
   for (const c of conns.splice(0)) c.destroy();
-  for (const s of servers.splice(0)) await new Promise<void>((r) => s.close(() => r()));
+  for (const s of servers.splice(0)) await new Promise<void>((r) => s.close(() => { r(); }));
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -47,7 +47,7 @@ function listenStateServer(path: string): Promise<net.Server> {
     });
   });
   servers.push(server);
-  return new Promise((resolve) => server.listen(path, () => resolve(server)));
+  return new Promise((resolve) => server.listen(path, () => { resolve(server); }));
 }
 
 /** A fake TUI process whose lifetime the test controls. */
@@ -143,7 +143,7 @@ describe("D7 — probeTuiState answers the CONTRACT, not mere socket existence",
     const path = sockPath();
     const server = net.createServer((conn) => { conns.push(conn); conn.on("error", () => {}); conn.end("not json\n"); });
     servers.push(server);
-    await new Promise<void>((r) => server.listen(path, () => r()));
+    await new Promise<void>((r) => server.listen(path, () => { r(); }));
     expect(await probeTuiState(path, 500)).toBe(false);
   });
 });
@@ -179,7 +179,7 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
     const fakeDaemon = (scaffold: { cleanup: () => void }): Promise<ScenarioDaemon> => Promise.resolve(stubOf<ScenarioDaemon>({
       readEnv: upEnv, baseUrl: "http://127.0.0.1:1",
       // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-      sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
+      sigterm: async () => {}, restart: async () => {}, stop: () => { scaffold.cleanup(); return Promise.resolve(); },
     }));
     // a rig bin that succeeds for `up` so provisioning is reached
     const fakeRig = join(d, "rig.mjs");
@@ -225,7 +225,7 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
       daemon: (scaffold) => Promise.resolve(stubOf<ScenarioDaemon>({
         readEnv: { PATH: process.env["PATH"] }, baseUrl: "http://127.0.0.1:1",
         // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-        sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
+        sigterm: async () => {}, restart: async () => {}, stop: () => { scaffold.cleanup(); return Promise.resolve(); },
       })),
       spawnTui: () => { spawned = true; return fakeProc(); },
     });

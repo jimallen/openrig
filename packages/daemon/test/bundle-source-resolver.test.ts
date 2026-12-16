@@ -45,8 +45,8 @@ function realAssemblerFsOps(): AssemblerFsOps {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
-    copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
+    writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
+    copyDir: (s, d) => { fs.cpSync(s, d, { recursive: true }); },
   };
 }
 
@@ -54,7 +54,7 @@ function realIntegrityFsOps(): IntegrityFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     readFileBuffer: (p) => fs.readFileSync(p),
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+    writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
     exists: (p) => fs.existsSync(p),
     walkFiles: (dir) => {
       const r: string[] = [];
@@ -162,7 +162,7 @@ describe("BundleSourceResolver", () => {
     fs.mkdirSync(result.tempDir); // another directory at the path the resolver recorded
     const removed: string[] = [];
     try {
-      expect(() => resolver.cleanup(result.tempDir, (p) => { removed.push(p); })).toThrow(/no longer the directory this resolver made/);
+      expect(() => { resolver.cleanup(result.tempDir, (p) => { removed.push(p); }); }).toThrow(/no longer the directory this resolver made/);
       expect(removed).toEqual([]);
     } finally {
       // the empty stand-in (if a broken cleanup did not already remove it), then the original back

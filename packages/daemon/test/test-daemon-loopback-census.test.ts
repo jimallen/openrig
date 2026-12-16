@@ -152,7 +152,7 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
       nodeArgs: ["--import", pathToFileURL(PRELOAD).href],
       readyTimeoutMs: (CEILING_MS - 20_000) / MAX_LOAD_SCALE,  // workspaces-c2q: the wait's base is a quarter of the ceiling's budget, so at MAX_LOAD_SCALE it stretches to the same 280 s
     });
-    running.push(() => killIfRunning(daemon.child));
+    running.push(() => { killIfRunning(daemon.child); });
     const hosts = listeningHosts(daemon.stdout());
     expect(hosts.length, `no listener line in: ${daemon.stdout()}`).toBeGreaterThan(0);
     expect(hosts.filter((h) => !LOOPBACK(h)), `non-loopback listener(s): ${hosts.join(", ")}`).toEqual([]);
@@ -175,7 +175,7 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
       readyTimeoutMs: (CEILING_MS - 20_000) / MAX_LOAD_SCALE,  // workspaces-c2q: the wait's base is a quarter of the ceiling's budget, so at MAX_LOAD_SCALE it stretches to the same 280 s
       portSource: async () => { const port = offered.length === 0 ? held : await getFreeLoopbackPort(); offered.push(port); return port; },
     });
-    running.push(() => killIfRunning(daemon.child));
+    running.push(() => { killIfRunning(daemon.child); });
     expect(offered.length).toBe(2);
     expect(daemon.port).toBe(offered[1]);
     expect(daemon.port).not.toBe(held);
@@ -187,13 +187,13 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
       env: { ...process.env, OPENRIG_NO_KERNEL: "1", OPENRIG_HOME: home, OPENRIG_DB: path.join(home, "openrig.sqlite"), OPENRIG_PORT: "0", OPENRIG_URL: "", OPENRIG_BIND_HOST: "", OPENRIG_TEST_LISTENER: "" },
       stdio: ["ignore", "pipe", "pipe"],
     });
-    running.push(() => killIfRunning(child));
+    running.push(() => { killIfRunning(child); });
     let output = "";
     for (const stream of [child.stdout, child.stderr]) { stream.setEncoding("utf8"); stream.on("data", (c: string) => { output += c; }); }
     // Bounded: a daemon that did NOT refuse the fake address (it bound something else) must fail the row, not hang it.
     const exitedInTime = await Promise.race([
-      new Promise<boolean>((resolve) => child.once("exit", () => resolve(true))),
-      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 120_000)),
+      new Promise<boolean>((resolve) => child.once("exit", () => { resolve(true); })),
+      new Promise<boolean>((resolve) => setTimeout(() => { resolve(false); }, 120_000)),
     ]);
     expect(exitedInTime, `the unpinned daemon stayed up instead of refusing ${FAKE_TAILNET_ADDRESS}: ${output}`).toBe(true);
     // The fake address is on no interface, so the bind to it is refused, and the refusal names it.

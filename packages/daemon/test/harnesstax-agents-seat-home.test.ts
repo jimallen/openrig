@@ -336,7 +336,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       const rawFs = {
         exists: (p: string) => fs.existsSync(p),
         readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-        writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+        writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
       };
       // Shared ~/.codex/AGENTS.md contains a foreign managed block that legacy teardown must NEVER touch!
       const sharedAgents = nodePath.join(sharedDir, "AGENTS.md");
@@ -430,7 +430,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       const rawFs = {
         exists: (p: string) => fs.existsSync(p),
         readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-        writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+        writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
       };
       fs.writeFileSync(seatAgents, "# Seat Local Header\n", "utf-8");
       mergeManagedBlock(rawFs, seatAgents, "role.md", "OpenRig managed role block");
@@ -532,7 +532,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       const baseFs = {
         exists: (p: string) => fs.existsSync(p),
         readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-        writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+        writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
         mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
       };
       const guardedRead = guardedReadOpsFrom(fs);
@@ -590,7 +590,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       {
         exists: (p) => fs.existsSync(p),
         readFile: (p) => fs.readFileSync(p, "utf-8"),
-        writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+        writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
       },
       seatAgents,
       "role.md",

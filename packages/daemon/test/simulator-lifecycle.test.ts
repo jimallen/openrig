@@ -69,7 +69,7 @@ function stubXcrun(): { dir: string; log: string; calls: () => string[]; cleanup
   const log = path.join(dir, "calls.log");
   fs.writeFileSync(path.join(dir, "xcrun"), `#!/bin/sh\necho "$@" >> '${log}'\necho '{"devices":{}}'\n`, { mode: 0o755 });
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
-  return { dir, log, calls, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  return { dir, log, calls, cleanup: () => { fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
 describe("OF-208 real simctl is fail-closed", () => {
@@ -394,8 +394,8 @@ describe("OF-208 SimulatorLifecycle", () => {
         await sim.sweepOverCap();
         expect(fake.erased()).toEqual([U(1)]); // 8 GB is over 5
 
-        expect(() => store.set("simulators.size_cap_gb", "-1")).toThrow(/integer >= 0/);
-        expect(() => store.set("simulators.size_cap_gb", "ten")).toThrow();
+        expect(() => { store.set("simulators.size_cap_gb", "-1"); }).toThrow(/integer >= 0/);
+        expect(() => { store.set("simulators.size_cap_gb", "ten"); }).toThrow();
         process.env["OPENRIG_SIMULATORS_SIZE_CAP_GB"] = "7";
         expect(store.resolveOne("simulators.size_cap_gb")).toMatchObject({ value: 7, source: "env" });
       } finally {
@@ -686,7 +686,7 @@ describe("OF-208 SimulatorLifecycle", () => {
         expect(store.resolveOne("simulators.claim_dirs")).toMatchObject({ value: "", source: "default" });
         store.set("simulators.claim_dirs", "/a/lock.sim, /a/lock.queue");
         expect(store.resolveOne("simulators.claim_dirs")).toMatchObject({ value: "/a/lock.sim, /a/lock.queue", source: "file" });
-        expect(() => store.set("simulators.claim_dirs", "/a/ok,relative/dir")).toThrow(/absolute directory path/);
+        expect(() => { store.set("simulators.claim_dirs", "/a/ok,relative/dir"); }).toThrow(/absolute directory path/);
         process.env["OPENRIG_SIMULATORS_CLAIM_DIRS"] = "/env/dir";
         expect(store.resolveOne("simulators.claim_dirs")).toMatchObject({ value: "/env/dir", source: "env" });
       } finally {
@@ -972,7 +972,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   ];
   const reasons = (d: Database.Database) => (d.prepare("SELECT payload FROM events WHERE type = 'simulator.erased' ORDER BY seq").all() as { payload: string }[])
     .map((r) => (JSON.parse(r.payload) as { reason: string }).reason);
-  const settle = (fake: ReturnType<typeof fakeSimctl>, n: number) => vi.waitFor(() => expect(fake.erased().length).toBe(n));
+  const settle = (fake: ReturnType<typeof fakeSimctl>, n: number) => vi.waitFor(() => { expect(fake.erased().length).toBe(n); });
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef (rig remove) erases that seat's device", async () => {
     const { fake, setup } = wire(devs());

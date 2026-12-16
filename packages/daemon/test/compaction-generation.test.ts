@@ -70,7 +70,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
   }
   if (kind === "adopt") registry.registerClaimedSession(mintNodeId(node), seat);
   const home = mkdtempSync(join(tmpdir(), "compaction-generation-"));
-  cleanup.push(() => rmSync(home, { recursive: true, force: true }));
+  cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
   const guard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
   guard.recoverActivation();
   const writes: string[] = [], keys: string[][] = [];
@@ -182,7 +182,7 @@ it("missing generation disarms automatic preparation; public reconcile requires 
   expect(f.enforcer.getPreparationState(seat)?.attemptId).toBe(stopped.attemptId);
   expect(f.writes).toEqual([]);
   expect(f.keys).toEqual([]);
-  f.onSleep(() => Promise.resolve(publish(f)));
+  f.onSleep(() => { publish(f); return Promise.resolve(); });
   expect(await f.req(trigger, { session: seat })).toMatchObject({ status: 200, body: { stage: "compact-sent" } });
   const next = f.enforcer.getPreparationState(seat)!;
   expect(next.attemptId).not.toBe(stopped.attemptId);
@@ -221,7 +221,7 @@ it("skip-map cannot take over an active attempt or revive cancellation", async (
   let release!: (value: Awaited<ReturnType<typeof f.transport.waitUntilIdle>>) => void;
   vi.spyOn(f.transport, "waitUntilIdle").mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
   const pending = f.req(trigger, { session: seat, skipMap: true });
-  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+  await vi.waitFor(() => { expect(release).toBeTypeOf("function"); });
   const first = f.enforcer.getPreparationState(seat)!;
   expect((await f.req(trigger, { session: seat, skipMap: true })).body.reason).toBe("already_in_progress");
   await f.req("/api/compaction/cancel", { session: seat });
@@ -247,7 +247,7 @@ for (const kind of ["fresh", "adopt"] as const) for (const primaryMiss of [false
     const generation = f.registry.currentOccupantGenerationForSession(seat);
     expect(generation).toMatch(/^[0-9a-f-]{36}$/i);
     expect(f.guard.maybeTarget(seat)?.occupant).toBe(generation);
-    f.onSleep(() => Promise.resolve(publish(f)));
+    f.onSleep(() => { publish(f); return Promise.resolve(); });
     expect(await f.req(trigger, { session: seat })).toMatchObject({ status: 200, body: { ok: true } });
     expect(f.enforcer.getPreparationState(seat)?.occupantGeneration).toBe(generation);
     expect(compacts(f)).toHaveLength(1);

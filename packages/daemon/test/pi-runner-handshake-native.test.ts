@@ -37,7 +37,7 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
     child.stderr.on("data", (d: Buffer) => { output += d.toString(); });
     const timer = setTimeout(() => child.kill("SIGKILL"), 15000);
     try {
-      await new Promise<void>(resolve => child.once("close", () => resolve()));
+      await new Promise<void>(resolve => child.once("close", () => { resolve(); }));
       expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "startup failure leaves the shared cache alone").toEqual([]);
       expect(child.signalCode, output).toBeNull();
       expect(child.exitCode, output).not.toBe(0);
@@ -78,7 +78,7 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
     child.stdout.on("data", (d: Buffer) => { output += d.toString(); });
     child.stderr.on("data", (d: Buffer) => { output += d.toString(); });
     try {
-      const code = await new Promise<number | null>((resolve) => { child.on("exit", (c) => resolve(c)); setTimeout(() => resolve(null), 15000); });
+      const code = await new Promise<number | null>((resolve) => { child.on("exit", (c) => { resolve(c); }); setTimeout(() => { resolve(null); }, 15000); });
       expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "credential refusal leaves the shared cache alone").toEqual([]);
       expect(code, output).toBe(78);
       expect(output).toContain("No Pi credential for provider openrouter");
@@ -164,7 +164,7 @@ if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error
         try { process.kill(Number(fs.readFileSync(pidPath, "utf8")), "SIGTERM"); } catch { /* child exited */ }
       }
       child.kill("SIGTERM");
-      await new Promise<void>(resolve => { if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once("exit", () => resolve()); });
+      await new Promise<void>(resolve => { if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once("exit", () => { resolve(); }); });
       fs.rmSync(temp, { recursive: true, force: true });
     }
   }, 20_000 * MAX_LOAD_SCALE);

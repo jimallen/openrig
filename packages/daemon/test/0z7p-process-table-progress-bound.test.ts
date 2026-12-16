@@ -45,7 +45,7 @@ function stallEventLoop(ms: number): void {
 
 async function gone(pidFile: string): Promise<void> {
   const pid = Number(fs.readFileSync(pidFile, "utf8"));
-  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 5_000 });
+  await vi.waitFor(() => { expect(() => process.kill(pid, 0)).toThrow(); }, { timeout: 5_000 });
 }
 
 describe("0z7p: a stalled event loop does not kill a ps that is still printing", () => {

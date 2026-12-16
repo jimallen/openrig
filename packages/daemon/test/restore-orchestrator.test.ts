@@ -800,7 +800,7 @@ describe("RestoreOrchestrator", () => {
         null,
         "floor",
       );
-      await vi.waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => { expect(resume).toHaveBeenCalledTimes(1); });
       expect(new SqliteAppliedLaunchObservations(db).invalidateGeneration(generation)).toBe(true);
       releaseResume();
       expect(await pending).toEqual({ kind: "resumed" });
@@ -2456,7 +2456,7 @@ describe("RestoreOrchestrator", () => {
     // Make tmux createSession slow so first restore is still in progress
     const tmux = mockTmux();
     vi.mocked(mockOf(tmux, "createSession")).mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve({ ok: true as const }), 100))
+      () => new Promise((resolve) => setTimeout(() => { resolve({ ok: true as const }); }, 100))
     );
     const orch = createOrchestrator({ tmux });
 
@@ -2510,7 +2510,7 @@ describe("RestoreOrchestrator", () => {
 
     const tmux = mockTmux();
     vi.mocked(mockOf(tmux, "createSession")).mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve({ ok: true as const }), 50))
+      () => new Promise((resolve) => setTimeout(() => { resolve({ ok: true as const }); }, 50))
     );
     const orch = createOrchestrator({ tmux });
 
@@ -3213,7 +3213,7 @@ describe("RestoreOrchestrator", () => {
         expect(verdictOf(), "the seat reads missing when it is a running row without a terminal").toBe("session_missing");
 
         const restoring = createOrchestrator({ tmux, serviceOrchestrator }).restore(snap.id, { fsOps: { exists: () => true } });
-        await vi.waitFor(() => expect(boot).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => { expect(boot).toHaveBeenCalledTimes(1); });
         expect(guard.lifecycleHeld(node.id), "the lease holds the seat across the services boot").toBe(true);
         expect(db.prepare("SELECT status FROM sessions WHERE node_id = ?").all(node.id), "the seat's rows while compose runs").toEqual([{ status: "detached" }]);
         for (const reconciler of [wired, unwired, wired, unwired, wired, unwired]) await reconciler.reconcileAll();
@@ -7039,7 +7039,7 @@ describe("RestoreOrchestrator", () => {
         return realLaunch(rigId, id, opts);
       });
       const realRestoreState = (Reflect.get(orch, "restoreNodeState") as (...args: unknown[]) => void).bind(orch);
-      const restoreState = vi.fn((...args: unknown[]) => realRestoreState(...args));
+      const restoreState = vi.fn((...args: unknown[]) => { realRestoreState(...args); });
       Reflect.set(orch, "restoreNodeState", restoreState);
       const realRestoreStatus = sessionRecords.restoreStatus.bind(sessionRecords);
       vi.spyOn(sessionRecords, "restoreStatus").mockImplementation((id: string, status: string) => {

@@ -189,7 +189,7 @@ describe("a temp name swapped after the exclusive create is never reported as wr
     const file = path.join(tmp, "settings.json");
     fs.writeFileSync(file, "{}\n", { mode: 0o600 });
     const victim = victimFile();
-    const s = swapping((name) => fs.symlinkSync(victim, name));
+    const s = swapping((name) => { fs.symlinkSync(victim, name); });
     const result = rewriteGuardedFileWith(s.ops, file, CLAUDE_SETTINGS_POLICY, append("x"));
     expect(s.swapped()).toBe(1);
     expect(result).toMatchObject({ ok: false, problem: "swapped_during_write" });
@@ -202,7 +202,7 @@ describe("a temp name swapped after the exclusive create is never reported as wr
   it("rewriteGuardedFileWith: a regular file swapped in at the temp name is refused too (the inode is compared, not only the kind)", () => {
     const file = path.join(tmp, "config.toml");
     fs.writeFileSync(file, "a = 1\n", { mode: 0o600 });
-    const s = swapping((name) => fs.writeFileSync(name, "theirs\n", { mode: 0o600 }));
+    const s = swapping((name) => { fs.writeFileSync(name, "theirs\n", { mode: 0o600 }); });
     expect(rewriteGuardedFileWith(s.ops, file, CODEX_CONFIG_POLICY, append("b = 2"))).toMatchObject({ ok: false, problem: "swapped_during_write" });
     expect(s.swapped()).toBe(1);
     expect(fs.readFileSync(file, "utf-8")).toBe("theirs\n");
@@ -211,8 +211,8 @@ describe("a temp name swapped after the exclusive create is never reported as wr
   it("writeReplacingWith: a link swapped in at the temp name throws, naming the target; the link's target keeps its bytes and mode", () => {
     const file = path.join(tmp, "profile.config.toml");
     const victim = victimFile();
-    const s = swapping((name) => fs.symlinkSync(victim, name));
-    expect(() => writeReplacingWith(s.ops, file, "model = \"x\"\n", 0o600)).toThrow(/profile\.config\.toml.*replaced while it was written/);
+    const s = swapping((name) => { fs.symlinkSync(victim, name); });
+    expect(() => { writeReplacingWith(s.ops, file, "model = \"x\"\n", 0o600); }).toThrow(/profile\.config\.toml.*replaced while it was written/);
     expect(s.swapped()).toBe(1);
     expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
     expect(fs.readFileSync(victim, "utf-8")).toBe("keep me\n");

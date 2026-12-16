@@ -773,11 +773,11 @@ describe("the hops", () => {
         });
         pump.start();
         try {
-          await vi.waitFor(() => expect(store.headOf(SEAT)?.pauseReason).toBe("long_no_socket"));
+          await vi.waitFor(() => { expect(store.headOf(SEAT)?.pauseReason).toBe("long_no_socket"); });
           expect(store.headOf(SEAT)?.lastRefusal).toBe("socket_missing");  // 7w59 (b): the row says why, not null
           expect(calls).toEqual([]);
           eligible = true;
-          await vi.waitFor(() => expect(store.outcomeOf(ID)).toBe("received"));
+          await vi.waitFor(() => { expect(store.outcomeOf(ID)).toBe("received"); });
           expect(writes[0]!.text).toContain(LONG);
           expect(calls).toEqual([]);
         } finally { pump.stop(); }
@@ -1010,8 +1010,8 @@ describe("the hops", () => {
           for (let part = 2; part <= total; part += 1) await h.attempt({ ...message, body: labelled, part });
           const texts = pasted();
           expect(store.partsOf(ID)).toBe(total);
-          texts.slice(1).forEach((text) => expect(text.startsWith(`${PREVIOUS_OCCUPANT_LABEL}\n`)).toBe(true));
-          texts.forEach((text) => expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT));
+          texts.slice(1).forEach((text) => { expect(text.startsWith(`${PREVIOUS_OCCUPANT_LABEL}\n`)).toBe(true); });
+          texts.forEach((text) => { expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT); });
           expect([bodyOf(texts[0]!), ...texts.slice(1).map((text) => bodyOf(text, 2))].join("")).toBe(BIG);
         });
         it("a blocked repeat of a part is cleared by that part's own text", async () => {
@@ -1060,7 +1060,7 @@ describe("the hops", () => {
           });
           pump.start();
           try {
-            await vi.waitFor(() => expect(store.outcomeOf(ID)).toBe("received"), { timeout: 5_000 });
+            await vi.waitFor(() => { expect(store.outcomeOf(ID)).toBe("received"); }, { timeout: 5_000 });
           } finally { pump.stop(); }
           const total = store.partsOf(ID)!;
           const parts = pasted().filter((text) => text.includes("[openrig-msg m-1.part"));

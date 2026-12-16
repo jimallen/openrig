@@ -31,11 +31,11 @@ import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const cleanup: (() => void)[] = [];
-afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
+afterEach(() => { cleanup.splice(0).reverse().forEach(f => { f(); }); });
 async function setup() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "health-correction-")));
-  cleanup.push(() => rmSync(home, { recursive: true, force: true }));
-  const write = (path: string, content: string) => writeFileSync(join(home, path), content);
+  cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
+  const write = (path: string, content: string) => { writeFileSync(join(home, path), content); };
   write("SPEC.md", "# Product authority\nPublication requires its separate decision.\n");
   write("project.yaml", "metadata: {id: demo}\ninstall:\n  context: [PREFLIGHT.md#current, trace.md, missing.md]\n");
   write("PREFLIGHT.md", "## Historical\nRetain reservations.\n## Current\nNormal interactive planning is not pathology.\n");

@@ -27,7 +27,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
     claudeHooksManifestPath: path.resolve(path.dirname(asset), "../claude.json"),
     fsOps: {
       exists: fs.existsSync, readFile: p => fs.readFileSync(p, "utf8"),
-      writeFile: (p, text) => fs.writeFileSync(p, text),
+      writeFile: (p, text) => { fs.writeFileSync(p, text); },
       mkdirp: p => { fs.mkdirSync(p, { recursive: true }); },
       copyFile: fs.copyFileSync, statMode: p => fs.statSync(p).mode, chmod: fs.chmodSync,
     },
@@ -79,7 +79,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
     child.stdout.resume();
     child.stderr.on("data", (data: Buffer | string) => { stderr += typeof data === "string" ? data : data.toString("utf8"); });
     child.on("error", reject);
-    child.on("close", code => resolve({ code, stderr }));
+    child.on("close", code => { resolve({ code, stderr }); });
     child.stdin.end(JSON.stringify({ hook_event_name: "Stop" }));
   });
   try {
@@ -105,6 +105,6 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
     expect(relayMode).toBe(fs.statSync(asset).mode & 0o777);
     expect(relayMode & 0o111).toBe(0o111);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
+    await new Promise<void>((resolve, reject) => { server.close(err => { if (err) reject(err); else resolve(); }); });
   }
 });

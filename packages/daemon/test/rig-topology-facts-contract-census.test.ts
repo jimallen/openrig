@@ -180,11 +180,11 @@ function createFakeHarness(): ContractHarness {
   const fake = new InMemoryRigTopologyFacts();
   return {
     port: fake,
-    addRig: (id, name, archived = false) => fake.addRig(id, name, archived),
-    addNode: (rigId, node) => fake.addNode(rigId, node),
-    addEdge: (rigId, sourceId, targetId, kind = "delegates_to") => fake.addEdge(rigId, sourceId, targetId, kind),
-    addSession: (nodeId, id, sessionName, createdAt) => fake.addSession(nodeId, id, sessionName, createdAt),
-    injectFault: (fault) => fake.injectFault(fault),
+    addRig: (id, name, archived = false) => { fake.addRig(id, name, archived); },
+    addNode: (rigId, node) => { fake.addNode(rigId, node); },
+    addEdge: (rigId, sourceId, targetId, kind = "delegates_to") => { fake.addEdge(rigId, sourceId, targetId, kind); },
+    addSession: (nodeId, id, sessionName, createdAt) => { fake.addSession(nodeId, id, sessionName, createdAt); },
+    injectFault: (fault) => { fake.injectFault(fault); },
     close: () => {},
   };
 }

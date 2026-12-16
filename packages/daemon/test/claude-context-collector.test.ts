@@ -638,7 +638,7 @@ describe("provisioned collector command shell paths", () => {
       tmux: {} as TmuxAdapter, stateDir,
       collectorAssetPath: join(import.meta.dirname, "../assets/claude-statusline-context.cjs"),
       fsOps: {
-        readFile: (p) => readFileSync(p, "utf8"), writeFile: (p, text) => writeFileSync(p, text),
+        readFile: (p) => readFileSync(p, "utf8"), writeFile: (p, text) => { writeFileSync(p, text); },
         exists: existsSync, mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, copyFile: copyFileSync,
       },
     });
@@ -684,7 +684,7 @@ describe("re-seating the collector from a read-only asset", () => {
     return new ClaudeCodeAdapter({
       tmux: {} as TmuxAdapter, stateDir: join(root, "state"), collectorAssetPath: asset,
       fsOps: {
-        readFile: (p) => readFileSync(p, "utf8"), writeFile: (p, text) => writeFileSync(p, text),
+        readFile: (p) => readFileSync(p, "utf8"), writeFile: (p, text) => { writeFileSync(p, text); },
         exists: existsSync, mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, copyFile,
       },
     });
@@ -698,7 +698,7 @@ describe("re-seating the collector from a read-only asset", () => {
     const cwd = join(root, "seat");
     const adapter = adapterFor(asset, copyFileSync);
     adapter.ensureContextCollector({ cwd });
-    expect(() => adapter.ensureContextCollector({ cwd })).toThrow(/EACCES/);
+    expect(() => { adapter.ensureContextCollector({ cwd }); }).toThrow(/EACCES/);
   });
 
   it.skipIf(process.getuid?.() === 0)("updates a writable collector in a readonly directory", () => {
@@ -728,7 +728,7 @@ describe("re-seating the collector from a read-only asset", () => {
     const adapter = new ClaudeCodeAdapter({
       tmux: {} as TmuxAdapter, stateDir, activityRelayPath: asset,
       claudeHooksManifestPath: join(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"),
-      fsOps: { readFile: p => readFileSync(p, "utf8"), writeFile: (p, text) => writeFileSync(p, text),
+      fsOps: { readFile: p => readFileSync(p, "utf8"), writeFile: (p, text) => { writeFileSync(p, text); },
         exists: existsSync, mkdirp: p => { mkdirSync(p, { recursive: true }); }, copyFile: replaceFile,
         statMode: p => statSync(p).mode, chmod: chmodSync },
     });

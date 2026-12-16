@@ -13,7 +13,7 @@ import {
 describe("hermetic-env fail-closed guard", () => {
   it("refuses with a named HermeticEnvError when an ambient OPENRIG_URL is present", () => {
     const env = { OPENRIG_URL: "http://foreign-daemon:9999" };
-    expect(() => assertNoForeignDaemon(env)).toThrow(HermeticEnvError);
+    expect(() => { assertNoForeignDaemon(env); }).toThrow(HermeticEnvError);
     let msg = "";
     try {
       assertNoForeignDaemon(env);
@@ -30,7 +30,7 @@ describe("hermetic-env fail-closed guard", () => {
       const hit = detectForeignDaemonTarget({ [v]: "some-value" });
       expect(hit).not.toBeNull();
       expect(hit!.name).toBe(v);
-      expect(() => assertNoForeignDaemon({ [v]: "some-value" })).toThrow(
+      expect(() => { assertNoForeignDaemon({ [v]: "some-value" }); }).toThrow(
         new RegExp(v),
       );
     }
@@ -45,12 +45,12 @@ describe("hermetic-env fail-closed guard", () => {
 
   it("passes for a clean env with no foreign daemon target", () => {
     expect(detectForeignDaemonTarget({ HOME: "/x", PATH: "/y" })).toBeNull();
-    expect(() => assertNoForeignDaemon({ HOME: "/x", PATH: "/y" })).not.toThrow();
+    expect(() => { assertNoForeignDaemon({ HOME: "/x", PATH: "/y" }); }).not.toThrow();
   });
 
   it("ignores empty-string daemon-target vars (unset-equivalent)", () => {
     // An exported-but-empty var does not point at a daemon; treat it as absent.
     expect(detectForeignDaemonTarget({ OPENRIG_URL: "" })).toBeNull();
-    expect(() => assertNoForeignDaemon({ OPENRIG_URL: "" })).not.toThrow();
+    expect(() => { assertNoForeignDaemon({ OPENRIG_URL: "" }); }).not.toThrow();
   });
 });
