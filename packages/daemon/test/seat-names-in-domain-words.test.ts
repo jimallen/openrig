@@ -265,27 +265,34 @@ describe("node adapter: each errno mapped once, at the edge", () => {
     await expect(nodeCodexSeatHomeFs.makeFolder(path.join(file, "home"), 0o700)).rejects.toThrow(/ENOTDIR/);
   });
   it("the real filesystem: a non-directory at the folder path itself is not_a_directory; a symlink to a directory is exists (workspaces-jbbpg)", async () => {
+    const expectNotDir = async (p: string): Promise<void> => {
+      const res = await nodeCodexSeatHomeFs.makeFolder(p, 0o700);
+      expect(res.kind).toBe("not_a_directory");
+      if (res.kind !== "not_a_directory") throw new Error(`expected not_a_directory for ${p}`);
+      expect(res.message).toMatch(/not a directory/i);
+    };
+
     const regFile = path.join(tmp, "reg-file");
     await fs.writeFile(regFile, "x");
-    expect(await nodeCodexSeatHomeFs.makeFolder(regFile, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+    await expectNotDir(regFile);
 
     const linkToFile = path.join(tmp, "link-to-file");
     await fs.symlink(regFile, linkToFile);
-    expect(await nodeCodexSeatHomeFs.makeFolder(linkToFile, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+    await expectNotDir(linkToFile);
 
     const dangling = path.join(tmp, "dangling-link");
     await fs.symlink(path.join(tmp, "absent-target"), dangling);
-    expect(await nodeCodexSeatHomeFs.makeFolder(dangling, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+    await expectNotDir(dangling);
 
     const loopA = path.join(tmp, "loop-a");
     const loopB = path.join(tmp, "loop-b");
     await fs.symlink(loopB, loopA);
     await fs.symlink(loopA, loopB);
-    expect(await nodeCodexSeatHomeFs.makeFolder(loopA, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+    await expectNotDir(loopA);
 
     const linkThroughFile = path.join(tmp, "link-through-file");
     await fs.symlink(path.join(regFile, "child"), linkThroughFile);
-    expect(await nodeCodexSeatHomeFs.makeFolder(linkThroughFile, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+    await expectNotDir(linkThroughFile);
 
     const realDir = path.join(tmp, "real-dir");
     await fs.mkdir(realDir, { mode: 0o700 });
