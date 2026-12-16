@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +51,7 @@ describe("rig skill loadout", () => {
   });
 
   it("workspaces-n31: as shipped (no path judge given), the command judges the catalog root and refuses one under /tmp, named", async () => {
+    chmodSync(root, 0o777);
     await skillCommand().parseAsync(["node", "rig", "loadout", "--runtime", "codex", "--cwd", project]);
     expect(process.exitCode).toBe(1);
     expect(errors.join("\n")).toMatch(/^catalog_root_unprotected: the managed skill catalog root .* is not protected: .* is writable by group or others/m);
