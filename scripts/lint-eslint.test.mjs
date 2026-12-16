@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 246, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 276, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -301,6 +301,41 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_7_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.7 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_105_files = [
+    "packages/daemon/src/adapters/code-mode-executor.ts",
+    "packages/daemon/src/adapters/darwin-process-facts.ts",
+    "packages/daemon/src/adapters/hc-client.ts",
+    "packages/daemon/src/adapters/hc-core-watch.ts",
+    "packages/daemon/src/adapters/hc-input.ts",
+    "packages/daemon/src/adapters/kernel-authority.ts",
+    "packages/daemon/src/adapters/linux-proc-start-clock.ts",
+    "packages/daemon/src/adapters/pi-tui-runner.ts",
+    "packages/daemon/src/adapters/sqlite-discovery-repository.ts",
+    "packages/daemon/src/adapters/sqlite-install-repository.ts",
+    "packages/daemon/src/adapters/sqlite-session-records.ts",
+    "packages/daemon/src/adapters/sqlite-workflow-instances.ts",
+    "packages/daemon/src/adapters/worktree-process-details.ts",
+    "packages/daemon/src/domain/agent-images/evidence-guard.ts",
+    "packages/daemon/src/domain/bootstrap-repository.ts",
+    "packages/daemon/src/domain/bundle/bundle-behaviour.ts",
+    "packages/daemon/src/domain/classifier-occupant.ts",
+    "packages/daemon/src/domain/composer-prompts.ts",
+    "packages/daemon/src/domain/context-packs/default-work-context.ts",
+    "packages/daemon/src/domain/context-packs/seat-recap-store.ts",
+    "packages/daemon/src/domain/db-migration-backup.ts",
+    "packages/daemon/src/domain/edg-continuation/cross-host-continuation-observer.ts",
+    "packages/daemon/src/domain/edg-continuation/edg-continuation-service.ts",
+    "packages/daemon/src/domain/files/file-read.ts",
+    "packages/daemon/src/domain/gateway/slack/slack-delivery.ts",
+    "packages/daemon/src/domain/health/health-checkpoints.ts",
+    "packages/daemon/src/domain/workflow/workflow-guidance.ts",
+    "packages/daemon/src/domain/workflow/workflow-role-resolver.ts",
+    "packages/daemon/src/routes/rigspec.ts",
+    "packages/daemon/src/routes/startup.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_105_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.105 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

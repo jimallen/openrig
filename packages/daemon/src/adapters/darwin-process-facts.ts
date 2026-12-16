@@ -251,7 +251,8 @@ async function lsofCwd(io: DarwinProcessFactsIo, pid: number): Promise<string | 
   const parsed = parseLsofCwds(run.stdout);
   if (!parsed.ok || parsed.records.length !== 1) return null;
   const [record] = parsed.records;
-  return record!.pid === String(pid) ? record!.cwd : null;
+  if (!record) return null;
+  return record.pid === String(pid) ? record.cwd : null;
 }
 
 /** One process's NUL-separated environment on macOS (KERN_PROCARGS2 + PROC_PIDTBSDINFO PID-reuse bracket), or null. */

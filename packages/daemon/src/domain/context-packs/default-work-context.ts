@@ -284,17 +284,16 @@ export function composeDefaultWorkContext(request: {
   const { atoms, profile, slice, install } = request;
   const prefix = profile ? "profile" : "legacy-default";
   const maxOrder = atoms.reduce((max, atom) => Math.max(max, atom.order), Number.MIN_SAFE_INTEGER);
-  const projectAtoms: ContextPackAtom[] = [
-    workAtom(`${prefix}-project-spec`, `project:${install.intent}`, maxOrder + 1, "depth"),
-    ...install.context.map((address, index) => workAtom(
-      `${prefix}-project-context-${String(index + 1)}`,
-      `project:${address}`,
-      maxOrder + index + 2,
-      "depth",
-      index === 0 ? `${prefix}-project-spec` : `${prefix}-project-context-${String(index)}`,
-    )),
-  ];
-  const finalProjectAtom = projectAtoms.at(-1)!;
+  const projectSpec = workAtom(`${prefix}-project-spec`, `project:${install.intent}`, maxOrder + 1, "depth");
+  const projectContextAtoms = install.context.map((address, index) => workAtom(
+    `${prefix}-project-context-${String(index + 1)}`,
+    `project:${address}`,
+    maxOrder + index + 2,
+    "depth",
+    index === 0 ? `${prefix}-project-spec` : `${prefix}-project-context-${String(index)}`,
+  ));
+  const projectAtoms: ContextPackAtom[] = [projectSpec, ...projectContextAtoms];
+  const finalProjectAtom = projectContextAtoms.at(-1) ?? projectSpec;
   const missionSpec = workAtom(`${prefix}-mission-spec`, "mission:SPEC.md", finalProjectAtom.order + 1, "depth", finalProjectAtom.id);
   const sliceSpec = workAtom(`${prefix}-slice-spec`, `mission:slices/${slice}/SPEC.md`, finalProjectAtom.order + 2, "depth", missionSpec.id);
   const walk = [...projectAtoms, missionSpec, sliceSpec];
@@ -303,8 +302,8 @@ export function composeDefaultWorkContext(request: {
   if (collision) return { kind: "refuse", refusal: { kind: "default-atom-conflict", atomId: collision.id } };
 
   const meta: WorkMetaEntries = [
-    [projectAtoms[0]!.id, { altitude: "project", source: install.intentSource }],
-    ...projectAtoms.slice(1).map((atom): [string, WorkPieceMeta] => [atom.id, { altitude: "project", source: "manifest" }]),
+    [projectSpec.id, { altitude: "project", source: install.intentSource }],
+    ...projectContextAtoms.map((atom): [string, WorkPieceMeta] => [atom.id, { altitude: "project", source: "manifest" }]),
     [missionSpec.id, { altitude: "mission", source: "default" }],
     [sliceSpec.id, { altitude: "slice", source: "default" }],
   ];

@@ -27,12 +27,20 @@ export function readAllowedFile(pathSafety: PathSafety, reader: FileReader, root
   if (truncated && !binary) {
     // When the next byte continues a UTF-8 sequence, leave that whole character
     // for the unread suffix instead of decoding an incomplete prefix as U+FFFD.
-    while ((fullContent[returnedBytes]! & 0xc0) === 0x80) returnedBytes--;
+    while (returnedBytes > 0) {
+      const nextByte = fullContent[returnedBytes];
+      if (nextByte === undefined || (nextByte & 0xc0) !== 0x80) break;
+      returnedBytes--;
+    }
   }
   const returned = fullContent.subarray(0, returnedBytes);
+  const allowlistEntry = pathSafety.allowlist.find((entry) => entry.name === root);
+  if (!allowlistEntry) {
+    throw new Error(`Allowlist root not found: ${root}`);
+  }
   return {
     root, path: relativePath, absolutePath: resolved,
-    resolvedPath: path.relative(pathSafety.allowlist.find((entry) => entry.name === root)!.canonicalPath, resolved),
+    resolvedPath: path.relative(allowlistEntry.canonicalPath, resolved),
     content: returned.toString("utf8"),
     binary,
     mtime: stat.mtime, contentHash: createHash("sha256").update(fullContent).digest("hex"),

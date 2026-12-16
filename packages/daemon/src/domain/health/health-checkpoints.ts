@@ -95,7 +95,11 @@ export class HealthCheckpointSource implements HealthObservationSource {
     const row = this.queue.getById(lineageQitemId);
     if (!row || row.tags?.some((t) => t === "health-diagnosis" || t === "health-human")) throw new Error("Checkpoint must name existing product work, not health traffic");
     const transitions = this.transitions(windowQuery);
-    const members = [...new Set(transitions.map((t) => t.qitemId))].map((id) => this.queue.getById(id)!);
+    const members = [...new Set(transitions.map((t) => t.qitemId))].map((id) => {
+      const member = this.queue.getById(id);
+      if (!member) throw new Error(`Checkpoint transition references missing queue item: ${id}`);
+      return member;
+    });
     if (members.some((member) => member.tags?.some((tag) => tag === "health-diagnosis" || tag === "health-human"))) throw new Error("Checkpoint excludes health traffic");
     if (c["includeHandoffs"]) {
       const expected = c["scope"].type === "slice" ? { "mission:": c["scope"].missionId, "slice:": c["scope"].sliceId }
@@ -189,7 +193,8 @@ export class HealthCheckpointSource implements HealthObservationSource {
       const outcomeCount = resolved.get(c.productCensusRef)?.state === "available"
         && c.productOutcomes.every((p) => resolved.get(p.evidenceRef)?.state === "available") ? c.productOutcomes.length : null;
       const receipts = refs.flatMap((r, i) => {
-        const result = resolved.get(r.id)!;
+        const result = resolved.get(r.id);
+        if (!result) throw new Error(`Missing resolved health artifact for reference: ${r.id}`);
         return result.state === "available" ? [adaptLifecycleReceiptEvidence({ receiptId: r.id, operation: "health-outcome-checkpoint", outcome: `${r.outcome}; sha256:${result.sha256}`, observedAt: r.at, sourceOrder: evidence.length + i })] : [];
       });
       const available = transitions.length === ids.size && current.boundedAuthority.applies !== null && !!current.sdlc && missing.length === 0;

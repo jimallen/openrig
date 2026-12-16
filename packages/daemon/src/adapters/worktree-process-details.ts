@@ -37,7 +37,13 @@ export function parseProcessDetailsOutput(stdout: string): Map<number, Omit<Work
   const result: Map<number, Omit<WorktreeProcess, "cwd">> = new Map();
   for (const line of stdout.split("\n")) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\S+\s+\S+\s+\d+\s+\S+\s+\d+)\s+(.*)$/.exec(line);
-    if (m) result.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), startedAt: m[3]!, command: path.basename(m[4]!) });
+    if (!m) continue;
+    const [, pidText, ppidText, startedAt, command] = m;
+    if (pidText === undefined || ppidText === undefined || startedAt === undefined || command === undefined) {
+      throw new Error(`Unexpected ps details capture mismatch on line: ${line}`);
+    }
+    const pid = Number(pidText);
+    result.set(pid, { pid, ppid: Number(ppidText), startedAt, command: path.basename(command) });
   }
   return result;
 }
