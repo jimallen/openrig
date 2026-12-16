@@ -75,6 +75,16 @@ describe("the seat gate in the relay, daemon stopped", () => {
     expect(submit(s, `both\n\n${marker("w-1")}\n${marker("w-2")}`).blocked).toBe(true);
   });
 
+  // workspaces-39r49 (L433, 7kyy): a [new, old] mixed wake group still passes (last marker must not override an earlier new marker).
+  it("a mixed wake group with the new marker before the seen marker ([new, old]) still passes", () => {
+    const s = seat();
+    submit(s, `seen\n\n${marker("w-old")}`);
+    const mixed = submit(s, `mixed\n\n${marker("w-new")}\n${marker("w-old")}`);
+    expect(mixed).toMatchObject({ ran: true, blocked: false });
+    expect(seenFiles(s).sort()).toEqual([sha("w-new"), sha("w-old")].sort());
+    expect(submit(s, `mixed\n\n${marker("w-new")}\n${marker("w-old")}`).blocked).toBe(true);
+  });
+
   it("a prompt with no marker, a person's, passes and records nothing", () => {
     const s = seat();
     expect(submit(s, "just typing").ran).toBe(true);
