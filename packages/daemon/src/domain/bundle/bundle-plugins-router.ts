@@ -77,7 +77,8 @@ export function routePlugins(input: RoutePluginsInput, fs: PluginsRouterFsOps): 
   fs.mkdirp(input.targetPluginsDir);
 
   for (const plugin of input.declaredPlugins) {
-    if (!plugin.id || plugin.source.kind !== "local") {
+    const sourceKind: string = plugin.source.kind;
+    if (!plugin.id || sourceKind !== "local") {
       records.push({
         id: plugin.id || "(unknown)",
         status: "unsafe",

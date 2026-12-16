@@ -124,7 +124,7 @@ export async function aggregateAttention(deps: AttentionAggregatorDeps): Promise
   let next = 0;
   const cap = Math.max(1, Math.min(deps.concurrency ?? ATTENTION_FANOUT_CONCURRENCY, subs.length));
   const workers = Array.from({ length: cap }, async () => {
-    while (true) {
+    for (;;) {
       const i = next;
       const sub = subs[i];
       if (!sub) return;

@@ -164,7 +164,7 @@ export class SqliteSeatWriter implements SeatWriter {
       let changed = false;
       if (planned.verdict.kind !== "noop") {
         const written = this.records.transition(planned.sessionId, "detached");
-        if (!written.ok) return { kind: "refused", reason: written.reason ?? "the session registry refused the move" };
+        if (!written.ok) return { kind: "refused", reason: written.reason };
         changed = true;
       }
       if (opts?.clearBinding === true && deleteSeatBindingRow(this.db, asNodeId(node))) {

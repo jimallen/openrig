@@ -1216,7 +1216,7 @@ export class MessageStore implements SeatMessages {
         messageClass: input.messageClass,
       }, target);
       this.db.prepare(`UPDATE outbox_entries SET message_state = 'accepted', message_id = coalesce(message_id, outbox_id), occupant_generation = coalesce(?, occupant_generation), lane = ?, class = ?, next_attempt_at = ?
-        WHERE outbox_id = ? AND message_state IS NULL`).run(input.occupantGeneration ?? null, input.lane ?? defaultLane(input.messageClass), input.messageClass ?? null, iso(input.firstAttemptAtMs ?? null), input.id);
+        WHERE outbox_id = ? AND message_state IS NULL`).run(input.occupantGeneration ?? null, input.lane ?? defaultLane(input.messageClass), input.messageClass, iso(input.firstAttemptAtMs ?? null), input.id);
       this.db.prepare("UPDATE outbox_entries SET message_pump_owned = 1 WHERE outbox_id = ? AND message_state IN ('accepted', 'attempting')").run(input.id);
       const supersession = input.replaceKey === undefined ? null : this.supersede(input.id, input.sender, input.seat, input.replaceKey);
       const row = this.read(input.id);

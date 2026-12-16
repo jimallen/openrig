@@ -162,7 +162,7 @@ export class BundleArchive {
       // Pod-aware bundle: integrity is optional in manifest
       if (raw["integrity"] && typeof raw["integrity"] === "object") {
         const integ = raw["integrity"] as Record<string, unknown>;
-        integrity = { algorithm: integ["algorithm"] as string, files: (integ["files"] as Record<string, string>) ?? {} };
+        integrity = { algorithm: integ["algorithm"] as string, files: (integ["files"] as Record<string, string> | undefined) ?? {} };
       }
     } else {
       // Legacy bundle: parse as v1

@@ -473,7 +473,8 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
           for (const e of reg.entities) {
             if (e.entityId !== local) continue;
             for (const b of e.connectorBindings) {
-              if (b.kind === "slack" && b.handle) return b.handle;
+              const kind: string = b.kind;
+if (kind === "slack" && b.handle) return b.handle;
             }
           }
           return undefined;

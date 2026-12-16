@@ -39,7 +39,7 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
   /** Upsert: preserve id + first_seen_at on rescan, update mutable fields. OF-154: a claim whose node was deleted
    *  (claimed_node_id set NULL by the foreign key, migration 013) holds nothing, so a rescan makes the record active again. */
   upsertDiscoveredSession(data: UpsertData): DiscoveredSession {
-    const pid = data.pid === null || data.pid === undefined ? null : safeSqliteInteger(data.pid, "discovered_sessions.pid");
+    const pid = data.pid === undefined ? null : safeSqliteInteger(data.pid, "discovered_sessions.pid");
     const existing = this.db.prepare(
       "SELECT id, first_seen_at FROM discovered_sessions WHERE tmux_session = ? AND tmux_pane = ?"
     ).get(data.tmuxSession, data.tmuxPane) as { id: string; first_seen_at: string } | undefined;

@@ -315,7 +315,7 @@ export type SlackHandleResolution =
 export function resolveSlackHandle(
   handle: string,
   entities: readonly HumanFragment[],
-  connectorKind: "slack" = "slack",
+  connectorKind: string = "slack",
 ): SlackHandleResolution {
   for (const e of entities) {
     for (const b of e.connectorBindings) {

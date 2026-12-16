@@ -72,14 +72,17 @@ function encode(cursor: Cursor): string { return Buffer.from(JSON.stringify(curs
 function decode(raw: string): Cursor {
     if (Buffer.byteLength(raw) > TELEMETRY_LIMITS.cursorBytes || !/^[A-Za-z0-9_-]+$/.test(raw))
         throw new TelemetryInputError("Invalid telemetry cursor");
-    let value: Partial<Cursor>;
+    let rawValue: unknown;
     try {
-        value = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Partial<Cursor>;
+        rawValue = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
     }
     catch {
         throw new TelemetryInputError("Invalid telemetry cursor");
     }
-    if (!value || value.v !== 1 || !["events", "queue-transitions", "tenures"].includes(value.stream ?? "") ||
+    if (!rawValue || typeof rawValue !== "object")
+        throw new TelemetryInputError("Invalid telemetry cursor");
+    const value = rawValue as Partial<Cursor>;
+    if (value.v !== 1 || !["events", "queue-transitions", "tenures"].includes(value.stream ?? "") ||
         typeof value.boot !== "string" || value.boot.length > 128 || typeof value.filter !== "string" || value.filter.length !== 64 ||
         !id(value.last) || !(value.through === null || id(value.through)))
         throw new TelemetryInputError("Invalid telemetry cursor");

@@ -50,7 +50,7 @@ export class BackgroundHeldSeatNotifier {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => { void this.tick(); }, this.deps.intervalMs ?? BACKGROUND_HELD_SWEEP_INTERVAL_MS);
-    this.timer.unref?.();
+    this.timer.unref();
   }
 
   stop(): void {

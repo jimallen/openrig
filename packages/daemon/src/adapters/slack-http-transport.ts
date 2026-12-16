@@ -21,7 +21,7 @@ async function boundedBytes(response: Response, maxBytes: number): Promise<{ kin
   const chunks: Uint8Array[] = [];
   let length = 0;
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.byteLength;

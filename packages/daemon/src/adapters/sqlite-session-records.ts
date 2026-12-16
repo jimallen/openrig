@@ -148,7 +148,7 @@ function rowToSession(row: SessionRow): Session {
     lastSeenAt: row.last_seen_at === null ? null : timeTextOf(row.last_seen_at),
     createdAt: timeTextOf(row.created_at),
     origin: (row.origin === "claimed" ? "claimed" : "launched"),
-    startupStatus: (row.startup_status as Session["startupStatus"]) ?? "pending",
+    startupStatus: (row.startup_status as Session["startupStatus"] | null | undefined) ?? "pending",
     startupCompletedAt: row.startup_completed_at == null ? null : timeTextOf(row.startup_completed_at),
     ...(row.fresh_start === 1 ? { freshStart: true } : {}),
   };

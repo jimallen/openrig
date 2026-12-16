@@ -89,7 +89,7 @@ export async function assertDaemonDown(deps: AssertDaemonDownDeps): Promise<void
       throw new DaemonLiveError(`daemon.json pid ${String(state.pid)} is still alive — refusing the direct read`);
     }
     const host = state.host ?? DEFAULT_HOST;
-    const port = state.port ?? DEFAULT_PORT;
+    const port = state.port;
     const url = `http://${formatDaemonHostForUrl(host)}:${String(port)}/healthz`;
     if (await probeHealthz(url)) {
       throw new DaemonLiveError(`a daemon answered ${url} — refusing the direct read`);

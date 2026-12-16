@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 361);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 391);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -1079,6 +1079,41 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_206_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.206 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_85_files = [
+    "packages/daemon/src/adapters/remote-daemon-http.ts",
+    "packages/daemon/src/adapters/retired-target-handler.ts",
+    "packages/daemon/src/adapters/runner-pane-io.ts",
+    "packages/daemon/src/adapters/slack-http-transport.ts",
+    "packages/daemon/src/adapters/sqlite-discovery-repository.ts",
+    "packages/daemon/src/adapters/sqlite-outbox-entries.ts",
+    "packages/daemon/src/adapters/sqlite-queue-transitions.ts",
+    "packages/daemon/src/adapters/sqlite-seat-writer.ts",
+    "packages/daemon/src/adapters/sqlite-session-records.ts",
+    "packages/daemon/src/adapters/stub-restore.ts",
+    "packages/daemon/src/adapters/stub-runner.ts",
+    "packages/daemon/src/adapters/unrepresented-seat-prompt-notice.ts",
+    "packages/daemon/src/domain/agent-images/fork-image-decision.ts",
+    "packages/daemon/src/domain/background-held-seat-notice.ts",
+    "packages/daemon/src/domain/bundle/bundle-archive.ts",
+    "packages/daemon/src/domain/bundle/bundle-content-routing.ts",
+    "packages/daemon/src/domain/bundle/bundle-plugins-router.ts",
+    "packages/daemon/src/domain/crash/crash-cart-discovery.ts",
+    "packages/daemon/src/domain/edg-continuation/cross-host-continuation-observer.ts",
+    "packages/daemon/src/domain/edg-continuation/edg-continuation-service.ts",
+    "packages/daemon/src/domain/event-loop-monitor.ts",
+    "packages/daemon/src/domain/feed/attention-aggregator.ts",
+    "packages/daemon/src/domain/finite-telemetry.ts",
+    "packages/daemon/src/domain/gateway/connections-projection.ts",
+    "packages/daemon/src/domain/gateway/delivery-rules-engine.ts",
+    "packages/daemon/src/domain/gateway/human-readiness.ts",
+    "packages/daemon/src/domain/gateway/human-registry.ts",
+    "packages/daemon/src/domain/gateway/slack/outbound-driver.ts",
+    "packages/daemon/src/domain/gateway/slack/slack-subsystem.ts",
+    "packages/daemon/src/domain/gateway/transport.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_85_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.85 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

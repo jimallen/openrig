@@ -230,7 +230,7 @@ function remoteHostAnswer(result: RemoteJsonResult, host: HttpHostEntry, operati
         : undefined;
     return { ok: false, kind: "unreachable", diagnostic, ...(reason ? { reason } : {}) };
   }
-  const code = result.status ?? 0;
+  const code = result.status;
   const refusesRedirects =
     operation.kind === "read-provider-status" ||
     operation.kind === "read-provider-settings" ||

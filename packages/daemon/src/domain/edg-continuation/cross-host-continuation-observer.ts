@@ -167,7 +167,7 @@ export class CrossHostContinuationObserver {
     const handle = setInterval(() => {
       runTimerTask("edg-cross-host-continuation-observer", () => this.pollOnce());
     }, this.config.pollIntervalMs);
-    handle.unref?.();
+    handle.unref();
     this.timer = handle;
   }
 

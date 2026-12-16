@@ -45,14 +45,14 @@ export class ComposedRetiredTargetHandler implements RetiredTargetHandler {
     switch (action.kind) {
       case "supersede": {
         const cancel = () => this.store.cancel(message.id, action.cancelReason, at);
-        let wakeResult: ReturnType<QueueRepository["settleRetiredPumpWakeWithinTransaction"]> | null = null;
+        const wakeState: { result: ReturnType<QueueRepository["settleRetiredPumpWakeWithinTransaction"]> | null } = { result: null };
         changed = this.returns.settleWithoutReturn(message.id, () => {
           if (!action.wake) return cancel();
-          wakeResult = this.queue.settleRetiredPumpWakeWithinTransaction({ id: message.id, seat: message.seat, qitem: message.auditPointer, rewake: action.rewake, sender: message.sender, reason: action.wakeReason }, cancel);
-          return wakeResult.changed;
+          wakeState.result = this.queue.settleRetiredPumpWakeWithinTransaction({ id: message.id, seat: message.seat, qitem: message.auditPointer, rewake: action.rewake, sender: message.sender, reason: action.wakeReason }, cancel);
+          return wakeState.result.changed;
         }, create);
         publish();
-        if (wakeResult !== null) this.queue.retiredPumpWakeCommitted(wakeResult);
+        if (wakeState.result !== null) this.queue.retiredPumpWakeCommitted(wakeState.result);
         break;
       }
       case "received": {

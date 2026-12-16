@@ -948,8 +948,10 @@ export function serializeStepReceipt(receipt: StepReceipt): string {
 export function deserializeVerifiedStepReceipt(exec: StoredEdgExecution): StepReceipt | null {
   if (exec.status.kind !== "ok" || !exec.stdoutTail) return null;
   try {
-    const parsed = JSON.parse(exec.stdoutTail) as StepReceipt;
-    if (!parsed || typeof parsed !== "object" || parsed.stepId !== exec.nodeId) return null;
+    const raw: unknown = JSON.parse(exec.stdoutTail);
+    if (!raw || typeof raw !== "object") return null;
+    const parsed = raw as StepReceipt;
+    if (parsed.stepId !== exec.nodeId) return null;
     if (canonicalHash(parsed) !== exec.receiptHash) return null;
     return parsed;
   } catch {
