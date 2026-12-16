@@ -209,8 +209,8 @@ describe("GitHub bundle source", () => {
       readFile: file => fs.readFileSync(file, "utf8"), readFileBuffer: fs.readFileSync,
       exists: fs.existsSync, realpath: fs.realpathSync,
       mkdirp: dir => { fs.mkdirSync(dir, { recursive: true }); },
-      writeFile: (file, bytes) => fs.writeFileSync(file, bytes),
-      copyDir: (from, to) => fs.cpSync(from, to, { recursive: true }),
+      writeFile: (file, bytes) => { fs.writeFileSync(file, bytes); },
+      copyDir: (from, to) => { fs.cpSync(from, to, { recursive: true }); },
       listFiles: dir => fs.readdirSync(dir, { recursive: true }).map(String).filter(file => fs.statSync(path.join(dir, file)).isFile()),
     }) });
     const f = fixture();

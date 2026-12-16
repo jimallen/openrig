@@ -154,7 +154,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       else if ((req.url ?? "").includes("/api/graphs/summary")) res.end(JSON.stringify(EDG_SUMMARY_PAYLOAD));
       else res.end(JSON.stringify(SERIES_PAYLOAD));
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => { resolve(); }));
     port = (server.address() as { port: number }).port;
   });
   afterAll(() => server.close());
@@ -525,7 +525,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
         res.end(await response.text());
       })();
     });
-    await new Promise<void>((resolve) => liveServer.listen(0, "127.0.0.1", () => resolve()));
+    await new Promise<void>((resolve) => liveServer.listen(0, "127.0.0.1", () => { resolve(); }));
     const livePort = (liveServer.address() as { port: number }).port;
     try {
       const jsonRun = await run(["edg", "--rig", "openrig", "--window", "1h", "--json"], runningDeps(livePort));
@@ -549,7 +549,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       expect(out).toContain("resumes=1");
       expect(out).toContain("jev_selector_calls=1 (tokens: 250 measured)");
     } finally {
-      await new Promise<void>((resolve) => liveServer.close(() => resolve()));
+      await new Promise<void>((resolve) => liveServer.close(() => { resolve(); }));
       db.close();
     }
   });

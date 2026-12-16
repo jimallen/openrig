@@ -12,7 +12,7 @@ it("reports a failed reset instead of claiming the configuration was removed", a
   const config = path.join(root, "config.json");
   fs.mkdirSync(config, { recursive: true });
   fs.writeFileSync(path.join(config, "retained"), "keep");
-  expect(() => new ConfigStore(config).reset()).toThrow();
+  expect(() => { new ConfigStore(config).reset(); }).toThrow();
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   await configCommand(config).parseAsync(["reset"], { from: "user" });
@@ -29,5 +29,5 @@ it("still resets an existing file and treats a missing file as already reset", (
   const store = new ConfigStore(config);
   store.reset();
   expect(fs.existsSync(config)).toBe(false);
-  expect(() => store.reset()).not.toThrow();
+  expect(() => { store.reset(); }).not.toThrow();
 });

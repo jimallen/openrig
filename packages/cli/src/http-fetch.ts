@@ -66,12 +66,12 @@ function singleHopHttpFetch(input: string | URL | Request, init: RequestInit = {
     return reason instanceof Error ? reason : Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
   };
   return new Promise<Response>((resolve, reject) => {
-    if (signal?.aborted) return reject(abortError());
+    if (signal?.aborted) { reject(abortError()); return; }
     const body = init.body === undefined || init.body === null ? undefined
       : typeof init.body === "string" ? Buffer.from(init.body)
         : init.body instanceof Uint8Array ? Buffer.from(init.body)
           : null;
-    if (body === null) return reject(new TypeError("httpFetch carries a string or byte body only"));
+    if (body === null) { reject(new TypeError("httpFetch carries a string or byte body only")); return; }
     const headers: Record<string, string> = {};
     for (const [key, value] of headerPairs(init.headers)) headers[key.toLowerCase()] = value;
     const request = (url.protocol === "https:" ? https : http).request(url, { method: init.method ?? "GET", headers, agent: false /* one connection per request: a long wait is not a reusable socket, and a stale one would reset */ }, (res) => {
@@ -95,7 +95,7 @@ function singleHopHttpFetch(input: string | URL | Request, init: RequestInit = {
     // A transport failure reads as fetch's own: TypeError("fetch failed") with the system error as its cause, which is what the client's
     // "cannot connect" classification reads.
     request.on("error", (cause) => {
-      if (signal?.aborted) return reject(abortError());
+      if (signal?.aborted) { reject(abortError()); return; }
       reject(new TypeError("fetch failed", { cause }));
     });
     request.end(body);

@@ -117,7 +117,7 @@ export class JevRun {
     const body = JSON.stringify({ model: JEV_MODEL, provider: { allow_fallbacks: false, max_price: { prompt: 0.05, completion: 0, request: 0 } }, state, questions });
     if (Buffer.byteLength(body) > MAX_REQUEST) return this.lastResult = { status: "unavailable", reason: "request exceeds 24 KiB; input was not truncated" };
     const controller = new AbortController();
-    const abort = () => controller.abort();
+    const abort = () => { controller.abort(); };
     signal?.addEventListener("abort", abort, { once: true });
     this.controller.signal.addEventListener("abort", abort, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -142,7 +142,7 @@ export class JevRun {
     })().finally(() => { this.pending = false; });
     try {
       const answers = await Promise.race([operation, new Promise<never>((_, reject) => {
-        const cancel = () => reject(Error("canceled"));
+        const cancel = () => { reject(Error("canceled")); };
         controller.signal.addEventListener("abort", cancel, { once: true });
         timer = setTimeout(() => { controller.abort(); }, this.config.timeoutMs);
       })]);

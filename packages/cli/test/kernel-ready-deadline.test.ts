@@ -52,7 +52,7 @@ describe("waitForKernelReady deadline bounds", () => {
         expect(result.refusalBody).toEqual(refusal);
         expect(result.ok).toBe(false);
         expect(requests).toBe(after503 ? 2 : 1);
-      } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+      } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => { resolve(); })); }
     });
 
   it.each([
@@ -75,7 +75,7 @@ describe("waitForKernelReady deadline bounds", () => {
       expect(result.refusalBody).toEqual(refusal);
       expect(result.ok).toBe(false);
       expect(requests).toBe(1);
-    } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+    } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => { resolve(); })); }
   });
 
   it.each(["ready", "booting"])("retries an unguided error and reads a later %s response", async (state) => {
@@ -93,7 +93,7 @@ describe("waitForKernelReady deadline bounds", () => {
       expect(result.kernelState).toBe(state);
       expect(result.ok).toBe(state === "ready");
       expect(result.refusalBody).toBeUndefined();
-    } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+    } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => { resolve(); })); }
   });
 
   it("bounds slow headers to the wait deadline", async () => {

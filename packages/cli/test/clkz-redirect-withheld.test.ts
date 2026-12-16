@@ -34,7 +34,7 @@ async function redirectedTo(refusal: { error: string }, status = 403): Promise<{
     return { data: response.data, targetCredential };
   } finally {
     vi.unstubAllEnvs(); resetFetchAllowlist();
-    await Promise.all([new Promise<void>((resolve) => origin.close(() => resolve())), new Promise<void>((resolve) => target.close(() => resolve()))]);
+    await Promise.all([new Promise<void>((resolve) => origin.close(() => { resolve(); })), new Promise<void>((resolve) => target.close(() => { resolve(); }))]);
   }
 }
 

@@ -192,7 +192,7 @@ async function withLoopbackServer(handler: (req: IncomingMessage, res: ServerRes
     requests,
     close: async () => {
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
     },
   };
 }
@@ -372,7 +372,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           sleeper.kill("SIGKILL");
           await new Promise<void>((resolve) => {
             if (sleeper.exitCode !== null || sleeper.signalCode !== null) resolve();
-            else sleeper.once("close", () => resolve());
+            else sleeper.once("close", () => { resolve(); });
           });
           await daemon.close();
         }

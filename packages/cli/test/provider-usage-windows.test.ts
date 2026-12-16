@@ -72,12 +72,12 @@ describe("rig provider status — usage windows", () => {
       req.on("data", (c: string) => { body += c; });
       req.on("end", () => {
         const send = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
-        if (req.method === "GET" && req.url === "/api/provider/status") return send(200, model);
+        if (req.method === "GET" && req.url === "/api/provider/status") { send(200, model); return; }
         if (req.method === "POST" && req.url === "/api/provider/usage/refresh") {
           const parsed = JSON.parse(body || "{}") as { provider: string };
           posts.push(parsed);
           const reply = refreshByProvider[parsed.provider] ?? refreshReply;
-          return send(reply.status, reply.body);
+          send(reply.status, reply.body); return;
         }
         send(404, { error: "not found" });
       });
@@ -85,7 +85,7 @@ describe("rig provider status — usage windows", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = (server.address() as { port: number }).port;
   });
-  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  afterAll(() => new Promise<void>((resolve) => server.close(() => { resolve(); })));
   beforeEach(() => { model = MODEL; posts.length = 0; refreshByProvider = {}; });
 
   it("switch off (no usage key): no USAGE section", async () => {

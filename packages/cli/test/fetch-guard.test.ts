@@ -19,7 +19,7 @@ async function listenOnLowPort(server: http.Server): Promise<number> {
   for (let attempt = 0; attempt < 50; attempt++) {
     const port = 20000 + Math.floor(Math.random() * 12000); // 20000-31999, under the guard's 32768 floor
     const bound = await new Promise<boolean>((resolve) => {
-      const taken = () => resolve(false);
+      const taken = () => { resolve(false); };
       server.once("error", taken);
       server.listen(port, "127.0.0.1", () => { server.off("error", taken); resolve(true); });
     });
@@ -28,7 +28,7 @@ async function listenOnLowPort(server: http.Server): Promise<number> {
   throw new Error("no free loopback port below 32768 in 50 tries");
 }
 describe("fetch guard — allowlist by shape, fail-closed, three-sided", () => {
-  afterEach(() => resetFetchAllowlist());
+  afterEach(() => { resetFetchAllowlist(); });
 
   it("REFUSES the canonical daemon target (:7433, both host forms) — the escape", async () => {
     await expect(fetch("http://localhost:7433/api/queue/x/update")).rejects.toThrow(/FETCH GUARD|daemon/i);
@@ -69,7 +69,7 @@ describe("fetch guard — allowlist by shape, fail-closed, three-sided", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ fixture: true });
     } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   });
 

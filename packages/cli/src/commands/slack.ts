@@ -133,7 +133,7 @@ function resolveSecrets(surface: SlackSurface, cfg: SlackConnectorConfig): { bot
 }
 
 export function slackCommand(deps: SlackDeps = {}): Command {
-  const log = deps.log ?? ((m: string) => console.log(m));
+  const log = deps.log ?? ((m: string) => { console.log(m); });
   const loadSurface = deps.surface ?? (() => import("@openrig/daemon/gateway-slack"));
   const clientFactory = deps.clientFactory ?? (() => new DaemonClient());
   const homeNow = (): string => deps.home ?? getOpenRigHome();
@@ -232,7 +232,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         const client = deps.clientFactory?.() ?? new DaemonClient(undefined, { timeoutMs: 900 });
         const response = await Promise.race([
           client.get?.<SlackStatusObservation | null>("/api/gateway/slack/status", { timeoutMs: 900 }),
-          new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 2000); }),
+          new Promise<undefined>(resolve => { timer = setTimeout(() => { resolve(undefined); }, 2000); }),
         ]);
         if (response && (isGuidedRedirect(response) || refusalHintLine(response.data) !== null)) {
           refusalBody = response.data;

@@ -336,7 +336,7 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
       f.age(treeB);
 
       const port = await new Promise<number>((resolve) => {
-        server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port));
+        server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => { resolve(info.port); });
       });
       fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
 
@@ -379,7 +379,7 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
       expect(fs.existsSync(treeB)).toBe(true);
     } finally {
       const activeServer = server;
-      if (activeServer) await new Promise<void>((resolve, reject) => activeServer.close((err) => (err ? reject(err) : resolve())));
+      if (activeServer) await new Promise<void>((resolve, reject) => activeServer.close((err) => { if (err) reject(err); else resolve(); }));
       daemon.contextMonitor.stop();
       daemon.eventLoopMonitor.stop();
       daemon.deps.seatActivityService?.stop();

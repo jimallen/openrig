@@ -249,8 +249,8 @@ function realDestroyDeps(): DestroyDeps {
       process.kill(pid, "SIGTERM");
     },
     exists: existsSync,
-    renamePath: (from: string, to: string) => renameSync(from, to),
-    removePath: (targetPath: string) => rmSync(targetPath, { recursive: true, force: true }),
+    renamePath: (from: string, to: string) => { renameSync(from, to); },
+    removePath: (targetPath: string) => { rmSync(targetPath, { recursive: true, force: true }); },
     mkdirp: (targetPath: string) => mkdirSync(targetPath, { recursive: true }),
     listManagedTmuxSessions: listManagedTmuxSessionsFromDb,
     listManagedHcSeats: listManagedHcSeatsFromDb,

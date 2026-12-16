@@ -923,7 +923,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       return await Promise.race([
         failed,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), Math.max(0, Math.min(STARTUP_HEALTHZ_PROBE_TIMEOUT_MS, deadline - now())));
+          timer = setTimeout(() => { reject(new HealthProbeTimeoutError(url)); }, Math.max(0, Math.min(STARTUP_HEALTHZ_PROBE_TIMEOUT_MS, deadline - now())));
         }),
         (async () => {
           const res = await (deps.fetchOwnedStartup ?? deps.fetch)(url);
@@ -1029,7 +1029,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       try {
         const gone = await Promise.race([
           exited.then(() => true),
-          new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), DAEMON_STOP_WAIT_MS); }),
+          new Promise<boolean>((resolve) => { timer = setTimeout(() => { resolve(false); }, DAEMON_STOP_WAIT_MS); }),
         ]);
         if (!gone) throw new StartupChildPendingError(`${error instanceof Error ? error.message : String(error)}. Child PID ${String(pid)} exit is unconfirmed; startup reservation retained. Inspect daemon-start.lock and daemon.log before recovery.`);
       } finally { if (timer) clearTimeout(timer); }
@@ -1493,7 +1493,7 @@ async function fetchDaemonProbe(deps: LifecycleDeps, url: string, timeoutMs: num
     return await Promise.race([
       deps.fetch(url),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), timeoutMs);
+        timer = setTimeout(() => { reject(new HealthProbeTimeoutError(url)); }, timeoutMs);
       }),
     ]);
   } finally {
