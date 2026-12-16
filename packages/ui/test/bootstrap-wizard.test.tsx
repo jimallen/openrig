@@ -241,7 +241,7 @@ describe("BootstrapWizard", () => {
   it("applying step renders stage checklist from plan", async () => {
     fetchMock
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(PLAN_RESPONSE) })
-      .mockImplementationOnce(() => new Promise(() => {})); // Never resolves — stays in applying
+      .mockImplementationOnce(() => new Promise(() => { /* noop */ })); // Never resolves — stays in applying
 
     renderWizard();
     await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });

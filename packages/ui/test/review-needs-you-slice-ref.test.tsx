@@ -33,7 +33,7 @@ const missionState: { data: ComposedMissionReview | null } = { data: null };
 vi.mock("../src/hooks/useReview.js", () => ({
   useMissionReview: () => ({ isLoading: false, isError: false, data: missionState.data, error: null }),
   useSliceReview: () => ({ isLoading: false, isError: false, data: null, error: null }),
-  useInvalidateReview: () => () => {},
+  useInvalidateReview: () => () => { /* noop */ },
 }));
 
 import { MissionReviewTab } from "../src/components/review/MissionReviewTab.js";

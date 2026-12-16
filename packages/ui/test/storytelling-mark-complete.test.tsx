@@ -42,7 +42,7 @@ describe("ProgressCard — Mark complete action (slice 18 Checkpoint E)", () => 
   });
 
   it("renders Mark complete button when onMarkComplete is provided", () => {
-    renderProgressCard({ source: baseSource, onMarkComplete: () => {} });
+    renderProgressCard({ source: baseSource, onMarkComplete: () => { /* noop */ } });
     expect(screen.getByTestId("progress-card-mark-complete")).toBeTruthy();
   });
 

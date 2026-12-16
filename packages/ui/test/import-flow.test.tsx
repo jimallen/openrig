@@ -26,7 +26,7 @@ const VALID_YAML = "schema_version: 1\nname: test-rig\nnodes: []\n";
 
 async function renderImportFlow() {
   const result = render(createTestRouter({
-    component: () => <ImportFlow onBack={() => {}} />,
+    component: () => <ImportFlow onBack={() => { /* noop */ }} />,
     path: "/import",
     initialPath: "/import",
   }));

@@ -84,7 +84,7 @@ function InlineMedia({ media, ctx, full }: { media: ReviewMedia; ctx: EvidenceCo
           ref={(el) => {
             if (el && autoplay && el.paused) {
               el.muted = true;
-              void el.play().catch(() => {});
+              void el.play().catch(() => { /* autoplay blocked by browser policy */ });
             }
           }}
           onLoadedMetadata={(e) => {

@@ -39,7 +39,7 @@ const missionState: { data: ComposedMissionReview | null } = { data: null };
 vi.mock("../src/hooks/useReview.js", () => ({
   useSliceReview: () => ({ isLoading: false, isError: false, data: sliceState.data, error: null }),
   useMissionReview: () => ({ isLoading: false, isError: false, data: missionState.data, error: null }),
-  useInvalidateReview: () => () => {},
+  useInvalidateReview: () => () => { /* noop */ },
 }));
 // Terminal/chat chrome inside the board expansion is irrelevant to the
 // intent-render assertion.

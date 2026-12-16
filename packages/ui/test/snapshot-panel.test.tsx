@@ -409,7 +409,7 @@ describe("SnapshotPanel", () => {
 
   // Test 12: Loading skeleton with pulse
   it("loading state shows pulse skeleton", async () => {
-    mockFetch.mockReturnValue(new Promise(() => {}));
+    mockFetch.mockReturnValue(new Promise(() => { /* noop */ }));
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
 
     await waitFor(() => {
