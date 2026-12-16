@@ -138,6 +138,15 @@ if [[ -d "${DAEMON_DIR}/policies" ]]; then
   cp -r "${DAEMON_DIR}/policies" "${CLI_DIR}/daemon/policies"
 fi
 
+# workspaces-xhgb1 / workspaces-rlah5: prebuilt darwin N-API v8 held-directory module + manifest
+# (arm64 + x64 binaries with recorded SHA-256 hashes verified at load; no compile on install).
+if [[ -d "${DAEMON_DIR}/native/darwin-held-dir/prebuilt" ]]; then
+  mkdir -p "${CLI_DIR}/daemon/native/darwin-held-dir"
+  cp -r "${DAEMON_DIR}/native/darwin-held-dir/prebuilt" "${CLI_DIR}/daemon/native/darwin-held-dir/prebuilt"
+  cp "${DAEMON_DIR}/native/darwin-held-dir/manifest.json" "${CLI_DIR}/daemon/native/darwin-held-dir/manifest.json"
+  cp "${DAEMON_DIR}/native/darwin-held-dir/darwin_held_dir.c" "${CLI_DIR}/daemon/native/darwin-held-dir/darwin_held_dir.c"
+fi
+
 # Reference docs: copy from repo root docs/reference/ into the assembled package
 if [[ -d "${REPO_ROOT}/docs/reference" ]]; then
   mkdir -p "${CLI_DIR}/daemon/docs/reference"

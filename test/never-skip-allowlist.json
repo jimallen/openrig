@@ -1588,5 +1588,11 @@
   "kind": "runIf",
   "task": "workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6) > q0ygw.9b: ws.gitRead is the in-process confined reader and never runs a git process",
   "when": "process.platform === \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/rlah5-macos-c4-open.test.ts",
+  "kind": "runIf",
+  "task": "workspaces-rlah5: deterministic macOS dir-swap & root-ancestor swap pins (darwin only)",
+  "when": "process.platform === \"darwin\""
  }
 ]
