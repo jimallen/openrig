@@ -168,6 +168,24 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
     expect(result.ok ? result.stdout : "").toContain("deploy.pem");
   });
 
+  it("a loose ref whose name ends in white space the workspace walker trims is refused, never read as the trimmed ref", () => {
+    layout = makeLayout();
+    const first = layout.workspace.git(["rev-parse", "HEAD"]).trim();
+    layout.workspace.write("notes.txt", "second\n");
+    const second = layout.workspace.commit("second", 1_700_000_200);
+    layout.workspace.git(["update-ref", "refs/heads/main", first]);
+    for (const space of ["\u00a0", "\u3000", "\ufeff"]) {
+      const name = `main${space}`;
+      layout.workspace.git(["update-ref", `refs/heads/${name}`, second]);
+      expect(layout.workspace.git(["rev-parse", name]).trim(), "git's answer").toBe(second);
+      const result = read(layout.workspace.root, ["rev-parse", name]);
+      expect(result.ok ? result.stdout.trim() : result.code, JSON.stringify(name)).toBe("git_repo_unsupported");
+      layout.workspace.git(["update-ref", "-d", `refs/heads/${name}`]);
+    }
+    const control = read(layout.workspace.root, ["rev-parse", "main"]);
+    expect(control.ok ? control.stdout.trim() : control.code).toBe(first);
+  });
+
   it("A2: listGitDir refuses when the directory is swapped for an outside symlink or removed during readdirSync (L716)", () => {
     layout = makeLayout();
     const rootReal = realpathSync(layout.workspace.root);

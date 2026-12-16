@@ -34,6 +34,16 @@ export function isGitRelPath(rel: string): boolean {
 }
 
 /**
+ * True when some component of `rel` starts or ends with white space as String#trim defines it (ASCII and Unicode spaces,
+ * line terminators, U+FEFF). The workspace walker trims the path it is given, so such a path would name a different file:
+ * `refs/heads/main<U+00A0>` would open `refs/heads/main`, and `dir /x.txt` would open `dir/x.txt`. The confined adapters
+ * refuse it rather than answer for the trimmed name.
+ */
+export function hasEdgeWhiteSpaceComponent(rel: string): boolean {
+  return rel.split("/").some((part) => part.trim() !== part);
+}
+
+/**
  * The path rule the repository adapter opens with, in place of the workspace secret-file denylist. The reader opens only its
  * own `.git` directory and never returns a raw repository file: it returns parsed objects, refs and config keys, and the secret
  * denylist is applied where content leaves, to the path a blob is named by (C2). Anything not under `.git/` stays denied.
