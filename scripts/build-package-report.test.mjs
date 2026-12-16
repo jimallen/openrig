@@ -35,7 +35,7 @@ test("package report preserves partial counts when find reports an error", (t) =
 });
 
 
-test("packaged hook keeps transport bytes and excludes the source-only declaration", (t) => {
+test("packaged hook keeps transport bytes and excludes source-only type files", (t) => {
   const root = mkdtempSync(join(tmpdir(), "openrig-package-transport-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const daemon = join(root, "daemon");
@@ -46,7 +46,7 @@ test("packaged hook keeps transport bytes and excludes the source-only declarati
   const packaged = join(cli, "daemon/assets", hook);
   mkdirSync(fixture, { recursive: true });
   mkdirSync(join(cli, "daemon"), { recursive: true });
-  for (const name of ["credential-transport.mjs", "credential-transport.d.mts"]) {
+  for (const name of ["credential-transport.mjs", "credential-transport.d.mts", "tsconfig.json"]) {
     copyFileSync(join(source, name), join(fixture, name));
   }
   writeFileSync(join(fixture, "other.d.mts"), "export {};\n");
@@ -57,5 +57,6 @@ test("packaged hook keeps transport bytes and excludes the source-only declarati
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(readFileSync(join(packaged, "credential-transport.mjs")), readFileSync(join(source, "credential-transport.mjs")));
   assert.equal(existsSync(join(packaged, "credential-transport.d.mts")), false);
+  assert.equal(existsSync(join(packaged, "tsconfig.json")), false);
   assert.equal(existsSync(join(packaged, "other.d.mts")), true);
 });

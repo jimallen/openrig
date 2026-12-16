@@ -88,8 +88,9 @@ cp -r "${DAEMON_DIR}/dist/"* "${CLI_DIR}/daemon/dist/"
 
 if [[ -d "${DAEMON_DIR}/assets" ]]; then
   cp -r "${DAEMON_DIR}/assets" "${CLI_DIR}/daemon/assets"
-  # This declaration points to source files and is only for source-tree checking.
+  # These type-checking files point to source files and are only for source-tree checking.
   rm -f "${CLI_DIR}/daemon/assets/plugins/openrig-core/hooks/scripts/credential-transport.d.mts"
+  rm -f "${CLI_DIR}/daemon/assets/plugins/openrig-core/hooks/scripts/tsconfig.json"
   SUBSTANCE_SURFACE_ROOTS+=("daemon/assets")
 fi
 

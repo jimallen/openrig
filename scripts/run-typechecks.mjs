@@ -29,6 +29,7 @@ export const TEST_TYPECHECK_PROJECTS = [
   // workspaces-5773m: the declaration files beside the .mjs scripts (.mts), each folder's own narrow project.
   { name: "scripts-mts", project: "scripts/tsconfig.json" },
   { name: "cli-scripts-mts", project: "packages/cli/scripts/tsconfig.json" },
+  { name: "hook-transport-types", project: "packages/daemon/assets/plugins/openrig-core/hooks/scripts/tsconfig.json" },
 ];
 
 /** Parse a bounded concurrency in 1..MAX_CONCURRENCY from CLI or env. */

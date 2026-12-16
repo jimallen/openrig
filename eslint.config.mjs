@@ -21,6 +21,7 @@ export const TYPED_FILES = [
   "packages/{daemon,cli,ui,tui}/src/**/*.{ts,tsx,mts,cts}",
   "packages/{daemon,cli,ui,tui}/test/**/*.{ts,tsx,mts,cts}",
   "packages/ui/twin/**/*.{ts,tsx,mts,cts}",
+  "packages/daemon/assets/plugins/openrig-core/hooks/scripts/credential-transport.d.mts",
   "packages/cli/scripts/**/*.{mts,cts}",
   "scripts/**/*.{mts,cts}",
 ];
