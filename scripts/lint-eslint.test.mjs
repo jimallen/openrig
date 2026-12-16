@@ -110,6 +110,34 @@ test("type-aware rules run on package sources (a floating promise in packages/tu
   assert.equal(await floating(`${original}\nexport async function wwbProbe(): Promise<void> {}\nwwbProbe();\n`), before + 1);
 });
 
+test("oi4t.23.3: eight zero-finding strict typed rules are enabled at error on TS, off on JS, and each detects its forbidden construct", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const typed = await eslint.calculateConfigForFile(join(ROOT, "packages/daemon/src/server.ts"));
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  const filePath = join(ROOT, "packages", "tui", "src", "index.ts");
+  const original = readFileSync(filePath, "utf8");
+  const cases = [
+    ["no-generated-empty-object-type", 'export type Oi4tEmpty = Omit<{ a: number }, "a">;\n'],
+    ["no-mixed-enums", 'export enum Oi4tMixed { A = 0, B = "b" }\n'],
+    ["no-non-null-asserted-nullish-coalescing", 'const oi4tMaybe: string | undefined = undefined;\nexport const oi4tCoalesce: string = oi4tMaybe! ?? "fallback";\n'],
+    ["no-unsafe-enum-assignment", "enum Oi4tNum { A = 0 }\nexport const oi4tUnsafe: Oi4tNum = 1;\n"],
+    ["no-useless-constructor", "export class Oi4tCtor { constructor() {} }\n"],
+    ["prefer-literal-enum-member", "const oi4tVal = 1;\nexport enum Oi4tNonLit { A = oi4tVal }\n"],
+    ["prefer-return-this-type", "export class Oi4tChain { next(): Oi4tChain { return this; } }\n"],
+    ["related-getter-setter-pairs", "export interface Oi4tPair { get value(): string; set value(v: number); }\n"],
+  ];
+  for (const [rule, snippet] of cases) {
+    const name = `@typescript-eslint/${rule}`;
+    assert.equal(severity(typed.rules[name]), 2, `${name} must be enabled at error on typed TypeScript`);
+    assert.ok(javascript.rules[name] === undefined || OFF.has(severity(javascript.rules[name])), `${name} must stay off JavaScript`);
+    const [result] = await eslint.lintText(`${original}\n${snippet}`, { filePath });
+    assert.ok(
+      result.messages.some((m) => m.ruleId === name),
+      `${name} control must fire on its forbidden construct (got: ${result.messages.map((m) => m.ruleId).join(", ")})`,
+    );
+  }
+});
+
 test("every file goes to exactly one group, by folder, the rest to `rest`; a group with no files is not run", () => {
   const files = ["packages/daemon/src/a.ts", "packages/daemon/test/b.test.ts", "packages/daemon/scripts/c.mjs",
     "packages/cli/src/d.ts", "packages/tui/src/e.ts", "packages/cli-extra/f.ts", "scripts/g.mjs"];

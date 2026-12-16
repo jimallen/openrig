@@ -90,6 +90,9 @@ export default defineConfig(
       "@typescript-eslint/no-extraneous-class": "error",
       "@typescript-eslint/class-literal-property-style": "error",
       "@typescript-eslint/no-confusing-non-null-assertion": "error",
+      "@typescript-eslint/no-non-null-asserted-nullish-coalescing": "error",
+      "@typescript-eslint/no-useless-constructor": "error",
+      "@typescript-eslint/prefer-literal-enum-member": "error",
     },
   },
   {
@@ -108,6 +111,11 @@ export default defineConfig(
       "@typescript-eslint/prefer-find": "error",
       "@typescript-eslint/no-deprecated": "error",
       "@typescript-eslint/no-misused-spread": "error",
+      "@typescript-eslint/no-generated-empty-object-type": "error",
+      "@typescript-eslint/no-mixed-enums": "error",
+      "@typescript-eslint/no-unsafe-enum-assignment": "error",
+      "@typescript-eslint/prefer-return-this-type": "error",
+      "@typescript-eslint/related-getter-setter-pairs": "error",
       "@typescript-eslint/restrict-template-expressions": ["error", {
         allow: [],
         allowAny: false,
