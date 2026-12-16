@@ -434,8 +434,13 @@ export class ClaudeNativeInbox {
     messageClass: SeatMessageClass;
     beforeWrite?: () => void;
   }): Promise<NativeDeliverResult> {
-    if (input.committedOutboxIds && (!input.deliveryCustody || input.committedOutboxIds.some(id => !input.deliveryCustody!.ids.includes(id)))) {
+    const custody = input.deliveryCustody;
+    if (input.committedOutboxIds && (!custody || input.committedOutboxIds.some(id => !custody.ids.includes(id)))) {
       throw new Error("native: committed wake group has no delivery custody");
+    }
+    const socketPath = input.endpoint.socketPath;
+    if (!socketPath) {
+      throw new Error("native: endpoint has no socket path");
     }
     const writtenAt = this.now().toISOString();
     const transcript = input.endpoint.transcriptPath ?? null;
@@ -462,7 +467,7 @@ export class ClaudeNativeInbox {
       let written: "none" | "all" | "partial";
       let partialDetail = "write_partial";
       try {
-        written = await this.deps.write(input.endpoint.socketPath!, [{ type: "user", message: { role: "user", content } }]);
+        written = await this.deps.write(socketPath, [{ type: "user", message: { role: "user", content } }]);
       } catch {
         written = "partial";
         partialDetail = "write_unknown";
@@ -498,9 +503,13 @@ export class ClaudeNativeInbox {
   /** The pump's write: one line, its marker already in the text. No row moves here: only the gate says it arrived, and a completed write
    *  proves nothing (M1). */
   async writeToSeat(endpoint: NativeEndpointRow, sender: string, text: string): Promise<"none" | "all" | "partial"> {
+    const socketPath = endpoint.socketPath;
+    if (!socketPath) {
+      throw new Error("native: endpoint has no socket path");
+    }
     const fromName = resolveNativeFromName(sender, text);
     const content = (endpoint.nameEnvelope === true ? nameEnvelope(fromName, text) : null) ?? text;
-    return this.deps.write(endpoint.socketPath!, [{ type: "user", message: { role: "user", content } }]);
+    return this.deps.write(socketPath, [{ type: "user", message: { role: "user", content } }]);
   }
 
   /** The file a seat's prompts land in, when its endpoint is known. */
@@ -583,12 +592,13 @@ export class ClaudeNativeInbox {
       }
       const boundary = seat ? this.boundarySince(seat.nodeId, writtenAtInstant) : false;
       if (boundary) {
-        const marker = row.nativeNonce ? nativeMarker(row.outboxId, row.nativeNonce) : null;
+        const nonce = row.nativeNonce;
+        const marker = nonce ? nativeMarker(row.outboxId, nonce) : null;
         // Review N3: the transcript at write time, and the current one (a /clear moves the seat to a new file).
         const transcripts = [...new Set([row.nativeTranscriptPath, endpoint?.transcriptPath].filter((p): p is string => !!p))];
-        if (marker && transcripts.some((p) => this.deps.fileIncludes(p, marker))) {
+        if (nonce && marker && transcripts.some((p) => this.deps.fileIncludes(p, marker))) {
           // A live seat whose hook crashed: the prompt ran with no record, so a repeat must be refused from now on.
-          try { this.deps.gate?.markReceived(row.destinationSession, { id: row.outboxId, nonce: row.nativeNonce! }); } catch { /* the row still settles */ }
+          try { this.deps.gate?.markReceived(row.destinationSession, { id: row.outboxId, nonce }); } catch { /* the row still settles */ }
           if (this.deps.outbox.settleNative(row.outboxId, "delivered", { path: "native", evidence: "native_transcript" })) {
             this.notify(row.outboxId, { kind: "delivered", evidence: "native_transcript", detail: null });
           }

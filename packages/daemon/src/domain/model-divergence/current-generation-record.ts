@@ -68,7 +68,8 @@ function findDescendants(processes: ProcessRow[], parentPid: number, matches: (c
   const out: number[] = [];
   const queue = [parentPid];
   while (queue.length > 0) {
-    const pid = queue.shift()!;
+    const pid = queue.shift();
+    if (pid === undefined) break;
     for (const child of byParent.get(pid) ?? []) {
       if (matches(child.command)) out.push(child.pid);
       queue.push(child.pid);
@@ -102,7 +103,8 @@ export async function paneClaudeSessionIdArgument(
     const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
     if (match?.[1]) ids.add(match[1]);
   }
-  if (ids.size === 1) return { ok: true, id: [...ids][0]! };
+  const [onlyId] = ids;
+  if (ids.size === 1 && onlyId !== undefined) return { ok: true, id: onlyId };
   if (ids.size > 1) return { ok: false, reason: `multiple claude session ids under the live pane of ${sessionTarget}: ${[...ids].join(", ")}` };
   return { ok: false, reason: `live claude process under ${sessionTarget} carries no --session-id/--resume argument` };
 }
@@ -169,13 +171,13 @@ export async function resolveIdentityVerifiedClaudeRecord(
     const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
     if (match?.[1]) paneIds.add(match[1]);
   }
-  if (paneIds.size === 0) {
+  const [paneId] = paneIds;
+  if (paneId === undefined) {
     return { ok: false, reason: `claude process under verified pane ${binding.tmuxPane} carries no session id` };
   }
   if (paneIds.size > 1) {
     return { ok: false, reason: `multiple claude session ids under verified pane ${binding.tmuxPane}: ${[...paneIds].join(", ")}` };
   }
-  const paneId = [...paneIds][0]!;
   const sidecar = input.sidecar;
   const sidecarPath = cleanString(sidecar?.transcript_path);
   const sidecarId = cleanString(sidecar?.session_id);
@@ -233,7 +235,8 @@ export async function resolveLiveCodexThreadId(
     const threadId = await deps.readThreadIdByPid(pid, processes.find((p) => p.pid === pid)?.startedAt);
     if (threadId) ids.add(threadId);
   }
-  if (ids.size === 1) return { ok: true, id: [...ids][0]! };
+  const [onlyId] = ids;
+  if (ids.size === 1 && onlyId !== undefined) return { ok: true, id: onlyId };
   if (ids.size > 1) return { ok: false, reason: `multiple codex threads under the live pane of ${sessionTarget}` };
   return { ok: false, reason: `live codex process under ${sessionTarget} yielded no thread id from its logs` };
 }

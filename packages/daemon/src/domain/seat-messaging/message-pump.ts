@@ -43,7 +43,11 @@ export interface MessagePumpDeps {
 
 /** The wait after `attemptsMade` attempts. */
 export function nextAttemptDelayMs(attemptsMade: number, backoffMs: readonly number[] = ATTEMPT_BACKOFF_MS): number {
-  return backoffMs[Math.min(attemptsMade, backoffMs.length) - 1]!;
+  const delay = backoffMs[Math.min(attemptsMade, backoffMs.length) - 1];
+  if (delay === undefined) {
+    throw new Error(`nextAttemptDelayMs: invalid attemptsMade=${String(attemptsMade)} for backoffMs length ${String(backoffMs.length)}`);
+  }
+  return delay;
 }
 
 type Visit = "next" | "stop" | "uncertain";
@@ -136,7 +140,9 @@ export class MessagePump {
     return () => {
       if (released) return;
       released = true;
-      const left = this.contentLaneHolds.get(seat)! - 1;
+      const current = this.contentLaneHolds.get(seat);
+      if (current === undefined) throw new Error(`content lane hold missing for seat ${seat}`);
+      const left = current - 1;
       if (left > 0) this.contentLaneHolds.set(seat, left);
       else this.contentLaneHolds.delete(seat);
       void this.ask(seat);
@@ -612,7 +618,13 @@ export class MessagePump {
       // What only a person on the far host can change is asked again at the cap, not every recheck.
       else {
         if (result.writeUncertain) this.deps.store.markPathUncertain(id);
-        this.deps.store.recordHopPause(id, result.reason, this.clock() + (result.reason === "far_not_gated" ? this.timing.backoffMs.at(-1)! : this.timing.pauseRecheckMs));
+        let delayMs = this.timing.pauseRecheckMs;
+        if (result.reason === "far_not_gated") {
+          const cap = this.timing.backoffMs.at(-1);
+          if (cap === undefined) throw new Error("timing.backoffMs must not be empty");
+          delayMs = cap;
+        }
+        this.deps.store.recordHopPause(id, result.reason, this.clock() + delayMs);
         if (result.socketRefusal !== undefined) this.deps.store.recordRefusal(id, result.socketRefusal);
       }
     }
@@ -639,7 +651,8 @@ export class MessagePump {
   }
 
   private async tidyAfterReceived(rows: readonly StoredMessage[], part?: number): Promise<void> {
-    const message = rows[0]!;
+    const message = rows[0];
+    if (!message) throw new Error("tidyAfterReceived requires at least one row");
     try {
       await this.deps.ports.hopFor(message.seat, message.targetNode)?.afterReceived?.({ ...this.seatMessage(rows), ...(message.targetNode.kind === "node" ? { expectedNodeId: message.targetNode.nodeId, nodeAddressed: true } : {}), ...(part === undefined ? {} : { part }) });
     } catch (error) {

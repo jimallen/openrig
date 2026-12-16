@@ -91,16 +91,21 @@ export class MultiRigLauncher {
       const reg = this.deps.loadRegistry();
       let placementFailed = false;
       for (let i = 0; i < entries.length; i++) {
-        const hostId = entries[i]!.host;
+        const entry = entries[i];
+        const existingResult = results[i];
+        if (entry === undefined || existingResult === undefined) {
+          throw new Error(`Missing topology entry or result at index ${String(i)}`);
+        }
+        const hostId = entry.host;
         if (hostId === undefined) continue;
         if (!reg.ok) {
-          results[i] = { ...results[i]!, status: "failed", error: reg.error };
+          results[i] = { ...existingResult, status: "failed", error: reg.error };
           placementFailed = true;
           continue;
         }
         const res = resolvePlacementHost(reg.registry, hostId);
         if (!res.ok) {
-          results[i] = { ...results[i]!, status: "failed", error: res.error };
+          results[i] = { ...existingResult, status: "failed", error: res.error };
           placementFailed = true;
         } else {
           placed.set(i, res.host);
@@ -116,7 +121,10 @@ export class MultiRigLauncher {
     let stopped = false;
 
     const runEntry = async (i: number): Promise<void> => {
-      const entry = entries[i]!;
+      const entry = entries[i];
+      if (entry === undefined) {
+        throw new Error(`Missing topology entry at index ${String(i)}`);
+      }
       const hostEntry = placed.get(i);
       try {
         if (hostEntry) {
@@ -165,7 +173,11 @@ export class MultiRigLauncher {
         if (i >= entries.length) return;
         nextIndex += 1;
         await runEntry(i);
-        if (results[i]!.status === "failed") stopped = true; // FR-5: stop at the failed entry
+        const result = results[i];
+        if (result === undefined) {
+          throw new Error(`Missing topology result at index ${String(i)}`);
+        }
+        if (result.status === "failed") stopped = true; // FR-5: stop at the failed entry
       }
     });
     await Promise.all(workers);

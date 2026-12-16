@@ -117,7 +117,10 @@ export function selectGuardedExecOutcome(
     dependencies: [],
   };
   for (let i = 0; i < ge.outcomes.length; i += 1) {
-    const candidate = ge.outcomes[i]!;
+    const candidate = ge.outcomes[i];
+    if (candidate === undefined) {
+      throw new Error(`Missing guarded_exec outcome at index ${String(i)}`);
+    }
     if (evaluateGuard(candidate.guard, view)) {
       return {
         exit: candidate.exit,
@@ -280,9 +283,16 @@ export function buildGuardedExecSnapshot(input: {
     };
   }
 
-  const execStep = checked.spec.steps[0]!;
+  const execStep = checked.spec.steps[0];
+  if (execStep === undefined) {
+    throw new Error(`Validated EDG graph "${input.graphId}" has no exec step`);
+  }
+  const validatedGraphId = checked.spec.graphId;
+  if (validatedGraphId === undefined) {
+    throw new Error(`Validated EDG graph "${input.graphId}" is missing graphId`);
+  }
   const cert = certificateFor({
-    graphId: checked.spec.graphId!,
+    graphId: validatedGraphId,
     graphHash: checked.spec.graphHash,
     step: execStep,
     attempt: 1,
@@ -413,11 +423,18 @@ export class EdgWorkflowExecutor {
     if (this.stopped) return;
     const queue = this.pendingByRig.get(rigKey);
     if (!queue || queue.length === 0) return;
+    const head = queue[0];
+    if (head === undefined) {
+      throw new Error(`Pending queue for rig "${rigKey}" unexpectedly empty at head`);
+    }
     const active = this.activeByRig.get(rigKey) ?? 0;
-    const cap = this.maxConcurrencyForRig(queue[0]!.req.rigName);
+    const cap = this.maxConcurrencyForRig(head.req.rigName);
     if (active >= cap) return;
 
-    const next = queue.shift()!;
+    const next = queue.shift();
+    if (next === undefined) {
+      throw new Error(`Pending queue for rig "${rigKey}" unexpectedly empty on shift`);
+    }
     if (queue.length === 0) this.pendingByRig.delete(rigKey);
     this.activeByRig.set(rigKey, active + 1);
 
