@@ -64,6 +64,8 @@ test("the repository Python policy keeps only the approved Ruff exclusions", () 
   assert.equal(Object.hasOwn(config.lint, "per-file-ignores"), false);
   const pyright = JSON.parse(readFileSync(resolve("pyrightconfig.json"), "utf8"));
   assert.equal(pyright.typeCheckingMode, "strict");
+  const lintScript = readFileSync(resolve("scripts/lint-python.mjs"), "utf8");
+  assert.match(lintScript, /spawnSync\("mypy",\s*\["--strict",\s*"--warn-unreachable",\s*"--cache-dir",\s*"\/dev\/null",\s*script\]/);
 });
 
 test("the repository Ruff policy enables PT, Q, INP, and non-conflicting COM findings", (t) => {
@@ -129,6 +131,10 @@ test("Python gate discovers new tracked extensionless scripts and fails on a fin
   result = f.run();
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /no-any-return/);
+  f.write("new launcher", "#!/usr/bin/env python3\ndef dead() -> int:\n    return 1\n    return 2\n");
+  result = f.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /Statement is unreachable.*\[unreachable\]/);
   f.write("new launcher", '#!/usr/bin/env -S python3 -I\nvalue: int = "wrong"  # type: ignore[assignment]\n');
   result = f.run();
   assert.notEqual(result.status, 0);
