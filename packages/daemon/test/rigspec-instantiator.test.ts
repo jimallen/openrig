@@ -30,6 +30,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
+import { must } from "./helpers/must.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -99,7 +100,7 @@ describe("RigInstantiator", () => {
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
       expect(rig).not.toBeNull();
-      expect(rig!.rig.name).toBe("r99");
+      expect(must(rig).rig.name).toBe("r99");
     }
   });
 
@@ -113,7 +114,7 @@ describe("RigInstantiator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
-      const node = rig!.nodes[0]!;
+      const node = must(must(rig).nodes[0]);
       expect(node.logicalId).toBe("worker");
       expect(node.role).toBe("worker");
       expect(node.runtime).toBe("claude-code");
@@ -128,8 +129,8 @@ describe("RigInstantiator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
-      expect(rig!.edges).toHaveLength(2);
-      expect(rig!.edges[0]!.kind).toBe("delegates_to");
+      expect(must(rig).edges).toHaveLength(2);
+      expect(must(must(rig).edges[0]).kind).toBe("delegates_to");
     }
   });
 
@@ -220,7 +221,7 @@ describe("RigInstantiator", () => {
     expect(result.ok).toBe(true);
     const events = db.prepare("SELECT payload FROM events WHERE type = 'rig.imported'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { specName: string; specVersion: string; rigId: string };
+    const payload = JSON.parse(must(events[0]).payload) as { specName: string; specVersion: string; rigId: string };
     expect(payload.specName).toBe("r99");
     expect(payload.specVersion).toBe("1.0.0");
     if (result.ok) expect(payload.rigId).toBe(result.result.rigId);
@@ -390,8 +391,8 @@ describe("RigInstantiator", () => {
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
       expect(rig).not.toBeNull();
-      expect(rig!.nodes).toHaveLength(3);
-      expect(rig!.edges).toHaveLength(2);
+      expect(must(rig).nodes).toHaveLength(3);
+      expect(must(rig).edges).toHaveLength(2);
     }
   });
 
@@ -405,8 +406,8 @@ describe("RigInstantiator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const rig = rigRepo.getRig(result.result.rigId);
-      expect(rig!.nodes[0]!.surfaceHint).toBe("tab:x");
-      expect(rig!.nodes[0]!.packageRefs).toEqual(["pkg"]);
+      expect(must(must(rig).nodes[0]).surfaceHint).toBe("tab:x");
+      expect(must(must(rig).nodes[0]).packageRefs).toEqual(["pkg"]);
     }
   });
 
@@ -421,7 +422,7 @@ describe("RigInstantiator", () => {
     if (result.ok) {
       const sessions = sessionRegistry.getSessionsForRig(result.result.rigId);
       expect(sessions.length).toBeGreaterThan(0);
-      expect(sessions[0]!.restorePolicy).toBe("checkpoint_only");
+      expect(must(sessions[0]).restorePolicy).toBe("checkpoint_only");
     }
   });
 
@@ -435,7 +436,7 @@ describe("RigInstantiator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const sessions = sessionRegistry.getSessionsForRig(result.result.rigId);
-      expect(sessions[0]!.restorePolicy).toBe("resume_if_possible");
+      expect(must(sessions[0]).restorePolicy).toBe("resume_if_possible");
     }
   });
 
@@ -600,7 +601,7 @@ describe("RigInstantiator", () => {
     expect(result).toMatchObject({ ok: false, code: "instantiate_error" });
     const created = (db.prepare("SELECT id FROM temp.created_rigs").all() as { id: string }[]).map((r) => r.id);
     expect(created).toHaveLength(1);
-    expect(rigRepo.getRig(mintRigId(created[0]!))).toBeNull();
+    expect(rigRepo.getRig(mintRigId(must(created[0])))).toBeNull();
     const deleted = (db.prepare("SELECT rig_id AS rigId FROM events WHERE type = 'rig.deleted' ORDER BY seq").all() as { rigId: string }[]).map((r) => r.rigId);
     expect(deleted).toEqual(created);
     expect(told).toEqual(created);
@@ -616,7 +617,7 @@ describe("RigInstantiator", () => {
     await inst.instantiate(validSpec()).catch((error: unknown) => error);
     const created = (db.prepare("SELECT id FROM temp.created_rigs").all() as { id: string }[]).map((r) => r.id);
     expect(created).toHaveLength(1);
-    expect(rigRepo.getRig(mintRigId(created[0]!))).not.toBeNull();
+    expect(rigRepo.getRig(mintRigId(must(created[0])))).not.toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'rig.deleted'").get()).toEqual({ n: 0 });
   });
 
@@ -672,8 +673,8 @@ describe("RigInstantiator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.result.warnings).toBeDefined();
-      expect(result.result.warnings!.length).toBeGreaterThan(0);
-      expect(result.result.warnings![0]).toContain("Transcript capture failed");
+      expect(must(result.result.warnings).length).toBeGreaterThan(0);
+      expect(must(result.result.warnings)[0]).toContain("Transcript capture failed");
     }
   });
 

@@ -10,6 +10,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { createSeatSelfReportReader, readPiRunnerSelfReportEvidence } from "../src/adapters/runner-self-report.js";
 import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "node-hc-1";
 const NAME = "verify-qa@openrig";
@@ -71,7 +72,7 @@ describe("workspaces-adn: an hc seat's arbitrated state comes from the rungs it 
     const { svc, db, clock } = harness("pi");
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook("pi", 1, clock.now, { activity: "working", needsInput: { count: 0, reason: null } }));
-    const s = svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(SEAT)));
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("lifecycle-hooks");
     expect(s.seq).toBeGreaterThan(0);
@@ -81,7 +82,7 @@ describe("workspaces-adn: an hc seat's arbitrated state comes from the rungs it 
     const { svc, db, clock, reads } = harness("stub");
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook("stub", 1, clock.now, { activity: "working", needsInput: { count: 0, reason: null } }));
-    const s = svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(SEAT)));
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("lifecycle-hooks");
     expect(reads).toEqual([]); // its inventory staffs no self-report
@@ -91,7 +92,7 @@ describe("workspaces-adn: an hc seat's arbitrated state comes from the rungs it 
     const { svc, db, clock } = harness("pi");
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook("pi", 1, clock.now, { needsInput: { count: 1, reason: "permission_prompt" } }));
-    const s = svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(SEAT)));
     expect(s.needsInput).toEqual({ count: 1, reason: "permission_prompt" });
     expect(s.needsInputEvidence?.rung).toBe("lifecycle-hooks");
   });
@@ -100,7 +101,7 @@ describe("workspaces-adn: an hc seat's arbitrated state comes from the rungs it 
     const { svc, db, reads } = harness("claude-code", "busy");
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(reads).toEqual([NAME]);
-    const s = svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(SEAT)));
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("self-report");
   });
@@ -109,12 +110,12 @@ describe("workspaces-adn: an hc seat's arbitrated state comes from the rungs it 
     let busy = true;
     const { svc, db, clock } = harness("pi", "none", (now) => sidecarOf(busy, now - 1_000));
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
+    expect(must(svc.getSeatState(mintNodeId(SEAT))).activity).toBe("working");
     busy = false;
     svc.reportEvidence(hook("pi", 1, clock.now, { activity: "idle-at-prompt", needsInput: { count: 0, reason: null } }));
     clock.now += 20_000; // past HOOK_AUTHORITY_WINDOW_MS
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    const s = svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(SEAT)));
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("self-report");
   });
@@ -123,10 +124,10 @@ describe("workspaces-adn: an hc seat's arbitrated state comes from the rungs it 
     const lastWrite = 5_000_000;
     const { svc, db, clock } = harness("pi", "none", () => sidecarOf(true, lastWrite));
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
+    expect(must(svc.getSeatState(mintNodeId(SEAT))).activity).toBe("working");
     clock.now = lastWrite + 181_000;
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
+    expect(must(svc.getSeatState(mintNodeId(SEAT))).activity).toBe("unknown");
   });
 
   it("control: a runtime with no hooks of its own still gets the generic floor", () => {
@@ -140,10 +141,10 @@ describe("workspaces-adn: readPiRunnerSelfReportEvidence, the pi/omp runner side
     readPiRunnerSelfReportEvidence({ state, runtime: "pi", sessionName: NAME, seatNodeId: mintNodeId(SEAT), nowMs: NOW });
 
   it("busy and idle, self-dated by the runner's last write, seq the read clock", () => {
-    const working = read(sidecarOf(true, NOW - 2_000))!;
+    const working = must(read(sidecarOf(true, NOW - 2_000)));
     expect(working).toMatchObject({ rung: "self-report", sourceId: "pi:runner-sidecar", activity: "working", seq: NOW,
       observedAt: new Date(NOW - 2_000).toISOString(), staleAfterMs: 180_000 });
-    expect(read(sidecarOf(false, NOW - 2_000))!.activity).toBe("idle-at-prompt");
+    expect(must(read(sidecarOf(false, NOW - 2_000))).activity).toBe("idle-at-prompt");
   });
 
   it("a sidecar that is no answer reads unknown: exited, not ready, launch pending, alive tick stale or in the future", () => {
@@ -227,15 +228,15 @@ describe("workspaces-adn review: a dead or stale pi runner never keeps a seat wo
         return "{ not json";
       });
       await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-      expect(svc.getSeatState(mintNodeId(SEAT))!.activity, lost).toBe("working");
+      expect(must(svc.getSeatState(mintNodeId(SEAT))).activity, lost).toBe("working");
       readable = false;
       clock.now = lastWrite + 179_000; // still inside the runner's alive window: the answer stands
       await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-      expect(svc.getSeatState(mintNodeId(SEAT))!.activity, lost).toBe("working");
+      expect(must(svc.getSeatState(mintNodeId(SEAT))).activity, lost).toBe("working");
       clock.now = lastWrite + 181_000;
       await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
       svc.reArbitrateAllSeats();
-      const s = svc.getSeatState(mintNodeId(SEAT))!;
+      const s = must(svc.getSeatState(mintNodeId(SEAT)));
       expect(s.activity, lost).toBe("unknown");
       expect(s.decidedBy, lost).not.toBe("self-report");
     }
@@ -244,15 +245,15 @@ describe("workspaces-adn review: a dead or stale pi runner never keeps a seat wo
   it("a sidecar with no aliveAt (a runner older than OF-119) is no evidence of liveness: the runner's hooks decide", async () => {
     const { svc, db, clock } = piReaderHarness((now) => JSON.stringify({ ready: true, updatedAt: new Date(now).toISOString(), busy: true }));
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
+    expect(must(svc.getSeatState(mintNodeId(SEAT))).activity).toBe("unknown");
     svc.reportEvidence(hook("pi", 1, clock.now, { activity: "idle-at-prompt", needsInput: { count: 0, reason: null } }));
-    const s = svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(SEAT)));
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("lifecycle-hooks");
     clock.now += 181_000;
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reArbitrateAllSeats();
-    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
+    expect(must(svc.getSeatState(mintNodeId(SEAT))).activity).toBe("unknown");
   });
 
   it("the reader's unknown is kept after the wall clock steps back an hour: its seq is monotonic, not the clock", async () => {
@@ -260,9 +261,9 @@ describe("workspaces-adn review: a dead or stale pi runner never keeps a seat wo
     const { svc, db, clock } = piReaderHarness(() => JSON.stringify(sidecarOf(true, lastWrite)));
     clock.now = lastWrite;
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
+    expect(must(svc.getSeatState(mintNodeId(SEAT))).activity).toBe("working");
     clock.now = lastWrite - 3_600_000; // the runner's aliveAt is now an hour in the future: no answer
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
+    expect(must(svc.getSeatState(mintNodeId(SEAT))).activity).toBe("unknown");
   });
 });

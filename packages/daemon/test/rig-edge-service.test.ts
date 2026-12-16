@@ -44,6 +44,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
+import { must } from "./helpers/must.js";
 
 const WORK_DIR = existingRigRoot("work");
 
@@ -70,7 +71,7 @@ describe("rig edge add / list", () => {
   });
   afterEach(() => db.close());
 
-  const edgeCount = () => rigRepo.getRig(mintRigId(rigId))!.edges.length;
+  const edgeCount = () => must(rigRepo.getRig(mintRigId(rigId))).edges.length;
   const auditEvents = () => db.prepare("SELECT payload FROM events WHERE type = 'rig.edge_added' ORDER BY seq").pluck().all().map((p) => JSON.parse(String(p)) as {
     type: string; rigId: string; edgeId: string; from: string; to: string; kind: string; reason: string; operator: string;
   });
@@ -103,21 +104,21 @@ describe("rig edge add / list", () => {
   });
 
   it("takes node ids as well as logical ids", () => {
-    const [lead, worker] = [rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "advisor.lead")!, rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "queue.worker")!];
+    const [lead, worker] = [must(must(rigRepo.getRig(mintRigId(rigId))).nodes.find((n) => n.logicalId === "advisor.lead")), must(must(rigRepo.getRig(mintRigId(rigId))).nodes.find((n) => n.logicalId === "queue.worker"))];
     const r = add(lead.id, worker.id, "delegates_to");
     expect(r.ok && r.edge).toMatchObject({ from: "advisor.lead", to: "queue.worker" });
   });
 
   it.each(["from", "to"] as const)("an exact node id selects its seat for the %s edge endpoint", (endpoint) => {
-    const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
-    const earlier = nodes.find((n) => n.logicalId === "advisor.lead")!;
-    const target = nodes.find((n) => n.logicalId === "operator.agent")!;
+    const nodes = must(rigRepo.getRig(mintRigId(rigId))).nodes;
+    const earlier = must(nodes.find((n) => n.logicalId === "advisor.lead"));
+    const target = must(nodes.find((n) => n.logicalId === "operator.agent"));
     db.prepare("UPDATE nodes SET logical_id = ? WHERE id = ?").run(target.id, earlier.id);
     const result = endpoint === "from"
       ? add(target.id, "queue.worker", "can_observe")
       : add("queue.worker", target.id, "can_observe");
     expect(result.ok).toBe(true);
-    const edge = rigRepo.getRig(mintRigId(rigId))!.edges[0]!;
+    const edge = must(must(rigRepo.getRig(mintRigId(rigId))).edges[0]);
     expect(endpoint === "from" ? edge.sourceId : edge.targetId).toBe(target.id);
   });
 
@@ -197,8 +198,8 @@ describe("rig edge add / list", () => {
 
   describe("what reads edges sees the added one", () => {
     it("stuck-item escalation: the destination's orchestrator is the delegating seat's session once the edge is back", () => {
-      const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
-      const bind = (logicalId: string, session: string) => db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run(`s-${logicalId}`, nodes.find((n) => n.logicalId === logicalId)!.id, session);
+      const nodes = must(rigRepo.getRig(mintRigId(rigId))).nodes;
+      const bind = (logicalId: string, session: string) => db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run(`s-${logicalId}`, must(nodes.find((n) => n.logicalId === logicalId)).id, session);
       bind("advisor.lead", "advisor-lead@kernel");
       bind("queue.worker", "queue-worker@kernel");
       expect(new SqliteWaitingRecoveryOwner(db).resolve("queue-worker@kernel")).toBeNull();
@@ -209,9 +210,9 @@ describe("rig edge add / list", () => {
     });
 
     it("chooses the newest parent session and breaks equal timestamps by descending id", () => {
-      const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
-      const lead = nodes.find((node) => node.logicalId === "advisor.lead")!.id;
-      const worker = nodes.find((node) => node.logicalId === "queue.worker")!.id;
+      const nodes = must(rigRepo.getRig(mintRigId(rigId))).nodes;
+      const lead = must(nodes.find((node) => node.logicalId === "advisor.lead")).id;
+      const worker = must(nodes.find((node) => node.logicalId === "queue.worker")).id;
       const bind = db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', ?)");
       bind.run("worker-session", worker, "queue-worker@kernel", "2026-01-01T00:00:00Z");
       bind.run("z-old", lead, "old@kernel", "2025-01-01T00:00:00Z");
@@ -222,9 +223,9 @@ describe("rig edge add / list", () => {
     });
 
     it("recovery owner reads the same transaction and observes rollback", () => {
-      const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
-      const lead = nodes.find((node) => node.logicalId === "advisor.lead")!.id;
-      const worker = nodes.find((node) => node.logicalId === "queue.worker")!.id;
+      const nodes = must(rigRepo.getRig(mintRigId(rigId))).nodes;
+      const lead = must(nodes.find((node) => node.logicalId === "advisor.lead")).id;
+      const worker = must(nodes.find((node) => node.logicalId === "queue.worker")).id;
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run("tx-lead", lead, "advisor-lead@kernel");
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run("tx-worker", worker, "queue-worker@kernel");
       const owner = sqliteQueuePorts(db).recoveryOwner;
@@ -301,7 +302,7 @@ describe("rig edge add / list", () => {
       });
       expect(res.status).toBe(201);
       expect(add).toHaveBeenCalledOnce();
-      expect(add.mock.calls[0]![0]).toMatchObject({ rigId, from: "advisor.lead", to: "queue.worker", kind: "delegates_to" });
+      expect(must(add.mock.calls[0])[0]).toMatchObject({ rigId, from: "advisor.lead", to: "queue.worker", kind: "delegates_to" });
     });
 
     it("records the actor: the transport identity wins over a body operator, else the body operator", async () => {

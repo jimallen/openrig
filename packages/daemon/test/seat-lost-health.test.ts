@@ -27,6 +27,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const NOW = new Date("2026-11-02T12:30:00.000Z");
 const RIG = "01RIGOF200000000000000000A";
@@ -87,13 +88,13 @@ describe("a seat whose terminal is gone is a finding in rig health", () => {
       detector: "seat.lost", category: "process", status: "active", severity: "warning",
       scope: { type: "seat", rigId: RIG, seatId: NODE },
     });
-    expect(found[0]!.summary).toContain("dev.impl@lost-rig");
-    expect(found[0]!.summary).toMatch(/terminal is gone|lost its terminal/);
+    expect(must(found[0]).summary).toContain("dev.impl@lost-rig");
+    expect(must(found[0]).summary).toMatch(/terminal is gone|lost its terminal/);
   });
 
   it("the finding is the prompt: it names the seat, the command that resumes its conversation, and the fresh start as the second choice", () => {
     seed();
-    const text = `${records()[0]!.explanation}\n${records()[0]!.suggestedInspection}`;
+    const text = `${must(records()[0]).explanation}\n${must(records()[0]).suggestedInspection}`;
     expect(text).toContain(`rig launch ${RIG} dev.impl`);
     expect(text).toContain("rig seat launch 'dev.impl@lost-rig' --fresh");
     expect(text).toMatch(/nothing restarts it|does not restart/i);
@@ -102,15 +103,15 @@ describe("a seat whose terminal is gone is a finding in rig health", () => {
 
   it("each command stands alone on its own line: no sentence punctuation is glued to the seat id, so a copy carries none", () => {
     seed();
-    const lines = records()[0]!.suggestedInspection.split("\n");
+    const lines = must(records()[0]).suggestedInspection.split("\n");
     expect(lines).toContain(`  rig launch ${RIG} dev.impl`);
     expect(lines).toContain(`  rig seat launch 'dev.impl@lost-rig' --fresh --reason "<why>"`);
-    expect(records()[0]!.suggestedInspection).not.toMatch(/dev\.impl\.(\s|$)/);
+    expect(must(records()[0]).suggestedInspection).not.toMatch(/dev\.impl\.(\s|$)/);
   });
 
   it("an id that is not only name characters is quoted in the command, never printed as shell: a hostile logical id and a hostile rig id stay one word each", () => {
     seed({ logicalId: "x;touch X #", rigId: "r$(id)`z`" });
-    const text = records()[0]!.suggestedInspection;
+    const text = must(records()[0]).suggestedInspection;
     expect(text).toContain(`  rig launch 'r$(id)\`z\`' 'x;touch X #'\n`);
     expect(text, "no unquoted metacharacter reaches the command line").not.toMatch(/rig launch [^'\n]*[;$`#]/);
     expect(text).toContain(`'x;touch X #@lost-rig'`);
@@ -118,13 +119,13 @@ describe("a seat whose terminal is gone is a finding in rig health", () => {
 
   it("an id with a single quote is closed and reopened, as the CLI does", () => {
     seed({ logicalId: "it's" });
-    expect(records()[0]!.suggestedInspection).toContain(`rig launch ${RIG} 'it'"'"'s'`);
+    expect(must(records()[0]).suggestedInspection).toContain(`rig launch ${RIG} 'it'"'"'s'`);
   });
 
   it("with messages waiting it is critical and says how many and which is oldest", () => {
     seed();
     waiting[SESSION] = { open: 3, headId: "m-first" };
-    const found = records()[0]!;
+    const found = must(records()[0]);
     expect(found.severity).toBe("critical");
     expect(found.summary).toContain("3 message(s) waiting");
     expect(found.explanation).toContain("m-first");
@@ -132,7 +133,7 @@ describe("a seat whose terminal is gone is a finding in rig health", () => {
 
   it("a seat with nothing waiting does not claim any", () => {
     seed();
-    const found = records()[0]!;
+    const found = must(records()[0]);
     expect(found.summary).not.toMatch(/waiting/);
     expect(found.severity).toBe("warning");
   });
@@ -141,8 +142,8 @@ describe("a seat whose terminal is gone is a finding in rig health", () => {
     seed();
     const [a] = records();
     const [b] = records();
-    expect(a!.id).toBe(b!.id);
-    expect(a!.evidence).toEqual([expect.objectContaining({ type: "topology-activity", nodeId: NODE, sessionName: SESSION, activity: "session_missing" })]);
+    expect(must(a).id).toBe(must(b).id);
+    expect(must(a).evidence).toEqual([expect.objectContaining({ type: "topology-activity", nodeId: NODE, sessionName: SESSION, activity: "session_missing" })]);
   });
 });
 
@@ -197,21 +198,21 @@ describe("what is not a lost seat", () => {
 
   it("a seat that was lost, came back, and was lost again is a new episode: a new finding id", () => {
     seed();
-    const first = records()[0]!.id;
+    const first = must(records()[0]).id;
     const store = new SeededSeatIdentityStore(db);
     store.upsert({ nodeId: mintNodeId(NODE), verdict: "verified", evidenceSource: null, reason: null, evidence: { registeredPane: "t7", observedPid: 9, observedCommand: "node", matchedLayer: 1 }, sessionName: SESSION, observedAt: parseInstant("2026-11-02T12:25:00.000Z") });
     expect(records()).toEqual([]);
     store.upsert({ nodeId: mintNodeId(NODE), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: SESSION, observedAt: parseInstant("2026-11-02T12:28:00.000Z") });
-    const second = records()[0]!;
+    const second = must(records()[0]);
     expect(second.id).not.toBe(first);
     expect(second.startedAt).toBe("2026-11-02T12:28:00.000Z");
   });
 
   it("the reconciler rewriting its verdict's time on every poll does not change the finding's id or its start", () => {
     seed();
-    const before = records()[0]!;
+    const before = must(records()[0]);
     db.prepare("UPDATE seat_identity_verdicts SET observed_at = '2026-11-02T12:29:30.000Z' WHERE node_id = ?").run(NODE);
-    const after = records()[0]!;
+    const after = must(records()[0]);
     expect(after.id).toBe(before.id);
     expect(after.startedAt).toBe(before.startedAt);
     expect(after.lastObservedAt).toBe("2026-11-02T12:29:30.000Z");
@@ -252,11 +253,11 @@ describe("the daemon serves it", () => {
     seeded.close();
     const daemon = await createDaemon({ dbPath: file });
     try {
-      const listed = daemon.deps.healthProjection!.list();
+      const listed = must(daemon.deps.healthProjection).list();
       const found = listed.records.filter((r) => r.detector === "seat.lost");
       expect(found).toHaveLength(1);
       expect(found[0]).toMatchObject({ severity: "critical", scope: { type: "seat", rigId: RIG, seatId: NODE } });
-      expect(found[0]!.summary).toContain("1 message(s) waiting");
+      expect(must(found[0]).summary).toContain("1 message(s) waiting");
     } finally {
       daemon.hcCoreWatch?.stop();
       daemon.eventLoopMonitor.stop();

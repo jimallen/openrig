@@ -13,6 +13,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
 import { openRigContextLibraryRoots } from "../src/domain/instance-initialization.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { must } from "./helpers/must.js";
 
 function writePackAt(root: string, refPath: string, name: string, version = "1") {
   const dir = join(root, refPath);
@@ -122,7 +123,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     const service = lib();
     const result = service.scan();
     expect(result.count).toBe(1);
-    expect(service.list()[0]!.relativePath).toBe("outer");
+    expect(must(service.list()[0]).relativePath).toBe("outer");
   });
 
   it("DISCOVERY boundary: an unsafe on-disk ref is a STRUCTURED, FAIL-VISIBLE error and the pack is SKIPPED (never indexed)", () => {
@@ -133,9 +134,9 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     expect(result.count).toBe(1); // only the safe pack indexed
     expect(service.list().map((e) => e.relativePath)).toEqual(["good"]);
     expect(result.errors).toHaveLength(1); // fail-visible, structured
-    expect(result.errors[0]!.source).toContain("bad name");
-    expect(result.errors[0]!.error).toMatch(/unsafe pack ref/);
-    expect(result.errors[0]!.error).toMatch(/'\/'-separated segments/); // the sealed per-segment contract, verbatim
+    expect(must(result.errors[0]).source).toContain("bad name");
+    expect(must(result.errors[0]).error).toMatch(/unsafe pack ref/);
+    expect(must(result.errors[0]).error).toMatch(/'\/'-separated segments/); // the sealed per-segment contract, verbatim
   });
 
   it("RESOLVE boundary: getByRef returns the entry for a safe ref and null for a safe-but-absent ref", () => {
@@ -144,8 +145,8 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     service.scan();
     const entry = service.getByRef("packs/compaction-restore");
     expect(entry).not.toBeNull();
-    expect(entry!.name).toBe("compaction-restore");
-    expect(entry!.relativePath).toBe("packs/compaction-restore");
+    expect(must(entry).name).toBe("compaction-restore");
+    expect(must(entry).relativePath).toBe("packs/compaction-restore");
     expect(service.getByRef("packs/absent")).toBeNull();
   });
 
@@ -188,8 +189,8 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     expect(service.list().map((e) => e.relativePath).sort()).toEqual(["packs/a", "packs/b"]);
     const a = service.getByRef("packs/a");
     const b = service.getByRef("packs/b");
-    expect(a!.sourcePath.endsWith("packs/a")).toBe(true);
-    expect(b!.sourcePath.endsWith("packs/b")).toBe(true);
+    expect(must(a).sourcePath.endsWith("packs/a")).toBe(true);
+    expect(must(b).sourcePath.endsWith("packs/b")).toBe(true);
   });
 
   it("GUARD PROBE 2 (canonical): same ref across roots is last-root-wins EVERYWHERE — one list row, count one, resolve to the last entry", () => {
@@ -207,8 +208,8 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     expect(result.count).toBe(1); // not two — precedence applies to the WHOLE index
     const rows = service.list();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.name).toBe("second");
-    expect(service.getByRef("packs/dup")!.version).toBe("2");
+    expect(must(rows[0]).name).toBe("second");
+    expect(must(service.getByRef("packs/dup")).version).toBe("2");
   });
 
   it("last root wins when two roots serve the SAME ref (mirrors the id-index precedence)", () => {
@@ -223,7 +224,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
       ],
     });
     service.scan();
-    expect(service.getByRef("packs/dup")!.version).toBe("2");
+    expect(must(service.getByRef("packs/dup")).version).toBe("2");
   });
 
   it("same-ref override across roots resolves last-root-wins; distinct refs keep DISTINCT ids (Atom 5 — no legacy shared-id collapse)", () => {
@@ -245,11 +246,11 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     });
     const result = service.scan();
     expect(result.count).toBe(2); // primary ref semantics unchanged
-    expect(service.getByRef("packs/a")!.sourceType).toBe("user_file"); // root-2 override wins the ref
-    expect(service.getByRef("packs/b")!.sourceType).toBe("builtin");
-    expect(service.getByRef("packs/a")!.id).toBe("context-pack:packs/a");
-    expect(service.getByRef("packs/b")!.id).toBe("context-pack:packs/b");
-    expect(service.getByRef("packs/a")!.id).not.toBe(service.getByRef("packs/b")!.id);
+    expect(must(service.getByRef("packs/a")).sourceType).toBe("user_file"); // root-2 override wins the ref
+    expect(must(service.getByRef("packs/b")).sourceType).toBe("builtin");
+    expect(must(service.getByRef("packs/a")).id).toBe("context-pack:packs/a");
+    expect(must(service.getByRef("packs/b")).id).toBe("context-pack:packs/b");
+    expect(must(service.getByRef("packs/a")).id).not.toBe(must(service.getByRef("packs/b")).id);
   });
 
   it("colon-id addressing is REMOVED (Atom 5): id is context-pack:<ref>, resolution is by-ref only", () => {
@@ -258,7 +259,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     service.scan();
     const entry = service.getByRef("packs/compaction-restore");
     expect(entry).not.toBeNull();
-    expect(entry!.id).toBe("context-pack:packs/compaction-restore");
+    expect(must(entry).id).toBe("context-pack:packs/compaction-restore");
     // the legacy colon-id accessor no longer exists on the service
     expect(Reflect.get(service, "get")).toBeUndefined();
   });
@@ -270,6 +271,6 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     const service = lib();
     const result = service.scan();
     expect(result.count).toBe(1);
-    expect(service.list()[0]!.relativePath).toBe("real/target");
+    expect(must(service.list()[0]).relativePath).toBe("real/target");
   });
 });

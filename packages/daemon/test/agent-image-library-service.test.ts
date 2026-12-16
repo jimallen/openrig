@@ -12,6 +12,7 @@ import {
 } from "../src/domain/agent-images/agent-image-library-service.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
+import { must } from "./helpers/must.js";
 
 function writeImage(root: string, name: string, manifest: string, files: Record<string, string>) {
   const dir = join(root, name);
@@ -141,11 +142,11 @@ files: []
     expect(result.count).toBe(1);
     expect(result.errors).toEqual([]);
     const entries = lib.list();
-    expect(entries[0]!.id).toBe(agentImageId("smoke", "1"));
-    expect(entries[0]!.runtime).toBe("claude-code");
-    expect(entries[0]!.sourceResumeToken).toBe("tok");
-    expect(entries[0]!.stats.forkCount).toBe(0);
-    expect(entries[0]!.pinned).toBe(false);
+    expect(must(entries[0]).id).toBe(agentImageId("smoke", "1"));
+    expect(must(entries[0]).runtime).toBe("claude-code");
+    expect(must(entries[0]).sourceResumeToken).toBe("tok");
+    expect(must(entries[0]).stats.forkCount).toBe(0);
+    expect(must(entries[0]).pinned).toBe(false);
   });
 
   it("captures parse errors instead of throwing them out of scan", () => {
@@ -156,7 +157,7 @@ files: []
     const result = lib.scan();
     expect(result.count).toBe(0);
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]!.error).toContain("manifest_parse_error");
+    expect(must(result.errors[0]).error).toContain("manifest_parse_error");
   });
 
   it("recordConsumption increments fork count + bumps lastUsedAt", () => {
@@ -173,11 +174,11 @@ files: []
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
-    const before = lib.list()[0]!;
+    const before = must(lib.list()[0]);
     expect(before.stats.forkCount).toBe(0);
 
     lib.recordConsumption(before.id, () => new Date("2026-05-04T20:00:00Z"));
-    const after = lib.list()[0]!;
+    const after = must(lib.list()[0]);
     expect(after.stats.forkCount).toBe(1);
     expect(after.stats.lastUsedAt).toBe("2026-05-04T20:00:00.000Z");
 
@@ -202,7 +203,7 @@ files: []
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
-    const before = lib.list()[0]!;
+    const before = must(lib.list()[0]);
     expect(before.stats.forkCount).toBe(0);
 
     // Pre-launch optimistic call — bumps lastUsedAt without inflating
@@ -211,7 +212,7 @@ files: []
       incrementForkCount: false,
       now: () => new Date("2026-05-04T20:00:00Z"),
     });
-    const afterIntent = lib.list()[0]!;
+    const afterIntent = must(lib.list()[0]);
     expect(afterIntent.stats.forkCount).toBe(0);
     expect(afterIntent.stats.lastUsedAt).toBe("2026-05-04T20:00:00.000Z");
 
@@ -220,7 +221,7 @@ files: []
       incrementForkCount: true,
       now: () => new Date("2026-05-04T20:00:05Z"),
     });
-    const afterSuccess = lib.list()[0]!;
+    const afterSuccess = must(lib.list()[0]);
     expect(afterSuccess.stats.forkCount).toBe(1);
     expect(afterSuccess.stats.lastUsedAt).toBe("2026-05-04T20:00:05.000Z");
   });
@@ -239,12 +240,12 @@ files: []
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
-    const before = lib.list()[0]!;
+    const before = must(lib.list()[0]);
     // Legacy form: positional `() => Date` argument is treated as the
     // clock and incrementForkCount defaults to true (preserves the
     // first-shipped signature for any out-of-tree callers).
     lib.recordConsumption(before.id, () => new Date("2026-05-04T20:00:00Z"));
-    const after = lib.list()[0]!;
+    const after = must(lib.list()[0]);
     expect(after.stats.forkCount).toBe(1);
     expect(after.stats.lastUsedAt).toBe("2026-05-04T20:00:00.000Z");
   });
@@ -263,13 +264,13 @@ files: []
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
-    const id = lib.list()[0]!.id;
+    const id = must(lib.list()[0]).id;
     lib.pin(id);
     expect(existsSync(join(userRoot, "p", ".pinned"))).toBe(true);
-    expect(lib.list()[0]!.pinned).toBe(true);
+    expect(must(lib.list()[0]).pinned).toBe(true);
     lib.unpin(id);
     expect(existsSync(join(userRoot, "p", ".pinned"))).toBe(false);
-    expect(lib.list()[0]!.pinned).toBe(false);
+    expect(must(lib.list()[0]).pinned).toBe(false);
   });
 
   it("install writes manifest + stats + supplementary files", () => {
@@ -295,7 +296,7 @@ files: []
     // Re-scan picks up the new entry
     lib.scan();
     expect(lib.list()).toHaveLength(1);
-    expect(lib.list()[0]!.name).toBe("installed");
+    expect(must(lib.list()[0]).name).toBe("installed");
   });
 
   it("install rejects duplicate name", () => {

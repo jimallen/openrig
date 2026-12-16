@@ -43,6 +43,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // ============================================================================
 // Fixtures
@@ -75,7 +76,7 @@ function baseValidSpec(): Record<string, unknown> {
 function withMember(spec: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {
   const next = JSON.parse(JSON.stringify(spec)) as Record<string, unknown>;
   const pods = next["pods"] as Record<string, unknown>[];
-  const members = pods[0]!["members"] as Record<string, unknown>[];
+  const members = must(pods[0])["members"] as Record<string, unknown>[];
   members[0] = { ...members[0], ...override };
   return next;
 }
@@ -202,14 +203,14 @@ describe("session_source normalization", () => {
       session_source: { mode: "fork", ref: { kind: "native_id", value: "abc" } },
     });
     const normalized = RigSpecSchema.normalize(spec);
-    const member = normalized.pods[0]!.members[0]!;
+    const member = must(must(normalized.pods[0]).members[0]);
     expect(member.sessionSource).toEqual({ mode: "fork", ref: { kind: "native_id", value: "abc" } });
   });
 
   it("normalizes absent session_source to undefined", () => {
     const spec = baseValidSpec();
     const normalized = RigSpecSchema.normalize(spec);
-    expect(normalized.pods[0]!.members[0]!.sessionSource).toBeUndefined();
+    expect(must(must(normalized.pods[0]).members[0]).sessionSource).toBeUndefined();
   });
 });
 
@@ -248,7 +249,7 @@ describe("session_source codec roundtrip", () => {
     expect(validation.valid).toBe(true);
 
     const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
-    expect(normalized.pods[0]!.members[0]!.sessionSource).toEqual(seed.pods[0]!.members[0]!.sessionSource);
+    expect(must(must(normalized.pods[0]).members[0]).sessionSource).toEqual(must(must(seed.pods[0]).members[0]).sessionSource);
   });
 });
 
@@ -287,7 +288,7 @@ function mockClaudeFs(captured?: string): ClaudeAdapterFsOps {
       if (captured && p.includes(`12345.json`)) {
         return JSON.stringify({ pid: 12345, sessionId: captured, name: "dev-impl@test-rig" });
       }
-      if (p in store) return store[p]!;
+      if (p in store) return must(store[p]);
       throw new Error(`Not found: ${p}`);
     },
     writeFile: (p: string, c: string) => { store[p] = c; },
@@ -840,7 +841,7 @@ describe("StartupOrchestrator forkSource integration", () => {
     await orch.startNode(makeInput(s, { adapter, forkSource }));
 
     expect(launchSpy).toHaveBeenCalledTimes(1);
-    const opts = launchSpy.mock.calls[0]![1];
+    const opts = must(launchSpy.mock.calls[0])[1];
     expect(opts?.forkSource).toEqual(forkSource);
     expect(opts?.resumeToken).toBeUndefined();
   });
@@ -954,13 +955,13 @@ describe("rig-expansion session_source pass-through (structured spec)", () => {
     });
     expect(result.ok).toBe(true);
     expect(capturedSpecs).toHaveLength(1);
-    const spec = capturedSpecs[0]! as { pods: { members: Record<string, unknown>[] }[] };
-    const member = spec.pods[0]!.members[0]!;
+    const spec = must(capturedSpecs[0]) as { pods: { members: Record<string, unknown>[] }[] };
+    const member = must(must(spec.pods[0]).members[0]);
     const ss = member["session_source"] as { mode: string; ref: { kind: string; value: string } } | undefined;
     expect(ss).toBeDefined();
-    expect(ss!.mode).toBe("fork");
-    expect(ss!.ref.kind).toBe("native_id");
-    expect(ss!.ref.value).toBe("fork-source-id");
+    expect(must(ss).mode).toBe("fork");
+    expect(must(ss).ref.kind).toBe("native_id");
+    expect(must(ss).ref.value).toBe("fork-source-id");
   });
 });
 
@@ -1017,7 +1018,7 @@ describe("session_source Pi rows (OPR.0.4.6.PI1)", () => {
     const tmux = stubOf<TmuxAdapter>({
       sendText: vi.fn((_t: string, text: string) => {
         typedCommand = text;
-        const launchId = /--launch-id '([^']+)'/.exec(text)![1];
+        const launchId = must(/--launch-id '([^']+)'/.exec(text))[1];
         // The runner "starts" and reports the CHILD session file via the
         // launch-stamped sidecar.
         files[piSeatPaths(PI_STATE_ROOT, PI_SESSION).runnerStatePath] = JSON.stringify({
@@ -1033,7 +1034,7 @@ describe("session_source Pi rows (OPR.0.4.6.PI1)", () => {
     const adapter = new PiRuntimeAdapter({
       tmux: mockShellCommand(tmux),
       fsOps: {
-        readFile: (p: string) => { if (!(p in files)) throw new Error("ENOENT"); return files[p]!; },
+        readFile: (p: string) => { if (!(p in files)) throw new Error("ENOENT"); return must(files[p]); },
         writeFile: (p: string, c: string) => { files[p] = c; },
         exists: (p: string) => p in files || dirs.has(p),
         mkdirp: (p: string) => { dirs.add(p); },

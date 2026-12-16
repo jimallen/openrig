@@ -32,6 +32,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { must } from "./helpers/must.js";
 
 const registry = {
   ok: true as const,
@@ -189,13 +190,13 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       sourceSession: "orch-lead@v-openrig-build",
       ownerNotificationLevel: "ALERT",
     });
-    expect(first[0]!.notificationKey).toContain(`${row.qitemId}:`);
+    expect(must(first[0]).notificationKey).toContain(`${row.qitemId}:`);
 
     const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
-    seen.mark(first[0]!.notificationKey!, "posted");
+    seen.mark(must(must(first[0]).notificationKey), "posted");
     repo.update({ qitemId: row.qitemId, actorSession: "watchdog@system", transitionNote: "unchanged 15m park wake" });
     const unchanged = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
-    expect(unchanged[0]!.notificationKey).toBe(first[0]!.notificationKey);
+    expect(must(unchanged[0]).notificationKey).toBe(must(first[0]).notificationKey);
     const quiet = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles,
       home,
       queue: { listHumanAlerts() { return Promise.resolve(unchanged); } },
@@ -214,7 +215,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       transitionNote: "a distinct later founder decision",
     });
     const reparks = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
-    expect(reparks[0]!.notificationKey).not.toBe(first[0]!.notificationKey);
+    expect(must(reparks[0]).notificationKey).not.toBe(must(first[0]).notificationKey);
     const next = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles,
       home,
       queue: { listHumanAlerts() { return Promise.resolve(reparks); } },
@@ -312,7 +313,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     });
     try {
       wire.startServices?.();
-      expect(wire.dispatcher.dispatch(OUTBOUND_OP, alert.destinationSession!, alert)).toMatchObject({ ok: true });
+      expect(wire.dispatcher.dispatch(OUTBOUND_OP, must(alert.destinationSession), alert)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(JSON.stringify(posts[0])).toContain("<@UFOUNDER>");
       expect(await ports.listHumanAlerts({ minimumLevel: "NOTICE" })).toEqual([]);
@@ -333,7 +334,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       const [rawNotice] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
       expect(rawNotice?.ownerNotificationLevel).toBe("NOTICE");
       const { notification: notice, key: noticeKey } = requireNotificationKey(rawNotice, "notice");
-      expect(wire.dispatcher.dispatch(OUTBOUND_OP, notice.destinationSession!, notice)).toMatchObject({ ok: true });
+      expect(wire.dispatcher.dispatch(OUTBOUND_OP, must(notice.destinationSession), notice)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(JSON.stringify(posts[1])).not.toContain("<@UFOUNDER>");
       expect(await ports.listHumanAlerts({ minimumLevel: "NOTICE" })).toEqual([]);
@@ -342,8 +343,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         transition.transitionNote?.startsWith("slack-owner-notification-posted "),
       );
       expect(receipts).toHaveLength(2);
-      expect(receipts[0]!.transitionNote).toContain(`notification_key=${alertKey}`);
-      expect(receipts[1]!.transitionNote).toContain(`notification_key=${noticeKey}`);
+      expect(must(receipts[0]).transitionNote).toContain(`notification_key=${alertKey}`);
+      expect(must(receipts[1]).transitionNote).toContain(`notification_key=${noticeKey}`);
     } finally {
       wire.stop();
     }
@@ -395,7 +396,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       transport,
     });
     try {
-      expect(firstWire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert)).toMatchObject({ ok: true });
+      expect(firstWire.dispatcher.dispatch(OUTBOUND_OP, must(must(alert).destinationSession), alert)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(postCalls).toBe(1);
       expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(1);
@@ -477,7 +478,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       transport,
     });
     try {
-      expect(firstWire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert)).toMatchObject({ ok: true });
+      expect(firstWire.dispatcher.dispatch(OUTBOUND_OP, must(must(alert).destinationSession), alert)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(postCalls).toBe(1);
       expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(1);
@@ -502,8 +503,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         transition.transitionNote?.startsWith("slack-owner-notification-posted "),
       );
       expect(receipts).toHaveLength(1);
-      expect(receipts[0]!.transitionNote).toContain("message_ts=1724.9100");
-      expect(receipts[0]!.transitionNote).toContain("thread_ts=1724.9100");
+      expect(must(receipts[0]).transitionNote).toContain("message_ts=1724.9100");
+      expect(must(receipts[0]).transitionNote).toContain("thread_ts=1724.9100");
 
       const resolveRoute = makeThreadRouteResolver({
         map: new ThreadSeatMap(new SqliteThreadSeatMappings(db)),
@@ -624,7 +625,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       transition.ownerNotificationKind === "human-decision-resolved",
     );
     expect(resolved).toHaveLength(1);
-    expect(resolved[0]!.transitionNote).not.toContain(reply.text!);
+    expect(must(resolved[0]).transitionNote).not.toContain(must(reply.text));
     expect(afterRows - beforeRows).toBe(1);
     expect(nudges).toBe(1);
 

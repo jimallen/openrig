@@ -9,6 +9,7 @@ import type { StorableSeatDeclaration } from "../src/domain/rig-repository-recor
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -82,12 +83,12 @@ describe("RigRepository", () => {
     ["chrome", { chrome: true }],
     ["askInModal", { askInModal: true }],
     ["codeMode", { codeMode: true }],
-    ["taskRef", { taskRef: taskRef("workspaces-test")! }],
+    ["taskRef", { taskRef: must(taskRef("workspaces-test")) }],
     ["claudeConfigDir", { claudeConfigDir: "/fixture" }],
     ["envPassthrough", { envPassthrough: ["EXAMPLE"] }],
     ["modelOverrides", { modelOverrides: { provider: { model: { contextWindow: 100 } } } }],
     ["linkOperatorModels", { piLinkOperatorModels: true }],
-    ["piSkills", { piSkills: normalizePiSkills(["!skills/**"])! }],
+    ["piSkills", { piSkills: must(normalizePiSkills(["!skills/**"])) }],
   ] satisfies [StorableSeatDeclaration, NodeOptions][])("refuses an unavailable %s declaration before insert", (declaration, options) => {
     const rig = repo.createRig(`missing-${declaration}`);
     const records = new SqliteRigRepositoryRecords(db);
@@ -160,15 +161,15 @@ describe("RigRepository", () => {
 
     const full = repo.getRig(rig.id);
     expect(full).not.toBeNull();
-    expect(full!.rig.name).toBe("test-rig");
-    expect(full!.nodes).toHaveLength(2);
-    expect(full!.edges).toHaveLength(1);
-    expect(full!.edges[0]!.kind).toBe("delegates_to");
+    expect(must(full).rig.name).toBe("test-rig");
+    expect(must(full).nodes).toHaveLength(2);
+    expect(must(full).edges).toHaveLength(1);
+    expect(must(must(full).edges[0]).kind).toBe("delegates_to");
 
     // n1 has a binding
-    const orchNode = full!.nodes.find((n) => n.logicalId === "orchestrator");
-    expect(orchNode!.binding).not.toBeNull();
-    expect(orchNode!.binding!.tmuxSession).toBe("r01-orch1-lead");
+    const orchNode = must(full).nodes.find((n) => n.logicalId === "orchestrator");
+    expect(must(orchNode).binding).not.toBeNull();
+    expect(must(must(orchNode).binding).tmuxSession).toBe("r01-orch1-lead");
   });
 
   it("getRig: unbound nodes have binding: null (not undefined/omitted)", () => {
@@ -176,10 +177,10 @@ describe("RigRepository", () => {
     repo.addNode(rig.id, mintLogicalId("worker"));
 
     const full = repo.getRig(rig.id);
-    const workerNode = full!.nodes.find((n) => n.logicalId === "worker");
+    const workerNode = must(full).nodes.find((n) => n.logicalId === "worker");
     // Must be explicitly null, not undefined
     expect(workerNode).toHaveProperty("binding");
-    expect(workerNode!.binding).toBeNull();
+    expect(must(workerNode).binding).toBeNull();
   });
 
   it("listRigs returns all rigs", () => {
@@ -253,7 +254,7 @@ describe("RigRepository", () => {
     });
 
     const full = repo.getRig(rig.id);
-    const node = full!.nodes[0]!;
+    const node = must(must(full).nodes[0]);
     expect(node.surfaceHint).toBe("tab:main");
     expect(node.packageRefs).toEqual(["pkg-a", "pkg-b"]);
     expect(Array.isArray(node.packageRefs)).toBe(true);
@@ -356,8 +357,8 @@ describe("RigRepository.findLatestUsableSnapshot (L2)", () => {
 
     const result = repo.findLatestUsableSnapshot(rig.id);
     expect(result).not.toBeNull();
-    expect(result!.id).toBe("snap-1");
-    expect(result!.data.sessions?.find((s) => s.nodeId === "node-a")?.resumeToken).toBe("tok-a");
+    expect(must(result).id).toBe("snap-1");
+    expect(must(result).data.sessions?.find((s) => s.nodeId === "node-a")?.resumeToken).toBe("tok-a");
   });
 
   it("returns the snapshot even when only some nodes have valid tokens (per-node lifecycleState handles individual recoverability)", () => {
@@ -370,7 +371,7 @@ describe("RigRepository.findLatestUsableSnapshot (L2)", () => {
 
     const result = repo.findLatestUsableSnapshot(rig.id);
     expect(result).not.toBeNull();
-    expect(result!.data.sessions).toHaveLength(3);
+    expect(must(result).data.sessions).toHaveLength(3);
   });
 
   it("returns the latest snapshot when multiple usable snapshots exist (ORDER BY created_at DESC, id DESC)", () => {
@@ -380,6 +381,6 @@ describe("RigRepository.findLatestUsableSnapshot (L2)", () => {
 
     const result = repo.findLatestUsableSnapshot(rig.id);
     expect(result).not.toBeNull();
-    expect(result!.id).toBe("snap-new");
+    expect(must(result).id).toBe("snap-new");
   });
 });
