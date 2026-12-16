@@ -3,12 +3,12 @@
 // another name; with a HOME that is not the account's it is refused, as /run/user/<uid> itself is. Needs a real /run/user/<uid>:
 // skipped, naming that condition, on a host without one (macOS, a container without a user manager).
 import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { daemonStartRefusal } from "../src/seat-daemon-guard.js";
 
-const hostRuntime = `/run/user/${String(userInfo().uid)}`;
+const hostRuntime = `/run/user/${String(typeof process.getuid === "function" ? process.getuid() : -1)}`;
 const hasHostRuntime = process.platform === "linux" && existsSync(hostRuntime);
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
