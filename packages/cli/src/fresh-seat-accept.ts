@@ -43,7 +43,7 @@ export async function launchAcceptedFreshSeats(
   const outcomes: FreshSeatOutcome[] = [];
   for (const logicalId of logicalIds) {
     try {
-      const res = await client.post<Record<string, unknown>>(
+      const res = await client.post<Record<string, unknown> | null | undefined>(
         `/api/seat/launch/${encodeURIComponent(`${logicalId}@${rigName}`)}`,
         { fresh: true, reason, ...(startupFrom ? { startupFrom } : {}) },
         { timeoutMs },

@@ -26,13 +26,13 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
     return result;
   };
   let root: string;
-  let spec: Record<string, unknown>;
+  let spec: Record<string, unknown> | null | undefined;
   try {
     root = fs.realpathSync(folder);
     const yaml = fs.readFileSync(path.join(root, "rig.yaml"), "utf8");
-    spec = parseYaml(yaml) as Record<string, unknown>;
+    spec = parseYaml(yaml) as Record<string, unknown> | null | undefined;
     const valid = validateRigSpecImport(yaml);
-    if (!valid.valid || !Array.isArray(spec?.["pods"])) {
+    if (!valid.valid || !spec || !Array.isArray(spec["pods"])) {
       add("pod_aware_rig", "finding", valid.errors.join("; ") || "The shared bundle standard uses a pod-aware rig.yaml.", "rig.yaml");
       return withoutRig();
     }

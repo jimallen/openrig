@@ -165,7 +165,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 60);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 90);
   const cliCohort1Slice1Files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -235,6 +235,41 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of cliCohort1Slice2Files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.215 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const cliCohort1Slice3Files = [
+    "packages/cli/src/commands/topology-default-agent.ts",
+    "packages/cli/src/commands/watchdog.ts",
+    "packages/cli/src/commands/workflow-render.ts",
+    "packages/cli/src/context-resolve.ts",
+    "packages/cli/src/destroy-helpers.ts",
+    "packages/cli/src/fresh-seat-accept.ts",
+    "packages/cli/src/front-door.ts",
+    "packages/cli/src/launchd-daemon-route.ts",
+    "packages/cli/src/lib/bundle-check.ts",
+    "packages/cli/src/lib/codex-auth.ts",
+    "packages/cli/src/lib/context-git.ts",
+    "packages/cli/src/lib/file-transfer.ts",
+    "packages/cli/src/lib/walk-consumption.ts",
+    "packages/cli/src/local-reading.ts",
+    "packages/cli/src/restore-packet/claude-transcript-parser.ts",
+    "packages/cli/src/restore-packet/codex-jsonl-parser.ts",
+    "packages/cli/src/restore-packet/runtime-detect.ts",
+    "packages/cli/src/shared-tui.ts",
+    "packages/cli/test/atomic-text-write.test.ts",
+    "packages/cli/test/chatroom.test.ts",
+    "packages/cli/test/compact.test.ts",
+    "packages/cli/test/config-daemon-settings-parity.test.ts",
+    "packages/cli/test/config-store-extended.test.ts",
+    "packages/cli/test/daemon-lifecycle.test.ts",
+    "packages/cli/test/doctor.test.ts",
+    "packages/cli/test/down.test.ts",
+    "packages/cli/test/env-status-http-errors.test.ts",
+    "packages/cli/test/front-door.test.ts",
+    "packages/cli/test/hermetic-env.setup.ts",
+    "packages/cli/test/mcp-server.test.ts",
+  ];
+  for (const relPath of cliCohort1Slice3Files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.216 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

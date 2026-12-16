@@ -100,14 +100,15 @@ export function parseCodexJsonl(content: string): StructuredTranscript {
     if (!rawLine.trim()) continue;
     lineCount++;
 
-    let record: CodexRecord;
+    let parsed: unknown;
     try {
-      record = JSON.parse(rawLine) as CodexRecord;
+      parsed = JSON.parse(rawLine);
     } catch {
       continue;
     }
 
-    if (record === null || typeof record !== "object" || Array.isArray(record)) continue;
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    const record = parsed as CodexRecord;
     const recordType = typeof record.type === "string" ? record.type : "";
     typeCounts[recordType] = (typeCounts[recordType] ?? 0) + 1;
 

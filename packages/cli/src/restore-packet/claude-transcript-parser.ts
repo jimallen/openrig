@@ -188,14 +188,15 @@ export function parseClaudeTranscript(content: string): StructuredTranscript {
     if (!rawLine.trim()) continue;
     lineCount++;
 
-    let record: ClaudeRecord;
+    let parsed: unknown;
     try {
-      record = JSON.parse(rawLine) as ClaudeRecord;
+      parsed = JSON.parse(rawLine);
     } catch {
       continue;
     }
 
-    if (record === null || typeof record !== "object" || Array.isArray(record)) continue;
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    const record = parsed as ClaudeRecord;
     const recordType = typeof record.type === "string" ? record.type : "";
     typeCounts[recordType] = (typeCounts[recordType] ?? 0) + 1;
 

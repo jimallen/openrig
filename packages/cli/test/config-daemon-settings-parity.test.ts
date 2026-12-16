@@ -87,7 +87,7 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
     expect(SETTINGS_VALID_KEYS.length).toBeGreaterThan(80); // control: the population is the real registry
     for (const key of SETTINGS_VALID_KEYS) {
       expect(() => store.resolveWithSource(key), key).not.toThrow();
-      expect(ENV_MAP[key]?.primary, key).toMatch(/^OPENRIG_/);
+      expect(ENV_MAP[key].primary, key).toMatch(/^OPENRIG_/);
     }
   });
 });

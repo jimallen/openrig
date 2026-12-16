@@ -110,11 +110,27 @@ function digestTree(dir: string): string {
 
 function readSelection(target: string): Selection {
   if (lstatSync(target).isSymbolicLink()) throw new Error("Git context selection must not be a symlink.");
-  const value = JSON.parse(readFileSync(join(target, RECEIPT), "utf8")) as Selection;
-  if (value.format !== 1 || typeof value.libraryRoot !== "string" || !isAbsolute(value.libraryRoot) || typeof value.checkout !== "string" || !isAbsolute(value.checkout) || typeof value.pack !== "string" || !/^[a-f0-9]{40,64}$/.test(value.revision) || !/^[a-f0-9]{64}$/.test(value.digest)) {
+  const parsed: unknown = JSON.parse(readFileSync(join(target, RECEIPT), "utf8"));
+  const value = (typeof parsed === "object" && parsed !== null ? parsed : null) as Partial<Selection> | null;
+  if (
+    !value || value.format !== 1
+    || typeof value.libraryRoot !== "string" || !isAbsolute(value.libraryRoot)
+    || typeof value.checkout !== "string" || !isAbsolute(value.checkout)
+    || typeof value.pack !== "string"
+    || typeof value.revision !== "string" || !/^[a-f0-9]{40,64}$/.test(value.revision)
+    || typeof value.digest !== "string" || !/^[a-f0-9]{64}$/.test(value.digest)
+  ) {
     throw new Error("Invalid Git source receipt; selection and checkout left unchanged.");
   }
-  return value;
+  return {
+    format: 1,
+    checkout: value.checkout,
+    libraryRoot: value.libraryRoot,
+    pack: value.pack,
+    revision: value.revision,
+    digest: value.digest,
+    selectedAt: typeof value.selectedAt === "string" ? value.selectedAt : "",
+  };
 }
 
 function cleanCheckout(checkout: string): void {

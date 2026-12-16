@@ -351,7 +351,6 @@ export async function runFileCopy(plan: CopyPlan, deps: { spawn?: SpawnFn } = {}
   let stderr = "";
   const stdoutDecoder = new StringDecoder("utf8");
   const stderrDecoder = new StringDecoder("utf8");
-  let spawnFailed: NodeJS.ErrnoException | null = null;
   child.stdout?.on("data", (chunk: Buffer | string) => {
     stdout += typeof chunk === "string" ? chunk : stdoutDecoder.write(chunk);
   });
@@ -359,17 +358,16 @@ export async function runFileCopy(plan: CopyPlan, deps: { spawn?: SpawnFn } = {}
     stderr += typeof chunk === "string" ? chunk : stderrDecoder.write(chunk);
   });
 
-  const exitCode: number | null = await new Promise((resolve) => {
+  const { exitCode, spawnFailed } = await new Promise<{ exitCode: number | null; spawnFailed: NodeJS.ErrnoException | null }>((resolve) => {
     child.on("error", (err: NodeJS.ErrnoException) => {
-      spawnFailed = err;
-      resolve(null);
+      resolve({ exitCode: null, spawnFailed: err });
     });
-    child.on("close", (code: number | null) => resolve(code));
+    child.on("close", (code: number | null) => resolve({ exitCode: code, spawnFailed: null }));
   });
 
   stdout += stdoutDecoder.end();
   stderr += stderrDecoder.end();
-  if (spawnFailed !== null && (spawnFailed as NodeJS.ErrnoException).code === "ENOENT") {
+  if (spawnFailed !== null && spawnFailed.code === "ENOENT") {
     return {
       ok: false,
       failedStep: "rsync-missing",

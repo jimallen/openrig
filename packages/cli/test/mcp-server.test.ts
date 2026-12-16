@@ -31,7 +31,7 @@ function mockClient(overrides?: {
 describe("MCP Server", () => {
   let mcpClient: Client;
   let daemonClient: DaemonClient;
-  let cleanup: () => Promise<void>;
+  let cleanup: () => Promise<void> = async () => {};
 
   async function setup(clientOverrides?: Parameters<typeof mockClient>[0]) {
     daemonClient = mockClient(clientOverrides);
@@ -50,7 +50,7 @@ describe("MCP Server", () => {
   }
 
   afterAll(async () => {
-    if (cleanup) await cleanup();
+    await cleanup();
   });
 
   // workspaces-o9o.78: the transport routes take the terminal token whenever the daemon listens beyond loopback, so the MCP server sends

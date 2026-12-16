@@ -54,8 +54,8 @@ export function analyzeWalkSuffix(suffix: string, content: string, opts: { serve
   // nothing about the piece's.
   let bound = false;
   for (const line of suffix.split("\n").slice(0, -1)) { // unfinished appends are not evidence
-    let rec: Record;
-    try { rec = JSON.parse(line) as Record; } catch { continue; }
+    let rec: Record | null;
+    try { rec = JSON.parse(line) as Record | null; } catch { continue; }
     if (!rec || rec.isSidechain) continue;
     if (rec.type === "compacted") return { consumed, turnClosed: false };
     const p = rec.payload;

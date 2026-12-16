@@ -920,7 +920,7 @@ describe("Daemon Lifecycle", () => {
 
     const spawnMock = vi.mocked(deps.spawn);
     const env = must(spawnMock.mock.calls[0], "spawn call")[2].env;
-    expect(env?.["OPENRIG_PORT"]).toBe("9999");
+    expect(env["OPENRIG_PORT"]).toBe("9999");
   });
 
   // Test 11: start invoked from different cwd -> still resolves correct daemon path

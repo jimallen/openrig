@@ -38,11 +38,12 @@ it.each(cases.flatMap((entry) => [false, true].map((json) => ({ ...entry, json }
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const previousExit = process.exitCode;
     process.exitCode = undefined;
+    const readExitCode = () => process.exitCode;
     try {
       const program = new Command();
       program.addCommand(envCommand(deps));
       await program.parseAsync(["node", "rig", "env", "status", "fixture", ...(json ? ["--json"] : [])]);
-      expect(process.exitCode ?? 0).toBe(exit);
+      expect(readExitCode() ?? 0).toBe(exit);
       if (json) expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toEqual(data);
       else if (status >= 400) {
         expect(error).toHaveBeenCalledWith(data.error);

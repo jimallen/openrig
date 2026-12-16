@@ -249,7 +249,7 @@ export async function openMissionControl(io: FrontDoorIo = {}): Promise<void> {
     );
   const shouldLaunchTui =
     probeResult.state === "ready"
-    || (probeResult.state === "diagnostic" && probeResult.diagnostic.transport.state !== "healthy")
+    || probeResult.diagnostic.transport.state !== "healthy"
     || launchObservationGap;
   if (!shouldLaunchTui) {
     for (const line of USAGE_LINES) err(line);
