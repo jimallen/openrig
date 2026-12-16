@@ -114,7 +114,7 @@ async function activityHint(adapter: TranscriptHost, session: string, cadence: n
       .catch(() => null).finally(() => { next.pending = false; });
     next.result = new Promise((resolve) => {
       const deadline = setTimeout(() => { resolve(null); }, ACTIVITY_HINT_DEADLINE_MS);
-      deadline.unref?.();
+      deadline.unref();
       void request.then((result) => { clearTimeout(deadline); resolve(result); });
     });
     snapshot = next;
@@ -357,7 +357,7 @@ export function startTranscriptRotation(
         request,
         new Promise<null>((resolve) => {
           captureDeadline = setTimeout(() => { captureTimedOut = true; resolve(null); }, CAPTURE_RESULT_DEADLINE_MS);
-          captureDeadline.unref?.();
+          captureDeadline.unref();
         }),
       ]);
       clearTimeout(captureDeadline);

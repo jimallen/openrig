@@ -741,7 +741,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // the guard's port, not read off a handle, so server.ts holds no new raw-db site. Optional like the other partial compositions: either one absent stays absent.
   // Not covered, by construction: a guard attached to the adapter AFTER createApp returns (the check runs here, once), and a seatRoutes mounted on a Hono
   // without createApp (several tests do; they never reach this check).
-  const deliveryGuard = deps.tmuxAdapter?.deliveryGuard;
+  const deliveryGuard = deps.tmuxAdapter.deliveryGuard;
   if (deliveryGuard !== undefined && deps.outboxHandler !== undefined && !sqliteConnectionOf(deliveryGuard.guardStorage).isConnectionSharedBy(sqliteConnectionOf(deps.outboxHandler))) {
     throw new Error("createApp: deliveryGuard and outboxHandler must share the same db handle");
   }
@@ -1119,17 +1119,17 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/down", downRoutes);
   app.route("/api/kernel", kernelStatusRoutes);
   app.route("/api/startup", startupRoutes);
-  app.route("/api/transcripts", transcriptRoutes(rigDb ? new SqliteTranscriptSessions(rigDb, deps.composedRigRepo.repository) : undefined));
+  app.route("/api/transcripts", transcriptRoutes(new SqliteTranscriptSessions(rigDb, deps.composedRigRepo.repository)));
   const hosts = deps.hostDirectory ?? new RegistryHostDirectory();
   app.route("/api/transport", transportRoutes({ hosts }));
   app.route("/api/messages", messageRoutes({ far: deps.farDaemons, hosts }));
   // OPR.0.4.3.14 — manual compaction trigger (it drives a send into the target seat).
-  app.route("/api/compaction", compactionRoutes({ sessions: rigDb ? new SqliteManualCompactionSessions(rigDb, deps.sessionRecords) : undefined }));
+  app.route("/api/compaction", compactionRoutes({ sessions: new SqliteManualCompactionSessions(rigDb, deps.sessionRecords) }));
   // The terminal WebSocket only serves the web UI, so it exists only while the web UI is on.
   if (deps.enableNodeWebSocket && deps.webUiEnabled === true) {
     // workspaces-o9o.125: @hono/node-server 2's own upgradeWebSocket; each listener gets its serve() options from listenerOptions:
     // its own WebSocketServer, and a server on which the boundary decides an upgrade the adapter cannot carry.
-    _lastListenerOptions = () => newNodeListenerOptions(app.fetch);
+    listenerOptionsBox.last = () => newNodeListenerOptions(app.fetch);
     registerTerminalWs(app, upgradeWebSocket, { ...(deps.hcTerminal ? { hc: deps.hcTerminal } : {}) });
   }
   app.route("/api/activity", activityRoutes);
@@ -1143,7 +1143,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/config", configRoutes({ persistence: deps.gatewayPersistence }));
   app.route("/api/context-packs", contextPacksRoutes());
   app.route("/api/agent-images", agentImagesRoutes({
-    forkSources: rigDb ? new SqliteForkSources(rigDb, deps.sessionRecords) : undefined,
+    forkSources: new SqliteForkSources(rigDb, deps.sessionRecords),
     specRoots: deps.agentImageSpecRoots ?? (() => []),
     specLibrary: deps.agentImageSpecLibrary ?? { yamlFiles: () => [] },
     // workspaces-gy8r: the rig a --keep-image fork admits its seat in, resolved as the add_member converge resolves it, with its seats
@@ -1162,9 +1162,9 @@ export function createApp(deps: CreateAppDeps): Hono {
       // workspaces-re00: certify the calling seat when it presents OPENRIG_SEAT_CREDENTIAL so `rig worktree gc --self`
       // fails closed on mismatched env or revoked/invalid credentials; omitted when no credential was presented.
       const cred = c.get("seatCredentialAnswer");
-      const caller = cred?.kind === "seat"
+      const caller = cred.kind === "seat"
         ? { verified: true as const, session: cred.sessionName, nodeId: cred.seat }
-        : cred && cred.kind !== "absent"
+        : cred.kind !== "absent"
           ? { verified: false as const, reason: cred.kind }
           : undefined;
       return c.json(caller ? { ...inventory, caller } : inventory);
@@ -1284,14 +1284,18 @@ export function createApp(deps: CreateAppDeps): Hono {
   return app;
 }
 
-let _lastListenerOptions: (() => NodeListenerOptions) | null = null;
+const listenerOptionsBox: { last: (() => NodeListenerOptions) | null } = { last: null };
+
+function readLastListenerOptions(): (() => NodeListenerOptions) | undefined {
+  return listenerOptionsBox.last ?? undefined;
+}
 
 /** The app, and when its terminal WebSocket is on (the web UI enabled) the options to give each `serve()` (`websocket` and
  *  `createServer`, fresh per listener). Without them a listener answers no upgrade, as before. */
 export function createAppWithWebSocket(deps: CreateAppDeps): { app: Hono; listenerOptions?: () => NodeListenerOptions } {
   deps.enableNodeWebSocket = true;
-  _lastListenerOptions = null;
+  listenerOptionsBox.last = null;
   const app = createApp(deps);
-  const listenerOptions = _lastListenerOptions ?? undefined;
+  const listenerOptions = readLastListenerOptions();
   return { app, ...(listenerOptions ? { listenerOptions } : {}) };
 }

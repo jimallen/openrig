@@ -653,7 +653,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private forkHomeRefusal(nodeId: NodeId, parentId: string): string | null {
     const managed = this.claudeManagedLaunch;
     if (!managed) return null;
-    const home = this.fs?.homedir ?? process.env["HOME"];
+    const home = this.fs.homedir ?? process.env["HOME"];
     if (!home) return null;
     const daemonHome = process.env["CLAUDE_CONFIG_DIR"] || nodePath.join(home, ".claude");
     try {
@@ -1290,8 +1290,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
     // workspaces-o9o.182: the settings file is judged first (CLAUDE_SETTINGS_POLICY) and never written through a link; a refusal is
     // thrown, naming the file and the fix, and project() reports it and claims nothing delivered.
-    let unparseable = false;
-    let changed = false;
+    const rewriteState = { unparseable: false, changed: false };
     this.rewriteClaudeFile(settingsPath, CLAUDE_SETTINGS_POLICY, (text) => {
       // Fail closed: never clobber a settings file we cannot parse — preserve its bytes.
       let settings: Record<string, unknown>;
@@ -1300,7 +1299,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
           const parsed: unknown = JSON.parse(text);
           if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`${settingsPath} must be a JSON object`);
           settings = parsed as Record<string, unknown>;
-        } catch { unparseable = true; return null; }
+        } catch { rewriteState.unparseable = true; return null; }
       } else {
         settings = {};
       }
@@ -1317,7 +1316,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
           if (!isPlainObject(group) || !Array.isArray(group["hooks"])) { keptGroups.push(group); continue; }
           const groupHooks = group["hooks"] as unknown[];
           const keptHooks = groupHooks.filter((h) => !isOwnedRelayCommand(hookCommand(h)));
-          if (keptHooks.length !== groupHooks.length) changed = true;
+          if (keptHooks.length !== groupHooks.length) rewriteState.changed = true;
           if (keptHooks.length === 0) continue; // prune emptied group
           keptGroups.push({ ...group, hooks: keptHooks });
         }
@@ -1349,18 +1348,18 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
           if (background) hook["async"] = true;
           groups.push(matcher ? { matcher, hooks: [hook] } : { hooks: [hook] });
           hooks.set(event, groups);
-          changed = true;
+          rewriteState.changed = true;
         }
       }
 
       // 3. Persist only when something changed (never touch an unchanged / never-managed file).
-      if (!changed) return null;
+      if (!rewriteState.changed) return null;
       if (hooks.size > 0) settings["hooks"] = Object.fromEntries(hooks);
       else delete settings["hooks"];
       return JSON.stringify(settings, null, 2);
     });
-    if (unparseable) return { changed: false, delivered: false, sourceMissing: false, manifestUnavailable: false, settingsUnparseable: true };
-    return { changed, delivered: deliverable, sourceMissing: false, manifestUnavailable: false, settingsUnparseable: false };
+    if (rewriteState.unparseable) return { changed: false, delivered: false, sourceMissing: false, manifestUnavailable: false, settingsUnparseable: true };
+    return { changed: rewriteState.changed, delivered: deliverable, sourceMissing: false, manifestUnavailable: false, settingsUnparseable: false };
   }
 
 }
@@ -1398,7 +1397,7 @@ function isOwnedCollectorCommand(cmd: string): boolean {
   if (/[\r\n]/.test(cmd)) return false;
   const quoted = /^node ('(?:[^']|'"'"')*') ('(?:[^']|'"'"')*')(?: ('(?:[^']|'"'"')*'))?$/.exec(cmd.trim());
   if (quoted) {
-    const tokens = quoted.slice(1).filter((token): token is string => token !== undefined);
+    const tokens = (quoted.slice(1) as (string | undefined)[]).filter((token): token is string => token !== undefined);
     const decoded = tokens.map(unquoteSingleShellToken);
     if (decoded.some((value, index) => value === null || shellQuote(value) !== tokens[index])) return false;
     const [firstDecoded] = decoded;

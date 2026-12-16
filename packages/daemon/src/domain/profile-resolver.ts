@@ -140,10 +140,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // targets the right runtime's path layout (claude-code → .claude/;
   // codex → .agents/) at the right cwd. Order swapped from prior
   // versions where runtime/cwd were computed AFTER the pool.
-  const runtime = member.runtime
-    ?? profile.preferences?.runtime
-    ?? spec.defaults?.runtime
-    ?? "claude-code";
+  const runtime = member.runtime;
 
   const model = member.model
     ?? profile.preferences?.model

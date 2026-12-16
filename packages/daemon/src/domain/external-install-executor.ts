@@ -100,15 +100,19 @@ export class ExternalInstallExecutor {
           requirementName: action.requirementName,
           status: "completed",
           command: action.commandPreview,
-          stdout: stdout ?? null,
+          stdout,
           errorMessage: null,
           durationMs,
         };
-        this.journal(actionId, bootstrapId, seq, action, "completed", { stdout: stdout ?? null, errorMessage: null, durationMs });
+        this.journal(actionId, bootstrapId, seq, action, "completed", { stdout, errorMessage: null, durationMs });
         results.push(result);
       } catch (err) {
         const durationMs = Date.now() - start;
-        const errorMessage = (err as Error).message ?? "unknown error";
+        const errorMessage = err instanceof Error
+          ? err.message
+          : (typeof err === "object" && err !== null && typeof (err as { message?: unknown }).message === "string"
+              ? (err as { message: string }).message
+              : "unknown error");
         const result: ExecutionResult = {
           actionId,
           requirementName: action.requirementName,

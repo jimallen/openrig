@@ -1699,14 +1699,14 @@ export const LegacyRigSpecSchema = {
     const nodes: LegacyRigSpecNode[] = rawNodes.map((n) => ({
       id: n["id"] as string,
       runtime: n["runtime"] as string,
-      role: (n["role"] as string) ?? undefined,
-      model: (n["model"] as string) ?? undefined,
+      role: n["role"] as string | undefined,
+      model: n["model"] as string | undefined,
       effort: typeof n["effort"] === "string" && n["effort"].trim() ? n["effort"].trim() : undefined,
-      cwd: (n["cwd"] as string) ?? undefined,
-      surfaceHint: (n["surface_hint"] as string) ?? undefined,
-      workspace: (n["workspace"] as string) ?? undefined,
-      restorePolicy: (n["restore_policy"] as string) ?? "resume_if_possible",
-      packageRefs: (n["package_refs"] as string[]) ?? [],
+      cwd: n["cwd"] as string | undefined,
+      surfaceHint: n["surface_hint"] as string | undefined,
+      workspace: n["workspace"] as string | undefined,
+      restorePolicy: (n["restore_policy"] as string | undefined) ?? "resume_if_possible",
+      packageRefs: (n["package_refs"] as string[] | undefined) ?? [],
     }));
 
     const edges: LegacyRigSpecEdge[] = rawEdges.map((e) => ({
@@ -1716,7 +1716,7 @@ export const LegacyRigSpecSchema = {
     }));
 
     return {
-      schemaVersion: (obj["schema_version"] as number) ?? 1,
+      schemaVersion: (obj["schema_version"] as number | undefined) ?? 1,
       name: obj["name"] as string,
       version: obj["version"] as string,
       nodes,

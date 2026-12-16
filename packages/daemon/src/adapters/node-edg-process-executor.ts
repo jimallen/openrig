@@ -204,9 +204,9 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
           killGroup(pid, "SIGKILL");
           finish({ kind: "timed_out" });
         }, this.killGraceMs);
-        killTimer.unref?.();
+        killTimer.unref();
       }, step.timeoutMs);
-      timeoutTimer.unref?.();
+      timeoutTimer.unref();
 
       child.stdout.on("data", (chunk: Buffer) => {
         if (settled) return;
@@ -238,7 +238,7 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
           killGroup(pid, "SIGKILL");
           if (exitOutcome !== undefined) finish(exitOutcome);
         }, this.killGraceMs);
-        postExitKillTimer.unref?.();
+        postExitKillTimer.unref();
       });
       child.on("close", (code, signal) => {
         if (timedOut) {
@@ -288,7 +288,7 @@ export class NodeEdgProcessExecutor implements GuardedExecProcessExecutor {
         }
         resolve();
       }, graceMs);
-      t.unref?.();
+      t.unref();
     });
     await Promise.race([Promise.allSettled([...this.activeWaiters]), deadline]);
     for (const pid of [...this.activePids]) {

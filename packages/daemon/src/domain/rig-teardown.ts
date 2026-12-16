@@ -353,7 +353,7 @@ export class RigTeardownOrchestrator {
     const adoptedNameOfThisSeat = older && session.origin !== "claimed" && (c.claimedNames.get(session.nodeId)?.has(session.sessionName) ?? false);
     const notOursToKill = ownedByAnotherRig || adoptedNameOfThisSeat;
     let absent = notOursToKill || handled === "ended";
-    if (!absent && this.deps.tmuxAdapter.probeSession) {
+    if (!absent && typeof this.deps.tmuxAdapter.probeSession === "function") {
       try {
         const probe = await this.deps.tmuxAdapter.probeSession(session.sessionName);
         absent = probe.state === "absent";
@@ -409,7 +409,7 @@ export class RigTeardownOrchestrator {
   /** An explicit down also covers already-detached seats, but neither a stale
    * row nor an unavailable probe proves that its session is absent. */
   private async recordAlreadyStoppedIntent(rigId: RigId): Promise<void> {
-    if (!this.deps.tmuxAdapter.probeSession) return;
+    if (typeof this.deps.tmuxAdapter.probeSession !== "function") return;
     for (const row of this.deps.storage.unstoppedLatestEndedSessionsOfRig(rigId)) {
       const binding = this.sessionRecords.bindingOf(row.nodeId);
       if (binding && ((binding.attachmentType !== "tmux" && binding.attachmentType !== "hc") || binding.tmuxSession !== row.sessionName)) continue;

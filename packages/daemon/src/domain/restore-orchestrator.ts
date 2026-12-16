@@ -794,7 +794,7 @@ export class RestoreOrchestrator {
       // API result (FR-5 fallback observability must not be discarded here).
       const planEntry = { node };
       const result = await this.restoreNodeWithCompensation(
-        planEntry, rigId, snapshot.id, snapshot.data, { adapters: opts?.adapters, fsOps: opts?.fsOps }, subsetWarnings,
+        planEntry, rigId, snapshot.id, snapshot.data, { adapters: opts.adapters, fsOps: opts.fsOps }, subsetWarnings,
       );
       launched.push(result);
     }
@@ -814,7 +814,7 @@ export class RestoreOrchestrator {
 
     // Emit node.held for non-running held non-targets (tri-state: running/unknown/held)
     const held: { nodeId: NodeId; logicalId: LogicalId; reason: string }[] = [];
-    const holdReasonText = opts?.holdReason ?? "excluded_from_subset";
+    const holdReasonText = opts.holdReason ?? "excluded_from_subset";
     for (const node of nonTargetNodes) {
       const sessions = this.sessionRecords.sessionsOfRig(rigId)
         .filter((s) => s.nodeId === node.id && s.status === "running");
@@ -1320,7 +1320,7 @@ export class RestoreOrchestrator {
       // The same decision as pre-restore validation (startupToValidateForSeat), which refuses a whole restore() first;
       // a `rig launch` target has no pre-restore validation, so this is where it is refused.
       // Review F4: a copy pre-restore validation chose is replayed exactly; if its snapshot is gone the seat is refused.
-      const carried = opts?.preValidatedCopies?.get(node.logicalId);
+      const carried = opts.preValidatedCopies?.get(node.logicalId);
       if (carried && !this.snapshotRepo.hasSnapshot(carried.snapshotId)) {
         this.restoreNodeState(nodeId, priorState, rigId, node.logicalId);
         // Re-check G3: the pre-validation warning said this seat replays that copy; it does not.
@@ -1355,7 +1355,7 @@ export class RestoreOrchestrator {
         startupReport = { kind: "snapshot", reason: "no_saved_context" };
       }
     }
-    if (startsFresh && freshRequested && opts?.adapters) {
+    if (startsFresh && freshRequested && opts.adapters) {
       const rigName = rig?.rig.name ?? data.rig.name;
       // The decision itself (source, snapshot-copy fallback, refusal text) is shared with restore-check and the plan,
       // which ask the same function what this restore would refuse (fresh-seat-restore-decision.ts).
@@ -1948,7 +1948,7 @@ export class RestoreOrchestrator {
               preserveStartupContext: replayContained,
               skipHarnessLaunch: !shouldLaunchHarness,
               resumeToken: (isPodAware && resumeRequested) ? resumeToken ?? undefined : undefined,
-              resumeType: (isPodAware && resumeRequested) ? resumeType ?? undefined : undefined,
+              resumeType: (isPodAware && resumeRequested) ? resumeType : undefined,
               sessionName: sessionName,
               allowFreshFallback: !(isPodAware && resumeRequested),
               // OF-32: a seat started fresh saves what it was given only once it has an occupant (below), as
@@ -1985,14 +1985,14 @@ export class RestoreOrchestrator {
                   nodeId: node.id,
                   logicalId: node.logicalId,
                   status: "awaiting-decision",
-                  error: `Original session unresumable: resume attempted but the runtime reported fresh continuity. The blank session was rolled back; no session is running. ${this.freshStartAdvice(rigId, data, node.logicalId, opts?.startupFrom, "If that degradation is acceptable, run: ")}.`,
+                  error: `Original session unresumable: resume attempted but the runtime reported fresh continuity. The blank session was rolled back; no session is running. ${this.freshStartAdvice(rigId, data, node.logicalId, opts.startupFrom, "If that degradation is acceptable, run: ")}.`,
                 };
               }
               const finalStatus = (isPodAware && resumeRequested)
                 ? ((startupResult.continuityOutcome === "resumed" || nativeContinuityProved) ? "resumed" : baseStatus)
                 : baseStatus;
               if (finalStatus === "resumed") {
-                joinedResume = this.finishJoinedResume(rigId, node, sessionName, resumeToken, launchResult?.session.id,
+                joinedResume = this.finishJoinedResume(rigId, node, sessionName, resumeToken, launchResult.session.id,
                   isPodAware && node.runtime === "claude-code");
               } else {
                 return { nodeId: node.id, logicalId: node.logicalId, status: finalStatus };
@@ -2022,12 +2022,12 @@ export class RestoreOrchestrator {
                 // as unresumable. A pane that went back to its shell for another reason stays failed,
                 // with its pane and binding kept, so its output can still be read.
                 if (startupResult.recovery === "retry_fresh" && startupResult.missingConversation) {
-                  await this.rollbackToZeroSession(node.id, rigId, node.logicalId, sessionName, launchResult?.session.id, priorState);
+                  await this.rollbackToZeroSession(node.id, rigId, node.logicalId, sessionName, launchResult.session.id, priorState);
                   return {
                     nodeId: node.id,
                     logicalId: node.logicalId,
                     status: "awaiting-decision",
-                    error: `Original session unresumable: ${startupResult.errors.join("; ")}. The blank session was rolled back; no session is running. ${this.freshStartAdvice(rigId, data, node.logicalId, opts?.startupFrom)}; or restore the original session manually.`,
+                    error: `Original session unresumable: ${startupResult.errors.join("; ")}. The blank session was rolled back; no session is running. ${this.freshStartAdvice(rigId, data, node.logicalId, opts.startupFrom)}; or restore the original session manually.`,
                     ...tailField,
                   };
                 }
@@ -2419,8 +2419,8 @@ export class RestoreOrchestrator {
     let nodeStatus: RestoreNodeResult["status"] | null = null;
     if (completedRow) {
       try {
-        const parsed = JSON.parse(completedRow.payload) as { result: RestoreResult };
-        const found = parsed.result?.nodes?.find((n) => n.nodeId === nodeId);
+        const parsed = JSON.parse(completedRow.payload) as { result?: Partial<RestoreResult> } | null;
+        const found = parsed?.result?.nodes?.find((n) => n.nodeId === nodeId);
         if (found) {
           nodeStatus = found.status;
         }

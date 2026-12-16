@@ -266,22 +266,26 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
     return true;
   }
 
+  private currentTerminalReason(): string | null {
+    return this.terminalReason;
+  }
+
   async flush(): Promise<void> {
     if (this.closed) return;
-    if (this.terminalReason !== null) throw this.terminalError();
+    if (this.currentTerminalReason() !== null) throw this.terminalError();
     // Rejects with SlowOpRecorderTerminatedError when the sink is lost —
     // finite, and never a false durable-drain success.
     try {
       await this.sink.flush();
     } catch (error) {
       if (error instanceof SlowOpRecorderTerminatedError) {
-        this.handleTerminalFailure(this.terminalReason ?? "recorder_terminated");
+        this.handleTerminalFailure(this.currentTerminalReason() ?? "recorder_terminated");
         throw error;
       }
       this.handleTerminalFailure("recorder_terminated");
       throw this.terminalError();
     }
-    if (this.terminalReason !== null) throw this.terminalError();
+    if (this.currentTerminalReason() !== null) throw this.terminalError();
     // The marker round-tripped, but if the sink earlier acknowledged a write
     // it could not persist, durability is unproven — reject so flush()/close()
     // (and the production drain) never report a clean drain over a lost record.

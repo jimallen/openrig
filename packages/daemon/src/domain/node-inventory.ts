@@ -176,8 +176,9 @@ export function deriveNodeLifecycleState(input: {
     // four-way ladder execution consumes), never the first matching row: a
     // token on a historical row the restore would refuse must not render
     // recoverable.
+    const fromSnapshot = <T>(value: T): T | undefined => value;
     const resolution = resolveActiveOccupantRow(
-      input.usableSnapshot.data.sessions ?? [],
+      fromSnapshot(input.usableSnapshot.data.sessions) ?? [],
       input.usableSnapshot.data.activeSessionIdByNode,
       input.nodeId,
     );
@@ -284,9 +285,9 @@ function buildRestoreOutcomeMap(rows: readonly SeatRestoreEvent[]): Map<string, 
       const result = eventObject(event?.["result"]);
       const roster = start?.["intendedRoster"] ?? result?.["intendedRoster"] ?? result?.["nodes"];
       if (start?.["rigId"] === row.rigId && event?.["rigId"] === row.rigId
-        && typeof start?.["snapshotId"] === "string"
-        && event?.["snapshotId"] === start["snapshotId"] && result?.["snapshotId"] === start["snapshotId"]
-        && Array.isArray(result?.["nodes"]) && Array.isArray(roster)) {
+        && typeof start["snapshotId"] === "string"
+        && event["snapshotId"] === start["snapshotId"] && result?.["snapshotId"] === start["snapshotId"]
+        && Array.isArray(result["nodes"]) && Array.isArray(roster)) {
         const intended = new Set((roster as unknown[]).map((node) => eventObject(node)?.["nodeId"]));
         for (const rawNode of result["nodes"] as unknown[]) {
           const node = eventObject(rawNode);
@@ -351,8 +352,8 @@ function deriveHeldReason(facts: SeatInventoryFacts, rigId: RigId, nodeId: NodeI
   // so the receipts are read by rig and their payloads parsed for node containment.
   for (const payload of facts.restoreReceiptsAfter(rigId, heldRow.seq)) {
     try {
-      const event = JSON.parse(payload) as { result: { nodes: { nodeId: NodeId }[] } };
-      if (event.result?.nodes?.some((n) => n.nodeId === nodeId)) return null;
+      const event = JSON.parse(payload) as { result?: { nodes?: { nodeId: NodeId }[] } } | null;
+      if (event?.result?.nodes?.some((n) => n.nodeId === nodeId)) return null;
     } catch { continue; }
   }
 
@@ -1121,7 +1122,7 @@ export async function attachAgentActivity(
     tmuxAdapter: SessionTransportTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
-    activityStore?: AgentActivityStore | undefined;
+    activityStore?: (Pick<AgentActivityStore, "getLatestForNode"> & Partial<Pick<AgentActivityStore, "openToolCalls" | "heldMessagesFor" | "modelErrorLoopFor">>) | undefined;
     /** 5b82324b — the cached STRUCTURAL pane observation (SeatStructuralActivityService). READ-only
      *  and capture-FREE: lifts structural motion into the ACTIVITY signal on the DEFAULT path so a
      *  live hook-less/stale-hook seat stops rendering as `unknown`. Absent = the pre-5b behavior. */
@@ -1258,7 +1259,7 @@ export async function attachAgentActivity(
         sampledAt: activityTimeOf(motion.lastObservedAt),
         // The RAW `#{window_activity}` timestamp that earned the verdict — a reader can age it
         // against their own clock and see for themselves why this seat reads running.
-        evidence: motion.lastActivityAt ?? null,
+        evidence: motion.lastActivityAt,
         runtime: entry.runtime ?? null,
       };
     };

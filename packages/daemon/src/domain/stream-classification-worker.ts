@@ -201,17 +201,23 @@ export class StreamClassificationWorker {
             result.outcomes.push({ streamItemId: item.streamItemId, status: "abstained", reason: "stopped" });
             result.state = "stopped"; result.moreEligible = true; break;
           }
-          if (decision.kind === "abstain") {
-            nonblank(decision.reason, "abstention reason");
-            await o.attempts.abstain({ ...finish, reason: decision.reason });
-            result.outcomes.push({ streamItemId: item.streamItemId, status: "abstained" });
-          } else if (decision.kind === "classify") {
-            const labels = this.labels(decision.labels);
-            await o.classifier.classify({ ...labels, ...finish, streamItemId: item.streamItemId,
-              classifierVersion: o.classifierVersion, taxonomyVersion: o.taxonomyVersion, candidateSetVersion: o.candidates.version,
-              identityProvenance: "claimed:v1" }); // direct offline caller; no transport claim invented.
-            result.outcomes.push({ streamItemId: item.streamItemId, status: "written" });
-          } else throw Error("unknown classifier decision");
+          switch (decision.kind) {
+            case "abstain":
+              nonblank(decision.reason, "abstention reason");
+              await o.attempts.abstain({ ...finish, reason: decision.reason });
+              result.outcomes.push({ streamItemId: item.streamItemId, status: "abstained" });
+              break;
+            case "classify": {
+              const labels = this.labels(decision.labels);
+              await o.classifier.classify({ ...labels, ...finish, streamItemId: item.streamItemId,
+                classifierVersion: o.classifierVersion, taxonomyVersion: o.taxonomyVersion, candidateSetVersion: o.candidates.version,
+                identityProvenance: "claimed:v1" }); // direct offline caller; no transport claim invented.
+              result.outcomes.push({ streamItemId: item.streamItemId, status: "written" });
+              break;
+            }
+            default:
+              throw Error("unknown classifier decision");
+          }
         } catch (error) {
           if (error instanceof ClassifierLeaseError) throw error;
           const code = error instanceof ProjectClassifierError || error instanceof ClassificationAttemptError ? error.code : null;
@@ -228,7 +234,7 @@ export class StreamClassificationWorker {
             }
           }
         }
-        if (this.pending) { result.moreEligible = true; break; } // cancellation unconfirmed; no second operation.
+        if (this.isPending()) { result.moreEligible = true; break; } // cancellation unconfirmed; no second operation.
       }
       result.moreEligible ||= this.hinted;
       result.nextWakeAt = new Date(this.heartbeatAt).toISOString();
@@ -275,9 +281,11 @@ export class StreamClassificationWorker {
       })]);
     } finally { if (timer) clearTimeout(timer); this.options.signal?.removeEventListener("abort", abort); }
   }
+  private isPending(): boolean { return this.pending; }
   private stopped(): boolean { return !!this.options.signal?.aborted || !!this.options.shouldStop?.(); }
-  private labels(labels: WorkerLabels): Partial<ProjectClassifyInput> {
-    if (!labels || typeof labels !== "object") throw Error("classification labels must be an object");
+  private labels(rawLabels: unknown): Partial<ProjectClassifyInput> {
+    if (!rawLabels || typeof rawLabels !== "object") throw Error("classification labels must be an object");
+    const labels = rawLabels as WorkerLabels;
     const out: Partial<ProjectClassifyInput> = {};
     for (const field of LABEL_FIELDS) {
       const value = labels[field];

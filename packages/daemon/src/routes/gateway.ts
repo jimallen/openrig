@@ -58,7 +58,7 @@ export function gatewayRoutes(opts: {
   // OPR.0.6.0.5 — read-only: the same manifest `rig slack manifest` prints. No config, no secrets.
   app.get("/slack/status", (c) => {
     const subsystem = c.get("gatewaySubsystem");
-    const snapshot = subsystem?.connectorStatus?.();
+    const snapshot = typeof subsystem?.connectorStatus === "function" ? subsystem.connectorStatus() : undefined;
     return c.json({ observedAt: new Date().toISOString(), ...(snapshot ?? { state: "unavailable", connector: null }) });
   });
 
@@ -86,7 +86,8 @@ export function gatewayRoutes(opts: {
   app.post("/slack/:operation", async (c) => {
     const operation = c.req.param("operation");
     if (operation !== "enable" && operation !== "disable") return c.notFound();
-    const body: { actor?: string; reason?: string } = (await c.req.json<{ actor?: string; reason?: string }>().catch(() => ({}))) ?? {};
+    const rawBody = await c.req.json<{ actor?: string; reason?: string } | null>().catch(() => ({}));
+    const body: { actor?: string; reason?: string } = rawBody ?? {};
     const actor = requireSenderIdentity(c, { verb: `slack ${operation}`, bodyClaim: typeof body.actor === "string" ? body.actor : null });
     if (!actor.ok) return actor.response;
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";

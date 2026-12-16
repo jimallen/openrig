@@ -93,13 +93,16 @@ export class HealthDiagnosisService {
     const row = this.deps.queue.getById(qitemId);
     if (!row || !this.owns(row)) throw new Error("health_diagnosis_not_found");
     const invalid = () => new Error(`health_diagnosis_invalid_packet: ${qitemId}`);
-    let packet: Packet;
-    try { packet = JSON.parse(row.body) as Packet; } catch { throw invalid(); }
-    if (packet?.schema !== "openrig.health-diagnosis/v0alpha1" || packet.finding?.schema !== HEALTH_RECORD_SCHEMA
-      || typeof packet.finding.id !== "string" || qitemId !== this.id(packet.finding.id)
-      || typeof packet.policyVersion !== "string" || !packet.policyVersion || !Array.isArray(packet.authority)
-      || typeof packet.instructions !== "string" || !packet.instructions
-      || typeof packet.presentedAt !== "string" || !Number.isFinite(Date.parse(packet.presentedAt))) throw invalid();
+    let rawPacket: unknown;
+    try { rawPacket = JSON.parse(row.body); } catch { throw invalid(); }
+    const obj = typeof rawPacket === "object" && rawPacket !== null ? (rawPacket as Record<string, unknown>) : null;
+    const rawFinding = obj && typeof obj["finding"] === "object" && obj["finding"] !== null ? (obj["finding"] as Record<string, unknown>) : null;
+    if (!obj || obj["schema"] !== "openrig.health-diagnosis/v0alpha1" || !rawFinding || rawFinding["schema"] !== HEALTH_RECORD_SCHEMA
+      || typeof rawFinding["id"] !== "string" || qitemId !== this.id(rawFinding["id"])
+      || typeof obj["policyVersion"] !== "string" || !obj["policyVersion"] || !Array.isArray(obj["authority"])
+      || typeof obj["instructions"] !== "string" || !obj["instructions"]
+      || typeof obj["presentedAt"] !== "string" || !Number.isFinite(Date.parse(obj["presentedAt"]))) throw invalid();
+    const packet = rawPacket as Packet;
     const human = this.deps.queue.getById(this.humanId(packet.finding.id));
     const receipts: Receipt[] = this.deps.queue.listTransitions(qitemId).flatMap((t) => {
       try { const value = JSON.parse(t.transitionNote ?? "null") as Receipt | null; return value?.kind === "health-diagnosis" ? [{ ...value, actor: t.actorSession, transitionId: t.transitionId }] : []; } catch { return []; }
@@ -302,7 +305,7 @@ export class HealthDiagnosisService {
     if (existing) return { qitemId: existing.qitemId, deliveryOutcome: existing.deliveryOutcome ?? "pending", nextInspection: `rig queue transitions ${id}` };
     const ready = await this.deps.humanReadiness?.(human.address) ?? { ready: false, reason: "no verified delivery readiness" };
     if (healthHash(diagnosis.notificationReadiness) !== healthHash(ready)) this.receipt(qitemId, actor, { action: "notification-readiness", notificationReadiness: ready }, identityProvenance, viaDaemonInternal);
-    if (!ready?.ready) throw new Error(`health_human_readiness_unavailable: ${ready?.reason ?? "no verified delivery readiness"}`);
+    if (!ready.ready) throw new Error(`health_human_readiness_unavailable: ${ready.reason}`);
     // Recheck the live finding and custody after readiness I/O; no stale confirmation may post.
     const current = automatic ? this.show(qitemId) : this.requireOwner(qitemId, actor);
     if (current.finding.category === "process" && current.finding.operatingPosture?.posture !== "delegated") throw new Error("health_process_posture_changed_or_unknown");

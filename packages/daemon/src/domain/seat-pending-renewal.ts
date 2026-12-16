@@ -267,7 +267,7 @@ export class PendingRenewalSweep {
           this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), secondSweepReason));
           continue;
         }
-        let claimed = false;
+        const claimState = { claimed: false };
         try {
           const result = await this.ports.handover(row, async () => {
             try {
@@ -287,22 +287,22 @@ export class PendingRenewalSweep {
               if (held) { this.ports.defer(row.id, held); return false; }
               const checkedAt = this.ports.now().toISOString();
               this.ports.expireDue(checkedAt);
-              claimed = this.ports.claim(row.id, checkedAt);
-              if (claimed) this.consecutiveIdle.delete(row.id);
-              return claimed;
+              claimState.claimed = this.ports.claim(row.id, checkedAt);
+              if (claimState.claimed) this.consecutiveIdle.delete(row.id);
+              return claimState.claimed;
             } catch (error) {
               this.consecutiveIdle.delete(row.id);
               this.ports.defer(row.id, `Final check unavailable: ${error instanceof Error ? error.message : String(error)}`);
               return false;
             }
           });
-          if (claimed) this.ports.finish(row.id, result.ok ? "completed" : "failed", result.ok ? null : result.message ?? "Handover failed.");
+          if (claimState.claimed) this.ports.finish(row.id, result.ok ? "completed" : "failed", result.ok ? null : result.message ?? "Handover failed.");
           else if (!result.ok && result.message) {
             if (result.deferred) this.ports.defer(row.id, result.message);
             else this.ports.failPending(row.id, result.message);
           }
         } catch (error) {
-          if (claimed) this.ports.finish(row.id, "failed", error instanceof Error ? error.message : String(error));
+          if (claimState.claimed) this.ports.finish(row.id, "failed", error instanceof Error ? error.message : String(error));
           else this.ports.failPending(row.id, error instanceof Error ? error.message : String(error));
         }
       }

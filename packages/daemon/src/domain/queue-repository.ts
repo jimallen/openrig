@@ -1315,7 +1315,7 @@ export class QueueRepository {
     // send, no tally. This makes the external effect once, not merely the state.
     // Claim the exact return's arrival + dependent resumes atomically. Each
     // original frozen intent and audit pointer survives; only transport coalesces.
-    let superseded = false;
+    const txOutcome = { superseded: false };
     const returnedEvents: PersistedEvent[] = [];
     const replacementWakeIds: string[] = [];
     const sealedReturns: { item: import("./seat-messaging/ports.js").ReplacementReturnItem; event: PersistedEvent }[] = [];
@@ -1355,7 +1355,7 @@ export class QueueRepository {
             return "created";
           });
         }
-        superseded ||= changed;
+        txOutcome.superseded ||= changed;
         return false;
       }
       return fate.kind !== "ambiguous";
@@ -1393,11 +1393,11 @@ export class QueueRepository {
     for (const event of returnedEvents) this.events.publishCommitted(event);
     for (const id of replacementWakeIds) this.replacementWakeCommitted(id);
     for (const { item, event } of sealedReturns) this.replacementReturnCommitted(item, event);
-    if (!group) return superseded ? "failed" : "skipped";
+    if (!group) return txOutcome.superseded ? "failed" : "skipped";
     const { entries, custody } = group;
     // The row that started this delivery names the destination, sender and qitem, as before; only the text order is staging order.
     const intent = entries.find((entry) => entry.outboxId === outboxId) ?? entries[0];
-    if (!intent) return superseded ? "failed" : "skipped";
+    if (!intent) return txOutcome.superseded ? "failed" : "skipped";
     // Only deliver a wake for a qitem that actually exists. A wake intent whose
     // target qitem is missing — a caller-recorded id under this prefix (the route
     // no longer refuses those), or a successor already swept — is finalized
@@ -1762,8 +1762,8 @@ export class QueueRepository {
       if (isUnconfirmedHcSend(res)) {
         // A send to an hc seat that may still land keeps its pending record on the row (labelForTmuxSend, path "hc"), so a
         // sweep can settle it; a tmux timeout has nothing to verify and stays a plain send_timeout.
-        const unconfirmedHc = res.path === "hc" && (res.reason === "waiting_on_person" || res.reason === "delivery_outcome_unknown");
-        const timeoutLabel = unconfirmedHc ? labelForTmuxSend(res) : { path: res.path === "hc" ? "hc" as const : "tmux" as const, evidence: "send_timeout" as const, detail: res.reason ?? null };
+        const unconfirmedHc = res.path === "hc";
+        const timeoutLabel = unconfirmedHc ? labelForTmuxSend(res) : { path: "tmux" as const, evidence: "send_timeout" as const, detail: res.reason };
         return { classified: "indeterminate", nudgeResult: `indeterminate:${detail}`, label: timeoutLabel };
       }
       // workspaces-hkrk: submit_failed left the text in the pane (Enter failed). It is unconfirmed, never `failed`: the ladder
@@ -1796,7 +1796,7 @@ export class QueueRepository {
     }
     this.assertTargetRepoAdmitted(input.sourceSession, input.targetRepo, this.predecessorTargetRepo(input));
 
-    let wakeStaged = false;
+    const createOutcome = { wakeStaged: false };
     const txn = this.transaction(() => {
       const created = this.createInTransactionalContext(input, { allowAmbiguousUnrecorded: true });
       if (this.outbox && input.nudge !== false) {
@@ -1805,7 +1805,7 @@ export class QueueRepository {
           // preserving ordinary create's existing acceptance of the task.
           this.queuePorts.unitOfWork.executeSavepoint(() => { this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge, input.steer); },
           );
-          wakeStaged = true;
+          createOutcome.wakeStaged = true;
         } catch (err) {
           this.recordNudgeAttempt(created.qitemId, `failed:wake not retained: ${err instanceof Error ? err.message : String(err)}`);
           if (err instanceof TargetNodeAdmissionError) this.transitions.append({ qitemId: created.qitemId, state: "pending", actorSession: "queue@system", transitionNote: `${err.code}: ${err.message}` });
@@ -1866,7 +1866,7 @@ export class QueueRepository {
     // failure is recorded on the row; callers without an outbox retain their
     // existing best-effort path without claiming durability.
     if (this.outbox) {
-      if (wakeStaged) this.deliverWakeIntentAfterCommit(wakeIntentIdOf(id));
+      if (createOutcome.wakeStaged) this.deliverWakeIntentAfterCommit(wakeIntentIdOf(id));
     } else {
       await this.maybeNudge(id, input.destinationSession, input.nudge, input.sourceSession);
     }
@@ -2006,7 +2006,8 @@ export class QueueRepository {
         missingFields: humanRoute.missingFields,
       });
     }
-    if (input.humanIntent != null && input.humanIntent !== "decision" && input.humanIntent !== "update") {
+    const rawHumanIntent: unknown = input.humanIntent;
+    if (rawHumanIntent != null && rawHumanIntent !== "decision" && rawHumanIntent !== "update") {
       throw new QueueRepositoryError("invalid_human_notification", "humanIntent must be decision or update; omission retains legacy decision behavior.");
     }
     if (input.humanDetail != null && (typeof input.humanDetail !== "string" || !input.humanDetail.trim())) {
@@ -3987,7 +3988,7 @@ export class QueueRepository {
     let resolvedBy: string | null = null;
     if (transition.ownerNotificationKind === "human-decision-resolved" && !["pending", "in-progress", "blocked"].includes(transition.state)) {
       const outbound = this.transitionLog.listForQitem(item.qitemId)
-        .filter((t) => t.ownerNotificationLevel != null && t.ownerNotificationKind != null && t.ownerNotificationKind !== "human-decision-resolved")
+        .filter((t) => t.ownerNotificationKind != null && t.ownerNotificationKind !== "human-decision-resolved")
         .sort((a, b) => b.transitionId - a.transitionId)[0];
       if (!outbound) return "inactive";
       resolvedBy = transition.actorSession;

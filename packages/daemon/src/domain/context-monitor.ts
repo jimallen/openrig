@@ -98,7 +98,7 @@ export class ContextMonitor {
   }
 
   private async runPoll(): Promise<void> {
-    this.compactionEnforcer?.reconcilePreparations?.();
+    if (typeof this.compactionEnforcer?.reconcilePreparations === "function") this.compactionEnforcer.reconcilePreparations();
     const sessions = this.getEligibleSessions();
     for (const session of sessions) {
       let observed: ContextUsage | null = null;
@@ -184,7 +184,7 @@ export class ContextMonitor {
         });
         return;
       }
-      if (!this.compactionEnforcer.hasPendingPostCompactStage?.(session.sessionName)) return;
+      if (typeof this.compactionEnforcer.hasPendingPostCompactStage !== "function" || !this.compactionEnforcer.hasPendingPostCompactStage(session.sessionName)) return;
       await this.compactionEnforcer.drainPendingPostCompactStage({
         sessionName: session.sessionName,
         cwd: session.cwd,
@@ -205,9 +205,7 @@ export class ContextMonitor {
       runTimerTask("context-monitor", () => this.pollOnce());
     }, intervalMs);
     // Unref so the timer doesn't keep the process alive
-    if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
-      this.timer.unref();
-    }
+    this.timer.unref();
   }
 
   /** Stop polling. Safe to call before start or multiple times. */

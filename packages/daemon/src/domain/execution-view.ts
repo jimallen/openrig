@@ -745,10 +745,10 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // One rule for the transition history, asked through the QueueTransitions port: a store without the log answers empty (an ordinary empty); a log that
   // exists but cannot be read throws, is named in the queue_db source cell, and the rows are still served without it. The motion count is read for every
   // candidate row that was ever claimed (the mission's rows, not limited), and the reads stop at the first failure.
-  let transitionsUnreadable: string | null = null;
+  const transitionsState: { unreadable: string | null } = { unreadable: null };
   const history: HistoryRead = (empty, read) => {
-    if (transitionsUnreadable !== null) return empty;
-    try { return read(); } catch { transitionsUnreadable = TRANSITIONS_UNREADABLE_REASON; return empty; }
+    if (transitionsState.unreadable !== null) return empty;
+    try { return read(); } catch { transitionsState.unreadable = TRANSITIONS_UNREADABLE_REASON; return empty; }
   };
   const candidateRows: ExecutionMissionCandidate[] = deps.queueItems.executionMissionRows(missionLikes).map((row) => {
     const claimedAtInstant = row.claimedAt?.at ?? null;
@@ -875,9 +875,9 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // One rule for the wake table, shared by every wake read of this view (the lifecycle frontier and the park honesty): a store without the table answers none
   // (an ordinary empty); a table that exists but cannot be read throws from the QueueWakes port, is named in the queue_db source cell by a FIXED reason (never
   // the SQLite text, which carries table and column names), and the rows are still served without a wake.
-  let wakesUnreadable: string | null = null;
+  const wakesState: { unreadable: string | null } = { unreadable: null };
   const wakeRead: WakeRead = (empty, read) => {
-    try { return read(); } catch { wakesUnreadable = WAKES_UNREADABLE_REASON; return empty; }
+    try { return read(); } catch { wakesState.unreadable = WAKES_UNREADABLE_REASON; return empty; }
   };
   const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.queueItems, deps.watchdogJobs, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, deps.files, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
@@ -1246,8 +1246,8 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       queue_db: {
         asof: asof(),
         basis: "queue_items/queue_transitions/queue_transition_wakes/sessions at read time",
-        ...(transitionsUnreadable !== null ? { transitions_unreadable: transitionsUnreadable } : {}),
-        ...(wakesUnreadable !== null ? { wakes_unreadable: wakesUnreadable } : {}),
+        ...(transitionsState.unreadable !== null ? { transitions_unreadable: transitionsState.unreadable } : {}),
+        ...(wakesState.unreadable !== null ? { wakes_unreadable: wakesState.unreadable } : {}),
       },
       slice_frontmatter: { root: missionsRoot ?? INDETERMINATE, asof: asof() },
       wave_map: {

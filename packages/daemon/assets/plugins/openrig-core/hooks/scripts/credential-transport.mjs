@@ -451,8 +451,10 @@ function verifiedLocalFetch(fallback = fetch, ownership = localConnectionOwnersh
   return credentialFetch(fallback, ownership, locality, trustLoopback, policy, retryBudgetMs);
 }
 function safeCredentialFetch(transport = globalThis.fetch, protection, options) {
-  if (protection && typeof protection.ownership?.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
-    const protectedFetch = protection.protectFetch(transport, protection.ownership);
+  const optionalField = (value) => value;
+  const ownership = optionalField(protection?.ownership);
+  if (protection && ownership && typeof ownership.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
+    const protectedFetch = protection.protectFetch(transport, ownership);
     return options?.redirectPolicy ? redirectPolicyFetch(protectedFetch, options.redirectPolicy) : protectedFetch;
   }
   if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback, options?.redirectPolicy, options?.retryBudgetMs);
@@ -532,7 +534,7 @@ const guidedRedirectPolicy = {
     const chunks = [];
     let size = 0;
     try {
-      while (true) {
+      for (; ; ) {
         const { done, value } = await reader.read();
         if (done) break;
         size += value.byteLength;
@@ -597,7 +599,7 @@ async function followRedirects(input, init, hop, fallback, headers, policy, cred
     try {
       response = stripped ? await fallback(url, { ...options, headers, redirect: "manual" }) : await hop(url, options, new Headers(headers));
     } catch (error) {
-      if (redirects > 0 && error?.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
+      if (redirects > 0 && typeof error === "object" && error !== null && error.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
         throw Object.assign(
           new Error("Credential destination ownership could not be verified after redirect. An earlier redirect request reached a server; check its outcome before repeating the command.", { cause: error }),
           { code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" }
@@ -653,7 +655,7 @@ function checkSocketOwnership(socket, host, ownership, locality, trustLoopback, 
     }
     const result = ownership.inspect?.(connection, timeoutMs);
     if (result?.ok) return { verified: true, reason: "socket-coordinates-missing" };
-    return { verified: false, reason: result && !result.ok ? result.reason : "inspection-unavailable" };
+    return { verified: false, reason: result ? result.reason : "inspection-unavailable" };
   } catch {
     return { verified: false, reason: "inspection-unavailable" };
   }
@@ -790,7 +792,7 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
             return;
           }
           if (verdict.kind === "route-absent") {
-            verifyOwner(PEER_PROOF_ABSENT_TRUSTS_LOOPBACK && trustLoopback, proof);
+            verifyOwner(PEER_PROOF_ABSENT_TRUSTS_LOOPBACK, proof);
             return;
           }
           proof.agent.destroy();
@@ -884,7 +886,8 @@ function requestPeerProof(proof, url, socket, key, done) {
   request.end(body);
 }
 function dominantReason(counts, finalReason) {
-  const most = Math.max(0, ...Object.values(counts).map((n) => n ?? 0));
+  const values = Object.values(counts);
+  const most = Math.max(0, ...values.map((n) => n ?? 0));
   if (most === 0) return finalReason;
   if ((counts["no-matching-socket"] ?? 0) === most) return "no-matching-socket";
   if ((counts[finalReason] ?? 0) === most) return finalReason;
@@ -941,7 +944,7 @@ function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoo
         const timer = setTimeout(() => {
           verify(attempt + 1);
         }, delayMs);
-        timer.unref?.();
+        timer.unref();
         hooks.setRetryTimer(timer);
         return;
       }
@@ -965,7 +968,7 @@ function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBu
       close();
       reject(new TypeError("fetch failed", { cause: Object.assign(new Error(`connect timed out after ${String(connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS)}ms`), { code: "UND_ERR_CONNECT_TIMEOUT" }) }));
     }, connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS);
-    connectTimer.unref?.();
+    connectTimer.unref();
     const close = () => {
       if (connectTimer !== void 0) {
         clearTimeout(connectTimer);

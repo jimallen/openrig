@@ -506,9 +506,9 @@ export class ClaudeSeatHop implements LastHop {
     try {
       const found = await this.deps.client.call<HcTerminal>("terminal.get", { terminal: address ?? hcTerminalName(seat) });
       if (found.state !== "live" || (address !== undefined && found.address !== address)) return address === undefined ? false : null;
-      const state = found.status?.state;
-      if (address !== undefined && (state === undefined || state === null)) return null;
-      return state !== undefined && state !== null && !AT_REST.has(state);
+      const state: string | null | undefined = found.status?.state;
+      if (address !== undefined && state == null) return null;
+      return state != null && !AT_REST.has(state);
     } catch {
       return address === undefined ? false : null;
     }
@@ -647,9 +647,9 @@ export class CodexSeatHop implements LastHop {
         if (recorded.every(Boolean)) return { kind: "sent" };
         if (recorded.some(Boolean)) return { kind: "paused", reason: "busy" };
       }
-      let pasted = false;
-      const result = await this.hop.attempt({ ...message, body: prepareLongPaste(message, pasteText, this.deps.rows, this.deps.spool) }, target, () => { pasted = true; });
-      const labelled: LastHopResult = result.kind === "sent" && pasted
+      const hopState = { pasted: false };
+      const result = await this.hop.attempt({ ...message, body: prepareLongPaste(message, pasteText, this.deps.rows, this.deps.spool) }, target, () => { hopState.pasted = true; });
+      const labelled: LastHopResult = result.kind === "sent" && hopState.pasted
         ? { ...result, delivery: { path: "hc", ...(socketFallback ? { fallback: socketFallback } : {}) } } : result;
       return carrying(labelled, message, whole);
     }, message.expectedNodeId, message.nodeAddressed);
@@ -700,7 +700,7 @@ export class CodexSeatHop implements LastHop {
     }
     const found = await server.look(message.seat);
     if (found.kind !== "open") return markers.some(({ key }) => holds?.has(key)) ? { kind: "paused", reason: "busy" } : { kind: "fallback", reason: "socket_unreachable" };
-    if (holds && current !== null) {
+    if (holds) {
       // Only a reachable seat, outside a lifecycle lease, can prove the replacement is seated.
       if (!clear()) return { kind: "paused", reason: "busy" };
       const again = identity();

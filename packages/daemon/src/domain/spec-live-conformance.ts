@@ -99,11 +99,11 @@ export function compareSpecToLive(spec: Topology, live: Topology): ConformanceRe
 export function topologyFromRigSpec(spec: { pods: readonly { id?: unknown; members: readonly { id?: unknown }[] }[] }): Topology {
   const pods: string[] = [];
   const seats: string[] = [];
-  for (const pod of spec.pods ?? []) {
-    if (typeof pod?.id !== "string" || !pod.id) continue;
+  for (const pod of spec.pods) {
+    if (typeof pod.id !== "string" || !pod.id) continue;
     pods.push(pod.id);
-    for (const member of pod.members ?? []) {
-      if (typeof member?.id === "string" && member.id) seats.push(qualifyLogicalId(pod.id, member.id));
+    for (const member of pod.members) {
+      if (typeof member.id === "string" && member.id) seats.push(qualifyLogicalId(pod.id, member.id));
     }
   }
   return { pods, seats };
@@ -139,7 +139,7 @@ export function topologyFromLiveLogicalIds(logicalIds: readonly (string | null |
 export function topologyFromLegacyRigSpec(spec: { nodes?: readonly { id?: unknown }[] }): Topology {
   const seats: string[] = [];
   for (const node of spec.nodes ?? []) {
-    if (typeof node?.id === "string" && node.id.trim() !== "") seats.push(node.id.trim());
+    if (typeof node.id === "string" && node.id.trim() !== "") seats.push(node.id.trim());
   }
   return { pods: [], seats };
 }

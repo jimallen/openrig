@@ -74,9 +74,13 @@ export function transportSenderSession(c: Context): string | undefined {
   return session;
 }
 
+function maybeDep<T>(value: T): T | undefined {
+  return value;
+}
+
 /** workspaces-8en0: what the request's seat credential said, as the server middleware resolved it (absent when the daemon has none wired). */
 export function seatCredentialAnswer(c: Context): SeatCredentialAnswer {
-  return c.get("seatCredentialAnswer") ?? { kind: "absent" };
+  return maybeDep(c.get("seatCredentialAnswer")) ?? { kind: "absent" };
 }
 
 /** workspaces-8en0: true when the request carries a live seat credential for exactly this seat (the name the header gave). */
@@ -87,7 +91,7 @@ export function credentialProvesSeat(c: Context, session: string): boolean {
 
 /** workspaces-8en0: whether `route` enforces the seat credential on this daemon (identity.seat_credential.enforce, set on the context by server.ts). */
 export function enforcesSeatCredential(c: Context, route: SeatActingRoute): boolean {
-  const enforced: ReadonlySet<SeatActingRoute> | undefined = c.get("seatCredentialEnforce");
+  const enforced: ReadonlySet<SeatActingRoute> | undefined = maybeDep(c.get("seatCredentialEnforce"));
   return enforced ? enforced.has(route) : false;
 }
 

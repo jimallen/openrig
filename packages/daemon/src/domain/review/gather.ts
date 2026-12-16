@@ -139,7 +139,7 @@ export function workflowRefFromTags(tagsJson: string | null): WorkflowRowRef | u
   if (!tagsJson) return undefined;
   let tags: string[];
   try {
-    tags = (JSON.parse(tagsJson) as string[]) ?? [];
+    tags = (JSON.parse(tagsJson) as string[] | null | undefined) ?? [];
   } catch {
     return undefined;
   }
@@ -534,7 +534,7 @@ export class ReviewGatherer {
         if (excludeTagPrefix === "slice:") return scopes.slices.size === 0;
         if (excludeTagPrefix) {
           try {
-            const tags = (JSON.parse(r.tags ?? "[]") as string[]) ?? [];
+            const tags = (JSON.parse(r.tags ?? "[]") as string[] | null | undefined) ?? [];
             return !tags.some((t) => t.startsWith(excludeTagPrefix));
           } catch {
             return true;
@@ -578,7 +578,7 @@ export class ReviewGatherer {
       if (isHumanSeatSession(r.destinationSession)) continue;
       const scopes = parseScopeTags(r.tags);
       const activeMission = opts.sliceMission ?? missionName;
-      if (activeMission !== null && activeMission !== undefined && !inMissionView(scopes, activeMission)) continue;
+      if (activeMission !== null && !inMissionView(scopes, activeMission)) continue;
       const rowSlices = [...scopes.slices];
       // Membership (canonical): a row belongs when it carries one of the
       // named slices OR — for the mission band (C3, pm ruling i) — the
@@ -641,7 +641,7 @@ export class ReviewGatherer {
       if (known.has(r.destinationSession)) continue;
       let tags: string[];
       try {
-        tags = (JSON.parse(r.tags ?? "[]") as string[]) ?? [];
+        tags = (JSON.parse(r.tags ?? "[]") as string[] | null | undefined) ?? [];
       } catch {
         tags = [];
       }
@@ -689,7 +689,7 @@ export class ReviewGatherer {
             idleSinceIso = null;
           } else if (activity?.state === "idle") {
             idle = true;
-            idleSinceIso = activity.eventAt ?? activity.sampledAt ?? null;
+            idleSinceIso = activity.eventAt ?? activity.sampledAt;
           }
           // needs_input / unknown / null → stays honest-unknown.
         } catch {

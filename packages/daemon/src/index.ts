@@ -91,13 +91,14 @@ export async function drainSlowOpRecorderOnShutdown(
   let drainError: unknown;
   // Track rejection independently of its value: a Promise may reject with a
   // falsey value (undefined / null / false / 0 / ""), which is still a failure.
-  let rejected = false;
-  let settled = false;
+  const drainState = { settled: false, rejected: false };
+  const isSettled = (): boolean => drainState.settled;
+  const isRejected = (): boolean => drainState.rejected;
   const drainPromise = Promise.resolve()
     .then(() => drain.call(recorder))
     .then(
-      () => { settled = true; },
-      (error: unknown) => { drainError = error; rejected = true; settled = true; },
+      () => { drainState.settled = true; },
+      (error: unknown) => { drainError = error; drainState.rejected = true; drainState.settled = true; },
     );
 
   // This finite timer is the ONLY thing keeping shutdown alive long enough to
@@ -111,11 +112,11 @@ export async function drainSlowOpRecorderOnShutdown(
   await Promise.race([drainPromise, timeoutPromise]);
   if (timer) clearTimeout(timer);
 
-  if (!settled) {
+  if (!isSettled()) {
     log("[slow-operation] shutdown drain timed out; instrumentation records may be lost");
     return 1;
   }
-  if (rejected) {
+  if (isRejected()) {
     log("[slow-operation] shutdown drain failed; instrumentation records may be lost", drainError);
     return 1;
   }
@@ -295,7 +296,7 @@ export function startTailnetListenerWatch(input: {
       }
     }).finally(() => { opening = false; }));
   }, intervalMs);
-  timer.unref?.();
+  timer.unref();
   return timer;
 }
 

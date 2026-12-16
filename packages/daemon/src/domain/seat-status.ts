@@ -102,7 +102,7 @@ export function deriveSeatStatus(seat: SeatStatusFields, input: SeatStatusInput 
   const downranked = seat.sessionStatus === "running"
     && (verdict?.verdict === "mismatch" || (verdict?.verdict === "pane_missing" && verdict.reason !== "session_missing"));
   if (seat.lifecycleState === "attention_required" || downranked) {
-    return downranked && verdict
+    return downranked
       ? of("attention_required", `its identity check reads ${plainWords(verdict.verdict)} (${verdict.reason ? plainWords(verdict.reason) : "no reason recorded"})`, "the seat's identity verdict")
       : of("attention_required", "its lifecycle state says it needs you", "the seat's lifecycle state (needs you)");
   }
@@ -112,10 +112,10 @@ export function deriveSeatStatus(seat: SeatStatusFields, input: SeatStatusInput 
   // one (an authoritative rung that observed the seat clear wins over a hook still saying needs_input), else the hook. An entry served
   // without the answer (an older enrichment) has evidence only of a wait: a positive count answers, a count of 0 does not.
   const served = seat.activityState?.needsInputSignal;
-  const answer = served !== undefined ? served : (seat.activityState?.needsInput?.count ?? 0) > 0 ? true : null;
+  const answer = served !== undefined ? served : (seat.activityState?.needsInput.count ?? 0) > 0 ? true : null;
   if (seatWaitsOnInput(answer, seat.agentActivity)) {
     return answer === true
-      ? of("needs_input", seat.activityState?.needsInput?.reason ?? seat.agentActivity?.reason ?? "input required; no reason recorded", "the arbitrated seat state")
+      ? of("needs_input", seat.activityState?.needsInput.reason ?? seat.agentActivity?.reason ?? "input required; no reason recorded", "the arbitrated seat state")
       : of("needs_input", seat.agentActivity?.reason ?? "input required; no reason recorded", "the seat's runtime hook");
   }
   // workspaces-6lsc: a seat is live only while its session is "running", the inventory's one rule (deriveNodeLifecycleState, the startup

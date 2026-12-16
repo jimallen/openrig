@@ -457,8 +457,12 @@ export class EdgWorkflowExecutor {
     }
   }
 
+  private isStopped(): boolean {
+    return this.stopped;
+  }
+
   private async executeOne(req: GuardedExecDispatchRequest): Promise<void> {
-    if (this.stopped) return;
+    if (this.isStopped()) return;
     const graphId = buildGuardedExecGraphId(req.instanceId, req.packetId);
 
     let specRow: ReturnType<WorkflowSpecCache["getByNameVersion"]>;
@@ -471,7 +475,7 @@ export class EdgWorkflowExecutor {
       ge = step?.executor === "guarded_exec" ? step.guarded_exec : undefined;
       rigId = req.rigName ? this.opts.rigDirectory.boundRigId(req.rigName) : null;
     } catch (err) {
-      if (this.stopped) return;
+      if (this.isStopped()) return;
       this.opts.onError?.(err, req);
       const detail = err instanceof Error ? err.message : String(err);
       const at = this.now();
@@ -723,7 +727,7 @@ export class EdgWorkflowExecutor {
     try {
       outcome = await prepareOutcome();
     } catch (err) {
-      if (this.stopped) return;
+      if (this.isStopped()) return;
       this.opts.onError?.(err, req);
       const detail = err instanceof Error ? err.message : String(err);
       outcome = { kind: "deny", code: "guarded_exec_runtime_error", reason: detail };

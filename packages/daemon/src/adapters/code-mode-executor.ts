@@ -440,7 +440,7 @@ function spawnBoundedChild(
     }, Math.max(100, opts.timeoutMs));
     timer.unref();
 
-    child.stdout?.on("data", (chunk: Buffer) => {
+    child.stdout.on("data", (chunk: Buffer) => {
       if (outBytes < opts.maxBytes) {
         const take = Math.min(chunk.length, opts.maxBytes - outBytes);
         outChunks.push(chunk.subarray(0, take));
@@ -450,7 +450,7 @@ function spawnBoundedChild(
         truncated = true;
       }
     });
-    child.stderr?.on("data", (chunk: Buffer) => {
+    child.stderr.on("data", (chunk: Buffer) => {
       if (errBytes < 8_192) {
         const take = Math.min(chunk.length, 8_192 - errBytes);
         errChunks.push(chunk.subarray(0, take));

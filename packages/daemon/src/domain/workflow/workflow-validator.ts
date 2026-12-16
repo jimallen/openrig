@@ -75,7 +75,9 @@ export class WorkflowValidator {
     guardedExecContext?: GuardedExecValidationContext,
   ): ValidationResult {
     const issues: ValidationIssue[] = [];
-    const declaredRoles = new Set(Object.keys(spec.roles ?? {}));
+    const fromParsed = <T>(value: T): T | null | undefined => value;
+    const roles: Partial<Record<string, WorkflowSpec["roles"][string] | null | undefined>> = fromParsed(spec.roles) ?? {};
+    const declaredRoles = new Set(Object.keys(roles));
 
     if (spec.entry?.role && !declaredRoles.has(spec.entry.role)) {
       issues.push({
@@ -538,7 +540,7 @@ export class WorkflowValidator {
           field: `${fieldBase}.target`,
           severity: "error",
         });
-      } else if ((spec.roles?.[gate.target]?.preferred_targets ?? []).length === 0) {
+      } else if ((roles[gate.target]?.preferred_targets ?? []).length === 0) {
         issues.push({
           code: "gate_handler_no_targets",
           message: `step "${step.id}" gates on handler role "${gate.target}" which declares no preferred_targets — the gate item will have no seat to route to when it trips. Add preferred_targets to the role before instantiating.`,
@@ -588,7 +590,7 @@ export class WorkflowValidator {
     // specific what/why/fix migration errors (spec_gates_removed /
     // spec_prefer_mode_removed), so a spec carrying them can never
     // reach this validator. The inert third state died at the parser.
-    for (const [roleName, role] of Object.entries(spec.roles ?? {})) {
+    for (const [roleName, role] of Object.entries(roles)) {
       if (role?.skill_refs && role.skill_refs.length > 0) {
         v2Advisory("skill_refs", `workflow.roles.${roleName}.skill_refs`,
           "documentation-only; owner resolution uses preferred_targets");
@@ -600,7 +602,7 @@ export class WorkflowValidator {
       // Probe each role's preferred_targets[]. A role with no live
       // preferred target produces a warning (not an error) — agents
       // can still be resolved at runtime via runtime-adapter / claim.
-      for (const [roleName, role] of Object.entries(spec.roles ?? {})) {
+      for (const [roleName, role] of Object.entries(roles)) {
         const targets = role?.preferred_targets ?? [];
         if (targets.length === 0) continue;
         const liveAny = targets.some((t) => seatLivenessCheck(t).alive);

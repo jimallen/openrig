@@ -128,18 +128,22 @@ export class HcStreamSession {
       return;
     }
     seat.view = opened.view;
-    if (withdrawn && !this.torndown) {
+    if (withdrawn && !this.isTorndown()) {
       void opened.view.close();
       if (this.seats.size === 0 && this.attaching.size === 0) this.teardown({ code: 1011, reason: "terminal broker unavailable" });
       return;
     }
     // Torn down while the attach was in flight (the program ended, or dispose): never leave a live-looking subscriber on a dead session.
-    if (this.torndown || seat.gone) {
+    if (this.isTorndown() || seat.gone) {
       void opened.view.close();
       this.closeTorndown(sub);
       return;
     }
     this.seats.set(sub, seat);
+  }
+
+  private isTorndown(): boolean {
+    return this.torndown;
   }
 
   /** A person's input. Serialized so rapid input keeps order. Observers' own keystrokes are dropped by the core, so keys go by
@@ -150,7 +154,7 @@ export class HcStreamSession {
       const write = async (): Promise<void> => {
         if (msg.type === "keys") await this.host.pressKeys(this.sessionName, msg.keys);
         // A paste-end sequence inside a paste would close it early and let the rest run as typed keys (OF-148).
-        else if (msg.type === "text") await this.host.pasteText(this.sessionName, stripPasteTerminators(msg.text));
+        else await this.host.pasteText(this.sessionName, stripPasteTerminators(msg.text));
       };
       if (this.host.humanInput) await this.host.humanInput(this.sessionName, write);
       else await write();
@@ -181,7 +185,7 @@ export class HcStreamSession {
     } catch {
       content = null;
     }
-    if (content === null || ticket !== seat.ticket || seat.gone || this.torndown) return;
+    if (content === null || ticket !== seat.ticket || seat.gone || this.isTorndown()) return;
     const lines = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
     // The last element is the live-bottom row once the capture's trailing newline is gone, so the offset stays honest.
     if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();

@@ -87,9 +87,13 @@ function validateImportVersion(version: unknown, index: number): string | null {
 // Startup validation delegated to shared module
 const validateStartupBlock = sharedValidateStartupBlock;
 
+function jsonStringifyOrUndefined(value: unknown): string | undefined {
+  return JSON.stringify(value);
+}
+
 function formatScalarOrJson(value: unknown): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value) ?? String(undefined);
+  return jsonStringifyOrUndefined(value) ?? String(undefined);
 }
 
 // -- Lifecycle validation --
@@ -447,7 +451,7 @@ export function normalizeAgentSpec(raw: Record<string, unknown>): AgentSpec {
     // visible, not implied by absence. B-3/B-4: ONLY this level materializes —
     // profile blocks preserve absence so a non-specifying level never
     // participates in precedence.
-    const lifecycle = normalizeLifecycle((defaults["lifecycle"] as Record<string, unknown>) ?? {});
+    const lifecycle = normalizeLifecycle((defaults["lifecycle"] as Record<string, unknown> | undefined) ?? {});
     result.defaults = {
       runtime: defaults["runtime"] as string | undefined,
       model: defaults["model"] as string | undefined,
@@ -475,7 +479,7 @@ function normalizeLifecycle(raw: Record<string, unknown>): LifecycleDefaults {
   // precedence. The defaults-level call site owns materializing the defaults.
   const rawStrategy = raw["compaction_strategy"] as string | undefined;
   return {
-    executionMode: (raw["execution_mode"] as LifecycleDefaults["executionMode"]) ?? "interactive_resident",
+    executionMode: (raw["execution_mode"] as LifecycleDefaults["executionMode"] | undefined) ?? "interactive_resident",
     compactionStrategy: rawStrategy !== undefined
       ? ((canonicalCompactionStrategy(rawStrategy) ?? "default-compaction") as LifecycleDefaults["compactionStrategy"])
       : undefined,
@@ -501,7 +505,7 @@ function normalizeResources(raw: unknown): AgentResources {
     guidance: Array.isArray(obj["guidance"])
       ? (obj["guidance"] as Record<string, unknown>[]).map((g) => ({
           id: g["id"] as string, path: g["path"] as string,
-          target: g["target"] as string, merge: (g["merge"] as GuidanceResource["merge"]) ?? "managed_block",
+          target: g["target"] as string, merge: (g["merge"] as GuidanceResource["merge"] | undefined) ?? "managed_block",
         }))
       : [],
     subagents: Array.isArray(obj["subagents"])

@@ -616,17 +616,21 @@ export class HcCoreWatch {
     this.first = null;
   }
 
+  private isStopped(): boolean {
+    return this.stopped;
+  }
+
   private async loop(): Promise<void> {
     const delays = this.options.reconnectDelaysMs ?? RECONNECT_DELAYS_MS;
     let attempt = 0;
-    while (!this.stopped) {
+    while (!this.isStopped()) {
       try {
         const { closed } = await this.connectOnce();
         attempt = 0;
         this.watchState = "streaming";
         this.settleFirst("streaming");
         const why = await closed;
-        if (this.stopped) return;
+        if (this.isStopped()) return;
         this.notify({ kind: "disconnected", why });
       } catch (err) {
         if (err instanceof HcCoreRefusedError) {
@@ -638,7 +642,7 @@ export class HcCoreWatch {
         }
         this.settleFirst("reconnecting");
       }
-      if (this.stopped) return;
+      if (this.isStopped()) return;
       this.watchState = "reconnecting";
       const delay = delays[Math.min(attempt++, delays.length - 1)] ?? 1_000;
       await new Promise<void>((resolve) => {
@@ -708,13 +712,13 @@ export class HcCoreWatch {
     let resolveClosed: (why: string) => void = () => undefined;
     const closed: Promise<string> = new Promise((resolve) => { resolveClosed = resolve; });
     const heartbeatMs = this.options.heartbeatTimeoutMs ?? HC_HEARTBEAT_TIMEOUT_MS;
-    let watchdog: NodeJS.Timeout | null = null;
+    const timerState: { watchdog: NodeJS.Timeout | null } = { watchdog: null };
     let live: OpenStream | null = null;
     let ended = false;
     const end = (why: string) => {
       if (ended) return;
       ended = true;
-      if (watchdog) clearTimeout(watchdog);
+      if (timerState.watchdog !== null) clearTimeout(timerState.watchdog);
       if (generation === this.generation) this.heard = null;
       resolveClosed(why);
     };
@@ -726,8 +730,8 @@ export class HcCoreWatch {
       onNotification: (method, params) => { this.onNotification(generation, method, params); },
       onActivity: () => {
         if (!ended && generation === this.generation) this.heard = (this.options.now ?? Date.now)();
-        if (watchdog) clearTimeout(watchdog);
-        watchdog = setTimeout(() => {
+        if (timerState.watchdog !== null) clearTimeout(timerState.watchdog);
+        timerState.watchdog = setTimeout(() => {
           this.notify({ kind: "stream_dead", why: `no heartbeat or event in ${String(heartbeatMs)} ms` });
           live?.close();
           end(`no heartbeat or event in ${String(heartbeatMs)} ms`);
@@ -743,7 +747,7 @@ export class HcCoreWatch {
       verifyHello(stream.hello, { ...this.options.pin, coreId: this.coreId });
     } catch (err) {
       stream.close();
-      if (watchdog) clearTimeout(watchdog);
+      if (timerState.watchdog !== null) clearTimeout(timerState.watchdog);
       throw err;
     }
     // The stream's own handshake pins too: a core that first sends its id here is held to it from now on.

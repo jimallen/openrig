@@ -358,8 +358,8 @@ export function buildPiRunnerCommand(opts: PiRunnerLaunchOpts): string {
   if (operatorLoginDir) parts.push("--operator-login-dir", shellQuote(operatorLoginDir));
   if (opts.linkOperatorModels) parts.push("--link-operator-models");
   const skills = opts.piSkills === undefined ? null : normalizePiSkills(opts.piSkills);
-  if ((opts.runtime ?? "pi") === "pi" && skills) parts.push("--skills", shellQuote(JSON.stringify(skills)));
-  if ((opts.runtime ?? "pi") === "pi" && opts.codeMode === true) parts.push("--code-mode");
+  if (skills) parts.push("--skills", shellQuote(JSON.stringify(skills)));
+  if (opts.codeMode === true) parts.push("--code-mode");
   return parts.join(" ");
 }
 

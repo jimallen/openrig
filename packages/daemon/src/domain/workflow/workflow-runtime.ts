@@ -452,7 +452,7 @@ export class WorkflowRuntime {
       spec,
       hostDialDefault: this.exceptionDial?.hostDefault() ?? null,
       resolveRoleTarget: (role) =>
-        spec.roles?.[role]?.preferred_targets?.[0] ??
+        spec.roles[role]?.preferred_targets?.[0] ??
         tryResolveRoleByCapability(roleCtx, role),
       humanFallbackSeat: this.exceptionDial?.humanFallbackSeat,
     });
@@ -728,7 +728,7 @@ export class WorkflowRuntime {
     // "(none declared)" at instantiate — nothing could ever resolve it).
     const runtimeOf = (session: string) => nodeRuntimeOf(this.rigDirectory, session, this.sessionNames);
     const declaredTargetsOf = (roleName: string): number =>
-      (specRow.spec.roles?.[roleName]?.preferred_targets ?? []).length;
+      (specRow.spec.roles[roleName]?.preferred_targets ?? []).length;
     for (const step of specRow.spec.steps) {
       if (step.harness) {
         // rev1-r2 blocker fix: gated steps are NOT excluded — a pinned
@@ -807,7 +807,7 @@ export class WorkflowRuntime {
       > = new Map();
       const seenPairs: Set<string> = new Set();
       const probeRoleTargets = (roleName: string, stepId: string): void => {
-        for (const target of specRow.spec.roles?.[roleName]?.preferred_targets ?? []) {
+        for (const target of specRow.spec.roles[roleName]?.preferred_targets ?? []) {
           if (isHumanSeatSession(target)) continue;
           const parsed = parseSessionName(target);
           if (parsed.kind !== "canonical") continue;
@@ -1085,7 +1085,7 @@ export class WorkflowRuntime {
         // Unknown or conflicting provenance cannot certify recovery.
         if (!instance || !packet || one("workflow:") !== instance.workflowName
           || !packet.tags?.includes(`instance:${id}`)
-          || !packet.tags?.includes(`workflow:${instance.workflowName}`)) continue;
+          || !packet.tags.includes(`workflow:${instance.workflowName}`)) continue;
         if (!["active", "waiting", "completed", "failed", "aborted"].includes(instance.status)) continue;
         const live = instance.currentFrontier.includes(packetId)
           && (instance.status === "active" || instance.status === "waiting");
@@ -1367,7 +1367,7 @@ export class WorkflowRuntime {
       refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
 
       const redrivePacketId = newQitemId();
-      const nextResumeCount = (instance.resumeCount ?? 0) + 1;
+      const nextResumeCount = instance.resumeCount + 1;
       const closeExceptionPackets = failedPacketId
         ? this.planFailureExceptionClosures(instance.instanceId, failedPacketId, step.id, input)
         : [];
@@ -1653,11 +1653,19 @@ export class WorkflowRuntime {
     toSession: string;
     instanceStatus: WorkflowInstance["status"];
   }> {
-    let resolvedInstanceId = input.instanceId;
-    let resolvedStepId: string | null = null;
-    let resolvedOldPacketId: QitemId | null = null;
-    let resolvedFromSession = "";
-    let resolvedInstanceStatus: WorkflowInstance["status"] = "active";
+    const routeState: {
+      instanceId: string;
+      stepId: string | null;
+      oldPacketId: QitemId | null;
+      fromSession: string;
+      instanceStatus: WorkflowInstance["status"];
+    } = {
+      instanceId: input.instanceId,
+      stepId: null,
+      oldPacketId: null,
+      fromSession: "",
+      instanceStatus: "active",
+    };
 
     const committed = this.runtimeCommitter.commitRoute(() => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
@@ -1755,11 +1763,11 @@ export class WorkflowRuntime {
 
       const routedPacketId = newQitemId();
       const nextFrontier = instance.currentFrontier.map((packetId) => packetId === oldPacketId ? routedPacketId : packetId);
-      resolvedInstanceId = instance.instanceId;
-      resolvedStepId = selectedStepId;
-      resolvedOldPacketId = oldPacketId;
-      resolvedFromSession = fromSession;
-      resolvedInstanceStatus = instance.status;
+      routeState.instanceId = instance.instanceId;
+      routeState.stepId = selectedStepId;
+      routeState.oldPacketId = oldPacketId;
+      routeState.fromSession = fromSession;
+      routeState.instanceStatus = instance.status;
       return {
         instanceId: instance.instanceId,
         oldPacketId,
@@ -1787,7 +1795,7 @@ export class WorkflowRuntime {
             step: step ?? undefined,
             contextRefs: specRow?.spec.context_refs,
           }),
-          priority: oldPacket.priority ?? "routine",
+          priority: oldPacket.priority,
           tier: oldPacket.tier ?? "mode2",
           tags: Array.from(
             new Set([
@@ -1859,17 +1867,17 @@ export class WorkflowRuntime {
       committed.createdPacket.nudge,
       input.actorSession,
     );
-    if (!resolvedOldPacketId) {
-      throw new Error(`workflow route for ${resolvedInstanceId} committed without recording closedPacketId`);
+    if (!routeState.oldPacketId) {
+      throw new Error(`workflow route for ${routeState.instanceId} committed without recording closedPacketId`);
     }
     return {
-      instanceId: resolvedInstanceId,
-      stepId: resolvedStepId,
-      closedPacketId: resolvedOldPacketId,
+      instanceId: routeState.instanceId,
+      stepId: routeState.stepId,
+      closedPacketId: routeState.oldPacketId,
       newPacketId: committed.createdPacket.qitemId,
-      fromSession: resolvedFromSession,
+      fromSession: routeState.fromSession,
       toSession: input.toSession,
-      instanceStatus: resolvedInstanceStatus,
+      instanceStatus: routeState.instanceStatus,
     };
   }
 

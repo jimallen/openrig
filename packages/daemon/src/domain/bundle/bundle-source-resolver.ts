@@ -215,14 +215,14 @@ export class PodBundleSourceResolver {
           name: a["name"] as string,
           version: a["version"] as string,
           path: a["path"] as string,
-          originalRef: (a["original_ref"] as string) ?? "",
+          originalRef: (a["original_ref"] as string | undefined) ?? "",
           hash: a["hash"] as string,
           importEntries: Array.isArray(a["import_entries"])
             ? (a["import_entries"] as Record<string, unknown>[]).map((ie) => ({
                 name: ie["name"] as string,
                 version: ie["version"] as string,
                 path: ie["path"] as string,
-                originalRef: (ie["original_ref"] as string) ?? "",
+                originalRef: (ie["original_ref"] as string | undefined) ?? "",
                 hash: ie["hash"] as string,
               }))
             : [],

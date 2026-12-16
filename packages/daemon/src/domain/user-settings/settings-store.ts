@@ -773,7 +773,7 @@ function coerceValue(key: SettingsValidKey, raw: string, workspaceRoot: string):
 // the CLI rejects.
 function positiveIntegerConstraint(key: string) {
   return (raw: string, coerced: string | number | boolean): void => {
-    if (!/^\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced <= 0) {
+    if (!/^\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced <= 0) {
       throw new Error(`Invalid value for ${key}: must be a positive integer, got "${raw}"`);
     }
   };
@@ -782,7 +782,7 @@ function positiveIntegerConstraint(key: string) {
 /** workspaces-ja6y: 0 is a value (it turns the idle-seat alert off), so this is not positiveIntegerConstraint. */
 function nonNegativeIntegerConstraint(key: string) {
   return (raw: string, coerced: string | number | boolean): void => {
-    if (!/^\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
+    if (!/^\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
       throw new Error(`Invalid value for ${key}: must be an integer >= 0 (0 turns it off), got "${raw}"`);
     }
   };
@@ -823,7 +823,7 @@ export function parseSimulatorClaimDirs(raw: unknown): string[] {
 
 function percentageConstraint(key: string) {
   return (raw: string, coerced: string | number | boolean): void => {
-    if (!/^\d+$/.test((raw ?? "").trim())
+    if (!/^\d+$/.test(raw.trim())
       || typeof coerced !== "number"
       || !Number.isInteger(coerced)
       || coerced < 1
@@ -887,13 +887,13 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   "policies.idle_gate_qitem.scan_interval_seconds": positiveIntegerConstraint("policies.idle_gate_qitem.scan_interval_seconds"),
   "policies.idle_gate_qitem.active_wake_interval_seconds": positiveIntegerConstraint("policies.idle_gate_qitem.active_wake_interval_seconds"),
   "policies.idle_gate_qitem.auto_register": (raw) => {
-    const v = (raw ?? "").trim();
+    const v = raw.trim();
     if (v !== "off" && v !== "all") {
       throw new Error(`Invalid value for policies.idle_gate_qitem.auto_register: must be "off" or "all", got "${raw}"`);
     }
   },
   "policies.edg.allowed_commands": (raw) => {
-    parseAllowedCommandsConfig(raw ?? "");
+    parseAllowedCommandsConfig(raw);
   },
   // Policy threshold: integer in [1, 100]. Documented contract from
   // slice 27 README. parseInt's permissive coercion ("80abc" → 80;
@@ -901,7 +901,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   // reads at every poll tick; runtime validator rejects what the
   // contract forbids per banked feedback_static_gates_mirror_runtime_validators.
   "policies.claude_compaction.threshold_percent": (raw, coerced) => {
-    const trimmed = (raw ?? "").trim();
+    const trimmed = raw.trim();
     if (!/^-?\d+$/.test(trimmed)) {
       throw new Error(
         `Invalid value for policies.claude_compaction.threshold_percent: expected an integer in [1, 100], got "${raw}"`,
@@ -919,7 +919,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
     }
   },
   "snapshots.periodic.interval_seconds": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim())) {
+    if (!/^-?\d+$/.test(raw.trim())) {
       throw new Error(
         `Invalid value for snapshots.periodic.interval_seconds: expected an integer >= 60, got "${raw}"`,
       );
@@ -931,7 +931,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
     }
   },
   "snapshots.periodic.retention_keep": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim())) {
+    if (!/^-?\d+$/.test(raw.trim())) {
       throw new Error(
         `Invalid value for snapshots.periodic.retention_keep: expected an integer >= 1, got "${raw}"`,
       );
@@ -948,40 +948,40 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   // boolean (coerceValue enforces true/false) — no constraint entry needed.
   // Slice 15 P5 — the whoami peer bound; lockstep with the CLI twin.
   "output.whoami_peers": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
+    if (!/^-?\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
       throw new Error(`Invalid value for output.whoami_peers: must be an integer >= 1, got "${raw}"`);
     }
   },
   "retention.transitions_days": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
+    if (!/^-?\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
       throw new Error(`Invalid value for retention.transitions_days: must be an integer >= 1, got "${raw}"`);
     }
   },
   "retention.watchdog_days": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
+    if (!/^-?\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
       throw new Error(`Invalid value for retention.watchdog_days: must be an integer >= 1, got "${raw}"`);
     }
   },
   "retention.usage_samples_days": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < MIN_USAGE_SAMPLES_RETENTION_DAYS) {
+    if (!/^-?\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < MIN_USAGE_SAMPLES_RETENTION_DAYS) {
       throw new Error(`Invalid value for retention.usage_samples_days: must be an integer >= ${String(MIN_USAGE_SAMPLES_RETENTION_DAYS)} (D6 context high-water lookback is 7 days), got "${raw}"`);
     }
   },
   "retention.watchdog_keep_per_job": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
+    if (!/^-?\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
       throw new Error(`Invalid value for retention.watchdog_keep_per_job: must be an integer >= 0, got "${raw}"`);
     }
   },
   "simulators.claim_dirs": (raw) => {
-    parseSimulatorClaimDirs(raw ?? "");
+    parseSimulatorClaimDirs(raw);
   },
   "simulators.size_cap_gb": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
+    if (!/^-?\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
       throw new Error(`Invalid value for simulators.size_cap_gb: must be an integer >= 0 (0 turns the cap off), got "${raw}"`);
     }
   },
   "retention.batch_size": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
+    if (!/^-?\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
       throw new Error(`Invalid value for retention.batch_size: must be an integer >= 1, got "${raw}"`);
     }
   },

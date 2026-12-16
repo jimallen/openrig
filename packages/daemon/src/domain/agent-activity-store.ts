@@ -326,7 +326,8 @@ export class AgentActivityStore {
       if (!nodeId) return [];
       const payloads = this.activityPayloads(nodeId);
       const parsed = payloads.map(parseActivityPayload);
-      if (input.sessionName && parsed[0]?.sessionName !== undefined && parsed[0]?.sessionName !== input.sessionName) return [];
+      const first = parsed[0];
+      if (input.sessionName && first?.sessionName !== undefined && first.sessionName !== input.sessionName) return [];
       return openToolCallsIn(parsed);
     } catch {
       return [];
@@ -494,9 +495,7 @@ export class AgentActivityStore {
   resolveSession(input: { sessionName?: string | null | undefined; nodeId?: NodeId | null | undefined; runtime?: string | null | undefined }): { sessionId: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null } | null {
     const row = this.sessions.resolve(input);
     if (!row) return null;
-    const sessionId = row.sessionId;
-    if (sessionId === null) return null;
-    return { sessionId, rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, runtime: row.runtime };
+    return { sessionId: row.sessionId, rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, runtime: row.runtime };
   }
 }
 

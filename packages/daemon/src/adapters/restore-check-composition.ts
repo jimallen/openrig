@@ -62,7 +62,7 @@ export function createRestoreCheckService(
   if (!opts.continuityStates) throw new Error("restore-check: continuity states are required for restore parity");
   const rehydrate = opts.startupStore.rehydrateSnapshotFacts;
   const startupRecords = opts.startupStore.startupRecords;
-  const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
+  const probeTimeoutMs = opts.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
   const host = createNodeHostEnvironment(() => tmuxAdapter?.hostKind ?? "tmux");
   const serviceDeps: RestoreCheckDeps = {
@@ -73,7 +73,7 @@ export function createRestoreCheckService(
     // as dead, exactly as `rig up --existing` reads it. A probe that throws or
     // outlives the deadline is "unreadable" (liveness unknown), never guessed.
     probeSeatLiveness: tmuxAdapter
-      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, host, sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).runtimeOfSessionName(name), ...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {}) })
+      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, host, sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => (opts.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).runtimeOfSessionName(name), ...(opts.listProcesses ? { listProcesses: opts.listProcesses } : {}) })
       : undefined,
     stateDir: OPENRIG_HOME,
     substrateRoot: dirname(host.sharedDocsRigsRoot()),
@@ -81,7 +81,7 @@ export function createRestoreCheckService(
       try {
         // The durable queue is the daemon's SQLite table. Empty is a valid
         // state; restore-check only proves the store can be queried.
-        if (!opts?.queueItems) return { available: false, evidence: "Daemon SQLite queue store could not be inspected: queue reader unavailable" };
+        if (!opts.queueItems) return { available: false, evidence: "Daemon SQLite queue store could not be inspected: queue reader unavailable" };
         opts.queueItems.assertStoreQueryable();
         return { available: true, evidence: "Daemon SQLite queue_items store is queryable; an empty queue is valid" };
       } catch (err) {
@@ -125,7 +125,7 @@ export function createRestoreCheckService(
       const selected = snapshotRepo.selectRestoreUsable(rigId);
       if (!selected.ok || !matchesSnapshotOccupants(rehydrate, eventLog, rig, selected.snapshot, occupantRecords)) {
         return {
-          currentStateRehydrate: withOccupantStops(opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, assessRehydrateState(rehydrate, eventLog, rig, occupantRecords), occupantRecords),
+          currentStateRehydrate: withOccupantStops(opts.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, assessRehydrateState(rehydrate, eventLog, rig, occupantRecords), occupantRecords),
           reason: selected.ok ? "Selected snapshot names an older occupant" : selected.message,
         };
       }
@@ -145,7 +145,7 @@ export function createRestoreCheckService(
     readFile: (path: string) => readFileSync(path, "utf-8"),
     classifyRunningSessions: tmuxAdapter
       ? async (rigId, probe) => {
-        const sessions = (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).sessionsOfRig(rigId);
+        const sessions = (opts.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).sessionsOfRig(rigId);
         const classification = await classifyRunningSessions(sessions, probe);
         // OF-47: the advice names the sessions restore refuses on, so it carries their tmux names (restore needs only ids).
         const refusing = new Set([...classification.live, ...classification.unknown]);
@@ -154,7 +154,7 @@ export function createRestoreCheckService(
         // The probe is global by tmux name: a live name may belong to ANOTHER seat or rig. Teardown asks the same question
         // (SessionRecords.ownerOtherThan, archived rigs ignored) before it kills; the advice must too.
         const owners = refusingRows.flatMap((s) => {
-          const owner = (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).ownerOtherThan(s.sessionName, s.nodeId, { countReleased: true, ignoreArchived: true });
+          const owner = (opts.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).ownerOtherThan(s.sessionName, s.nodeId, { countReleased: true, ignoreArchived: true });
           return owner ? [[s.id, owner] as const] : [];
         });
         const sessionOwners = Object.fromEntries(owners.map(([id, owner]) => [id, `${owner.logicalId}@${owner.rigName}`]));
@@ -163,7 +163,7 @@ export function createRestoreCheckService(
         return { ...classification, sessionNames, sessionOwners, sessionOwnerRigIds };
       }
       : undefined,
-    restoreParity: opts?.runtimeAdapters && opts.startupStore ? restoreParityDeps(rigRepo, opts.runtimeAdapters, opts.specReader ?? null, opts.startupStore.startupRecords, opts.startupStore.rigNames, opts.continuityStates, existsSync) : undefined,
+    restoreParity: opts.runtimeAdapters ? restoreParityDeps(rigRepo, opts.runtimeAdapters, opts.specReader ?? null, opts.startupStore.startupRecords, opts.startupStore.rigNames, opts.continuityStates, existsSync) : undefined,
   };
   return new RestoreCheckService(serviceDeps);
 }

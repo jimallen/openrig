@@ -209,10 +209,11 @@ function readGuard(
     if (!Array.isArray(list) || list.length === 0) { r.add("guard_scope", `${at}.${key}`, `${op} needs at least one guard`); return null; }
     const out: EdgGuard[] = [];
     let ok = true;
-    (list as readonly unknown[]).forEach((g, i) => {
-      const read = readGuard(r, g, `${at}.${key}[${String(i)}]`, named, successorRefs, depth + 1);
+    const rawList = list as readonly unknown[];
+    for (let i = 0; i < rawList.length; i++) {
+      const read = readGuard(r, rawList[i], `${at}.${key}[${String(i)}]`, named, successorRefs, depth + 1);
       if (read) out.push(read); else ok = false;
-    });
+    }
     return ok ? out : null;
   };
   switch (op) {
@@ -256,14 +257,16 @@ function readGuard(
       }
       const verdicts: string[] = [];
       let verdictsOk = true;
-      (rawVerdicts as readonly unknown[]).forEach((v, i) => {
+      const rawList = rawVerdicts as readonly unknown[];
+      for (let i = 0; i < rawList.length; i++) {
+        const v = rawList[i];
         if (typeof v !== "string" || v.length === 0 || v.length > EDG_LIMITS.verdictChars || v.includes("\0")) {
           r.add("guard_shape", `${at}.verdicts[${String(i)}]`, "each verdict must be a non-empty string without NUL");
           verdictsOk = false;
         } else {
           verdicts.push(v);
         }
-      });
+      }
       return qitem && verdictsOk ? { op, qitem, verdicts } : null;
     }
     case "and": case "or": { const guards = sub("guards"); return guards ? { op, guards } : null; }
@@ -301,10 +304,11 @@ function readRigAction(r: Refusals, raw: unknown, at: string, successorRefs: Suc
         } else {
           const parsedTags: string[] = [];
           let tagsOk = true;
-          (rawTags as readonly unknown[]).forEach((t, i) => {
-            const s = readNonEmptyNoNul(r, t, `${at}.tags[${String(i)}]`, "action", "tag");
+          const rawList = rawTags as readonly unknown[];
+          for (let i = 0; i < rawList.length; i++) {
+            const s = readNonEmptyNoNul(r, rawList[i], `${at}.tags[${String(i)}]`, "action", "tag");
             if (s === null) tagsOk = false; else parsedTags.push(s);
-          });
+          }
           if (tagsOk && new Set(parsedTags).size !== parsedTags.length) {
             r.add("action", `${at}.tags`, "tags must be unique");
           } else if (tagsOk) {

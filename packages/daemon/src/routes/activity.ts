@@ -20,6 +20,10 @@ import { confirmResumeProvenByPrompt } from "../domain/resume-proof.js";
 import { instantOf } from "../domain/time-values.js";
 import type { Hono } from "hono";
 
+function maybeDep<T>(value: T): T | undefined {
+  return value;
+}
+
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
 // (SeatActivityService) through reportHookActivity, so AgentActivityStore is reduced to a
 // raw-event consumer/recorder and arbitration happens in exactly one place. The store's
@@ -247,8 +251,8 @@ activityRoutes.post("/hooks", async (c) => {
       return c.json({ ok: false, code: "missing_session_identity", error: "session_identity requires sessionId and sessionName" }, 400);
     }
 
-    const records = c.get("sessionRecords");
-    const eventBus = c.get("eventBus");
+    const records = maybeDep(c.get("sessionRecords"));
+    const eventBus = maybeDep(c.get("eventBus"));
     if (!records || !eventBus) {
       return c.json({ ok: false, code: "identity_hook_unconfigured", error: "Session registry not available" }, 503);
     }
@@ -362,7 +366,7 @@ activityRoutes.post("/hooks", async (c) => {
   // `ready`). A bare ACK / wrong / replayed / identity-mismatched proof is an
   // append-only rejection.
   if (body.eventFamily === "startup_proof") {
-    const eventBus = c.get("eventBus");
+    const eventBus = maybeDep(c.get("eventBus"));
     if (!eventBus) {
       return c.json({ ok: false, code: "startup_proof_unconfigured", error: "Event bus not available" }, 503);
     }
@@ -411,7 +415,7 @@ activityRoutes.post("/hooks", async (c) => {
   // lifecycle's (domain/resume-proof.ts, workspaces-egy6.12); the route passes the recorded event.
   const seatLookup = c.get("seatLookup");
   const proofEvent = result.event as { nodeId?: NodeId; runtime?: string } | undefined;
-  const records = c.get("sessionRecords");
+  const records = maybeDep(c.get("sessionRecords"));
   if (records) {
     confirmResumeProvenByPrompt({ seatLookup, sessionRecords: records }, {
       nodeId: proofEvent?.nodeId,
@@ -469,7 +473,7 @@ activityRoutes.get("/parked", (c) => {
         getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue/queue-wake-repository.js").ParkWakeStatus | null;
       }
     | undefined;
-  const seatLookup = c.get("seatLookup");
+  const seatLookup = maybeDep(c.get("seatLookup"));
   if (!oracle || !queueRepo || !seatLookup) {
     return c.json({
       ok: false,

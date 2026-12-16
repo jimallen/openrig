@@ -255,8 +255,10 @@ export function readSliceReadiness(dir: string, io: ProofSliceReadFs, readPolicy
         else if (judgment.verdict !== "accept") { state = judgment.verdict === "reject" ? "rejected" : "withdrawn"; reason = judgment.reason; }
         else if (!policy.judges.includes(judgment.actor)) { state = "unknown"; reason = "Judgment actor is outside the selected policy"; }
         else {
-          const valid = judgment.evidence.length > 0 && judgment.evidence.every(e => {
-            if (!e || typeof e.ref !== "string" || typeof e.sha256 !== "string") return false;
+          const valid = judgment.evidence.length > 0 && judgment.evidence.every((raw: unknown) => {
+            if (!raw || typeof raw !== "object") return false;
+            const e = raw as { ref?: unknown; sha256?: unknown };
+            if (typeof e.ref !== "string" || typeof e.sha256 !== "string") return false;
             try {
               const address = parseAddress(e.ref), file = path.resolve(scopeRoot, address.ref);
               if (io.readBytes) {
@@ -323,11 +325,11 @@ export function recordJudgment(missionsRoot: string, input: JudgeInput, actor: s
   if (current.issues.length) throw new JudgmentError("readiness_unavailable", current.issues.join("; "), 409);
   const item = current.items.find(i => i.id === input.item || String(i.index) === input.item || i.text === input.item);
   if (!item) throw new JudgmentError("item_missing", "Select one current item from rig proof show");
-  if (!["accept", "reject", "withdraw"].includes(input.verdict) || !input.reason?.trim()) throw new JudgmentError("judgment_invalid", "Provide accept, reject or withdraw and the reason for that judgment");
+  if (!["accept", "reject", "withdraw"].includes(input.verdict) || !input.reason.trim()) throw new JudgmentError("judgment_invalid", "Provide accept, reject or withdraw and the reason for that judgment");
   const evidence = input.evidence?.map(ref => evidenceAt(root, dir, ref, io)) ?? (input.verdict !== "accept" ? item.judgment?.evidence ?? [] : []);
   if (input.verdict === "accept" && !evidence.length) throw new JudgmentError("evidence_required", "Acceptance requires readable evidence; capture alone and queue done are not acceptance");
   let subject = input.subject ?? item.judgment?.subject ?? { kind: "artifact", ref: evidence[0]?.ref ?? item.id };
-  if (!["artifact", "commit", "patch-equivalent"].includes(subject.kind) || !subject.ref?.trim()) throw new JudgmentError("subject_invalid", "Name an artifact, commit or patch-equivalent subject");
+  if (!["artifact", "commit", "patch-equivalent"].includes(subject.kind) || !subject.ref.trim()) throw new JudgmentError("subject_invalid", "Name an artifact, commit or patch-equivalent subject");
   if (subject.kind === "patch-equivalent" && input.verdict === "accept") {
     if (!subject.comparison) throw new JudgmentError("comparison_required", "Patch equivalence requires --comparison pointing to the actual comparison/adoption receipt, in addition to outcome evidence");
     const comparison = evidenceAt(root, dir, subject.comparison, io);

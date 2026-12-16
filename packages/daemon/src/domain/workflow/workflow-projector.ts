@@ -39,7 +39,7 @@ import type {
   WorkflowSpec,
   WorkflowStepSpec,
 } from "./workflow-types.js";
-import { exceedsMaxHops, MAX_HOPS_BASELINE_V1 } from "./workflow-deadline.js";
+import { exceedsMaxHops } from "./workflow-deadline.js";
 import type { EdgGraphSnapshot } from "../edg/ports.js";
 import { DAEMON_EDG_ACTOR } from "./workflow-guarded-exec-policy.js";
 import type { GuardedExecDispatchRequest } from "./edg-workflow-executor.js";
@@ -707,7 +707,7 @@ export class WorkflowProjector {
     const maxHopsTripped =
       willRoute &&
       typeof maxHops === "number" &&
-      exceedsMaxHops(instance.hopCount, instance.hopsBaseline ?? MAX_HOPS_BASELINE_V1, maxHops);
+      exceedsMaxHops(instance.hopCount, instance.hopsBaseline, maxHops);
     const effectiveExit: WorkflowExitKind = maxHopsTripped ? "failed" : input.exit;
     const effectiveResultNote = maxHopsTripped
       ? `max_hops_exceeded: hop ${String(instance.hopCount + 1)} would exceed loop_guards.max_hops=${String(maxHops)}`
@@ -746,9 +746,11 @@ export class WorkflowProjector {
     // undefined for unbound instances (tier 3 does not exist for them).
     const roleCtx = roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig);
 
-    let nextQitemId: QitemId | null = null;
-    let nextOwnerSession: string | null = null;
-    let nextStepId: string | null = null;
+    const projectedNext: { qitemId: QitemId | null; ownerSession: string | null; stepId: string | null } = {
+      qitemId: null,
+      ownerSession: null,
+      stepId: null,
+    };
 
     // Run role resolution + projection planning inside the committer's transaction so
     // inventory assigned-work reads and all queue/trail/frontier/event writes observe one snapshot.
@@ -804,8 +806,8 @@ export class WorkflowProjector {
       let nextPacket: ProjectedPacketCreate | null = null;
       let planClosureEvidence = effectiveClosureEvidence;
       if (routes && nextStep && resolvedNextOwner) {
-        nextOwnerSession = resolvedNextOwner;
-        nextStepId = nextStep.id;
+        projectedNext.ownerSession = resolvedNextOwner;
+        projectedNext.stepId = nextStep.id;
         planClosureEvidence = {
           ...(planClosureEvidence ?? {}),
           owner_resolution: {
@@ -813,7 +815,7 @@ export class WorkflowProjector {
               ? "gate"
               : input.nextOwnerSession
                 ? "explicit"
-                : (nextStep.actor_role ? (spec.roles?.[nextStep.actor_role]?.preferred_targets ?? []).length : 0) > 0
+                : (nextStep.actor_role ? (spec.roles[nextStep.actor_role]?.preferred_targets ?? []).length : 0) > 0
                   ? "preferred_targets"
                   : "role",
             role: nextStep.actor_role ?? "guarded_exec",
@@ -822,7 +824,7 @@ export class WorkflowProjector {
           },
         };
         const nextPacketId = newQitemId();
-        nextQitemId = nextPacketId;
+        projectedNext.qitemId = nextPacketId;
         const gateException =
           gateCompile
             ? classifyGateTrip({
@@ -887,8 +889,8 @@ export class WorkflowProjector {
         (id) => id !== input.currentPacketId,
       );
       let nextFrontier: QitemId[];
-      if (nextQitemId) {
-        nextFrontier = [...remainingFrontier, nextQitemId];
+      if (projectedNext.qitemId) {
+        nextFrontier = [...remainingFrontier, projectedNext.qitemId];
       } else if (effectiveExit === "waiting") {
         nextFrontier = [...remainingFrontier, input.currentPacketId];
       } else {
@@ -985,7 +987,7 @@ export class WorkflowProjector {
           closedAt: evaluatedAt,
           closureReason: effectiveExit,
           closureEvidence: planClosureEvidence ?? null,
-          nextQitemId,
+          nextQitemId: projectedNext.qitemId,
         },
         frontierUpdate: {
           nextFrontier,
@@ -995,7 +997,7 @@ export class WorkflowProjector {
             exit: effectiveExit,
             actorSession: input.actorSession,
             closedPacket: input.currentPacketId,
-            nextPacket: nextQitemId,
+            nextPacket: projectedNext.qitemId,
             resultNote: effectiveResultNote ?? null,
             blockedOn: input.blockedOn ?? null,
             currentStep: currentStep.id,
@@ -1046,12 +1048,12 @@ export class WorkflowProjector {
 
     const updatedInstance = this.instanceStore.getByIdOrThrow(instance.instanceId);
     const guardedExecDispatches: GuardedExecDispatchRequest[] =
-      nextQitemId && nextStepId && nextOwnerSession === DAEMON_EDG_ACTOR
+      projectedNext.qitemId && projectedNext.stepId && projectedNext.ownerSession === DAEMON_EDG_ACTOR
         ? [
             {
               instanceId: instance.instanceId,
-              packetId: nextQitemId,
-              stepId: nextStepId,
+              packetId: projectedNext.qitemId,
+              stepId: projectedNext.stepId,
               workflowName: instance.workflowName,
               workflowVersion: instance.workflowVersion,
               rigName: instance.boundRig ?? spec.target?.rig ?? null,
@@ -1062,9 +1064,9 @@ export class WorkflowProjector {
       instance: updatedInstance,
       closurePriorPacketId: input.currentPacketId,
       closureReason: effectiveExit,
-      nextQitemId,
-      nextOwnerSession,
-      nextStepId,
+      nextQitemId: projectedNext.qitemId,
+      nextOwnerSession: projectedNext.ownerSession,
+      nextStepId: projectedNext.stepId,
       ...(guardedExecDispatches.length > 0 ? { guardedExecDispatches } : {}),
       emittedEventTypes: committed.persistedEvents.map((e) => e.type),
     };
@@ -1087,7 +1089,7 @@ export class WorkflowProjector {
       spec,
       hostDialDefault: this.exceptionDial?.hostDefault() ?? null,
       resolveRoleTarget: (role) =>
-        spec.roles?.[role]?.preferred_targets?.[0] ??
+        spec.roles[role]?.preferred_targets?.[0] ??
         tryResolveRoleByCapability(roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig), role),
       humanFallbackSeat: this.exceptionDial?.humanFallbackSeat,
     });
@@ -1660,7 +1662,7 @@ export function resolveDefaultOwner(
   roleCtx?: RoleResolutionContext,
 ): string | null {
   if (!step.actor_role) return null;
-  const role = spec.roles?.[step.actor_role];
+  const role = spec.roles[step.actor_role];
   const targets = role?.preferred_targets ?? [];
   // OPR.0.4.6.FAC1 TIER 3 (the ONLY new tier; order is sacred — P2-6):
   // declared preferred_targets above stay TODAY'S code path
@@ -1928,7 +1930,7 @@ export function compileGate(
       parkOn: gate.target,
     };
   }
-  const role = spec.roles?.[gate.target];
+  const role = spec.roles[gate.target];
   if (!role) {
     throw new WorkflowProjectorError(
       "gate_target_unresolved",

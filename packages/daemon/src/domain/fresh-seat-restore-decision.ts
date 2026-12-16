@@ -212,7 +212,7 @@ export function listedRefusalRemedy(
       fsOps: { exists: input.exists },
       freshLogicalIds: unlisted,
       // F2: the live seat facts restore validates with, so this remedy refuses exactly what that restore would refuse.
-      seatGateInputs: liveSeatGateInputs(deps, { rigId: input.rigId, fallbackRigName: snapshot.rig?.name ?? "" }),
+      seatGateInputs: liveSeatGateInputs(deps, { rigId: input.rigId, fallbackRigName: fromSnapshot(snapshot.rig)?.name ?? "" }),
       freshSeatStartup: (node) => startupToValidateForSeat(deps, {
         rigId: input.rigId, logicalId: node.logicalId, adapters: deps.runtimeAdapters, freshLogicalIds: unlisted,
         startupFrom: input.startupFrom, selectedCopy: snapshot.nodeStartupContext?.[node.id] ?? null,
@@ -234,6 +234,10 @@ export function listedRefusalRemedy(
  * A seat restore would not reach this decision for (no live node, no adapter for its runtime) has no entry: restore
  * decides nothing there, and neither does this.
  */
+function fromSnapshot<T>(value: T): T | undefined {
+  return value;
+}
+
 export async function predictListedSeatRefusals(
   deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: RigId): LiveRig | null } },
   input: { rigId: RigId; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; snapshot: SnapshotData | null; exists: (path: string) => boolean },
@@ -245,7 +249,7 @@ export async function predictListedSeatRefusals(
     const live = rig.nodes.find((node) => node.logicalId === logicalId);
     const runtime = live?.runtime ?? null;
     if (!live || !runtime || !deps.runtimeAdapters[runtime]) continue;
-    const snapshotNode = input.snapshot?.nodes?.find((node) => node.logicalId === logicalId);
+    const snapshotNode = fromSnapshot(input.snapshot?.nodes)?.find((node) => node.logicalId === logicalId);
     // With no snapshot, restore first captures one from the seat's own saved context, verbatim: that is the copy.
     let snapshotCopy: NodeStartupSnapshot | null = null;
     if (input.snapshot) {

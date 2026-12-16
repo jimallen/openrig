@@ -1237,28 +1237,32 @@ export class PodRigInstantiator {
     // ENDPOINT resolution against the new member + existing pod-mates ->
     // edge_unresolved. Edges carry NO runtime behavior yet (the edge-runtime
     // fence); we persist the declared graph so it is NOT silently dropped (FM2).
-    const rawEdges = opts.edges;
+    const rawEdges: unknown = opts.edges;
     if (rawEdges !== undefined && rawEdges !== null && !Array.isArray(rawEdges)) {
       return { ok: false, code: "validation_failed", errors: ["edges: must be an array of { from, to, kind }"] };
     }
-    const declaredEdges = Array.isArray(rawEdges) ? rawEdges : [];
+    const declaredEdges: unknown[] = Array.isArray(rawEdges) ? rawEdges : [];
     const edgeErrors: string[] = [];
-    declaredEdges.forEach((edge, i) => {
-      if (typeof edge?.from !== "string" || typeof edge?.to !== "string" || typeof edge?.kind !== "string"
+    const validEdges: { from: string; to: string; kind: string }[] = [];
+    declaredEdges.forEach((rawEdge, i) => {
+      const edge = typeof rawEdge === "object" && rawEdge !== null ? (rawEdge as { from?: unknown; to?: unknown; kind?: unknown }) : null;
+      if (typeof edge?.from !== "string" || typeof edge.to !== "string" || typeof edge.kind !== "string"
         || edge.from.trim() === "" || edge.to.trim() === "" || edge.kind.trim() === "") {
         edgeErrors.push(`edges[${String(i)}]: from, to, and kind are required non-empty strings`);
         return;
       }
       if (!VALID_EDGE_KINDS.has(edge.kind)) {
         edgeErrors.push(`edges[${String(i)}].kind: must be one of ${[...VALID_EDGE_KINDS].join(", ")} (got "${edge.kind}")`);
+        return;
       }
+      validEdges.push({ from: edge.from, to: edge.to, kind: edge.kind });
     });
     if (edgeErrors.length > 0) {
       return { ok: false, code: "validation_failed", errors: edgeErrors };
     }
     const knownLogicalIds: Set<string> = new Set([...rig.nodes.map((node) => node.logicalId), qualifiedId]);
     const resolvedEdges: { from: string; to: string; kind: string }[] = [];
-    for (const edge of declaredEdges) {
+    for (const edge of validEdges) {
       const from = qualifyLogicalId(podNamespace, edge.from);
       const to = qualifyLogicalId(podNamespace, edge.to);
       if (!knownLogicalIds.has(from) || !knownLogicalIds.has(to)) {
@@ -1271,7 +1275,7 @@ export class PodRigInstantiator {
     // 8. Feed the already-validated member and edges to the ONE creation
     // effect. Pod-local edges may name existing pod-mates, so they are checked
     // above against the live topology, then attached after schema validation.
-    targetPod.edges = declaredEdges;
+    targetPod.edges = validEdges;
     const materialized = await this.materializeValidatedSpec(rigSpec, rigRoot, preflight.warnings, {
       targetRigId: rigId,
       suppressSummaryEvent: true,
@@ -1450,7 +1454,7 @@ export class PodRigInstantiator {
     let name: string | null = null;
     if (this.deps.tmuxAdapter?.probeSession) {
       try {
-        const parsed = PodRigSpecCodec.parse(rigSpecYaml) as { name?: unknown };
+        const parsed = PodRigSpecCodec.parse(rigSpecYaml) as { name?: unknown } | null | undefined;
         name = typeof parsed?.name === "string" ? parsed.name : null;
       } catch { /* the import below reports the parse error */ }
     }
@@ -1520,7 +1524,8 @@ export class PodRigInstantiator {
     // are confirmed stopped, atomically with creating the replacement, so they stop claiming its seat
     // names. A same-name generation that can't be confirmed stopped is kept, and nothing is created.
     let archivedGenerations: RigId[] = [];
-    const tmuxProbe = this.deps.tmuxAdapter?.probeSession?.bind(this.deps.tmuxAdapter);
+    const tmuxAdapter = this.deps.tmuxAdapter;
+    const tmuxProbe = tmuxAdapter && typeof tmuxAdapter.probeSession === "function" ? tmuxAdapter.probeSession.bind(tmuxAdapter) : undefined;
     const priorGenerations = tmuxProbe ? this.deps.rigRepo.findUnarchivedRigsByName(rigSpec.name).map((rig) => rig.id) : [];
     if (priorGenerations.length > 0 && !opts?.replaceGoneGeneration) {
       // OF-287: the running-name guard above passed a rig whose seats all lost their terminals while their rows still read
@@ -1845,7 +1850,7 @@ export class PodRigInstantiator {
       const cleanup = async () => {
         if (this.deps.tmuxAdapter) {
           for (const sessionName of launchedSessionNames) {
-            if (this.deps.tmuxAdapter.probeSession) {
+            if (typeof this.deps.tmuxAdapter.probeSession === "function") {
               let probe;
               try {
                 probe = await this.deps.tmuxAdapter.probeSession(sessionName);
@@ -2941,8 +2946,8 @@ export class PodRigInstantiator {
     const saved = this.deps.seatEffortReads.startupProjectionOf(input.nodeId);
     if (!saved) return null;
     try {
-      const files = JSON.parse(saved.resolvedFilesJson) as { ownerRoot?: unknown }[];
-      const entries = JSON.parse(saved.projectionEntriesJson) as { sourcePath?: unknown }[];
+      const files = JSON.parse(saved.resolvedFilesJson) as ({ ownerRoot?: unknown } | null | undefined)[];
+      const entries = JSON.parse(saved.projectionEntriesJson) as ({ sourcePath?: unknown } | null | undefined)[];
       const throughTyped = [...files.map((f) => f?.ownerRoot), ...entries.map((e) => e?.sourcePath)]
         .some((p) => typeof p === "string" && nodePath.resolve(p) === typed);
       if (!throughTyped) return null;
@@ -3053,13 +3058,14 @@ export class PodRigInstantiator {
 
   /** The real folder a path reaches, links followed; null when it does not resolve or the resolver cannot follow links. */
   private realFolder(dir: string): string | null {
-    try { return this.deps.fsOps.realpath?.(dir) ?? null; } catch { return null; }
+    if (typeof this.deps.fsOps.realpath !== "function") return null;
+    try { return this.deps.fsOps.realpath(dir); } catch { return null; }
   }
 
   /** The one real persona folder two agent refs both reach, links followed; null when either does not resolve, they reach different folders, or the resolver cannot follow links. */
   private sharedPersonaFolder(specRef: string | null | undefined, seatRef: string | null | undefined, rigRoot: string): string | null {
     const fsOps = this.deps.fsOps;
-    if (!specRef || !seatRef || !fsOps.realpath) return null;
+    if (!specRef || !seatRef || typeof fsOps.realpath !== "function") return null;
     const real = (ref: string): string | null => {
       const dir = resolveAgentRefDir(ref, rigRoot, fsOps);
       return dir.ok ? this.realFolder(dir.dir) : null;

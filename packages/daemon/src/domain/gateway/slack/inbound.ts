@@ -384,7 +384,7 @@ export class InboundRouter {
       if (key && (this.replyingTo.has(key) || this.deps.seen.load().has(key))) return;
       if (key) this.replyingTo.add(key);
       try {
-        const posted = await this.deps.acknowledgeAnswer?.({ channel: payload.channel?.id, threadTs: rootTs, text });
+        const posted = await this.deps.acknowledgeAnswer({ channel: payload.channel?.id, threadTs: rootTs, text });
         if (key && posted !== false) this.deps.seen.mark(key, "click-reply");
       } catch (e) {
         this.deps.log?.(`click reply failed thread=${rootTs}: ${(e as Error).message}`);
@@ -626,7 +626,8 @@ export async function handleEnvelope(
     // P28: name the branch that FIRED and the conversation it came from. Privacy rail — a channel
     // id and a branch LABEL only: never bodies, tokens, user ids, or text content/length.
     if (ev.type) {
-      const fileCount = Array.isArray(ev.files) ? `files=${String(ev.files.length)}` : ev.files == null ? "files=0" : "file count unavailable";
+      const rawFiles: unknown = ev.files;
+      const fileCount = Array.isArray(rawFiles) ? `files=${String(rawFiles.length)}` : rawFiles == null ? "files=0" : "file count unavailable";
       log?.(
         `ignored non-ingestible event type=${ev.type} subtype=${ev.subtype ?? "-"} ${fileCount}` +
           ` channel=${ev.channel ?? "-"} reason=${decision.reason}`,

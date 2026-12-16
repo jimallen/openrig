@@ -266,7 +266,7 @@ export class TerminalSessionBroker {
     // The broker may have been torn down while we awaited - a co-waiter's open
     // failed, or the session died. Close this subscriber HONESTLY; never leave a
     // live-looking subscriber on a dead broker (the no-live-terminal-lies rule).
-    if (this.torndown) {
+    if (this.isTorndown()) {
       this.attaching.delete(sub);
       this.closeTorndown(sub);
       return;
@@ -292,7 +292,7 @@ export class TerminalSessionBroker {
     // RECHECK after the async seed: liveness/dispose may have torn the broker
     // down while the capture was pending. Never add a subscriber to a dead
     // broker - close it honestly with the remembered teardown reason.
-    if (this.torndown) {
+    if (this.isTorndown()) {
       this.attaching.delete(sub);
       this.closeTorndown(sub);
       return;
@@ -324,6 +324,10 @@ export class TerminalSessionBroker {
     this.teardown().catch((err: unknown) => { console.warn(`[terminal-broker] teardown of ${this.sessionName} failed: ${err instanceof Error ? err.message : String(err)}`); });
   }
 
+  private isTorndown(): boolean {
+    return this.torndown;
+  }
+
   /** Close a subscriber that resumed after teardown, with the remembered reason. */
   private closeTorndown(sub: TerminalSubscriber): void {
     const c = this.lastClose ?? { code: 1011, reason: "terminal broker unavailable" };
@@ -343,7 +347,7 @@ export class TerminalSessionBroker {
         if (msg.type === "keys") await this.tmux.sendKeys(this.sessionName, msg.keys);
         // A `text` message is a bracketed paste: a paste-end sequence inside it would close the paste early and
         // let the rest run as typed keys (OF-148). Removed here; `keys` messages are key input and stay as sent.
-        else if (msg.type === "text") await this.tmux.sendText(this.sessionName, stripPasteTerminators(msg.text));
+        else await this.tmux.sendText(this.sessionName, stripPasteTerminators(msg.text));
       };
       if (this.tmux.humanInput) await this.tmux.humanInput(this.sessionName, write);
       else await write();

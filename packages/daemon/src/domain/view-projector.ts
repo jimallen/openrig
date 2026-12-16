@@ -186,10 +186,10 @@ export class ViewProjector {
       const rows = this.items.pickupQueueItemsForView(viewOptions);
       // One rule for the history: a store without it answers empty from the port (an ordinary empty); a history that exists but cannot be read throws,
       // is named once on the result, and the rows are still served without it. At most `limit` claimed rows are read, so at most 2 x limit port calls.
-      let transitionsUnreadable = false;
+      const transitionsState = { unreadable: false };
       const history = <T>(empty: T, read: () => T): T => {
-        if (transitionsUnreadable) return empty;
-        try { return read(); } catch { transitionsUnreadable = true; return empty; }
+        if (transitionsState.unreadable) return empty;
+        try { return read(); } catch { transitionsState.unreadable = true; return empty; }
       };
       const projected = rows.map((r) => {
         const activity = this.executionDeps?.seatActivity?.getSeatStateBySession(String(r.destinationSession));
@@ -203,7 +203,7 @@ export class ViewProjector {
           lastMeaningfulIsClaim: meaningfulIsClaim,
           activity: activity?.activity, needsInput: activity?.needsInput.count,
           state: String(r.state),
-          claimedAt: r.claimedAt.text ?? null,
+          claimedAt: r.claimedAt.text,
           lastHeartbeat: r.lastHeartbeat?.text ?? null,
           postClaimMotionCount: postClaimMotion,
           now: this.now(),
@@ -218,7 +218,7 @@ export class ViewProjector {
       });
       return {
         viewName: name, generatedAt: this.now().toISOString(), rows: projected, rowCount: projected.length,
-        ...(transitionsUnreadable ? { transitionsUnreadable: TRANSITIONS_UNREADABLE_REASON } : {}),
+        ...(transitionsState.unreadable ? { transitionsUnreadable: TRANSITIONS_UNREADABLE_REASON } : {}),
       };
     }
 

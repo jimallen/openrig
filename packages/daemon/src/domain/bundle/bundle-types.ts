@@ -711,7 +711,7 @@ export function normalizeLegacyBundleManifest(raw: unknown): LegacyBundleManifes
       name: p["name"] as string,
       version: p["version"] as string,
       path: p["path"] as string,
-      originalSource: (p["original_source"] as string) ?? "",
+      originalSource: (p["original_source"] as string | undefined) ?? "",
     };
     if (Array.isArray(p["original_sources"])) {
       entry.originalSources = p["original_sources"] as string[];
@@ -720,10 +720,10 @@ export function normalizeLegacyBundleManifest(raw: unknown): LegacyBundleManifes
   });
 
   const result: LegacyBundleManifest = {
-    schemaVersion: (m["schema_version"] as number) ?? 1,
+    schemaVersion: (m["schema_version"] as number | undefined) ?? 1,
     name: m["name"] as string,
     version: m["version"] as string,
-    createdAt: (m["created_at"] as string) ?? new Date().toISOString(),
+    createdAt: (m["created_at"] as string | undefined) ?? new Date().toISOString(),
     rigSpec: m["rig_spec"] as string,
     packages: pkgs,
   };
@@ -732,7 +732,7 @@ export function normalizeLegacyBundleManifest(raw: unknown): LegacyBundleManifes
     const integ = m["integrity"] as Record<string, unknown>;
     result.integrity = {
       algorithm: "sha256",
-      files: (integ["files"] as Record<string, string>) ?? {},
+      files: (integ["files"] as Record<string, string> | undefined) ?? {},
     };
   }
 

@@ -183,12 +183,12 @@ export function mapPiEvent(event: PiRunnerRecord, runtime: RunnerRuntime = "pi")
       // silently guessed here.)
       return { mirrorLines: [""], ...modelErrorNotice(event, runtime) };
     case "tool_execution_start": {
-      if (runtime === "pi" && isNestedToolCall(event)) return { mirrorLines: [] };
+      if (isNestedToolCall(event)) return { mirrorLines: [] };
       const tool = typeof event.toolName === "string" ? event.toolName : (typeof event.name === "string" ? event.name : "tool");
       return { mirrorLines: [`  ⚙ ${tool} …`], activity: { hookEvent: "PreToolUse", subtype: tool, ...toolCallIdOf(event) } };
     }
     case "tool_execution_end": {
-      if (runtime === "pi" && isNestedToolCall(event)) return { mirrorLines: [] };
+      if (isNestedToolCall(event)) return { mirrorLines: [] };
       const tool = typeof event.toolName === "string" ? event.toolName : (typeof event.name === "string" ? event.name : "tool");
       const failed = event.isError === true || event.error != null;
       // workspaces-o9o.4: the end of the call, with its id, so the daemon can tell which calls are still open (seat-posture.ts).
@@ -235,7 +235,7 @@ export function mapPiEvent(event: PiRunnerRecord, runtime: RunnerRuntime = "pi")
     }
     default:
       // OMP's event surface is not enumerated here, so only Pi reports a type it has no case for.
-      return runtime === "pi" ? { mirrorLines: [], unhandledType: type } : { mirrorLines: [] };
+      return { mirrorLines: [], unhandledType: type };
   }
 }
 
@@ -718,7 +718,7 @@ export class RunnerCore {
     this.settleGateSend(record);
     if (record.success === false || record.error != null) {
       const detail = typeof record.error === "string" ? record.error : "request failed";
-      const message = detail + (this.runtime === "pi" ? piCredentialHint(detail) : "");
+      const message = detail + piCredentialHint(detail);
       if (record.id === GET_STATE_ID && this.restartingOn !== null) {
         this.io.mirrorLine(`${PI_RUNNER_ERROR_MARKER} rpc get_state after the transport reset: ${message}`);
         this.finishRestart(undefined);
@@ -778,7 +778,7 @@ export class RunnerCore {
   }
 
   private reportUsageFacts(entries: unknown[]): void {
-    if (!this.opts.usageFacts || this.runtime !== "pi" || !this.io.postUsageFacts) return;
+    if (!this.opts.usageFacts || !this.io.postUsageFacts) return;
     if (this.usageBoundary === null) {
       const firstLine = this.sessionFile && this.io.readFirstLine ? this.io.readFirstLine(this.sessionFile) : null;
       this.usageBoundary = firstLine ? parsePiSessionHeader(firstLine) : null;
@@ -1419,21 +1419,21 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     agentDir: paths.agentDir, cwd: args.cwd, env: childEnv, now: () => Date.now(), readFile: readMetadata,
     statId: (file) => {
       try { const st = fs.statSync(file); return `${String(st.dev)}:${String(st.ino)}:${String(st.size)}:${String(st.mtimeMs)}`; }
-      catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "absent"; throw error; }
+      catch (error) { if (typeof error === "object" && error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") return "absent"; throw error; }
     },
     listDir: (dir) => {
       try { return fs.readdirSync(dir); }
-      catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return []; throw error; }
+      catch (error) { if (typeof error === "object" && error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
     },
   });
   // OF-249 + workspaces-tafm + HarnessTax 2A: resolve every managed Pi extension independently through the domain policy.
   // Required security/safety extensions fail closed (refuse launch if absent); optional convenience extensions degrade with a
   // warning and never silently drop a required guard.
-  const extensionSpecs: PiExtensionSpec[] = runtime === "pi" ? [
+  const extensionSpecs: PiExtensionSpec[] = [
     { id: "rig-body-guard", path: piRigBodyGuardExtensionPath(), required: true, missingReason: "the rig-body guard extension is missing" },
     { id: "killed-command-note", path: piKilledCommandNoteExtensionPath(), required: true, missingReason: "the killed-command note extension is missing" },
     ...(args.codeMode === true ? [{ id: "openrig-code-mode", path: piCodeModeExtensionPath(), required: true, missingReason: "the openrig code-mode extension is missing" }] : []),
-  ] : [];
+  ];
   const resolvedExtensions = resolvePiExtensions(extensionSpecs, (file) => fs.existsSync(file));
   if (!resolvedExtensions.ok) {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${resolvedExtensions.error}`));
@@ -1452,7 +1452,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   // OF-270: the seat's spec model overrides, merged into its own models.json before pi (and the credential notice) reads it.
   // A refusal (a symlinked or unreadable models.json, a failed write) ends the launch with the reason on the pane: a seat
   // that runs with a window other than the one its spec states is the worse outcome.
-  if (runtime === "pi" && args.modelOverrides !== undefined) {
+  if (args.modelOverrides !== undefined) {
     const applied = applyPiModelOverrides({ stateRoot: args.stateRoot, agentDir: paths.agentDir, overrides: args.modelOverrides });
     if (!applied.ok) {
       console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: model_overrides: ${applied.error}`));
@@ -1479,7 +1479,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     } catch { /* the pane ERROR marker still fails readiness */ }
     process.exitCode = 78;
   };
-  if (runtime === "pi" && args.piSkills !== undefined) {
+  if (args.piSkills !== undefined) {
     const applied = applyPiSkillsSettings({ stateRoot: args.stateRoot, agentDir: paths.agentDir, skills: args.piSkills });
     if (!applied.ok) { refuseLaunch(`pi.skills: ${applied.error}`); return Promise.resolve(); }
     if (args.cwd) {
@@ -1487,7 +1487,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
       if (!projectApplied.ok) { refuseLaunch(`pi.skills: ${projectApplied.error}`); return Promise.resolve(); }
     }
   }
-  if (runtime === "pi") {
+  {
     const linked = linkPiOperatorLogin({ stateRoot: args.stateRoot, agentDir: paths.agentDir, sessionName: args.sessionName, operatorDir: args.operatorLoginDir, linkModels: args.linkOperatorModels === true });
     if (!linked.ok) { refuseLaunch(`operator login: ${linked.error}`); return Promise.resolve(); }
     for (const line of linked.lines) console.log(sanitizeForPane(`[pi-runner] seat ${args.sessionName}: Pi ${line}`));
@@ -1497,7 +1497,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   }
   // OF-279: a launch with no credential for the provider the spec names is refused before Pi starts ("unknown" is not).
   let credentialGateNote: string | undefined;
-  if (runtime === "pi") {
+  {
     const source = piCredentialSource({ model: args.model, agentDir: paths.agentDir, env: childEnv, readFile: readMetadata });
     const gate = piCredentialLaunchGate(source, source.kind === "none" ? credentialEvidence().extensions : "none", paths.agentDir, childEnv, () => {
       // Only reached when a refusal is the verdict: one bounded `pi --version`, with the environment and PATH the real Pi child gets.
@@ -1529,9 +1529,9 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const frame = openPaneFrame(banner);
   console.log(banner);
 
-  if (runtime === "pi" && credentialGateNote) {
+  if (credentialGateNote) {
     console.log(sanitizeForPane(`[pi-runner] seat ${args.sessionName}: ${credentialGateNote}`));
-  } else if (runtime === "pi") {
+  } else {
     console.log(sanitizeForPane(`[pi-runner] seat ${args.sessionName}: ${piCredentialNotice({
       model: args.model, agentDir: paths.agentDir, env: childEnv,
       readFile: piSeatMetadataReader(args.operatorLoginDir),

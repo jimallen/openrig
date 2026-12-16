@@ -57,7 +57,8 @@ export class RigExpansionService {
       pod.members.filter((m) => "mcpServers" in m && m.mcpServers !== undefined).map((m) => m.id),
     );
     if (request.hosts !== undefined) {
-      const preResolved = resolveRigSpecForHost(specObject, this.deps.podInstantiator.resolveSpecHostSelector?.() ?? {});
+      const hostSelector = typeof this.deps.podInstantiator.resolveSpecHostSelector === "function" ? this.deps.podInstantiator.resolveSpecHostSelector() : {};
+      const preResolved = resolveRigSpecForHost(specObject, hostSelector);
       if (preResolved.ok) {
         for (const resolvedPod of preResolved.spec.pods) {
           for (const m of resolvedPod.members) {
@@ -108,7 +109,8 @@ export class RigExpansionService {
 
     // 5. Launch and fully start the newly created nodes via the launch core on
     // the structured spec (no YAML round-trip; resolveRigSpecForHost is pure).
-    const resolvedSpec = resolveRigSpecForHost(specObject, this.deps.podInstantiator.resolveSpecHostSelector?.() ?? {});
+    const hostSelector = typeof this.deps.podInstantiator.resolveSpecHostSelector === "function" ? this.deps.podInstantiator.resolveSpecHostSelector() : {};
+    const resolvedSpec = resolveRigSpecForHost(specObject, hostSelector);
     if (!resolvedSpec.ok) {
       return { ok: false, code: resolvedSpec.error, error: resolvedSpec.message };
     }

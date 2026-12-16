@@ -112,9 +112,9 @@ export async function rebindAndVerifyPaneIdentity(input: {
     && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(normalizedCommand);
   const claudeProcessProof = claudeWrapper || claudeVersionLabel;
   // workspaces-o9o.67: a process table that could not be read leaves the proof unknown, never "no such process".
-  let processTableUnavailable = false;
+  const tableState = { unavailable: false };
   const listProcesses: NativeProcessLister = () => Promise.resolve().then(() => (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)())
-    .catch((err: unknown) => { processTableUnavailable = true; throw err; });
+    .catch((err: unknown) => { tableState.unavailable = true; throw err; });
   if (input.runtime === "codex") {
     // A shell/Node label describes the wrapper, not the native occupant.
     runtimeMatch = "match";
@@ -160,7 +160,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
       : runtimeMatch === "match" && (strictNativeLineage
         ? lineageMatch === null
         : input.runtime === "claude-code" && !normalizedCommand.includes(programOfNative("claude-code")));
-  const unavailable = processTableUnavailable && pid !== null && runtimeMatch !== "mismatch" && runtimeAmbiguous;
+  const unavailable = tableState.unavailable && pid !== null && runtimeMatch !== "mismatch" && runtimeAmbiguous;
   const verdict: SeatIdentityVerdict = unavailable ? {
     nodeId: input.nodeId, verdict: "process_table_unavailable", evidenceSource: "pane_process", reason: "process_table_unavailable",
     evidence: { registeredPane: pane.id, observedPid: pid, observedCommand: command, matchedLayer: null },
@@ -633,8 +633,8 @@ export class SeatAttentionReconciler {
       nodeId: row.nodeId,
       rigId: row.rigId,
       logicalId: row.logicalId,
-      startupStatus: row.startupStatus ?? "pending",
-      sessionStatus: row.status ?? "unknown",
+      startupStatus: row.startupStatus,
+      sessionStatus: row.status,
       runtime: row.runtime,
       resumeToken: row.resumeToken,
       bindingPane: row.tmuxPane,

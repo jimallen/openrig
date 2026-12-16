@@ -77,6 +77,10 @@ interface UpdatePromptAttempt {
   failure?: Extract<HarnessLaunchResult, { ok: false }>;
 }
 
+function readUpdatePromptFailure(attempt: UpdatePromptAttempt): Extract<HarnessLaunchResult, { ok: false }> | undefined {
+  return attempt.failure;
+}
+
 type CodexProcess = NativeProcessRow;
 
 interface PreparedCodexLaunch {
@@ -594,7 +598,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       await this.dismissSkippableCodexUpdatePrompt(binding.tmuxSession, updatePrompt, 8);
       if (updatePrompt.failure) return updatePrompt.failure;
       const threadId = await this.captureFreshThreadId(binding, updatePrompt);
-      if (updatePrompt.failure) return updatePrompt.failure;
+      const forkPromptFailure = readUpdatePromptFailure(updatePrompt);
+      if (forkPromptFailure) return forkPromptFailure;
       if (!threadId) {
         // For a handover a missed capture is pending metadata, not a failed launch: the fork returns
         // without a token and the handover's readiness checks still decide success. Every other fork
@@ -635,7 +640,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     }
 
     const threadId = await this.captureFreshThreadId(binding, updatePrompt);
-    if (updatePrompt.failure) return updatePrompt.failure;
+    const freshPromptFailure = readUpdatePromptFailure(updatePrompt);
+    if (freshPromptFailure) return freshPromptFailure;
     if (threadId) {
       return { ok: true, resumeToken: threadId, resumeType: "codex_id", appliedLaunch };
     }
@@ -657,9 +663,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       // workspaces-kox5: a running socket seat comes back through its wrapper, whatever the setting says now, or not at all: never on paste.
       const socket = this.socketLaunch(binding, prepared, opts.name, core, ` resume ${shellQuote(opts.resumeToken)}`, prepared.stateDirs, "restart");
       if (!socket.ok) return { ok: false, error: `the seat's socket relaunch is unavailable (${socket.reason})` };
-      let wrapped = false;
-      const command = await this.seatCommand(binding, binding.tmuxSession, core, opts.name, (entry) => { wrapped = true; return socket.wrap(entry); });
-      if (!wrapped) return { ok: false, error: "the seat's socket relaunch is unavailable (the launch environment could not run the wrapper)" };
+      const wrapState = { wrapped: false };
+      const command = await this.seatCommand(binding, binding.tmuxSession, core, opts.name, (entry) => { wrapState.wrapped = true; return socket.wrap(entry); });
+      if (!wrapState.wrapped) return { ok: false, error: "the seat's socket relaunch is unavailable (the launch environment could not run the wrapper)" };
       return { ok: true, command, core, appliedLaunch: prepared.appliedLaunch, socket: { tui: socket.tui, server: socket.server, home: socket.home } };
     }
     return { ok: true, command: await this.seatCommand(binding, binding.tmuxSession, core, opts.name), core, appliedLaunch: prepared.appliedLaunch };
@@ -935,7 +941,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
           updatePrompt.handled = true;
           return false;
         }
-        const currentScreen = await this.tmux.capturePaneScreen?.(tmuxSession);
+        const currentScreen = typeof this.tmux.capturePaneScreen === "function" ? await this.tmux.capturePaneScreen(tmuxSession) : undefined;
         if (!currentScreen || !isSkippableCodexUpdatePrompt(currentScreen)
           || assessNativeResumeProbe({ runtime: "codex", paneCommand: currentCommand, paneContent: currentScreen }).code !== "update_gate") {
           updatePrompt.handled = true;
@@ -1260,8 +1266,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   }
 
   private async captureFreshThreadId(binding: NodeBinding, updatePrompt: UpdatePromptAttempt): Promise<string | undefined> {
+    if (typeof this.tmux.getPanePid !== "function") return undefined;
     const target = binding.tmuxPane ?? binding.tmuxSession;
-    if (!target || !this.tmux.getPanePid) return undefined;
+    if (!target) return undefined;
 
     for (let attempt = 0; attempt < 20; attempt++) {
       const shellPid = await this.tmux.getPanePid(target);

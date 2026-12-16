@@ -383,18 +383,14 @@ bundleRoutes.post("/create", async (c) => {
       // cross-primitive fields before integrity. Re-serialize bundle.yaml
       // since the assembler already wrote one without these fields.
       const legacyAuthorPrimitives = consumeAuthorBundleYaml(specDir, tmpStaging, bundleIo.fsOps.vendoredReadDeps, bundleIo);
-      const hasLegacyPrimitives = legacyAuthorPrimitives.skills || legacyAuthorPrimitives.plugins ||
-        legacyAuthorPrimitives.workflowSpecs || legacyAuthorPrimitives.contextPacks || legacyAuthorPrimitives.agentImages || legacyAuthorPrimitives.preconditions;
-      if (hasLegacyPrimitives || manifest.assembler) {
-        if (legacyAuthorPrimitives.preconditions) manifest.preconditions = legacyAuthorPrimitives.preconditions;
-        if (legacyAuthorPrimitives.skills) manifest.skills = legacyAuthorPrimitives.skills;
-        if (legacyAuthorPrimitives.plugins) manifest.plugins = legacyAuthorPrimitives.plugins;
-        if (legacyAuthorPrimitives.workflowSpecs) manifest.workflowSpecs = legacyAuthorPrimitives.workflowSpecs;
-        if (legacyAuthorPrimitives.contextPacks) manifest.contextPacks = legacyAuthorPrimitives.contextPacks;
-        if (legacyAuthorPrimitives.agentImages) manifest.agentImages = legacyAuthorPrimitives.agentImages;
-        const { serializeLegacyBundleManifest } = await import("../domain/bundle/bundle-types.js");
-        bundleIo.writer.writeFile(nodePath.join(tmpStaging, "bundle.yaml"), serializeLegacyBundleManifest(manifest));
-      }
+      if (legacyAuthorPrimitives.preconditions) manifest.preconditions = legacyAuthorPrimitives.preconditions;
+      if (legacyAuthorPrimitives.skills) manifest.skills = legacyAuthorPrimitives.skills;
+      if (legacyAuthorPrimitives.plugins) manifest.plugins = legacyAuthorPrimitives.plugins;
+      if (legacyAuthorPrimitives.workflowSpecs) manifest.workflowSpecs = legacyAuthorPrimitives.workflowSpecs;
+      if (legacyAuthorPrimitives.contextPacks) manifest.contextPacks = legacyAuthorPrimitives.contextPacks;
+      if (legacyAuthorPrimitives.agentImages) manifest.agentImages = legacyAuthorPrimitives.agentImages;
+      const { serializeLegacyBundleManifest } = await import("../domain/bundle/bundle-types.js");
+      bundleIo.writer.writeFile(nodePath.join(tmpStaging, "bundle.yaml"), serializeLegacyBundleManifest(manifest));
 
       const integrity = computeIntegrity(tmpStaging, bundleIo.fsOps.integrity);
       writeIntegrity(tmpStaging, integrity, bundleIo.fsOps.integrity);
@@ -469,14 +465,14 @@ bundleRoutes.post("/inspect", async (c) => {
     };
 
     // Detect v2 (pod-aware) vs v1 (legacy)
-    if (rawParsed && rawParsed["schema_version"] === 2) {
+    if (rawParsed["schema_version"] === 2) {
       const validation = validatePodBundleManifest(rawParsed);
       if (!validation.valid) {
         return c.json({ error: `Invalid v2 manifest: ${validation.errors.join("; ")}`, digestValid }, 200);
       }
       const agents = (rawParsed["agents"] as Record<string, unknown>[]).map((a) => ({
         name: a["name"] as string,
-        version: (a["version"] as string) ?? "",
+        version: (a["version"] as string | undefined) ?? "",
         path: a["path"] as string,
       }));
       // Extract integrity from raw manifest
@@ -515,7 +511,7 @@ bundleRoutes.post("/inspect", async (c) => {
           ? (rawParsed["skills"] as unknown[]).filter((s): s is string => typeof s === "string")
           : undefined,
         plugins: Array.isArray(rawParsed["plugins"])
-          ? (rawParsed["plugins"] as Record<string, unknown>[]).filter((p) => p && typeof p === "object")
+          ? (rawParsed["plugins"] as unknown[]).filter((p): p is Record<string, unknown> => Boolean(p) && typeof p === "object")
           : undefined,
         workflowSpecs: Array.isArray(rawParsed["workflow_specs"])
           ? (rawParsed["workflow_specs"] as unknown[]).filter((s): s is string => typeof s === "string")
@@ -628,7 +624,7 @@ bundleRoutes.post("/install", async (c) => {
     }, 400);
   }
 
-  if (!skipVersionCheck && installMeta) {
+  if (!skipVersionCheck) {
     const compatibility = normalizeCompatibilityBlock(installMeta.bundleManifest["compatibility"]);
     const failures = checkBundleCompatibility(compatibility, getDaemonVersion(), clientCliVersion);
     if (failures) {
@@ -644,8 +640,10 @@ bundleRoutes.post("/install", async (c) => {
     }
   }
 
+  const maybeDep = <T>(value: T): T | undefined => value;
+  const resolvedRigRepo = maybeDep(rigRepo);
   const conflict = bootstrapOrchestrator.bundleConflictPrecheck({
-    policy: "bundle_install", force, rigName: installMeta.rigName ?? "", factsAvailable: rigRepo !== undefined && rigRepo !== null,
+    policy: "bundle_install", force, rigName: installMeta.rigName ?? "", factsAvailable: Boolean(resolvedRigRepo),
     offered: {
       name: typeof installMeta.bundleManifest.name === "string" ? installMeta.bundleManifest.name : (installMeta.rigName ?? ""),
       version: typeof installMeta.bundleManifest.version === "string" ? installMeta.bundleManifest.version : null,
@@ -691,13 +689,14 @@ bundleRoutes.post("/install", async (c) => {
       const routing: BundleContentRouting | undefined = bundleRouting
         ?? (result.status === "completed" ? await bootstrapOrchestrator.routeBundleContents(bundlePath) : undefined);
       // The hook already put its failures in warnings; the legacy fallback adds its own here.
-      const warnings = bundleRouting ? (result.warnings ?? []) : [...(result.warnings ?? []), ...routingFailureWarnings(routing)];
+      const resultWarnings = maybeDep(result.warnings) ?? [];
+      const warnings = bundleRouting ? resultWarnings : [...resultWarnings, ...routingFailureWarnings(routing)];
       const responseBody = routing ? { ...bootstrapResult, ...routing, warnings } : { ...bootstrapResult, warnings };
       writeInstallAudit({
         auditFsOps: bundleIo.fsOps.audit,
         bundlePath, outcome: result.status === "completed" ? "success" : "partial", targetRigId: result.rigId,
-        targetRigName: installMeta?.rigName, cliVersion: clientCliVersion,
-        bundleManifest: installMeta?.bundleManifest,
+        targetRigName: installMeta.rigName, cliVersion: clientCliVersion,
+        bundleManifest: installMeta.bundleManifest,
         routingFailures: routing?.routingFailures,
       });
       return c.json(responseBody, result.status === "completed" ? 201 : 200);
@@ -706,8 +705,8 @@ bundleRoutes.post("/install", async (c) => {
     writeInstallAudit({
       auditFsOps: bundleIo.fsOps.audit,
       bundlePath, outcome: "failed",
-      targetRigName: installMeta?.rigName, cliVersion: clientCliVersion,
-      bundleManifest: installMeta?.bundleManifest,
+      targetRigName: installMeta.rigName, cliVersion: clientCliVersion,
+      bundleManifest: installMeta.bundleManifest,
       routingFailures: result.bundleRouting?.routingFailures,
     });
     const failure = bootstrapFailureResponse(result, "apply");
@@ -718,8 +717,8 @@ bundleRoutes.post("/install", async (c) => {
     writeInstallAudit({
       auditFsOps: bundleIo.fsOps.audit,
       bundlePath, outcome: "failed",
-      targetRigName: installMeta?.rigName, cliVersion: clientCliVersion,
-      bundleManifest: installMeta?.bundleManifest,
+      targetRigName: installMeta.rigName, cliVersion: clientCliVersion,
+      bundleManifest: installMeta.bundleManifest,
     });
     return c.json({ runId: run.id, status: "failed", error: (err as Error).message }, 500);
   }

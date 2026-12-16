@@ -886,7 +886,7 @@ function countOccurrences(haystack: string, needle: string): number {
   if (!needle) return 0;
   let count = 0;
   let start = 0;
-  while (true) {
+  for (;;) {
     const index = haystack.indexOf(needle, start);
     if (index === -1) break;
     count++;
@@ -1611,8 +1611,8 @@ export class SessionTransport {
       nodeId: row?.nodeId ?? null,
       // The row may be a historical session of a node now bound elsewhere: only a
       // binding whose session IS this name labels pane/occupant; otherwise unknown.
-      pane: row?.bindingSession === sessionName ? row?.pane ?? null : null,
-      occupant: row?.bindingSession === sessionName ? row?.occupant ?? null : null,
+      pane: row?.bindingSession === sessionName ? row.pane ?? null : null,
+      occupant: row?.bindingSession === sessionName ? row.occupant ?? null : null,
       resumeToken: row?.resumeToken ?? null,
       rotation: row?.rotation ?? null,
     };
@@ -1905,8 +1905,8 @@ export class SessionTransport {
     }
     // A caller lacking custody must still receive the established unknown-outcome
     // response for a prior possible write, before any admission or attempt.
-    if (!opts?.ownsOutboxRow && (opts?.pumpAttempt || opts?.committedOutboxIds?.length) && !opts?.pumpCustody && !opts?.deliveryCustody) {
-      const retryIds = opts?.committedOutboxIds?.length ? opts.committedOutboxIds : opts?.deliveryId ? [opts.deliveryId] : [];
+    if (!opts?.ownsOutboxRow && (opts?.pumpAttempt || opts?.committedOutboxIds?.length) && !opts.pumpCustody && !opts.deliveryCustody) {
+      const retryIds = opts.committedOutboxIds?.length ? opts.committedOutboxIds : opts.deliveryId ? [opts.deliveryId] : [];
       for (const id of retryIds) {
         let prior: OutboxEntry | null | undefined;
         try { prior = this.outboxPorts.outbox.messageLedger().recorded(id); }
@@ -2111,7 +2111,7 @@ export class SessionTransport {
     } catch { /* fall through to fleet scan */ }
     const lower = trimmed.toLowerCase();
     try {
-      if (typeof this.seatInventoryFacts?.seatRows === "function") {
+      if (typeof this.seatInventoryFacts.seatRows === "function") {
         for (const row of this.seatInventoryFacts.seatRows("all")) {
           if (row.sessionName) {
             const seatLower = row.sessionName.toLowerCase();
@@ -2183,7 +2183,7 @@ export class SessionTransport {
 
   /** One attempt: the guards, the native inbox or the typing guard, then the write. */
   private async attempt(sessionName: string, text: string, opts: SendOpts | undefined, authority: AttemptAuthority): Promise<SendResult> {
-    let nativeWritePossible = false;
+    const attemptState = { nativeWritePossible: false, deliveryStarted: false };
         // Native comms step 3: a message to an eligible Claude seat, from anyone, goes to its inbox socket. It types nothing
     // into the pane, so the typing guard and the prompt refusal do not apply (a queued message cannot approve a prompt and
     // waits for it, measured). Any doubt, or nothing written, falls through to the tmux path below.
@@ -2195,15 +2195,15 @@ export class SessionTransport {
       if (!lifecycleGuard && opts?.expectedNodeId) return { ok: false, sessionName, sent: false, reason: "guard_unavailable", error: "Cannot verify the replay's destination node; nothing was sent." };
       try {
         const native = lifecycleGuard
-          ? await lifecycleGuard.outsideLifecycle(sessionName, (clear) => this.sendNative(sessionName, text, authority.custody, opts, clear, (possible) => { nativeWritePossible = possible; }), () => Promise.resolve(null), opts?.expectedNodeId)
-          : await this.sendNative(sessionName, text, authority.custody, opts, () => true, (possible) => { nativeWritePossible = possible; });
+          ? await lifecycleGuard.outsideLifecycle(sessionName, (clear) => this.sendNative(sessionName, text, authority.custody, opts, clear, (possible) => { attemptState.nativeWritePossible = possible; }), () => Promise.resolve(null), opts?.expectedNodeId)
+          : await this.sendNative(sessionName, text, authority.custody, opts, () => true, (possible) => { attemptState.nativeWritePossible = possible; });
         if (native) return native;
-        if (nativeWritePossible) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+        if (attemptState.nativeWritePossible) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
       } catch (error) {
         if (opts?.expectedNodeId && (error as { code?: string }).code === "guard_target_unknown") return { ok: false, sessionName, sent: false, reason: "guard_target_unknown", error: "Cannot verify the replay's destination node; nothing was sent." };
         // 43k2.54: a throw is answered in the transport's typed vocabulary, by the side of the write it fell on, as the
         // guarded path below does: after a native write was possible it may have landed; before it, nothing was sent.
-        if (nativeWritePossible) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+        if (attemptState.nativeWritePossible) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
         return { ok: false, sessionName, sent: false, reason: this.refusalReasonOf(error), error: error instanceof Error ? error.message : String(error) };
       }
     }
@@ -2221,7 +2221,6 @@ export class SessionTransport {
     const ids = opts?.committedOutboxIds ?? [opts?.deliveryId ?? mintMessageId()];
     const retainedResult = (): SendResult => ({ ok: true, sessionName, outcome: "retained", sent: false, verified: false,
       outboxIds: ids, reason: "typing_guard_enabled", warning: `Retained, not delivered. Inspect with ${setOff(`rig seat held-messages ${shellWord(sessionName)}`)}. Disabling does not replay held messages.` });
-    let deliveryStarted = false;
     try {
       if (opts?.committedOutboxIds) {
         const target = guard.target(sessionName);
@@ -2305,7 +2304,7 @@ export class SessionTransport {
       }
       return await guard.operation(sessionName, () => {
         if (targetChanged()) return Promise.resolve(targetRefusal(false));
-        deliveryStarted = true;
+        attemptState.deliveryStarted = true;
         return this.sendUnguarded(sessionName, text, sendOpts, authority);
       }, target => {
         try {
@@ -2349,7 +2348,7 @@ export class SessionTransport {
         }
       }, opts?.expectedNodeId);
     } catch (error) {
-      if (deliveryStarted || nativeWritePossible) {
+      if (attemptState.deliveryStarted || attemptState.nativeWritePossible) {
         return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The delivery target became unavailable after the attempt began; input may have landed." };
       }
       return { ok: false, sessionName, sent: false, reason: this.refusalReasonOf(error), error: (error as Error).message };
@@ -3237,7 +3236,7 @@ export class SessionTransport {
       attempts,
     });
 
-    while (true) {
+    for (;;) {
       if (input.signal?.aborted) return cancelled();
       if (attempts > 0 && this.waitClock() > deadline) return expire();
       attempts++;
@@ -3528,7 +3527,7 @@ export class SessionTransport {
     // session environment is reported as UNPROVEN absent from the agent: UNKNOWN, never DOWN.
     let hasUrl: boolean | null = null;
     let hasRuntime: boolean | null = null;
-    if (typeof this.tmuxAdapter?.hasSessionEnv === "function") {
+    if (typeof this.tmuxAdapter.hasSessionEnv === "function") {
       const anyPresent = async (names: string[]): Promise<boolean | null> => {
         let unknown = false;
         for (const name of names) {
@@ -3555,7 +3554,7 @@ export class SessionTransport {
       { label: "OPENRIG_RUNTIME", present: hasRuntime },
     ];
     const absent = prerequisites.filter((p) => p.present === false).map((p) => p.label);
-    const unread = typeof this.tmuxAdapter?.hasSessionEnv === "function"
+    const unread = typeof this.tmuxAdapter.hasSessionEnv === "function"
       ? prerequisites.filter((p) => p.present === null).map((p) => p.label) : [];
     const envNote = absent.length > 0 || unread.length > 0
       ? `seat-env UNKNOWN — ${[
@@ -3771,10 +3770,10 @@ export class SessionTransport {
     const groups: Map<string, number[]> = new Map();
     resolved.sessions.forEach((s, index) => { const at = groups.get(s.sessionName); if (at) at.push(index); else groups.set(s.sessionName, [index]); });
     const queue = [...groups.values()];
-    let failure: { error: unknown } | null = null;
+    const broadcastState: { failure: { error: unknown } | null } = { failure: null };
     let next = 0;
     const worker = async (): Promise<void> => {
-      while (failure === null) {
+      while (broadcastState.failure === null) {
         const indexes = queue[next++];
         if (indexes === undefined) return;
         for (const index of indexes) {
@@ -3785,14 +3784,14 @@ export class SessionTransport {
             results[index] = await this.send(session.sessionName, perRecipientText(session.sessionName), { ...opts, stampISO,
               deliveryId: opts?.deliveryId ? `${opts.deliveryId}:${markableIdPart(session.sessionName)}` : undefined });
           } catch (error) {
-            failure ??= { error };
+            broadcastState.failure ??= { error };
             return;
           }
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(TRANSPORT_BROADCAST_CONCURRENCY, queue.length) }, () => worker()));
-    if (failure !== null) throw (failure as { error: unknown }).error;
+    if (broadcastState.failure !== null) throw broadcastState.failure.error;
 
     return {
       total: results.length,

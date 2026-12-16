@@ -71,10 +71,11 @@ export function validateStartupFile(raw: Record<string, unknown>, index: number,
  * @param prefix - error message prefix
  * @returns array of error strings
  */
-export function validateStartupAction(raw: Record<string, unknown>, index: number, prefix: string): string[] {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+export function validateStartupAction(rawInput: unknown, index: number, prefix: string): string[] {
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
     return [`${prefix}actions[${String(index)}]: must be an object`];
   }
+  const raw = rawInput as Record<string, unknown>;
   const errors: string[] = [];
   const type = raw["type"] as string;
   if (type === "shell") {
@@ -187,7 +188,7 @@ export function normalizeStartupBlock(raw: unknown): StartupBlock {
           kind: "file" as const,
           path: f["path"] as string,
           ...(f["orientation"] === "role" ? { orientation: "role" as const } : {}),
-          deliveryHint: (f["delivery_hint"] as StartupFile["deliveryHint"]) ?? "auto",
+          deliveryHint: (f["delivery_hint"] as StartupFile["deliveryHint"] | undefined) ?? "auto",
           required: f["required"] !== false,
           appliesOn: Array.isArray(f["applies_on"])
             ? (f["applies_on"] as StartupFile["appliesOn"])
@@ -199,7 +200,7 @@ export function normalizeStartupBlock(raw: unknown): StartupBlock {
     ? (obj["actions"] as Record<string, unknown>[]).map((a) => ({
         type: a["type"] as StartupAction["type"],
         value: a["value"] as string,
-        phase: (a["phase"] as StartupAction["phase"]) ?? "after_files",
+        phase: (a["phase"] as StartupAction["phase"] | undefined) ?? "after_files",
         appliesOn: Array.isArray(a["applies_on"])
           ? (a["applies_on"] as StartupAction["appliesOn"])
           : ["fresh_start", "restore"],

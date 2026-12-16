@@ -57,8 +57,8 @@ function emitServiceField<K extends keyof RigServicesSpec>(
   key: K,
 ): [string, unknown] | null {
   switch (key) {
-    case "kind": return services.kind !== undefined ? SERVICES_FIELD_EMITTERS.kind(services.kind) : null;
-    case "composeFile": return services.composeFile !== undefined ? SERVICES_FIELD_EMITTERS.composeFile(services.composeFile) : null;
+    case "kind": return SERVICES_FIELD_EMITTERS.kind(services.kind);
+    case "composeFile": return SERVICES_FIELD_EMITTERS.composeFile(services.composeFile);
     case "projectName": return services.projectName !== undefined ? SERVICES_FIELD_EMITTERS.projectName(services.projectName) : null;
     case "profiles": return services.profiles !== undefined ? SERVICES_FIELD_EMITTERS.profiles(services.profiles) : null;
     case "downPolicy": return services.downPolicy !== undefined ? SERVICES_FIELD_EMITTERS.downPolicy(services.downPolicy) : null;

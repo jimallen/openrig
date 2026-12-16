@@ -61,7 +61,7 @@ export function planAnswer(toolInput: unknown): AnswerPlan {
     seen.add(question);
     if (q?.multiSelect === true) return { kind: "held", reason: `"${question}" allows several answers` };
     const options: unknown[] = Array.isArray(q?.options) ? (q.options as unknown[]) : [];
-    const labels = options.map((o) => (typeof (o as { label?: unknown })?.label === "string" ? (o as { label: string }).label : null));
+    const labels = options.map((o) => (o && typeof o === "object" && typeof (o as { label?: unknown }).label === "string" ? (o as { label: string }).label : null));
     if (labels.some((l) => l === null)) return { kind: "held", reason: `"${question}" has an option with no label` };
     const recommended = (labels as string[]).filter((l) => RECOMMENDED.test(l));
     const [picked] = recommended;
@@ -84,6 +84,10 @@ export function questionKeyOf(toolInput: unknown): string | null {
   return createHash("sha256").update(canonicalJson(questions)).digest("hex").slice(0, 32);
 }
 
+function jsonStringifyOrUndefined(value: unknown): string | undefined {
+  return JSON.stringify(value);
+}
+
 /** JSON with every object's keys sorted, at every depth; lists keep their order. */
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -91,7 +95,7 @@ function canonicalJson(value: unknown): string {
     const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
   }
-  return JSON.stringify(value) ?? "null";
+  return jsonStringifyOrUndefined(value) ?? "null";
 }
 
 /** workspaces-0k8: whether this activity ends the seat's open questions that no answer settled. The process that held the dialog ending or

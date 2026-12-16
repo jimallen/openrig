@@ -298,8 +298,10 @@ export class ResumeMetadataRefresher {
       const file = nodePath.join(configDir, "sessions", `${String(first.process.pid)}.json`);
       const raw = this.files?.readBoundedSessionFile(file, started, 64 * 1024);
       if (raw === undefined) return undefined;
-      const record = JSON.parse(raw) as { name?: unknown; sessionId?: unknown };
-      if (record?.name !== session.sessionName) return undefined;
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return undefined;
+      const record = parsed as { name?: unknown; sessionId?: unknown };
+      if (record.name !== session.sessionName) return undefined;
       const valid = validateResumeToken("claude-code", record.sessionId);
       if (!valid.ok) return undefined;
       const final = await observeClaudePaneRuntime(input);
@@ -321,7 +323,7 @@ export class ResumeMetadataRefresher {
       listProcesses?: (() => Promise<{ pid: number; ppid: number; command: string }[]>) | undefined;
     },
   ): Promise<string | undefined> {
-    if (!this.tmuxAdapter.getPanePid) return undefined;
+    if (typeof this.tmuxAdapter.getPanePid !== "function") return undefined;
     const attempts = Math.max(1, opts?.attempts ?? 8);
     const listProcesses = opts?.listProcesses ?? this.listProcesses;
 

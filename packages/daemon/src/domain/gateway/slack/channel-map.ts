@@ -31,7 +31,7 @@ function isSeatMatch(match: string): boolean {
  *  newer OpenRig can carry them; reading it ignores them (see validateChannelMap). */
 export function unsupportedChannelMapFields(cfg: ChannelMapConfig): string[] {
   if (!Array.isArray(cfg.channelMap)) return [];
-  return cfg.channelMap.flatMap((entry, index) => entry && typeof entry === "object" && !Array.isArray(entry)
+  return (cfg.channelMap as unknown[]).flatMap((entry, index) => entry && typeof entry === "object" && !Array.isArray(entry)
     ? Object.keys(entry).filter((key) => !ENTRY_KEYS.has(key)).map((key) => `channelMap[${String(index)}].${key}`)
     : []);
 }
@@ -45,9 +45,10 @@ export function validateChannelMap(cfg: ChannelMapConfig, opts: { allowUnknownFi
   if (map === undefined) return;
   if (!Array.isArray(map)) throw new Error("channelMap must be an array of { match, channel } entries");
   const seen: Set<string> = new Set();
-  for (const [index, entry] of map.entries()) {
+  for (const [index, rawEntry] of (map as unknown[]).entries()) {
     const where = `channelMap[${String(index)}]`;
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`${where} must be an object { match, channel }`);
+    if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) throw new Error(`${where} must be an object { match, channel }`);
+    const entry = rawEntry as Record<string, unknown>;
     const unknown = Object.keys(entry).filter((key) => !ENTRY_KEYS.has(key));
     if (unknown.length && !opts.allowUnknownFields) {
       const named = typeof (entry as { match?: unknown }).match === "string" ? ` ('${(entry as { match: string }).match}')` : "";

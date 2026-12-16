@@ -131,13 +131,15 @@ export function crossHostLinkKey(row: ProviderUsageAllowance, key: string, hostI
 }
 
 function idLabel(row: ProviderUsageAllowance): string | null {
-  const id = row.identity as UsageAllowanceIdentity;
-  const limitId = id.limitId;
+  const rawIdentity: unknown = row.identity;
+  if (!rawIdentity || typeof rawIdentity !== "object") return null;
+  const id = rawIdentity as Record<string, unknown>;
+  const limitId = id["limitId"];
   if (typeof limitId !== "string") return null;
-  const accountId = id.accountId;
+  const accountId = id["accountId"];
   if (typeof accountId === "string") return `account ${accountId}, bucket ${limitId}`;
   if (accountId !== null) return null;
-  const workspaceId = id.workspaceId;
+  const workspaceId = id["workspaceId"];
   return typeof workspaceId === "string" ? `workspace ${workspaceId}, bucket ${limitId}` : null;
 }
 
@@ -505,22 +507,23 @@ export async function readUsageAcrossHosts(
   const remotes = selection.remotes;
   const reads: (HostRead | undefined)[] = new Array<HostRead | undefined>(remotes.length);
   const deadlineMs = deps.viewDeadlineMs ?? USAGE_HOSTS_VIEW_DEADLINE_MS;
-  let expired = false;
+  const deadlineState = { expired: false };
+  const isExpired = (): boolean => deadlineState.expired;
   let next = 0;
   const cap = Math.max(1, Math.min(deps.concurrency ?? USAGE_HOSTS_READ_CONCURRENCY, remotes.length));
   const work = Promise.all(Array.from({ length: remotes.length === 0 ? 0 : cap }, async () => {
-    while (!expired && next < remotes.length) {
+    while (!isExpired() && next < remotes.length) {
       const i = next;
       next += 1;
       const host = remotes[i];
       if (!host) continue;
       const read = await readHostContained(host, deps, now);
-      if (!expired) reads[i] = read;
+      if (!isExpired()) reads[i] = read;
     }
   }));
   // The view answers by its deadline with what it has; a read still running finishes on its own bound, unused.
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(() => { expired = true; resolve(); }, deadlineMs); })]);
+  await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(() => { deadlineState.expired = true; resolve(); }, deadlineMs); })]);
   clearTimeout(timer);
   const late = (host: HostEntry): HostRead => ({
     status: {

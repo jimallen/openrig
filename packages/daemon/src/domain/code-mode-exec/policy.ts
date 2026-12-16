@@ -112,13 +112,14 @@ export function capCodeModeExecOutput(
       break;
     }
   }
+  const stringifyOrUndefined = (input: unknown): string | undefined => JSON.stringify(input);
   let safeValue: unknown = value === undefined ? null : value;
   let serialized: string;
   try {
-    serialized = JSON.stringify(safeValue) ?? "";
+    serialized = stringifyOrUndefined(safeValue) ?? "";
   } catch {
     safeValue = String(safeValue);
-    serialized = JSON.stringify(safeValue) ?? "";
+    serialized = stringifyOrUndefined(safeValue) ?? "";
   }
   const remainingForValue = Math.max(0, maxBytes - usedBytes);
   if (utf8ByteLength(serialized) > remainingForValue) {

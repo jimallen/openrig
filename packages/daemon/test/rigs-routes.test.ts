@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import type { Hono } from "hono";
+import { Hono } from "hono";
 import type Database from "better-sqlite3";
+import { rigsRoutes } from "../src/routes/rigs.js";
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import type { SnapshotCapture } from "../src/domain/snapshot-capture.js";
@@ -967,6 +969,37 @@ describe("Rig CRUD routes", () => {
       expect(res.status).toBe(200);
       expect((await jsonOf<UpResponse>(res)).status).toBe("restored");
       expect(restoreSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns 500 instead of throwing when restoreOrchestrator is absent from context (oi4t.23.83 F12)", async () => {
+      const setup = createTestApp(db);
+      const deps = setup.appDependencies;
+      const rig = deps.rigRepo.createRig("explorer-no-orch");
+      deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
+      deps.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
+
+      const bare = new Hono();
+      bare.use("*", async (c, next) => {
+        c.set("rigRepo", deps.rigRepo);
+        c.set("snapshotRepo", deps.snapshotRepo);
+        c.set("sessionRegistry", deps.sessionRegistry);
+        c.set("eventBus", deps.eventBus);
+        c.set("startupReadPorts", setup.restoreOrchestrator.startupStore);
+        c.set("snapshotCapture", deps.snapshotCapture);
+        c.set("continuityStates", new SqliteContinuityStates(db));
+        c.set("seatLeases", deps.seatLeases);
+        c.set("seatInventory", deps.seatInventory);
+        await next();
+      });
+      bare.route("/api/rigs", rigsRoutes);
+
+      const res = await bare.request(`/api/rigs/${rig.id}/up`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: false }),
+      });
+      expect(res.status).toBe(500);
+      expect(await jsonOf<UpResponse>(res)).toEqual({ error: "Restore orchestrator not available" });
     });
   });
 });

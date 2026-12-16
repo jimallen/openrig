@@ -383,3 +383,33 @@ describe("workflowLibraryId / parseWorkflowLibraryId", () => {
     expect(parseWorkflowLibraryId("workflow:no-version")).toBeNull();
   });
 });
+
+describe("scanWorkflowSpecs trust-boundary JSON guards (oi4t.23.83 F10)", () => {
+  let db: Database.Database;
+  let tmp: string;
+  let cache: WorkflowSpecCache;
+
+  beforeEach(() => {
+    db = createDb(":memory:");
+    migrate(db, [coreSchema, workflowSpecsSchema]);
+    tmp = mkdtempSync(join(tmpdir(), "wf-scan-f10-"));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+  });
+
+  afterEach(() => {
+    db.close();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it("degrades cleanly to rolesCount 0 when a cached row stores roles_json = 'null'", () => {
+    const file = join(tmp, "null-roles.yaml");
+    writeFileSync(file, SAMPLE_SPEC("null-roles"));
+    cache.readThrough(file);
+    db.prepare("UPDATE workflow_specs SET roles_json = 'null' WHERE name = ?").run("null-roles");
+
+    const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null });
+    const entry = entries.find((e) => e.name === "null-roles");
+    expect(entry).toBeDefined();
+    expect(entry?.rolesCount).toBe(0);
+  });
+});

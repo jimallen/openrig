@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
-import { safeCredentialFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
+import { dominantReason, safeCredentialFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { localConnectionOwnership } from "../src/adapters/connection-ownership.js";
 import { remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
 
@@ -144,4 +144,10 @@ it("the managed hook copy sends with its packaged guard and fails closed if that
     await new Promise<void>((resolveClose, reject) => { server.close((error) => { if (error) reject(error); else resolveClose(); }); });
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+it("dominantReason ignores explicit undefined count properties instead of turning Math.max into NaN (oi4t.23.83 F11)", () => {
+  const counts: Record<string, number | undefined> = { "inspection-timeout": 2 };
+  Object.defineProperty(counts, "no-matching-socket", { value: undefined, enumerable: true });
+  expect(dominantReason(counts, "ambiguous-socket")).toBe("inspection-timeout");
 });
