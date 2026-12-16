@@ -117,7 +117,10 @@ export const pluginFilesReadByPath: Record<string, PluginFilesReadResponse> = {
 // A shipped slice whose detail carries one proof packet with a screenshot: the For-You feed shows a proof preview on the
 // card that names it (feedEvents seq 105, by tag and in its summary), and a thumbnail opens ProofImageViewer. Built on the corrective slice's
 // detail, with its own identity and one packet; the image itself 404s in the twin (an <img> never goes through fetch).
-const base = correctiveDetailByName["EX.2.0.0.07"]!;
+const base = correctiveDetailByName["EX.2.0.0.07"];
+if (!base) {
+  throw new Error('Missing twin fixture correctiveDetailByName["EX.2.0.0.07"]');
+}
 export const proofDetailByName: Record<string, SliceDetail> = {
   "EX.1.0.0.01": {
     ...base,
