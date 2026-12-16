@@ -40,6 +40,12 @@ async function run(kind: "queue" | "health", args: string[], data: unknown, stat
 }
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 describe("deliberate full reads", () => {
   it.each([false, true])("diagnosis default preserves decisions and names omitted evidence (large=%s)", async (large) => {
     const original = diagnosis(large), before = JSON.stringify(original);
@@ -63,7 +69,7 @@ describe("deliberate full reads", () => {
     expect(value.row).not.toHaveProperty("body");
     expect(value.readView).toMatchObject({ complete: false, fullJsonBytes: Buffer.byteLength(before), fullCommand: "rig health diagnosis show 'q-1' --full --json" });
     expect(value.readView.omittedFields).toContainEqual(expect.objectContaining({ path: "receipts", items: 1 }));
-    if (large) expect(Buffer.byteLength(logs[0]!)).toBeLessThan(5_000);
+    if (large) expect(Buffer.byteLength(requireDefined(logs[0], "diagnosis JSON log"))).toBeLessThan(5_000);
     expect(JSON.stringify(original)).toBe(before);
   });
 
@@ -77,16 +83,18 @@ describe("deliberate full reads", () => {
   it("diagnosis list keeps its array shape; each occurrence teaches its own expansion", async () => {
     const original = [diagnosis(true)];
     const { logs } = await run("health", ["diagnosis", "list", "--json"], original);
-    expect(JSON.parse(logs[0]!)).toHaveLength(1);
-    expect((JSON.parse(logs[0]!) as { readView: { fullCommand: string } }[])[0]!.readView.fullCommand).toContain("show 'q-1' --full --json");
+    const listLog = requireDefined(logs[0], "diagnosis list log");
+    const parsedList = JSON.parse(listLog) as { readView: { fullCommand: string } }[];
+    expect(parsedList).toHaveLength(1);
+    expect(requireDefined(parsedList[0], "first diagnosis list item").readView.fullCommand).toContain("show 'q-1' --full --json");
     const full = await run("health", ["diagnosis", "list", "--full", "--json"], original);
-    expect(JSON.parse(full.logs[0]!)).toEqual(original);
+    expect(JSON.parse(requireDefined(full.logs[0], "full diagnosis list log"))).toEqual(original);
   });
 
   it("parent --json remains a summary unless the occurrence read explicitly selects --full", async () => {
     const original = diagnosis(false);
     const summary = await run("health", ["--json", "diagnosis", "show", "q-1"], original);
-    expect((JSON.parse(summary.logs[0]!) as { readView: { complete: boolean } }).readView.complete).toBe(false);
+    expect((JSON.parse(requireDefined(summary.logs[0], "summary diagnosis log")) as { readView: { complete: boolean } }).readView.complete).toBe(false);
     const full = await run("health", ["--json", "diagnosis", "show", "q-1", "--full"], original);
     expect(full.logs).toEqual([JSON.stringify(original)]);
   });
@@ -103,7 +111,7 @@ describe("deliberate full reads", () => {
     const original = { ...diagnosis(true), guidance: "Current correction guidance", assessment: { actor: "owner@rig", at: "2026-09-10T00:00:00Z", transitionId: 42 }, behavioralEffect: "unobserved" };
     const correction = { applicability: "Emergency premise retired; publication still applies", causalJudgment: "Owner assessment of retained trace", action: { state: "taken", summary: "Retired reservation", evidenceRefs: ["action.md"] }, effect: { state: "unobserved", summary: "No natural opportunity", evidenceRefs: [] } };
     const data = { ...original, disposition: { ...original.disposition, correction } };
-    const json = JSON.parse((await run("health", ["diagnosis", "show", "q-1", "--json"], data)).logs[0]!) as {
+    const json = JSON.parse(requireDefined((await run("health", ["diagnosis", "show", "q-1", "--json"], data)).logs[0], "diagnosis show log")) as {
       disposition: { correction: unknown };
       assessment: unknown;
       behavioralEffect: string;
@@ -123,7 +131,7 @@ describe("deliberate full reads", () => {
   it.each(["", "😀".repeat(900)])("queue retains existing body semantics and adds exact full discovery", async (body) => {
     const original = { qitemId: "q-1", body, state: "blocked", blockedOn: "decision-1", summary: "Needs a decision" };
     const { logs } = await run("queue", ["show", "q-1", "--json"], original);
-    const value = JSON.parse(logs[0]!) as { bodyBytes: number; blockedOn: string; readView: unknown };
+    const value = JSON.parse(requireDefined(logs[0], "queue show log")) as { bodyBytes: number; blockedOn: string; readView: unknown };
     expect(value.bodyBytes).toBe(Buffer.byteLength(body));
     expect(value.blockedOn).toBe("decision-1");
     expect(value.readView).toMatchObject({ complete: body.length === 0, fullJsonBytes: Buffer.byteLength(JSON.stringify(original)), fullCommand: "rig queue show 'q-1' --full --json" });
@@ -135,7 +143,7 @@ describe("deliberate full reads", () => {
     expect((await run("health", ["diagnosis", "list", "--json"], [])).logs).toEqual(["[]"]);
     const error = { error: "health_diagnosis_not_found", message: "Unknown occurrence" };
     const response = await run("health", ["diagnosis", "show", "absent", "--json"], error, 400);
-    expect(JSON.parse(response.errors[0]!)).toEqual(error);
+    expect(JSON.parse(requireDefined(response.errors[0], "diagnosis error output"))).toEqual(error);
     expect(response.logs).toEqual([]);
     expect(process.exitCode).toBe(1);
   });
@@ -149,7 +157,7 @@ describe("deliberate full reads", () => {
 
   it("queue errors retain their original JSON and failing exit", async () => {
     const response = await run("queue", ["show", "absent", "--json"], { error: "not_found" }, 404);
-    expect(JSON.parse(response.logs[0]!)).toEqual({ error: "not_found" });
+    expect(JSON.parse(requireDefined(response.logs[0], "queue error output"))).toEqual({ error: "not_found" });
     expect(process.exitCode).toBe(1);
   });
 });

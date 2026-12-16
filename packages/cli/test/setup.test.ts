@@ -7,6 +7,12 @@ import type { DoctorDeps } from "../src/commands/doctor.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 
 
 function makeDeps(overrides?: Partial<SetupDeps>): SetupDeps {
@@ -480,10 +486,10 @@ describe("rig setup", () => {
     const result = await runSetup(deps, { doctorDeps });
 
     // verification section must exist
-    expect(result.verification).toBeDefined();
-    expect(Array.isArray(result.verification!.checks)).toBe(true);
+    const verification = requireDefined(result.verification, "setup verification section");
+    expect(Array.isArray(verification.checks)).toBe(true);
 
-    const checkNames = result.verification!.checks.map((c) => c.name);
+    const checkNames = verification.checks.map((c) => c.name);
     // Must include real doctor check names
     expect(checkNames).toContain("node_version");
     expect(checkNames).toContain("hc");
@@ -493,7 +499,7 @@ describe("rig setup", () => {
     expect(checkNames.filter((n) => /cmux/i.test(n))).toEqual([]);
 
     // Doctor statuses used as-is, not renamed
-    const nodeCheck = result.verification!.checks.find((c) => c.name === "node_version");
+    const nodeCheck = verification.checks.find((c) => c.name === "node_version");
     expect(["pass", "warn", "fail", "skipped"]).toContain(nodeCheck?.status);
   });
 
@@ -623,8 +629,7 @@ describe("rig setup --policy (onboarding record)", () => {
 
     const step = result.steps.find((s) => s.id === "policy_record");
     expect(step?.status).toBe("applied");
-    expect(sink[SPEC]).toBeDefined();
-    const parsed = parseYaml(sink[SPEC]!) as Record<string, unknown>;
+    const parsed = parseYaml(requireDefined(sink[SPEC], "written spec")) as Record<string, unknown>;
     expect(parsed["permission_policy"]).toBe("builtin:standard");
     // least-destructive: all other keys survive the record.
     expect(parsed["name"]).toBe("demo-rig");
@@ -651,7 +656,7 @@ describe("rig setup --policy (onboarding record)", () => {
 
     await runSetup(deps, { policy: "standard", specPath: SPEC });
 
-    const written = sink[SPEC]!;
+    const written = requireDefined(sink[SPEC], "written spec");
     // Everything survives byte-for-byte; the ONLY delta is the appended permission_policy line.
     expect(written).toBe(commented + "permission_policy: builtin:standard\n");
   });
@@ -661,7 +666,7 @@ describe("rig setup --policy (onboarding record)", () => {
       const sink: Record<string, string> = {};
       const deps = specDeps(BASE_SPEC, sink);
       await runSetup(deps, { policy: name, specPath: SPEC });
-      const parsed = parseYaml(sink[SPEC]!) as Record<string, unknown>;
+      const parsed = parseYaml(requireDefined(sink[SPEC], "written spec")) as Record<string, unknown>;
       expect(parsed["permission_policy"]).toBe(`builtin:${name}`);
     }
   });
@@ -674,7 +679,7 @@ describe("rig setup --policy (onboarding record)", () => {
 
     const step = result.steps.find((s) => s.id === "policy_record");
     expect(step?.status).toBe("applied");
-    const parsed = parseYaml(sink[SPEC]!) as Record<string, unknown>;
+    const parsed = parseYaml(requireDefined(sink[SPEC], "written spec")) as Record<string, unknown>;
     // Deliberate-none is the EXPLICIT recorded value (origin deliberate_none), NOT absence.
     expect(parsed["permission_policy"]).toBe("none");
   });
@@ -723,7 +728,7 @@ describe("rig setup --policy (onboarding record)", () => {
 
     await runSetup(deps, { policy: "open", specPath: SPEC });
 
-    const written = sink[SPEC]!;
+    const written = requireDefined(sink[SPEC], "written spec");
     const parsed = parseYaml(written) as Record<string, unknown>;
     expect(parsed["permission_policy"]).toBe("builtin:open");
     // exactly one permission_policy key in the serialized form.
@@ -753,8 +758,9 @@ describe("rig setup --policy (onboarding record)", () => {
 
     await runSetup(deps, { policy: "none", specPath: SPEC });
 
-    expect(sink[SPEC]).toContain("permission_policy: none\n");
-    const parsed = parseYaml(sink[SPEC]!) as Record<string, unknown>;
+    const written = requireDefined(sink[SPEC], "written spec");
+    expect(written).toContain("permission_policy: none\n");
+    const parsed = parseYaml(written) as Record<string, unknown>;
     expect(parsed["permission_policy"]).toBe("none");
   });
 });
@@ -780,9 +786,8 @@ describe("rig setup permission-policy menu copy (frozen)", () => {
 
   it("marks Standard with the ⭐ recommendation marker and pre-selects nothing", () => {
     const lines = permissionPolicyMenuLines();
-    const standardLine = lines.find((l) => l.includes("Standard"));
-    expect(standardLine).toBeDefined();
-    expect(standardLine!).toContain("⭐");
+    const standardLine = requireDefined(lines.find((l) => l.includes("Standard")), "Standard menu line");
+    expect(standardLine).toContain("⭐");
     // NO pre-selected default (the ⭐ is a recommendation, not a selection).
     expect(permissionPolicyMenuLines().join("\n")).not.toMatch(/\(default\)|\[selected\]|pre-selected/i);
   });

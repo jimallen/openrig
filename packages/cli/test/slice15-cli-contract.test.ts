@@ -10,6 +10,12 @@ import { createProgram } from "../src/index.js";
 import { runProgram } from "../src/cli-error.js";
 import type { QueueDeps } from "../src/commands/queue.js";
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
@@ -122,11 +128,10 @@ describe("Slice 15 — CLI contract honesty", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "overdue", "--json"]);
-      const call = calls.find((c) => c.path.startsWith("/api/queue/overdue"));
-      expect(call).toBeDefined();
-      expect(call!.path).toContain("rig=my-rig");
-      expect(call!.path).toContain("compact=1");
-      expect(call!.path).toMatch(/limit=\d+/);
+      const call = requireDefined(calls.find((c) => c.path.startsWith("/api/queue/overdue")), "queue overdue call");
+      expect(call.path).toContain("rig=my-rig");
+      expect(call.path).toContain("compact=1");
+      expect(call.path).toMatch(/limit=\d+/);
       vi.unstubAllEnvs();
     });
     it("--full drops compact; -A drops the rig scope", async () => {
@@ -135,9 +140,9 @@ describe("Slice 15 — CLI contract honesty", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "overdue", "-A", "--full"]);
-      const call = calls.find((c) => c.path.startsWith("/api/queue/overdue"));
-      expect(call!.path).not.toContain("compact=1");
-      expect(call!.path).not.toContain("rig=");
+      const call = requireDefined(calls.find((c) => c.path.startsWith("/api/queue/overdue")), "queue overdue call");
+      expect(call.path).not.toContain("compact=1");
+      expect(call.path).not.toContain("rig=");
       vi.unstubAllEnvs();
     });
     it("--limit is validated on overdue too", async () => {
@@ -156,11 +161,10 @@ describe("Slice 15 — CLI contract honesty", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "undelivered", "--json"]);
-      const call = calls.find((c) => c.path.startsWith("/api/queue/undelivered"));
-      expect(call).toBeDefined();
-      expect(call!.path).toContain("rig=my-rig");
-      expect(call!.path).toContain("compact=1");
-      expect(call!.path).toMatch(/limit=\d+/);
+      const call = requireDefined(calls.find((c) => c.path.startsWith("/api/queue/undelivered")), "queue undelivered call");
+      expect(call.path).toContain("rig=my-rig");
+      expect(call.path).toContain("compact=1");
+      expect(call.path).toMatch(/limit=\d+/);
       vi.unstubAllEnvs();
     });
     it("--full drops compact; -A drops the rig scope", async () => {
@@ -169,9 +173,9 @@ describe("Slice 15 — CLI contract honesty", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "undelivered", "-A", "--full"]);
-      const call = calls.find((c) => c.path.startsWith("/api/queue/undelivered"));
-      expect(call!.path).not.toContain("compact=1");
-      expect(call!.path).not.toContain("rig=");
+      const call = requireDefined(calls.find((c) => c.path.startsWith("/api/queue/undelivered")), "queue undelivered call");
+      expect(call.path).not.toContain("compact=1");
+      expect(call.path).not.toContain("rig=");
       vi.unstubAllEnvs();
     });
   });

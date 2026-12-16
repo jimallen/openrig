@@ -11,6 +11,12 @@ vi.mock("../src/lib/bundle-source.js", async original => ({ ...await original<ob
 const link = "https://github.com/example/team/tree/main/rig";
 const identity = { source: { resolvedCommit: "a".repeat(40), canonicalUrl: link }, configurationId: "build.dev=codex", packageDigest: { value: "digest", coverage: "openrig.package-digest/v1" }, archiveHash: "archive", assembler: { openrigVersion: "0.6.6" } };
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 describe("bundle link command dispatch", () => {
   const deps: StatusDeps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: vi.fn(() => { throw new Error("unexpected second client"); }) };
   let log: MockInstance<typeof console.log>;
@@ -32,18 +38,18 @@ describe("bundle link command dispatch", () => {
     await program.parseAsync(argv, { from: "user" });
     expect(f.imported).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(log.mock.calls[0]![0]))).toMatchObject(identity);
+    expect(JSON.parse(String(requireDefined(log.mock.calls[0], "console.log call")[0]))).toMatchObject(identity);
     const expected = verb === "create" ? [] : verb === "inspect" ? ["/api/bundles/inspect"] : ["/api/bundles/inspect", "/api/bundles/install"];
     expect(f.post.mock.calls.map(c => c[0])).toEqual(expected);
-    if (verb !== "create") expect(f.post.mock.calls[0]![1]).toMatchObject({ bundlePath: "/tmp/owned/bundle.rigbundle" });
+    if (verb !== "create") expect(requireDefined(f.post.mock.calls[0], "post call")[1]).toMatchObject({ bundlePath: "/tmp/owned/bundle.rigbundle" });
     if (verb === "up" || verb === "install") expect(f.post.mock.calls.find(c => c[0] === "/api/bundles/install")?.[1]?.["targetRoot"]).toBe(process.cwd());
   });
 
   it("passes configuration choices and up target/cwd to the one resolved archive", async () => {
     const program = new Command().addCommand(upCommand(deps));
     await program.parseAsync(["up", link, "--preset", "all-codex", "--seat", "build.dev=pi", "--target", "project", "--cwd", "work", "--plan", "--json"], { from: "user" });
-    expect(f.imported.mock.calls[0]![2]).toMatchObject({ preset: "all-codex", seat: ["build.dev=pi"] });
-    expect(f.post.mock.calls.find(c => c[0] === "/api/bundles/install")![1]).toMatchObject({ targetRoot: path.resolve("project"), cwdOverride: path.resolve("work"), plan: true });
+    expect(requireDefined(f.imported.mock.calls[0], "importGitHubBundle call")[2]).toMatchObject({ preset: "all-codex", seat: ["build.dev=pi"] });
+    expect(requireDefined(f.post.mock.calls.find(c => c[0] === "/api/bundles/install"), "install POST call")[1]).toMatchObject({ targetRoot: path.resolve("project"), cwdOverride: path.resolve("work"), plan: true });
   });
 
   it.each(["up", "install"])("%s forwards opt-in, explicit opt-out and omission distinctly", async verb => {
@@ -77,7 +83,7 @@ describe("bundle link command dispatch", () => {
     if (stage === "create") f.imported.mockResolvedValueOnce({ res: { status: 403, data: body } });
     else f.post.mockImplementation((url: string) => Promise.resolve(url === "/api/bundles/install" ? { status: 403, data: body } : { status: 200, data: {} }));
     await new Command().addCommand(upCommand(deps)).parseAsync(["up", link, "--json"], { from: "user" });
-    expect(JSON.parse(String(log.mock.calls[0]![0]))).toMatchObject(body);
+    expect(JSON.parse(String(requireDefined(log.mock.calls[0], "console.log call")[0]))).toMatchObject(body);
     expect(process.exitCode).toBe(1);
   });
 
@@ -94,7 +100,7 @@ describe("bundle link command dispatch", () => {
     log.mockClear();
     await command().parseAsync([...argv, "--json"], { from: "user" });
     expect(log).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(log.mock.calls[0]![0]))).toMatchObject({ code: "target_conflict", errors });
+    expect(JSON.parse(String(requireDefined(log.mock.calls[0], "console.log call")[0]))).toMatchObject({ code: "target_conflict", errors });
     expect(f.imported).toHaveBeenCalledTimes(2);
   });
 
@@ -123,7 +129,7 @@ describe("bundle link command dispatch", () => {
     log.mockClear(); f.post.mockClear();
     await command().parseAsync([...argv, "--json"], { from: "user" });
     expect(log).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(log.mock.calls[0]![0]))).toEqual({ ...data, ...identity });
+    expect(JSON.parse(String(requireDefined(log.mock.calls[0], "console.log call")[0]))).toEqual({ ...data, ...identity });
     expect(process.exitCode).toBe(2);
     expect(f.post.mock.calls.map(c => c[0])).toEqual(["/api/bundles/inspect", "/api/bundles/install"]);
   });
@@ -135,7 +141,8 @@ describe("bundle link command dispatch", () => {
     });
     await new Command().addCommand(bundleCommand(deps)).parseAsync(["bundle", "install", link, "--json"], { from: "user" });
     expect(f.post.mock.calls.map(c => c[0])).toEqual(["/api/bundles/inspect", "/api/bundles/install"]);
-    expect(String(log.mock.calls[0]![0])).toContain("outcome is unknown");
-    expect(String(log.mock.calls[0]![0])).toContain("/tmp/owned/bundle.rigbundle");
+    const firstLog = String(requireDefined(log.mock.calls[0], "console.log call")[0]);
+    expect(firstLog).toContain("outcome is unknown");
+    expect(firstLog).toContain("/tmp/owned/bundle.rigbundle");
   });
 });

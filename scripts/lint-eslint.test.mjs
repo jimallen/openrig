@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 346, "cohort positive scope must list at least the 346 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 373, "cohort positive scope must list at least the 373 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -564,6 +564,38 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cliCohort2Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.49 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cliCohort3Files = [
+    "packages/cli/test/doctor-seat-path-head.test.ts",
+    "packages/cli/test/up.test.ts",
+    "packages/cli/test/usage.test.ts",
+    "packages/cli/test/095g-healthz-redirect.test.ts",
+    "packages/cli/test/scope-commands.test.ts",
+    "packages/cli/test/bundle-formats.test.ts",
+    "packages/cli/test/chatroom.test.ts",
+    "packages/cli/test/scope-slice-claims.test.ts",
+    "packages/cli/test/doctor-spec-conformance.test.ts",
+    "packages/cli/test/project-jev.test.ts",
+    "packages/cli/test/ps-http.test.ts",
+    "packages/cli/test/file-transfer.test.ts",
+    "packages/cli/test/up-restore-decision.test.ts",
+    "packages/cli/src/commands/heartbeat.ts",
+    "packages/cli/test/context-address-fork.test.ts",
+    "packages/cli/test/gateway-human-registry-verb.test.ts",
+    "packages/cli/test/read-defaults.test.ts",
+    "packages/cli/test/rig-mode.test.ts",
+    "packages/cli/test/setup.test.ts",
+    "packages/cli/test/slice15-cli-contract.test.ts",
+    "packages/cli/test/add-remove-timeout.test.ts",
+    "packages/cli/test/bundle-link-commands.test.ts",
+    "packages/cli/test/cross-host-commands.test.ts",
+    "packages/cli/test/g2ss-health-probes.test.ts",
+    "packages/cli/test/host-bindings.test.ts",
+    "packages/cli/test/roster.test.ts",
+    "packages/cli/src/commands/add.ts",
+  ];
+  for (const relPath of cliCohort3Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.50 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

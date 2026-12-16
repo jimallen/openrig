@@ -18,7 +18,8 @@ function fixture(maxRequests = 3, timeoutMs = 1000) {
 }
 function answer(questions = CAPTURE_QUESTIONS) {
   return {model:JEV_MODEL, provider:"TypeSafe", answers:Object.fromEntries(Object.entries(questions).map(([k,q]) => {
-    const choice = Object.keys(q.criteria)[0]!;
+    const choice = Object.keys(q.criteria)[0];
+    if (choice === undefined) throw new Error(`Question ${k} has no criteria`);
     return [k,{type:"choice",choice,confidence:1,probabilities:Object.fromEntries(Object.keys(q.criteria).map(v => [v,v===choice?1:0]))}];
   }))};
 }
@@ -27,14 +28,21 @@ async function command(args:string[], overrides:Partial<ProjectDeps> = {}): Prom
   const out:string[]=[]; const log=vi.spyOn(console,"log").mockImplementation(x => {out.push(String(x));});
   try {
     await new Command().addCommand(projectCommand({lifecycleDeps:{},clientFactory:()=>{throw Error("daemon forbidden");}, ...overrides} as ProjectDeps)).parseAsync(["project",...args],{from:"user"});
-    return JSON.parse(out.at(-1)!) as Record<string, unknown>;
+    const last = out.at(-1);
+    if (last === undefined) throw new Error("Expected JSON command output");
+    const parsed: unknown = JSON.parse(last);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("Expected JSON object output");
+    return Object.fromEntries(Object.entries(parsed));
   } finally { log.mockRestore(); }
 }
 
 describe("public finite Jev experiment", () => {
   it.each(["working", "__unknown__", ["working"], ["__unknown__"]].map(choice=>({choice})))("F1 capture choice $choice uses the shared typed validator",async({choice})=>{
     const f=fixture(),send=vi.fn(()=>{
-      const a=answer();Object.assign(a.answers["state"]!,{choice,probabilities:Object.fromEntries(Object.keys(CAPTURE_QUESTIONS.state.criteria).map(v=>[v,v===String(choice)?1:0]))});
+      const a=answer();
+      const state = a.answers["state"];
+      if (!state) throw new Error("Expected state answer");
+      Object.assign(state,{choice,probabilities:Object.fromEntries(Object.keys(CAPTURE_QUESTIONS.state.criteria).map(v=>[v,v===String(choice)?1:0]))});
       return Promise.resolve(Response.json(a));
     });
     const run=new JevRun(f.config,undefined,{OPENROUTER_API_KEY:"synthetic"},send);
@@ -68,9 +76,20 @@ describe("public finite Jev experiment", () => {
     const f=fixture(1), input=path.join(f.dir,"in.jsonl"), output=path.join(f.dir,"out.jsonl");
     const bytes=JSON.stringify(observation())+"\n"+JSON.stringify(observation())+"\n";fs.writeFileSync(input,bytes);
     const send=vi.fn((url:Parameters<typeof fetch>[0],init?:RequestInit) => {
-      expect(url).toBe(JEV_ENDPOINT);expect(init!.redirect).toBe("error");
-      const payload=JSON.parse(init!.body as string) as { provider: unknown; model: string; questions: { state: { instructions: string } } };expect(payload.provider).toEqual({allow_fallbacks:false,max_price:{prompt:0.05,completion:0,request:0}});
-      expect(payload.model).toBe(JEV_MODEL);expect(payload.questions.state.instructions).toContain("advisory");
+      expect(url).toBe(JEV_ENDPOINT);
+      if (!init || typeof init.body !== "string") throw new Error("Expected RequestInit with string body");
+      expect(init.redirect).toBe("error");
+      const rawPayload: unknown = JSON.parse(init.body);
+      if (typeof rawPayload !== "object" || rawPayload === null || !("provider" in rawPayload) || !("model" in rawPayload) || !("questions" in rawPayload)) {
+        throw new Error("Expected Jev payload object");
+      }
+      expect(rawPayload.provider).toEqual({allow_fallbacks:false,max_price:{prompt:0.05,completion:0,request:0}});
+      expect(rawPayload.model).toBe(JEV_MODEL);
+      const questions = rawPayload.questions;
+      if (typeof questions !== "object" || questions === null || !("state" in questions) || typeof questions.state !== "object" || questions.state === null || !("instructions" in questions.state)) {
+        throw new Error("Expected questions.state.instructions");
+      }
+      expect(questions.state.instructions).toContain("advisory");
       return Promise.resolve(Response.json(answer()));
     });
     const result=await command(["experimental","capture","--config",f.config,"--input",input,"--output",output],{experimentEnv:{OPENROUTER_API_KEY:"synthetic-test-value"},experimentFetch:send});
@@ -92,13 +111,15 @@ describe("public finite Jev experiment", () => {
   it.each(["bad-sum","wrong-model","wrong-provider","missing-answer","extra-answer","outside-choice","nonfinite","http","oversize"])("%s refuses the complete answer and never retries",async kind => {
     const f=fixture(); const send=vi.fn(()=>{
       const a=answer();
-      if(kind==="bad-sum")a.answers["state"]!.probabilities["working"]=0.99;
+      const state = a.answers["state"];
+      if (!state) throw new Error("Expected state answer");
+      if(kind==="bad-sum")state.probabilities["working"]=0.99;
       if(kind==="wrong-model")a.model="other";
       if(kind==="wrong-provider")a.provider="other";
       if(kind==="missing-answer")delete a.answers["state"];
-      if(kind==="extra-answer")a.answers["extra"]=a.answers["state"]!;
-      if(kind==="outside-choice")a.answers["state"]!.choice="invented";
-      if(kind==="nonfinite")a.answers["state"]!.confidence=NaN;
+      if(kind==="extra-answer")a.answers["extra"]=state;
+      if(kind==="outside-choice")state.choice="invented";
+      if(kind==="nonfinite")state.confidence=NaN;
       if(kind==="http")return Promise.resolve(new Response("not available",{status:503}));
       if(kind==="oversize")return Promise.resolve(new Response(" ".repeat(256*1024+1)));
       return Promise.resolve(Response.json(a));
@@ -113,8 +134,12 @@ describe("public finite Jev experiment", () => {
     const run=new JevRun(f.config,undefined,{OPENROUTER_API_KEY:"synthetic"},send);
     expect((await run.request({text:"x".repeat(24*1024)},CAPTURE_QUESTIONS)).status).toBe("unavailable");expect(send).not.toHaveBeenCalled();
     await run.request({},CAPTURE_QUESTIONS);expect((await run.request({},CAPTURE_QUESTIONS)).status).toBe("unavailable");expect(send).toHaveBeenCalledTimes(1);
-    const a=answer();a.answers["state"]!.choice="__unknown__";a.answers["state"]!.probabilities=Object.fromEntries(Object.keys(CAPTURE_QUESTIONS.state.criteria).map(k=>[k,k==="__unknown__"?1:0]));
-    expect(validateJev(a,CAPTURE_QUESTIONS).answers["state"]!.choice).toBe("__unknown__");
+    const a=answer();
+    const state = a.answers["state"];
+    if (!state) throw new Error("Expected state answer");
+    state.choice="__unknown__";
+    state.probabilities=Object.fromEntries(Object.keys(CAPTURE_QUESTIONS.state.criteria).map(k=>[k,k==="__unknown__"?1:0]));
+    expect(validateJev(a,CAPTURE_QUESTIONS).answers["state"]?.choice).toBe("__unknown__");
   });
   it.each(["timeout","abort","disable"])("%s discards late results and will not start a second request",async kind=>{
     const f=fixture();let release!:(response:Response)=>void;
