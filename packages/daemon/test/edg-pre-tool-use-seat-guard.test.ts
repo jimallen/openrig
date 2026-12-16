@@ -159,7 +159,9 @@ describe("PreToolUseSeatGuard: set but not runnable refuses every step", () => {
   it("refuses when the guard process fails (exits non-zero)", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "vq-crash-"));
     const file = path.join(dir, "guard");
-    writeFileSync(file, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+    // Read the event first: a guard that exits before the bridge has written it makes spawnSync fail with EPIPE (also refused,
+    // but as "failed to execute"), so this row would race between two refusals instead of pinning the exit status.
+    writeFileSync(file, "#!/bin/sh\ncat >/dev/null\nexit 3\n", { mode: 0o755 });
     chmodSync(file, 0o755);
     const verdict = await guardWith(JSON.stringify([file])).verdictOn(harmless, noCwd);
     // The reason itself is asserted (allowed would print "allowed"), so a failure shows what the bridge answered.
