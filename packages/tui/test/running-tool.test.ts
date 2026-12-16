@@ -109,7 +109,8 @@ describe("the seat table names the running tool and how long it has run (workspa
 
   it("verify-qa F1: busy from hc status does not confirm the call: the question mark stays", async () => {
     const f = fixture(hcBusy);
-    const row = seatRow(f.render(await f.read("rig"), "rig", START + 66 * MIN))[0]!;
+    const row = seatRow(f.render(await f.read("rig"), "rig", START + 66 * MIN))[0];
+    if (row === undefined) throw new Error("Expected seat row");
     expect(row).toContain("⚙ Bash 66m?");
   });
 
@@ -129,7 +130,8 @@ describe("the seat table names the running tool and how long it has run (workspa
 
   it("without a render clock the tool is named with no age, never a made-up one", async () => {
     const f = fixture(busy);
-    const row = seatRow(f.render(await f.read("rig"), "rig", 0))[0]!;
+    const row = seatRow(f.render(await f.read("rig"), "rig", 0))[0];
+    if (row === undefined) throw new Error("Expected seat row");
     expect(row).toContain("⚙ Bash");
     expect(row).not.toMatch(/⚙ Bash \d/);
   });
@@ -148,7 +150,8 @@ describe("the running tool at every width: the name shortens, never the age or t
 
   it("at 120 columns a long name in the NOW cell keeps its age and its \"?\"", async () => {
     const f = fixture(longOpen);
-    const row = secRow(f.render(await f.read("rig"), "rig", START + 18 * MIN, 120))[0]!;
+    const row = secRow(f.render(await f.read("rig"), "rig", START + 18 * MIN, 120))[0];
+    if (row === undefined) throw new Error("Expected sec row");
     expect(row).toMatch(/⚙\s?\S*… 18m\? /);
     expect(row).not.toMatch(/WebSearc… /);
   });
@@ -172,7 +175,8 @@ describe("the running tool at every width: the name shortens, never the age or t
 
   it.each([84, 100, 120])("a seat with no open call still reads its state at %i columns", async (cols) => {
     const f = fixture(turn);
-    const row = secRow(f.render(await f.read("rig"), "rig", START + 3 * MIN, cols))[0]!;
+    const row = secRow(f.render(await f.read("rig"), "rig", START + 3 * MIN, cols))[0];
+    if (row === undefined) throw new Error("Expected sec row");
     expect(row).toContain("working");
     expect(row).not.toContain("⚙");
   });

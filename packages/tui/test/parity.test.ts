@@ -33,12 +33,14 @@ describe("parity by construction (FR-7 / PIN 1)", () => {
     const screen = renderScreen(byMouse.get(), snap, { cols: 100, rows: 30 });
     const target = screen.hitMap.find((h) => h.action.type === "jump" && h.action.section === "specs");
     expect(target).toBeDefined();
-    const click = decodeInput(sgrClick(target!.x1, target!.y)).find((e) => e.type === "mouse");
+    if (!target) throw new Error("unreachable");
+    const click = decodeInput(sgrClick(target.x1, target.y)).find((e) => e.type === "mouse");
     expect(click).toBeDefined();
     if (click?.type !== "mouse") throw new Error("unreachable");
     const hit = screen.hitMap.find((h) => h.y === click.y && click.x >= h.x1 && click.x <= h.x2);
     expect(hit).toBeDefined();
-    byMouse.dispatch(hit!.action);
+    if (!hit) throw new Error("unreachable");
+    byMouse.dispatch(hit.action);
 
     expect(comparable(byMouse.get())).toEqual(comparable(byCommand.get()));
   });

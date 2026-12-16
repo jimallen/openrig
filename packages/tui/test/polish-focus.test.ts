@@ -42,7 +42,7 @@ describe("content selection bar", () => {
     const barIndex = screen.lines.findIndex((l) => l.includes("┃›"));
     expect(barIndex).toBeGreaterThan(0);
     expect(styled[barIndex]).toContain("\x1b[1;38;2;111;168;255;48;2;34;52;82m›");
-    for (let i = 0; i < styled.length; i++) expect(stripAnsi(styled[i]!)).toBe(screen.lines[i]!);
+    styled.forEach((line, i) => expect(stripAnsi(line)).toBe(screen.lines[i]));
   });
 });
 
@@ -82,7 +82,7 @@ describe("unfocused-pane cursor dims (pm-approved nit)", () => {
     styled = stylizeLines(screen, createStyle("truecolor"));
     const barIndex = screen.lines.findIndex((l) => l.startsWith("▶"));
     expect(styled[barIndex]).toContain("\x1b[38;2;109;116;128;48;2;34;52;82m");
-    for (let i = 0; i < styled.length; i++) expect(stripAnsi(styled[i]!)).toBe(screen.lines[i]!);
+    styled.forEach((line, i) => expect(stripAnsi(line)).toBe(screen.lines[i]));
   });
 });
 

@@ -11,7 +11,9 @@ import type { FleetSnapshot, Screen, ViewState, ViewStateStore } from "../src/ty
 // (a visible table cell, a spec member line), not a labeled control.
 
 const snap = demoSnapshot();
-snap.specs.find(s => s.name === "openrig-build-rig")!.pods = [{ id: "build", namespace: "build", members: [{ id: "guard", agentRef: "guard-agent", runtime: "codex" }], edges: [] }];
+const buildSpec = snap.specs.find(s => s.name === "openrig-build-rig");
+if (!buildSpec) throw new Error("Expected openrig-build-rig spec");
+buildSpec.pods = [{ id: "build", namespace: "build", members: [{ id: "guard", agentRef: "guard-agent", runtime: "codex" }], edges: [] }];
 // Explicit human request from the Attention authority, not a converted agent signal.
 snap.attentionRead = {
   scope: "instance", readAt: "2026-09-10T00:00:00Z", sources: [{ source: "queue", state: "available", detail: "fixture" }],
@@ -44,8 +46,9 @@ function clickAt(store: ViewStateStore, x: number, y: number): boolean {
 function findContentLine(store: ViewStateStore, match: RegExp): { y: number; text: string } {
   const screen = renderScreen(store.get(), snap, { cols: 120, rows: 32 });
   const idx = screen.lines.findIndex((l) => match.test(l));
-  if (idx < 0) throw new Error(`no rendered line matches ${String(match)}\n${screen.lines.join("\n")}`);
-  return { y: idx + 1, text: screen.lines[idx]! };
+  const line = screen.lines[idx];
+  if (idx < 0 || line === undefined) throw new Error(`no rendered line matches ${String(match)}\n${screen.lines.join("\n")}`);
+  return { y: idx + 1, text: line };
 }
 
 function syncedScreen(store: ViewStateStore, snapshot: FleetSnapshot = snap): Screen {
@@ -120,7 +123,8 @@ describe("content-pane parity (Phase 3): click the surface, not a control", () =
     expect(clickAt(byMouse, item.text.indexOf("Choose") + 1, item.y)).toBe(true);
     expect(byMouse.get().section).toBe("needs");
     expect(byMouse.get().attentionOpen).toBe("queue:cover");
-    expect(snap.attentionRead!.items).toHaveLength(1);
+    if (!snap.attentionRead) throw new Error("Expected attentionRead");
+    expect(snap.attentionRead.items).toHaveLength(1);
   });
 
   it("renders NO resolve/reply affordance anywhere (B3: those are Studio's)", () => {

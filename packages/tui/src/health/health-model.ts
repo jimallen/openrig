@@ -206,7 +206,8 @@ export function healthSummaryLine(snap: FleetSnapshot, scope: HealthDisplayScope
   const unavailable = unavailableReason(snap, scope);
   if (unavailable) return unavailableLine(width, unavailable);
   const records = healthRecordsForScope(snap, scope);
-  if (records.length === 0) return emptyLine(scope, width, snap);
+  const top = records[0];
+  if (!top) return emptyLine(scope, width, snap);
   const active = records.filter((record) => record.status === "active");
   const counts = {
     critical: active.filter((record) => record.severity === "critical").length,
@@ -217,7 +218,6 @@ export function healthSummaryLine(snap: FleetSnapshot, scope: HealthDisplayScope
   for (const record of active) categories.set(record.category, (categories.get(record.category) ?? 0) + 1);
   const categoryText = [...categories].sort(([a], [b]) => a.localeCompare(b, "en-US")).map(([name, count]) => `${name} ${String(count)}`).join(" ");
   const indeterminate = records.filter((record) => record.status === "indeterminate").length;
-  const top = records[0]!;
   const compact = width < 80;
   return fitLine([
     { text: "HEALTH  ", token: "bright", bold: true },
@@ -250,8 +250,9 @@ function healthColumnWidths(width: number) {
 function healthTableRow(record: HealthRecord, snap: FleetSnapshot, width: number): ContentLine[] {
   const { wide, sevWidth, signalWidth, scopeWidth, ageWidth, confWidth, evidenceWidth } = healthColumnWidths(width);
   const [first = "", ...rest] = wrapWords(signalLabel(record), signalWidth);
+  const sevCell = cell(record.severity.toUpperCase(), sevWidth);
   const values = [
-    cell(record.severity.toUpperCase(), sevWidth),
+    sevCell,
     cell(first, signalWidth),
     cell(tableScopeLabel(record, snap), scopeWidth),
     cell(findingAge(record), ageWidth),
@@ -261,7 +262,7 @@ function healthTableRow(record: HealthRecord, snap: FleetSnapshot, width: number
   const indent = " ".repeat(sevWidth + 1);
   return [{
     text,
-    segs: [{ text: values[0]!, token: tokenFor(record), bold: record.status === "active" }, { text: text.slice(values[0]!.length), token: "bright" }],
+    segs: [{ text: sevCell, token: tokenFor(record), bold: record.status === "active" }, { text: text.slice(sevCell.length), token: "bright" }],
     action: { type: "health-open", findingId: record.id },
   }, ...rest.map((part): ContentLine => ({ text: `${indent}${part}`, segs: [{ text: `${indent}${part}`, token: "bright" }] }))];
 }
