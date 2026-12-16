@@ -35,6 +35,10 @@ export interface UseMissionProgressStatusResult {
   reason: "absent" | "read_error" | null;
 }
 
+function nullableString(value: string | null | undefined): string | null {
+  return value ?? null;
+}
+
 export function useMissionProgressStatus(
   root: string | null,
   missionPath: string | null,
@@ -69,7 +73,7 @@ export function useMissionProgressStatus(
     status: parseMissionStatus(readQuery.data.content),
     isLoading: false,
     unavailable: false,
-    mtime: readQuery.data.mtime,
+    mtime: nullableString(readQuery.data.mtime),
     reason: null,
   };
 }

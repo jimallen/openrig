@@ -548,4 +548,25 @@ describe("PackageDetail", () => {
       expect(journalFetchCount).toBeGreaterThan(countBeforeRollback);
     });
   });
+
+  // Test 16: HTTP 200 with JSON null package body renders install history without crashing
+  it("renders install history safely when /api/packages/:id returns HTTP 200 with JSON null", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (typeof url === "string" && url.includes("/installs")) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) });
+      }
+      if (typeof url === "string" && (/\/api\/packages\/[^/]+$/.exec(url))) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(null) });
+      }
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+    });
+    renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getByText("INSTALL HISTORY")).toBeTruthy();
+    });
+
+    expect(screen.queryByTestId("package-header")).toBeNull();
+    expect(screen.getByTestId("empty-installs")).toBeTruthy();
+  });
 });

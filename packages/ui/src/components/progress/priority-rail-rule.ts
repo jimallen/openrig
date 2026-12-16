@@ -141,13 +141,16 @@ export function computeLintWarnings(file: ProgressFileNode, hasChildFiles: boole
     sectionCheckboxes = [];
     sectionNarrativeCount = 0;
   };
+  const isCheckboxKind = (kind: string): boolean => kind === "checkbox";
   for (const row of file.rows) {
     if (row.kind === "heading") {
       flushSection();
       sectionStartLine = row.line;
       continue;
     }
-    sectionCheckboxes.push(row);
+    if (isCheckboxKind(row.kind)) {
+      sectionCheckboxes.push(row);
+    }
   }
   flushSection();
   // Narrative count: we don't have non-checkbox/non-heading rows in the

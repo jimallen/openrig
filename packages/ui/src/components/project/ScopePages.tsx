@@ -433,6 +433,10 @@ function ScopeArtifactsRollup({
   );
 }
 
+function nullableString(value: string | null | undefined): string | null {
+  return value ?? null;
+}
+
 // Exported for focused unit coverage (OPR.0.4.1.18): the QA-blocking bug was
 // this mapper hardcoding summary: null, so the regression guard tests it directly.
 export function toStoryInput(item: QueueItemDetail): StoryQitemInput {
@@ -445,7 +449,7 @@ export function toStoryInput(item: QueueItemDetail): StoryQitemInput {
     state: item.state,
     closureReason: item.closureReason ?? null,
     closureTarget: item.closureTarget ?? null,
-    priority: item.priority,
+    priority: nullableString(item.priority),
     tier: item.tier ?? null,
     blockedOn: item.blockedOn ?? null,
     tags: item.tags ?? [],
@@ -988,7 +992,7 @@ function SliceOverviewTab({ detail, remoteGated }: { detail: SliceDetail; remote
   // duplication section is dropped (the README itself + the Docs tab
   // tree are sufficient).
   // MH-2 guard-B1: remote slicePath never resolves against local roots.
-  const readmeMd = useScopeMarkdown(remoteGated ? null : detail.slicePath, "README.md");
+  const readmeMd = useScopeMarkdown(remoteGated ? null : nullableString(detail.slicePath), "README.md");
 
   return (
     <div data-testid="slice-overview-tab" className="space-y-6">

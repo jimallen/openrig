@@ -69,8 +69,8 @@ function extractArtifacts(body: string): string[] {
   return Array.from(new Set(matches)).slice(0, 6);
 }
 
-function bodyContext(body: string): string {
-  const trimmed = body.trim();
+function bodyContext(body: string | null | undefined): string {
+  const trimmed = (body ?? "").trim();
   if (trimmed.length <= 240) return trimmed;
   return `${trimmed.slice(0, 237)}…`;
 }
