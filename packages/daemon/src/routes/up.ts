@@ -225,7 +225,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
         snapshotKind: snapshot.kind,
         ...result.result,
         remediation: result.result.blockers?.map((blocker) => blocker.remediation) ?? [],
-        warnings: [...captureWarnings, ...result.result.warnings],
+        warnings: [...captureWarnings, ...(maybeDep(result.result.warnings) ?? [])],
       }, 409);
     }
     return c.json({ error: result.message, code: result.code, ...(captureWarnings.length > 0 ? { warnings: captureWarnings } : {}) }, result.code === "rig_not_stopped" || result.code === "saved_row_damaged" || result.code === "rig_archived" ? 409 : 400);

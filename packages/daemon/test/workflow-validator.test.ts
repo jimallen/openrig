@@ -222,4 +222,16 @@ describe("WorkflowValidator (PL-004 Phase D)", () => {
     const result = validator.validate(spec(), () => ({ alive: true }));
     expect(result.issues.filter((i) => i.code === "role_no_live_preferred_target")).toEqual([]);
   });
+
+  it("handles missing roles and null YAML role entries without throwing (oi4t.23.84 F13)", () => {
+    const withNullRole = spec();
+    Reflect.set(withNullRole, "roles", { producer: null, reviewer: { preferred_targets: ["rev@r"] } });
+    expect(() => validator.validate(withNullRole, () => ({ alive: true }))).not.toThrow();
+
+    const withMissingRoles = spec();
+    Reflect.deleteProperty(withMissingRoles, "roles");
+    const res = validator.validate(withMissingRoles, () => ({ alive: true }));
+    expect(res.ok).toBe(false);
+    expect(res.issues.some((i) => i.code === "entry_role_not_declared")).toBe(true);
+  });
 });

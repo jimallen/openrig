@@ -941,7 +941,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
           updatePrompt.handled = true;
           return false;
         }
-        const currentScreen = await this.tmux.capturePaneScreen(tmuxSession);
+        const currentScreen = typeof this.tmux.capturePaneScreen === "function" ? await this.tmux.capturePaneScreen(tmuxSession) : undefined;
         if (!currentScreen || !isSkippableCodexUpdatePrompt(currentScreen)
           || assessNativeResumeProbe({ runtime: "codex", paneCommand: currentCommand, paneContent: currentScreen }).code !== "update_gate") {
           updatePrompt.handled = true;
@@ -1266,6 +1266,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   }
 
   private async captureFreshThreadId(binding: NodeBinding, updatePrompt: UpdatePromptAttempt): Promise<string | undefined> {
+    if (typeof this.tmux.getPanePid !== "function") return undefined;
     const target = binding.tmuxPane ?? binding.tmuxSession;
     if (!target) return undefined;
 

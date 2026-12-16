@@ -37,6 +37,10 @@ import {
 /** Bootstrap mode */
 export type BootstrapMode = "plan" | "apply";
 
+function optionalValue<T>(value: T): T | undefined {
+  return value;
+}
+
 /** Bootstrap options */
 export interface BootstrapOptions {
   mode: BootstrapMode;
@@ -911,7 +915,7 @@ export class BootstrapOrchestrator {
       opts = { ...opts, cwdOverride: undefined };
       // Only stopped rigs: a running one meets the instantiator's running-name refusal.
       const repo = this.deps.rigRepo;
-      const countRunning = makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(podInstantiator["deps"].tmuxAdapter));
+      const countRunning = makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(optionalValue(podInstantiator["deps"])?.tmuxAdapter));
       const existing = repo.findUnarchivedRigsByName(projectRig.rigName);
       if (existing.length > 0 && existing.every((rig) => countRunning(rig.id) === 0)) {
         // A same-named rig whose seats work elsewhere belongs to another project: neither
@@ -972,7 +976,7 @@ export class BootstrapOrchestrator {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "validation_failed", errors: validation.errors } });
           return { runId: run.id, status: "failed", stages, errors: validation.errors, warnings };
         }
-        const hostSelector = podInstantiator.resolveSpecHostSelector();
+        const hostSelector = typeof podInstantiator.resolveSpecHostSelector === "function" ? podInstantiator.resolveSpecHostSelector() : {};
         const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, hostSelector);
         if (!resolved.ok) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: resolved.error, errors: [resolved.message] } });
@@ -998,11 +1002,11 @@ export class BootstrapOrchestrator {
           // The apply path creates a project rig's workspace folders before its own preflight; a plan has not.
           ...(projectRig.kind === "project_rig" ? { cwdsCreatedByLaunch: projectRig.workspaceDirs } : {}),
           fsOps: podInstantiator["deps"].fsOps,
-          skillsRoot: podInstantiator.resolveSkillsRoot(),
+          skillsRoot: typeof podInstantiator.resolveSkillsRoot === "function" ? podInstantiator.resolveSkillsRoot() : undefined,
           ...podInstantiator.catalogJudge(),
           hostSelector,
           probeExec: this.deps.preflightExec,
-          probeSeatRuntime: podInstantiator["deps"].probeSeatRuntime,
+          probeSeatRuntime: optionalValue(podInstantiator["deps"])?.probeSeatRuntime,
         });
 
         stages.push({
@@ -1187,7 +1191,8 @@ export class BootstrapOrchestrator {
         const rawProjectName = (rawServices as Record<string, unknown>)["project_name"];
         if (typeof rawProjectName === "string") configuredProjectName = rawProjectName;
       }
-      const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.deps.podInstantiator?.resolveSpecHostSelector() ?? {});
+      const hostSelector = typeof this.deps.podInstantiator?.resolveSpecHostSelector === "function" ? this.deps.podInstantiator.resolveSpecHostSelector() : {};
+      const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, hostSelector);
       if (!resolved.ok) return undefined;
       normalizedSpec = resolved.spec;
     } catch {

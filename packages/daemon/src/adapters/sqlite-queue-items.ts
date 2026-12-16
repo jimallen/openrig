@@ -445,9 +445,9 @@ export class SqliteQueueItems implements QueueItems {
     if (ids.length === 0) return [];
     const placeholders = ids.map(() => "?").join(",");
     const rows = this.db.prepare(`SELECT qitem_id, destination_session, state, ts_created, claimed_at, closure_required_at
-      FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...ids) as { qitem_id: string; destination_session: string; state: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null }[];
+      FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...ids) as { qitem_id: string; destination_session: string; state: string; ts_created: string | null; claimed_at: string | null; closure_required_at: string | null }[];
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), destinationSession: r.destination_session, state: r.state,
-      createdAt: storedTimeOf(r.ts_created), claimedAt: r.claimed_at == null ? null : storedTimeOf(r.claimed_at),
+      createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created), claimedAt: r.claimed_at == null ? null : storedTimeOf(r.claimed_at),
       closureRequiredAt: r.closure_required_at == null ? null : storedTimeOf(r.closure_required_at) }));
   }
 
@@ -718,18 +718,18 @@ export class SqliteQueueItems implements QueueItems {
 
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null {
     const row = this.db.prepare(`SELECT qitem_id, state, destination_session, ts_created, claimed_at, closure_required_at
-      FROM queue_items WHERE qitem_id = ?`).get(id) as { qitem_id: string; state: string; destination_session: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null } | undefined;
+      FROM queue_items WHERE qitem_id = ?`).get(id) as { qitem_id: string; state: string; destination_session: string; ts_created: string | null; claimed_at: string | null; closure_required_at: string | null } | undefined;
     return row ? { qitemId: mintQitemId(row.qitem_id), state: row.state, destinationSession: row.destination_session,
-      createdAt: storedTimeOf(row.ts_created), claimedAt: row.claimed_at == null ? null : storedTimeOf(row.claimed_at),
+      createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created), claimedAt: row.claimed_at == null ? null : storedTimeOf(row.claimed_at),
       closureRequiredAt: row.closure_required_at == null ? null : storedTimeOf(row.closure_required_at) } : null;
   }
 
   reviewWorkflowExceptionCandidates(instanceId: string): ReviewWorkflowExceptionCandidate[] {
     const rows = this.db.prepare(`SELECT qitem_id, destination_session, tier, ts_created, summary FROM queue_items
       WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? AND tags LIKE ? ORDER BY rowid`)
-      .all(`%"instance:${instanceId}"%`, `%"workflow-exception"%`) as { qitem_id: string; destination_session: string; tier: string | null; ts_created: string; summary: string | null }[];
+      .all(`%"instance:${instanceId}"%`, `%"workflow-exception"%`) as { qitem_id: string; destination_session: string; tier: string | null; ts_created: string | null; summary: string | null }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session,
-      tier: row.tier, createdAt: storedTimeOf(row.ts_created), summary: row.summary }));
+      tier: row.tier, createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created), summary: row.summary }));
   }
 
   activeIdsForDestinations(sessionNames: readonly string[], ownedNodeIds?: readonly NodeId[]): QitemId[] {

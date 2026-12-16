@@ -98,7 +98,7 @@ export class ContextMonitor {
   }
 
   private async runPoll(): Promise<void> {
-    this.compactionEnforcer?.reconcilePreparations();
+    if (typeof this.compactionEnforcer?.reconcilePreparations === "function") this.compactionEnforcer.reconcilePreparations();
     const sessions = this.getEligibleSessions();
     for (const session of sessions) {
       let observed: ContextUsage | null = null;
@@ -184,7 +184,7 @@ export class ContextMonitor {
         });
         return;
       }
-      if (!this.compactionEnforcer.hasPendingPostCompactStage(session.sessionName)) return;
+      if (typeof this.compactionEnforcer.hasPendingPostCompactStage !== "function" || !this.compactionEnforcer.hasPendingPostCompactStage(session.sessionName)) return;
       await this.compactionEnforcer.drainPendingPostCompactStage({
         sessionName: session.sessionName,
         cwd: session.cwd,

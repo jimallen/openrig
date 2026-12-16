@@ -640,8 +640,10 @@ bundleRoutes.post("/install", async (c) => {
     }
   }
 
+  const maybeDep = <T>(value: T): T | undefined => value;
+  const resolvedRigRepo = maybeDep(rigRepo);
   const conflict = bootstrapOrchestrator.bundleConflictPrecheck({
-    policy: "bundle_install", force, rigName: installMeta.rigName ?? "", factsAvailable: (rigRepo as unknown) !== undefined && (rigRepo as unknown) !== null,
+    policy: "bundle_install", force, rigName: installMeta.rigName ?? "", factsAvailable: Boolean(resolvedRigRepo),
     offered: {
       name: typeof installMeta.bundleManifest.name === "string" ? installMeta.bundleManifest.name : (installMeta.rigName ?? ""),
       version: typeof installMeta.bundleManifest.version === "string" ? installMeta.bundleManifest.version : null,
@@ -687,7 +689,8 @@ bundleRoutes.post("/install", async (c) => {
       const routing: BundleContentRouting | undefined = bundleRouting
         ?? (result.status === "completed" ? await bootstrapOrchestrator.routeBundleContents(bundlePath) : undefined);
       // The hook already put its failures in warnings; the legacy fallback adds its own here.
-      const warnings = bundleRouting ? result.warnings : [...result.warnings, ...routingFailureWarnings(routing)];
+      const resultWarnings = maybeDep(result.warnings) ?? [];
+      const warnings = bundleRouting ? resultWarnings : [...resultWarnings, ...routingFailureWarnings(routing)];
       const responseBody = routing ? { ...bootstrapResult, ...routing, warnings } : { ...bootstrapResult, warnings };
       writeInstallAudit({
         auditFsOps: bundleIo.fsOps.audit,

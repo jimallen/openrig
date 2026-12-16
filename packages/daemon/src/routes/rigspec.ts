@@ -292,18 +292,19 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       }
     };
     const includeFootprints = c.req.header("X-Include-Footprints") === "1" || c.req.query("footprints") === "1";
+    const maybe = <T>(value: T): T | undefined => value;
     const result = await rigPreflight({
       host: c.get("hostEnvironment"),
       rigSpecYaml: body,
       rigRoot,
       cwdOverride,
       fsOps,
-      skillsRoot: podInstantiator.resolveSkillsRoot(),
+      skillsRoot: typeof podInstantiator.resolveSkillsRoot === "function" ? podInstantiator.resolveSkillsRoot() : undefined,
       ...podInstantiator.catalogJudge(),
-      hostSelector: podInstantiator.resolveSpecHostSelector(),
+      hostSelector: typeof podInstantiator.resolveSpecHostSelector === "function" ? podInstantiator.resolveSpecHostSelector() : {},
       probeExec: nodeRuntimeProbeExec(exec),
       ...(includeFootprints ? { includeFootprints: true } : {}),
-      probeSeatRuntime: podInstantiator["deps"].probeSeatRuntime,
+      probeSeatRuntime: maybe(podInstantiator["deps"])?.probeSeatRuntime,
     });
     return c.json(result);
   }

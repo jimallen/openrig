@@ -451,8 +451,10 @@ function verifiedLocalFetch(fallback = fetch, ownership = localConnectionOwnersh
   return credentialFetch(fallback, ownership, locality, trustLoopback, policy, retryBudgetMs);
 }
 function safeCredentialFetch(transport = globalThis.fetch, protection, options) {
-  if (protection && typeof protection.ownership.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
-    const protectedFetch = protection.protectFetch(transport, protection.ownership);
+  const optionalField = (value) => value;
+  const ownership = optionalField(protection?.ownership);
+  if (protection && ownership && typeof ownership.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
+    const protectedFetch = protection.protectFetch(transport, ownership);
     return options?.redirectPolicy ? redirectPolicyFetch(protectedFetch, options.redirectPolicy) : protectedFetch;
   }
   if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback, options?.redirectPolicy, options?.retryBudgetMs);
@@ -884,7 +886,8 @@ function requestPeerProof(proof, url, socket, key, done) {
   request.end(body);
 }
 function dominantReason(counts, finalReason) {
-  const most = Math.max(0, ...Object.values(counts));
+  const values = Object.values(counts);
+  const most = Math.max(0, ...values.map((n) => n ?? 0));
   if (most === 0) return finalReason;
   if ((counts["no-matching-socket"] ?? 0) === most) return "no-matching-socket";
   if ((counts[finalReason] ?? 0) === most) return finalReason;

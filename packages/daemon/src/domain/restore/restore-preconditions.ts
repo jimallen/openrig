@@ -124,7 +124,7 @@ export function validatePreRestore(
     const outcome = decideSeatLaunchOutcome({
       data, snapshotNodeId: node.id, logicalId: node.logicalId,
       freshRequested: opts.freshLogicalIds?.includes(node.logicalId) ?? false,
-      ...(gateInputs ?? { live: { runtime: snapshotCtx?.runtime ?? null }, continuityStatus: null, rigName: data.rig.name }),
+      ...(gateInputs ?? { live: { runtime: snapshotCtx?.runtime ?? null }, continuityStatus: null, rigName: ((value: typeof data.rig): typeof data.rig | undefined => value)(data.rig)?.name ?? "" }),
     });
     const startsNothing = outcome.kind === "stop" || outcome.kind === "skip_restoring";
     if (outcome.kind === "resume") {

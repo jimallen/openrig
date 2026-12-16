@@ -163,10 +163,10 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
       continue;
     }
 
-    let roles: WorkflowSpec["roles"];
+    let roles: WorkflowSpec["roles"] | null | undefined;
     let steps: WorkflowSpec["steps"];
     try {
-      roles = JSON.parse(row.rolesJson) as WorkflowSpec["roles"];
+      roles = JSON.parse(row.rolesJson) as WorkflowSpec["roles"] | null | undefined;
       steps = JSON.parse(row.stepsJson) as WorkflowSpec["steps"];
     } catch {
       // OF-136: malformed JSON in the cache row. It used to be left out of the library, so a damaged spec looked like a spec
@@ -206,7 +206,7 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
       updatedAt: row.cachedAtText,
       summary: row.purpose ?? undefined,
       isBuiltIn,
-      rolesCount: Object.keys(roles).length,
+      rolesCount: roles && typeof roles === "object" ? Object.keys(roles).length : 0,
       stepsCount: Array.isArray(steps) ? steps.length : 0,
       terminalTurnRule: row.coordinationTerminalTurnRule || "hot_potato",
       targetRig: row.targetRig,

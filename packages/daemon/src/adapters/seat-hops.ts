@@ -506,9 +506,9 @@ export class ClaudeSeatHop implements LastHop {
     try {
       const found = await this.deps.client.call<HcTerminal>("terminal.get", { terminal: address ?? hcTerminalName(seat) });
       if (found.state !== "live" || (address !== undefined && found.address !== address)) return address === undefined ? false : null;
-      const state = found.status?.state;
-      if (address !== undefined && state === undefined) return null;
-      return state !== undefined && !AT_REST.has(state);
+      const state: string | null | undefined = found.status?.state;
+      if (address !== undefined && state == null) return null;
+      return state != null && !AT_REST.has(state);
     } catch {
       return address === undefined ? false : null;
     }

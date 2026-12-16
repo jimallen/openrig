@@ -1524,7 +1524,8 @@ export class PodRigInstantiator {
     // are confirmed stopped, atomically with creating the replacement, so they stop claiming its seat
     // names. A same-name generation that can't be confirmed stopped is kept, and nothing is created.
     let archivedGenerations: RigId[] = [];
-    const tmuxProbe = this.deps.tmuxAdapter?.probeSession.bind(this.deps.tmuxAdapter);
+    const tmuxAdapter = this.deps.tmuxAdapter;
+    const tmuxProbe = tmuxAdapter && typeof tmuxAdapter.probeSession === "function" ? tmuxAdapter.probeSession.bind(tmuxAdapter) : undefined;
     const priorGenerations = tmuxProbe ? this.deps.rigRepo.findUnarchivedRigsByName(rigSpec.name).map((rig) => rig.id) : [];
     if (priorGenerations.length > 0 && !opts?.replaceGoneGeneration) {
       // OF-287: the running-name guard above passed a rig whose seats all lost their terminals while their rows still read
@@ -1849,7 +1850,7 @@ export class PodRigInstantiator {
       const cleanup = async () => {
         if (this.deps.tmuxAdapter) {
           for (const sessionName of launchedSessionNames) {
-            {
+            if (typeof this.deps.tmuxAdapter.probeSession === "function") {
               let probe;
               try {
                 probe = await this.deps.tmuxAdapter.probeSession(sessionName);
@@ -3057,13 +3058,14 @@ export class PodRigInstantiator {
 
   /** The real folder a path reaches, links followed; null when it does not resolve or the resolver cannot follow links. */
   private realFolder(dir: string): string | null {
+    if (typeof this.deps.fsOps.realpath !== "function") return null;
     try { return this.deps.fsOps.realpath(dir); } catch { return null; }
   }
 
   /** The one real persona folder two agent refs both reach, links followed; null when either does not resolve, they reach different folders, or the resolver cannot follow links. */
   private sharedPersonaFolder(specRef: string | null | undefined, seatRef: string | null | undefined, rigRoot: string): string | null {
     const fsOps = this.deps.fsOps;
-    if (!specRef || !seatRef) return null;
+    if (!specRef || !seatRef || typeof fsOps.realpath !== "function") return null;
     const real = (ref: string): string | null => {
       const dir = resolveAgentRefDir(ref, rigRoot, fsOps);
       return dir.ok ? this.realFolder(dir.dir) : null;

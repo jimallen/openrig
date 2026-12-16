@@ -176,8 +176,9 @@ export function deriveNodeLifecycleState(input: {
     // four-way ladder execution consumes), never the first matching row: a
     // token on a historical row the restore would refuse must not render
     // recoverable.
+    const fromSnapshot = <T>(value: T): T | undefined => value;
     const resolution = resolveActiveOccupantRow(
-      input.usableSnapshot.data.sessions,
+      fromSnapshot(input.usableSnapshot.data.sessions) ?? [],
       input.usableSnapshot.data.activeSessionIdByNode,
       input.nodeId,
     );

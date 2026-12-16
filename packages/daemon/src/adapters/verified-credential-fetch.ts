@@ -70,8 +70,10 @@ export interface CredentialProtection {
 
 export function safeCredentialFetch(transport: typeof fetch = globalThis.fetch, protection?: CredentialProtection,
   options?: { trustLoopback?: boolean; redirectPolicy?: RedirectPolicy | undefined; retryBudgetMs?: number | undefined }): typeof fetch {
-  if (protection && typeof protection.ownership.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
-    const protectedFetch = protection.protectFetch(transport, protection.ownership);
+  const optionalField = <T>(value: T): T | undefined => value;
+  const ownership = optionalField(protection?.ownership);
+  if (protection && ownership && typeof ownership.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
+    const protectedFetch = protection.protectFetch(transport, ownership);
     return options?.redirectPolicy ? redirectPolicyFetch(protectedFetch, options.redirectPolicy) : protectedFetch;
   }
   if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback, options?.redirectPolicy, options?.retryBudgetMs);
@@ -498,7 +500,8 @@ function requestPeerProof(proof: ProofConnection, url: URL, socket: Socket, key:
 
 /** The reason most attempts ended with; no-matching-socket wins a tie it is part of, otherwise the final reason does (workspaces-0xcq). */
 export function dominantReason(counts: Readonly<Partial<Record<WithheldReason, number>>>, finalReason: WithheldReason): WithheldReason {
-  const most = Math.max(0, ...Object.values(counts));
+  const values: readonly (number | undefined)[] = Object.values(counts);
+  const most = Math.max(0, ...values.map((n) => n ?? 0));
   if (most === 0) return finalReason;
   if ((counts["no-matching-socket"] ?? 0) === most) return "no-matching-socket";
   if ((counts[finalReason] ?? 0) === most) return finalReason;

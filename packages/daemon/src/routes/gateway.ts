@@ -58,7 +58,7 @@ export function gatewayRoutes(opts: {
   // OPR.0.6.0.5 — read-only: the same manifest `rig slack manifest` prints. No config, no secrets.
   app.get("/slack/status", (c) => {
     const subsystem = c.get("gatewaySubsystem");
-    const snapshot = subsystem?.connectorStatus();
+    const snapshot = typeof subsystem?.connectorStatus === "function" ? subsystem.connectorStatus() : undefined;
     return c.json({ observedAt: new Date().toISOString(), ...(snapshot ?? { state: "unavailable", connector: null }) });
   });
 

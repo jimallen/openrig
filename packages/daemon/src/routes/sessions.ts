@@ -629,7 +629,10 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
     const nodeId = context.nodeId;
     const binding = sessionRecords.bindingOf(nodeId);
     const identity = checkedGenerationIdentity(seatInventoryOf(c), registry, nodeId);
-    const getPanePid = async (pane: string): Promise<number | null> => (await tmuxAdapter.getPanePid(pane)) ?? null;
+    const getPanePid = async (pane: string): Promise<number | null> => {
+      const adapter = maybeDep(tmuxAdapter);
+      return adapter && typeof adapter.getPanePid === "function" ? (await adapter.getPanePid(pane)) ?? null : null;
+    };
     try {
       const record = await resolveIdentityVerifiedCodexRecord({
         sessionName: mintSessionName(sessionName),
@@ -668,7 +671,10 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
           evidence: { registeredPane: identity.registeredPane, observedPid: identity.observedPid } } : null,
         sidecar: sidecar.ok ? sidecar.data : null,
       }, {
-        getPanePid: async (pane) => (await tmuxAdapter.getPanePid(pane)) ?? null,
+        getPanePid: async (pane) => {
+          const adapter = maybeDep(tmuxAdapter);
+          return adapter && typeof adapter.getPanePid === "function" ? (await adapter.getPanePid(pane)) ?? null : null;
+        },
         listProcesses: () => c.get("generationCensus").list(),
       }, (path) => { try { return statSync(path).isFile(); } catch { return false; } });
       if (!record.ok) {

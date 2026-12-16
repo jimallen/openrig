@@ -333,8 +333,8 @@ rigsRoutes.get("/:id/status", async (c) => {
   let recovery: RecoveryPlan | null;
   try {
     recovery = (await createRestoreCheckService(repo, c.get("sessionRegistry").sessionRecords, seatInventoryOf(c), snapshotRepo, c.get("eventBus").eventLog, c.get("tmuxAdapter"), {
-      runtimeAdapters: c.get("runtimeAdapters"),
-      specReader: c.get("podInstantiator"),
+      runtimeAdapters: maybeDep(c.get("runtimeAdapters")) ?? {},
+      specReader: maybeDep(c.get("podInstantiator")) ?? null,
       listProcesses: c.get("listProcesses"),
       sessionRecords: c.get("sessionRecords"),
       startupStore: c.get("startupReadPorts"),
@@ -399,8 +399,8 @@ async function planRefusals(
   try {
     return { refusals: await predictedPlanRefusals(
       {
-        startupRecords: c.get("startupReadPorts").startupRecords, rigNames: c.get("startupReadPorts").rigNames, rigRepo: repo, specReader: c.get("podInstantiator"),
-        runtimeAdapters: c.get("runtimeAdapters"), exists: existsSync,
+        startupRecords: c.get("startupReadPorts").startupRecords, rigNames: c.get("startupReadPorts").rigNames, rigRepo: repo, specReader: maybeDep(c.get("podInstantiator")) ?? null,
+        runtimeAdapters: maybeDep(c.get("runtimeAdapters")) ?? {}, exists: existsSync,
       },
       rig, snapshot, freshLogicalIds, "spec",
     ) };
@@ -475,7 +475,10 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // TERMINAL projects the poll-time boolean (see the sessions route for why that gap is the
   // stale-cache protection rather than an inconsistency).
   const seatActivityService = c.get("seatActivityService");
-  const inventoryWithActivityOnly = await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getComposedRigRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers });
+  const resolvedTmux = maybeDep(tmuxAdapter);
+  const inventoryWithActivityOnly = resolvedTmux
+    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getComposedRigRepo(c)), tmuxAdapter: resolvedTmux, host: createNodeHostEnvironment(() => resolvedTmux.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers })
+    : inventory;
   const inventoryWithActivity = attachTerminalActivityAndWork(inventoryWithActivityOnly, {
     assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),
     seatActivity: seatActivityService,
@@ -562,7 +565,7 @@ rigsRoutes.delete("/:id", async (c) => {
       deleteRigRecord({ ...ports, transitions }, rigId, removedSeats);
       return Promise.resolve(c.body(null, 204));
     };
-    const guard = c.get("tmuxAdapter").deliveryGuard;
+    const guard = maybeDep(c.get("tmuxAdapter"))?.deliveryGuard;
     return guard ? await guard.lifecycle(rig.nodes.map(node => node.id), remove) : await remove();
   } catch (err) {
     if (err instanceof DeliveryGuardError) throw err;
@@ -642,7 +645,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
   // workspaces-43k2.5: restore owns "a restore never wakes an archived rig"; asked here, before the plan preview and the
   // auto-rehydrate capture (itself a write), as POST /api/up asks it.
-  const archived = c.get("restoreOrchestrator").archivedRefusal(rigId);
+  const archived = maybeDep(c.get("restoreOrchestrator"))?.archivedRefusal(rigId);
   if (archived) return c.json({ error: archived.message, code: archived.code }, 409);
 
   // OPR.0.3.4.4 — this independent Explorer restore route previously parsed
@@ -710,7 +713,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   const adapters = c.get("runtimeAdapters");
   const fs = await import("node:fs");
   const result = await restoreOrch.restore(snapshot.id, {
-    adapters,
+    adapters: maybeDep(adapters) ?? {},
     fsOps: { exists: (p: string) => fs.existsSync(p) },
     freshLogicalIds,
     snapshotSelection,
@@ -726,7 +729,7 @@ rigsRoutes.post("/:id/up", async (c) => {
         snapshotKind: snapshot.kind,
         ...result.result,
         remediation: result.result.blockers?.map((blocker) => blocker.remediation) ?? [],
-        warnings: [...captureWarnings, ...result.result.warnings],
+        warnings: [...captureWarnings, ...(maybeDep(result.result.warnings) ?? [])],
       }, 409);
     }
     return c.json({ error: result.message, code: result.code, ...(captureWarnings.length > 0 ? { warnings: captureWarnings } : {}) }, result.code === "rig_not_stopped" || result.code === "saved_row_damaged" || result.code === "rig_archived" ? 409 : 400);
