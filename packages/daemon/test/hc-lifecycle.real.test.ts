@@ -28,7 +28,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
     lifecycle = new HcLifecycle(core.client, { daemonEnv });
     host = new HcHost(core.client, { daemonEnv });
   });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   it("kills a live seat, leaves its finished record readable, and a second kill finds nothing live", async () => {
     await host.createSession("kill@rig", core.root);
@@ -253,7 +253,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
 
   it("signals a pid by number, with no shell, and names a pid that is gone", async () => {
     const child = spawn("sleep", ["120"], { stdio: "ignore" });
-    const exited: Promise<string | null> = new Promise((resolve) => child.once("exit", (_code, signal) => resolve(signal)));
+    const exited: Promise<string | null> = new Promise((resolve) => child.once("exit", (_code, signal) => { resolve(signal); }));
     await expect(lifecycle.signalPid(child.pid!, "TERM")).resolves.toEqual({ ok: true });
     await expect(exited).resolves.toBe("SIGTERM");
     await expect(lifecycle.signalPid(child.pid!, "TERM")).resolves.toMatchObject({ ok: false, code: "process_not_found" });

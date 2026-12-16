@@ -7,7 +7,7 @@ import { PrivateCore } from "../../hc-private-core.js";
 
 const meta = process.env["RI_META"];
 if (!meta) throw new Error("RI_META is not set: this file is run only by runner-interrupt-orphans.real.test.ts");
-const say = (line: Record<string, unknown>) => appendFileSync(meta, `${JSON.stringify(line)}\n`);
+const say = (line: Record<string, unknown>) => { appendFileSync(meta, `${JSON.stringify(line)}\n`); };
 
 const core = new PrivateCore("ri");
 
@@ -23,6 +23,6 @@ beforeAll(async () => {
   if (process.env["RI_NO_READY"] !== "1") say({ type: "ready", core: await core.corePid(), holder: await core.holderPid() });
 });
 
-afterAll(() => core.stop());
+afterAll(() => { core.stop(); });
 
 it("never finishes", () => new Promise<void>(() => { /* the outer test ends this run */ }));

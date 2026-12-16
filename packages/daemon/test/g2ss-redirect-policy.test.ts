@@ -11,7 +11,10 @@ async function listen(server: Server): Promise<string> {
 }
 // Keep the recorded text explicit if Node supplies no method or URL.
 async function close(server: Server): Promise<void> {
-  await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await new Promise<void>((resolve, reject) => server.close((error) => {
+    if (error) reject(error);
+    else resolve();
+  }));
 }
 
 it.each(["raw", "verified"] as const)("%s transport returns a guided 302 without following", async (kind) => {

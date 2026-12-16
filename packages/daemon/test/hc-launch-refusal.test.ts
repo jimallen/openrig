@@ -162,7 +162,10 @@ class RefusingCore {
   }
   async close(): Promise<void> {
     for (const s of this.sockets.splice(0)) s.destroy();
-    await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
+    await new Promise<void>((resolve) => {
+      if (this.server) this.server.close(() => { resolve(); });
+      else resolve();
+    });
     rmSync(this.dir, { recursive: true, force: true });
   }
 }

@@ -71,8 +71,8 @@ if (runAsChild) {
     const done = () => { try { db?.close(); } catch { /* noop */ } process.exit(code); };
     try { if (server) server.close(done); else done(); } catch { done(); }
   };
-  process.on("SIGTERM", () => closeAll(0));
-  process.on("SIGINT", () => closeAll(0));
+  process.on("SIGTERM", () => { closeAll(0); });
+  process.on("SIGINT", () => { closeAll(0); });
   process.on("uncaughtException", (e) => { process.stderr.write(`child uncaught: ${(e).message}\n`); closeAll(1); });
   try {
     db = createMigratedDb();

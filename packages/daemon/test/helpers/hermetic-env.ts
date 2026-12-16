@@ -382,7 +382,7 @@ export function prepareHermeticEnv(opts: PrepareHermeticEnvOptions = {}): Hermet
   // socket. TMUX_TMPDIR remains for compatibility, but is never the selector.
   // workspaces-o9o.77: without a seat's PATH head (its git worktree shim, its own rig).
   const originalPath = withoutSeatPath(baseEnv["PATH"] ?? process.env["PATH"] ?? "") ?? "";
-  removeRootOnFailure(() => writeFileSync(
+  removeRootOnFailure(() => { writeFileSync(
     tmuxWrapperPath,
     `#!/usr/bin/env node
 const { spawnSync } = require("node:child_process");
@@ -397,7 +397,7 @@ if (result.error) {
 process.exit(result.status ?? 1);
 `,
     { mode: 0o755 },
-  ));
+  ); });
 
   // Clean child env (workspaces-o9o.66): the allow-listed names of the base (PATH, TERM, locale, TZ, TMPDIR, USER, LOGNAME:
   // daemon-entrypoint.ts inheritedTestEnv), then the scratch paths below. It was a copy with a deny-list removed (the daemon
@@ -413,7 +413,7 @@ process.exit(result.status ?? 1);
   env["SHELL"] = "/bin/bash";
   // Ubuntu's /etc/bash.bashrc prints a sudo hint on stdout of interactive bash for a
   // sudo-group user whose HOME has no .hushlogin; seat panes run `bash -i`.
-  removeRootOnFailure(() => writeFileSync(join(home, ".hushlogin"), ""));
+  removeRootOnFailure(() => { writeFileSync(join(home, ".hushlogin"), ""); });
   env["XDG_CONFIG_HOME"] = join(home, ".config");
   env["XDG_STATE_HOME"] = join(home, ".local", "state");
   env["XDG_DATA_HOME"] = join(home, ".local", "share");

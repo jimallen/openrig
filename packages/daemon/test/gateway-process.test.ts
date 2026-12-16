@@ -39,9 +39,9 @@ function startStub(path: string, ackAll: boolean): Promise<Stub> {
       }
     });
   });
-  return new Promise((resolve, reject) => { server.on("error", reject); server.listen(path, () => resolve({ server, received, sockets })); });
+  return new Promise((resolve, reject) => { server.on("error", reject); server.listen(path, () => { resolve({ server, received, sockets }); }); });
 }
-const closeStub = (s: Stub): Promise<void> => new Promise((res) => { for (const sk of s.sockets) { try { sk.destroy(); } catch { /* socket already closed */ } } s.server.close(() => res()); });
+const closeStub = (s: Stub): Promise<void> => new Promise((res) => { for (const sk of s.sockets) { try { sk.destroy(); } catch { /* socket already closed */ } } s.server.close(() => { res(); }); });
 function waitFor(pred: () => boolean, ms = 4000): Promise<void> {
   return new Promise((resolve, reject) => {
     const bound = waitBound(ms);

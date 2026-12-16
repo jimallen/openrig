@@ -151,7 +151,7 @@ describe("health file ports", () => {
       writeFileSync(policyFile, "old-policy");
       writeFileSync(join(historyDir, "dup.json"), "existing-history");
       const files = nodeHealthPolicyFiles(home);
-      expect(() => files.publish("dup", "new-history", "new-policy")).toThrow(/EEXIST/);
+      expect(() => { files.publish("dup", "new-history", "new-policy"); }).toThrow(/EEXIST/);
       expect(readFileSync(policyFile, "utf8")).toBe("old-policy");
     } finally { rmSync(home, { recursive: true, force: true }); }
   });
@@ -166,7 +166,7 @@ describe("health file ports", () => {
       writeFileSync(checkpointFile, "old-checkpoint");
       writeFileSync(join(historyDir, "dup.json"), "existing-history");
       const files = nodeHealthCheckpointFiles(home);
-      expect(() => files.publish("dup", "checkpoint.json", "new-history", "new-checkpoint")).toThrow(/EEXIST/);
+      expect(() => { files.publish("dup", "checkpoint.json", "new-history", "new-checkpoint"); }).toThrow(/EEXIST/);
       expect(readFileSync(checkpointFile, "utf8")).toBe("old-checkpoint");
     } finally { rmSync(home, { recursive: true, force: true }); }
   });

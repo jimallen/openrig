@@ -235,7 +235,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   }
 
   recordStop(id: SeatId, intent: StopIntent): SeatWriteOutcome {
-    return this.move(id, (seat) => planStop(seat, intent), (s) => this.write(s, "exited", intent === "on-purpose"));
+    return this.move(id, (seat) => planStop(seat, intent), (s) => { this.write(s, "exited", intent === "on-purpose"); });
   }
 
   recordDetached(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatWriteOutcome {
@@ -258,7 +258,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   }
 
   supersedeCurrent(id: SeatId): SeatWriteOutcome {
-    return this.move(id, planSupersedeCurrent, (s) => this.write(s, "superseded", false));
+    return this.move(id, planSupersedeCurrent, (s) => { this.write(s, "superseded", false); });
   }
 
   markStartup(id: SeatId, to: StartupStatus, opts?: MarkStartupOptions): SeatWriteOutcome {

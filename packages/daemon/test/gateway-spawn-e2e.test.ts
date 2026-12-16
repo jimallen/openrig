@@ -40,12 +40,12 @@ function startStub(path: string): Promise<Stub> {
   const stub: Stub = { server, connections: 0, sockets: [] };
   return new Promise((resolve, reject) => {
     server.on("error", reject);
-    server.listen(path, () => resolve(stub));
+    server.listen(path, () => { resolve(stub); });
   });
 }
 const closeStub = (s: Stub): Promise<void> => new Promise((res) => {
   for (const sk of s.sockets) { try { sk.destroy(); } catch { /* best-effort */ } }
-  s.server.close(() => res());
+  s.server.close(() => { res(); });
 });
 function waitFor(pred: () => boolean, ms = 10000): Promise<void> {
   return new Promise((resolve, reject) => {

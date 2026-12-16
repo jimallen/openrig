@@ -55,6 +55,6 @@ export async function startHcSendBarrier(path: string, upstreamPath: string): Pr
     arm: (value) => { if (held) throw new Error("a send is already held"); marker = value; },
     held: () => held !== null,
     release: () => { if (!held) throw new Error("no send is held"); const send = held; held = null; marker = null; send.upstream.write(send.line); },
-    close: async () => { for (const socket of sockets) socket.destroy(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
+    close: async () => { for (const socket of sockets) socket.destroy(); await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); })); },
   };
 }

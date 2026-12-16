@@ -44,7 +44,7 @@ function harness() {
     calls.length = 0;
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
     const outboxId = `wake-intent-${created.qitemId}`;
-    await vi.waitFor(() => expect(outbox.getById(outboxId)?.deliveryState).not.toMatch(/^(pending|sending)$/));
+    await vi.waitFor(() => { expect(outbox.getById(outboxId)?.deliveryState).not.toMatch(/^(pending|sending)$/); });
     return { qitemId: created.qitemId, outboxId };
   }
   return { db, outbox, repo, calls, next, handoff };
@@ -172,7 +172,7 @@ describe("the sweep of rows the core may still deliver", () => {
     h.next.result = unknownResult("waiting_on_person");
     return h.handoff();
   }
-  const sweep = (verify: (p: HcPendingSend) => Promise<HcDeliveryOutcome>) => sweepHcUnsettled({ outbox: h.outbox, verify, recordNudgeAttempt: (id, r) => h.repo.recordNudgeAttempt(id, r) });
+  const sweep = (verify: (p: HcPendingSend) => Promise<HcDeliveryOutcome>) => sweepHcUnsettled({ outbox: h.outbox, verify, recordNudgeAttempt: (id, r) => { h.repo.recordNudgeAttempt(id, r); } });
   const delivered: HcDeliveryOutcome = { state: "delivered", evidence: "turn_with_token", verified: false, started: null, status: "idle", turn: 3 };
 
   it("settles a row delivered on evidence, labels it, and tells the queue it is verified", async () => {

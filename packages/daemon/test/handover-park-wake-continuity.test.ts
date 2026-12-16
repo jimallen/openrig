@@ -75,7 +75,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     });
     return { qitemId: row.qitemId, wakeRef: (queue.getParkWakeStatus(row.qitemId) as { ref: string }).ref };
   }
-  const swap = () => invalidator.invalidateRetiringOccupant({ retiringSessionName: mintSessionName(SEAT), successorSessionName: mintSessionName(SEAT), retiringGeneration: gen(SEAT)! });
+  const swap = () => { invalidator.invalidateRetiringOccupant({ retiringSessionName: mintSessionName(SEAT), successorSessionName: mintSessionName(SEAT), retiringGeneration: gen(SEAT)! }); };
   const jobState = (jobId: string) => (db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(jobId) as { state: string }).state;
   const activeJobsFor = (session: string) => (db.prepare("SELECT COUNT(*) AS n FROM watchdog_jobs WHERE state = 'active' AND target_session = ?").get(session) as { n: number }).n;
   const wakeLive = (qitemId: string) => (queue.getParkWakeStatus(mintQitemId(qitemId)) as { live: boolean }).live;
@@ -176,7 +176,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
       deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
       resolvePreDeliveryTerminalReason: ({ jobId }: { jobId: string }) => queue.resolveWatchdogPreDeliveryTerminalReason(jobId),
       resolveQueueWait: (input: { jobId: string }) => queue.evaluateWaitReminder(input),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => queue.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { queue.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
     });
     for (const job of jobs.listActive()) await engine.evaluate(job);
     return deliveries;

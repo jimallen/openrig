@@ -216,7 +216,10 @@ class FakeCore {
   }
   async close(): Promise<void> {
     this.dropConnections();
-    await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
+    await new Promise<void>((resolve) => {
+      if (this.server) this.server.close(() => { resolve(); });
+      else resolve();
+    });
     rmSync(this.dir, { recursive: true, force: true });
   }
 }

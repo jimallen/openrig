@@ -16,8 +16,8 @@ describe.skipIf(!HC)("the Remote Control names on a private hc core", () => {
   const host = new HcHost(core.client, { daemonEnv });
   const lifecycle = new HcLifecycle(core.client, { daemonEnv });
 
-  beforeAll(() => core.start());
-  afterAll(() => core.stop());
+  beforeAll(() => { core.start(); });
+  afterAll(() => { core.stop(); });
 
   /** What a program in the seat sees, one `NAME=value` per line. */
   async function seen(seat: string): Promise<Map<string, string>> {

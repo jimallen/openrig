@@ -433,7 +433,7 @@ async function startLoopbackDaemonHttp(
     openSockets.add(sock);
     sock.on("close", () => openSockets.delete(sock));
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => { resolve(); }));
   const addr = server.address() as { port: number };
   let closed = false;
   const close = async (): Promise<void> => {
@@ -443,7 +443,7 @@ async function startLoopbackDaemonHttp(
     pendingTimers.clear();
     for (const sock of openSockets) sock.destroy();
     openSockets.clear();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   };
   cleanups.push(close);
   return { url: `http://127.0.0.1:${String(addr.port)}`, close };

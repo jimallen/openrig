@@ -9,8 +9,8 @@ import { HC, PrivateCore } from "./hc-private-core.js";
 
 describe.skipIf(!HC)("the refused-core notice against a private hc core", () => {
   const core = new PrivateCore("rfh");
-  beforeAll(() => core.start());
-  afterAll(() => core.stop());
+  beforeAll(() => { core.start(); });
+  afterAll(() => { core.stop(); });
 
   it("shows nothing for the core on the pinned version", async () => {
     const client = new HcClient(core.socketPath);

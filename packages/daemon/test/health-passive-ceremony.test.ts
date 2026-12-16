@@ -23,7 +23,7 @@ import { instantOf } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const cleanup: (() => void)[] = [];
-afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
+afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => { f(); }); });
 function requireNotification<T>(notification: T | null): T {
   if (notification === null) throw new Error("missing owner notification");
   return notification;
@@ -34,7 +34,7 @@ it("refuses a missing owner notification in the fixture", () => {
 });
 async function setup(count = 30) {
   const home = mkdtempSync(join(tmpdir(), "passive-ceremony-"));
-  cleanup.push(() => rmSync(home, { recursive: true, force: true }));
+  cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
   const workspace = join(home, "workspace"); const slice = join(workspace, "missions", "mission", "slices", "work");
   mkdirSync(join(slice, "proof"), { recursive: true });
   writeFileSync(join(workspace, "project.yaml"), "kind: project\nmetadata: {id: project}\n");

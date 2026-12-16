@@ -67,7 +67,7 @@ describe("UI Enhancement Pack v0 — resolveAllowedPath", () => {
     allowlist = [{ name: "workspace", canonicalPath: realpathSync(join(tempDir, "workspace")) }];
   });
 
-  afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tempDir, { recursive: true, force: true }); });
 
   it("resolves a relative path inside the root", () => {
     const resolved = new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("workspace", "STEERING.md");
@@ -139,7 +139,7 @@ describe("UI Enhancement Pack v0 — resolveAllowedFile / resolveAllowedDirector
     allowlist = [{ name: "ws", canonicalPath: realpathSync(join(tempDir, "ws")) }];
   });
 
-  afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tempDir, { recursive: true, force: true }); });
 
   it("resolveAllowedFile on a real file returns the absolute path", () => {
     expect(new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolveFile("ws", "real.md")).toBe(realpathSync(join(tempDir, "ws", "real.md")));

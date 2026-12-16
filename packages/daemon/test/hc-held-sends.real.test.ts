@@ -88,7 +88,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
     stubPath = join(core.root, "w", "stub.py");
     writeFileSync(stubPath, STUB);
   });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   interface Seat { seat: string; address: string; stdin: () => string }
 
@@ -199,7 +199,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
     try {
       const line = await new Promise<string>((resolve, reject) => {
         let out = "";
-        const timer = setTimeout(() => reject(new Error(`the stand-in daemon said nothing: ${out}`)), 30_000);
+        const timer = setTimeout(() => { reject(new Error(`the stand-in daemon said nothing: ${out}`)); }, 30_000);
         owner.stdout.on("data", (chunk: Buffer) => { out += chunk.toString(); const m = /PENDING (.*)\n/.exec(out); if (m) { clearTimeout(timer); resolve(m[1]!); } });
         owner.on("exit", () => { clearTimeout(timer); reject(new Error(`the stand-in daemon exited early: ${out}`)); });
       });

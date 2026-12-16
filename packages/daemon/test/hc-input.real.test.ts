@@ -119,8 +119,8 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
     it("keeps an observer from typing or resizing, and the core agrees it cannot", async () => {
       const stub = await launch("plain");
       const a = await attach.open({ terminal: stub.address, cols: 50, rows: 10, observe: true }, { onData: () => {}, onEnd: () => {} });
-      expect(() => a.write("x")).toThrow(/observer/);
-      expect(() => a.resize(10, 10)).toThrow(/observer/);
+      expect(() => { a.write("x"); }).toThrow(/observer/);
+      expect(() => { a.resize(10, 10); }).toThrow(/observer/);
       await a.detach();
       expect(await size(stub.address)).toBe("200x120");
       expect(stub.stdin().length).toBe(0);

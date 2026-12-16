@@ -15,8 +15,8 @@ const ran = join(dir, "ran.txt");
 const fakeHc = join(dir, "hc");
 writeFileSync(fakeHc, `#!/bin/sh\necho "args=$*" >> ${ran}\n`);
 chmodSync(fakeHc, 0o755);
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
-beforeEach(() => rmSync(ran, { force: true }));
+afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
+beforeEach(() => { rmSync(ran, { force: true }); });
 
 const PATH = process.env["PATH"] ?? "/usr/bin:/bin";
 const hcRan = () => existsSync(ran);

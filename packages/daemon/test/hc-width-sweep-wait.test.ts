@@ -18,7 +18,7 @@ describe("workspaces-7ra: the width probe's result is waited for until it is com
     const full = Buffer.alloc(0x110000, 1);
     fs.writeFileSync(out, full.subarray(0, 0x88000));
     expect(fs.readFileSync(out).length, "premise: the file exists and holds half the result").toBe(0x88000);
-    setTimeout(() => fs.writeFileSync(out, full), 200);
+    setTimeout(() => { fs.writeFileSync(out, full); }, 200);
     const got = await waitForProbeResult(out, isCompleteSweep, "the sweep", 5_000);
     expect(got.length).toBe(0x110000);
   });
@@ -26,7 +26,7 @@ describe("workspaces-7ra: the width probe's result is waited for until it is com
   it("a sequence result whose JSON is cut short is waited for until it parses with one width per sequence", async () => {
     const out = outFile();
     fs.writeFileSync(out, "[2,2,");
-    setTimeout(() => fs.writeFileSync(out, "[2,2,6]"), 200);
+    setTimeout(() => { fs.writeFileSync(out, "[2,2,6]"); }, 200);
     const got = await waitForProbeResult(out, isCompleteSequences(3), "the sequences", 5_000);
     expect(JSON.parse(got.toString("utf8"))).toEqual([2, 2, 6]);
   });

@@ -27,7 +27,7 @@ import type { Instant } from "../src/domain/time-values.js";
 import { setContextValue } from "./helpers/context.js";
 
 const cleanup: (() => void)[] = [];
-afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
+afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => { f(); }); });
 function requireNotification<T>(notification: T | null): T {
   if (notification === null) throw new Error("missing owner notification");
   return notification;
@@ -39,7 +39,7 @@ it("refuses a missing owner notification in the fixture", () => {
 
 function setup() {
   const home = mkdtempSync(join(tmpdir(), "health-diagnosis-"));
-  cleanup.push(() => rmSync(home, { recursive: true, force: true }));
+  cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb();
   // Receipt tests need migration 076; the shared "full" fixture intentionally omits it.
   migrate(db, ALL_MIGRATIONS);
