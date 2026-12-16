@@ -677,6 +677,8 @@ export function startupTurnPsArgs(rigName: string): string[] {
  *  `running` was seen earlier in this wait. A structural idle (no hook yet, `rawEvent` absent) with no running seen is not. */
 function startupTurnEndSignal(reading: SeatActivityReading, sawRunning: boolean): "turn_end_hook" | "running_then_idle" | null {
   if (reading.state !== "idle") return null;
+  // The store maps SessionEnd to idle (agent-activity-store.ts), but a session that ended is not a turn that ended: never positive.
+  if (reading.rawEvent === "SessionEnd") return null;
   if (!reading.stale && reading.rawEvent !== null && TURN_END_HOOK_EVENTS.has(reading.rawEvent)) return "turn_end_hook";
   return sawRunning ? "running_then_idle" : null;
 }

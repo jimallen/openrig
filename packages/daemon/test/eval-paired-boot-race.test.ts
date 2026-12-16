@@ -212,6 +212,17 @@ describe("workspaces-q0ygw.1.8: the token window opens after the startup turn en
     });
   });
 
+  it("a SessionEnd after running is not the startup turn's end (verify-qa N1): no send, delivery unverified", async () => {
+    await withTmp(async (tmp) => {
+      const rigName = buildPairedScratchRigName("boot-sessend", "edg_off", 1);
+      const rig = scriptedRig(rigName, [{ state: "idle" }, { state: "running", rawEvent: "UserPromptSubmit" }, { state: "idle", rawEvent: "SessionEnd" }]);
+      const out = await runnerFor(rig, { bootTimeoutMs: 1_000 })(armContext(tmp, rigName));
+      expect(rig.sendCount()).toBe(0);
+      expect(out.error).toContain("last activity idle/SessionEnd");
+      expect(out.delivery).toEqual({ mode: "unverified", reason: "startup_turn_end_not_observed" });
+    });
+  });
+
   it("a send that fails after the startup turn ended records the delivery as unverified (send_failed), not as delivered", async () => {
     await withTmp(async (tmp) => {
       const rigName = buildPairedScratchRigName("boot-sendfail", "edg_off", 1);
