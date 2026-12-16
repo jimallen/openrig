@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -84,9 +85,9 @@ describe("PsProjectionService", () => {
 
     const entries = ps.getEntries();
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.status).toBe("running");
-    expect(entries[0]!.runningCount).toBe(2);
-    expect(entries[0]!.nodeCount).toBe(2);
+    expect(requirePresent(entries[0]).status).toBe("running");
+    expect(requirePresent(entries[0]).runningCount).toBe(2);
+    expect(requirePresent(entries[0]).nodeCount).toBe(2);
   });
 
   // T2: Some nodes exited -> status: partial
@@ -98,8 +99,8 @@ describe("PsProjectionService", () => {
     seedSession(n2, "exited");
 
     const entries = ps.getEntries();
-    expect(entries[0]!.status).toBe("partial");
-    expect(entries[0]!.runningCount).toBe(1);
+    expect(requirePresent(entries[0]).status).toBe("partial");
+    expect(requirePresent(entries[0]).runningCount).toBe(1);
   });
 
   // T3: No running nodes -> status: stopped
@@ -109,8 +110,8 @@ describe("PsProjectionService", () => {
     seedSession(n1, "exited");
 
     const entries = ps.getEntries();
-    expect(entries[0]!.status).toBe("stopped");
-    expect(entries[0]!.runningCount).toBe(0);
+    expect(requirePresent(entries[0]).status).toBe("stopped");
+    expect(requirePresent(entries[0]).runningCount).toBe(0);
   });
 
   // T4: Uptime from earliest running session
@@ -120,9 +121,9 @@ describe("PsProjectionService", () => {
     seedSession(n1, "running", "2026-03-26 10:00:00");
 
     const entries = ps.getEntries();
-    expect(entries[0]!.uptime).toBeTruthy();
+    expect(requirePresent(entries[0]).uptime).toBeTruthy();
     // Should be a duration string like "Xh Ym"
-    expect(entries[0]!.uptime).toMatch(/\d+[smhd]/);
+    expect(requirePresent(entries[0]).uptime).toMatch(/\d+[smhd]/);
   });
 
   // T5: Latest snapshot age included
@@ -132,8 +133,8 @@ describe("PsProjectionService", () => {
     seedSnapshot(rigId, "2026-03-26 10:00:00");
 
     const entries = ps.getEntries();
-    expect(entries[0]!.latestSnapshot).toBeTruthy();
-    expect(entries[0]!.latestSnapshot).toContain("ago");
+    expect(requirePresent(entries[0]).latestSnapshot).toBeTruthy();
+    expect(requirePresent(entries[0]).latestSnapshot).toContain("ago");
   });
 
   // T6: Empty DB -> empty array
@@ -150,8 +151,8 @@ describe("PsProjectionService", () => {
     seedSession(n1, "running", "2026-03-26 10:00:00"); // newest
 
     const entries = ps.getEntries();
-    expect(entries[0]!.runningCount).toBe(1);
-    expect(entries[0]!.status).toBe("running");
+    expect(requirePresent(entries[0]).runningCount).toBe(1);
+    expect(requirePresent(entries[0]).status).toBe("running");
   });
 
   // T8: Multiple snapshots + sessions -> correct aggregation
@@ -165,9 +166,9 @@ describe("PsProjectionService", () => {
     seedSnapshot(rigId, "2026-03-26 09:00:00"); // latest
 
     const entries = ps.getEntries();
-    expect(entries[0]!.nodeCount).toBe(2);
-    expect(entries[0]!.runningCount).toBe(2);
-    expect(entries[0]!.latestSnapshot).toBeTruthy();
+    expect(requirePresent(entries[0]).nodeCount).toBe(2);
+    expect(requirePresent(entries[0]).runningCount).toBe(2);
+    expect(requirePresent(entries[0]).latestSnapshot).toBeTruthy();
   });
 
   // T9: Same-second session tiebreak by id
@@ -182,8 +183,8 @@ describe("PsProjectionService", () => {
 
     const entries = ps.getEntries();
     // sess-zzz has later id -> it wins -> running
-    expect(entries[0]!.runningCount).toBe(1);
-    expect(entries[0]!.status).toBe("running");
+    expect(requirePresent(entries[0]).runningCount).toBe(1);
+    expect(requirePresent(entries[0]).status).toBe("running");
   });
 
   // T10: createDaemon wires /api/ps route
@@ -236,7 +237,7 @@ describe("PsProjectionService", () => {
       seedSession(n2, "running");
 
       const entries = ps.getEntries();
-      expect(entries[0]!.lifecycleState).toBe("running");
+      expect(requirePresent(entries[0]).lifecycleState).toBe("running");
     });
 
     it("all nodes detached + usable snapshot -> lifecycleState=recoverable", () => {
@@ -251,7 +252,7 @@ describe("PsProjectionService", () => {
       ]);
 
       const entries = ps.getEntries();
-      expect(entries[0]!.lifecycleState).toBe("recoverable");
+      expect(requirePresent(entries[0]).lifecycleState).toBe("recoverable");
     });
 
     it("keeps intentionally stopped seats recoverable without degrading the active rig", () => {
@@ -281,7 +282,7 @@ describe("PsProjectionService", () => {
       seedSession(n1, "detached");
 
       const entries = ps.getEntries();
-      expect(entries[0]!.lifecycleState).toBe("stopped");
+      expect(requirePresent(entries[0]).lifecycleState).toBe("stopped");
     });
 
     it("mixed running + detached -> lifecycleState=degraded", () => {
@@ -292,7 +293,7 @@ describe("PsProjectionService", () => {
       seedSession(n2, "detached");
 
       const entries = ps.getEntries();
-      expect(entries[0]!.lifecycleState).toBe("degraded");
+      expect(requirePresent(entries[0]).lifecycleState).toBe("degraded");
     });
 
     it("any node attention_required -> lifecycleState=attention_required (priority over running)", () => {
@@ -310,7 +311,7 @@ describe("PsProjectionService", () => {
       }));
 
       const entries = ps.getEntries();
-      expect(entries[0]!.lifecycleState).toBe("attention_required");
+      expect(requirePresent(entries[0]).lifecycleState).toBe("attention_required");
     });
 
     // L3-followup: rigName alias is always populated and equal to name.
@@ -333,9 +334,9 @@ describe("PsProjectionService", () => {
       seedRig("empty-rig");
 
       const entries = ps.getEntries();
-      expect(entries[0]!.lifecycleState).toBeDefined();
-      expect(entries[0]!.lifecycleState).not.toBeNull();
-      expect(entries[0]!.lifecycleState).toBe("stopped");
+      expect(requirePresent(entries[0]).lifecycleState).toBeDefined();
+      expect(requirePresent(entries[0]).lifecycleState).not.toBeNull();
+      expect(requirePresent(entries[0]).lifecycleState).toBe("stopped");
     });
 
     // Pure unit-level coverage of the fold helper.
@@ -373,7 +374,7 @@ describe("PsProjectionService", () => {
           if (paneId in activeByPaneId) {
             return {
               paneId,
-              isActiveWithinWindow: activeByPaneId[paneId]!,
+              isActiveWithinWindow: requirePresent(activeByPaneId[paneId]),
               silenceWindowSeconds: 3,
               lastObservedAt: "2026-05-16T00:00:00.000Z",
               lastActivityAt: "2026-05-15T23:59:40.000Z",
@@ -403,9 +404,9 @@ describe("PsProjectionService", () => {
       seedSession(n1, "running");
 
       const entries = ps.getEntries();
-      expect(entries[0]!.runningCount).toBe(1);
-      expect(entries[0]!.activeCount).toBe(0);
-      expect(entries[0]!.hasWorkCount).toBe(0);
+      expect(requirePresent(entries[0]).runningCount).toBe(1);
+      expect(requirePresent(entries[0]).activeCount).toBe(0);
+      expect(requirePresent(entries[0]).hasWorkCount).toBe(0);
     });
 
     it("HG-3 direction A — seat producing output with NOTHING queued: terminalActive=true, hasAssignedWork=false ⇒ activeCount=1, hasWorkCount=0", () => {
@@ -417,10 +418,10 @@ describe("PsProjectionService", () => {
       const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
-      expect(entries[0]!.activeCount).toBe(1);
-      expect(entries[0]!.hasWorkCount).toBe(0);
+      expect(requirePresent(entries[0]).activeCount).toBe(1);
+      expect(requirePresent(entries[0]).hasWorkCount).toBe(0);
       // process-alive count unchanged
-      expect(entries[0]!.runningCount).toBe(1);
+      expect(requirePresent(entries[0]).runningCount).toBe(1);
     });
 
     it("HG-3 direction B — seat SILENT with queued work: terminalActive=false, hasAssignedWork=true ⇒ activeCount=0, hasWorkCount=1", () => {
@@ -433,9 +434,9 @@ describe("PsProjectionService", () => {
       const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
-      expect(entries[0]!.activeCount).toBe(0);
-      expect(entries[0]!.hasWorkCount).toBe(1);
-      expect(entries[0]!.runningCount).toBe(1);
+      expect(requirePresent(entries[0]).activeCount).toBe(0);
+      expect(requirePresent(entries[0]).hasWorkCount).toBe(1);
+      expect(requirePresent(entries[0]).runningCount).toBe(1);
     });
 
     it("HG-4 non-inference — fake activity state does NOT change hasWorkCount; fake queue state does NOT change activeCount", () => {
@@ -447,20 +448,20 @@ describe("PsProjectionService", () => {
       // Start: silent seat, no queued work. Both counts 0.
       const seatActivitySilent = makeSeatActivityFor({ [paneId]: false });
       let entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivitySilent }).getEntries();
-      expect(entries[0]!.activeCount).toBe(0);
-      expect(entries[0]!.hasWorkCount).toBe(0);
+      expect(requirePresent(entries[0]).activeCount).toBe(0);
+      expect(requirePresent(entries[0]).hasWorkCount).toBe(0);
 
       // Flip ONLY queue state (add pending qitem). activeCount must NOT move.
       seedPendingQitem(paneId);
       entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivitySilent }).getEntries();
-      expect(entries[0]!.activeCount).toBe(0); // unchanged — proves no queue→active inference
-      expect(entries[0]!.hasWorkCount).toBe(1);
+      expect(requirePresent(entries[0]).activeCount).toBe(0); // unchanged — proves no queue→active inference
+      expect(requirePresent(entries[0]).hasWorkCount).toBe(1);
 
       // Flip ONLY activity state (active observation), keep qitem. hasWorkCount must hold steady.
       const seatActivityActive = makeSeatActivityFor({ [paneId]: true });
       entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivityActive }).getEntries();
-      expect(entries[0]!.activeCount).toBe(1);
-      expect(entries[0]!.hasWorkCount).toBe(1); // unchanged — proves no active→hasWork inference
+      expect(requirePresent(entries[0]).activeCount).toBe(1);
+      expect(requirePresent(entries[0]).hasWorkCount).toBe(1); // unchanged — proves no active→hasWork inference
     });
 
     it("running-but-no-observation reads as inactive (activeCount=0) — null SeatActivity is distinct from active", () => {
@@ -472,8 +473,8 @@ describe("PsProjectionService", () => {
       const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
-      expect(entries[0]!.runningCount).toBe(1);
-      expect(entries[0]!.activeCount).toBe(0); // no signal ≠ active
+      expect(requirePresent(entries[0]).runningCount).toBe(1);
+      expect(requirePresent(entries[0]).activeCount).toBe(0); // no signal ≠ active
     });
 
     it("hasWorkCount counts DISTINCT nodes; multiple qitems on one seat counts the seat once", () => {
@@ -486,7 +487,7 @@ describe("PsProjectionService", () => {
       seedPendingQitem(paneId);
 
       const entries = ps.getEntries();
-      expect(entries[0]!.hasWorkCount).toBe(1);
+      expect(requirePresent(entries[0]).hasWorkCount).toBe(1);
     });
 
     it("active qitems count toward hasWorkCount while terminal qitems do not", () => {
@@ -499,7 +500,7 @@ describe("PsProjectionService", () => {
       }
 
       const entries = ps.getEntries();
-      expect(entries[0]!.hasWorkCount).toBe(1); // one seat, regardless of its three active rows
+      expect(requirePresent(entries[0]).hasWorkCount).toBe(1); // one seat, regardless of its three active rows
     });
 
     it.each(["in-progress", "blocked"])("slice 17 — a seat with only %s work counts as assigned", (state) => {
@@ -508,7 +509,7 @@ describe("PsProjectionService", () => {
       seedSession(n1, "running");
       seedQitem(`tmux-${n1}`, state);
 
-      expect(ps.getEntries()[0]!.hasWorkCount).toBe(1);
+      expect(requirePresent(ps.getEntries()[0]).hasWorkCount).toBe(1);
     });
   });
 
@@ -596,7 +597,7 @@ describe("PsProjectionService", () => {
         .run("s-ok", ok, "ok@attn-once", "running", "ready");
 
       const entries = ps.getEntries();
-      expect(entries.find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
+      expect(requirePresent(entries.find((e) => e.rigId === rigId)).attentionCount).toBe(1);
     });
 
     it("getEntries: fresh needs_input hook counts via the store; stale hook degrades to unknown and does NOT", () => {
@@ -614,10 +615,10 @@ describe("PsProjectionService", () => {
 
       emit(new Date().toISOString()); // fresh
       const withStore = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store });
-      expect(withStore.getEntries().find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
+      expect(requirePresent(withStore.getEntries().find((e) => e.rigId === rigId)).attentionCount).toBe(1);
 
       emit(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()); // stale (latest row now old)
-      expect(withStore.getEntries().find((e) => e.rigId === rigId)!.attentionCount).toBe(0);
+      expect(requirePresent(withStore.getEntries().find((e) => e.rigId === rigId)).attentionCount).toBe(0);
     });
 
     it("#81: getEntries reads the ARBITRATED needs_input the per-seat row shows (pane chrome, hook-silent seat)", () => {
@@ -640,7 +641,7 @@ describe("PsProjectionService", () => {
           : null,
       });
       const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity }).getEntries();
-      expect(entries.find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
+      expect(requirePresent(entries.find((e) => e.rigId === rigId)).attentionCount).toBe(1);
     });
 
     it("#81: getEntries takes the arbitrated answer over a stale needs_input hook", () => {
@@ -671,7 +672,7 @@ describe("PsProjectionService", () => {
         }),
       });
       const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity }).getEntries();
-      expect(entries.find((e) => e.rigId === rigId)!.attentionCount).toBe(0);
+      expect(requirePresent(entries.find((e) => e.rigId === rigId)).attentionCount).toBe(0);
     });
 
     it("#180 review: a Codex seat with hooks at trial falls back to the hook store — a fresh PermissionRequest counts 1", () => {
@@ -704,7 +705,7 @@ describe("PsProjectionService", () => {
         }),
       });
       const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity }).getEntries();
-      expect(entries.find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
+      expect(requirePresent(entries.find((e) => e.rigId === rigId)).attentionCount).toBe(1);
     });
 
     it("getEntries: store absent -> needs_input contributes false (honest degrade), other signals still count", () => {
@@ -713,14 +714,14 @@ describe("PsProjectionService", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-ns", n, "dev@attn-nostore", "exited", "failed");
       const entries = ps.getEntries(); // `ps` has no agentActivity store
-      expect(entries.find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
+      expect(requirePresent(entries.find((e) => e.rigId === rigId)).attentionCount).toBe(1);
     });
 
     it("attentionCount is ADDITIVE: every pre-existing PsEntry key is preserved (RPS-2)", () => {
       const rigId = seedRig("attn-keys");
       const n = seedNode(rigId, "dev");
       seedSession(n, "running");
-      const entry = ps.getEntries().find((e) => e.rigId === rigId)!;
+      const entry = requirePresent(ps.getEntries().find((e) => e.rigId === rigId));
       for (const key of ["rigId", "name", "rigName", "nodeCount", "runningCount", "activeCount", "hasWorkCount",
         "status", "lifecycleState", "uptime", "latestSnapshot", "archivedAt", "isArchived",
         "periodicSnapshotActive", "periodicSnapshotIntervalSeconds", "autoPeriodicSnapshotCount"]) {
@@ -762,7 +763,7 @@ describe("Slice-05 item-5 (D5) — ps running honesty vs identity verdict", () =
         sessionName: "tmux-n-d5",
         observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
       });
-      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = requirePresent(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.lifecycleState).toBe("stopped");
       expect(entry.runningCount).toBe(0);
       expect(entry.activeCount).toBe(0);

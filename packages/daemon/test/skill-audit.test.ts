@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,9 +54,9 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("verified");
-    expect(result!.findings.filter((f) => f.class.includes("verified"))).toHaveLength(0);
-    expect(result!.state).toBe("active");
+    expect(requirePresent(result).verified.status).toBe("verified");
+    expect(requirePresent(result).findings.filter((f) => f.class.includes("verified"))).toHaveLength(0);
+    expect(requirePresent(result).state).toBe("active");
   });
 
   it("(b) DATE-ONLY: last_verified with no evidence source fails as bare_verified", () => {
@@ -71,9 +72,9 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
-    expect(result!.findings.some((f) => f.class === "bare_verified")).toBe(true);
-    expect(result!.state).toBe("stale");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
+    expect(requirePresent(result).findings.some((f) => f.class === "bare_verified")).toBe(true);
+    expect(requirePresent(result).state).toBe("stale");
   });
 
   it("(b) pointing at own SKILL.md filepath does NOT make bare date pass", () => {
@@ -90,8 +91,8 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
-    expect(result!.findings.some((f) => f.class === "bare_verified")).toBe(true);
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
+    expect(requirePresent(result).findings.some((f) => f.class === "bare_verified")).toBe(true);
   });
 
   it("(b) source_evidence equal to own SKILL.md path fails as bare_verified", () => {
@@ -109,8 +110,8 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
-    expect(result!.findings.some((f) => f.class === "bare_verified")).toBe(true);
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
+    expect(requirePresent(result).findings.some((f) => f.class === "bare_verified")).toBe(true);
   });
 
   it("(b) source_evidence with .. normalization to own path fails as bare_verified", () => {
@@ -128,7 +129,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
   });
 
   it("(b) source_evidence = skill directory with trailing slash fails as bare_verified", () => {
@@ -146,7 +147,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
   });
 
   it("(b) top-level verified against normalized self path fails as bare_verified", () => {
@@ -159,7 +160,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
   });
 
   it("(b) source_evidence ./test-skill/SKILL.md (relative to root) fails as bare_verified", () => {
@@ -177,7 +178,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
   });
 
   it("(b) source_evidence test-skill/ (relative dir to root) fails as bare_verified", () => {
@@ -195,7 +196,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
   });
 
   it("(b) top-level verified against ./test-skill/SKILL.md fails as bare_verified", () => {
@@ -208,7 +209,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
   });
 
   it("(b) source_evidence 'SKILL.md' (bare filename) fails as bare_verified", () => {
@@ -225,7 +226,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
   });
 
   it("(c) NO-DATE: no verified date fails as missing_verified", () => {
@@ -240,8 +241,8 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("missing_verified");
-    expect(result!.findings.some((f) => f.class === "missing_verified")).toBe(true);
+    expect(requirePresent(result).verified.status).toBe("missing_verified");
+    expect(requirePresent(result).findings.some((f) => f.class === "missing_verified")).toBe(true);
   });
 
   it("(d) STALE: date + source but past freshness window fails as stale_verified", () => {
@@ -260,9 +261,9 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("stale_verified");
-    expect(result!.findings.some((f) => f.class === "stale_verified")).toBe(true);
-    expect(result!.state).toBe("stale");
+    expect(requirePresent(result).verified.status).toBe("stale_verified");
+    expect(requirePresent(result).findings.some((f) => f.class === "stale_verified")).toBe(true);
+    expect(requirePresent(result).state).toBe("stale");
   });
 
   // EXEMPT AXIS
@@ -274,8 +275,8 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.state).toBe("exempt");
-    expect(result!.findings).toHaveLength(0);
+    expect(requirePresent(result).state).toBe("exempt");
+    expect(requirePresent(result).findings).toHaveLength(0);
   });
 
   // SHADOWED NOT FLAGGED
@@ -288,7 +289,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.findings).toHaveLength(0);
+    expect(requirePresent(result).findings).toHaveLength(0);
   });
 
   // MISSING PROVENANCE
@@ -306,7 +307,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    const provFindings = result!.findings.filter((f) => f.class === "missing_provenance");
+    const provFindings = requirePresent(result).findings.filter((f) => f.class === "missing_provenance");
     expect(provFindings.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -325,10 +326,11 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("verified");
-    if (result!.verified.status === "verified") {
-      expect(result!.verified.date).toBe("2026-06-10");
-      expect(result!.verified.source).toBe("runtime integration tests");
+    const checkedResult = requirePresent(result);
+    expect(checkedResult.verified.status).toBe("verified");
+    if (checkedResult.verified.status === "verified") {
+      expect(checkedResult.verified.date).toBe("2026-06-10");
+      expect(checkedResult.verified.source).toBe("runtime integration tests");
     }
   });
 
@@ -341,8 +343,8 @@ describe("skill-audit", () => {
 
     const { entries: results } = auditSkills(entries);
     expect(results).toHaveLength(2);
-    expect(results[0]!.id).toBe("skill-a");
-    expect(results[1]!.id).toBe("skill-b");
+    expect(requirePresent(results[0]).id).toBe("skill-a");
+    expect(requirePresent(results[1]).id).toBe("skill-b");
   });
 
   // B1 REGRESSION: mirror drift findings emitted from checkMode result
@@ -358,8 +360,8 @@ describe("skill-audit", () => {
     });
 
     expect(mirrorDriftFindings).toHaveLength(2);
-    expect(mirrorDriftFindings[0]!.class).toBe("mirror_drift");
-    expect(mirrorDriftFindings[0]!.file).toContain("openrig-user");
+    expect(requirePresent(mirrorDriftFindings[0]).class).toBe("mirror_drift");
+    expect(requirePresent(mirrorDriftFindings[0]).file).toContain("openrig-user");
   });
 
   it("no mirror drift findings when mirrorDrift.stale is false", () => {
@@ -381,8 +383,8 @@ describe("skill-audit", () => {
     (entry as { body: string }).body = "> **legacy** — this skill is historical.\n\nSome content.";
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.state).toBe("exempt");
-    expect(result!.findings).toHaveLength(0);
+    expect(requirePresent(result).state).toBe("exempt");
+    expect(requirePresent(result).findings).toHaveLength(0);
   });
 
   // REV1 REGRESSION: invalid last_verified date with real source -> bare_verified, not verified
@@ -402,8 +404,8 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
-    expect(result!.findings.some((f) => f.class === "bare_verified")).toBe(true);
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
+    expect(requirePresent(result).findings.some((f) => f.class === "bare_verified")).toBe(true);
   });
 
   // REV1 REGRESSION: array-valued sourced_from with only self paths -> bare_verified
@@ -424,7 +426,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("bare_verified");
+    expect(requirePresent(result).verified.status).toBe("bare_verified");
   });
 
   // REV1: array sourced_from with at least one real non-self source -> verified
@@ -445,7 +447,7 @@ describe("skill-audit", () => {
     });
 
     const { entries: [result] } = auditSkills([entry]);
-    expect(result!.verified.status).toBe("verified");
+    expect(requirePresent(result).verified.status).toBe("verified");
   });
 });
 
@@ -497,12 +499,12 @@ describe("skill-audit — bundled plugin skills", () => {
     writeProjected({ "SKILL.md": SKILL, ".openrig-vendor-version": "0.1.4\n" });
 
     const { entries: [result] } = auditSkills([projectedEntry()], { bundledSources: listBundledSkillSources(pluginsDir) });
-    expect(result!.findings).toEqual([]);
-    expect(result!.bundledFrom).toEqual({ plugin: "openrig-core", version: "0.1.4" });
-    expect(result!.owner).toBe("openrig-core");
-    expect(result!.sourceRef).toBe("openrig-core@0.1.4");
-    expect(result!.verified).toEqual({ status: "bundled", plugin: "openrig-core", version: "0.1.4" });
-    expect(result!.state).toBe("active");
+    expect(requirePresent(result).findings).toEqual([]);
+    expect(requirePresent(result).bundledFrom).toEqual({ plugin: "openrig-core", version: "0.1.4" });
+    expect(requirePresent(result).owner).toBe("openrig-core");
+    expect(requirePresent(result).sourceRef).toBe("openrig-core@0.1.4");
+    expect(requirePresent(result).verified).toEqual({ status: "bundled", plugin: "openrig-core", version: "0.1.4" });
+    expect(requirePresent(result).state).toBe("active");
   });
 
   it("does not expire: the same copy is still clean years later", () => {
@@ -512,7 +514,7 @@ describe("skill-audit — bundled plugin skills", () => {
     writeProjected({ "SKILL.md": SKILL });
 
     const { entries: [result] } = auditSkills([projectedEntry()], { bundledSources: listBundledSkillSources(pluginsDir) });
-    expect(result!.findings).toEqual([]);
+    expect(requirePresent(result).findings).toEqual([]);
   });
 
   it("an edited copy is audited like any other skill", () => {
@@ -520,8 +522,8 @@ describe("skill-audit — bundled plugin skills", () => {
     writeProjected({ "SKILL.md": SKILL + "\nLocal note.\n" });
 
     const { entries: [result] } = auditSkills([projectedEntry()], { bundledSources: listBundledSkillSources(pluginsDir) });
-    expect(result!.bundledFrom).toBeNull();
-    expect(result!.findings.map((f) => f.class).sort()).toEqual(["missing_provenance", "missing_provenance", "missing_verified"]);
+    expect(requirePresent(result).bundledFrom).toBeNull();
+    expect(requirePresent(result).findings.map((f) => f.class).sort()).toEqual(["missing_provenance", "missing_provenance", "missing_verified"]);
   });
 
   it("a copy missing a file the plugin ships is audited like any other skill", () => {
@@ -529,8 +531,8 @@ describe("skill-audit — bundled plugin skills", () => {
     writeProjected({ "SKILL.md": SKILL });
 
     const { entries: [result] } = auditSkills([projectedEntry()], { bundledSources: listBundledSkillSources(pluginsDir) });
-    expect(result!.bundledFrom).toBeNull();
-    expect(result!.findings).toHaveLength(3);
+    expect(requirePresent(result).bundledFrom).toBeNull();
+    expect(requirePresent(result).findings).toHaveLength(3);
   });
 
   it("a copy with a file added locally is audited like any other skill", () => {
@@ -538,8 +540,8 @@ describe("skill-audit — bundled plugin skills", () => {
     writeProjected({ "SKILL.md": SKILL, ".openrig-vendor-version": "0.1.4\n", "references/local.md": "# local\n" });
 
     const { entries: [result] } = auditSkills([projectedEntry()], { bundledSources: listBundledSkillSources(pluginsDir) });
-    expect(result!.bundledFrom).toBeNull();
-    expect(result!.findings).toHaveLength(3);
+    expect(requirePresent(result).bundledFrom).toBeNull();
+    expect(requirePresent(result).findings).toHaveLength(3);
   });
 
   it("a copy holding self-referencing directory symlinks completes and is audited like any other skill", () => {
@@ -549,8 +551,8 @@ describe("skill-audit — bundled plugin skills", () => {
     symlinkSync(".", join(projected, "b"));
 
     const { entries: [result] } = auditSkills([projectedEntry()], { bundledSources: listBundledSkillSources(pluginsDir) });
-    expect(result!.bundledFrom).toBeNull();
-    expect(result!.findings).toHaveLength(3);
+    expect(requirePresent(result).bundledFrom).toBeNull();
+    expect(requirePresent(result).findings).toHaveLength(3);
   });
 
   it("a copy that is itself a symlink to the plugin's skill directory still counts as bundled", () => {
@@ -559,8 +561,8 @@ describe("skill-audit — bundled plugin skills", () => {
     symlinkSync(join(pluginsDir, "openrig-core/skills/openrig-skills"), projected);
 
     const { entries: [result] } = auditSkills([projectedEntry()], { bundledSources: listBundledSkillSources(pluginsDir) });
-    expect(result!.bundledFrom).toEqual({ plugin: "openrig-core", version: "0.1.4" });
-    expect(result!.findings).toEqual([]);
+    expect(requirePresent(result).bundledFrom).toEqual({ plugin: "openrig-core", version: "0.1.4" });
+    expect(requirePresent(result).findings).toEqual([]);
   });
 
   it("without bundled sources the projected copy is audited as before", () => {
@@ -568,8 +570,8 @@ describe("skill-audit — bundled plugin skills", () => {
     writeProjected({ "SKILL.md": SKILL });
 
     const { entries: [result] } = auditSkills([projectedEntry()]);
-    expect(result!.bundledFrom).toBeNull();
-    expect(result!.findings).toHaveLength(3);
+    expect(requirePresent(result).bundledFrom).toBeNull();
+    expect(requirePresent(result).findings).toHaveLength(3);
   });
 
   it("listBundledSkillSources reads each plugin's manifest version and skips plugins it can't version", () => {

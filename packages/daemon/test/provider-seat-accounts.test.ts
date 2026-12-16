@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 // Slice 01 (OPR.0.7.0.1) — each seat's CONFIGURED account in the provider read model, kept apart from observed
 // allowances: registry, default login and unknown; a stale registry; a configuration-vs-observed difference; an
@@ -84,31 +85,31 @@ describe("configuredSeatAccounts — each state", () => {
       seats: [seat("dev-qa@r", "codex")],
       auth: { profiles: ["work-a"], seats: [reg("dev-qa@r", "codex", "work-a")] },
     }));
-    expect(typeof row!.allowance.reason).toBe("string");
-    expect(row!.allowance.reason).toContain("different kinds of fact");
+    expect(typeof requirePresent(row).allowance.reason).toBe("string");
+    expect(requirePresent(row).allowance.reason).toContain("different kinds of fact");
     expect(row).toEqual({
       seatSession: "dev-qa@r", rigName: "r", runtime: "codex",
       configured: { source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: true },
-      allowance: { linked: false, reason: row!.allowance.reason },
+      allowance: { linked: false, reason: requirePresent(row).allowance.reason },
       observed: { note: "no per-seat observation for Codex" },
     });
   });
 
   it("registry naming a profile that isn't saved: shown, with the note; still configured, never dropped", () => {
     const [row] = configuredSeatAccounts(input({ seats: [seat("dev-qa@r", "codex")], auth: { profiles: [], seats: [reg("dev-qa@r", "codex", "gone")] } }));
-    expect(row!.configured).toMatchObject({ source: "registry", profileRef: "gone", profileSaved: false });
-    expect(row!.registryNotes).toEqual(["profile gone is not saved on this host"]);
+    expect(requirePresent(row).configured).toMatchObject({ source: "registry", profileRef: "gone", profileSaved: false });
+    expect(requirePresent(row).registryNotes).toEqual(["profile gone is not saved on this host"]);
   });
 
   it("a registry row whose runtime column isn't codex is named", () => {
     const [row] = configuredSeatAccounts(input({ seats: [seat("dev-qa@r", "codex")], auth: { profiles: ["a"], seats: [reg("dev-qa@r", "claude-code", "a")] } }));
-    expect(row!.registryNotes).toEqual(["the registry row's runtime column says claude-code, not codex"]);
+    expect(requirePresent(row).registryNotes).toEqual(["the registry row's runtime column says claude-code, not codex"]);
   });
 
   it("default login: a Codex seat with no row, and every Claude seat, name the daemon's home", () => {
     const rows = configuredSeatAccounts(input({ seats: [seat("dev-qa@r", "codex"), seat("dev-build@r", "claude-code")] }));
-    expect(rows[0]!.configured).toEqual({ source: "default_login", home: "/h/.codex", homeNote: "the login active in the daemon's CODEX_HOME when this seat launched" });
-    expect(rows[1]!.configured).toEqual({ source: "default_login", home: "/h/.claude", homeNote: "the login in the daemon's Claude config dir, shared by every Claude seat on this daemon" });
+    expect(requirePresent(rows[0]).configured).toEqual({ source: "default_login", home: "/h/.codex", homeNote: "the login active in the daemon's CODEX_HOME when this seat launched" });
+    expect(requirePresent(rows[1]).configured).toEqual({ source: "default_login", home: "/h/.claude", homeNote: "the login in the daemon's Claude config dir, shared by every Claude seat on this daemon" });
     for (const row of rows) {
       expect(typeof row.allowance.reason).toBe("string");
       expect(row.allowance.reason).toContain("active when it launched");
@@ -117,10 +118,10 @@ describe("configuredSeatAccounts — each state", () => {
   });
 
   it("Claude's config dir: an absolute CLAUDE_CONFIG_DIR is the home; a relative one is said to resolve per seat", () => {
-    expect(configuredSeatAccounts(input({ seats: [seat("b@r", "claude-code")], claudeConfigDir: "/cfg" }))[0]!.configured).toMatchObject({ home: "/cfg" });
-    expect(configuredSeatAccounts(input({ seats: [seat("b@r", "claude-code")], claudeConfigDir: "cfg" }))[0]!.configured)
+    expect(requirePresent(configuredSeatAccounts(input({ seats: [seat("b@r", "claude-code")], claudeConfigDir: "/cfg" }))[0]).configured).toMatchObject({ home: "/cfg" });
+    expect(requirePresent(configuredSeatAccounts(input({ seats: [seat("b@r", "claude-code")], claudeConfigDir: "cfg" }))[0]).configured)
       .toEqual({ source: "default_login", home: null, homeNote: "CLAUDE_CONFIG_DIR cfg is relative: it resolves against each seat's working directory" });
-    expect(configuredSeatAccounts(input({ seats: [seat("b@r", "claude-code")], claudeConfigDir: "" }))[0]!.configured)
+    expect(requirePresent(configuredSeatAccounts(input({ seats: [seat("b@r", "claude-code")], claudeConfigDir: "" }))[0]).configured)
       .toEqual({ source: "default_login", home: null, homeNote: "CLAUDE_CONFIG_DIR is set but empty: it resolves to each seat's working directory" });
   });
 
@@ -128,13 +129,13 @@ describe("configuredSeatAccounts — each state", () => {
     const own = { ...seat("build-impl@r", "claude-code"), claudeConfigDir: "/h/.claude-cel" };
     const login = { at: ASOF, outcome: "ok" as const, loggedIn: true, email: "cel@example.test", subscriptionType: "max" };
     const [withLogin, plain] = configuredSeatAccounts(input({ seats: [own, seat("dev-build@r", "claude-code")], claudeHomeLogins: new Map([["/h/.claude-cel", login]]) }));
-    const withLoginCfg = withLogin!.configured;
+    const withLoginCfg = requirePresent(withLogin).configured;
     const withLoginNote = "homeNote" in withLoginCfg ? withLoginCfg.homeNote : undefined;
     expect(typeof withLoginNote).toBe("string");
     expect(withLoginNote).toContain("own Claude config dir");
     expect(withLoginCfg).toEqual({ source: "seat_home", home: "/h/.claude-cel", homeNote: withLoginNote, login });
-    expect(plain!.configured).toMatchObject({ source: "default_login", home: "/h/.claude" });
-    expect(configuredSeatAccounts(input({ seats: [own] }))[0]!.configured).toMatchObject({ source: "seat_home", login: null });
+    expect(requirePresent(plain).configured).toMatchObject({ source: "default_login", home: "/h/.claude" });
+    expect(requirePresent(configuredSeatAccounts(input({ seats: [own] }))[0]).configured).toMatchObject({ source: "seat_home", login: null });
   });
 
   it("unknown: any other runtime says so, with nothing invented", () => {
@@ -148,8 +149,8 @@ describe("configuredSeatAccounts — each state", () => {
 
   it("a stale registry after a runtime change: the row is named, not applied; the seat reads as its runtime's default", () => {
     const [row] = configuredSeatAccounts(input({ seats: [seat("dev-qa@r", "claude-code")], auth: { profiles: ["work-a"], seats: [reg("dev-qa@r", "codex", "work-a")] } }));
-    expect(row!.configured).toMatchObject({ source: "default_login" });
-    expect(row!.registryNotes).toEqual(["stale registry row: names profile work-a (recorded 2026-10-12T10:00:00Z) for runtime codex; not applied: this seat now runs claude-code"]);
+    expect(requirePresent(row).configured).toMatchObject({ source: "default_login" });
+    expect(requirePresent(row).registryNotes).toEqual(["stale registry row: names profile work-a (recorded 2026-10-12T10:00:00Z) for runtime codex; not applied: this seat now runs claude-code"]);
   });
 
   it("configuration vs observed: a Claude seat whose samples disagree with another's is labelled possibly a different login, both ways", () => {
@@ -158,12 +159,12 @@ describe("configuredSeatAccounts — each state", () => {
       usage: [claudeRow([claudeWindow("a@r", "2026-10-13T18:00:00Z", ["b@r"])])],
       claudeSamples: [sampleOf("a@r"), sampleOf("b@r")],
     }));
-    const obs0 = rows[0]!.observed;
+    const obs0 = requirePresent(rows[0]).observed;
     const obs0Note = obs0 && "note" in obs0 ? obs0.note : undefined;
     expect(obs0Note).toMatch(/^possibly a different login: .*not a verdict$/);
     expect(obs0).toEqual({ windowsSampled: true, lastSampledAt: ASOF, differsFrom: ["b@r"], note: obs0Note });
-    expect(rows[1]!.observed).toMatchObject({ windowsSampled: true, differsFrom: ["a@r"] });
-    expect(rows[2]!.observed).toEqual({ windowsSampled: false });
+    expect(requirePresent(rows[1]).observed).toMatchObject({ windowsSampled: true, differsFrom: ["a@r"] });
+    expect(requirePresent(rows[2]).observed).toEqual({ windowsSampled: false });
     for (const row of rows) {
       expect(row.configured.source).toBe("default_login");
       expect(row.allowance.linked).toBe(false);
@@ -174,14 +175,14 @@ describe("configuredSeatAccounts — each state", () => {
   it("lastSampledAt is the newest sample's time as the text the series holds (workspaces-pocg.15)", () => {
     const newest = { ...sampleOf("a@r"), sampledAt: storedTimeOf("2026-10-13T16:00:00Z") };
     const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples: [sampleOf("a@r"), newest] }));
-    expect(row!.observed).toEqual({ windowsSampled: true, lastSampledAt: "2026-10-13T16:00:00Z" });
+    expect(requirePresent(row).observed).toEqual({ windowsSampled: true, lastSampledAt: "2026-10-13T16:00:00Z" });
   });
 
   it("lastSampledAt is the seat's newest sample across its windows, whatever their order", () => {
     const older = { ...sampleOf("a@r"), window: "weekly" as const, sampledAt: storedTimeOf("2026-10-13T14:00:00.000Z") };
     for (const claudeSamples of [[older, sampleOf("a@r")], [sampleOf("a@r"), older]]) {
       const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples }));
-      expect(row!.observed).toEqual({ windowsSampled: true, lastSampledAt: ASOF });
+      expect(requirePresent(row).observed).toEqual({ windowsSampled: true, lastSampledAt: ASOF });
     }
   });
 
@@ -190,22 +191,22 @@ describe("configuredSeatAccounts — each state", () => {
     const newest = { ...sampleOf("a@r"), sampledAt: storedTimeOf("2026-10-13T16:00:00Z") };
     for (const claudeSamples of [[invalid, newest], [newest, invalid]]) {
       const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples }));
-      expect(row!.observed).toEqual({ windowsSampled: true, lastSampledAt: "2026-10-13T16:00:00Z" });
+      expect(requirePresent(row).observed).toEqual({ windowsSampled: true, lastSampledAt: "2026-10-13T16:00:00Z" });
     }
     const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples: [invalid] }));
-    expect(row!.observed).toEqual({ windowsSampled: true });
+    expect(requirePresent(row).observed).toEqual({ windowsSampled: true });
   });
 
   it("samples not available to the read: no claim either way, said so", () => {
     const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples: null }));
-    expect(row!.observed).toEqual({ note: "status-line samples were not available to this read" });
+    expect(requirePresent(row).observed).toEqual({ note: "status-line samples were not available to this read" });
   });
 
   it("an unresolved allowance row is read for observations only and never linked or changed", () => {
     const usage = [claudeRow([claudeWindow("a@r", "2026-10-13T18:00:00Z")], true)];
     const before = JSON.stringify(usage);
     const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], usage }));
-    expect(row!.allowance.linked).toBe(false);
+    expect(requirePresent(row).allowance.linked).toBe(false);
     expect(JSON.stringify(usage)).toBe(before);
   });
 
@@ -214,8 +215,8 @@ describe("configuredSeatAccounts — each state", () => {
       seats: [seat("dev-qa@r", "codex")],
       auth: { profiles: ["work-a"], seats: [{ ...reg("dev-qa@r", "codex", "work-a"), rig: "other" }] },
     }));
-    expect(row!.configured).toEqual({ source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: true });
-    expect(row!.registryNotes).toEqual(["registry row names rig other; this seat is in rig r"]);
+    expect(requirePresent(row).configured).toEqual({ source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: true });
+    expect(requirePresent(row).registryNotes).toEqual(["registry row names rig other; this seat is in rig r"]);
   });
 
   it("two Claude seats with the same session name and rig: observations withheld, never attributed", () => {
@@ -225,9 +226,9 @@ describe("configuredSeatAccounts — each state", () => {
       withheld: true,
       note: "observation withheld: 2 seats share session name a@r; status-line samples are keyed by session name and cannot be attributed to one seat",
     };
-    expect(rows[0]!.observed).toEqual(withheld);
-    expect(rows[1]!.observed).toEqual(withheld);
-    expect(rows[2]!.observed).toMatchObject({ windowsSampled: true });
+    expect(requirePresent(rows[0]).observed).toEqual(withheld);
+    expect(requirePresent(rows[1]).observed).toEqual(withheld);
+    expect(requirePresent(rows[2]).observed).toMatchObject({ windowsSampled: true });
   });
 
   it("two Codex seats with the same session name and rig and a registry row: applied to both, with a note that it can't tell them apart", () => {
@@ -309,17 +310,17 @@ describe("seatAccounts through the provider service", () => {
   it("switch on: every live seat with its configured account and source; bindings and usage rows unchanged", async () => {
     const { svc, mainSvc, fake } = setup(true);
     const model = await svc.getReadModel();
-    const bySeat = new Map(model.seatAccounts!.map((row) => [row.seatSession, row]));
+    const bySeat = new Map(requirePresent(model.seatAccounts).map((row) => [row.seatSession, row]));
     expect([...bySeat.keys()].sort()).toEqual(["dev-build@r", "dev-cx@r", "dev-old@r", "dev-qa@r"]);
-    expect(bySeat.get("dev-qa@r")!.configured).toEqual({ source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: true });
-    expect(bySeat.get("dev-cx@r")!.configured).toMatchObject({ source: "default_login", home: fake.codexHome });
-    const buildCfg = bySeat.get("dev-build@r")!.configured;
+    expect(requirePresent(bySeat.get("dev-qa@r")).configured).toEqual({ source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: true });
+    expect(requirePresent(bySeat.get("dev-cx@r")).configured).toMatchObject({ source: "default_login", home: fake.codexHome });
+    const buildCfg = requirePresent(bySeat.get("dev-build@r")).configured;
     expect(buildCfg).toMatchObject({ source: "default_login" });
     expect("home" in buildCfg ? buildCfg.home : "").toMatch(/seat-accounts-home-.*\/\.claude$/);
-    expect(bySeat.get("dev-old@r")!.registryNotes![0]).toMatch(/^stale registry row: names profile work-a .* this seat now runs claude-code$/);
+    expect(requirePresent(requirePresent(bySeat.get("dev-old@r")).registryNotes)[0]).toMatch(/^stale registry row: names profile work-a .* this seat now runs claude-code$/);
     // The existing blocks are as before: bindings[] as main, usage rows still seats: "unknown".
     expect(model.bindings).toEqual((await mainSvc.getReadModel()).bindings);
-    for (const row of model.usage!) expect(row.seats).toBe("unknown");
+    for (const row of requirePresent(model.usage)) expect(row.seats).toBe("unknown");
   });
 
   it("switch on: reads start no native probe and write nothing under the homes", async () => {
@@ -367,7 +368,7 @@ describe("seatAccounts on the production path (samples, registry reads, config d
     const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,
       env: { CODEX_HOME: codexHome, HOME: home, ...opts.env },
       usageWindows: { enabled: () => true, windows, claude } });
-    const bySeat = async () => new Map((await svc.getReadModel()).seatAccounts!.map((row) => [row.seatSession, row]));
+    const bySeat = async () => new Map(requirePresent((await svc.getReadModel()).seatAccounts).map((row) => [row.seatSession, row]));
     return { svc, claude, sample, bySeat, home, profileDir, setClock: (t: string) => { clock = t; }, setOrg: (o: string) => { org = o; } };
   }
   const claudeSeats = [
@@ -382,11 +383,11 @@ describe("seatAccounts on the production path (samples, registry reads, config d
     p.sample("b@r", minutes(-2 / 60), RESET);
     const rows = await p.bySeat();
     // The served window keeps one sample per window: A's. B is not in it, but B did report.
-    const shown = (await p.svc.getReadModel()).usage!.find((r) => r.provider === "claude")!.windows.map((w) => w.seatSession);
+    const shown = requirePresent(requirePresent((await p.svc.getReadModel()).usage).find((r) => r.provider === "claude")).windows.map((w) => w.seatSession);
     expect(shown).toEqual(["a@r", "a@r"]);
-    expect(rows.get("a@r")!.observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-1 / 60) });
-    expect(rows.get("b@r")!.observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-2 / 60) });
-    expect(rows.get("c@r")!.observed).toEqual({ windowsSampled: false });
+    expect(requirePresent(rows.get("a@r")).observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-1 / 60) });
+    expect(requirePresent(rows.get("b@r")).observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-2 / 60) });
+    expect(requirePresent(rows.get("c@r")).observed).toEqual({ windowsSampled: false });
   });
 
   it("an old sample: still sampled, with its own time, so the seat never reads as reporting now", async () => {
@@ -394,8 +395,8 @@ describe("seatAccounts on the production path (samples, registry reads, config d
     p.sample("a@r", minutes(-1), RESET);
     p.sample("b@r", minutes(-21 * 1440), minutes(-20 * 1440));
     const rows = await p.bySeat();
-    expect(rows.get("b@r")!.observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-21 * 1440) });
-    expect(rows.get("a@r")!.observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-1) });
+    expect(requirePresent(rows.get("b@r")).observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-21 * 1440) });
+    expect(requirePresent(rows.get("a@r")).observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-1) });
   });
 
   it("F2: a repaired disagreement: the earlier divergent row is history, and SEATS shows no current difference", async () => {
@@ -409,12 +410,12 @@ describe("seatAccounts on the production path (samples, registry reads, config d
     p.sample("b@r", minutes(-0.6), RESET);
     p.setOrg("org-2");
     await p.claude.refresh();
-    const usage = (await p.svc.getReadModel()).usage!.filter((r) => r.provider === "claude");
+    const usage = requirePresent((await p.svc.getReadModel()).usage).filter((r) => r.provider === "claude");
     // The history still shows the old disagreement, labelled earlier; the current row has none.
     expect(usage.map((r) => [r.latestFromSource, r.windows.some((w) => (w.disagreeingSeats ?? []).length > 0)])).toEqual([[true, false], [false, true]]);
     const rows = await p.bySeat();
-    expect(rows.get("a@r")!.observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-0.5) });
-    expect(rows.get("b@r")!.observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-0.6) });
+    expect(requirePresent(rows.get("a@r")).observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-0.5) });
+    expect(requirePresent(rows.get("b@r")).observed).toEqual({ windowsSampled: true, lastSampledAt: minutes(-0.6) });
   });
 
   const codexSeats = [{ id: "qa", session: "dev-qa@r", runtime: "codex" }, { id: "cx", session: "dev-cx@r", runtime: "codex" }];
@@ -425,28 +426,28 @@ describe("seatAccounts on the production path (samples, registry reads, config d
     const p = prod({ seats: codexSeats, registry: { body: HEADER + ROW, mode: 0o000 } });
     const rows = await p.bySeat();
     for (const seat of ["dev-qa@r", "dev-cx@r"]) {
-      expect(rows.get(seat)!.configured).toEqual({ source: "unknown", reason: "the seat registry exists but couldn't be read (EACCES)" });
+      expect(requirePresent(rows.get(seat)).configured).toEqual({ source: "unknown", reason: "the seat registry exists but couldn't be read (EACCES)" });
     }
   });
 
   it("F3: malformed rows: a Codex seat without a parsed row is unknown, with the count; a parsed row still applies", async () => {
     const p = prod({ seats: codexSeats, registry: { body: HEADER + "dev-qa@r\tr\tcodex\n" + ROW, mode: 0o600 } });
     const rows = await p.bySeat();
-    expect(rows.get("dev-qa@r")!.configured).toEqual({ source: "unknown", reason: "the registry has 1 malformed row; this seat may be among them" });
-    expect(rows.get("dev-cx@r")!.configured).toMatchObject({ source: "registry", profileRef: "saved-work" });
+    expect(requirePresent(rows.get("dev-qa@r")).configured).toEqual({ source: "unknown", reason: "the registry has 1 malformed row; this seat may be among them" });
+    expect(requirePresent(rows.get("dev-cx@r")).configured).toMatchObject({ source: "registry", profileRef: "saved-work" });
   });
 
   it.skipIf(process.getuid?.() === 0)("an unreadable profile folder: whether the profile is saved can't be told (null), never 'not saved'", async () => {
     const p = prod({ seats: codexSeats, registry: { body: HEADER + ROW, mode: 0o600 }, profiles: { names: ["saved-work"], folderMode: 0o000 } });
     try {
       const model = await p.svc.getReadModel();
-      const row = model.seatAccounts!.find((r) => r.seatSession === "dev-cx@r")!;
+      const row = requirePresent(requirePresent(model.seatAccounts).find((r) => r.seatSession === "dev-cx@r"));
       expect(row.configured).toEqual({ source: "registry", profileRef: "saved-work", recordedAt: "2026-10-12T10:00:00Z", profileSaved: null });
       expect(row.registryNotes).toEqual(["can't tell whether profile saved-work is saved on this host: the profile folder couldn't be read (EACCES)"]);
       expect(JSON.stringify(model)).not.toContain("not saved");
       // The existing blocks read the folder as before: no profiles, so no accounts and no savedProfiles.
       expect(model.accounts).toEqual([]);
-      for (const usage of model.usage!) expect(usage).not.toHaveProperty("savedProfiles");
+      for (const usage of requirePresent(model.usage)) expect(usage).not.toHaveProperty("savedProfiles");
     } finally {
       fs.chmodSync(p.profileDir, 0o700);
     }
@@ -454,7 +455,7 @@ describe("seatAccounts on the production path (samples, registry reads, config d
 
   it("an absent profile folder is a supported absence: the profile is not saved", async () => {
     const p = prod({ seats: codexSeats, registry: { body: HEADER + ROW, mode: 0o600 } });
-    const row = (await p.bySeat()).get("dev-cx@r")!;
+    const row = requirePresent((await p.bySeat()).get("dev-cx@r"));
     expect(row.configured).toMatchObject({ source: "registry", profileSaved: false });
     expect(row.registryNotes).toEqual(["profile saved-work is not saved on this host"]);
   });
@@ -462,14 +463,14 @@ describe("seatAccounts on the production path (samples, registry reads, config d
   it("F3: an absent registry is a supported absence: default login", async () => {
     const p = prod({ seats: codexSeats });
     const rows = await p.bySeat();
-    for (const seat of ["dev-qa@r", "dev-cx@r"]) expect(rows.get(seat)!.configured).toMatchObject({ source: "default_login" });
+    for (const seat of ["dev-qa@r", "dev-cx@r"]) expect(requirePresent(rows.get(seat)).configured).toMatchObject({ source: "default_login" });
   });
 
   it("F4: an empty CLAUDE_CONFIG_DIR resolves per seat, as the launch resolver does, never to HOME/.claude", async () => {
     const p = prod({ seats: claudeSeats.slice(0, 2), env: { CLAUDE_CONFIG_DIR: "" } });
     const rows = await p.bySeat();
     for (const seat of ["a@r", "b@r"]) {
-      expect(rows.get(seat)!.configured).toEqual({ source: "default_login", home: null, homeNote: "CLAUDE_CONFIG_DIR is set but empty: it resolves to each seat's working directory" });
+      expect(requirePresent(rows.get(seat)).configured).toEqual({ source: "default_login", home: null, homeNote: "CLAUDE_CONFIG_DIR is set but empty: it resolves to each seat's working directory" });
     }
   });
 });

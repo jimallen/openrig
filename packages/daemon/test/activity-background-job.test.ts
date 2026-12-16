@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // OF-34 — a seat whose turn ended while background work keeps running (a Claude background shell or
 // monitor, a Codex background terminal) posts an `idle` Stop hook and used to read idle in `rig ps`.
 // The structural service now records the pane's own job counter, and the ACTIVITY ladder lets a
@@ -194,7 +195,7 @@ function harness(initialPane: string) {
         now: new Date(state.clock + REQUEST_SKEW_MS),
       },
     );
-    return out[0]!.agentActivity!;
+    return requirePresent(requirePresent(out[0]).agentActivity);
   };
   return { state, service, derive };
 }
@@ -311,9 +312,9 @@ function arbitratedHarness(initialPane: string) {
       structuralActivity: structural,
       now: new Date(state.clock),
     });
-    const row = attachTerminalActivityAndWork(withA, { assignedWork: () => new Map(), seatActivity, structuralActivity: structural })[0]!;
+    const row = requirePresent(attachTerminalActivityAndWork(withA, { assignedWork: () => new Map(), seatActivity, structuralActivity: structural })[0]);
     return {
-      agentActivity: row.agentActivity!,
+      agentActivity: requirePresent(row.agentActivity),
       activityState: row.activityState ?? null,
     };
   };
@@ -410,7 +411,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       captureFallback: true,
       now: new Date(T0),
     });
-    expect(out[0]!.agentActivity).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
+    expect(requirePresent(out[0]).agentActivity).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
   });
 
   it("hook-less detail still reads the LIVE probe, not the cache (the cache is consulted for the lift only)", async () => {
@@ -426,7 +427,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       now: new Date(T0),
     });
     expect(counter.captures).toBe(1);
-    expect(out[0]!.agentActivity!.state).toBe("needs_input"); // the live attention, not the cached idle+shell
+    expect(requirePresent(requirePresent(out[0]).agentActivity).state).toBe("needs_input"); // the live attention, not the cached idle+shell
   });
 
   it("hook-less detail whose live probe reads idle and whose cache shows a shell lifts too", async () => {
@@ -439,7 +440,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       captureFallback: true,
       now: new Date(T0),
     });
-    expect(out[0]!.agentActivity).toMatchObject({ state: "running", reason: "background_job" });
+    expect(requirePresent(out[0]).agentActivity).toMatchObject({ state: "running", reason: "background_job" });
   });
 });
 
