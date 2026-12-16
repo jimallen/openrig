@@ -54,6 +54,12 @@
   "when": "process.platform === \"linux\""
  },
  {
+  "file": "packages/cli/test/etuei-daemon-command-start-real-link.test.ts",
+  "kind": "skipIf",
+  "task": "etuei E5: rig daemon start resolves runtime dir through OS (Linux /run/user/<uid>)",
+  "when": "!hasHostRuntime (process.platform === \"linux\" && existsSync(`/run/user/${uid}`))"
+ },
+ {
   "file": "packages/cli/test/file-transfer.test.ts",
   "kind": "skipIf",
   "task": "native local file copies disclose the transferred byte count",
