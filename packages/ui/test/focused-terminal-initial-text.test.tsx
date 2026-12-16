@@ -55,6 +55,13 @@ import { FocusedTerminal } from "../src/components/terminal/FocusedTerminal.js";
 const PREAMBLE =
   "[review:slice-x qitem-abc] Standing contract: record the outcome on the qitem. user message begins here: ";
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 function textFrames(ws: MockWS): { type: string; text?: string }[] {
   return ws.sent.map((s) => JSON.parse(s) as { type: string; text?: string }).filter((f) => f.type === "text");
 }
@@ -76,17 +83,19 @@ describe("FocusedTerminal initialText (delta-C)", () => {
     render(<FocusedTerminal sessionName="dev-a@rig" initialText={PREAMBLE} />);
     await act(async () => { await vi.runOnlyPendingTimersAsync(); });
     expect(instances).toHaveLength(1);
-    const frames = textFrames(instances[0]!);
+    const ws = must(instances[0], "WebSocket instance");
+    const frames = textFrames(ws);
     expect(frames).toHaveLength(1);
-    expect(frames[0]!.text).toBe(PREAMBLE);
-    expect(frames[0]!.text!.endsWith("user message begins here: ")).toBe(true);
-    expect(keysFrames(instances[0]!)).toHaveLength(0); // no Enter, ever
+    const frameText = must(must(frames[0], "first text frame").text, "first text frame text");
+    expect(frameText).toBe(PREAMBLE);
+    expect(frameText.endsWith("user message begins here: ")).toBe(true);
+    expect(keysFrames(ws)).toHaveLength(0); // no Enter, ever
   });
 
   it("does NOT re-send the preamble on reconnect", async () => {
     render(<FocusedTerminal sessionName="dev-a@rig" initialText={PREAMBLE} />);
     await act(async () => { await vi.runOnlyPendingTimersAsync(); });
-    const first = instances[0]!;
+    const first = must(instances[0], "first WebSocket instance");
     expect(textFrames(first)).toHaveLength(1);
     // Drop the socket; the component schedules a reconnect.
     await act(async () => {
@@ -100,7 +109,8 @@ describe("FocusedTerminal initialText (delta-C)", () => {
   it("sends no text frame at all without initialText", async () => {
     render(<FocusedTerminal sessionName="dev-a@rig" />);
     await act(async () => { await vi.runOnlyPendingTimersAsync(); });
-    expect(textFrames(instances[0]!)).toHaveLength(0);
-    expect(keysFrames(instances[0]!)).toHaveLength(0);
+    const ws = must(instances[0], "WebSocket instance");
+    expect(textFrames(ws)).toHaveLength(0);
+    expect(keysFrames(ws)).toHaveLength(0);
   });
 });

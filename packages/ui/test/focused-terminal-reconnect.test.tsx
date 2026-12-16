@@ -5,6 +5,11 @@ import React from "react";
 const instances: MockWS[] = [];
 let autoOpen = true;
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 class MockWS {
   url: string;
   readyState = 1;
@@ -88,11 +93,11 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     const { container } = render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { must(instances[0], "instances[0]").onclose?.({ code: 1006, reason: "" }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(check).toHaveBeenCalled();
     expect(check).toHaveBeenCalledWith(expect.stringContaining("/api/terminal-auth-check"), expect.anything());
-    expect(check.mock.calls[0]![1]).not.toHaveProperty("headers");
+    expect(must(check.mock.calls[0], "first fetch call")[1]).not.toHaveProperty("headers");
     expect(instances).toHaveLength(1);
     expect(container.textContent).toMatch(/not on the daemon's tailnet/i);
   });
@@ -101,7 +106,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     const { container } = render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { must(instances[0], "instances[0]").onclose?.({ code: 1006, reason: "" }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
     expect(instances).toHaveLength(2);
     expect(container.textContent).not.toMatch(/not on the daemon's tailnet/i);
@@ -111,7 +116,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { must(instances[0], "instances[0]").onclose?.({ code: 1006, reason: "" }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
     expect(instances).toHaveLength(2);
   });
@@ -122,7 +127,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { must(instances[0], "instances[0]").onclose?.({ code: 1006, reason: "" }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
     expect(instances).toHaveLength(2);
   });
@@ -132,7 +137,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     const { rerender, container } = render(React.createElement(FocusedTerminal, { sessionName: "old" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { must(instances[0], "instances[0]").onclose?.({ code: 1006, reason: "" }); });
     rerender(React.createElement(FocusedTerminal, { sessionName: "new" }));
     await act(async () => { respond(new Response(null, { status: 403 })); await vi.advanceTimersByTimeAsync(50); });
     expect(instances).toHaveLength(2);
@@ -145,7 +150,7 @@ describe("FocusedTerminal reconnect behavior", () => {
       const { container } = render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
       await act(async () => { await vi.advanceTimersByTimeAsync(50); });
       expect(instances).toHaveLength(1);
-      expect(instances[0]!.url).not.toContain("token");
+      expect(must(instances[0], "instances[0]").url).not.toContain("token");
       expect(container.textContent).not.toMatch(/pair/i);
     } finally { window.localStorage.removeItem("openrig.terminalBearerToken"); }
   });
@@ -156,12 +161,13 @@ describe("FocusedTerminal reconnect behavior", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     expect(instances.length).toBe(1);
-    expect(instances[0]!.url).toContain("/api/terminal/dev-impl%40test-rig");
-    expect(instances[0]!.url).not.toContain("token=");
+    const firstSocket = must(instances[0], "instances[0]");
+    expect(firstSocket.url).toContain("/api/terminal/dev-impl%40test-rig");
+    expect(firstSocket.url).not.toContain("token=");
 
     // Simulate session death -> onclose
     await act(() => {
-      instances[0]!.onclose?.({ code: 1006, reason: "connection lost" });
+      firstSocket.onclose?.({ code: 1006, reason: "connection lost" });
       return Promise.resolve();
     });
 
@@ -171,8 +177,9 @@ describe("FocusedTerminal reconnect behavior", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
 
     expect(instances.length).toBe(2);
-    expect(instances[1]!.url).toContain("/api/terminal/dev-impl%40test-rig");
-    expect(instances[1]!.url).not.toContain("token=");
+    const secondSocket = must(instances[1], "instances[1]");
+    expect(secondSocket.url).toContain("/api/terminal/dev-impl%40test-rig");
+    expect(secondSocket.url).not.toContain("token=");
   });
 
   it("unmount after reconnect closes the reconnected socket", async () => {
@@ -182,14 +189,14 @@ describe("FocusedTerminal reconnect behavior", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     // Trigger close + reconnect
-    await act(() => { instances[0]!.onclose?.({ code: 1006, reason: "connection lost" });  return Promise.resolve(); });
+    await act(() => { must(instances[0], "instances[0]").onclose?.({ code: 1006, reason: "connection lost" });  return Promise.resolve(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
 
     expect(instances.length).toBe(2);
 
     unmount();
 
-    expect(instances[1]!.closeCalled).toBe(true);
+    expect(must(instances[1], "instances[1]").closeCalled).toBe(true);
 
     // No third socket after unmount
     const countAfterUnmount = instances.length;
@@ -204,7 +211,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     // Trigger close to schedule reconnect
-    await act(() => { instances[0]!.onclose?.({ code: 1006, reason: "connection lost" });  return Promise.resolve(); });
+    await act(() => { must(instances[0], "instances[0]").onclose?.({ code: 1006, reason: "connection lost" });  return Promise.resolve(); });
 
     // Unmount before 3s
     unmount();
@@ -225,7 +232,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     expect(instances.length).toBe(1);
-    const oldSocket = instances[0]!;
+    const oldSocket = must(instances[0], "instances[0]");
     expect(oldSocket.url).toContain("old-session");
 
     // Rerender with new session (triggers cleanup + new effect)
@@ -258,7 +265,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     expect(instances.length).toBe(1);
 
     await act(() => {
-      instances[0]!.onclose?.({ code: 1008, reason: "session not found: missing-session" });
+      must(instances[0], "instances[0]").onclose?.({ code: 1008, reason: "session not found: missing-session" });
       return Promise.resolve();
     });
 
@@ -281,7 +288,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     await act(() => {
-      instances[0]!.onclose?.({ code: 1006, reason: "" });
+      must(instances[0], "instances[0]").onclose?.({ code: 1006, reason: "" });
       return Promise.resolve();
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });

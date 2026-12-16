@@ -11,6 +11,11 @@ import { at } from "./helpers/at.js";
 // NOT inferred. Single-parent forest => true acyclic git-history DAG. Visual fan-in is a
 // rendering affordance, never a 2-parent data node (founder guardrail 1).
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 function qitem(partial: Partial<StoryQitemInput> & { qitemId: string }): StoryQitemInput {
   return {
     tsCreated: "2026-06-23T02:00:00.000Z",
@@ -40,7 +45,7 @@ describe("buildStoryForest", () => {
   it("treats a null/empty-chain qitem as a root on lane 0", () => {
     const forest = buildStoryForest([qitem({ qitemId: "A", chainOfRecord: null })]);
     expect(forest.roots).toEqual(["A"]);
-    const a = forest.nodes.find((n) => n.qitemId === "A")!;
+    const a = must(forest.nodes.find((n) => n.qitemId === "A"), "node A");
     expect(a.isRoot).toBe(true);
     expect(a.parentId).toBeNull();
     expect(a.lane).toBe(0);
@@ -53,13 +58,16 @@ describe("buildStoryForest", () => {
       qitem({ qitemId: "C", chainOfRecord: ["A", "B"], tsCreated: "2026-06-23T02:10:00.000Z" }),
     ]);
     const byId = new Map(forest.nodes.map((n) => [n.qitemId, n]));
-    expect(byId.get("B")!.parentId).toBe("A");
-    expect(byId.get("C")!.parentId).toBe("B"); // tail of chain, not the root
-    expect(byId.get("A")!.childIds).toContain("B");
-    expect(byId.get("B")!.childIds).toContain("C");
+    const a = must(byId.get("A"), "node A");
+    const b = must(byId.get("B"), "node B");
+    const c = must(byId.get("C"), "node C");
+    expect(b.parentId).toBe("A");
+    expect(c.parentId).toBe("B"); // tail of chain, not the root
+    expect(a.childIds).toContain("B");
+    expect(b.childIds).toContain("C");
     expect(forest.roots).toEqual(["A"]);
     // a linear handoff chain stays on one lane (no fan-out)
-    expect(byId.get("A")!.lane).toBe(byId.get("C")!.lane);
+    expect(a.lane).toBe(c.lane);
   });
 
   it("prefers handedOffFrom when chain_of_record is absent", () => {
@@ -67,7 +75,7 @@ describe("buildStoryForest", () => {
       qitem({ qitemId: "A", chainOfRecord: null }),
       qitem({ qitemId: "B", chainOfRecord: null, handedOffFrom: "A" }),
     ]);
-    expect(forest.nodes.find((n) => n.qitemId === "B")!.parentId).toBe("A");
+    expect(must(forest.nodes.find((n) => n.qitemId === "B"), "node B").parentId).toBe("A");
     expect(forest.roots).toEqual(["A"]);
   });
 
@@ -78,8 +86,8 @@ describe("buildStoryForest", () => {
       qitem({ qitemId: "C", chainOfRecord: ["A"], tsCreated: "2026-06-23T02:06:00.000Z" }),
     ]);
     const byId = new Map(forest.nodes.map((n) => [n.qitemId, n]));
-    expect(byId.get("A")!.childIds.sort()).toEqual(["B", "C"]);
-    expect(byId.get("B")!.lane).not.toBe(byId.get("C")!.lane);
+    expect(must(byId.get("A"), "node A").childIds.sort()).toEqual(["B", "C"]);
+    expect(must(byId.get("B"), "node B").lane).not.toBe(must(byId.get("C"), "node C").lane);
     expect(forest.laneCount).toBeGreaterThanOrEqual(2);
   });
 
@@ -89,8 +97,8 @@ describe("buildStoryForest", () => {
       qitem({ qitemId: "C", chainOfRecord: ["does-not-exist"] }),
     ]);
     const byId = new Map(forest.nodes.map((n) => [n.qitemId, n]));
-    expect(byId.get("B")!.parentId).toBeNull();
-    expect(byId.get("C")!.parentId).toBeNull();
+    expect(must(byId.get("B"), "node B").parentId).toBeNull();
+    expect(must(byId.get("C"), "node C").parentId).toBeNull();
     expect(forest.roots.sort()).toEqual(["B", "C"]);
   });
 
@@ -105,9 +113,9 @@ describe("buildStoryForest", () => {
       }),
     ]);
     expect(forest.roots.sort()).toEqual(["human", "spine"]);
-    const human = forest.nodes.find((n) => n.qitemId === "human")!;
+    const human = must(forest.nodes.find((n) => n.qitemId === "human"), "node human");
     expect(human.isHumanOrigin).toBe(true);
-    expect(human.lane).not.toBe(forest.nodes.find((n) => n.qitemId === "spine")!.lane);
+    expect(human.lane).not.toBe(must(forest.nodes.find((n) => n.qitemId === "spine"), "node spine").lane);
   });
 
   it("degrades summary to the first body line when no summary field is present", () => {
@@ -160,7 +168,7 @@ describe("OPR.0.4.1.18 — Story node summary prefers the authored summary, degr
     const forest = buildStoryForest([
       qitem({ qitemId: "A", summary: "Wire the version row to the daemon.", body: "agent-speak body line one\nmore detail" }),
     ]);
-    const a = forest.nodes.find((n) => n.qitemId === "A")!;
+    const a = must(forest.nodes.find((n) => n.qitemId === "A"), "node A");
     expect(a.summary).toBe("Wire the version row to the daemon.");
     // body is unchanged + inspectable (the source of truth for the drawer).
     expect(a.body).toBe("agent-speak body line one\nmore detail");
@@ -170,7 +178,7 @@ describe("OPR.0.4.1.18 — Story node summary prefers the authored summary, degr
     const forest = buildStoryForest([
       qitem({ qitemId: "A", summary: null, body: "first meaningful line\nsecond line" }),
     ]);
-    const a = forest.nodes.find((n) => n.qitemId === "A")!;
+    const a = must(forest.nodes.find((n) => n.qitemId === "A"), "node A");
     expect(a.summary).toBe("first meaningful line");
   });
 
@@ -186,7 +194,7 @@ describe("OPR.0.4.1.18 — Story node summary prefers the authored summary, degr
         tsCreated: "2026-06-23T02:05:00.000Z",
       }),
     ]);
-    const c = forest.nodes.find((n) => n.qitemId === "C")!;
+    const c = must(forest.nodes.find((n) => n.qitemId === "C"), "node C");
     expect(c.summary).toBe("child body line"); // its OWN body line, not the parent's summary
     expect(c.summary).not.toBe("Parent summary.");
   });

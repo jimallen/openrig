@@ -32,6 +32,13 @@ afterEach(() => {
   cleanup();
 });
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 function renderSliceScope(opts: {
   sliceId: string;
   detail?: SliceDetail | null;
@@ -173,7 +180,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
     expect(overviewTab?.getAttribute("data-active")).toBe("false");
     expect(storyTabBefore?.getAttribute("data-active")).toBe("false");
     // Clicking the story tab still activates the TimelineTab panel.
-    fireEvent.click(storyTabBefore!);
+    fireEvent.click(must(storyTabBefore, "story tab"));
     const storyTabAfter = container.querySelector("[data-testid='project-tab-story']");
     expect(storyTabAfter?.getAttribute("data-active")).toBe("true");
   });
@@ -198,7 +205,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
       detail: makeDetail(),
     });
     await findByTestId("project-tab-nav");
-    fireEvent.click(container.querySelector("[data-testid='project-tab-progress']")!);
+    fireEvent.click(must(container.querySelector("[data-testid='project-tab-progress']"), "progress tab"));
     // AcceptanceTab renders a header progress bar with percentage. Smoke
     // test: tabpanel exists + does NOT show the placeholder.
     await waitFor(() => {
@@ -212,7 +219,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
       detail: makeDetail(),
     });
     await findByTestId("project-tab-nav");
-    fireEvent.click(container.querySelector("[data-testid='project-tab-artifacts']")!);
+    fireEvent.click(must(container.querySelector("[data-testid='project-tab-artifacts']"), "artifacts tab"));
     // The slice Artifacts view IS the ArtifactsNavigator now (slice 21's pattern at
     // slice altitude). With no allowlist roots it mounts the navigator's unavailable
     // setup hint — only the navigator renders this, proving the swap from the card wall.
@@ -232,7 +239,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
       detail: makeDetail(),
     });
     await findByTestId("project-tab-nav");
-    fireEvent.click(container.querySelector("[data-testid='project-tab-overview']")!);
+    fireEvent.click(must(container.querySelector("[data-testid='project-tab-overview']"), "overview tab"));
     expect(await findByTestId("slice-overview-tab")).toBeTruthy();
     expect(container.querySelector("[data-testid='slice-overview-summary']")).toBeTruthy();
     expect(container.querySelector("[data-testid='slice-overview-current-step']")).toBeTruthy();
@@ -245,7 +252,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
       detail: makeDetail(),
     });
     await findByTestId("project-tab-nav");
-    fireEvent.click(container.querySelector("[data-testid='project-tab-queue']")!);
+    fireEvent.click(must(container.querySelector("[data-testid='project-tab-queue']"), "queue tab"));
     const trigger = await findByTestId("slice-queue-trigger-qitem-A");
     await waitFor(() => expect(trigger.textContent).toContain("Body for qitem-A"));
     fireEvent.click(trigger);
@@ -269,7 +276,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
       detail: makeDetail({ qitemIds: [] }),
     });
     await findByTestId("project-tab-nav");
-    fireEvent.click(container.querySelector("[data-testid='project-tab-queue']")!);
+    fireEvent.click(must(container.querySelector("[data-testid='project-tab-queue']"), "queue tab"));
     expect(await findByTestId("slice-queue-empty")).toBeTruthy();
   });
 
@@ -279,7 +286,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
       detail: makeDetail(),
     });
     await findByTestId("project-tab-nav");
-    fireEvent.click(container.querySelector("[data-testid='project-tab-topology']")!);
+    fireEvent.click(must(container.querySelector("[data-testid='project-tab-topology']"), "topology tab"));
     // TopologyTab renders empty state when no rigs + no specGraph; the
     // tab panel itself just must exist + have no placeholder.
     await waitFor(() => {
@@ -293,7 +300,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
       detail: makeDetail(),
     });
     await findByTestId("project-tab-nav");
-    fireEvent.click(container.querySelector("[data-testid='project-tab-proof']")!);
+    fireEvent.click(must(container.querySelector("[data-testid='project-tab-proof']"), "proof tab"));
     // The PROOF tab projects the slice's proof/ + PROOF.md AS-IS via /api/files.
     expect(await findByTestId("proof-tab")).toBeTruthy();
   });

@@ -7,6 +7,11 @@ import { RigNode } from "../src/components/RigNode.js";
 import { DrawerSelectionContext } from "../src/components/AppShell.js";
 import { createMockEventSourceClass, instances } from "./helpers/mock-event-source.js";
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -265,7 +270,7 @@ describe("RigGraph", () => {
       expect(container.querySelector(".react-flow__node-podGroup")).not.toBeNull();
     });
 
-    fireEvent.click(container.querySelector(".react-flow__node-podGroup")!);
+    fireEvent.click(must(container.querySelector(".react-flow__node-podGroup"), "podGroup node"));
 
     // 'rig' kind retired in Phase 4 — pod-group click does NOT setSelection.
     expect(setSelection).not.toHaveBeenCalled();
@@ -712,14 +717,14 @@ describe("RigGraph SSE integration", () => {
 
     // Fire shared topology event message.
     act(() => {
-      const es = instances.find((i) => i.url === "/api/events")!;
+      const es = must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events");
       es.simulateMessage('{"type":"node.added","rigId":"rig-1"}');
     });
 
     // Wait for debounced refetch
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
-      expect(mockFetch.mock.calls[1]![0]).toBe("/api/rigs/rig-1/graph");
+      expect(must(mockFetch.mock.calls[1], "second fetch call")[0]).toBe("/api/rigs/rig-1/graph");
     });
   });
 
@@ -727,7 +732,7 @@ describe("RigGraph SSE integration", () => {
     // First fetch: 1 node. Second fetch: 2 nodes.
     mockFetch
       .mockResolvedValueOnce(mockGraphResponse(
-        [sampleNodes()[0]!],
+        [must(sampleNodes()[0], "first sample node")],
         []
       ))
       .mockResolvedValueOnce(mockGraphResponse(sampleNodes(), sampleEdges()));
@@ -742,7 +747,7 @@ describe("RigGraph SSE integration", () => {
 
     // Fire shared topology event message to trigger refetch.
     act(() => {
-      const es = instances.find((i) => i.url === "/api/events")!;
+      const es = must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events");
       es.simulateMessage('{"type":"node.added","rigId":"rig-1"}');
     });
 
@@ -761,7 +766,7 @@ describe("RigGraph SSE integration", () => {
     await waitFor(() => expect(instances.length).toBeGreaterThan(0));
 
     act(() => {
-      instances.find((i) => i.url === "/api/events")!.simulateError();
+      must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events").simulateError();
     });
 
     await waitFor(() => {
@@ -779,7 +784,7 @@ describe("RigGraph SSE integration", () => {
 
     // Error
     act(() => {
-      instances.find((i) => i.url === "/api/events")!.simulateError();
+      must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events").simulateError();
     });
 
     await waitFor(() => {
@@ -791,7 +796,7 @@ describe("RigGraph SSE integration", () => {
 
     // Reconnect (open event)
     act(() => {
-      instances.find((i) => i.url === "/api/events")!.simulateOpen();
+      must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events").simulateOpen();
     });
 
     await waitFor(() => {
@@ -922,7 +927,7 @@ describe("RigGraph node selection (P5.1-2 navigate)", () => {
     });
 
     // Click the orchestrator node (n1)
-    const node = container.querySelector("[data-testid='rf__node-n1']")!;
+    const node = must(container.querySelector("[data-testid='rf__node-n1']"), "rf__node-n1");
     await act(() => {
       node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       return Promise.resolve();
@@ -980,7 +985,7 @@ describe("RigGraph node selection (P5.1-2 navigate)", () => {
     expect(container.querySelector("[data-testid='node-toolbar']")).toBeNull();
 
     // Click the bound orchestrator node (n1).
-    const node = container.querySelector("[data-testid='rf__node-n1']")!;
+    const node = must(container.querySelector("[data-testid='rf__node-n1']"), "rf__node-n1");
     await act(() => {
       node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       return Promise.resolve();
