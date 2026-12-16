@@ -168,10 +168,10 @@ function importBinds(decl: ts.ImportDeclaration, name: string): boolean {
   return ts.isNamespaceImport(nb) ? nb.name.text === name : nb.elements.some((e) => e.name.text === name);
 }
 
-/** Closed allowlist of Node built-in modules permitted in src/domain (workspaces-j8q5z).
+/** Closed allowlist of Node built-in modules permitted in src/domain (workspaces-j8q5z, workspaces-4irw9).
  *  Every other Node built-in (`node:*` or bare form from `module.builtinModules`) is forbidden by default as
- *  infrastructure (`domain-imports-infrastructure`). `node:perf_hooks` (3 files) and `node:timers/promises` (1 file)
- *  are scheduled for removal in follow-up workspaces-4irw9. */
+ *  infrastructure (`domain-imports-infrastructure`), including `node:perf_hooks` and `node:timers/promises`
+ *  (dropped in workspaces-4irw9 after moving behind MonotonicClock, EventLoopProbe, and LoopYield ports). */
 export const ALLOWED_DOMAIN_NODE_BUILTINS: ReadonlySet<string> = new Set([
   "node:path",
   "node:path/posix",
@@ -180,8 +180,6 @@ export const ALLOWED_DOMAIN_NODE_BUILTINS: ReadonlySet<string> = new Set([
   "node:string_decoder",
   "node:util",
   "node:url",
-  "node:perf_hooks",
-  "node:timers/promises",
 ]);
 
 const ALL_NODE_BUILTINS: ReadonlySet<string> = new Set(
