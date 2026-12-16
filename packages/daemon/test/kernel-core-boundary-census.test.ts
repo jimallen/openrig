@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -177,5 +177,33 @@ describe("kernel member and core context boundary census", () => {
     });
     expect(coreFiles.length).toBeGreaterThan(0);
     expect(issues).toEqual([]);
+  });
+
+  // workspaces-39r49 L601 (H4, H5, H8, list-shrink): pin helper positive controls and the declared kernel member list.
+  it("valueOnlyIssues rejects a non-literal const initializer (H4)", () => {
+    expect(valueOnlyIssues(virtualFile, "export const x = { a: 1 };")).not.toEqual([]);
+  });
+
+  it("valueOnlyIssues rejects a value import declaration (H5)", () => {
+    expect(valueOnlyIssues(virtualFile, 'import { x } from "./member.js";')).not.toEqual([]);
+    expect(valueOnlyIssues(virtualFile, 'import type { X } from "./member.js";')).toEqual([]);
+    expect(valueOnlyIssues(virtualFile, 'import { type X } from "./member.js";')).toEqual([]);
+  });
+
+  it("validateMembers rejects a member path inside a subdirectory (H8)", () => {
+    const fixture = mkdtempSync(path.join(tmpdir(), "kernel-member-subdir-"));
+    try {
+      mkdirSync(path.join(fixture, "sub"), { recursive: true });
+      writeFileSync(path.join(fixture, "sub", "ok.ts"), "export type X = string;\n");
+      expect(validateMembers(fixture, ["sub/ok.ts"], () => undefined)).toContain("invalid or missing kernel member: sub/ok.ts");
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the declared shared kernel members in domain-contexts.json (list-shrink)", () => {
+    for (const member of ["types.ts", "agent-activity.ts", "context-usage-types.ts", "lifecycle-state-types.ts", "session-source-types.ts", "startup-block.ts"]) {
+      expect(config.kernelMembers).toContain(member);
+    }
   });
 });
