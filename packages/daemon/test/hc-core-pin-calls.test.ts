@@ -169,7 +169,7 @@ describe("a pinned core, after startup", () => {
     await expect(new HcClient(core.path).call("terminal.list")).rejects.toBeInstanceOf(HcError);
     lift();
     await expect(new HcClient(core.path).call("terminal.list")).resolves.toEqual({ ok: true });
-    expect(() => checkHcHello(core.path, hello({ version: "9" }))).not.toThrow();
+    expect(() => { checkHcHello(core.path, hello({ version: "9" })); }).not.toThrow();
   });
 });
 

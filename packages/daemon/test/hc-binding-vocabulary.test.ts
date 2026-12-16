@@ -43,7 +43,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
 describe("hcAttachCommand", () => {
-  afterEach(() => setDaemonTmuxServer([]));
+  afterEach(() => { setDaemonTmuxServer([]); });
 
   it("addresses the terminal by its hc name, ends options with --, and quotes nothing it need not", () => {
     // `verify-qa@eztrack` is refused as an hc name; the seat is addressed by the digest name instead.

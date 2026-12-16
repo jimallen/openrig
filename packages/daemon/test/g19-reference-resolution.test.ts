@@ -50,7 +50,7 @@ afterEach(() => {
 
 function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  cleanups.push(() => { fs.rmSync(dir, { recursive: true, force: true }); });
   return dir;
 }
 

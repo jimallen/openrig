@@ -32,7 +32,7 @@ while [ "$1" != "--" ]; do shift; done; shift
 exec "$@"
 `);
 chmodSync(fakeRun, 0o755);
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => { rmSync(hcLog, { force: true }); rmSync(runLog, { force: true }); });
 
 const PATH = process.env["PATH"] ?? "/usr/bin:/bin";

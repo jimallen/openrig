@@ -12,7 +12,7 @@ const out = join(dir, "env.txt");
 const fakeHc = join(dir, "hc");
 writeFileSync(fakeHc, `#!/bin/sh\necho "args=$*" > ${out}\nenv >> ${out}\n`);
 chmodSync(fakeHc, 0o755);
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 afterEach(() => vi.unstubAllEnvs());
 
 const names = () => readFileSync(out, "utf8").split("\n").map((line) => line.split("=")[0]);

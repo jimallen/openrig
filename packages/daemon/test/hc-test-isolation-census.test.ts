@@ -83,7 +83,7 @@ describe("where the other private cores are made, and their socket limit", () =>
       expect(registered(dirname(base))).toBe(process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] ? dirname(base) : null);
       expect(() => withScratchRoot(base, () => new RootPrivateCore("iso"))).toThrow(/socket path would be \d+ bytes/);
       const b = withScratchRoot(base, () => new HelperPrivateCore());
-      expect(() => b.start()).toThrow(/socket path would be \d+ bytes/);
+      expect(() => { b.start(); }).toThrow(/socket path would be \d+ bytes/);
     } finally { rmSync(dirname(base), { recursive: true, force: true }); }
   });
 });

@@ -39,7 +39,7 @@ describe("GET /api/files/asset — Range + render opt-in", () => {
     app.route("/api/files", filesRoutes());
   });
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
   const url = (p: string, extra = "") => `/api/files/asset?root=ws&path=${encodeURIComponent(p)}${extra}`;
 

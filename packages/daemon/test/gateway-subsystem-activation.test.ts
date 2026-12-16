@@ -59,7 +59,7 @@ describe("S10 gateway subsystem activation (RED at tip: no boot-time subsystem c
         },
       });
       // start() must NOT throw upward (a broken gateway must never take the daemon down)…
-      expect(() => failing.start()).not.toThrow();
+      expect(() => { failing.start(); }).not.toThrow();
       const s = failing.status();
       // …and must NOT read active: honest failure with the cause named.
       expect(s.state, "an induced failure must surface as failed, never silent-active").toBe("failed");

@@ -39,7 +39,7 @@ async function startDaemon(): Promise<{ out: string; err: string }> {
 const shimLines = (text: string) => text.split("\n").filter((line) => line.includes("git worktree shim"));
 const leftovers = () => (existsSync(rigBin) ? readdirSync(rigBin).filter((name) => name !== "git") : []);
 
-beforeEach(() => rmSync(rigBin, { recursive: true, force: true }));
+beforeEach(() => { rmSync(rigBin, { recursive: true, force: true }); });
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();

@@ -103,7 +103,7 @@ describe("the checker finder catches every bypass of the spelling finder (in-mem
     for (const [name, text] of Object.entries(files)) all[`${ROOT}/${name}`] = text;
     return censusHcConnections(fixtureProgram(all, TYPES), ROOT, propagates(table));
   };
-  const caught = (sites: CensusSite[], site: string, kind: CensusSite["kind"]) => expect(sites.filter((s) => s.site === site && s.kind === kind), `${kind} at ${site}`).not.toEqual([]);
+  const caught = (sites: CensusSite[], site: string, kind: CensusSite["kind"]) => { expect(sites.filter((s) => s.site === site && s.kind === kind), `${kind} at ${site}`).not.toEqual([]); };
 
   it("a variable holding the class: const C = HcClient; new C(p, undefined, false)", () => {
     caught(run({ "x.ts": `import { HcClient } from "./adapters/hc-client.js";\nexport function a(p: string) { const C = HcClient; return new C(p, undefined, false); }\n` }), "x.ts:a", "unchecked-hc-client");

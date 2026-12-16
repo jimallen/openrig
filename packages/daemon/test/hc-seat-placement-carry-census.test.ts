@@ -272,7 +272,7 @@ class AppAfterRelaunch implements AppPort {
   renames() { return this.calls.filter(([c]) => c !== "ls"); }
 }
 const WHERE = "rig:cel-identity / cos";
-const placedWithNames = (core: FakeCore, seat = SEAT, where: string | null = WHERE) => core.place(seat, where === null ? PLACED : { ...PLACED, where });
+const placedWithNames = (core: FakeCore, seat = SEAT, where: string | null = WHERE) => { core.place(seat, where === null ? PLACED : { ...PLACED, where }); };
 const RENAMES = [["renameSpace", { id: "rig:cel-identity", name: "rig:cel-identity" }], ["renameTab", { id: "rig:cel-identity/cos", name: "cos" }]];
 
 describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", () => {

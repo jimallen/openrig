@@ -23,7 +23,7 @@ const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
   databases.splice(0).forEach((db) => db.close());
-  homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true }));
+  homes.splice(0).forEach((home) => { rmSync(home, { recursive: true, force: true }); });
 });
 
 function fixture(opts: { registerHuman?: boolean } = {}) {

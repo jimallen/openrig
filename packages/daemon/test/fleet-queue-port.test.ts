@@ -12,7 +12,7 @@ import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() { const db = createDb(); opened.push(db); return { db, items: new SqliteQueueItems(db) }; }
 function schema(db: ReturnType<typeof createDb>) { db.exec("CREATE TABLE queue_items (qitem_id TEXT, source_session TEXT, destination_session TEXT, state TEXT, ts_updated TEXT, blocked_on TEXT)"); }
 function insert(db: ReturnType<typeof createDb>, id: string, time: string | null, state: string, dest = "seat@rig", source = "sender@other") {

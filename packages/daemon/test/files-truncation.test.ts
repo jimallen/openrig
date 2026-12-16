@@ -45,7 +45,7 @@ describe("Operator Surface Reconciliation v0 — /api/files/read truncation", ()
     app = buildApp(allowlist);
   });
 
-  afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tempDir, { recursive: true, force: true }); });
 
   it("file <= 1 MB returns truncated=false + truncatedAtBytes=null + full content", async () => {
     const content = "small file content\n";

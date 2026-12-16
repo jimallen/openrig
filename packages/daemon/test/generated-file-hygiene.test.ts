@@ -28,7 +28,7 @@ function walk(dir: string): string[] {
 }
 const fsOps = {
   exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8"),
-  writeFile: (p: string, s: string) => fs.writeFileSync(p, s),
+  writeFile: (p: string, s: string) => { fs.writeFileSync(p, s); },
   mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
   listFiles: walk, statMode: (p: string) => fs.statSync(p).mode, chmod: fs.chmodSync, copyFile: fs.copyFileSync,
 };

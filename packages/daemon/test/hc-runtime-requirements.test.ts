@@ -80,7 +80,7 @@ describe("probeCodexVersion", () => {
 describe("codexVersionProbe against a stub codex", () => {
   let dir: string;
   beforeAll(() => { dir = mkdtempSync(join(tmpdir(), "hcrr-")); });
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 
   /** A directory holding a `codex` script with `body`, to use as the launch PATH. */
   const install = (name: string, body: string): string => {

@@ -51,7 +51,7 @@ describe("createSeatTerminalStatusReader", () => {
   });
 
   it("a late rejection after the timeout is nobody's unhandled error", async () => {
-    const late = fakeClient(() => new Promise((_, reject) => setTimeout(() => reject(new Error("late")), 120)));
+    const late = fakeClient(() => new Promise((_, reject) => setTimeout(() => { reject(new Error("late")); }, 120)));
     const unhandled: unknown[] = [];
     const on = (e: unknown) => unhandled.push(e);
     process.on("unhandledRejection", on);

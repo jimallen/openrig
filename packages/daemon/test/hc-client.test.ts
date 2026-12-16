@@ -168,7 +168,7 @@ describe("this instance's core (core.json in the state dir)", () => {
 
 describe("HcClient", () => {
   it("returns the result of a call", async () => {
-    const path = await fakeCore((method, params, id, socket) => reply(socket, id, { method, params }));
+    const path = await fakeCore((method, params, id, socket) => { reply(socket, id, { method, params }); });
     await expect(new HcClient(path).call("terminal.get", { terminal: "t1" })).resolves.toEqual({ method: "terminal.get", params: { terminal: "t1" } });
   });
 

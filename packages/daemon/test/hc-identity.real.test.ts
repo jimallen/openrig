@@ -30,7 +30,7 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
     expect(["sh", "bash"], "the seat's shell is /bin/sh").toContain(shellName);
   }, 30_000);
 
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   it("lists the seats and not a terminal without the seat label", async () => {
     const names = (await identity.listSessions()).map((s) => s.name).sort();

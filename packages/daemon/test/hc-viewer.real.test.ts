@@ -80,7 +80,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     });
   }, 30_000);
 
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   it("watches as an observer: the program is never resized, whatever the viewer asks", async () => {
     await run("calm@rig", LOGGER, join(core.root, "calm"), "plain");

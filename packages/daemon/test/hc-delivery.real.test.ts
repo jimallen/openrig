@@ -85,7 +85,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     stubPath = join(core.root, "w", "stub.py");
     writeFileSync(stubPath, STUB);
   });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   interface Seat { seat: string; address: string; marker: string; stdin: () => string }
 

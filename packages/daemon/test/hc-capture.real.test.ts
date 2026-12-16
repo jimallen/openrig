@@ -32,7 +32,7 @@ describe.skipIf(!HC)("HcCapture against a private hc core", () => {
     await waitUntil(async () => (await core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName("done@rig") })).state, (state) => state === "finished", "done@rig finished");
   }, 30_000);
 
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   it("counts lines as history above the screen: asking for 20 more gives 20 more rows", async () => {
     const screen = rows(await capture.capturePaneScreen("n300@rig"));

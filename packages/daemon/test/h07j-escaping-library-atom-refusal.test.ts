@@ -47,7 +47,7 @@ function spyShelf(inner: ContextPackShelf): { shelf: ContextPackShelf; readFileC
       return inner.readFileText(p);
     },
     factsOf: (p) => inner.factsOf(p),
-    removePack: (d) => inner.removePack(d),
+    removePack: (d) => { inner.removePack(d); },
     sourceExists: (p) => inner.sourceExists(p),
     entryAt: (p) => inner.entryAt(p),
     readSource: (p) => inner.readSource(p),

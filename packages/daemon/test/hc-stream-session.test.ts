@@ -546,7 +546,7 @@ describe("a stream host: per-subscriber scroll-back", () => {
     const { host, b, sub } = await scrolling();
     host.history = capture(20);
     await b.scroll(sub, 3);
-    host.views[0]!.onRepaint = () => host.views[0]!.paint("REPAINT");
+    host.views[0]!.onRepaint = () => { host.views[0]!.paint("REPAINT"); };
     await b.scroll(sub, 0);
     expect(host.views[0]!.repaints).toBe(1);
     expect(sub.received.at(-1)).toBe("REPAINT");

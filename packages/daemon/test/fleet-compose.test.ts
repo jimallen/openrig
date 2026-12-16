@@ -480,7 +480,7 @@ describe("composeFleet — one elapsed budget, including local work and worker w
   it("keeps timely results from multiple waves and their original host order", async () => {
     const { deps } = timedDeps(10);
     deps.fetchImpl = (url) => new Promise<Response>(resolve => {
-      setTimeout(() => resolve(composedRigResponse([item({ identity: new URL(urlText(url)).hostname })])), 20);
+      setTimeout(() => { resolve(composedRigResponse([item({ identity: new URL(urlText(url)).hostname })])); }, 20);
     });
     const pending = composeFleet(deps);
     await vi.runAllTimersAsync();

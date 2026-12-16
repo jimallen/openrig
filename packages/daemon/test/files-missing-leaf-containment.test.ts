@@ -32,7 +32,7 @@ describe("a missing path is judged by its nearest existing ancestor's realpath",
     allowlist = [{ name: "ws", canonicalPath: allowed }];
   });
 
-  afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tempDir, { recursive: true, force: true }); });
 
   const escape = (relative: string): FilePathSafetyError | undefined => {
     try { new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS).resolvePath("ws", relative); } catch (e) { return e instanceof FilePathSafetyError ? e : undefined; }

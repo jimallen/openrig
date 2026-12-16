@@ -72,7 +72,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
     app = buildApp({ allowlist, writeService });
   });
 
-  afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tempDir, { recursive: true, force: true }); });
 
   describe("GET /roots", () => {
     it("returns 503 when filesAllowlist context is unset", async () => {
