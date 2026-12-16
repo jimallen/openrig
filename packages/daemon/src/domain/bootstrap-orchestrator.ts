@@ -466,7 +466,7 @@ export class BootstrapOrchestrator {
         if (raw && Array.isArray(raw["pods"]) && this.deps.podInstantiator) {
           let effectiveYaml = rawYaml;
           let chosenConfig: { configurationId: string; preset?: string } | undefined;
-          if (opts.configuration && (opts.configuration.preset !== undefined || opts.configuration.runtime !== undefined || (opts.configuration.seats?.length ?? 0) > 0)) {
+          if (opts.configuration && hasDeclaredConfiguration(opts.configuration)) {
             const configPath = nodePath.join(specDir, CONFIGURATIONS_FILE);
             if (!this.deps.fsOps.exists(configPath)) {
               const msg = `This spec has no ${CONFIGURATIONS_FILE} beside ${nodePath.resolve(sourceRef)}; add ${CONFIGURATIONS_FILE} or launch without --preset/--seat/--runtime.`;
