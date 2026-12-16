@@ -22,10 +22,13 @@
 #     [--stage <name> [--expect-head <sha>]]
 #
 # One stage at a time (workspaces-r5ix2): --stage runs exactly one of build, python-setup, lint,
-#   test-repo, suite-daemon, suite-cli, suite-tui, census or verify-head and exits with its code,
-#   writing the same <stage>.log and lines as the full gate. suite-cli and suite-tui each take their
-#   half of --workers. census reads <log-dir>/suite-daemon.log. verify-head needs --expect-head <sha>
-#   and fails unless HEAD is that sha with no status lines. Without --stage the gate is unchanged.
+#   test-repo, suite-daemon, suite-daemon-1, suite-daemon-2, suite-cli, suite-tui, census or verify-head
+#   and exits with its code, writing the same <stage>.log and lines as the full gate. suite-daemon-1 and
+#   suite-daemon-2 are vitest shards 1/2 and 2/2 of the daemon suite (an override command gets the shard in
+#   MERGE_GATE_DAEMON_SHARD instead). suite-cli and suite-tui each take their half of --workers. census
+#   reads every daemon log present (suite-daemon.log, suite-daemon-1.log, suite-daemon-2.log).
+#   verify-head needs --expect-head <sha> and fails unless HEAD is that sha with no status lines.
+#   Without --stage the gate is unchanged.
 #   scripts/merge-gate-graph.mjs builds the Executable Decision Graphs that run the gate this way.
 #
 # Opt-in reaching-only slow-test selector (workspaces-qlw7 Parts 2-3):
@@ -58,7 +61,7 @@ while [[ "$#" -gt 0 ]]; do
     --stage)       STAGE="$2"; shift 2 ;;
     --expect-head) EXPECT_HEAD="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,39p' "$0"
+      sed -n '2,40p' "$0"
       exit 0 ;;
     *)
       echo "run-merge-gate.sh: unknown argument: $1" >&2
@@ -72,7 +75,7 @@ case "${REACH_ONLY}" in
 esac
 
 case "${STAGE}" in
-  ''|build|python-setup|lint|test-repo|suite-daemon|suite-cli|suite-tui|census|verify-head) ;;
+  ''|build|python-setup|lint|test-repo|suite-daemon|suite-daemon-1|suite-daemon-2|suite-cli|suite-tui|census|verify-head) ;;
   *) echo "run-merge-gate.sh: unknown --stage: ${STAGE}" >&2; exit 2 ;;
 esac
 if [[ "${STAGE}" = "verify-head" ]] && ! [[ "${EXPECT_HEAD}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -139,7 +142,14 @@ if [[ "${WORKERS}" -ge 4 ]] && [[ -z "${LINT_ESLINT_MEMORY_GB:-}" ]]; then
 fi
 LINT_CMD="$(resolve_cmd MERGE_GATE_LINT_CMD "node scripts/run-typechecks.mjs --concurrency ${WORKERS} && npm run lint:eslint && npm run lint:shell && npm run lint:python")" || exit $?
 TEST_REPO_CMD="$(resolve_cmd MERGE_GATE_TEST_REPO_CMD "node scripts/run-test-repo.mjs --skip-daemon-build --concurrency ${WORKERS}")" || exit $?
-DAEMON_CMD="$(resolve_cmd MERGE_GATE_DAEMON_CMD "npx vitest run --maxWorkers=${WORKERS}")" || exit $?
+# A shard stage runs its half of the daemon files with the full worker budget (the two shards run one after another).
+DAEMON_SHARD=""
+case "${STAGE}" in
+  suite-daemon-1) DAEMON_SHARD="1/2" ;;
+  suite-daemon-2) DAEMON_SHARD="2/2" ;;
+  *) : ;;
+esac
+DAEMON_CMD="$(resolve_cmd MERGE_GATE_DAEMON_CMD "npx vitest run --maxWorkers=${WORKERS}${DAEMON_SHARD:+ --shard=${DAEMON_SHARD}}")" || exit $?
 CLI_CMD="$(resolve_cmd MERGE_GATE_CLI_CMD "npx vitest run --maxWorkers=${CLI_WORKERS}")" || exit $?
 TUI_CMD="$(resolve_cmd MERGE_GATE_TUI_CMD "npx vitest run --maxWorkers=${TUI_WORKERS}")" || exit $?
 
@@ -306,14 +316,15 @@ report_suite() {
   grep -E ' FAIL ' "${D}/${name}.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
 }
 
-# Test stage 2: suite-daemon (runs with full WORKERS budget; NEVER aborts remaining test suites on failure)
+# Test stage 2: suite-daemon (runs with full WORKERS budget; NEVER aborts remaining test suites on failure).
+# With a name (suite-daemon-1 or suite-daemon-2) it runs that shard: DAEMON_CMD already carries --shard.
 run_daemon_stage() {
-  local rc timestamp load
-  ( cd "${W}/packages/daemon" || exit 9; run_scrubbed "${DAEMON_CMD}" ) > "${D}/suite-daemon.log" 2>&1
+  local name=${1:-suite-daemon} rc timestamp load
+  ( cd "${W}/packages/daemon" || exit 9; MERGE_GATE_DAEMON_SHARD="${DAEMON_SHARD}" run_scrubbed "${DAEMON_CMD}" ) > "${D}/${name}.log" 2>&1
   rc=$?
   timestamp=$(date -u +%TZ)
   load=$(load1)
-  report_suite suite-daemon "${rc}" "${timestamp}" "${load}"
+  report_suite "${name}" "${rc}" "${timestamp}" "${load}"
   return "${rc}"
 }
 
@@ -333,18 +344,26 @@ run_one_suite_stage() {
 # Strip ANSI SGR sequences first so colored vitest output never hides a census file line,
 # and sort both sets with LC_ALL=C so locale collation (e.g. en_US.UTF-8 ignoring `-`) never
 # disagrees with JS UTF-16 code-point order (host-wiring vs hosts-registry).
+# The observed set is the union over every daemon log present: the full gate's suite-daemon.log, or the two shard
+# logs of a graph run (workspaces-r5ix2), so the check still fails when a census file ran in neither shard.
 run_census_stage() {
-  local observed_set disk_set census_ran census_disk
+  local observed_set disk_set census_ran census_disk log logs=()
+  for log in suite-daemon suite-daemon-1 suite-daemon-2; do
+    if [[ -f "${D}/${log}.log" ]]; then logs+=("${D}/${log}.log"); fi
+  done
+  echo "census reads: ${logs[*]:-no daemon log}"
   observed_set="$(node -e '
     const fs = require("node:fs");
-    const text = fs.readFileSync(process.argv[1], "utf8").replace(/\x1b\[[0-9;]*m/g, "");
     const matches = new Set();
-    for (const line of text.split("\n")) {
-      const m = /(?:✓|❯|×)\s+(test\/\S*census\S*\.test\.ts)\b/.exec(line);
-      if (m) matches.add(m[1]);
+    for (const file of process.argv.slice(1)) {
+      const text = fs.readFileSync(file, "utf8").replace(/\x1b\[[0-9;]*m/g, "");
+      for (const line of text.split("\n")) {
+        const m = /(?:✓|❯|×)\s+(test\/\S*census\S*\.test\.ts)\b/.exec(line);
+        if (m) matches.add(m[1]);
+      }
     }
     for (const file of [...matches].sort()) console.log(file);
-  ' "${D}/suite-daemon.log" 2>/dev/null | LC_ALL=C sort -u || true)"
+  ' "${logs[@]}" 2>/dev/null | LC_ALL=C sort -u || true)"
   disk_set="$(cd "${W}/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | LC_ALL=C sort -u || true)"
   census_ran="$(printf '%s\n' "${observed_set}" | awk 'NF { n++ } END { print n + 0 }')"
   census_disk="$(printf '%s\n' "${disk_set}" | awk 'NF { n++ } END { print n + 0 }')"
@@ -385,6 +404,7 @@ if [[ -n "${STAGE}" ]]; then
     lint)         run_setup_stage lint "${LINT_CMD}" ;;
     test-repo)    run_test_repo_stage ;;
     suite-daemon) run_daemon_stage ;;
+    suite-daemon-1|suite-daemon-2) run_daemon_stage "${STAGE}" ;;
     suite-cli)    run_one_suite_stage suite-cli cli "${CLI_WORKERS}" "${CLI_CMD}" ;;
     suite-tui)    run_one_suite_stage suite-tui tui "${TUI_WORKERS}" "${TUI_CMD}" ;;
     census)       run_census_stage ;;

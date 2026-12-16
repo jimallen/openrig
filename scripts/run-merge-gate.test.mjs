@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -733,6 +733,69 @@ test("workspaces-r5ix2: --stage census checks the census set from the log dir's 
     assert.equal(short.status, 1, short.stdout + short.stderr);
     assert.match(short.stdout, /census check FAIL: observed distinct set \(1\) does not match disk set \(2\)/);
     assert.equal(readFileSync(join(logs, "census.exit"), "utf8"), "1\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A fake npx first on PATH that prints its arguments, so a row can read the stage's real default command.
+function fakeNpx(root) {
+  const bin = join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "npx"), '#!/bin/sh\necho "npx $* shard-env=${MERGE_GATE_DAEMON_SHARD:-unset}"\n');
+  chmodSync(join(bin, "npx"), 0o755);
+  return `${bin}:${process.env.PATH ?? ""}`;
+}
+
+test("workspaces-r5ix2: suite-daemon-1 and suite-daemon-2 run vitest shards 1/2 and 2/2 with the full worker budget", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-shard-"));
+  try {
+    const { wt } = makeFixtureRepo(root);
+    const path = fakeNpx(root);
+    for (const [stage, shard] of [["suite-daemon-1", "1/2"], ["suite-daemon-2", "2/2"]]) {
+      const logs = join(root, `logs-${stage}`);
+      const r = runStage(wt, logs, stage, { PATH: path });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.match(r.stdout, new RegExp(`^${stage} exit=0 {2}`, "m"));
+      assert.equal(readFileSync(join(logs, `${stage}.log`), "utf8"), `npx vitest run --maxWorkers=6 --shard=${shard} shard-env=${shard}\n`);
+      assert.equal(readFileSync(join(logs, `${stage}.exit`), "utf8"), "0\n");
+      assert.equal(existsSync(join(logs, "suite-daemon.log")), false);
+    }
+    const whole = runStage(wt, join(root, "logs-whole"), "suite-daemon", { PATH: path });
+    assert.equal(whole.status, 0, whole.stdout + whole.stderr);
+    assert.equal(readFileSync(join(root, "logs-whole", "suite-daemon.log"), "utf8"), "npx vitest run --maxWorkers=6 shard-env=unset\n");
+    const override = runStage(wt, join(root, "logs-override"), "suite-daemon-2", { PATH: path, MERGE_GATE_DAEMON_CMD: 'echo "own shard=$MERGE_GATE_DAEMON_SHARD"; exit 4' });
+    assert.equal(override.status, 4, override.stdout + override.stderr);
+    assert.equal(readFileSync(join(root, "logs-override", "suite-daemon-2.log"), "utf8"), "own shard=2/2\n");
+    assert.equal(readFileSync(join(root, "logs-override", "suite-daemon-2.exit"), "utf8"), "4\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-r5ix2: --stage census reads both shard logs and fails unless every census file ran in one of them", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-census-shards-"));
+  try {
+    const { wt } = makeFixtureRepo(root, ["a-census.test.ts", "b-census.test.ts", "c-census.test.ts"]);
+    const logs = join(root, "logs");
+    mkdirSync(logs);
+    const none = runStage(wt, logs, "census");
+    assert.equal(none.status, 1, none.stdout + none.stderr);
+    assert.match(none.stdout, /^census reads: no daemon log$/m);
+    assert.match(none.stdout, /census files in the daemon run: 0 {2}of 3 on disk/);
+    writeFileSync(join(logs, "suite-daemon-1.log"), " ✓ test/a-census.test.ts (1 test) 5ms\n × test/c-census.test.ts (1 test | 1 failed) 5ms\n");
+    const half = runStage(wt, logs, "census");
+    assert.equal(half.status, 1, half.stdout + half.stderr);
+    assert.match(half.stdout, /census check FAIL: observed distinct set \(2\) does not match disk set \(3\)/);
+    writeFileSync(join(logs, "suite-daemon-2.log"), " ✓ test/b-census.test.ts (1 test) 5ms\n");
+    const both = runStage(wt, logs, "census");
+    assert.equal(both.status, 0, both.stdout + both.stderr);
+    assert.match(both.stdout, new RegExp(`^census reads: ${join(logs, "suite-daemon-1.log")} ${join(logs, "suite-daemon-2.log")}$`, "m"));
+    assert.match(both.stdout, /census files in the daemon run: 3 {2}of 3 on disk/);
+    rmSync(join(logs, "suite-daemon-1.log"));
+    const second = runStage(wt, logs, "census");
+    assert.equal(second.status, 1, second.stdout + second.stderr);
+    assert.match(second.stdout, /census files in the daemon run: 1 {2}of 3 on disk/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

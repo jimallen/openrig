@@ -3,7 +3,7 @@
 // The graphs and the chain rule live in merge-gate-graph-core.mjs; this file is the file system / process edge.
 //
 // Usage:
-//   node scripts/merge-gate-graph.mjs print --part <setup|daemon|clitui> <gate options>
+//   node scripts/merge-gate-graph.mjs print --part <setup|daemon-1|daemon-2|clitui> <gate options>
 //   node scripts/merge-gate-graph.mjs run <gate options>
 // Gate options: --sha <40-hex> --label <gNNN> --worktree <abs> --log-dir <abs> --heavy-run <abs> [--workers 1..6]
 //
@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { PARTS, buildGateGraph, chainContinues, gateOptionProblems, graphIdOf, SETUP_FAIL_FAST_STAGES } from "./merge-gate-graph-core.mjs";
 
-const USAGE = "usage: merge-gate-graph.mjs print --part <setup|daemon|clitui> | run; with --sha --label --worktree --log-dir --heavy-run [--workers 1..6]";
+const USAGE = "usage: merge-gate-graph.mjs print --part <setup|daemon-1|daemon-2|clitui> | run; with --sha --label --worktree --log-dir --heavy-run [--workers 1..6]";
 
 function parseArgs(argv) {
   const [command, ...rest] = argv;

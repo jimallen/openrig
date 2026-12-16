@@ -17,10 +17,11 @@ const byId = (spec) => Object.fromEntries(spec.nodes.map((n) => [n.id, n]));
 test("r5ix2: each part is the gate's stages in today's order, every stage through heavy-run's priority lane", () => {
   const expected = {
     setup: ["verify-head", "build", "python-setup", "lint", "test-repo", "head-after", "green"],
-    daemon: ["verify-head", "suite-daemon", "census", "head-after", "green"],
+    "daemon-1": ["verify-head", "suite-daemon-1", "head-after", "green"],
+    "daemon-2": ["verify-head", "suite-daemon-2", "census", "head-after", "green"],
     clitui: ["verify-head", "suite-cli", "suite-tui", "head-after", "green"],
   };
-  assert.deepEqual(PARTS, ["setup", "daemon", "clitui"]);
+  assert.deepEqual(PARTS, ["setup", "daemon-1", "daemon-2", "clitui"]);
   for (const part of PARTS) {
     const spec = buildGateGraph({ ...BASE, part });
     assert.deepEqual(spec.nodes.map((n) => n.id), expected[part]);
@@ -47,10 +48,16 @@ test("r5ix2: setup stages chain fail-fast; test stages need only verify-head; on
   assert.deepEqual(setup.lint.depends_on, ["python-setup"]);
   assert.deepEqual(setup["test-repo"].depends_on, ["lint"]);
   for (const id of ["build", "python-setup", "lint", "test-repo"]) assert.equal(setup[id].guard, undefined, id); // default: all deps exit 0
-  const daemon = byId(buildGateGraph({ ...BASE, part: "daemon" }));
-  assert.deepEqual(daemon["suite-daemon"].depends_on, ["verify-head"]);
-  assert.deepEqual(daemon.census.depends_on, ["suite-daemon"]);
-  assert.deepEqual(daemon.census.guard, { op: "exit_code", node: "verify-head", eq: 0 }); // runs whatever the suite's exit
+  const daemon1 = byId(buildGateGraph({ ...BASE, part: "daemon-1" }));
+  assert.deepEqual(daemon1["suite-daemon-1"].depends_on, ["verify-head"]);
+  assert.equal(daemon1["suite-daemon-1"].guard, undefined);
+  assert.deepEqual(daemon1.green.depends_on, ["suite-daemon-1", "head-after"]); // shard 1's graph is green only at shard 1 exit 0
+  const daemon2 = byId(buildGateGraph({ ...BASE, part: "daemon-2" }));
+  assert.deepEqual(daemon2["suite-daemon-2"].depends_on, ["verify-head"]);
+  assert.equal(daemon2["suite-daemon-2"].guard, undefined);
+  assert.deepEqual(daemon2.census.depends_on, ["suite-daemon-2"]);
+  assert.deepEqual(daemon2.census.guard, { op: "exit_code", node: "verify-head", eq: 0 }); // runs whatever the shard's exit
+  assert.deepEqual(daemon2.green.depends_on, ["suite-daemon-2", "census", "head-after"]);
   const clitui = byId(buildGateGraph({ ...BASE, part: "clitui" }));
   for (const id of ["suite-cli", "suite-tui"]) {
     assert.deepEqual(clitui[id].depends_on, ["verify-head"]);
@@ -74,7 +81,8 @@ test("r5ix2: the chain stops after setup only when a fail-fast stage is not gree
   assert.equal(chainContinues("setup", { ...green, "python-setup": 7 }), false);
   assert.equal(chainContinues("setup", { ...green, lint: 2 }), false);
   assert.equal(chainContinues("setup", { ...green, lint: null }), false); // never ran (verify-head refused, or halted)
-  assert.equal(chainContinues("daemon", {}), true);
+  assert.equal(chainContinues("daemon-1", {}), true);
+  assert.equal(chainContinues("daemon-2", {}), true);
   assert.equal(chainContinues("clitui", {}), true);
 });
 
@@ -85,6 +93,7 @@ test("r5ix2: gate options are refused unless sha, label, paths and workers are e
     [{ sha: SHA.slice(0, 12) }, /sha must be a full 40-hex/],
     [{ label: "-g1" }, /label must match/],
     [{ label: "g 1" }, /label must match/],
+    [{ label: `g${"1".repeat(55)}` }, /label must match/], // 56 characters: "<label>-daemon-1" would pass EDG's 64
     [{ worktree: "cos-release7" }, /worktree must be an absolute path/],
     [{ logDir: "gates/g1" }, /logDir must be an absolute path/],
     [{ heavyRun: "heavy-run" }, /heavyRun must be an absolute path/],
@@ -107,7 +116,10 @@ test("r5ix2: every part passes the real EDG validator (packages/daemon dist) wit
     const result = validateGraph(buildGateGraph({ ...BASE, part }));
     assert.equal(result.ok, true, `${part}: ${JSON.stringify(result.refusals ?? result)}`);
   }
-  const over = { ...buildGateGraph({ ...BASE, part: "daemon" }), limits: { max_wall_ms: PART_WALL_MS + 1 } };
+  const longest = buildGateGraph({ ...BASE, label: `g${"1".repeat(54)}`, part: "daemon-1" }); // the longest label and part name
+  assert.equal(longest.graph_id.length, 64);
+  assert.equal(validateGraph(longest).ok, true);
+  const over = { ...buildGateGraph({ ...BASE, part: "daemon-1" }), limits: { max_wall_ms: PART_WALL_MS + 1 } };
   assert.equal(validateGraph(over).ok, false); // the 30-minute ceiling is EDG's, and each part sits exactly on it
 });
 
@@ -118,7 +130,7 @@ function fakeRig(root, outcomes) {
   writeFileSync(script, `
 const fs = require("node:fs"); const path = require("node:path");
 const spec = JSON.parse(fs.readFileSync(process.argv[5], "utf8"));
-const part = spec.graph_id.split("-").pop();
+const part = spec.label.split(" ")[3];
 fs.appendFileSync(${JSON.stringify(join(root, "calls.txt"))}, [process.cwd(), ...process.argv.slice(2)].join(" ") + "\\n");
 const outcome = ${JSON.stringify(outcomes)}[part];
 const logDir = spec.nodes[0].argv[spec.nodes[0].argv.indexOf("--log-dir") + 1];
@@ -145,10 +157,10 @@ function runChain(root, outcomes, logDir = join(root, "gate")) {
 
 const GREEN_SETUP = { rc: 0, exits: { build: 0, "python-setup": 0, lint: 0, "test-repo": 0 } };
 
-test("r5ix2 runner: a green gate runs setup, daemon and clitui from the worktree and exits 0", () => {
+test("r5ix2 runner: a green gate runs setup, both daemon shards and clitui from the worktree and exits 0", () => {
   const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-chain-"));
   try {
-    const { r, calls, worktree, logDir } = runChain(root, { setup: GREEN_SETUP, daemon: { rc: 0, exits: {} }, clitui: { rc: 0, exits: {} } });
+    const { r, calls, worktree, logDir } = runChain(root, { setup: GREEN_SETUP, "daemon-1": { rc: 0, exits: {} }, "daemon-2": { rc: 0, exits: {} }, clitui: { rc: 0, exits: {} } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.deepEqual(calls, PARTS.map((p) => `${worktree} graph run --file ${join(logDir, `graph-${p}.json`)}`));
     for (const p of PARTS) {
@@ -179,12 +191,16 @@ test("r5ix2 runner: a red lint stops the chain before the suites; a red test-rep
 
     const repoRed = runChain(join(root, "c"), {
       setup: { rc: 2, from: "test-repo", exits: { build: 0, "python-setup": 0, lint: 0, "test-repo": 1 } },
-      daemon: { rc: 2, from: "suite-daemon", exits: {} }, clitui: { rc: 0, exits: {} },
+      "daemon-1": { rc: 2, from: "suite-daemon-1", exits: {} }, "daemon-2": { rc: 2, from: "census", exits: {} },
+      clitui: { rc: 0, exits: {} },
     });
     assert.equal(repoRed.r.status, 1, repoRed.r.stdout + repoRed.r.stderr);
-    assert.equal(repoRed.calls.length, 3);
+    assert.equal(repoRed.calls.length, 4);
     assert.match(repoRed.r.stdout, /^graph g999-setup exit=2 /m);
-    assert.match(repoRed.r.stdout, /^graph g999-daemon exit=2 /m);
+    assert.match(repoRed.r.stdout, /^graph g999-daemon-1 exit=2 /m);
+    assert.match(repoRed.r.stdout, /resume: rig graph resume g999-daemon-1 --from suite-daemon-1/);
+    assert.match(repoRed.r.stdout, /^graph g999-daemon-2 exit=2 /m);
+    assert.match(repoRed.r.stdout, /resume: rig graph resume g999-daemon-2 --from census/);
     assert.match(repoRed.r.stdout, /^graph g999-clitui exit=0 /m);
     assert.match(repoRed.r.stdout, /^graph-gate exit=1$/m);
   } finally {
