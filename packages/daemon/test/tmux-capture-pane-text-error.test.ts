@@ -26,7 +26,7 @@ class SelectiveClient extends HcClient {
 describe.skipIf(!findHc())("batched capture error classification, hc", { timeout: 60_000 }, () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   /** Four seat names; the first one's screen shows `text`. Every one is launched but `skip` (a seat the core has no terminal for). */
   const seats = async (adapter: HcAdapter, text: string, skip?: number) => {

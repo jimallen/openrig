@@ -150,9 +150,9 @@ describe("executeStubScript (R1 dispatch over the StubRunnerIO seam)", () => {
     // the executor by bypassing parseStubScript — that is a programming error, and the
     // executor must fail loudly rather than silently drop the step.
     const io = fakeIo();
-    expect(() => executeStubScript(
+    expect(() => { executeStubScript(
       { steps: [{ kind: "emit", behavior: JSON.parse('"totally-unknown"') as StubBehavior }] }, io, IDENTITY,
-    )).toThrow();
+    ); }).toThrow();
   });
 });
 

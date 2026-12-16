@@ -32,7 +32,7 @@ const ADOPTED = "dev-adopted@team";
 
 describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)", () => {
   let h: RestoreHarness;
-  afterEach(() => h?.cleanup());
+  afterEach(() => { h?.cleanup(); });
 
   function lifecycle(): RigLifecycleService {
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));

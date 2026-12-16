@@ -49,7 +49,7 @@ describe("stub-runner FULL determinism pin (PRD §5, R3)", () => {
   afterEach(async () => {
     for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill("SIGKILL");
     children.length = 0;
-    if (server) await new Promise<void>((r) => server!.close(() => r()));
+    if (server) await new Promise<void>((r) => server!.close(() => { r(); }));
     server = undefined;
     for (const d of dirs) rmSync(d, { recursive: true, force: true });
     dirs.length = 0;

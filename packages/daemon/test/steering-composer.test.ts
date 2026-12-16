@@ -98,7 +98,7 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
     mkdirSync(workspaceRoot, { recursive: true });
   });
 
-  afterEach(() => rmSync(cleanup, { recursive: true, force: true }));
+  afterEach(() => { rmSync(cleanup, { recursive: true, force: true }); });
 
   it("isReady() = false when no sources resolvable (empty workspace + no overrides)", () => {
     const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot: null });

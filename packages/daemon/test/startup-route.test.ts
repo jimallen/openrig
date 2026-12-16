@@ -153,7 +153,7 @@ describe("startup consent and effect boundary", () => {
     let finish!: (value: LaunchFreshResult) => void;
     const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockImplementation(() => new Promise<LaunchFreshResult>((resolve) => { finish = resolve; }));
     const first = post(rig.id, revision);
-    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => { expect(launch).toHaveBeenCalledTimes(1); });
     const second = await post(rig.id, revision);
     expect(await second.json()).toMatchObject({ code: "operation_in_progress" });
     expect(launch).toHaveBeenCalledWith(expect.objectContaining({ seatRef: "operator-agent@selected", fresh: true, stop: false, reason: expect.stringContaining(revision) as unknown }));

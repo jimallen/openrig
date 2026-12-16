@@ -53,7 +53,7 @@ describe.skipIf(!findHc())("terminal view keeps UTF-8 intact across writes, on a
       },
     });
   }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   it("preserves a four-byte character split across two writes for live and late viewers", async () => {
     const seat = "unicode@fixture";

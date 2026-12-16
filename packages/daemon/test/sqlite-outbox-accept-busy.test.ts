@@ -136,6 +136,6 @@ describe("workspaces-94097: MessageStore.accept WAL write-lock discipline", () =
       targetNode.node(nodeId),
     );
     expect(accepted.id).toBe("waited");
-    await new Promise<void>((resolve) => child.once("exit", () => resolve()));
+    await new Promise<void>((resolve) => child.once("exit", () => { resolve(); }));
   });
 });

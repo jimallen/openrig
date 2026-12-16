@@ -52,7 +52,7 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
       missingKeys: await adapter.sendKeys("missing", ["Enter"]),
       killed: await adapter.killSession("seat a"),
     };
-    await vi.waitFor(async () => expect((await adapter.probeSession("seat a")).state).toBe("absent"), { timeout: 10_000 });
+    await vi.waitFor(async () => { expect((await adapter.probeSession("seat a")).state).toBe("absent"); }, { timeout: 10_000 });
     result["afterKill"] = (await adapter.listSessions()).map((s) => s.name);
     // The core is gone (nothing listens at this socket): the seat's state is unknown, not absent.
     const unreachable = new HcAdapter(new HcClient(path.join(root, "no-core.sock")));

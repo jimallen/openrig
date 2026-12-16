@@ -24,7 +24,7 @@ const ADOPTED = "dev-adopted@team";
 
 describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () => {
   let h: RestoreHarness;
-  afterEach(() => h?.cleanup());
+  afterEach(() => { h?.cleanup(); });
 
   function lifecycle(): RigLifecycleService {
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));

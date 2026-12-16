@@ -36,7 +36,7 @@ class ReadWatchingClient extends HcClient {
 describe.skipIf(!findHc())("hc transcript capture against a private core", () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   /** A seat that echoes what it is sent (`cat` on the terminal's tty), so a sent line shows twice: typed, then printed. */
   async function catSeat(name: string): Promise<void> {

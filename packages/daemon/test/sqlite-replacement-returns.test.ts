@@ -42,7 +42,7 @@ describe("replacement returns", () => {
 
   it("rolls back settlement and enrolment if creating the item fails", () => {
     const f = fixture(); f.insert.run("one", "body");
-    expect(() => f.store.settle(f.member("one", "unknown"), f.settle("one"), () => { throw new Error("creation failed"); })).toThrow("creation failed");
+    expect(() => { f.store.settle(f.member("one", "unknown"), f.settle("one"), () => { throw new Error("creation failed"); }); }).toThrow("creation failed");
     expect(f.db.prepare("SELECT message_state FROM outbox_entries WHERE outbox_id = 'one'").get()).toEqual({ message_state: "accepted" });
     expect(f.db.prepare("SELECT count(*) AS n FROM replacement_return_members").get()).toEqual({ n: 0 });
     const items: ReplacementReturnItem[] = [];

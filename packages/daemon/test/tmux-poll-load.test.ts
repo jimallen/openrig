@@ -280,7 +280,7 @@ describe("SeatIdentityReconciler sweep", () => {
 });
 
 describe("transcript rotation's activity hint (review F2)", () => {
-  afterEach(() => clearAllTranscriptRotationsForTest());
+  afterEach(() => { clearAllTranscriptRotationsForTest(); });
 
   it("an empty listing answers nothing: the session is still captured, never recorded as gone", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "of176-hint-"));

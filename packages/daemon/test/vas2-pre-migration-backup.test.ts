@@ -366,7 +366,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
 
       const linkPath = path.join(dir, "link.sqlite");
       fs.symlinkSync(existingFile, linkPath);
-      expect(() => port.unlinkBackupFile(linkPath)).toThrow(/non-regular/i);
+      expect(() => { port.unlinkBackupFile(linkPath); }).toThrow(/non-regular/i);
       expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true);
     } finally {
       db.close();

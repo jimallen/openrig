@@ -319,7 +319,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         {
           exists: (p) => fs.existsSync(p),
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c),
+          writeFile: (p, c) => { fs.writeFileSync(p, c); },
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },
         claudeMd,

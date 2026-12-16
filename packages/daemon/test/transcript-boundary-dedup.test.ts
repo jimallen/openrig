@@ -23,7 +23,7 @@ class CountingClient extends HcClient {
 describe.skipIf(!findHc())("hc transcript boundary replay", () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   it("does not accumulate a boundary line echoed in unchanged pane scrollback", async () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "boundary-replay-"));

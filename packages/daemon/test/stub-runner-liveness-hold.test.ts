@@ -322,7 +322,7 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
     mkdirSync(join(dir, ".openrig", "stub"), { recursive: true });
     writeFileSync(join(dir, ".openrig", "stub", "script.json"), '{"steps":[{"kind":"emit","behavior":"mid_turn_death"}]}');
     const child = spawnRunner("dev-dies@t", "knd-dies");
-    const code = await new Promise<number | null>((done) => child.on("exit", (c) => done(c)));
+    const code = await new Promise<number | null>((done) => child.on("exit", (c) => { done(c); }));
     expect(code).toBe(STUB_MID_TURN_DEATH_EXIT_CODE);
     expect((JSON.parse(readFileSync(statePath(), "utf8")) as Record<string, unknown>)["exited"]).toBeDefined();
     const record = JSON.parse(readFileSync(alivePath("dev-dies@t"), "utf8")) as Record<string, unknown>;

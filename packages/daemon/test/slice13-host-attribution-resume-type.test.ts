@@ -16,7 +16,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-afterEach(() => setSelfHostId(null));
+afterEach(() => { setSelfHostId(null); });
 
 function seedRig(db: ReturnType<typeof createFullTestDb>) {
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));

@@ -23,7 +23,7 @@ vi.mock("node:child_process", async (importOriginal) => {
 const { execArgvCommand } = await import("../src/adapters/tmux-exec.js");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-tmux-spawn-error-"));
-afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+afterAll(() => { fs.rmSync(root, { recursive: true, force: true }); });
 afterEach(() => { vi.unstubAllEnvs(); spawned.length = 0; });
 
 describe.skipIf(process.platform === "win32")("tmux exec after a spawn error", { timeout: 60_000 }, () => {

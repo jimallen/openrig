@@ -1229,7 +1229,7 @@ describe("createDaemon startup composition", () => {
       expect(captured).toBeTypeOf("function");
       // A later degradation fires the supplied callback; a throwing emit inside
       // its body must be swallowed, never escaping into wrapped work.
-      expect(() => captured!({ reason: "recorder_worker_failed", site: "recorder.worker" })).not.toThrow();
+      expect(() => { captured!({ reason: "recorder_worker_failed", site: "recorder.worker" }); }).not.toThrow();
       eventLoopMonitor.stop();
       db.close();
     } finally {

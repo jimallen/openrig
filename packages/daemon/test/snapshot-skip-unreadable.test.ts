@@ -39,7 +39,7 @@ const copyOf = (db: Database.Database, snapshotId: string, nodeId: string) =>
 
 describe("rig down and the periodic capture skip a seat whose saved startup context is not JSON", () => {
   let h: RestoreHarness;
-  afterEach(() => h.cleanup());
+  afterEach(() => { h.cleanup(); });
 
   it("rig down: the auto-pre-down snapshot is written, that seat has no copy, and the result warns", async () => {
     h = createRestoreHarness();

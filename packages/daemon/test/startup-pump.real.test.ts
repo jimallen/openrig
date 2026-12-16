@@ -63,7 +63,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     core.start();
   });
   afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   async function fixture(options: { gate: "gate" | "no-gate"; waitMs?: number; queued?: string; newOccupant?: boolean }) {
     const dir = mkdtempSync(join(core.root, "w-"));

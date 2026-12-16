@@ -27,7 +27,7 @@ class ReadLogClient extends HcClient {
 describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   it("30 sessions: byte-identical transcripts, at most one read each per cadence step, a killed session isolated", async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "batched-hc-"));

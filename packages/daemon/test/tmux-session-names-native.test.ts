@@ -11,7 +11,7 @@ describe.skipIf(!findHc())("hc literal seat names", () => {
   let adapter: HcAdapter;
   let names: string[] = [];
   beforeAll(() => { scratch = startHcScratch(); adapter = new HcAdapter(scratch.client()); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
   afterEach(async () => { for (const name of names) await adapter.killSession(name).catch(() => undefined); names = []; });
 
   async function withSeats(seats: string[], check: () => Promise<void>) {

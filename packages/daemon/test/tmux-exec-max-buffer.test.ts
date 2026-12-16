@@ -10,7 +10,7 @@ import { execArgvCommand, execCommand } from "../src/adapters/tmux-exec.js";
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-tmux-maxbuf-"));
 const bytes = 2 * 1024 * 1024;
 fs.writeFileSync(path.join(bin, "tmux"), `#!/bin/sh\nyes x | head -c ${String(bytes)}\n`, { mode: 0o755 });
-afterAll(() => fs.rmSync(bin, { recursive: true, force: true }));
+afterAll(() => { fs.rmSync(bin, { recursive: true, force: true }); });
 afterEach(() => vi.unstubAllEnvs());
 
 describe.skipIf(process.platform === "win32")("tmux exec output bound", { timeout: 60_000 }, () => {
