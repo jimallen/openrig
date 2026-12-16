@@ -128,12 +128,14 @@ export interface SeatGate {
  *  (`long_no_socket`: decision 35; it goes by socket if one comes back, else in inline parts after the wait, workspaces-7w59 a), or a Pi or OMP runner already holds every id of the text (`runner_held`, OF-214:
  *  its gate log has the intent and no record yet, so a copy would only print in the pane and be dropped), or the runner in the terminal is not
  *  yet reading its input (`runner_starting`, workspaces-d7l: text typed before its pane editor takes bracketed pastes arrives split, the body
- *  without its marker, and the gate cannot stop a copy). */
+ *  without its marker, and the gate cannot stop a copy), or the seat's native queue already holds the message waiting to be dequeued
+ *  (`native_queued`, workspaces-e3915: nothing is sent again and routine messages are not steered). */
 export type LastHopResult =
   /** `carried`: the ids this attempt put in the text, when that is fewer than it was given. The rest were not attempted.
-   *  `delivery` names a complete write by this attempt, never a marker found already present. */
-  | { readonly kind: "sent"; readonly carried?: readonly MessageId[]; readonly delivery?: { readonly path: "native" | "hc"; readonly fallback?: string } }
-  | { readonly kind: "paused"; readonly reason: "busy" | "blocked" | "guard_held" | "seat_stopped" | "draft" | "agent_absent" | "screen_unreadable" | "long_no_socket" | "far_not_gated" | "far_unbound" | "runner_held" | "runner_starting" | "target_ambiguous";
+   *  `delivery` names a complete write by this attempt, never a marker found already present.
+   *  `pauseReason`: when the write succeeded directly into a native queue wait (`native_queued`), recorded on the row immediately. */
+  | { readonly kind: "sent"; readonly carried?: readonly MessageId[]; readonly delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }; readonly pauseReason?: "native_queued" }
+  | { readonly kind: "paused"; readonly reason: "busy" | "blocked" | "guard_held" | "seat_stopped" | "draft" | "agent_absent" | "screen_unreadable" | "long_no_socket" | "far_not_gated" | "far_unbound" | "runner_held" | "runner_starting" | "native_queued" | "target_ambiguous";
       /** `long_no_socket` only: why the socket did not take it (an eligibility refusal, or `socket_wrote_nothing`), kept on the row (workspaces-7w59). */
       readonly socketRefusal?: string;
       /** A write may have happened even though no reply proves it. */

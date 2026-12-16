@@ -1466,13 +1466,15 @@ export class MessageStore implements SeatMessages {
   }
 
   /** A complete write is attributable only to a row's first claim, observed before it is claimed. */
-  recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }, firstClaim = false): void {
+  recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }, firstClaim = false, pauseReason?: HopPause | null): void {
     const tracking = this.hasGateFamilyColumn() ? ", message_attempt_inflight = 0" : "";
+    const pauseClause = pauseReason !== undefined ? ", message_pause_reason = ?" : "";
+    const params = pauseReason !== undefined ? [pauseReason, id] : [id];
     if (!delivery) {
-      this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(id);
+      this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL${pauseClause}${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(...params);
       return;
     }
-    const written = this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(id);
+    const written = this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL${pauseClause}${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(...params);
     if (written.changes === 1 && firstClaim) this.firstWrites.set(id, delivery);
     else this.firstWrites.delete(id);
   }

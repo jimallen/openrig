@@ -36,8 +36,11 @@ export function decideCodexSocketAttempt(input: {
   urgency: "routine" | "urgent";
   steerPending?: boolean;
   enqueuePending?: boolean;
-}): { kind: "already_there" } | { kind: "wait" } | { kind: "enqueue" } | { kind: "steer"; turn: TurnId } | { kind: "fallback" } {
-  if (input.inRollout === true || input.conversation?.queued.some((text) => containsQueuedMarker(text, input.marker))) return { kind: "already_there" };
+}): { kind: "already_there"; queuedBehindTurn?: boolean } | { kind: "wait" } | { kind: "enqueue" } | { kind: "steer"; turn: TurnId } | { kind: "fallback" } {
+  if (input.inRollout === true) return { kind: "already_there" };
+  if (input.conversation?.queued.some((text) => containsQueuedMarker(text, input.marker))) {
+    return input.conversation.runningTurn !== null ? { kind: "already_there", queuedBehindTurn: true } : { kind: "already_there" };
+  }
   if (input.steerPending === true) return { kind: "wait" };
   if (input.enqueuePending === true && (input.conversation?.atInputPoint !== true || input.inRollout === null)) return { kind: "wait" };
   if (input.conversation === null || input.inRollout === null) return { kind: "fallback" };

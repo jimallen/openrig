@@ -1,6 +1,6 @@
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, admitReplaceKeySender } from "./seat-messaging/ports.js";
-import { describeQueuedForSend, queuedListCommand } from "./queued-for-send.js";
+import { describeNativeQueuedHead, describeQueuedForSend, queuedListCommand, type NativeQueuedHead } from "./queued-for-send.js";
 import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { isCodexMidTurn } from "./provider/ports.js";
@@ -90,6 +90,7 @@ const MID_WORK_PATTERNS = [
   /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/, // spinner chars
   /Working/,
   /^[✶✢✳✻✽·]\s+\S.*(?:…|\.{3})\s+\([^)]*\bthinking\)$/m,
+  /^[•·]\s+Waiting for background terminal(?:…|\.{3})/m,
   /esc to interrupt/,
   COMPOSER_SELECTION_SCAN_PATTERN,   // trust/consent prompt choices (e.g. '› 1. Yes, continue')
 ];
@@ -1329,6 +1330,8 @@ export interface SendResult {
   seatPosture?: SeatPosture;
   /** OF-278: on a pump hand-off, the messages already waiting for the seat (this one included), when that is a wait worth saying. */
   heldMessages?: HeldMessages;
+  /** workspaces-e3915: on a pump hand-off, when the seat's head message is held in its native queue (`native_queued`) with its age. */
+  nativeQueued?: NativeQueuedHead;
   waitedMs?: number;
   attempts?: number;
   sent?: boolean;
@@ -2064,15 +2067,24 @@ export class SessionTransport {
       const seatPosture = await this.seatPostureFor(sessionName);
       // Wall clock, not this.now(): the rows' ts_dispatched is stamped by the wall clock, so the age must be read against it.
       let heldMessages: HeldMessages | null = null;
+      let nativeQueued: NativeQueuedHead | null = null;
       const nowMs = Date.now();
       try { heldMessages = describeHeld(this.outboxPorts.seatMessages.openFor(sessionName), nowMs); } catch { /* best effort, like the posture */ }
+      try {
+        nativeQueued = describeNativeQueuedHead(this.outboxPorts.seatMessages.headOf(sessionName), nowMs);
+      } catch { /* best effort, like the posture */ }
       // These rows wait for the pump, not for a typing-guard release: they are "queued", never "held" (`rig seat held-messages` lists only
       // guard-retained rows, so "3 held" beside its empty list read as a stuck seat). `rig seat queued` lists them by row (workspaces-o9o.9).
       const busy = seatPosture?.kind === "busy"; // an unknown-open-turn only may be busy: its posture line says so itself
-      const queued = heldMessages ? ` (${describeQueuedForSend(heldMessages, nowMs, busy, opts?.urgency ?? "routine")}; list them: ${setOff(queuedListCommand(sessionName, shellWord))})` : "";
+      const nativePrefix = nativeQueued ? `head native_queued for ${nativeQueued.age} (held in seat's native queue behind an open turn)` : null;
+      const queuedDetails = [
+        ...(nativePrefix ? [nativePrefix] : []),
+        ...(heldMessages ? [describeQueuedForSend(heldMessages, nowMs, busy, opts?.urgency ?? "routine")] : []),
+      ];
+      const queued = queuedDetails.length > 0 ? ` (${queuedDetails.join("; ")}; list them: ${setOff(queuedListCommand(sessionName, shellWord))})` : "";
       return { ok: true, sessionName, sent: false, verified: false, outcome: "retained", reason: HANDED_TO_PUMP, outboxIds: ids,
         warning: `Accepted, not yet received: OpenRig carries it until the seat's gate records it.${seatPosture ? ` (seat ${seatPosture.line})` : ""}${queued}`,
-        ...(seatPosture ? { seatPosture } : {}), ...(heldMessages ? { heldMessages } : {}) };
+        ...(seatPosture ? { seatPosture } : {}), ...(heldMessages ? { heldMessages } : {}), ...(nativeQueued ? { nativeQueued } : {}) };
     };
     const claimed = opts?.committedOutboxIds?.length ? opts.committedOutboxIds : opts?.deliveryId?.startsWith(WAKE_INTENT_PREFIX) ? [opts.deliveryId] : null;
     if (claimed) { handOff.adoptClaimed(claimed); return handed(claimed); }

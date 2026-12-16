@@ -1,8 +1,35 @@
-import { formatHeldAge, type HeldMessages, type SeatMessageUrgency } from "./seat-messaging/ports.js";
+import { formatHeldAge, type HeldMessages, type MessagePauseReason, type SeatMessageUrgency } from "./seat-messaging/ports.js";
+import type { Instant } from "./time-values.js";
 
 // The wording `rig send` gives its sender about the messages already waiting for a seat (OF-278, workspaces-o9o.9). Only the send path
 // (session-transport.ts) says it; Seat Messaging owns the held reading it words (`HeldMessages`, `formatHeldAge`). Moved here from the
 // seat-messaging context, whose ports carry only contracts other contexts use (workspaces-43k2.37).
+
+/** workspaces-e3915: head message held in a seat's native queue behind an open turn, with its age for `rig send`. */
+export interface NativeQueuedHead {
+  readonly headId: string;
+  readonly since: string;
+  readonly ageMs: number;
+  readonly age: string;
+}
+
+/** Age wording for a native-queued head: `<1m` under a minute, otherwise `formatHeldAge`. */
+export function formatNativeQueuedAge(ms: number): string {
+  const safe = Math.max(0, ms);
+  return safe < 60_000 ? "<1m" : formatHeldAge(safe);
+}
+
+/** Describe a seat's head when it is paused as `native_queued`, or null otherwise. */
+export function describeNativeQueuedHead(
+  head: { readonly id: string; readonly pauseReason: MessagePauseReason | null; readonly acceptedAt: Instant | null } | null | undefined,
+  nowMs: number,
+): NativeQueuedHead | null {
+  if (!head || head.pauseReason !== "native_queued" || head.acceptedAt === null) return null;
+  const acceptedMs = Date.parse(head.acceptedAt);
+  if (!Number.isFinite(acceptedMs)) return null;
+  const ageMs = Math.max(0, nowMs - acceptedMs);
+  return { headId: head.id, since: new Date(acceptedMs).toISOString(), ageMs, age: formatNativeQueuedAge(ageMs) };
+}
 
 /** The same rows as `rig send` names them to its sender: queued for a busy seat, not "held". "Held" is the typing guard's word for a retained
  *  message (`rig seat held-messages` lists only those), and on 2026-11-16 "3 held" next to an empty held-messages list read as a stuck seat.

@@ -6,7 +6,7 @@ import type { MessageId } from "./ports.js";
  * Every existing `HopPause` and pump/gate pause reason stays unchanged; adapters parse stored cells
  * through `parseMessagePauseReason` rather than duplicating string lists or unchecked casts.
  */
-export const MESSAGE_PAUSE_REASONS: readonly ["busy", "blocked", "guard_held", "seat_stopped", "draft", "agent_absent", "screen_unreadable", "long_no_socket", "far_not_gated", "far_unbound", "runner_held", "runner_starting", "target_ambiguous", "gate_unavailable", "lane_held", "far_held", "far_no_state"] = [
+export const MESSAGE_PAUSE_REASONS: readonly ["busy", "blocked", "guard_held", "seat_stopped", "draft", "agent_absent", "screen_unreadable", "long_no_socket", "far_not_gated", "far_unbound", "runner_held", "runner_starting", "native_queued", "target_ambiguous", "gate_unavailable", "lane_held", "far_held", "far_no_state"] = [
   "busy",
   "blocked",
   "guard_held",
@@ -19,6 +19,7 @@ export const MESSAGE_PAUSE_REASONS: readonly ["busy", "blocked", "guard_held", "
   "far_unbound",
   "runner_held",
   "runner_starting",
+  "native_queued",
   "target_ambiguous",
   "gate_unavailable",
   "lane_held",

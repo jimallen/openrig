@@ -117,6 +117,11 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
         rows.push(notice(`${String(seat.open)} message(s) to ${seat.seat} wait: its runner holds the head (${seat.headId}, ${headAge}) and shows it when the running turn's tool calls end. It is not sent again; the rest wait behind it. It stays held until Pi's current turn ends. If that turn has ended or the seat looks idle, the hold is stuck. Restart the seat's runner on its own conversation, which settles the message against the session file (run these, in order):\n  rig seat stop ${shellWord(seat.seat)} --reason "<why>"\n  rig launch ${ref ? `${shellWord(ref.rigId)} ${shellWord(ref.logicalId)}` : "<rig id> <logical id>"}\nOr end the message, which is then not delivered (run this):\n  rig seat cancel-message ${shellWord(seat.seat)} ${shellWord(seat.headId)} --reason "<why>"`));
         continue;
       }
+      // The seat's native queue already holds the head message waiting for its current turn to end (workspaces-e3915).
+      if (seat.pauseReason === "native_queued" && ageMs > MESSAGE_STUCK_AFTER_MS) {
+        rows.push(notice(`${String(seat.open)} message(s) to ${seat.seat} wait: head (${seat.headId}, ${headAge}) is paused as native_queued (held in the seat's native queue behind an open turn). Routine messages wait behind it until the current turn ends; pass --steer on an urgent message to interrupt, or end it with:\n  rig seat cancel-message ${shellWord(seat.seat)} ${shellWord(seat.headId)} --reason "<why>"`));
+        continue;
+      }
       if (!(ageMs > MESSAGE_STUCK_AFTER_MS)) continue;
       const age = `${String(seat.open)} message(s) to ${seat.seat} not received (head ${seat.headId}, ${headAge}`;
       if (!this.ports.gateFor(seat.seat)) { rows.push(notice(`${age}): the seat declares no gate, so the pump does not serve it.`)); continue; }
