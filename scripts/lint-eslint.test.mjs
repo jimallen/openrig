@@ -71,6 +71,23 @@ test("pattern rules run on typed TypeScript and stay off JavaScript", async () =
   }
 });
 
+// workspaces-39r49 (L458, oi4t.8): prefer-for-of must cover every package's TypeScript sources and tests, not only daemon/src/server.ts.
+test("prefer-for-of runs across all workspace packages and TypeScript extensions, never narrowed to one package", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const tsSamples = [
+    "packages/daemon/src/server.ts",
+    "packages/daemon/test/example.test.ts",
+    "packages/cli/src/index.ts",
+    "packages/ui/src/App.tsx",
+    "packages/tui/src/index.ts",
+    "scripts/example.mts",
+  ];
+  for (const rel of tsSamples) {
+    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(resolved.rules["@typescript-eslint/prefer-for-of"]), 2, `@typescript-eslint/prefer-for-of must be an error on ${rel}`);
+  }
+});
+
 test("inline directives have no effect: noInlineConfig is on and a disable comment does not silence", async () => {
   assert.ok(config.some((b) => b.linterOptions?.noInlineConfig === true));
   const eslint = new ESLint({ cwd: ROOT });
