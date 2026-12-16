@@ -1160,6 +1160,8 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/ui/test/verb-actions-remote-host.test.tsx",
   "packages/ui/test/workspace-portfolio.test.tsx",
   "packages/ui/test/z4-damaged-display.test.tsx",
+  // ui cohort 2/2 slice 5/5 (workspaces-oi4t.23.149)
+  "packages/ui/twin/fixtures-coverage.ts",
 ];
 
 export default defineConfig(
