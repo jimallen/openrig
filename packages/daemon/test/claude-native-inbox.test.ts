@@ -1455,4 +1455,28 @@ describe("native sender resolves the newest running session", () => {
     f.db.prepare("UPDATE sessions SET status='stopped' WHERE id='z-node-x'").run();
     expect(f.inbox.isNativeSender(SENDER)).toBe(true);
   });
+
+  it("resolves a native sender with one session-name lookup read (workspaces-39r49 L189/L192)", () => {
+    const f = make();
+    const lookup = new SqliteSessionNameLookup(f.db);
+    const readSpy = vi.spyOn(lookup, "newestRunningSeat");
+    const inbox = new ClaudeNativeInbox({
+      seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)),
+      eventLog: new SqliteRigEventLog(f.db),
+      endpoints: new SqliteNativeEndpoints(f.db),
+      sessionNames: lookup,
+      outbox: f.outbox,
+      enabled: () => true,
+      panePid: () => Promise.resolve(f.panePid),
+      listProcesses: () => Promise.resolve(f.procs),
+      socketExists: (p) => f.sockets.has(p),
+      write: () => Promise.resolve("all"),
+      fileIncludes: () => false,
+      probeBinary: () => Promise.resolve(f.probe),
+      liveGeneration: () => f.liveGen,
+    });
+    expect(inbox.isNativeSender(SENDER)).toBe(true);
+    expect(readSpy).toHaveBeenCalledTimes(1);
+    expect(readSpy).toHaveBeenCalledWith(SENDER);
+  });
 });
