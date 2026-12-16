@@ -31,14 +31,21 @@ export async function nameRemovalOf(attempt: () => Promise<void>): Promise<NameR
   }
 }
 
-/** One folder: EEXIST is exists, ENOENT is parent_missing with the platform's message. */
-export async function folderMakingOf(attempt: () => Promise<unknown>): Promise<FolderMaking> {
+/** One folder: EEXIST is exists only when the existing entry resolves to a directory (not_a_directory otherwise);
+ *  ENOENT is parent_missing with the platform's message. */
+export async function folderMakingOf(
+  attempt: () => Promise<unknown>,
+  isExistingDirectory: () => Promise<boolean>,
+): Promise<FolderMaking> {
   try {
     await attempt();
     return { kind: "made" };
   } catch (err) {
     const code = errnoCode(err);
-    if (code === "EEXIST") return { kind: "exists" };
+    if (code === "EEXIST" && err instanceof Error) {
+      if (await isExistingDirectory()) return { kind: "exists" };
+      return { kind: "not_a_directory", message: `${err.message} (not a directory)` };
+    }
     if (code === "ENOENT" && err instanceof Error) return { kind: "parent_missing", message: err.message };
     throw err;
   }
@@ -57,7 +64,18 @@ export const nodeCodexSeatHomeFs: CodexSeatHomeFs = {
   claimHardLink: (src, dest) => nameClaimOf(() => fs.link(src, dest)),
   claimSymlink: (target, p) => nameClaimOf(() => fs.symlink(target, p)),
   removeName: (p) => nameRemovalOf(() => fs.unlink(p)),
-  makeFolder: (p, mode) => folderMakingOf(() => fs.mkdir(p, { mode })),
+  makeFolder: (p, mode) => folderMakingOf(
+    () => fs.mkdir(p, { mode }),
+    async () => {
+      try {
+        return (await fs.stat(p)).isDirectory();
+      } catch (statErr) {
+        const statCode = errnoCode(statErr);
+        if (statCode === "ENOENT" || statCode === "ENOTDIR" || statCode === "ELOOP") return false;
+        throw statErr;
+      }
+    },
+  ),
   lstat: (p) => fs.lstat(p),
   realpath: (p) => fs.realpath(p),
   mkdir: (p, opts) => fs.mkdir(p, opts),

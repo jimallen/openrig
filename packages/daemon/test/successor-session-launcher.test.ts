@@ -349,6 +349,24 @@ describe("SuccessorSessionLauncher", () => {
     expect(createSession).not.toHaveBeenCalled();
   });
 
+  it("workspaces-jbbpg: a regular file at this seat's own codex home stops handover with codex_seat_home_failed before touching the retiree", async () => {
+    const seatHome = codexSeatHomePath(seatHomes, mintSessionName("dev-impl@rig"));
+    fs.mkdirSync(path.dirname(seatHome), { recursive: true });
+    fs.writeFileSync(seatHome, "blocking file");
+    const res = await launcher().createSuccessor({ beforeReplacement: () => {},
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
+      departingSessionName: mintSessionName("dev-impl@rig"),
+      occupantGeneration: "g-1",
+    });
+    expect(res).toMatchObject({ ok: false, code: "codex_seat_home_failed", step: "resolve_pane", replacementStarted: false });
+    if (res.ok) throw new Error("expected a refusal");
+    expect(res.message).toContain("not a directory");
+    expect(res.message).toContain("left as it is");
+    expect(signalPaneProcess).not.toHaveBeenCalled();
+    expect(respawnPane).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
   it.skipIf(process.getuid?.() === 0)("workspaces-o5hv: a seat-home link that cannot be made (EACCES) stops the handover before the retiree is touched", async () => {
     const shared = fs.mkdtempSync(path.join(os.tmpdir(), "ssl-o5hv-shared-"));
     const seatHome = codexSeatHomePath(seatHomes, mintSessionName("dev-impl@rig"));

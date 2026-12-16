@@ -1,4 +1,5 @@
-import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { NO_CREDENTIAL_FILES, TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { CredentialFileRefusedError } from "../src/domain/credential-file.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -490,5 +491,111 @@ describe("workspaces-pocg.3: the default OpenRig and shared Codex folders come f
     expect(home.path).toBe(codexSeatHomePath(openrigHome, "pin@r"));      // <host home>/.openrig/codex-seats/pin@r
     expect((await fs.lstat(path.join(home.path, "auth.json"))).isSymbolicLink()).toBe(true);
     expect(await fs.realpath(path.join(home.path, "auth.json"))).toBe(await fs.realpath(path.join(shared, "auth.json")));   // <host home>/.codex/auth.json
+  });
+});
+
+describe("workspaces-jbbpg: a non-directory at the seat home path is refused by ensureCodexSeatHome", () => {
+  async function emptyShared(): Promise<string> {
+    const dir = path.join(tmp, "empty-shared-codex");
+    await fs.mkdir(dir, { recursive: true });
+    return dir;
+  }
+
+  it.each([
+    ["regular file", async (seatHome: string) => { await fs.writeFile(seatHome, "blocking file"); }],
+    ["symlink to a regular file", async (seatHome: string) => {
+      const target = path.join(tmp, "target-file");
+      await fs.writeFile(target, "blocking target");
+      await fs.symlink(target, seatHome);
+    }],
+    ["dangling symlink", async (seatHome: string) => {
+      await fs.symlink(path.join(tmp, "does-not-exist"), seatHome);
+    }],
+    ["symlink loop", async (seatHome: string) => {
+      const loopA = path.join(tmp, "loop-a");
+      const loopB = path.join(tmp, "loop-b");
+      await fs.symlink(loopB, loopA);
+      await fs.symlink(loopA, loopB);
+      await fs.symlink(loopA, seatHome);
+    }],
+  ])("refuses %s at the seat home path even with an empty shared home and NO_CREDENTIAL_FILES", async (_label, plant) => {
+    const sharedEmpty = await emptyShared();
+    const sname = mintSessionName("jbbpg-seat@r");
+    const seatHome = codexSeatHomePath(openrigHome, sname);
+    await fs.mkdir(path.dirname(seatHome), { recursive: true });
+    await plant(seatHome);
+
+    let thrown: unknown;
+    try {
+      await ensureCodexSeatHome(sname, {
+        host: fixedHostEnvironment({ homeDir: tmp, openrigHome }),
+        credentialFiles: NO_CREDENTIAL_FILES,
+        fs: nodeCodexSeatHomeFs,
+        openrigHome,
+        sharedCodexHome: sharedEmpty,
+        log: () => {},
+      });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(CredentialFileRefusedError);
+    expect(thrown instanceof Error ? thrown.message : "").toMatch(/not a directory/i);
+  });
+
+  it("refuses a regular file with a home-creation error (not CredentialFileRefusedError) under real TMP_CREDENTIAL_FILES", async () => {
+    const sharedEmpty = await emptyShared();
+    const sname = mintSessionName("jbbpg-real@r");
+    const seatHome = codexSeatHomePath(openrigHome, sname);
+    await fs.mkdir(path.dirname(seatHome), { recursive: true });
+    await fs.writeFile(seatHome, "blocking file");
+
+    let thrown: unknown;
+    try {
+      await ensureCodexSeatHome(sname, {
+        host: fixedHostEnvironment({ homeDir: tmp, openrigHome }),
+        credentialFiles: TMP_CREDENTIAL_FILES,
+        fs: nodeCodexSeatHomeFs,
+        openrigHome,
+        sharedCodexHome: sharedEmpty,
+        log: () => {},
+      });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(CredentialFileRefusedError);
+    expect(thrown instanceof Error ? thrown.message : "").toMatch(/not a directory/i);
+  });
+
+  it("control: allows an existing directory and an existing symlink to a directory", async () => {
+    const sharedEmpty = await emptyShared();
+    const realSname = mintSessionName("jbbpg-dir@r");
+    const realHome = codexSeatHomePath(openrigHome, realSname);
+    await fs.mkdir(realHome, { recursive: true, mode: 0o700 });
+    const resDir = await ensureCodexSeatHome(realSname, {
+      host: fixedHostEnvironment({ homeDir: tmp, openrigHome }),
+      credentialFiles: NO_CREDENTIAL_FILES,
+      fs: nodeCodexSeatHomeFs,
+      openrigHome,
+      sharedCodexHome: sharedEmpty,
+      log: () => {},
+    });
+    expect(resDir.path).toBe(realHome);
+
+    const linkSname = mintSessionName("jbbpg-linkdir@r");
+    const linkHome = codexSeatHomePath(openrigHome, linkSname);
+    const targetDir = path.join(tmp, "target-seat-dir");
+    await fs.mkdir(targetDir, { recursive: true, mode: 0o700 });
+    await fs.symlink(targetDir, linkHome);
+    const resLink = await ensureCodexSeatHome(linkSname, {
+      host: fixedHostEnvironment({ homeDir: tmp, openrigHome }),
+      credentialFiles: NO_CREDENTIAL_FILES,
+      fs: nodeCodexSeatHomeFs,
+      openrigHome,
+      sharedCodexHome: sharedEmpty,
+      log: () => {},
+    });
+    expect(resLink.path).toBe(linkHome);
   });
 });

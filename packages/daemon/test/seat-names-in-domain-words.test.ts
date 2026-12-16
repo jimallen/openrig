@@ -3,7 +3,7 @@
 // there), never on a platform errno. The node adapters map EEXIST and ENOENT; every other failure is thrown unchanged, so it still
 // refuses the launch with the platform's own message (o5hv).
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { promises as fs, mkdtempSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -70,6 +70,23 @@ describe("making the seat home: the domain reads the folder answer, never an err
   it("a parent still missing after it was made refuses the launch with the platform's message", async () => {
     await expect(launchWith({ ...nodeCodexSeatHomeFs, makeFolder: () => Promise.resolve({ kind: "parent_missing", message: "ENOENT: no such file or directory, mkdir 'x'" }) }))
       .rejects.toThrow("ENOENT: no such file or directory, mkdir 'x'");
+  });
+  it("a non-directory at the home path refuses the launch with the platform's message (workspaces-jbbpg)", async () => {
+    await expect(launchWith({ ...nodeCodexSeatHomeFs, makeFolder: () => Promise.resolve({ kind: "not_a_directory", message: "EEXIST: file already exists, mkdir 'x' (not a directory)" }) }))
+      .rejects.toThrow("EEXIST: file already exists, mkdir 'x' (not a directory)");
+  });
+  it("a non-directory appearing after creating the missing parent also refuses the launch (workspaces-jbbpg)", async () => {
+    let calls = 0;
+    await expect(launchWith({
+      ...nodeCodexSeatHomeFs,
+      makeFolder: () => {
+        calls += 1;
+        return Promise.resolve(calls === 1
+          ? { kind: "parent_missing", message: "no parent" }
+          : { kind: "not_a_directory", message: "EEXIST: raced file (not a directory)" });
+      },
+    })).rejects.toThrow("EEXIST: raced file (not a directory)");
+    expect(calls).toBe(2);
   });
   it("any other failure to make the home is thrown as it came", async () => {
     const failure = new Error("EACCES: permission denied, mkdir");
@@ -187,10 +204,17 @@ describe("node adapter: each errno mapped once, at the edge", () => {
     expect(await nameRemovalOf(fails(coded("ENOENT")))).toEqual({ kind: "absent" });
     expect(await nameRemovalOf(() => Promise.resolve())).toEqual({ kind: "removed" });
   });
-  it("making a folder: EEXIST is exists, ENOENT is parent_missing with the platform's message, success is made", async () => {
-    expect(await folderMakingOf(fails(coded("EEXIST")))).toEqual({ kind: "exists" });
-    expect(await folderMakingOf(fails(coded("ENOENT")))).toEqual({ kind: "parent_missing", message: "ENOENT: synthetic" });
-    expect(await folderMakingOf(() => Promise.resolve(undefined))).toEqual({ kind: "made" });
+  it("making a folder: EEXIST checks whether the entry is a directory, ENOENT is parent_missing, success is made", async () => {
+    let checked = 0;
+    const isDir = (answer: boolean) => () => { checked += 1; return Promise.resolve(answer); };
+    expect(await folderMakingOf(fails(coded("EEXIST")), isDir(true))).toEqual({ kind: "exists" });
+    expect(await folderMakingOf(fails(coded("EEXIST")), isDir(false))).toEqual({ kind: "not_a_directory", message: "EEXIST: synthetic (not a directory)" });
+    expect(checked).toBe(2);
+    expect(await folderMakingOf(fails(coded("ENOENT")), isDir(true))).toEqual({ kind: "parent_missing", message: "ENOENT: synthetic" });
+    expect(await folderMakingOf(() => Promise.resolve(undefined), isDir(true))).toEqual({ kind: "made" });
+    expect(checked).toBe(2);
+    const statFailure = coded("EACCES");
+    await expect(folderMakingOf(fails(coded("EEXIST")), fails(statFailure))).rejects.toBe(statFailure);
   });
   it("the rig link: EEXIST is exists, success is made", () => {
     expect(rigLinkClaimOf(failsNow(coded("EEXIST")))).toEqual({ kind: "exists" });
@@ -207,7 +231,7 @@ describe("node adapter: each errno mapped once, at the edge", () => {
   it.each(unmapped)("%s is thrown as it came from every mapping", async (_label, err) => {
     await expect(nameClaimOf(fails(err))).rejects.toBe(err);
     await expect(nameRemovalOf(fails(err))).rejects.toBe(err);
-    await expect(folderMakingOf(fails(err))).rejects.toBe(err);
+    await expect(folderMakingOf(fails(err), () => Promise.resolve(true))).rejects.toBe(err);
     expect(() => rigLinkClaimOf(failsNow(err))).toThrow();
     let thrown: unknown;
     try { rigLinkClaimOf(failsNow(err)); } catch (caught) { thrown = caught; }
@@ -239,5 +263,42 @@ describe("node adapter: each errno mapped once, at the edge", () => {
     const file = path.join(tmp, "plain");
     await fs.writeFile(file, "x");
     await expect(nodeCodexSeatHomeFs.makeFolder(path.join(file, "home"), 0o700)).rejects.toThrow(/ENOTDIR/);
+  });
+  it("the real filesystem: a non-directory at the folder path itself is not_a_directory; a symlink to a directory is exists (workspaces-jbbpg)", async () => {
+    const regFile = path.join(tmp, "reg-file");
+    await fs.writeFile(regFile, "x");
+    expect(await nodeCodexSeatHomeFs.makeFolder(regFile, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+
+    const linkToFile = path.join(tmp, "link-to-file");
+    await fs.symlink(regFile, linkToFile);
+    expect(await nodeCodexSeatHomeFs.makeFolder(linkToFile, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+
+    const dangling = path.join(tmp, "dangling-link");
+    await fs.symlink(path.join(tmp, "absent-target"), dangling);
+    expect(await nodeCodexSeatHomeFs.makeFolder(dangling, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+
+    const loopA = path.join(tmp, "loop-a");
+    const loopB = path.join(tmp, "loop-b");
+    await fs.symlink(loopB, loopA);
+    await fs.symlink(loopA, loopB);
+    expect(await nodeCodexSeatHomeFs.makeFolder(loopA, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+
+    const linkThroughFile = path.join(tmp, "link-through-file");
+    await fs.symlink(path.join(regFile, "child"), linkThroughFile);
+    expect(await nodeCodexSeatHomeFs.makeFolder(linkThroughFile, 0o700)).toMatchObject({ kind: "not_a_directory", message: expect.stringMatching(/not a directory/i) });
+
+    const realDir = path.join(tmp, "real-dir");
+    await fs.mkdir(realDir, { mode: 0o700 });
+    const linkToDir = path.join(tmp, "link-to-dir");
+    await fs.symlink(realDir, linkToDir);
+    expect(await nodeCodexSeatHomeFs.makeFolder(linkToDir, 0o700)).toEqual({ kind: "exists" });
+
+    const statDenied = coded("EACCES");
+    const statSpy = vi.spyOn(fs, "stat").mockRejectedValueOnce(statDenied);
+    try {
+      await expect(nodeCodexSeatHomeFs.makeFolder(realDir, 0o700)).rejects.toBe(statDenied);
+    } finally {
+      statSpy.mockRestore();
+    }
   });
 });

@@ -1098,6 +1098,20 @@ describe("NodeLauncher", () => {
       expect(createSession).not.toHaveBeenCalled();
     });
 
+    it("workspaces-jbbpg: a regular file at this seat's own CODEX_HOME path refuses the launch with codex_seat_home_failed and creates no session", async () => {
+      const home = await fs.mkdtemp(path.join(fakeHomes, "jbbpg-seat-file-"));
+      const seatHome = codexSeatHomePath(home, deriveSessionName("warn-codex", mintLogicalId("seat-a")));
+      await fs.mkdir(path.dirname(seatHome), { recursive: true });
+      await fs.writeFile(seatHome, "blocking file");
+      const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const result = await launchWith("codex", home, createSession);
+      expect(result).toMatchObject({ ok: false, code: "codex_seat_home_failed" });
+      if (result.ok) throw new Error("expected a refusal");
+      expect(result.message).toContain("not a directory");
+      expect(result.message).toContain("never launches on the shared");
+      expect(createSession).not.toHaveBeenCalled();
+    });
+
     it.skipIf(process.getuid?.() === 0)("workspaces-o5hv: a per-seat CODEX_HOME the disk refuses (EACCES) refuses the launch and creates no session", async () => {
       const home = await fs.mkdtemp(path.join(fakeHomes, "eacces-home-"));
       await fs.mkdir(path.join(home, "codex-seats"), { mode: 0o500 });

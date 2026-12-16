@@ -15,10 +15,10 @@ import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
-import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { NO_CREDENTIAL_FILES, TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import path from "node:path";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { getOpenRigHome } from "../src/openrig-compat.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import type Database from "better-sqlite3";
@@ -986,13 +986,24 @@ describe("SeatLifecycleService.launchFresh", () => {
   // OpenRig home is pointed at a fresh folder (inside the hermetic one, which the harness removes) where codex-seats is a file.
   describe("a running Codex seat's own CODEX_HOME is judged before the stop (workspaces-xitf)", () => {
     // "folder": codex-seats is a file, so no seat's home can be made. "seat": only this seat's home is a file, so a check
-    // made on any other seat's path passes (workspaces-o5hv N3). "sound": the home can be made.
-    function codexHomeUnder(blocked: boolean | "seat", sessionName?: string): string {
+    // made on any other seat's path passes (workspaces-o5hv N3). "seat-symlink-file" / "seat-dangling-symlink": non-directory
+    // symlink obstacles at this seat's home (workspaces-jbbpg). false: the home can be made.
+    function codexHomeUnder(blocked: boolean | "seat" | "seat-symlink-file" | "seat-dangling-symlink", sessionName?: string): string {
       const home = mkdtempSync(path.join(getOpenRigHome(), "xitf-"));
       if (blocked === true) writeFileSync(path.join(home, "codex-seats"), "a file where the seat homes' folder must go");
       if (blocked === "seat") {
         mkdirSync(path.join(home, "codex-seats"));
         writeFileSync(codexSeatHomePath(home, sessionName ?? ""), "a file where this seat's own home must go");
+      }
+      if (blocked === "seat-symlink-file") {
+        mkdirSync(path.join(home, "codex-seats"));
+        const target = path.join(home, "blocking-target-file");
+        writeFileSync(target, "a file targeted by the seat home symlink");
+        symlinkSync(target, codexSeatHomePath(home, sessionName ?? ""));
+      }
+      if (blocked === "seat-dangling-symlink") {
+        mkdirSync(path.join(home, "codex-seats"));
+        symlinkSync(path.join(home, "does-not-exist"), codexSeatHomePath(home, sessionName ?? ""));
       }
       vi.stubEnv("OPENRIG_HOME", home);
       return home;
@@ -1028,6 +1039,61 @@ describe("SeatLifecycleService.launchFresh", () => {
       expect([...alive]).toEqual([seat.sessionName]);
       expect(livePanes.get(seat.sessionName)).toBe("%old");
       expect(result).toMatchObject({ ok: false, code: "launch_failed", guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." });
+      expect(JSON.stringify(result)).toContain("this Codex seat's own CODEX_HOME could not be made");
+      expect(invalidations).toHaveLength(0);
+    });
+
+    it.each([
+      ["dangling symlink", "seat-dangling-symlink" as const],
+      ["symlink to a regular file", "seat-symlink-file" as const],
+    ])("workspaces-jbbpg: a %s at this seat's home refuses while the seat still runs", async (_label, obstacle) => {
+      const seat = seedSeat({ runtime: "codex", model: "gpt-5.6-codex" });
+      paneCommand = "codex";
+      codexHomeUnder(obstacle, seat.sessionName);
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh over non-directory seat home" });
+
+      expect(killed).toEqual([]);
+      expect([...alive]).toEqual([seat.sessionName]);
+      expect(livePanes.get(seat.sessionName)).toBe("%old");
+      expect(result).toMatchObject({ ok: false, code: "launch_failed", guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." });
+      expect(JSON.stringify(result)).toContain("this Codex seat's own CODEX_HOME could not be made");
+      expect(invalidations).toHaveLength(0);
+    });
+
+    it("workspaces-jbbpg: a regular file at this seat's home refuses before stopping the seat even without credential-file ENOTDIR accidental failure", async () => {
+      const seat = seedSeat({ runtime: "codex", model: "gpt-5.6-codex" });
+      paneCommand = "codex";
+      codexHomeUnder("seat", seat.sessionName);
+      const noCredLauncher = composeNodeLauncher(composeRigRepository(db), {
+        cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+        launchGenerations: testLaunchGenerations(db), host: launchHostOf(), credentialFiles: NO_CREDENTIAL_FILES,
+        codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
+        eventBus, tmuxAdapter: tmux, db,
+      });
+      const noCredService = new SeatLifecycleService(testLifecycleDeps({
+        ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+        sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), inventory: inventoryOver(db),
+        rigRepo, eventBus, tmuxAdapter: tmux, listProcesses: () => listProcesses(), nodeLauncher: noCredLauncher,
+        startupOrchestrator: composeStartupOrchestrator(composeRigRepository(db), {
+          db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db),
+          seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+          seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+          guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db),
+          sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined),
+        }),
+        runtimeAdapters: { "claude-code": adapter, codex: { ...adapter, runtime: "codex" } },
+        occupantInvalidator: { invalidateRetiringOccupant: (input) => invalidations.push(input) },
+        activityOracle: { declareOccupantSwap: (nodeId, generation) => activitySwaps.push({ nodeId, generation }) },
+      }));
+
+      const result = await noCredService.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh over regular-file seat home" });
+
+      expect(killed).toEqual([]);
+      expect([...alive]).toEqual([seat.sessionName]);
+      expect(livePanes.get(seat.sessionName)).toBe("%old");
+      expect(result).toMatchObject({ ok: false, code: "launch_failed", guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." });
+      expect(JSON.stringify(result)).toContain("this Codex seat's own CODEX_HOME could not be made");
       expect(invalidations).toHaveLength(0);
     });
 

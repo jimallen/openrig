@@ -14,9 +14,14 @@ import { CODEX_SEATS_FOLDER } from "../../instance-credential-paths.js";
 export type NameClaim = { kind: "claimed" } | { kind: "taken" } | { kind: "missing" };
 /** Removing a name: removed, or absent (nothing was there to remove). */
 export type NameRemoval = { kind: "removed" } | { kind: "absent" };
-/** Making one folder, never recursively: made; exists (something is already at the name, a link included); or parent_missing, with
- *  the platform's message for when the parent is still missing after it was made. */
-export type FolderMaking = { kind: "made" } | { kind: "exists" } | { kind: "parent_missing"; message: string };
+/** Making one folder, never recursively: made; exists (a directory — or a link to one — is already at the name);
+ *  not_a_directory (something else is already at the name, such as a regular file, a link to a file, or a dangling link),
+ *  with the platform's message; or parent_missing, with the platform's message for when the parent is still missing after it was made. */
+export type FolderMaking =
+  | { kind: "made" }
+  | { kind: "exists" }
+  | { kind: "not_a_directory"; message: string }
+  | { kind: "parent_missing"; message: string };
 
 /** The seat home's file port. The answers above are the only failures it reports in the domain's words; any other failure is thrown
  *  as the platform raised it, which refuses the launch with the platform's own message (o5hv). */
@@ -519,11 +524,15 @@ export async function ensureCodexSeatHome(
 
   // hfdb.3 umask fix: the seat home is made 0700 whatever the daemon's umask (the Sparky unit runs UMask=0002, which made it 0775, and
   // the socket launch's closed-home check then sent the seat to paste). The parent is made only when missing and keeps its own mode; an
-  // existing home is untouched here. A parent that is not a folder still fails as ENOTDIR on the home itself (o5hv names that error).
-  if ((await seatFs.makeFolder(home, 0o700)).kind === "parent_missing") {
+  // existing home is untouched here. A parent that is not a folder still fails as ENOTDIR on the home itself (o5hv names that error);
+  // a non-directory at the seat home itself refuses immediately rather than treating EEXIST as an existing directory (workspaces-jbbpg).
+  let made = await seatFs.makeFolder(home, 0o700);
+  if (made.kind === "parent_missing") {
     await seatFs.mkdir(path.dirname(home), { recursive: true });
-    const again = await seatFs.makeFolder(home, 0o700);
-    if (again.kind === "parent_missing") throw new Error(again.message);
+    made = await seatFs.makeFolder(home, 0o700);
+  }
+  if (made.kind === "parent_missing" || made.kind === "not_a_directory") {
+    throw new Error(made.message);
   }
 
   const linked: string[] = [];
