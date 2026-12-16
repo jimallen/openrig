@@ -93,7 +93,7 @@ export function localRead(request: LocalRequest): LocalReading {
   })));
   const roots = safety.allowlist;
   if (request.op === "roots") {
-    const targets = [
+    const targets: readonly [string, string, string][] = [
       ["Project intent", config.workspace.root ? path.join(config.workspace.root, "SPEC.md") : "", "file"],
       ["Specs", config.workspace.specsRoot, "directory"],
       ["Projects", config.workspace.projectsRoot, "directory"],
@@ -101,8 +101,8 @@ export function localRead(request: LocalRequest): LocalReading {
     ];
     return { source: "local configuration and disk", readAt: new Date().toISOString(),
       entries: targets.map(([label, source, kind]) => {
-        let canonical = source!;
-        try { canonical = fs.realpathSync(source!); } catch { /* the selected read reports the actual error */ }
+        let canonical = source;
+        try { canonical = fs.realpathSync(source); } catch { /* the selected read reports the actual error */ }
         const root = [...roots].sort((a, b) => b.canonicalPath.length - a.canonicalPath.length)
           .find((r) => canonical === r.canonicalPath || canonical.startsWith(r.canonicalPath + path.sep));
         return { label, kind, source, root: root?.name ?? "", path: root ? path.relative(root.canonicalPath, canonical) : "",
@@ -110,29 +110,30 @@ export function localRead(request: LocalRequest): LocalReading {
       }),
     };
   }
-  if (!request.root || typeof request.path !== "string") throw new Error("root and path required");
+  const { root: requestRoot, path: requestPath } = request;
+  if (!requestRoot || typeof requestPath !== "string") throw new Error("root and path required");
   if (request.op === "read") {
-    const resolved = userSafety.resolveFile(request.root, request.path);
-    safety.resolveFile(request.root, request.path);
-    refuseClaudeLoginName(request.root, request.path, resolved);
-    return readAllowedFile(safety, io.reader, request.root, request.path);
+    const resolved = userSafety.resolveFile(requestRoot, requestPath);
+    safety.resolveFile(requestRoot, requestPath);
+    refuseClaudeLoginName(requestRoot, requestPath, resolved);
+    return readAllowedFile(safety, io.reader, requestRoot, requestPath);
   }
   if (request.op !== "list") throw new Error("Unknown local read operation");
-  userSafety.resolveDirectory(request.root, request.path);
-  const directory = safety.resolveDirectory(request.root, request.path);
+  userSafety.resolveDirectory(requestRoot, requestPath);
+  const directory = safety.resolveDirectory(requestRoot, requestPath);
   // Browse one selected directory at a time; never scan the workspace at startup.
   return { source: directory, readAt: new Date().toISOString(),
     entries: fs.readdirSync(directory, { withFileTypes: true }).filter((e) => !e.name.startsWith("."))
       .map((entry) => {
-        const relative = path.join(request.path!, entry.name);
+        const relative = path.join(requestPath, entry.name);
         try {
-          const resolved = userSafety.resolvePath(request.root!, relative);
-          safety.resolvePath(request.root!, relative);
-          refuseClaudeLoginName(request.root!, relative, resolved);
+          const resolved = userSafety.resolvePath(requestRoot, relative);
+          safety.resolvePath(requestRoot, relative);
+          refuseClaudeLoginName(requestRoot, relative, resolved);
           const stat = fs.statSync(resolved);
-          return { label: entry.name, root: request.root!, path: relative, source: resolved, kind: stat.isDirectory() ? "directory" : "file" };
+          return { label: entry.name, root: requestRoot, path: relative, source: resolved, kind: stat.isDirectory() ? "directory" : "file" };
         } catch (error) {
-          return { label: entry.name, root: request.root!, path: relative, source: path.join(directory, entry.name), kind: "file", error: error instanceof Error ? error.message : String(error) };
+          return { label: entry.name, root: requestRoot, path: relative, source: path.join(directory, entry.name), kind: "file", error: error instanceof Error ? error.message : String(error) };
         }
       }).sort((a, b) => Number(b.kind === "directory") - Number(a.kind === "directory") || a.label.localeCompare(b.label)),
   };

@@ -576,7 +576,6 @@ function fanOutNodesError(): string {
  */
 export function validatePsLadder(opts: PsCliOptions, callerRig: string | undefined): string | null {
   const isFanOut = !!(opts.allHosts || opts.hosts);
-  const isSingleRemote = !!opts.host;
 
   // SWEEP-b (shape f2576102) — `--session` is a --nodes filter; on the rig tier it was
   // accepted-and-dropped (silent all-rigs listing). Reject with the valid form taught.
@@ -611,9 +610,9 @@ export function validatePsLadder(opts: PsCliOptions, callerRig: string | undefin
     if (isFanOut) {
       return fanOutNodesError();
     }
-    if (isSingleRemote) {
+    if (opts.host) {
       // OF-289: the host is quoted (shellWord) and each command set off, so a paste of one is exactly its words.
-      const remoteNodes = `rig ps --host ${shellWord(opts.host!)} --nodes`;
+      const remoteNodes = `rig ps --host ${shellWord(opts.host)} --nodes`;
       return [
         `${setOff(remoteNodes)} has no target: the local session's rig is not a remote scope`,
         "(implicit scope defaults don't cross host boundaries; a same-named remote rig would silently misresolve).",
@@ -1200,15 +1199,19 @@ Exit codes:
         e.uptime ?? "—",
         e.latestSnapshot ?? "—",
       ]);
-      const widths = [24, 7, 9, 8, 6, 6, 10, 11, 11];
+      let widths = [24, 7, 9, 8, 6, 6, 10, 11, 11];
       if (opts.full) {
         for (const row of rows) {
           for (let i = 0; i < widths.length; i++) {
-            widths[i] = Math.max(widths[i]!, stringWidth(row[i]!));
+            const width = widths[i];
+            const cell = row[i];
+            if (width !== undefined && cell !== undefined) {
+              widths[i] = Math.max(width, stringWidth(cell));
+            }
           }
         }
       } else {
-        for (let i = 0; i < widths.length; i++) widths[i] = widths[i]! - RIG_COLUMN_SEPARATOR.length;
+        widths = widths.map((w) => w - RIG_COLUMN_SEPARATOR.length);
       }
       console.log(padRigRow(headers, widths));
       for (const row of rows) console.log(padRigRow(row, widths));
@@ -1398,7 +1401,7 @@ async function handleNodes(
     console.log(header);
     for (const n of humanList) {
       const parts = n.logicalId.split(".");
-      const pod = n.podNamespace ?? (parts.length > 1 ? parts[0]! : "—");
+      const pod = n.podNamespace ?? (parts.length > 1 ? (parts[0] ?? "—") : "—");
       const member = parts.length > 1 ? parts.slice(1).join(".") : n.logicalId;
       const rig = `${n.rigName}#${n.rigId}`;
       console.log(padNodeRow(
@@ -1496,7 +1499,10 @@ function fitRigCell(value: string, width: number): string {
 }
 
 function padRigRow(cells: string[], widths: number[]): string {
-  return cells.map((cell, i) => i < widths.length ? fitRigCell(cell, widths[i]!) : cell).join(RIG_COLUMN_SEPARATOR);
+  return cells.map((cell, i) => {
+    const width = widths[i];
+    return width !== undefined ? fitRigCell(cell, width) : cell;
+  }).join(RIG_COLUMN_SEPARATOR);
 }
 
 export function padNodeRow(rig: string, pod: string, member: string, session: string, runtime: string, model: string, status: string, startup: string, oriented: string, lifecycle: string, terminal: string, work: string, activity: string, ctx: string, restore: string, error: string): string {

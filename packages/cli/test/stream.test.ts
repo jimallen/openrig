@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import type { StreamDeps } from "../src/commands/stream.js";
 import { createProgram } from "../src/index.js";
 
@@ -80,9 +81,8 @@ describe("rig stream CLI", () => {
   it("stream is registered on createProgram with emit/list/show/archive subcommands", () => {
     const { deps } = makeDeps();
     const program = createProgram({ streamDeps: deps });
-    const streamCmd = program.commands.find((c) => c.name() === "stream");
-    expect(streamCmd).toBeDefined();
-    const subs = streamCmd!.commands.map((c) => c.name()).sort();
+    const streamCmd = must(program.commands.find((c) => c.name() === "stream"), "stream command");
+    const subs = streamCmd.commands.map((c) => c.name()).sort();
     expect(subs).toContain("emit");
     expect(subs).toContain("list");
     expect(subs).toContain("show");
@@ -106,9 +106,8 @@ describe("rig stream CLI", () => {
       "--body", "stream content",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/stream/emit");
-    expect(call).toBeDefined();
-    const body = call!.body as Record<string, unknown>;
+    const call = must(calls.find((c) => c.path === "/api/stream/emit"), "stream emit call");
+    const body = call.body as Record<string, unknown>;
     expect(body["sourceSession"]).toBe("alice@rig");
     expect(body["body"]).toBe("stream content");
   });
@@ -123,8 +122,8 @@ describe("rig stream CLI", () => {
       "--body", "x",
       "--id", "stream-fixed-id",
     ]);
-    const call = calls.find((c) => c.path === "/api/stream/emit");
-    expect((call!.body as { streamItemId: string }).streamItemId).toBe("stream-fixed-id");
+    const call = must(calls.find((c) => c.path === "/api/stream/emit"), "stream emit call");
+    expect((call.body as { streamItemId: string }).streamItemId).toBe("stream-fixed-id");
   });
 
   it("list GETs /api/stream/list with limit + sourceSession query", async () => {
@@ -139,10 +138,9 @@ describe("rig stream CLI", () => {
       "--limit", "20",
       "--json",
     ]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/stream/list"));
-    expect(call).toBeDefined();
-    expect(call!.path).toContain("sourceSession=bob%40rig");
-    expect(call!.path).toContain("limit=20");
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/stream/list")), "stream list call");
+    expect(call.path).toContain("sourceSession=bob%40rig");
+    expect(call.path).toContain("limit=20");
   });
 
   it("show GETs /api/stream/:id", async () => {
@@ -218,7 +216,7 @@ describe("rig stream CLI", () => {
       "--body", "structured observation",
       "--format", "markdown",
     ]);
-    const body = calls.find((call) => call.path === "/api/stream/emit")!.body as Record<string, unknown>;
+    const body = must(calls.find((call) => call.path === "/api/stream/emit"), "stream emit call").body as Record<string, unknown>;
     expect(body["format"]).toBe("markdown");
   });
 

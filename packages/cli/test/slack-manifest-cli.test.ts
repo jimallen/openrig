@@ -9,6 +9,7 @@ import { slackCommand, type SlackDeps } from "../src/commands/slack.js";
 import { slackTransportFromFetch } from "../../daemon/src/adapters/slack-http-transport.js";
 import { buildSlackAppManifest, FEATURE_SCOPES, BASELINE_REQUIRED_SCOPES } from "@openrig/daemon/gateway-slack";
 import { slackSurfaceStub } from "./helpers/slack-surface.js";
+import { must } from "./helpers/must.js";
 
 const homes: string[] = [];
 afterEach(() => { for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true }); });
@@ -34,21 +35,22 @@ describe("rig slack manifest (offline)", () => {
     const { deps, logs } = offline();
     await run(deps, ["manifest"]);
     expect(logs).toHaveLength(1);
-    expect(parse(logs[0]!)).toEqual(buildSlackAppManifest().manifest);
+    expect(parse(must(logs[0], "logs[0]"))).toEqual(buildSlackAppManifest().manifest);
   });
 
   it("--url prints Slack's prefill link carrying exactly that YAML", async () => {
     const { deps, logs } = offline();
     await run(deps, ["manifest", "--url"]);
     const prefix = "https://api.slack.com/apps?new_app=1&manifest_yaml=";
-    expect(logs[0]!.startsWith(prefix)).toBe(true);
-    expect(decodeURIComponent(logs[0]!.slice(prefix.length))).toBe(buildSlackAppManifest().yaml);
+    const url = must(logs[0], "logs[0]");
+    expect(url.startsWith(prefix)).toBe(true);
+    expect(decodeURIComponent(url.slice(prefix.length))).toBe(buildSlackAppManifest().yaml);
   });
 
   it("--json returns the manifest, scope and event lists, and a reason for every scope", async () => {
     const { deps, logs } = offline();
     await run(deps, ["manifest", "--json"]);
-    const out = JSON.parse(logs[0]!) as {
+    const out = JSON.parse(must(logs[0], "logs[0]")) as {
       manifest: unknown;
       scopes: string[];
       events: string[];
@@ -65,7 +67,7 @@ describe("rig slack manifest (offline)", () => {
 
   it("help routes to the setup doc and states verify checks only the baseline", () => {
     const { deps } = offline();
-    const manifest = slackCommand(deps).commands.find((c) => c.name() === "manifest")!;
+    const manifest = must(slackCommand(deps).commands.find((c) => c.name() === "manifest"), "manifest command");
     let help = "";
     manifest.configureOutput({ writeOut: (s) => { help += s; } });
     manifest.outputHelp();
@@ -97,13 +99,13 @@ describe("next-step routing names `rig slack manifest` first", () => {
     expect(text.logs.join("\n")).toMatch(/First step: `rig slack manifest --url`/);
     const json = offline({ surface: surface(false) });
     await run(json.deps, ["status", "--json"]);
-    expect((JSON.parse(json.logs[0]!) as { next: string | null }).next).toContain("rig slack manifest --url");
+    expect((JSON.parse(must(json.logs[0], "json.logs[0]")) as { next: string | null }).next).toContain("rig slack manifest --url");
   });
 
   it("status, configured: no manifest step", async () => {
     const { deps, logs } = offline({ surface: surface(true) });
     await run(deps, ["status", "--json"]);
-    expect((JSON.parse(logs[0]!) as { next: string | null }).next).toBeNull();
+    expect((JSON.parse(must(logs[0], "logs[0]")) as { next: string | null }).next).toBeNull();
   });
 
   it("setup's next-step hint starts with the manifest", async () => {

@@ -8,6 +8,7 @@ import { whoamiCommand, resolveIdentitySource } from "../src/commands/whoami.js"
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
@@ -388,7 +389,7 @@ describe("Whoami CLI", () => {
     };
     expect(parsed.peersNote).toContain("roster excluding self");
     expect(Array.isArray(parsed.peers)).toBe(true);
-    expect(Object.keys(parsed.peers[0]!).sort()).toEqual(
+    expect(Object.keys(must(parsed.peers[0], "parsed.peers[0]")).sort()).toEqual(
       ["logicalId", "memberId", "podId", "podNamespace", "runtime", "sessionName"],
     );
     expect(parsed.roster).toBeUndefined();
@@ -503,9 +504,10 @@ describe("Whoami CLI", () => {
     expect(json.identity.rigName).toBe("my-rig");
     expect(json.identity.nodeId).toBe("node-1");
     expect(json.identity.sessionName).toBe("dev-impl@my-rig");
-    expect(json.peers[0]!.sessionName).toBe("dev-qa@my-rig");
+    const firstPeer = must(json.peers[0], "json.peers[0]");
+    expect(firstPeer.sessionName).toBe("dev-qa@my-rig");
     expect(json.peersNote).toBeTruthy();
-    expect(json.edges.outgoing[0]!.to.sessionName).toBe("dev-qa@my-rig");
+    expect(must(json.edges.outgoing[0], "json.edges.outgoing[0]").to.sessionName).toBe("dev-qa@my-rig");
     expect(json.transcript.path).toContain("dev-impl@my-rig");
     // heavy/verbose fields OMITTED.
     expect(json.contextUsage).toBeUndefined();
@@ -516,8 +518,8 @@ describe("Whoami CLI", () => {
     expect(json.identity.agentRef).toBeUndefined();
     expect(json.identity.rigId).toBeUndefined();
     // peers dropped their verbose sub-fields.
-    expect(json.peers[0]!.podId).toBeUndefined();
-    expect(json.peers[0]!.memberId).toBeUndefined();
+    expect(firstPeer.podId).toBeUndefined();
+    expect(firstPeer.memberId).toBeUndefined();
   });
 
   it("compact --json keeps each peer's reachable flag, so a seat that is not running is not read as ready", async () => {
@@ -533,8 +535,8 @@ describe("Whoami CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--node-id", "node-3"]);
     });
     const lines = logs.join("\n").split("\n");
-    const starting = lines.find((l) => l.includes("dev.starting"))!;
-    const live = lines.find((l) => l.includes("dev.live"))!;
+    const starting = must(lines.find((l) => l.includes("dev.starting")), "dev.starting line");
+    const live = must(lines.find((l) => l.includes("dev.live")), "dev.live line");
     expect(starting).toContain("not running");
     expect(live).not.toContain("not running");
   });
@@ -543,8 +545,7 @@ describe("Whoami CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--node-id", "node-1"]);
     });
-    const qa = logs.join("\n").split("\n").find((l) => l.includes("dev.qa") && l.includes("codex"))!;
-    expect(qa).toBeDefined();
+    const qa = must(logs.join("\n").split("\n").find((l) => l.includes("dev.qa") && l.includes("codex")), "dev.qa line");
     expect(qa).not.toContain("not running");
   });
 
@@ -561,7 +562,7 @@ describe("Whoami CLI", () => {
     expect(json.identity.cwd).toBe("/tmp");
     expect(json.identity.agentRef).toBe("local:agents/impl");
     expect(json.identity.rigId).toBe("rig-1");
-    expect(json.peers[0]!.podId).toBe("pod-dev-123");
+    expect(must(json.peers[0], "json.peers[0]").podId).toBe("pod-dev-123");
   });
 
   it("compact human output omits the Context line; --full keeps it", async () => {

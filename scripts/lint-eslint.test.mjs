@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 373, "cohort positive scope must list at least the 373 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 403, "cohort positive scope must list at least the 403 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -596,6 +596,41 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cliCohort3Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.50 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cliCohort4Slice1Files = [
+    "packages/cli/test/scope-audit.test.ts",
+    "packages/cli/test/whoami.test.ts",
+    "packages/cli/src/local-reading.ts",
+    "packages/cli/test/bundle-behaviour.test.ts",
+    "packages/cli/test/compact-plan-inventory-http.test.ts",
+    "packages/cli/test/proof-project-flag.test.ts",
+    "packages/cli/test/scope-dot-id.test.ts",
+    "packages/cli/test/slack-cutover-cli.test.ts",
+    "packages/cli/test/watchdog.test.ts",
+    "packages/cli/test/workspace-doctor-cli.test.ts",
+    "packages/cli/test/of288-command-delimiting.test.ts",
+    "packages/cli/test/project.test.ts",
+    "packages/cli/test/seat-queued.test.ts",
+    "packages/cli/test/slack-manifest-cli.test.ts",
+    "packages/cli/test/up-project-rig-existing.test.ts",
+    "packages/cli/src/commands/ps.ts",
+    "packages/cli/src/commands/start.ts",
+    "packages/cli/src/lib/file-transfer.ts",
+    "packages/cli/test/agent-image.test.ts",
+    "packages/cli/test/bootstrap-source-paths.test.ts",
+    "packages/cli/test/package.test.ts",
+    "packages/cli/test/progress-ui-conformance.test.ts",
+    "packages/cli/test/proof.test.ts",
+    "packages/cli/test/stream.test.ts",
+    "packages/cli/test/view.test.ts",
+    "packages/cli/src/daemon-lifecycle.ts",
+    "packages/cli/src/lib/scope/dot-id.ts",
+    "packages/cli/src/queue-receipt.ts",
+    "packages/cli/test/b67f-connection-auth.test.ts",
+    "packages/cli/test/context-auto-start.test.ts",
+  ];
+  for (const relPath of cliCohort4Slice1Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.51 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

@@ -23,6 +23,7 @@ import { agentImageCommand } from "../src/commands/agent-image.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
@@ -64,7 +65,7 @@ interface CapturedCall {
 
 function createMockDaemon(captured: CapturedCall[]) {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
     if (url.pathname === "/healthz") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ status: "ok" }));
@@ -74,7 +75,7 @@ function createMockDaemon(captured: CapturedCall[]) {
       let body = "";
       req.on("data", (c: Buffer) => { body += c.toString(); });
       req.on("end", () => {
-        captured.push({ method: req.method!, url: url.pathname, body });
+        captured.push({ method: "POST", url: url.pathname, body });
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
           imageId: "agent-image:test:2",
@@ -133,7 +134,7 @@ describe("rig agent-image create — --image-version flag", () => {
     }
 
     expect(captured).toHaveLength(1);
-    const body = JSON.parse(captured[0]!.body) as { version: string; name: string; sourceSession: string };
+    const body = JSON.parse(must(captured[0], "captured[0]").body) as { version: string; name: string; sourceSession: string };
     expect(body.version).toBe("2");
     expect(body.name).toBe("test");
     expect(body.sourceSession).toBe("alice@rigA");
@@ -141,9 +142,8 @@ describe("rig agent-image create — --image-version flag", () => {
 
   it("the per-command create command does NOT register --version (avoids Commander.js global collision)", () => {
     const cmd = agentImageCommand();
-    const createCmd = cmd.commands.find((c) => c.name() === "create");
-    expect(createCmd).toBeDefined();
-    const optionNames = createCmd!.options.map((o) => o.long);
+    const createCmd = must(cmd.commands.find((c) => c.name() === "create"), "create command");
+    const optionNames = createCmd.options.map((o) => o.long);
     // Must include --image-version (the rename target); must NOT include
     // --version (which Commander.js intercepts as the global version flag).
     expect(optionNames).toContain("--image-version");
@@ -161,7 +161,7 @@ describe("rig agent-image pin/unpin — a refused id prints the daemon's reason"
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
-      const url = new URL(req.url!, "http://localhost");
+      const url = new URL(must(req.url, "req.url"), "http://localhost");
       const json = (status: number, body: unknown) => {
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
@@ -222,7 +222,7 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
-      const url = new URL(req.url!, "http://localhost");
+      const url = new URL(must(req.url, "req.url"), "http://localhost");
       const json = (status: number, body: unknown) => {
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));

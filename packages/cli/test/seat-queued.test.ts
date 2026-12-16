@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { createProgram } from "../src/index.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -61,20 +62,21 @@ describe("rig seat queued", () => {
   });
 
   it("names mixed-version rows as far_unbound in the plain listing", async () => {
-    const item = { ...LISTING.items[0]!, farBindingMode: "far_unbound" };
+    const item = { ...must(LISTING.items[0], "LISTING.items[0]"), farBindingMode: "far_unbound" };
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 1, items: [item] } });
     expect(out.join("\n")).toContain("far_unbound (remote node not verified)");
   });
 
   it("a paused row shows why its socket refused it too (workspaces-7w59 b)", async () => {
-    const item = { ...LISTING.items[0]!, pauseReason: "long_no_socket", lastRefusal: "socket_missing" };
+    const item = { ...must(LISTING.items[0], "LISTING.items[0]"), pauseReason: "long_no_socket", lastRefusal: "socket_missing" };
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 1, items: [item] } });
     expect(out.join("\n")).toContain("paused: long_no_socket (socket: socket_missing)");
   });
 
   it("a paused row whose endpoint the daemon reads as lost says so; one it does not, does not (workspaces-7w59 d)", async () => {
-    const lost = { ...LISTING.items[0]!, id: "seat-msg-lost", pauseReason: "long_no_socket", lastRefusal: "claude_pid_dead", endpointLost: true };
-    const other = { ...LISTING.items[0]!, id: "seat-msg-other", pauseReason: "long_no_socket", lastRefusal: "no_endpoint", endpointLost: false };
+    const baseItem = must(LISTING.items[0], "LISTING.items[0]");
+    const lost = { ...baseItem, id: "seat-msg-lost", pauseReason: "long_no_socket", lastRefusal: "claude_pid_dead", endpointLost: true };
+    const other = { ...baseItem, id: "seat-msg-other", pauseReason: "long_no_socket", lastRefusal: "no_endpoint", endpointLost: false };
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 2, items: [lost, other] } });
     const lines = out.join("\n").split("\n");
     expect(lines.find((l) => l.includes("seat-msg-lost"))).toContain("paused: long_no_socket (socket: claude_pid_dead), endpoint lost");
@@ -117,14 +119,14 @@ describe("rig seat queued: what an empty or partial list says", () => {
 
   it("says how many it left out when --limit cut the list", async () => {
     await run(["seat", "queued", "dev@my-rig", "--limit", "2"], { status: 200, data: { ...LISTING, total: 5 } });
-    expect(calls[0]!.path).toBe("/api/seat/queued/dev%40my-rig?limit=2");
+    expect(must(calls[0], "calls[0]").path).toBe("/api/seat/queued/dev%40my-rig?limit=2");
     expect(out.join("\n")).toContain("Showing 2 of 5; pass --limit to see more.");
   });
 
   it("labels a relaunch's re-delivery and a row first sent to a previous occupant", async () => {
     const items = [
-      { ...LISTING.items[0]!, id: "cos-6045.relaunch-abcd1234", redeliveryOf: "cos-6045" },
-      { ...LISTING.items[1]!, previousOccupant: "gen-old", redeliveryOf: null },
+      { ...must(LISTING.items[0], "LISTING.items[0]"), id: "cos-6045.relaunch-abcd1234", redeliveryOf: "cos-6045" },
+      { ...must(LISTING.items[1], "LISTING.items[1]"), previousOccupant: "gen-old", redeliveryOf: null },
     ];
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, items } });
     const text = out.join("\n");

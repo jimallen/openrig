@@ -3,6 +3,7 @@ import type { ProjectDeps } from "../src/commands/project.js";
 import { createProgram } from "../src/index.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -55,9 +56,9 @@ describe("rig project CLI (PL-004 Phase B)", () => {
   it("project is registered with all R1 subcommands", () => {
     const { deps } = makeDeps();
     const program = createProgram({ projectDeps: deps });
-    const cmd = program.commands.find((c) => c.name() === "project");
+    const cmd = must(program.commands.find((c) => c.name() === "project"), "project command");
     expect(cmd).toBeDefined();
-    const subs = cmd!.commands.map((c) => c.name()).sort();
+    const subs = cmd.commands.map((c) => c.name()).sort();
     expect(subs).toContain("lease-acquire");
     expect(subs).toContain("lease-heartbeat");
     expect(subs).toContain("lease-show");
@@ -74,8 +75,8 @@ describe("rig project CLI (PL-004 Phase B)", () => {
     const program = createProgram({ projectDeps: deps });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "project", "lease-acquire", "--session", "alice@rig", "--json"]);
-    const call = calls.find((c) => c.path === "/api/projects/lease/acquire");
-    expect((call!.body as { classifierSession: string }).classifierSession).toBe("alice@rig");
+    const call = must(calls.find((c) => c.path === "/api/projects/lease/acquire"), "lease-acquire call");
+    expect((call.body as { classifierSession: string }).classifierSession).toBe("alice@rig");
   });
 
   it("classify POSTs /api/projects/project with stream-item-id + classification fields", async () => {
@@ -97,8 +98,8 @@ describe("rig project CLI (PL-004 Phase B)", () => {
       "--destination", "planning@rig",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/projects/project");
-    const body = call!.body as Record<string, unknown>;
+    const call = must(calls.find((c) => c.path === "/api/projects/project"), "classify call");
+    const body = call.body as Record<string, unknown>;
     expect(body["streamItemId"]).toBe("stream-x");
     expect(body["classifierSession"]).toBe("alice@rig");
     expect(body["classificationType"]).toBe("idea");
@@ -132,7 +133,7 @@ describe("rig project CLI (PL-004 Phase B)", () => {
     const program = createProgram({ projectDeps: deps });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "project", "classify", "stream-y", "--session", "alice@rig", "--lease-id", "L-1", "--json"]);
-    const body = calls.find((c) => c.path === "/api/projects/project")!.body as Record<string, unknown>;
+    const body = must(calls.find((c) => c.path === "/api/projects/project"), "classify call").body as Record<string, unknown>;
     expect(body["needsHuman"]).toBeUndefined();
     const before = calls.length;
     await program.parseAsync(["node", "rig", "project", "classify", "stream-y", "--session", "alice@rig", "--lease-id", "L-1", "--needs-human", "maybe"]);
@@ -201,8 +202,8 @@ describe("rig project CLI (PL-004 Phase B)", () => {
       "--if-dead",
       "--reason", "alice unresponsive",
     ]);
-    const call = calls.find((c) => c.path === "/api/projects/reclaim-classifier");
-    const body = call!.body as Record<string, unknown>;
+    const call = must(calls.find((c) => c.path === "/api/projects/reclaim-classifier"), "reclaim-classifier call");
+    const body = call.body as Record<string, unknown>;
     expect(body["byClassifierSession"]).toBe("operator@rig");
     expect(body["ifDead"]).toBe(true);
     expect(body["reason"]).toBe("alice unresponsive");
@@ -220,9 +221,9 @@ describe("rig project CLI (PL-004 Phase B)", () => {
       "--limit", "50",
       "--json",
     ]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/projects/list"));
-    expect(call!.path).toContain("classificationDestination=planning%40rig");
-    expect(call!.path).toContain("limit=50");
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/projects/list")), "list call");
+    expect(call.path).toContain("classificationDestination=planning%40rig");
+    expect(call.path).toContain("limit=50");
   });
 
   it("shadow-drain and shadow-stop send --actor, and no body without it", async () => {

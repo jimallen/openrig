@@ -15,6 +15,7 @@ import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { shellArgv, setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
+import { must } from "./helpers/must.js";
 
 const HOSTILE = ["my rig", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x", "a`b", "a`b'c", "x``y'z"];
 const NAMES = ["workshop", ...HOSTILE];
@@ -76,7 +77,7 @@ describe("command-text: the daemon surface the CLI prints commands with (OF-289:
     expect(shellArgv(shellWord(name))).toEqual([name]);
     const command = setOff(`rig up ${shellWord(name)} --existing`);
     expect(setOffCommands(command).map(rigWords)).toEqual([["up", name, "--existing"]]);
-    expect(closesCleanly(`${command}.`, setOffCommands(command)[0]!)).toBe(true);
+    expect(closesCleanly(`${command}.`, must(setOffCommands(command)[0], "first set-off command"))).toBe(true);
   });
 
   it("names and paths that need no quotes print bare", () => {
@@ -186,7 +187,7 @@ describe("rig up <name>: the archived-name refusal and the library-spec ambiguit
     const lines = await run(upCommand(deps(archivedRoute("w", ["r-1", "r-2"]))), ["up", "w", "--json"]);
     const action = (JSON.parse(lines.join("")) as { action: string }).action;
     expect(setOffCommands(action)).toEqual(["rig unarchive <rigId>"]);
-    expect(closesCleanly(action, setOffCommands(action)[0]!)).toBe(true);
+    expect(closesCleanly(action, must(setOffCommands(action)[0], "first set-off command"))).toBe(true);
   });
 
   it.each(UP_NAMES)("a name %j that is both a stopped rig and a library spec: both ways forward are set off", async (name) => {
@@ -252,22 +253,22 @@ describe("rig spec-source show: the not-found and record hints (OF-288)", () => 
 
 describe("walkSizedWarning: the rig walk command (OF-288)", () => {
   it.each(["packs/big", "ctx it's", "a`b'c"])("a context ref %j: the walk command pastes with the ref as one word", (ref) => {
-    const warning = walkSizedWarning({ ref, text: "", bytes: 10 ** 9 }, "dev-impl@my-rig")!;
+    const warning = must(walkSizedWarning({ ref, text: "", bytes: 10 ** 9 }, "dev-impl@my-rig"), "walkSizedWarning");
     // The ref is also named in the prose before the command, where a quote in it is not the command's; read from "Consider" on.
     const text = warning.slice(warning.indexOf("Consider"));
     expect(setOffCommands(text).map(rigWords)).toEqual([["walk", "dev-impl@my-rig", "--through", ref]]);
-    expect(closesCleanly(text, setOffCommands(text)[0]!)).toBe(true);
+    expect(closesCleanly(text, must(setOffCommands(text)[0], "first set-off command"))).toBe(true);
   });
 
   it.each(["my seat@rig", "it's@rig", "a`b@rig"])("a seat %j: the walk command pastes with the seat as one word", (seat) => {
-    const warning = walkSizedWarning({ ref: "pack", text: "", bytes: 10 ** 9 }, seat)!;
+    const warning = must(walkSizedWarning({ ref: "pack", text: "", bytes: 10 ** 9 }, seat), "walkSizedWarning");
     const text = warning.slice(warning.indexOf("Consider"));
     expect(setOffCommands(text).map(rigWords)).toEqual([["walk", seat, "--through", "pack"]]);
-    expect(closesCleanly(text, setOffCommands(text)[0]!)).toBe(true);
+    expect(closesCleanly(text, must(setOffCommands(text)[0], "first set-off command"))).toBe(true);
   });
 
   it("no seat: the placeholder is left as written", () => {
-    const text = walkSizedWarning({ ref: "pack", text: "", bytes: 10 ** 9 })!;
+    const text = must(walkSizedWarning({ ref: "pack", text: "", bytes: 10 ** 9 }), "walkSizedWarning");
     expect(setOffCommands(text)).toEqual(["rig walk <seat> --through pack"]);
   });
 });

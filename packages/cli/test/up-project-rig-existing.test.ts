@@ -14,6 +14,7 @@ import { getCliVersion } from "../src/commands/bundle.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -159,7 +160,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
     expect(logs.join("\n")).toContain(EXISTS_MESSAGE);
     expect(exitCode).toBe(1);
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]!["onExisting"]).toBeUndefined();
+    expect(must(bodies[0], "bodies[0]")["onExisting"]).toBeUndefined();
   });
 
   it("asked, the answer fresh re-runs the launch with onExisting fresh", async () => {
@@ -174,9 +175,10 @@ describe("rig up — project rig with an existing stopped rig", () => {
   it("asked, the answer resume brings the stopped rig back by name", async () => {
     const { exitCode } = await up(makeCmd(() => Promise.resolve("resume")));
     expect(bodies).toHaveLength(2);
-    expect(bodies[1]!["sourceRef"]).toBe("eztrack");
-    expect(bodies[1]!["onExisting"]).toBeUndefined();
-    expect(bodies[1]!["cwdOverride"]).toBeUndefined();
+    const resumeBody = must(bodies[1], "bodies[1]");
+    expect(resumeBody["sourceRef"]).toBe("eztrack");
+    expect(resumeBody["onExisting"]).toBeUndefined();
+    expect(resumeBody["cwdOverride"]).toBeUndefined();
     expect(exitCode).toBeUndefined();
   });
 
@@ -192,7 +194,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
     await up(makeCmd(ask), "--on-existing", "fresh");
     expect(ask).not.toHaveBeenCalled();
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]!["onExisting"]).toBe("fresh");
+    expect(must(bodies[0], "bodies[0]")["onExisting"]).toBe("fresh");
   });
 
   it("--on-existing resume resumes without asking", async () => {
@@ -239,7 +241,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
     const ask = vi.fn(() => Promise.resolve("fresh" as const));
     const { logs, exitCode } = await up(makeCmd(ask), "--json");
     expect(ask).not.toHaveBeenCalled();
-    expect((JSON.parse(logs[0]!) as { code: string }).code).toBe("project_rig_exists");
+    expect((JSON.parse(must(logs[0], "logs[0]")) as { code: string }).code).toBe("project_rig_exists");
     expect(bodies).toHaveLength(1);
     expect(exitCode).toBe(1);
   });
@@ -251,7 +253,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
     // restore would be refused while a sibling is live), and its ref names the resumed rig, not the spec.
     expect(bodies.map((b) => b["sourceRef"])).toEqual([spec, "eztrack"]);
     expect(seatPosts.map((p) => p.path)).toEqual(["/api/seat/launch/exec.cos%40eztrack"]);
-    expect(seatPosts[0]!.body).toMatchObject({ fresh: true });
+    expect(must(seatPosts[0], "seatPosts[0]").body).toMatchObject({ fresh: true });
   });
 
   it("a same-named rig of another folder is explained as is, with nothing asked", async () => {

@@ -10,6 +10,7 @@ import { requirementsCommand } from "../src/commands/requirements.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 
 // workspaces-o9o.181: these rows exercise the configured-daemon fallback. The hermetic fixture home is not the default
@@ -64,15 +65,16 @@ describe("bootstrap source paths respect the daemon target", () => {
       }
       const raw = Buffer.concat(chunks).toString("utf8");
       const body = JSON.parse(raw) as Record<string, unknown>;
-      if (req.url === "/api/bundles/install") {
+      const reqUrl = must(req.url, "req.url");
+      if (reqUrl === "/api/bundles/install") {
         bundleRequests.push(body);
       } else {
         const { sourceRef } = body as { sourceRef: string };
         const file = path.resolve(daemonDir, sourceRef);
         const content = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "missing";
-        requests.push({ url: req.url!, sourceRef, content });
+        requests.push({ url: reqUrl, sourceRef, content });
       }
-      res.end(JSON.stringify({ status: req.url!.endsWith("plan") ? "planned" : "completed", stages: [], errors: [], warnings: [] }));
+      res.end(JSON.stringify({ status: reqUrl.endsWith("plan") ? "planned" : "completed", stages: [], errors: [], warnings: [] }));
     })(); });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as AddressInfo).port;
@@ -166,7 +168,7 @@ describe("bootstrap source paths respect the daemon target", () => {
         deps.lifecycleDeps.exists = () => false;
         deps.clientFactory = vi.fn(() => new DaemonClient(daemonUrl));
         await run(mode.command, "remote-only.yaml", mode.args);
-        const selectedUrl = vi.mocked(deps.clientFactory).mock.calls[0]![0];
+        const selectedUrl = must(vi.mocked(deps.clientFactory).mock.calls[0], "clientFactory call")[0];
         expect(new URL(selectedUrl).hostname).toBe(host);
         expect(requests).toEqual([{ url: mode.route, sourceRef: "remote-only.yaml", content: "name: remote-only\n" }]);
       });
@@ -191,7 +193,7 @@ describe("bootstrap source paths respect the daemon target", () => {
       if (explicitUrl) vi.stubEnv("OPENRIG_URL", daemonUrl);
       await run("bootstrap", "catalog-rig", [plan ? "--plan" : "--yes"]);
       expect(catalogReads).toBe(1);
-      expect(requests[0]?.sourceRef).toBe(catalog[0]!["sourcePath"]);
+      expect(requests[0]?.sourceRef).toBe(must(catalog[0], "catalog[0]")["sourcePath"]);
       expect(requests[0]?.content).toBe("name: daemon\n");
     });
 
@@ -204,7 +206,7 @@ describe("bootstrap source paths respect the daemon target", () => {
 
   it.each([false, true])("does not rebase a daemon-supplied catalog source (explicit URL=%s)", async (explicitUrl) => {
     if (explicitUrl) vi.stubEnv("OPENRIG_URL", daemonUrl);
-    catalog[0]!["sourcePath"] = "rig.yaml";
+    must(catalog[0], "catalog[0]")["sourcePath"] = "rig.yaml";
     await run("bootstrap", "catalog-rig", ["--plan"]);
     expect(requests[0]?.sourceRef).toBe("rig.yaml");
     expect(requests[0]?.content).toBe("name: daemon\n");
@@ -212,7 +214,7 @@ describe("bootstrap source paths respect the daemon target", () => {
 
   it.each([false, true])("still refuses ambiguous catalog names before posting (explicit URL=%s)", async (explicitUrl) => {
     if (explicitUrl) vi.stubEnv("OPENRIG_URL", daemonUrl);
-    catalog.push({ ...catalog[0]!, id: "other-id", sourcePath: path.join(callerDir, "rig.yaml") });
+    catalog.push({ ...must(catalog[0], "catalog[0]"), id: "other-id", sourcePath: path.join(callerDir, "rig.yaml") });
     await run("bootstrap", "catalog-rig", ["--plan"]);
     expect(catalogReads).toBe(1);
     expect(requests).toEqual([]);
