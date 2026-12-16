@@ -121,4 +121,15 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
     expect(() => writer.launchFreshSession(DEV, sessionName("dev-impl@r1"))).toThrow(/refused by test/);
     expect(db.prepare("SELECT status FROM sessions WHERE id = 'S1'").get()).toEqual({ status: "running" });
   });
+
+  // workspaces-39r49 L602 (M4): a declared Chrome opt-in on a pre-chrome schema must throw instead of silently dropping the declaration.
+  it("recordSpecLaunchConfig refuses a chrome declaration when nodes.chrome is absent", () => {
+    db.exec("ALTER TABLE nodes DROP COLUMN chrome");
+    expect(() => writer.recordSpecLaunchConfig(DEV, {
+      resolvedSpec: { restorePolicy: "resume", resolvedSpecName: "dev", resolvedSpecVersion: "1.0.0", resolvedSpecHash: "abc" },
+      authoredEffort: null,
+      clearSavedChoice: null,
+      declarations: { remoteControl: false, chrome: true, askInModal: false, codeMode: false },
+    })).toThrow(/nodes\.chrome is missing/);
+  });
 });

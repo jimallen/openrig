@@ -676,4 +676,21 @@ describe("RigInstantiator", () => {
       expect(result.result.warnings![0]).toContain("Transcript capture failed");
     }
   });
+
+  // workspaces-39r49 L602 (M6): post-commit eventBus.notifySubscribers failure in recordRigImport surfaces as an instantiate warning without undoing the import.
+  it("subscriber notification failure on rig.imported becomes an instantiate warning and keeps the rig", async () => {
+    const origNotify = eventBus.notifySubscribers.bind(eventBus);
+    vi.spyOn(eventBus, "notifySubscribers").mockImplementation((event) => {
+      if (event.type === "rig.imported") throw new Error("subscriber boom");
+      origNotify(event);
+    });
+    const inst = createInstantiator();
+    const result = await inst.instantiate(validSpec());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(rigRepo.getRig(result.result.rigId)).not.toBeNull();
+      expect(result.result.warnings?.some((w) => w.includes("was recorded, but its subscribers were not told (subscriber boom)"))).toBe(true);
+    }
+  });
 });
